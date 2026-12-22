@@ -372,6 +372,11 @@
   }
 
   function syncFirstStrikeButton() {
+    const pill = document.getElementById('catalogCountPill');
+    if (pill) {
+      const fCount = new Set(state.catalog.map((u) => u.faction || 'Custom')).size;
+      pill.textContent = `${state.catalog.length.toLocaleString()} Units · ${fCount} Armies`;
+    }
     const btn = document.getElementById('btnReverseFirst');
     if (!btn || !state.attacker || !state.defender) return;
     const isDuel = state.mode === 'duel' || state.mode === 'melee-duel';
@@ -469,7 +474,7 @@
   // =========================================================================
   function buildFactionFilterOptions(selectedFaction) {
     const factions = Array.from(new Set(state.catalog.map((u) => u.faction || 'Custom'))).sort();
-    return `<option value="ALL" ${selectedFaction === 'ALL' ? 'selected' : ''}>All 20 Factions (${state.catalog.length})</option>` +
+    return `<option value="ALL" ${selectedFaction === 'ALL' ? 'selected' : ''}>All ${factions.length} Armies (${state.catalog.length.toLocaleString()})</option>` +
       factions.map((f) => {
         const cnt = state.catalog.filter((u) => u.faction === f).length;
         return `<option value="${esc(f)}" ${selectedFaction === f ? 'selected' : ''}>${esc(f)} (${cnt})</option>`;
@@ -543,12 +548,12 @@
         <div class="model-stage" style="border-color:${fCol}55">
           <span class="model-count-badge" title="${u.models} model${u.models > 1 ? 's' : ''} in this attacking unit">×${u.models}</span>
           ${MODELS.renderUnitModelSVG(u.modelKey, { status: 'intact', facing: 'right', customPhotoUrl: u.customPhotoUrl })}
-          <span class="model-base-tag">${esc(u.baseSize || '32mm')} · ~${(MODELS.MODEL_CATALOG[u.modelKey] && MODELS.MODEL_CATALOG[u.modelKey].heightMm) || 39}mm</span>
+          <span class="model-base-tag">${esc(u.baseSize || '32mm')} · ~${u.heightMm || (MODELS.MODEL_CATALOG[u.modelKey] && MODELS.MODEL_CATALOG[u.modelKey].heightMm) || 39}mm</span>
         </div>
         <div class="unit-meta">
           <div class="picker-search-row">
             <select id="selAtkFaction" aria-label="Filter Attacker Faction">${buildFactionFilterOptions(state.attackerFilter.faction)}</select>
-            <input type="text" id="inpAtkSearch" value="${esc(state.attackerFilter.query)}" placeholder="Search 58 units…" aria-label="Search Attacker Units" />
+            <input type="text" id="inpAtkSearch" value="${esc(state.attackerFilter.query)}" placeholder="Search ${state.catalog.length.toLocaleString()} units…" aria-label="Search Attacker Units" />
           </div>
           <div class="selector-row">
             <select id="selAttacker" class="unit-select" aria-label="Select Attacker Unit">
@@ -982,12 +987,12 @@
         <div class="model-stage" style="border-color:${fCol}55">
           <span class="model-count-badge" title="${o.models} model${o.models > 1 ? 's' : ''} in this defending unit">×${o.models}</span>
           ${MODELS.renderUnitModelSVG(u.modelKey, { status: 'intact', facing: 'left', customPhotoUrl: u.customPhotoUrl })}
-          <span class="model-base-tag">${esc(u.baseSize || '32mm')} · ~${(MODELS.MODEL_CATALOG[u.modelKey] && MODELS.MODEL_CATALOG[u.modelKey].heightMm) || 39}mm</span>
+          <span class="model-base-tag">${esc(u.baseSize || '32mm')} · ~${u.heightMm || (MODELS.MODEL_CATALOG[u.modelKey] && MODELS.MODEL_CATALOG[u.modelKey].heightMm) || 39}mm</span>
         </div>
         <div class="unit-meta">
           <div class="picker-search-row">
             <select id="selDefFaction" aria-label="Filter Defender Faction">${buildFactionFilterOptions(state.defenderFilter.faction)}</select>
-            <input type="text" id="inpDefSearch" value="${esc(state.defenderFilter.query)}" placeholder="Search 58 units…" aria-label="Search Defender Units" />
+            <input type="text" id="inpDefSearch" value="${esc(state.defenderFilter.query)}" placeholder="Search ${state.catalog.length.toLocaleString()} units…" aria-label="Search Defender Units" />
           </div>
           <div class="selector-row">
             <select id="selDefender" class="unit-select" aria-label="Select Defender Unit">
@@ -2587,21 +2592,28 @@
     };
 
     const renderModal = () => {
+      const smChapters = new Set(['Blood Angels', 'Dark Angels', 'Space Wolves', 'Black Templars', 'Deathwatch']);
       const matchingCatalog = state.enhancementCatalog.filter((en) => {
         const roleOk = en.role === side || en.role === 'both';
         if (!roleOk) return false;
-        if (filterMode === 'faction' && en.faction !== unit.faction && en.faction !== 'Universal') return false;
+        if (filterMode === 'faction') {
+          const sameFac = en.faction === unit.faction || en.faction === 'Universal'
+            || (smChapters.has(unit.faction) && en.faction === 'Space Marines');
+          if (!sameFac) return false;
+        }
         if (filterMode === 'universal' && en.faction !== 'Universal') return false;
         if (filterMode === 'custom' && !en.isCustom) return false;
         if (searchText) {
           const q = searchText.toLowerCase();
           return en.name.toLowerCase().includes(q) ||
             (en.faction || '').toLowerCase().includes(q) ||
+            (en.detachment || '').toLowerCase().includes(q) ||
             (en.summary || '').toLowerCase().includes(q) ||
             (en.description || '').toLowerCase().includes(q);
         }
         return true;
       });
+      const shownCatalog = matchingCatalog.slice(0, 90);
 
       body.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
@@ -2641,8 +2653,9 @@
           </div>
 
           ${matchingCatalog.length ? `
+            ${matchingCatalog.length > shownCatalog.length ? `<div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;">Showing first ${shownCatalog.length} of ${matchingCatalog.length} enhancements — type in search or pick a faction to narrow down.</div>` : ''}
             <div class="rules-grid">
-              ${matchingCatalog.map((en) => {
+              ${shownCatalog.map((en) => {
                 const eq = isEquipped(en.id);
                 return `
                   <div class="enh-card ${eq ? 'equipped' : ''}">

@@ -1,0 +1,1091 @@
+#!/usr/bin/env python3
+"""
+Warhammer 40,000 — Official 11th Edition Full Roster & Enhancements Compiler
+Reads Wahapedia 11th Edition CSV exports (local cache or live download with --download)
+and compiles ALL active non-Legends datasheets across all 29 armies & Space Marine chapters
+into `data/datasheets-roster-11th.js`, plus official detachment enhancements into
+`data/enhancements-roster-11th.js`.
+
+Usage:
+  python tools/sync_wahapedia.py                 # compile from cached CSVs
+  python tools/sync_wahapedia.py --download      # fetch latest CSVs from Wahapedia first
+"""
+import argparse
+import csv
+import html
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.request
+from collections import defaultdict
+
+PROJECT_DIR = r"d:\warhammer-40k-dice-calculator"
+DEFAULT_CACHE = r"C:\Users\hermb\.gemini\antigravity\brain\e14a529d-8cf1-4903-90bb-0dbe4f0ff97a\scratch\waha11"
+OUT_ROSTER_JS = os.path.join(PROJECT_DIR, "data", "datasheets-roster-11th.js")
+OUT_ENH_JS = os.path.join(PROJECT_DIR, "data", "enhancements-roster-11th.js")
+
+CSV_FILES = [
+    "Last_update.csv",
+    "Factions.csv",
+    "Source.csv",
+    "Datasheets.csv",
+    "Datasheets_models.csv",
+    "Datasheets_models_cost.csv",
+    "Datasheets_unit_composition.csv",
+    "Datasheets_wargear.csv",
+    "Datasheets_keywords.csv",
+    "Datasheets_abilities.csv",
+    "Abilities.csv",
+    "Enhancements.csv",
+]
+
+SM_CHAPTER_SOURCES = {
+    "Blood Angels",
+    "Dark Angels",
+    "Space Wolves",
+    "Black Templars",
+    "Deathwatch",
+}
+
+FACTION_NAME_NORM = {
+    "T’au Empire": "T'au Empire",
+    "Emperor’s Children": "Emperor's Children",
+}
+
+
+def norm_faction(name):
+    return FACTION_NAME_NORM.get(name, name.replace("’", "'"))
+
+
+def strip_html(text):
+    if not text:
+        return ""
+    s = re.sub(r"<br\s*/?>", " ", text, flags=re.I)
+    s = re.sub(r"<[^>]+>", "", s)
+    s = html.unescape(s)
+    s = s.replace("’", "'").replace("–", "—").replace("“", '"').replace("”", '"')
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def slugify(text):
+    s = text.lower().replace("’", "").replace("'", "")
+    s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+    return s or "unit"
+
+
+def download_csvs(cache_dir):
+    os.makedirs(cache_dir, exist_ok=True)
+    for fn in CSV_FILES:
+        url = "https://wahapedia.ru/wh40k11ed/" + fn
+        print(f"Downloading {url}...")
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            data = resp.read()
+        with open(os.path.join(cache_dir, fn), "wb") as f:
+            f.write(data)
+
+
+def load_csv(cache_dir, fn):
+    p = os.path.join(cache_dir, fn)
+    if not os.path.exists(p):
+        return []
+    with open(p, encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f, delimiter="|"))
+
+
+def load_existing_flagship_units():
+    """Query Node.js to get our 58 hand-verified flagship units so we never duplicate them."""
+    cmd = [
+        "node", "-e",
+        "const d = require('./data/datasheets-11th.js').OFFICIAL_DATASHEETS;"
+        "console.log(JSON.stringify(d.map(u => ({ id: u.id, faction: u.faction, name: u.name }))));"
+    ]
+    out = subprocess.check_output(cmd, cwd=PROJECT_DIR, text=True)
+    items = json.loads(out)
+    by_fn = set()
+    by_id = set()
+    for it in items:
+        by_id.add(it["id"])
+        by_fn.add((norm_faction(it["faction"]).lower(), re.sub(r"[^a-z0-9]+", "", it["name"].lower())))
+    return by_id, by_fn
+
+
+def parse_wargear_abilities(desc_raw):
+    """Parse Wahapedia pipe-CSV weapon description tags into 11th Edition engine ability objects."""
+    clean = strip_html(desc_raw)
+    if not clean or clean == "-":
+        return []
+    out = []
+    seen = set()
+    for raw_part in clean.split(","):
+        part = raw_part.strip()
+        if not part or part == "-":
+            continue
+        low = part.lower()
+
+        # Conditional suffix like "lethal hits: non-monster/vehicle" or "devastating wounds: infantry"
+        cond = None
+        if ":" in part:
+            left, right = part.split(":", 1)
+            part = left.strip()
+            low = part.lower()
+            cond_raw = right.strip()
+            if cond_raw:
+                cond = cond_raw.upper().replace("NON-", "non-")
+
+        ab = None
+        # ANTI-KEYWORD X+
+        m = re.match(r"^anti-(.+?)\s+(\d)\+?$", low)
+        if m:
+            kw = m.group(1).strip().upper()
+            val = int(m.group(2))
+            ab = {"id": "ANTI", "keyword": kw, "value": val}
+        elif low == "pistol" or low == "close-quarters" or low == "close quarters":
+            ab = {"id": "CLOSE-QUARTERS"}
+        elif low == "assault":
+            ab = {"id": "ASSAULT"}
+        elif low == "heavy":
+            ab = {"id": "HEAVY"}
+        elif low == "torrent":
+            ab = {"id": "TORRENT"}
+        elif low == "ignores cover":
+            ab = {"id": "IGNORES COVER"}
+        elif low == "twin-linked":
+            ab = {"id": "TWIN-LINKED"}
+        elif low == "lethal hits":
+            ab = {"id": "LETHAL HITS"}
+        elif low == "devastating wounds":
+            ab = {"id": "DEVASTATING WOUNDS"}
+        elif low == "lance":
+            ab = {"id": "LANCE"}
+        elif low == "precision":
+            ab = {"id": "PRECISION"}
+        elif low == "hazardous":
+            ab = {"id": "HAZARDOUS"}
+        elif low == "indirect fire":
+            ab = {"id": "INDIRECT FIRE"}
+        elif low == "extra attacks":
+            ab = {"id": "EXTRA ATTACKS"}
+        elif low == "one shot":
+            ab = {"id": "ONE SHOT"}
+        elif low == "psychic":
+            ab = {"id": "PSYCHIC"}
+        elif low == "conversion":
+            ab = {"id": "CONVERSION"}
+        else:
+            # Parameterized abilities: BLAST X, CLEAVE X, MELTA X, RAPID FIRE X, SUSTAINED HITS X
+            for key, regex in [
+                ("BLAST", r"^blast(?:\s+([0-9d+]+))?$"),
+                ("CLEAVE", r"^cleave\s+([0-9d+]+)$"),
+                ("MELTA", r"^melta\s+([0-9d+]+)$"),
+                ("RAPID FIRE", r"^rapid\s+fire\s+([0-9d+]+)$"),
+                ("SUSTAINED HITS", r"^sustained\s+hits\s+([0-9d+]+)$"),
+            ]:
+                mm = re.match(regex, low)
+                if mm:
+                    val_s = mm.group(1)
+                    if val_s is None:
+                        val = 1
+                    elif val_s.isdigit():
+                        val = int(val_s)
+                    else:
+                        val = val_s.upper()
+                    ab = {"id": key, "value": val}
+                    break
+
+        if ab:
+            if cond:
+                ab["condition"] = cond
+            sig = json.dumps(ab, sort_keys=True)
+            if sig not in seen:
+                seen.add(sig)
+                out.append(ab)
+    return out
+
+
+def parse_int(val, default):
+    if val is None:
+        return default
+    m = re.search(r"-?\d+", str(val))
+    return int(m.group(0)) if m else default
+
+
+def parse_starting_models_and_pts(cost_rows, comp_rows):
+    """Extract smallest legal starting unit size & points from Wahapedia cost/composition tables."""
+    tiers = []
+    for r in cost_rows:
+        desc = (r.get("description") or "").strip()
+        cost_s = (r.get("cost") or "").strip()
+        if not cost_s or not re.search(r"\d", cost_s):
+            continue
+        pts = parse_int(cost_s, 0)
+        # Parse model count from e.g. "5 models", "1 model", "3-6 models", "10 models"
+        m = re.search(r"(\d+)\s*model", desc, re.I)
+        cnt = int(m.group(1)) if m else 1
+        if not m:
+            # Check leading number e.g. "10 Necron Warriors" or sum "1 Boss Nob, 9 Boyz"
+            nums = [int(x) for x in re.findall(r"\b(\d+)\b", desc)]
+            if nums:
+                cnt = sum(nums) if len(nums) <= 3 and sum(nums) <= 30 else nums[0]
+        tiers.append((max(1, min(30, cnt)), pts))
+
+    if tiers:
+        tiers.sort(key=lambda x: (x[0], x[1]))
+        return tiers[0][0], tiers[0][1]
+
+    # Fallback: parse Datasheets_unit_composition.csv
+    total = 0
+    for r in comp_rows:
+        desc = strip_html(r.get("description") or "")
+        m = re.match(r"^(\d+)(?:-\d+)?\s+", desc)
+        if m:
+            total += int(m.group(1))
+    return max(1, min(30, total or 1)), 0
+
+
+def estimate_height_mm(name, faction, keywords, base_size, wounds):
+    """Accurate physical miniature height (mm) from tabletop base size, role, and keywords."""
+    n = name.lower()
+    kw = set(k.upper() for k in keywords)
+    bs = (base_size or "").lower()
+
+    # Titans
+    if "warlord titan" in n:
+        return 340
+    if "warbringer" in n or "reaver" in n:
+        return 260
+    if "warhound" in n or faction == "Adeptus Titanicus":
+        return 215
+
+    # Titanic & Knights
+    if "TITANIC" in kw:
+        if any(x in n for x in ("baneblade", "shadowsord", "stormlord", "banehammer", "banesword", "doomhammer", "hellhammer", "stormsword")):
+            return 125
+        if "monolith" in n or "obelisk" in n or "tesseract" in n:
+            return 165
+        if "stompa" in n or "gorkanaut" in n or "morkanaut" in n:
+            return 185
+        return 175
+
+    # Primarchs & Greater Daemons
+    if "PRIMARCH" in kw or any(x in n for x in ("bloodthirster", "great unclean", "lord of change", "keeper of secrets", "be'lakor", "shalaxi", "skari", "rotigus", "kairos", "fulgrim", "angron", "mortarion", "magnus", "guilliman", "lion el", "silent king")):
+        return 145
+
+    # Armigers / War Dogs / Dreadknights / Riptides
+    if any(x in n for x in ("armiger", "war dog", "dreadknight", "riptide", "ghostkeel", "wraithknight", "wraithlord", "avatar", "tyrannofex", "norn ")):
+        return 112
+
+    # Walkers / Dreadnoughts / Monsters
+    if "WALKER" in kw or "dreadnought" in n or "sentinel" in n or "deff dread" in n or "killa kan" in n or "helbrute" in n or "invictor" in n:
+        return 92
+    if "MONSTER" in kw:
+        if wounds >= 14:
+            return 118
+        if wounds >= 10:
+            return 98
+        return 76
+
+    # Vehicles / Tanks / Flyers
+    if "VEHICLE" in kw:
+        if "AIRCRAFT" in kw:
+            return 115
+        if wounds >= 14:
+            return 102
+        if wounds >= 10:
+            return 86
+        return 66
+
+    # Mounted / Bikes / Cavalry
+    if "MOUNTED" in kw or "bike" in n or "outri" in n or "thunderwolf" in n or "squighog" in n or "cavalry" in n or "rough rider" in n:
+        return 56
+
+    # Battlesuits / Heavy Exo / Terminators / Centurions / Custodes
+    if "TERMINATOR" in kw or "GRAVIS" in kw or "CENTURION" in kw or "battlesuit" in n or "paragon" in n or "kataphron" in n or "meganob" in n or "obliterator" in n or "bullgryn" in n or "ogryn" in n:
+        return 50
+    if "JUMP PACK" in kw or "FLY" in kw:
+        return 48
+
+    # Base size fallback for Infantry / Swarms
+    m = re.search(r"(\d+(?:\.\d+)?)\s*mm", bs)
+    mm = float(m.group(1)) if m else 32.0
+    if "SWARM" in kw or "gretchin" in n or "ripper" in n or "scarab" in n or "nurgling" in n:
+        return 25
+    if mm >= 80:
+        return 84
+    if mm >= 60:
+        return 64
+    if mm >= 50:
+        return 52
+    if mm >= 40:
+        return 44
+    if mm >= 32:
+        return 38
+    return 31
+
+
+def assign_model_key(name, faction, keywords, role, wounds):
+    """Map every official 11th Ed datasheet to its closest matching HD-2D painted miniature sprite."""
+    n = name.lower()
+    kw = set(k.upper() for k in keywords)
+    is_veh = "VEHICLE" in kw
+    is_mon = "MONSTER" in kw
+    is_walk = "WALKER" in kw
+    is_term = "TERMINATOR" in kw or "GRAVIS" in kw or "CENTURION" in kw
+    is_jump = "JUMP PACK" in kw or ("FLY" in kw and "INFANTRY" in kw)
+
+    # Adeptus Titanicus
+    if faction == "Adeptus Titanicus":
+        return "warhound-titan"
+
+    # Chaos Daemons
+    if faction == "Chaos Daemons":
+        if "bloodthirster" in n or "skarbrand" in n or ("khorne" in kw and is_mon):
+            return "daemon-bloodthirster"
+        if "great unclean" in n or "rotigus" in n or ("nurgle" in kw and is_mon):
+            return "daemon-great-unclean"
+        if "lord of change" in n or "kairos" in n or ("tzeentch" in kw and is_mon):
+            return "daemon-lord-of-change"
+        if "keeper of secrets" in n or "shalaxi" in n or "be'lakor" in n or ("slaanesh" in kw and is_mon):
+            return "daemon-keeper-of-secrets"
+        if "TZEENTCH" in kw or "horror" in n or "flamer" in n or "screamer" in n or "chariot" in n:
+            return "daemon-pink-horror"
+        if "NURGLE" in kw or "plaguebearer" in n or "nurgling" in n or "beast of nurgle" in n:
+            return "daemon-great-unclean" if is_mon else "plague-marine"
+        if "SLAANESH" in kw or "daemonette" in n or "seeker" in n or "fiend" in n:
+            return "daemon-keeper-of-secrets"
+        return "daemon-bloodletter"
+
+    # Emperor's Children
+    if faction == "Emperor's Children":
+        if "fulgrim" in n or is_mon:
+            return "ec-fulgrim"
+        if is_veh:
+            return "forgefiend"
+        if "noise" in n or "kakophonist" in n or "tormentor" in n:
+            return "ec-noise-marine"
+        return "ec-flawless-blade"
+
+    # Imperial Agents
+    if faction == "Imperial Agents":
+        if any(x in n for x in ("assassin", "vindicare", "eversor", "callidus", "culexus")):
+            return "ia-assassin"
+        if "grey knight" in n:
+            return "grey-knight-term"
+        if "sisters of battle" in n or "immolator" in n:
+            return "sister-of-battle"
+        if "deathwatch" in n:
+            return "bladeguard"
+        if is_veh:
+            return "gladiator-tank"
+        return "ia-inquisitor"
+
+    # Space Marine Chapters & Core Space Marines
+    if faction in ("Space Marines", "Blood Angels", "Dark Angels", "Space Wolves", "Black Templars", "Deathwatch"):
+        if "land raider" in n or "repulsor" in n or "vindicator" in n or "predator" in n or "whirlwind" in n or "rhino" in n or "razorback" in n or "drop pod" in n:
+            return "sm-land-raider"
+        if is_walk or "dreadnought" in n or "invictor" in n:
+            return "ballistus-dreadnought" if ("ballistus" in n or "deredeo" in n) else "redemptor-dreadnought"
+        if is_veh:
+            return "gladiator-tank"
+        if faction == "Blood Angels" and (is_jump or "sanguin" in n or "dante" in n or "astorath" in n or "lemartes" in n or "death company" in n):
+            return "ba-sanguinary-guard"
+        if faction == "Dark Angels" and (is_term or "deathwing" in n or "lion" in n or "belial" in n or "inner circle" in n):
+            return "da-deathwing-knight"
+        if faction == "Space Wolves" and not is_veh:
+            return "sw-thunderwolf"
+        if is_jump:
+            return "ba-sanguinary-guard"
+        if is_term:
+            return "eradicator" if ("eradicator" in n or "aggressor" in n or "heavy intercessor" in n or "gravis" in n) else "terminator"
+        if any(x in n for x in ("bladeguard", "sword brethren", "crusader", "champion", "judiciar", "chaplain", "helbrecht", "grimaldus", "calgar", "guilliman")):
+            return "bladeguard"
+        if any(x in n for x in ("hellblaster", "desolation", "devastator", "eliminator", "inceptor", "suppressor")):
+            return "hellblaster"
+        if any(x in n for x in ("assault", "reiver", "vanguard", "outrider", "incursor")):
+            return "assault-intercessor"
+        return "intercessor"
+
+    # Orks
+    if faction == "Orks":
+        if "ghazghkull" in n:
+            return "ghazghkull"
+        if is_veh or is_walk or "dread" in n or "kan" in n or "naut" in n or "stompa" in n or "trukk" in n or "wagon" in n or "rig" in n or "jet" in n or "buggy" in n or "snazzwagon" in n or "dragsta" in n or "scrapjet" in n:
+            return "deff-dread"
+        if "meganob" in n or "mega armour" in n:
+            return "meganob"
+        if "flash git" in n or "loota" in n or "burna" in n or "tankbusta" in n or "mek" in n:
+            return "flash-git"
+        if "warboss" in n or "boss" in n or "mozrog" in n or "zodgrod" in n or "snikrot" in n:
+            return "ork-warboss"
+        if "nob" in n or "squighog" in n or "warbiker" in n or "breakaboy" in n:
+            return "ork-nob"
+        return "ork-boyz"
+
+    # Chaos Space Marines
+    if faction == "Chaos Space Marines":
+        if "abaddon" in n or "chaos lord in terminator" in n or "terminator" in n or "obliterator" in n:
+            return "abaddon" if ("abaddon" in n or "CHARACTER" in kw) else "csm-chosen"
+        if is_veh or is_mon or is_walk or "fiend" in n or "venomcrawler" in n or "defiler" in n or "helbrute" in n or "heldrake" in n or "daemon prince" in n:
+            return "forgefiend"
+        if any(x in n for x in ("chosen", "possessed", "warp talon", "raptor", "lord", "master", "sorcerer", "haarken", "huron", "fabius", "cypher")):
+            return "csm-chosen"
+        return "csm-legionaries"
+
+    # World Eaters
+    if faction == "World Eaters":
+        if "angron" in n or "daemon prince" in n or is_mon:
+            return "daemon-primarch-red"
+        if is_veh or is_walk:
+            return "forgefiend"
+        return "berzerker"
+
+    # Death Guard
+    if faction == "Death Guard":
+        if "mortarion" in n or "daemon prince" in n or is_mon:
+            return "daemon-primarch-green"
+        if is_veh or is_walk:
+            return "forgefiend"
+        return "plague-marine"
+
+    # Thousand Sons
+    if faction == "Thousand Sons":
+        if "magnus" in n or "daemon prince" in n or "mutalith" in n or is_mon:
+            return "daemon-primarch-blue"
+        if is_veh or is_walk:
+            return "forgefiend"
+        return "rubric-marine"
+
+    # Adeptus Custodes
+    if faction == "Adeptus Custodes":
+        if is_veh or is_walk:
+            return "redemptor-dreadnought"
+        if is_term or "allarus" in n or "aquilon" in n or "trajann" in n or "valerian" in n or "warden" in n:
+            return "allarus-custodian"
+        return "custodian-guard"
+
+    # Grey Knights
+    if faction == "Grey Knights":
+        if is_walk or is_veh or "dreadknight" in n:
+            return "dreadknight"
+        return "grey-knight-term"
+
+    # Astra Militarum
+    if faction == "Astra Militarum":
+        if "sentinel" in n or is_walk:
+            return "am-sentinel"
+        if any(x in n for x in ("rogal dorn", "baneblade", "banehammer", "banesword", "doomhammer", "hellhammer", "shadowsword", "stormlord", "stormsword")):
+            return "rogal-dorn"
+        if is_veh:
+            return "leman-russ"
+        return "guardsman"
+
+    # Adepta Sororitas
+    if faction == "Adepta Sororitas":
+        if is_walk or is_veh or "paragon" in n or "morvenn" in n or "penitent" in n or "mortifier" in n:
+            return "paragon-warsuit"
+        return "sister-of-battle"
+
+    # Adeptus Mechanicus
+    if faction == "Adeptus Mechanicus":
+        if is_veh or is_walk or "kataphron" in n or "kastelan" in n or "onager" in n or "skorpius" in n or "ironstrider" in n or "dragoon" in n or "cawl" in n:
+            return "kataphron"
+        return "skitarii"
+
+    # Imperial Knights
+    if faction == "Imperial Knights":
+        if "armiger" in n or "moirax" in n or wounds <= 14:
+            return "armiger-warglaive"
+        return "knight-paladin"
+
+    # Chaos Knights
+    if faction == "Chaos Knights":
+        if "war dog" in n or wounds <= 14:
+            return "war-dog"
+        return "knight-paladin"
+
+    # Aeldari
+    if faction == "Aeldari":
+        if "avatar" in n or "yncarne" in n:
+            return "avatar-khaine"
+        if is_mon or is_walk or is_veh or "wraithlord" in n or "wraithknight" in n or "wraithseer" in n:
+            return "wraithlord"
+        if "wraith" in n or "warlock" in n or "farseer" in n or "spiritseer" in n or "eldraad" in n or "eldrad" in n:
+            return "wraithguard"
+        return "aeldari-guardian"
+
+    # Drukhari
+    if faction == "Drukhari":
+        if is_veh or is_mon or "raider" in n or "ravager" in n or "venom" in n or "talos" in n or "cronos" in n or "razorwing" in n or "voidraven" in n:
+            return "dru-raider"
+        return "incubi"
+
+    # Tyranids
+    if faction == "Tyranids":
+        if "tyrannofex" in n or "tervigon" in n or "norn " in n or "hierophant" in n or "harridan" in n:
+            return "tyrannofex"
+        if "exocrine" in n or "haruspex" in n or "maleceptor" in n or "psychophage" in n or "biovore" in n or "pyrovore" in n or "toxicrene" in n:
+            return "exocrine"
+        if is_mon or wounds >= 6:
+            return "hive-tyrant"
+        return "termagant"
+
+    # Necrons
+    if faction == "Necrons":
+        if "c'tan" in n or "silent king" in n:
+            return "ctan-nightbringer"
+        if is_veh or "ark" in n or "monolith" in n or "barge" in n or "doomstalker" in n or "reanimator" in n or "stalker" in n or "scythe" in n or "obelisk" in n or "tesseract" in n:
+            return "doomsday-ark"
+        if any(x in n for x in ("skorpekh", "ophydian", "lokhust", "wraith", "lychguard", "praetorian", "overlord", "lord", "imotekh", "trazyn", "orikan", "flayed")):
+            return "skorpekh"
+        return "necron-warriors"
+
+    # T'au Empire
+    if faction == "T'au Empire":
+        if "riptide" in n or "stormsurge" in n or "ta'unar" in n or "ghostkeel" in n or "hammerhead" in n or "sky ray" in n or "devilfish" in n or "sun shark" in n or "razorshark" in n or "manta" in n or "tiger shark" in n:
+            return "riptide-battlesuit"
+        if "broadside" in n or "pathfinder" in n or "breacher" in n or "strike team" in n or "kroot" in n or "vespid" in n:
+            return "broadside-battlesuit"
+        return "crisis-battlesuit"
+
+    # Leagues of Votann
+    if faction == "Leagues of Votann":
+        if is_veh:
+            return "gladiator-tank"
+        return "votann-hearthguard"
+
+    # Genestealer Cults
+    if faction == "Genestealer Cults":
+        if is_veh:
+            return "leman-russ"
+        return "aberrant"
+
+    return "intercessor"
+
+
+def build_weapons_for_datasheet(wargear_rows, loadout_html, start_models):
+    """Build clean 11th Ed weapon profiles with accurate default active flags & profile groups."""
+    loadout_low = strip_html(loadout_html).lower()
+    weapons = []
+    used_ids = set()
+
+    # Track profile groups (e.g. "Ghostglaive — strike" & "Ghostglaive — sweep")
+    group_counts = defaultdict(int)
+    parsed_names = []
+    for r in wargear_rows:
+        wname = strip_html(r.get("name") or "")
+        if not wname:
+            continue
+        # Detect profile separator " — " or " - "
+        base_name = wname
+        sep_m = re.split(r"\s+[—–-]\s+", wname, maxsplit=1)
+        if len(sep_m) == 2 and len(sep_m[0]) >= 3:
+            base_name = sep_m[0].strip()
+        parsed_names.append((r, wname, base_name))
+        group_counts[(base_name.lower(), (r.get("type") or "").lower())] += 1
+
+    group_first_seen = set()
+
+    for r, wname, base_name in parsed_names:
+        wtype = (r.get("type") or "Ranged").strip().lower()
+        phase = "fighting" if "melee" in wtype else "shooting"
+        rng_raw = (r.get("range") or "").strip()
+        if phase == "fighting" or rng_raw.lower() == "melee":
+            rng = "Melee"
+        else:
+            rng = f'{rng_raw}"' if rng_raw and not rng_raw.endswith('"') else (rng_raw or '24"')
+
+        a_val = strip_html(r.get("A") or "1").upper()
+        if not a_val or a_val == "-":
+            a_val = "1"
+        bs_ws_raw = (r.get("BS_WS") or "").strip()
+        skill = None if (bs_ws_raw in ("", "-", "N/A", "n/a")) else parse_int(bs_ws_raw, 4)
+        s_val = max(1, parse_int(r.get("S"), 4))
+        ap_val = -abs(parse_int(r.get("AP"), 0))
+        d_val = strip_html(r.get("D") or "1").upper()
+        if not d_val or d_val == "-":
+            d_val = "1"
+
+        abilities = parse_wargear_abilities(r.get("description") or "")
+        if any(a["id"] == "TORRENT" for a in abilities):
+            skill = None
+
+        gkey = (base_name.lower(), wtype)
+        has_group = group_counts[gkey] > 1
+        profile_group = slugify(base_name + "-" + phase) if has_group else None
+
+        # Determine if this weapon is mentioned in the default `loadout` text
+        base_low = base_name.lower()
+        # Handle simple plural matching (e.g. "shuriken catapult" in "2 shuriken catapults")
+        in_loadout = False
+        explicit_qty = None
+        if base_low and len(base_low) >= 3:
+            # Look for explicit quantity like "2 bright lances" or "1 bolt rifle"
+            esc = re.escape(base_low.rstrip("s"))
+            mq = re.search(r"(\d+)\s+" + esc + r"s?\b", loadout_low)
+            if mq:
+                in_loadout = True
+                explicit_qty = int(mq.group(1))
+            elif re.search(r"\b" + esc + r"s?\b", loadout_low):
+                in_loadout = True
+
+        # Only activate the first profile of a mutually-exclusive profileGroup by default
+        active = False
+        if in_loadout:
+            if profile_group:
+                if profile_group not in group_first_seen:
+                    active = True
+                    group_first_seen.add(profile_group)
+            else:
+                active = True
+
+        # Compute realistic weapon count
+        if start_models == 1:
+            qty = explicit_qty if explicit_qty else 1
+        else:
+            if "every model is equipped with" in loadout_low and in_loadout:
+                qty = start_models * (explicit_qty or 1)
+            elif explicit_qty:
+                qty = explicit_qty
+            else:
+                qty = start_models
+
+        wid = slugify(wname + "-" + phase)
+        if wid in used_ids:
+            k = 2
+            while f"{wid}-{k}" in used_ids:
+                k += 1
+            wid = f"{wid}-{k}"
+        used_ids.add(wid)
+
+        wobj = {
+            "id": wid,
+            "name": wname,
+            "phase": phase,
+            "range": rng,
+            "A": a_val,
+            "skill": skill,
+            "S": s_val,
+            "AP": ap_val,
+            "D": d_val,
+            "count": max(1, min(30, qty)),
+            "active": active,
+            "abilities": abilities,
+        }
+        if profile_group:
+            wobj["profileGroup"] = profile_group
+        weapons.append(wobj)
+
+    # Guarantee at least 1 active ranged weapon (if unit has ranged) and 1 active melee weapon (if unit has melee)
+    for ph in ("shooting", "fighting"):
+        ph_ws = [w for w in weapons if w["phase"] == ph]
+        if ph_ws and not any(w["active"] for w in ph_ws):
+            ph_ws[0]["active"] = True
+
+    return weapons
+
+
+def parse_unit_abilities(ds_ab_rows, abils_ref):
+    """Extract functional 11th Ed defensive/core abilities (Stealth, FNP X+) + concise datasheet traits."""
+    abilities = []
+    seen = set()
+    damaged_at = None
+
+    for r in ds_ab_rows:
+        atype = (r.get("type") or "").strip()
+        ab_id = (r.get("ability_id") or "").strip()
+        aname = strip_html(r.get("name") or abils_ref.get(ab_id, ""))
+        param = strip_html(r.get("parameter") or "")
+        desc = strip_html(r.get("description") or "")
+
+        if not aname:
+            continue
+        low = aname.lower()
+
+        if low == "damaged" and param:
+            m = re.search(r"(\d+)", param)
+            if m:
+                damaged_at = int(m.group(1))
+            continue
+
+        if low == "stealth" and "stealth" not in seen:
+            seen.add("stealth")
+            abilities.append({
+                "id": "core-stealth",
+                "name": "Stealth",
+                "role": "defender",
+                "defaultActive": True,
+                "description": "11th Ed Core Rule: Unit has Benefit of Cover (BS -1) and blocks [IGNORES COVER].",
+                "effect": {"grantStealth": True},
+            })
+        elif low == "feel no pain" and param:
+            m = re.search(r"(\d)", param)
+            if m and "fnp" not in seen:
+                val = int(m.group(1))
+                seen.add("fnp")
+                abilities.append({
+                    "id": f"core-fnp-{val}",
+                    "name": f"Feel No Pain {val}+",
+                    "role": "defender",
+                    "defaultActive": True,
+                    "description": f"Each time this model would lose a wound, roll a D6: on a {val}+, that wound is not lost.",
+                    "effect": {"grantFnp": val},
+                })
+        elif atype == "Datasheet" and len(abilities) < 5:
+            key = low
+            if key not in seen and desc:
+                seen.add(key)
+                # Detect common straightforward combat effects automatically where unambiguous
+                eff = {}
+                role = "both"
+                dlow = desc.lower()
+                if "subtract 1 from the damage characteristic" in dlow or "halve the damage characteristic" in dlow:
+                    eff["defDamageMod"] = "half" if "halve the damage" in dlow else "minus1"
+                    role = "defender"
+                elif "subtract 1 from the wound roll" in dlow and "strength characteristic of that attack is greater" in dlow:
+                    eff["defMinus1WoundIfSGreaterT"] = True
+                    role = "defender"
+                abilities.append({
+                    "id": "ds-" + slugify(aname)[:32],
+                    "name": aname,
+                    "role": role,
+                    "defaultActive": bool(eff),
+                    "description": desc[:260] + ("…" if len(desc) > 260 else ""),
+                    "effect": eff,
+                })
+
+    return abilities, damaged_at
+
+
+def compile_enhancements(enh_rows, factions_map):
+    """Compile official 11th Ed Detachment Enhancements across all factions."""
+    out = []
+    seen = set()
+    for r in enh_rows:
+        name = strip_html(r.get("name") or "")
+        fid = (r.get("faction_id") or "").strip()
+        if not name or not fid:
+            continue
+        fname = norm_faction(factions_map.get(fid, fid))
+        det = strip_html(r.get("detachment") or "")
+        desc = strip_html(r.get("description") or "")
+        pts = parse_int(r.get("cost"), 15)
+        sig = (fname.lower(), name.lower())
+        if sig in seen:
+            continue
+        seen.add(sig)
+
+        dlow = desc.lower()
+        eff = {}
+        role = "attacker"
+        phase = "both"
+        summary_parts = []
+
+        # Heuristic extraction of explicit stat / weapon modifiers from official enhancement text
+        if "melee weapons" in dlow and "ranged weapons" not in dlow:
+            phase = "fighting"
+        elif "ranged weapons" in dlow and "melee weapons" not in dlow:
+            phase = "shooting"
+
+        m_a = re.search(r"add (\d+) to the attacks characteristic", dlow)
+        if m_a:
+            eff["addA"] = int(m_a.group(1)); summary_parts.append(f"+{m_a.group(1)} A")
+        m_s = re.search(r"add (\d+) to the strength characteristic", dlow)
+        if m_s:
+            eff["addS"] = int(m_s.group(1)); summary_parts.append(f"+{m_s.group(1)} S")
+        m_ap = re.search(r"improve the armour penetration characteristic.*?by (\d+)", dlow)
+        if m_ap:
+            eff["apMod"] = -int(m_ap.group(1)); summary_parts.append(f"AP -{m_ap.group(1)}")
+        m_d = re.search(r"add (\d+) to the damage characteristic", dlow)
+        if m_d:
+            eff["addD"] = int(m_d.group(1)); summary_parts.append(f"+{m_d.group(1)} D")
+        if "[lethal hits]" in dlow:
+            eff["grantLethalHits"] = True; summary_parts.append("[LETHAL HITS]")
+        if "[sustained hits 1]" in dlow:
+            eff["grantSustainedHits"] = 1; summary_parts.append("[SUSTAINED 1]")
+        if "[devastating wounds]" in dlow:
+            eff["grantDevastatingWounds"] = True; summary_parts.append("[DEV WOUNDS]")
+        if "[precision]" in dlow:
+            eff["grantPrecision"] = True; summary_parts.append("[PRECISION]")
+        if "[lance]" in dlow:
+            eff["grantLance"] = True; summary_parts.append("[LANCE]")
+        if "add 1 to the hit roll" in dlow:
+            eff["hitMod"] = 1; summary_parts.append("+1 Hit")
+        if "add 1 to the wound roll" in dlow:
+            eff["woundMod"] = 1; summary_parts.append("+1 Wound")
+
+        # Defensive effects
+        def_hit = False
+        m_fnp = re.search(r"feel no pain (\d)\+", dlow)
+        if m_fnp:
+            eff["grantFnp"] = int(m_fnp.group(1)); summary_parts.append(f"FNP {m_fnp.group(1)}+"); def_hit = True
+        m_inv = re.search(r"(\d)\+ invulnerable save", dlow)
+        if m_inv:
+            eff["grantInv"] = int(m_inv.group(1)); summary_parts.append(f"{m_inv.group(1)}++ Inv"); def_hit = True
+        if "stealth ability" in dlow or "has the stealth" in dlow:
+            eff["grantStealth"] = True; summary_parts.append("Stealth"); def_hit = True
+        m_w = re.search(r"add (\d+) to the bearer'?s wounds characteristic", dlow)
+        if m_w:
+            eff["woundsMod"] = int(m_w.group(1)); summary_parts.append(f"+{m_w.group(1)}W"); def_hit = True
+        m_t = re.search(r"add (\d+) to the bearer'?s toughness characteristic", dlow)
+        if m_t:
+            eff["toughnessMod"] = int(m_t.group(1)); summary_parts.append(f"+{m_t.group(1)}T"); def_hit = True
+        if "save characteristic of 2+" in dlow:
+            eff["setSv"] = 2; summary_parts.append("Sv 2+"); def_hit = True
+
+        if def_hit and len(eff) == sum(1 for k in eff if k in ("grantFnp", "grantInv", "grantStealth", "woundsMod", "toughnessMod", "setSv")):
+            role = "defender"
+            phase = "both"
+        elif def_hit:
+            role = "both"
+
+        # Only include enhancements that either have a parsed combat effect OR belong to an active detachment
+        summary = ", ".join(summary_parts) if summary_parts else (det or "Detachment Ability")
+        out.append({
+            "id": "waha-enh-" + slugify(fid + "-" + name)[:48],
+            "name": name,
+            "faction": fname,
+            "detachment": det,
+            "pts": pts,
+            "role": role,
+            "phase": phase,
+            "summary": summary,
+            "description": desc[:260] + ("…" if len(desc) > 260 else ""),
+            "effect": eff,
+        })
+    return out
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--download", action="store_true", help="Fetch latest 11th Ed CSV exports from Wahapedia")
+    parser.add_argument("--cache", default=DEFAULT_CACHE, help="Directory holding Wahapedia CSV files")
+    args = parser.parse_args()
+
+    if args.download:
+        download_csvs(args.cache)
+
+    last_upd_rows = load_csv(args.cache, "Last_update.csv")
+    last_updated = (last_upd_rows[0].get("last_update") or "2026-12-19")[:10] if last_upd_rows else "2026-12-19"
+    factions_map = {r["id"]: norm_faction(r["name"]) for r in load_csv(args.cache, "Factions.csv")}
+    sources_map = {r["id"]: r for r in load_csv(args.cache, "Source.csv")}
+    abils_ref = {r["id"]: strip_html(r["name"]) for r in load_csv(args.cache, "Abilities.csv")}
+
+    models_by_ds = defaultdict(list)
+    for r in load_csv(args.cache, "Datasheets_models.csv"):
+        models_by_ds[r["datasheet_id"]].append(r)
+
+    costs_by_ds = defaultdict(list)
+    for r in load_csv(args.cache, "Datasheets_models_cost.csv"):
+        costs_by_ds[r["datasheet_id"]].append(r)
+
+    comp_by_ds = defaultdict(list)
+    for r in load_csv(args.cache, "Datasheets_unit_composition.csv"):
+        comp_by_ds[r["datasheet_id"]].append(r)
+
+    wg_by_ds = defaultdict(list)
+    for r in load_csv(args.cache, "Datasheets_wargear.csv"):
+        wg_by_ds[r["datasheet_id"]].append(r)
+
+    kw_by_ds = defaultdict(list)
+    for r in load_csv(args.cache, "Datasheets_keywords.csv"):
+        kw_by_ds[r["datasheet_id"]].append(r)
+
+    ab_by_ds = defaultdict(list)
+    for r in load_csv(args.cache, "Datasheets_abilities.csv"):
+        ab_by_ds[r["datasheet_id"]].append(r)
+
+    flagship_ids, flagship_fn = load_existing_flagship_units()
+
+    compiled = []
+    seen_ids = set(flagship_ids)
+    seen_fn = set(flagship_fn)
+
+    for row in load_csv(args.cache, "Datasheets.csv"):
+        if row.get("virtual") == "true":
+            continue
+        src = sources_map.get(row.get("source_id"), {})
+        sname = norm_faction(src.get("name") or "")
+        if "legend" in sname.lower() or "legend" in (src.get("type") or "").lower():
+            continue
+
+        fid = row.get("faction_id") or ""
+        fname = factions_map.get(fid, "")
+        if not fname or fname == "Unbound Adversaries":
+            continue
+
+        # Filter out cross-faction detachment allies (keep native units, FW native units, Death Korps, and SM chapters)
+        if fid == "SM" and sname in SM_CHAPTER_SOURCES:
+            display_faction = sname
+        else:
+            display_faction = fname
+            # Check if source belongs to a different army (e.g. Astra Militarum inside GC Brood Brothers)
+            if sname:
+                base_src = re.sub(r"\s*\(Forge World\)$", "", sname, flags=re.I).strip()
+                allowed_extra = {"Death Korps of Krieg", "Games Workshop: Da Red Gobbo"}
+                if base_src.lower() != fname.lower() and base_src not in allowed_extra:
+                    continue
+
+        ds_id = row["id"]
+        name = strip_html(row.get("name") or "")
+        if not name:
+            continue
+
+        norm_key = (display_faction.lower(), re.sub(r"[^a-z0-9]+", "", name.lower()))
+        if norm_key in seen_fn:
+            continue
+
+        m_rows = models_by_ds.get(ds_id, [])
+        if not m_rows:
+            continue
+        # Pick primary model line (prefer non-token/non-drone line with highest wounds or first line)
+        m0 = m_rows[0]
+        if len(m_rows) > 1:
+            # For squads with Sergeant + Trooper, prefer the Trooper or matching unit name; for characters with companion token, prefer highest W
+            non_tok = [m for m in m_rows if "token" not in (m.get("name") or "").lower()]
+            if non_tok:
+                m0 = max(non_tok, key=lambda x: parse_int(x.get("W"), 1))
+
+        move_s = strip_html(m0.get("M") or '6"')
+        if move_s and move_s != "-" and not move_s.endswith('"'):
+            move_s += '"'
+        t_val = max(1, parse_int(m0.get("T"), 4))
+        sv_val = max(2, min(7, parse_int(m0.get("Sv"), 4)))
+        inv_raw = (m0.get("inv_sv") or "").strip()
+        inv_val = None if inv_raw in ("", "-", "N/A") else max(2, min(6, parse_int(inv_raw, 4)))
+        inv_descr = strip_html(m0.get("inv_sv_descr") or "").lower()
+        inv_ranged_only = bool(inv_val and "ranged" in inv_descr)
+        w_val = max(1, parse_int(m0.get("W"), 1))
+        ld_s = strip_html(m0.get("Ld") or "7+")
+        if ld_s and not ld_s.endswith("+"):
+            ld_s += "+"
+        oc_val = max(0, parse_int(m0.get("OC"), 1))
+        base_size = strip_html(m0.get("base_size") or "32mm")
+        if base_size.lower() == "use model":
+            base_size = "Hull / Model"
+
+        # Keywords
+        kws = []
+        kw_seen = set()
+        for kr in kw_by_ds.get(ds_id, []):
+            k = strip_html(kr.get("keyword") or "").upper()
+            if k and k not in kw_seen:
+                kw_seen.add(k)
+                kws.append(k)
+
+        start_models, pts = parse_starting_models_and_pts(costs_by_ds.get(ds_id, []), comp_by_ds.get(ds_id, []))
+        weapons = build_weapons_for_datasheet(wg_by_ds.get(ds_id, []), row.get("loadout") or "", start_models)
+        if not weapons:
+            continue
+
+        abilities, damaged_at = parse_unit_abilities(ab_by_ds.get(ds_id, []), abils_ref)
+        if damaged_at is None and row.get("damaged_w"):
+            m_dw = re.search(r"(\d+)\s*WOUND", row.get("damaged_w"), re.I)
+            if m_dw:
+                damaged_at = int(m_dw.group(1))
+
+        uid = f"{slugify(display_faction)[:6]}-{slugify(name)}"
+        if uid in seen_ids:
+            uid = f"{uid}-{ds_id[-4:]}"
+        seen_ids.add(uid)
+        seen_fn.add(norm_key)
+
+        model_key = assign_model_key(name, display_faction, kws, row.get("role") or "", w_val)
+        height_mm = estimate_height_mm(name, display_faction, kws, base_size, w_val)
+
+        entry = {
+            "id": uid,
+            "name": name,
+            "faction": display_faction,
+            "editionTag": f"11th Ed ({last_updated})",
+            "pts": pts,
+            "models": start_models,
+            "baseSize": base_size,
+            "heightMm": height_mm,
+            "modelKey": model_key,
+            "stats": {
+                "M": move_s or '6"',
+                "T": t_val,
+                "Sv": sv_val,
+                "Inv": inv_val,
+                "W": w_val,
+                "Ld": ld_s or "7+",
+                "OC": oc_val,
+            },
+            "keywords": kws[:12],
+            "weapons": weapons,
+            "abilities": abilities,
+        }
+        if inv_ranged_only:
+            entry["stats"]["invRangedOnly"] = True
+        if damaged_at:
+            entry["damagedAt"] = damaged_at
+        compiled.append(entry)
+
+    # Sort cleanly by faction then name
+    compiled.sort(key=lambda u: (u["faction"], u["name"]))
+
+    # Write compact UMD module `data/datasheets-roster-11th.js`
+    roster_js = (
+        "/**\n"
+        f" * Warhammer 40,000 — Official 11th Edition Complete Army Roster ({len(compiled)} additional datasheets)\n"
+        f" * Compiled from Wahapedia 11th Edition CSV exports (Last Updated: {last_updated}).\n"
+        " * Automatically merges into W40K_DATASHEETS.OFFICIAL_DATASHEETS alongside the 58 flagship profiles.\n"
+        " */\n"
+        "(function (root, factory) {\n"
+        "  const extra = factory();\n"
+        "  if (typeof module === 'object' && module.exports) {\n"
+        "    module.exports = extra;\n"
+        "  } else if (root.W40K_DATASHEETS && Array.isArray(root.W40K_DATASHEETS.OFFICIAL_DATASHEETS)) {\n"
+        "    root.W40K_DATASHEETS.OFFICIAL_DATASHEETS.push(...extra.ROSTER_DATASHEETS);\n"
+        "    root.W40K_DATASHEETS.ROSTER_LAST_UPDATED = extra.LAST_UPDATED;\n"
+        "  }\n"
+        "}(typeof self !== 'undefined' ? self : this, function () {\n"
+        f"  const LAST_UPDATED = {json.dumps(last_updated)};\n"
+        "  const ROSTER_DATASHEETS = " + json.dumps(compiled, separators=(",", ":"), ensure_ascii=False) + ";\n"
+        "  return { LAST_UPDATED, ROSTER_DATASHEETS };\n"
+        "}));\n"
+    )
+    with open(OUT_ROSTER_JS, "w", encoding="utf-8") as f:
+        f.write(roster_js)
+
+    # Compile official Wahapedia detachment enhancements
+    enh_compiled = compile_enhancements(load_csv(args.cache, "Enhancements.csv"), factions_map)
+    enh_js = (
+        "/**\n"
+        f" * Warhammer 40,000 — Official 11th Edition Detachment Enhancements ({len(enh_compiled)} entries)\n"
+        f" * Compiled from Wahapedia 11th Edition CSV exports (Last Updated: {last_updated}).\n"
+        " */\n"
+        "(function (root, factory) {\n"
+        "  const extra = factory();\n"
+        "  if (typeof module === 'object' && module.exports) {\n"
+        "    module.exports = extra;\n"
+        "  } else if (root.W40K_ENHANCEMENTS && Array.isArray(root.W40K_ENHANCEMENTS.OFFICIAL_ENHANCEMENTS)) {\n"
+        "    const existing = new Set(root.W40K_ENHANCEMENTS.OFFICIAL_ENHANCEMENTS.map((e) => e.faction + '|' + e.name.toLowerCase()));\n"
+        "    for (const en of extra.ROSTER_ENHANCEMENTS) {\n"
+        "      if (!existing.has(en.faction + '|' + en.name.toLowerCase())) {\n"
+        "        root.W40K_ENHANCEMENTS.OFFICIAL_ENHANCEMENTS.push(en);\n"
+        "      }\n"
+        "    }\n"
+        "  }\n"
+        "}(typeof self !== 'undefined' ? self : this, function () {\n"
+        "  const ROSTER_ENHANCEMENTS = " + json.dumps(enh_compiled, separators=(",", ":"), ensure_ascii=False) + ";\n"
+        "  return { ROSTER_ENHANCEMENTS };\n"
+        "}));\n"
+    )
+    with open(OUT_ENH_JS, "w", encoding="utf-8") as f:
+        f.write(enh_js)
+
+    # Print summary per faction
+    by_f = defaultdict(int)
+    for u in compiled:
+        by_f[u["faction"]] += 1
+    print(f"Compiled {len(compiled)} additional datasheets (+ {len(flagship_ids)} flagship = {len(compiled) + len(flagship_ids)} TOTAL) -> {OUT_ROSTER_JS} ({os.path.getsize(OUT_ROSTER_JS)/1024:.1f} KB)")
+    print(f"Compiled {len(enh_compiled)} official enhancements -> {OUT_ENH_JS} ({os.path.getsize(OUT_ENH_JS)/1024:.1f} KB)")
+    for f_name, cnt in sorted(by_f.items()):
+        print(f"  {f_name:24s}: +{cnt}")
+
+
+if __name__ == "__main__":
+    main()

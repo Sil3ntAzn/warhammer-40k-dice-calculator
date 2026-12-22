@@ -10,7 +10,9 @@ const PROJECT_ROOT = path.resolve(__dirname, '..');
 const require = createRequire(import.meta.url);
 const RULES = require('../data/rules-11th.js');
 const DATA = require('../data/datasheets-11th.js');
+const ROSTER = require('../data/datasheets-roster-11th.js');
 const ENH = require('../data/enhancements-11th.js');
+const ENH_ROSTER = require('../data/enhancements-roster-11th.js');
 const MODELS = require('../data/unit-models.js');
 const ENGINE = require('../engine/dice-engine.js');
 const SFX = require('../ui/sfx.js');
@@ -596,6 +598,62 @@ test('Melee-Only Both-Sides Fight Duel (melee-duel): Zero shooting, both sides f
   });
   assert.equal(simMelee.meleeOnly, true);
   approx(simMelee.winAProb + simMelee.winBProb + simMelee.drawProb, 1.0, 1e-6);
+});
+
+test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 76 HD-2D sprites, 925+ enhancements)', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  assert.ok(fullRoster.length >= 1000, `Expected >= 1,000 official units, got ${fullRoster.length}`);
+
+  const factions = new Set(fullRoster.map((u) => u.faction));
+  assert.equal(factions.size, 29, `Expected all 29 armies/chapters, got ${factions.size}`);
+  for (const f of factions) {
+    assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
+  }
+
+  // Verify ALL 76 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
+  assert.equal(catalogKeys.length, 76, `Expected 76 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  for (const key of catalogKeys) {
+    const m = MODELS.MODEL_CATALOG[key];
+    const p = path.join(PROJECT_ROOT, m.sprite);
+    assert.ok(fs.existsSync(p), `Missing HD-2D PNG sprite on disk: ${p}`);
+    const buf = fs.readFileSync(p);
+    assert.equal(buf.subarray(0, 4).toString('hex'), '89504e47', `Invalid PNG header for ${m.sprite}`);
+  }
+
+  // Validate every single one of the 1,010 datasheets & every weapon ability across the entire roster
+  const ids = new Set();
+  for (const u of fullRoster) {
+    assert.ok(!ids.has(u.id), `Duplicate datasheet id: ${u.id}`);
+    ids.add(u.id);
+    assert.ok(MODELS.MODEL_CATALOG[u.modelKey], `Unknown modelKey ${u.modelKey} on ${u.id}`);
+    assert.ok((u.heightMm || MODELS.MODEL_CATALOG[u.modelKey].heightMm) > 0, `Missing heightMm on ${u.id}`);
+    assert.ok(u.weapons && u.weapons.length > 0, `No weapons on ${u.id}`);
+    for (const w of u.weapons) {
+      for (const ab of (w.abilities || [])) {
+        assert.ok(RULES.WEAPON_ABILITIES[ab.id], `Unknown 11th Ed ability ${ab.id} on ${u.name} -> ${w.name}`);
+      }
+    }
+  }
+
+  // Spot-check newly imported armies & iconic datasheets
+  const byName = (nm) => fullRoster.find((u) => u.name.toLowerCase() === nm.toLowerCase());
+  for (const mustHave of [
+    'Roboute Guilliman', 'Lion El\'Jonson', 'Land Raider', 'Sanguinary Guard', 'Deathwing Knights',
+    'Bloodthirster', 'Great Unclean One', 'Lord of Change', 'Keeper of Secrets',
+    'Fulgrim', 'Noise Marines', 'Vindicare Assassin', 'Warhound Titan',
+    'Carnifexes', 'Norn Emissary', 'Monolith', 'Baneblade', 'Stompa'
+  ]) {
+    assert.ok(byName(mustHave), `Expected full roster to include "${mustHave}"`);
+  }
+
+  // Smoke-test live combat between two newly imported armies: Bloodthirster vs Warhound Titan!
+  const bt = byName('Bloodthirster');
+  const wt = byName('Warhound Titan');
+  const tl = ENGINE.rollLiveTimeline({ attacker: bt, defender: wt, mode: 'duel', options: { battleFrenzy: true } });
+  assert.ok(tl.events.length > 0, 'Bloodthirster vs Warhound Titan duel must produce events');
+
+  assert.ok(ENH_ROSTER.ROSTER_ENHANCEMENTS.length >= 900, `Expected >=900 official detachment enhancements, got ${ENH_ROSTER.ROSTER_ENHANCEMENTS.length}`);
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

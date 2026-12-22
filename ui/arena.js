@@ -1645,8 +1645,8 @@
       const isEliminated = disp.hp <= 0;
 
       // TRUE PROPORTIONAL TABLETOP SIZING using authentic miniature height in mm!
-      const hA = meta.heightMm || 39;
-      const hOther = otherMeta.heightMm || 39;
+      const hA = unit.heightMm || meta.heightMm || 39;
+      const hOther = otherUnit.heightMm || otherMeta.heightMm || 39;
       const maxPairMm = Math.max(hA, hOther, 58);
       const maxPixelHeight = Math.min(H * 0.72, 206);
       const relRatio = Math.pow(hA / maxPairMm, 0.78);

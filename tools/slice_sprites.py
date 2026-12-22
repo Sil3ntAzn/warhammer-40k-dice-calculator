@@ -80,6 +80,24 @@ SHEETS = [
             "tyr-tyrannofex", "gsc-aberrants", None,
         ],
     ),
+    (
+        "chaos_spritesheet_3x3_*.jpg",
+        3, 3, "green",
+        [
+            "daemon-bloodletter", "daemon-bloodthirster", "daemon-great-unclean",
+            "daemon-lord-of-change", "daemon-keeper-of-secrets", "daemon-pink-horror",
+            "ec-noise-marine", "ec-flawless-blade", "ec-fulgrim",
+        ],
+    ),
+    (
+        "warhammer_hd2d_spritesheet_3x3_*.jpg",
+        3, 3, "green",
+        [
+            "ia-inquisitor", "ia-assassin", "warhound-titan",
+            "ba-sanguinary-guard", "da-deathwing-knight", "sw-thunderwolf",
+            "sm-land-raider", "dru-raider", "am-sentinel",
+        ],
+    ),
 ]
 
 

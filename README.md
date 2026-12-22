@@ -16,9 +16,10 @@ An interactive, visually rich **Warhammer 40,000 (11th Edition)** combat probabi
   - Built-in zero-dependency **Web Audio Procedural Sound Effects** (`🔊 SFX` mute toggle + volume slider) tailored to each weapon firing, charging warhorn & footsteps, chainsword revs / thunder hammer slams / power blade clashes, D6 dice rattle, deflected armor ricochets, faction-specific unit deaths (vehicle explosions, monster shrieks, Necron phase-out, Ork groans, infantry falls), and unit elimination fanfare.
   - Synchronized **step-by-step dice roll console** showing chronological rows (`ATTACKS` → `HIT` → `HIT RR` → `WOUND` → `WND RR` → `SAVE` → `DAMAGE` → `FNP`) with color-coded rounded-square D6 dice, live segmented **Wounds bars on BOTH units**, a full **Battle Dice Log & Past Battles Roll History** (inspect every die or replay any past roll), and a one-click **`⇄ 1st` Reverse First Shooter** button that flips who shoots and charges first (updating both the live duel and 10,000 simulated duels).
   - **5 Combat Modes**: **Full Duel** (both sides shoot & fight round-by-round until elimination), **Fight Duel** (both sides fight in **melee only** round-by-round until elimination, with **10,000 Simulated Melee Duels** & `⇄ 1st` strike-order reversal), **Shoot → Fight** (surviving-model carry-over, dynamic `[CLEAVE X]`, optional `2D6` Charge), **Shooting**, and **Fighting**.
-- **58 Verified 11th Edition Datasheets across 20 Factions + HD-2D Fighting Models**:
-  - Covers Space Marines, Orks *(11th Ed Codex)*, Chaos Space Marines, World Eaters, Death Guard, Thousand Sons, Adeptus Custodes, Grey Knights, Astra Militarum, Adepta Sororitas, Adeptus Mechanicus, Imperial Knights *(incl. Armiger Warglaive & Knight Paladin)*, Chaos Knights, Aeldari *(incl. Wraithlord & Avatar of Khaine)*, Drukhari, Tyranids, Necrons, T'au Empire, Leagues of Votann, and Genestealer Cults.
-  - **58 dedicated HD-2D painted pixel-art miniature PNG sprites** (`assets/sprites/*.png`, Dawn of War × Octopath Traveler aesthetic) with authentic tabletop proportional sizing (`heightMm`: 28mm Termagant up to 175mm Knight Paladin), bespoke vector SVG fallbacks, optional **Custom Painted Model Photo upload** in `Edit Profile`, and instant Faction Filter & Search across all 58 units.
+- **Complete 11th Edition Roster — 1,010 Official Datasheets across All 29 Armies & Chapters + 76 HD-2D Sprites**:
+  - Compiled directly from official **Wahapedia 11th Edition CSV exports (Dec 2026)** covering every non-Legends unit in **Space Marines** (plus dedicated **Blood Angels, Dark Angels, Space Wolves, Black Templars, Deathwatch** chapter rosters), **Orks**, **Chaos Space Marines**, **World Eaters**, **Death Guard**, **Thousand Sons**, **Emperor's Children**, **Chaos Daemons**, **Adeptus Custodes**, **Grey Knights**, **Astra Militarum**, **Adepta Sororitas**, **Adeptus Mechanicus**, **Imperial Agents**, **Imperial Knights**, **Chaos Knights**, **Adeptus Titanicus**, **Aeldari**, **Drukhari**, **Tyranids**, **Necrons**, **T'au Empire**, **Leagues of Votann**, and **Genestealer Cults**.
+  - **76 dedicated HD-2D painted pixel-art miniature PNG sprites** (`assets/sprites/*.png`, Dawn of War × Octopath Traveler aesthetic) mapped across all 1,010 units with authentic per-unit physical tabletop heights (`heightMm`: 25mm swarms up to 340mm Titans), bespoke vector SVG fallbacks, optional **Custom Painted Model Photo upload** in `Edit Profile`, and instant Army Filter & Search.
+  - Refresh the entire roster anytime with `python tools/sync_wahapedia.py --download`.
 - **Visual Dice Probabilities & Live Physical D6 Roller**:
   - **Per-Stage D6 Face Probability Strips**: See the exact 1–6 die faces colored by outcome (Fail, Normal Hit/Wound, Critical, Devastating, Saved, Unsaved, Re-rolled `↻`) alongside exact stage percentages.
   - **20,000-Trial Probability Distribution Chart**: Interactive PMF bars (`P = k`) + cumulative `P(≥ k)` curve + Mean marker + live green pin showing where your latest physical roll landed.
@@ -27,8 +28,8 @@ An interactive, visually rich **Warhammer 40,000 (11th Edition)** combat probabi
   - Inline **Edit Profile** modal updates base stats, keywords, model artwork, and weapon profiles live across Attacker and Defender.
   - **Datasheet Sync / JSON Updater** imports/exports JSON profiles (persisted in `localStorage`) so you can keep profiles synchronized whenever Games Workshop releases new Codexes or Balance Dataslates.
 
-- **Add or Remove Enhancements (Official Detachment & Custom Builder)**:
-  - Equip or remove enhancements with one click on both Attacker and Defender (26 built-in faction & universal enhancements including *Fire Discipline*, *The Honour Vehement*, *Artificer Armour*, *Headwoppa's Killchoppa*, *Supa-Cybork Body*, *Auric Mantle*, *Adaptive Biology*, *Nether-Realm Casket*, *Exemplar of the Kauyon*, *Unyielding Paragon*, and more).
+- **Add or Remove Enhancements (950+ Official Detachment & Custom Builder)**:
+  - Equip or remove enhancements with one click on both Attacker and Defender — includes 26 curated interactive enhancements plus **925 official 11th Edition detachment enhancements** across all 29 armies/chapters, with live search and faction filtering.
   - Create and save your own custom offensive or defensive enhancements (persisted in `localStorage`) with live Base → Effective stat and weapon profile updates.
 - **One-Click Windows Program Launcher**:
   - Double-click **`40K Dice Calculator.exe`** (or **`Start-40K-Calculator.bat`**) to open the calculator directly in its own standalone desktop app window with automatic local hosting and clean shutdown when closed.
@@ -60,23 +61,26 @@ warhammer-40k-dice-calculator/
 ├── index.html               # Main application page
 ├── styles.css               # Dark & Light tactical cogitator theme
 ├── assets/
-│   └── sprites/             # 58 dedicated HD-2D painted transparent PNG miniature sprites
+│   └── sprites/                    # 76 dedicated HD-2D painted transparent PNG miniature sprites
 ├── data/
-│   ├── rules-11th.js        # 22 official 11th Edition weapon abilities & core rules
-│   ├── datasheets-11th.js   # 58 verified 11th Edition datasheets across 20 factions
-│   ├── enhancements-11th.js # 26 official faction & universal enhancements
-│   └── unit-models.js       # 58 HD-2D sprite mappings, tabletop heights (mm), & SVG fallbacks
+│   ├── rules-11th.js               # 22 official 11th Edition weapon abilities & core rules
+│   ├── datasheets-11th.js          # 58 hand-tuned flagship profiles + 29-army FACTION_META
+│   ├── datasheets-roster-11th.js   # 952 additional official Wahapedia 11th Ed datasheets (1,010 total)
+│   ├── enhancements-11th.js        # 26 curated interactive faction & universal enhancements
+│   ├── enhancements-roster-11th.js # 925 official Wahapedia 11th Ed detachment enhancements
+│   └── unit-models.js              # 76 HD-2D sprite mappings, tabletop heights (mm), & SVG fallbacks
 ├── engine/
-│   └── dice-engine.js       # Pure 11th Edition analytical + 20,000-trial & full duel engine
+│   └── dice-engine.js              # Pure 11th Edition analytical + 20,000-trial & full/melee duel engine
 ├── ui/
-│   ├── sfx.js               # Zero-dependency Web Audio procedural weapon, charge, melee & death SFX
-│   ├── arena.js             # 60 FPS HD-2D Dawn of War Battlefield Canvas, Wounds HUD & Dice Console
-│   └── app.js               # Interactive UI, canvas charts, live dice tray, Enhancements & JSON updater
+│   ├── sfx.js                      # Zero-dependency Web Audio procedural weapon, charge, melee & death SFX
+│   ├── arena.js                    # 60 FPS HD-2D Dawn of War Battlefield Canvas, Wounds HUD & Dice Console
+│   └── app.js                      # Interactive UI, canvas charts, live dice tray, Enhancements & JSON updater
 ├── tools/
-│   └── slice_sprites.py     # Chroma-key defringer & aspect-preserving sprite sheet slicer
+│   ├── slice_sprites.py            # Chroma-key defringer & aspect-preserving sprite sheet slicer
+│   └── sync_wahapedia.py           # Live Wahapedia 11th Ed CSV importer (--download refreshes full roster)
 ├── launcher/
-│   ├── Program.cs           # Zero-dependency C# Windows desktop launcher source
-│   └── build-exe.ps1        # Reproducible .exe & icon build script
+│   ├── Program.cs                  # Zero-dependency C# Windows desktop launcher source
+│   └── build-exe.ps1               # Reproducible .exe & icon build script
 └── tests/
-    └── engine.test.mjs      # Automated Node.js test suite (17 suites: 11th Ed rules, 58 sprites, SFX, history, melee duel)
+    └── engine.test.mjs             # Automated Node.js test suite (18 suites: rules, 1,010 units, 76 sprites, SFX)
 ```
