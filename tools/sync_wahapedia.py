@@ -82,6 +82,31 @@ def strip_html(text):
     return re.sub(r"\s+", " ", s).strip()
 
 
+MINOR_TITLE_WORDS = {"Of", "In", "The", "And", "With", "On"}
+HYPHEN_KEEP_LOWER = {"at", "of", "in", "the", "on", "to", "and", "de", "la", "du"}
+
+
+def polish_unit_name(name):
+    """Normalize Wahapedia casing quirks (e.g. 'Brother-captain' -> 'Brother-Captain', 'Beasts Of Nurgle' -> 'Beasts of Nurgle')."""
+    if not name:
+        return ""
+    s = name.strip()
+    # 1. Lowercase mid-name English prepositions/articles/conjunctions (preserve start of name!)
+    tokens = s.split(" ")
+    for i in range(1, len(tokens)):
+        if tokens[i] in MINOR_TITLE_WORDS:
+            tokens[i] = tokens[i].lower()
+    s = " ".join(tokens)
+    # 2. Capitalize proper hyphenated segments (e.g. 'Brother-captain' -> 'Brother-Captain', 'Voidsmen-at-arms' -> 'Voidsmen-at-Arms')
+    def _cap_hyphen(m):
+        seg = m.group(1)
+        if seg.lower() in HYPHEN_KEEP_LOWER and m.end() < len(s) and s[m.end()] == "-":
+            return "-" + seg.lower()
+        return "-" + seg[0].upper() + seg[1:]
+    s = re.sub(r"-([a-z][a-zA-Z']*)", _cap_hyphen, s)
+    return s
+
+
 def slugify(text):
     s = text.lower().replace("’", "").replace("'", "")
     s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
@@ -161,7 +186,37 @@ def load_csv(cache_dir, fn):
     if not os.path.exists(p):
         return []
     with open(p, encoding="utf-8-sig", newline="") as f:
-        return list(csv.DictReader(f, delimiter="|"))
+        raw_lines = f.read().splitlines()
+    if not raw_lines:
+        return []
+    header = raw_lines[0]
+    expected_pipes = header.count("|")
+    if expected_pipes <= 0:
+        return list(csv.DictReader(raw_lines, delimiter="|"))
+    # Reassemble Wahapedia records split by unquoted newlines inside HTML/flavor fields
+    repaired = [header]
+    buf = ""
+    for ln in raw_lines[1:]:
+        if not buf:
+            if not ln.strip():
+                continue
+            buf = ln
+        else:
+            buf = (buf + " " + ln) if ln else buf
+        if buf.count("|") >= expected_pipes:
+            repaired.append(buf)
+            buf = ""
+    if buf and buf.count("|") >= expected_pipes:
+        repaired.append(buf)
+    return list(csv.DictReader(repaired, delimiter="|"))
+
+
+FLAGSHIP_WAHA_ALIASES = {
+    ("orks", "boyz"): "ork-boyz",
+    ("adeptus custodes", "custodianguardsodality"): "custodes-guard",
+    ("grey knights", "brotherhoodterminatorsquad"): "gk-terminators",
+    ("space marines", "eradicatorsquadwithmeltarifles"): "sm-eradicator-squad",
+}
 
 
 def load_existing_flagship_units():
@@ -169,16 +224,21 @@ def load_existing_flagship_units():
     cmd = [
         "node", "-e",
         "const d = require('./data/datasheets-11th.js').OFFICIAL_DATASHEETS;"
-        "console.log(JSON.stringify(d.map(u => ({ id: u.id, faction: u.faction, name: u.name }))));"
+        "console.log(JSON.stringify(d.map(u => ({ id: u.id, faction: u.faction, name: u.name, models: u.models || 1 }))));"
     ]
     out = subprocess.check_output(cmd, cwd=PROJECT_DIR, text=True)
     items = json.loads(out)
     by_fn = {}
     by_id = set()
+    by_models = {}
     for it in items:
         by_id.add(it["id"])
+        by_models[it["id"]] = int(it.get("models") or 1)
         by_fn[(norm_faction(it["faction"]).lower(), re.sub(r"[^a-z0-9]+", "", it["name"].lower()))] = it["id"]
-    return by_id, by_fn
+    for alias_key, fid in FLAGSHIP_WAHA_ALIASES.items():
+        if fid in by_id:
+            by_fn[alias_key] = fid
+    return by_id, by_fn, by_models
 
 
 def parse_wargear_abilities(desc_raw):
@@ -1139,8 +1199,9 @@ def extract_enhancement_restriction(desc):
     return ""
 
 
-def compile_enhancement_eligibility(cache_dir, factions_map, sources_map):
-    """Build exact official 11th Edition enhancement -> eligible unit names map from Datasheets_enhancements.csv."""
+def compile_enhancement_eligibility(cache_dir, factions_map, sources_map, ba_det_ids=None):
+    """Build exact official 11th Edition Matched Play enhancement -> eligible unit names map from Datasheets_enhancements.csv."""
+    ba_det_ids = ba_det_ids or set()
     # Index datasheet metadata + Epic Hero detection
     kw_by_ds = defaultdict(set)
     for kr in load_csv(cache_dir, "Datasheets_keywords.csv"):
@@ -1158,7 +1219,7 @@ def compile_enhancement_eligibility(cache_dir, factions_map, sources_map):
         if "legend" in sname.lower() or "legend" in (src.get("type") or "").lower():
             continue
         did = (row.get("id") or "").strip()
-        name = strip_html(row.get("name") or "")
+        name = polish_unit_name(strip_html(row.get("name") or ""))
         if not did or not name:
             continue
         role_low = (row.get("role") or "").lower()
@@ -1176,14 +1237,18 @@ def compile_enhancement_eligibility(cache_dir, factions_map, sources_map):
             if did and eid and did in ds_info:
                 ds_ids_by_waha_enh[eid].add(did)
 
-    # Map each enhancement's app ID -> { isUpgrade, restriction, units }
+    # Map each enhancement's app ID -> { isUpgrade, restriction, units } (Matched Play only!)
     elig_map = {}
     meta_by_waha_id = {}
     for r in load_csv(cache_dir, "Enhancements.csv"):
         waha_eid = (r.get("id") or "").strip()
+        did_det = (r.get("detachment_id") or "").strip()
+        det_name = strip_html(r.get("detachment") or "")
         fid = (r.get("faction_id") or "").strip()
         name = strip_html(r.get("name") or "")
         if not name or not fid:
+            continue
+        if did_det in ba_det_ids or det_name.lower().startswith("boarding "):
             continue
         desc = strip_html(r.get("description") or "")
         dlow = desc.lower()
@@ -1235,26 +1300,39 @@ def compile_enhancement_eligibility(cache_dir, factions_map, sources_map):
     return out_map, meta_by_waha_id
 
 
-def compile_enhancements(enh_rows, factions_map, elig_by_waha=None):
-    """Compile official 11th Ed Detachment Enhancements across all factions."""
+def compile_enhancements(enh_rows, factions_map, elig_by_waha=None, ba_det_ids=None):
+    """Compile official 11th Ed Matched Play Detachment Enhancements across all factions (excluding Boarding Actions)."""
     out = []
     seen = set()
+    seen_ids = set()
     elig_by_waha = elig_by_waha or {}
+    ba_det_ids = ba_det_ids or set()
     for r in enh_rows:
         name = strip_html(r.get("name") or "")
         fid = (r.get("faction_id") or "").strip()
-        if not name or not fid:
+        did_det = (r.get("detachment_id") or "").strip()
+        if not name or not fid or fid not in factions_map:
             continue
-        fname = norm_faction(factions_map.get(fid, fid))
+        fname = norm_faction(factions_map[fid])
         det = strip_html(r.get("detachment") or "")
+        if did_det in ba_det_ids or det.lower().startswith("boarding "):
+            continue
+        # Map Space Marine chapter detachments to their chapter faction so chapter enhancements filter accurately
+        if fname == "Space Marines" and det in SM_CHAPTER_DETACHMENTS:
+            fname = SM_CHAPTER_DETACHMENTS[det]
         desc = strip_html(r.get("description") or "")
         if "cannot be given enhancements" in desc.lower():
             continue
         pts = parse_int(r.get("cost"), 15)
-        sig = (fname.lower(), name.lower())
+        norm_enh_name = re.sub(r"[^a-z0-9]+", "", name.lower())
+        sig = (fname.lower(), norm_enh_name)
         if sig in seen:
             continue
         seen.add(sig)
+        app_id = "waha-enh-" + slugify(fid + "-" + name)[:48]
+        if app_id in seen_ids:
+            continue
+        seen_ids.add(app_id)
         waha_eid = (r.get("id") or "").strip()
         emeta = elig_by_waha.get(waha_eid, {})
         is_upgrade = bool(emeta.get("isUpgrade")) or str(r.get("upgrade") or "").strip().lower() == "true"
@@ -1327,7 +1405,7 @@ def compile_enhancements(enh_rows, factions_map, elig_by_waha=None):
         # Only include enhancements that either have a parsed combat effect OR belong to an active detachment
         summary = ", ".join(summary_parts) if summary_parts else (det or "Detachment Ability")
         item = {
-            "id": "waha-enh-" + slugify(fid + "-" + name)[:48],
+            "id": app_id,
             "name": name,
             "faction": fname,
             "detachment": det,
@@ -1682,7 +1760,7 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, last_u
         if not fname or fname == "Unbound Adversaries":
             continue
         display_faction = sname if (fid == "SM" and sname in SM_CHAPTER_SOURCES) else fname
-        name = strip_html(row.get("name") or "")
+        name = polish_unit_name(strip_html(row.get("name") or ""))
         if not name:
             continue
         tiers = parse_cost_tiers(costs_by_ds.get(row["id"], []))
@@ -1690,6 +1768,17 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, last_u
             key = f"{display_faction.lower()}|{re.sub(r'[^a-z0-9]+', '', name.lower())}"
             if key not in cost_tiers or len(tiers) > len(cost_tiers[key]):
                 cost_tiers[key] = tiers
+
+    # Mirror Wahapedia Cost Tiers onto our 4 aliased flagship names so Battle Forge shows exact multi-size pricing!
+    cost_tier_aliases = [
+        ("orks|boyz", "orks|orkboyz"),
+        ("adeptus custodes|custodianguardsodality", "adeptus custodes|custodianguard"),
+        ("grey knights|brotherhoodterminatorsquad", "grey knights|brotherhoodterminators"),
+        ("space marines|eradicatorsquadwithmeltarifles", "space marines|eradicatorsquad"),
+    ]
+    for src_k, dst_k in cost_tier_aliases:
+        if src_k in cost_tiers and dst_k not in cost_tiers:
+            cost_tiers[dst_k] = cost_tiers[src_k]
 
     # 6. Official Leader -> Bodyguard Pairings & "While leading a unit" Combat Buffs!
     leaders_map = compile_leader_rules(cache_dir, factions_map, sources_map)
@@ -1886,7 +1975,7 @@ def compile_leader_rules(cache_dir, factions_map, sources_map):
         if not fname or fname == "Unbound Adversaries":
             continue
         display_faction = sname if (fid == "SM" and sname in SM_CHAPTER_SOURCES) else fname
-        name = strip_html(row.get("name") or "")
+        name = polish_unit_name(strip_html(row.get("name") or ""))
         if not name:
             continue
         footer = strip_html(row.get("leader_footer") or "")
@@ -2038,8 +2127,22 @@ def main():
     for r in load_csv(args.cache, "Datasheets_abilities.csv"):
         ab_by_ds[r["datasheet_id"]].append(r)
 
-    flagship_ids, flagship_fn_map = load_existing_flagship_units()
+    flagship_ids, flagship_fn_map, flagship_models = load_existing_flagship_units()
     flagship_sync = {}
+
+    # Detect Boarding Actions detachment IDs up front so Boarding Actions 0-pt enhancements never pollute Matched Play!
+    ba_det_ids = set()
+    for r in load_csv(args.cache, "Detachments.csv"):
+        did = (r.get("id") or "").strip()
+        dtype = strip_html(r.get("type") or "")
+        dname = strip_html(r.get("name") or "")
+        if did and ("boarding" in dtype.lower() or dname.lower().startswith("boarding ")):
+            ba_det_ids.add(did)
+    for r in load_csv(args.cache, "Stratagems.csv"):
+        did = (r.get("detachment_id") or "").strip()
+        stype = strip_html(r.get("type") or "")
+        if did and ("boarding action" in stype.lower() or "challenger" in stype.lower()):
+            ba_det_ids.add(did)
 
     compiled = []
     seen_ids = set(flagship_ids)
@@ -2071,15 +2174,21 @@ def main():
                     continue
 
         ds_id = row["id"]
-        name = strip_html(row.get("name") or "")
+        name = polish_unit_name(strip_html(row.get("name") or ""))
         if not name:
             continue
 
         norm_key = (display_faction.lower(), re.sub(r"[^a-z0-9]+", "", name.lower()))
         if norm_key in flagship_fn_map:
-            # Keep flagship profile hand-crafted while still syncing its latest live Wahapedia MFM points!
+            # Keep flagship profile hand-crafted while syncing its exact model-count live Wahapedia MFM points!
             fid_match = flagship_fn_map[norm_key]
-            _, live_pts = parse_starting_models_and_pts(costs_by_ds.get(ds_id, []), comp_by_ds.get(ds_id, []))
+            want_models = flagship_models.get(fid_match, 1)
+            tiers_match = parse_cost_tiers(costs_by_ds.get(ds_id, []))
+            exact_tier = next((t for t in tiers_match if t["models"] == want_models), None)
+            if exact_tier and exact_tier["pts"] > 0:
+                live_pts = exact_tier["pts"]
+            else:
+                _, live_pts = parse_starting_models_and_pts(costs_by_ds.get(ds_id, []), comp_by_ds.get(ds_id, []))
             if live_pts > 0 and fid_match not in flagship_sync:
                 flagship_sync[fid_match] = {"pts": live_pts, "editionTag": f"11th Ed ({last_updated})"}
             continue
@@ -2212,11 +2321,11 @@ def main():
     with open(OUT_ROSTER_JS, "w", encoding="utf-8", newline="\n") as f:
         f.write(roster_js)
 
-    # Compile official Wahapedia Enhancement -> Eligible Units table from Datasheets_enhancements.csv
-    enh_elig_map, enh_elig_by_waha = compile_enhancement_eligibility(args.cache, factions_map, sources_map)
+    # Compile official Wahapedia Enhancement -> Eligible Units table from Datasheets_enhancements.csv (Matched Play only)
+    enh_elig_map, enh_elig_by_waha = compile_enhancement_eligibility(args.cache, factions_map, sources_map, ba_det_ids)
 
-    # Compile official Wahapedia detachment enhancements
-    enh_compiled = compile_enhancements(load_csv(args.cache, "Enhancements.csv"), factions_map, enh_elig_by_waha)
+    # Compile official Wahapedia Matched Play detachment enhancements (excluding Boarding Actions)
+    enh_compiled = compile_enhancements(load_csv(args.cache, "Enhancements.csv"), factions_map, enh_elig_by_waha, ba_det_ids)
     enh_js = (
         "/**\n"
         f" * Warhammer 40,000 — Official 11th Edition Detachment Enhancements ({len(enh_compiled)} entries)\n"
@@ -2227,9 +2336,14 @@ def main():
         "  if (typeof module === 'object' && module.exports) {\n"
         "    module.exports = extra;\n"
         "  } else if (root.W40K_ENHANCEMENTS && Array.isArray(root.W40K_ENHANCEMENTS.OFFICIAL_ENHANCEMENTS)) {\n"
-        "    const existing = new Set(root.W40K_ENHANCEMENTS.OFFICIAL_ENHANCEMENTS.map((e) => e.faction + '|' + e.name.toLowerCase()));\n"
+        "    const enhKey = (e) => String(e.faction || '').toLowerCase() + '|' + String(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '');\n"
+        "    const existing = new Set(root.W40K_ENHANCEMENTS.OFFICIAL_ENHANCEMENTS.map(enhKey));\n"
+        "    const existingIds = new Set(root.W40K_ENHANCEMENTS.OFFICIAL_ENHANCEMENTS.map((e) => e.id));\n"
         "    for (const en of extra.ROSTER_ENHANCEMENTS) {\n"
-        "      if (!existing.has(en.faction + '|' + en.name.toLowerCase())) {\n"
+        "      const k = enhKey(en);\n"
+        "      if (!existing.has(k) && !existingIds.has(en.id)) {\n"
+        "        existing.add(k);\n"
+        "        existingIds.add(en.id);\n"
         "        root.W40K_ENHANCEMENTS.OFFICIAL_ENHANCEMENTS.push(en);\n"
         "      }\n"
         "    }\n"
@@ -2239,7 +2353,7 @@ def main():
         "  return { ROSTER_ENHANCEMENTS };\n"
         "}));\n"
     )
-    with open(OUT_ENH_JS, "w", encoding="utf-8") as f:
+    with open(OUT_ENH_JS, "w", encoding="utf-8", newline="\n") as f:
         f.write(enh_js)
 
     # Compile official 11th Edition Codex Data: Detachments, Detachment Rules, Stratagems, Army Rules & Exact Cost Tiers!

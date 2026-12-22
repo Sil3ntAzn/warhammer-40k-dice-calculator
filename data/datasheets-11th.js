@@ -504,9 +504,9 @@
     // ADEPTUS CUSTODES (2)
     // =========================================================================
     {
-      id: 'custodes-guard', name: 'Custodian Guard', faction: 'Adeptus Custodes', pts: 225,
+      id: 'custodes-guard', name: 'Custodian Guard', faction: 'Adeptus Custodes', pts: 230,
       modelKey: 'custodian-guard', baseSize: '40mm', editionTag: '11th Ed · wh40k11ed', lastUpdated: '2026-12-09',
-      models: 5, stats: { M: '8"', T: 7, Sv: 2, Inv: 4, W: 5, Ld: '6+', OC: 2 },
+      models: 3, stats: { M: '8"', T: 7, Sv: 2, Inv: 4, W: 5, Ld: '6+', OC: 2 },
       keywords: ['INFANTRY', 'BATTLELINE', 'IMPERIUM', 'ADEPTUS CUSTODES'],
       abilities: [
         { id: 'impenetrable-defence', name: 'Impenetrable Defence (Obj → Sustained 1)', role: 'attacker', phase: 'both', defaultActive: false, description: 'Attacks gain [SUSTAINED HITS 1 (non-MONSTER/VEHICLE)] on objectives.', effect: { grantAbility: { id: 'SUSTAINED HITS', value: 1, condition: 'non-MONSTER/VEHICLE' } } },
@@ -514,8 +514,8 @@
         { id: 'martial-katah-lethal', name: 'Martial Ka\'tah — Rendax (Lethal Hits)', role: 'attacker', phase: 'fighting', defaultActive: false, description: 'Melee gains [LETHAL HITS].', effect: { grantAbility: { id: 'LETHAL HITS' } } }
       ],
       weapons: [
-        { id: 'guardian-spear-ranged', name: 'Guardian Spear (Ranged)', phase: 'shooting', range: '24"', A: '2', skill: 2, S: 5, AP: -1, D: '2', count: 5, active: true, abilities: [{ id: 'ASSAULT' }, { id: 'RAPID FIRE', value: 2 }] },
-        { id: 'guardian-spear-melee', name: 'Guardian Spear (Melee)', phase: 'fighting', range: 'Melee', A: '6', skill: 2, S: 8, AP: -2, D: '2', count: 5, active: true, abilities: [] }
+        { id: 'guardian-spear-ranged', name: 'Guardian Spear (Ranged)', phase: 'shooting', range: '24"', A: '2', skill: 2, S: 5, AP: -1, D: '2', count: 3, active: true, abilities: [{ id: 'ASSAULT' }, { id: 'RAPID FIRE', value: 2 }] },
+        { id: 'guardian-spear-melee', name: 'Guardian Spear (Melee)', phase: 'fighting', range: 'Melee', A: '6', skill: 2, S: 8, AP: -2, D: '2', count: 3, active: true, abilities: [] }
       ]
     },
     {

@@ -41,7 +41,7 @@ CANONICAL_FACTIONS = {
     "Blood Angels": ("Imperium", "ba-sanguinary-guard"),
     "Dark Angels": ("Imperium", "da-deathwing-knight"),
     "Space Wolves": ("Imperium", "sw-thunderwolf"),
-    "Black Templars": ("Imperium", "bladeguard"),
+    "Black Templars": ("Imperium", "sm-chaplain"),
     "Deathwatch": ("Imperium", "bladeguard"),
     "Adeptus Custodes": ("Imperium", "custodian-guard"),
     "Adepta Sororitas": ("Imperium", "sister-of-battle"),
@@ -668,6 +668,45 @@ def main():
             for lid, result in pool.map(_download_one, to_fetch):
                 if result:
                     bundled_lists[lid] = result
+
+    # Deduplicate identical player+faction+list-text submissions (e.g., same GT list uploaded under two list IDs)
+    deduped_lists = {}
+    seen_list_sigs = {}
+    ranked_bundled = sorted(
+        bundled_lists.items(),
+        key=lambda kv: (
+            int(kv[1].get("ranking") or 4),
+            0 if kv[1].get("record") else 1,
+            0 if kv[1].get("eventUrl") else 1,
+            -(int(kv[1].get("eventPlayers") or 0)),
+        ),
+    )
+    # Sort newest first after rank/richness check so we keep the richest, highest-ranked copy
+    ranked_bundled.sort(
+        key=lambda kv: (
+            kv[1].get("date") or "",
+            -(int(kv[1].get("ranking") or 4)),
+            1 if kv[1].get("record") else 0,
+            int(kv[1].get("eventPlayers") or 0),
+        ),
+        reverse=True,
+    )
+    dropped_dups = 0
+    for lid, item in ranked_bundled:
+        norm_txt = re.sub(r"\s+", " ", (item.get("text") or "").strip().lower())
+        sig = (
+            (item.get("faction") or "").lower(),
+            (item.get("player") or "").strip().lower(),
+            norm_txt[:180],
+        )
+        if sig in seen_list_sigs:
+            dropped_dups += 1
+            continue
+        seen_list_sigs[sig] = lid
+        deduped_lists[lid] = item
+    bundled_lists = deduped_lists
+    if dropped_dups:
+        print(f"Deduplicated {dropped_dups} duplicate tournament list submission(s).")
 
     print(f"Successfully bundled {len(bundled_lists)} tournament army lists across {len({v['faction'] for v in bundled_lists.values()})} factions.")
 

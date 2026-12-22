@@ -1733,6 +1733,10 @@
     'chaosspacemarines': 'legionaries',
     'custodianguard': 'custodianguardsodality',
     'custodianguardsodality': 'custodianguard',
+    'brotherhoodterminators': 'brotherhoodterminatorsquad',
+    'brotherhoodterminatorsquad': 'brotherhoodterminators',
+    'eradicatorsquad': 'eradicatorsquadwithmeltarifles',
+    'eradicatorsquadwithmeltarifles': 'eradicatorsquad',
     'allaruscutodians': 'allaruscustodians',
     'battlesisterssquad': 'battlesisterssquad'
   };
@@ -2666,16 +2670,16 @@
     if (!enh || !codex || !codex.ENHANCEMENT_ELIGIBILITY) return null;
     const map = codex.ENHANCEMENT_ELIGIBILITY;
     if (enh.id && map[enh.id]) return map[enh.id];
-    // Fallback: match curated enhancement by faction + name against codex detachments
+    // Fallback: match curated enhancement by faction + normalized name against codex detachments
     if (enh.name && Array.isArray(codex.DETACHMENTS)) {
-      const targetName = String(enh.name).toLowerCase().trim();
+      const targetName = normEnhUnitName(enh.name);
       const targetFac = String(enh.faction || '').toLowerCase();
       for (const det of codex.DETACHMENTS) {
         if (targetFac && targetFac !== 'universal' && det.faction.toLowerCase() !== targetFac) {
           if (!(targetFac === 'space marines' && ENH_SM_CHAPTERS.has(det.faction))) continue;
         }
         for (const de of (det.enhancements || [])) {
-          if (String(de.name || '').toLowerCase().trim() === targetName && map[de.id]) {
+          if (normEnhUnitName(de.name) === targetName && map[de.id]) {
             return map[de.id];
           }
         }

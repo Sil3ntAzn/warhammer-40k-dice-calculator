@@ -16,6 +16,17 @@
   const ENH_STORAGE_KEY = 'w40k_11th_custom_enhancements_v1';
   const THEME_KEY = 'w40k_11th_theme';
 
+  const LEGACY_UNIT_ID_MAP = {
+    'orks-boyz': 'ork-boyz',
+    'adeptu-custodian-guard-sodality': 'custodes-guard',
+    'grey-k-brotherhood-terminator-squad': 'gk-terminators',
+    'space--eradicator-squad-with-melta-rifles': 'sm-eradicator-squad'
+  };
+
+  function migrateUnitId(id) {
+    return (id && LEGACY_UNIT_ID_MAP[id]) || id;
+  }
+
   // =========================================================================
   // 1. STATE & LIVE DATASHEET STORE
   // =========================================================================
@@ -24,7 +35,19 @@
   }
 
   function loadEnhancementCatalog() {
-    const base = deepClone((ENH && ENH.OFFICIAL_ENHANCEMENTS) || []);
+    const rawBase = deepClone((ENH && ENH.OFFICIAL_ENHANCEMENTS) || []);
+    const enhNormKey = (e) => `${String(e.faction || '').toLowerCase()}|${String(e.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}`;
+    const seenKeys = new Set();
+    const seenIds = new Set();
+    const base = [];
+    for (const e of rawBase) {
+      if (!e || !e.id || !e.name) continue;
+      const k = enhNormKey(e);
+      if (seenIds.has(e.id) || seenKeys.has(k)) continue;
+      seenIds.add(e.id);
+      seenKeys.add(k);
+      base.push(e);
+    }
     try {
       const raw = localStorage.getItem(ENH_STORAGE_KEY);
       if (!raw) return base;
@@ -157,7 +180,8 @@
   };
 
   function getCatalogUnit(id) {
-    return state.catalog.find((u) => u.id === id) || state.catalog[0];
+    const resolved = migrateUnitId(id);
+    return state.catalog.find((u) => u.id === resolved) || state.catalog.find((u) => u.id === id) || state.catalog[0];
   }
 
   function initAbilityMap(unit, role) {
@@ -3793,8 +3817,8 @@
     }
 
     // 2. Incoming Shared Arena Matchup (?v=arena&a=...&b=...)
-    const unitAId = params.get('a');
-    const unitBId = params.get('b');
+    const unitAId = migrateUnitId(params.get('a'));
+    const unitBId = migrateUnitId(params.get('b'));
     if (unitAId || unitBId) {
       const validModes = new Set(['duel', 'shoot-duel', 'melee-duel', 'both', 'shooting', 'fighting']);
       const modeParam = params.get('m');
@@ -3807,8 +3831,8 @@
         loadAttacker(unitAId, false);
         const ma = parseInt(params.get('ma'), 10);
         if (ma >= 1 && ma <= 30) setAttackerModelCount(ma);
-        const la = params.get('la');
-        const spa = params.get('spa');
+        const la = migrateUnitId(params.get('la'));
+        const spa = migrateUnitId(params.get('spa'));
         const validLa = la && state.catalog.some((u) => u.id === la) ? la : null;
         const validSpa = spa && state.catalog.some((u) => u.id === spa) ? spa : null;
         if (validLa || validSpa) attachAttackerLeader(validLa, validSpa);
@@ -3818,8 +3842,8 @@
         loadDefender(unitBId, false);
         const mb = parseInt(params.get('mb'), 10);
         if (mb >= 1 && mb <= 30) state.options.defender.models = mb;
-        const lb = params.get('lb');
-        const spb = params.get('spb');
+        const lb = migrateUnitId(params.get('lb'));
+        const spb = migrateUnitId(params.get('spb'));
         const validLb = lb && state.catalog.some((u) => u.id === lb) ? lb : null;
         const validSpb = spb && state.catalog.some((u) => u.id === spb) ? spb : null;
         if (validLb || validSpb) attachDefenderLeader(validLb, validSpb);
@@ -4149,7 +4173,7 @@
       });
     });
 
-    // Random Duel QoL Generator (picks a balanced matchup from all 1,010 official units!)
+    // Random Duel QoL Generator (picks a balanced matchup from all 1,006 official units!)
     const btnRandom = document.getElementById('btnRandomDuel');
     if (btnRandom) {
       btnRandom.addEventListener('click', () => {
@@ -4159,7 +4183,7 @@
         }
         const pool = state.catalog;
         if (pool.length < 2) return;
-        const pickA = pool[Math.floor(Math.random() * pool.length)];
+        let pickA = pool[Math.floor(Math.random() * pool.length)];
         let pickB = null;
         for (let tries = 0; tries < 18; tries++) {
           const cand = pool[Math.floor(Math.random() * pool.length)];

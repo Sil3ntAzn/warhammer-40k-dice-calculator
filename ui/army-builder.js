@@ -111,6 +111,32 @@
       .replace(/"/g, '&quot;');
   }
 
+  const LEGACY_UNIT_ID_MAP = {
+    'orks-boyz': 'ork-boyz',
+    'adeptu-custodian-guard-sodality': 'custodes-guard',
+    'grey-k-brotherhood-terminator-squad': 'gk-terminators',
+    'space--eradicator-squad-with-melta-rifles': 'sm-eradicator-squad'
+  };
+
+  const UNIT_NAME_ALIASES = {
+    'orks|boyz': 'ork-boyz',
+    'adeptus custodes|custodianguardsodality': 'custodes-guard',
+    'grey knights|brotherhoodterminatorsquad': 'gk-terminators',
+    'space marines|eradicatorsquadwithmeltarifles': 'sm-eradicator-squad',
+    'space marines|eradicatorsquad': 'sm-eradicator-squad'
+  };
+
+  const COST_TIER_NAME_ALIASES = {
+    'orkboyz': 'boyz',
+    'custodianguard': 'custodianguardsodality',
+    'brotherhoodterminators': 'brotherhoodterminatorsquad',
+    'eradicatorsquad': 'eradicatorsquadwithmeltarifles'
+  };
+
+  function migrateLegacyUnitId(unitId) {
+    return (unitId && LEGACY_UNIT_ID_MAP[unitId]) || unitId;
+  }
+
   function normNameKey(faction, name) {
     return `${String(faction || '').toLowerCase()}|${String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}`;
   }
@@ -232,9 +258,19 @@
     const map = (codex && codex.COST_TIERS) || {};
     const exact = map[normNameKey(unit.faction, unit.name)];
     if (exact && exact.length) return exact;
+    const normUnit = String(unit.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const aliasName = COST_TIER_NAME_ALIASES[normUnit];
+    if (aliasName) {
+      const aliased = map[`${String(unit.faction || '').toLowerCase()}|${aliasName}`];
+      if (aliased && aliased.length) return aliased;
+    }
     if (SM_CHAPTERS.has(unit.faction)) {
       const smTiers = map[normNameKey('Space Marines', unit.name)];
       if (smTiers && smTiers.length) return smTiers;
+      if (aliasName) {
+        const smAliased = map[`space marines|${aliasName}`];
+        if (smAliased && smAliased.length) return smAliased;
+      }
     }
     const m = Math.max(1, Number(unit.models) || 1);
     const p = Math.max(0, Number(unit.pts) || 0);
@@ -361,6 +397,14 @@
       issues.push('No Warlord selected — assign a Character as your Warlord (👑).');
     } else if (warlordCount > 1) {
       issues.push(`Only 1 Warlord allowed (${warlordCount} currently marked).`);
+    }
+
+    // Official 40K rule polish: Sir Hekhtur (0 pts) is Canis Rex's disembarkation pilot and cannot be fielded without Canis Rex
+    const entryUnits = (army.entries || []).map((e) => catalogById.get(e.unitId)).filter(Boolean);
+    const hasSirHekhtur = entryUnits.some((u) => /\bsir\s+hekhtur\b/i.test(u.name || ''));
+    const hasCanisRex = entryUnits.some((u) => /\bcanis\s+rex\b/i.test(u.name || ''));
+    if (hasSirHekhtur && !hasCanisRex) {
+      issues.push('Sir Hekhtur (0 pts) is Canis Rex\'s pilot — include Canis Rex in your army to field him.');
     }
 
     // Validate Attached Leaders (Official 11th Ed: 1 Leader per Bodyguard unless Co-Leader rule applies)
@@ -609,11 +653,21 @@
 
   function findUnitByIdOrName(catalog, preferredFaction, unitId, unitName) {
     if (unitId) {
-      const exact = catalog.find((u) => u.id === unitId);
+      const resolvedId = migrateLegacyUnitId(unitId);
+      const exact = catalog.find((u) => u.id === resolvedId) || catalog.find((u) => u.id === unitId);
       if (exact) return exact;
     }
     const target = normalizeLooseName(unitName);
     if (!target) return null;
+    const compactTarget = target.replace(/[^a-z0-9]+/g, '');
+    if (preferredFaction) {
+      const aliasId = UNIT_NAME_ALIASES[`${String(preferredFaction).toLowerCase()}|${compactTarget}`]
+        || (SM_CHAPTERS.has(preferredFaction) ? UNIT_NAME_ALIASES[`space marines|${compactTarget}`] : null);
+      if (aliasId) {
+        const aliasedUnit = catalog.find((u) => u.id === aliasId);
+        if (aliasedUnit) return aliasedUnit;
+      }
+    }
     const isSameOrSm = (u) => {
       if (!preferredFaction) return true;
       if (u.faction === preferredFaction) return true;
@@ -1221,7 +1275,12 @@
           if (raw) {
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed) && parsed.length > 0) {
-              for (const a of parsed) this._ensureArmyDetIds(a);
+              for (const a of parsed) {
+                this._ensureArmyDetIds(a);
+                for (const e of (a.entries || [])) {
+                  if (e && e.unitId) e.unitId = migrateLegacyUnitId(e.unitId);
+                }
+              }
               return parsed;
             }
           }
@@ -1377,8 +1436,10 @@
     _resolveEnhancementForArena(detEnh, faction) {
       if (!detEnh) return null;
       const enhCatalog = (this.getEnhancementCatalog && this.getEnhancementCatalog()) || [];
+      const normE = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+      const targetNorm = normE(detEnh.name);
       const exact = enhCatalog.find((e) => e.id === detEnh.id)
-        || enhCatalog.find((e) => e.name.toLowerCase() === detEnh.name.toLowerCase() && (e.faction === faction || e.faction === 'Space Marines'));
+        || enhCatalog.find((e) => normE(e.name) === targetNorm && (e.faction === faction || e.faction === 'Space Marines'));
       if (exact) return exact;
       return {
         id: detEnh.id,

@@ -655,7 +655,7 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 166 
   const tl = ENGINE.rollLiveTimeline({ attacker: bt, defender: wt, mode: 'duel', options: { battleFrenzy: true } });
   assert.ok(tl.events.length > 0, 'Bloodthirster vs Warhound Titan duel must produce events');
 
-  assert.ok(ENH_ROSTER.ROSTER_ENHANCEMENTS.length >= 900, `Expected >=900 official detachment enhancements, got ${ENH_ROSTER.ROSTER_ENHANCEMENTS.length}`);
+  assert.ok(ENH_ROSTER.ROSTER_ENHANCEMENTS.length >= 780, `Expected >=780 official Matched Play detachment enhancements, got ${ENH_ROSTER.ROSTER_ENHANCEMENTS.length}`);
 });
 
 test('Dead Models Are Strictly Excluded from All Rolls (No Phantom Fight-on-Death, Exact Mixed-Weapon Casualty Cap, Hazardous Self-Kills)', () => {
@@ -1860,9 +1860,9 @@ test('Suite 28: Official 11th Ed Enhancement Eligibility, 166 Accurate Army Buil
   const allCodexEnh = CODEX.DETACHMENTS.flatMap((d) => (d.enhancements || []).map((e) => ({ ...e, faction: d.faction, detachment: d.name })));
   const enhByName = (nm) => allCodexEnh.find((e) => e.name.toLowerCase() === nm.toLowerCase());
 
-  // 1. Official Wahapedia Datasheets_enhancements.csv eligibility table is compiled into CODEX
-  assert.ok(CODEX.ENHANCEMENT_ELIGIBILITY && Object.keys(CODEX.ENHANCEMENT_ELIGIBILITY).length >= 900,
-    `Expected >=900 entries in CODEX.ENHANCEMENT_ELIGIBILITY, got ${Object.keys(CODEX.ENHANCEMENT_ELIGIBILITY || {}).length}`);
+  // 1. Official Wahapedia Datasheets_enhancements.csv eligibility table is compiled into CODEX (Matched Play only, zero Boarding Actions!)
+  assert.ok(CODEX.ENHANCEMENT_ELIGIBILITY && Object.keys(CODEX.ENHANCEMENT_ELIGIBILITY).length >= 780,
+    `Expected >=780 Matched Play entries in CODEX.ENHANCEMENT_ELIGIBILITY, got ${Object.keys(CODEX.ENHANCEMENT_ELIGIBILITY || {}).length}`);
 
   const guilliman = byNameFac('Space Marines', 'Roboute Guilliman');
   const trajann = byNameFac('Adeptus Custodes', 'Trajann Valoris');
@@ -1953,6 +1953,95 @@ test('Suite 28: Official 11th Ed Enhancement Eligibility, 166 Accurate Army Buil
   assert.equal(new Set(smDets).size, smDets.length, 'diverseOnly filter must return at most 1 list per distinct detachment');
   const oneDet = META_UI.filterBundledLists(META_LISTS.LISTS, { faction: 'Space Marines', detachment: smDets[0] });
   assert.ok(oneDet.length >= 1 && oneDet.every((x) => x.detachment === smDets[0]), 'detachment filter must match exact detachment');
+});
+
+test('Suite 29: Zero Duplicate Unit Names, Zero Duplicate Sprites, Zero Enhancement/Meta Duplicates, Title-Case Polish & Legacy ID Migration', () => {
+  const crypto = require('crypto');
+  const ENH_R = require('../data/enhancements-roster-11th.js');
+  const META_STATS = require('../data/meta-stats-11th.js');
+  const META_LISTS = require('../data/meta-lists-11th.js');
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const byIdMap = new Map(fullRoster.map((u) => [u.id, u]));
+
+  // 1. Zero duplicate unit IDs & zero duplicate normalized names within the same faction (including removed flagship pairs!)
+  const seenUnitIds = new Set();
+  const seenFacName = new Map();
+  for (const u of fullRoster) {
+    assert.ok(!seenUnitIds.has(u.id), `Duplicate unit ID found: ${u.id}`);
+    seenUnitIds.add(u.id);
+    const fk = `${u.faction.toLowerCase()}|${u.name.toLowerCase().replace(/[^a-z0-9]+/g, '')}`;
+    assert.ok(!seenFacName.has(fk), `Duplicate unit in ${u.faction}: "${seenFacName.get(fk)}" vs "${u.name}"`);
+    seenFacName.set(fk, u.name);
+    // Clean title-case check (no stray Wahapedia mid-name ' Of ', ' In ', ' With ', 'Brother-captain', etc.)
+    assert.ok(!/ (Of|In|The|And|With|On) /.test(u.name), `Unit name has unpolished title-case preposition: "${u.name}"`);
+    assert.ok(!/Brother-captain|Tech-priest|Bloat-drone|Blight-hauler|Screamer-killer/.test(u.name), `Unit name has lowercase hyphen segment: "${u.name}"`);
+  }
+  // Confirm the 4 former duplicate roster entries are gone and live points synced onto the 4 canonical flagships
+  assert.equal(byIdMap.has('orks-boyz'), false, 'Duplicate orks-boyz must be removed in favor of flagship ork-boyz');
+  assert.equal(byIdMap.has('adeptu-custodian-guard-sodality'), false, 'Duplicate adeptu-custodian-guard-sodality must be removed in favor of custodes-guard');
+  assert.equal(byIdMap.has('grey-k-brotherhood-terminator-squad'), false, 'Duplicate grey-k-brotherhood-terminator-squad must be removed in favor of gk-terminators');
+  assert.equal(byIdMap.has('space--eradicator-squad-with-melta-rifles'), false, 'Duplicate space--eradicator-squad-with-melta-rifles must be removed in favor of sm-eradicator-squad');
+  assert.ok(ROSTER.FLAGSHIP_SYNC['ork-boyz'] && ROSTER.FLAGSHIP_SYNC['ork-boyz'].pts === 85, 'Flagship ork-boyz must sync live 85 pts');
+  assert.ok(ROSTER.FLAGSHIP_SYNC['gk-terminators'] && ROSTER.FLAGSHIP_SYNC['gk-terminators'].pts === 185, 'Flagship gk-terminators (5 models) must sync exact 5-model MFM cost (185 pts)');
+  assert.ok(ROSTER.FLAGSHIP_SYNC['custodes-guard'] && ROSTER.FLAGSHIP_SYNC['custodes-guard'].pts === 230, 'Flagship custodes-guard must sync live 230 pts');
+  assert.ok(ROSTER.FLAGSHIP_SYNC['sm-eradicator-squad'] && ROSTER.FLAGSHIP_SYNC['sm-eradicator-squad'].pts === 110, 'Flagship sm-eradicator-squad must sync live 110 pts');
+
+  // 2. Zero duplicate sprites (MD5 byte hash across all 166 PNGs, 1-to-1 MODEL_CATALOG <-> disk PNGs, unique faction icons in Battle Forge & Meta Stats!)
+  const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
+  const diskPngs = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
+  const md5Map = new Map();
+  for (const fn of diskPngs) {
+    const hash = crypto.createHash('md5').update(fs.readFileSync(path.join(spriteDir, fn))).digest('hex');
+    assert.ok(!md5Map.has(hash), `Duplicate PNG image bytes detected: ${fn} === ${md5Map.get(hash)}`);
+    md5Map.set(hash, fn);
+  }
+  const catalogPngs = new Set(Object.keys(MODELS.MODEL_CATALOG).map((k) => path.basename(MODELS.getSpriteUrl(k))));
+  assert.equal(diskPngs.length, catalogPngs.size, `Every disk PNG (${diskPngs.length}) must map 1-to-1 to MODEL_CATALOG (${catalogPngs.size})`);
+  const metaSprites = Object.values(META_STATS.WINDOWS['90d'].factions).map((f) => f.sprite);
+  assert.equal(new Set(metaSprites).size, metaSprites.length, 'Every competitive faction in Meta Stats must have a distinct faction sprite');
+
+  // 3. Zero duplicate enhancements (IDs or normalized faction+name) & zero Boarding Actions 0-pt leakage
+  const enhSeenIds = new Set();
+  const enhSeenKeys = new Set();
+  const validDetNames = new Set(CODEX.DETACHMENTS.map((d) => d.name.toLowerCase()));
+  for (const e of ENH_R.ROSTER_ENHANCEMENTS) {
+    assert.ok(!enhSeenIds.has(e.id), `Duplicate enhancement ID: ${e.id} (${e.name})`);
+    enhSeenIds.add(e.id);
+    const ek = `${e.faction.toLowerCase()}|${e.name.toLowerCase().replace(/[^a-z0-9]+/g, '')}`;
+    assert.ok(!enhSeenKeys.has(ek), `Duplicate enhancement in ${e.faction}: ${e.name}`);
+    enhSeenKeys.add(ek);
+    assert.ok(validDetNames.has((e.detachment || '').toLowerCase()), `Non-Matched-Play / Boarding enhancement leaked: ${e.faction} | ${e.detachment} | ${e.name}`);
+  }
+
+  // 4. Zero duplicate tournament lists in Meta Stats
+  const seenMeta = new Set();
+  for (const [lid, it] of Object.entries(META_LISTS.LISTS || {})) {
+    const sig = `${it.faction.toLowerCase()}|${String(it.player || '').trim().toLowerCase()}|${String(it.text || '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 180)}`;
+    assert.ok(!seenMeta.has(sig), `Duplicate tournament list in Meta Stats: ${lid} (${it.faction} - ${it.player})`);
+    seenMeta.add(sig);
+  }
+
+  // 5. Legacy ID migration, flagship cost tiers, alias text import & Sir Hekhtur validation polish
+  const legacyJson = JSON.stringify({
+    name: 'Legacy Test', faction: 'Orks', battleSize: 'strike-force',
+    entries: [{ unitId: 'orks-boyz', models: 20, isWarlord: false }]
+  });
+  const impLegacy = ARMY_BUILDER.parseArmyImport(legacyJson, fullRoster, CODEX);
+  assert.equal(impLegacy.armies[0].entries[0].unitId, 'ork-boyz', 'Legacy orks-boyz must auto-migrate to flagship ork-boyz');
+  const gkTiers = ARMY_BUILDER.getCostTiersForUnit(CODEX, byId('gk-terminators'));
+  assert.ok(gkTiers.length >= 4 && gkTiers.some((t) => t.models === 5 && t.pts === 185), 'Flagship gk-terminators must expose all 4 official MFM cost tiers');
+  const sirHekhtur = fullRoster.find((u) => /\bsir\s+hekhtur\b/i.test(u.name));
+  if (sirHekhtur) {
+    const ikDet = CODEX.DETACHMENTS.find((d) => d.faction === 'Imperial Knights');
+    const soloHekhturArmy = {
+      id: 'solo-hekhtur', name: 'Solo Pilot', faction: 'Imperial Knights', battleSize: 'incursion',
+      detachmentId: ikDet.id, detachmentIds: [ikDet.id],
+      entries: [{ entryId: 'e1', unitId: sirHekhtur.id, models: 1, isWarlord: true, enhancementId: null }]
+    };
+    const vHek = ARMY_BUILDER.validateArmy(soloHekhturArmy, byIdMap, CODEX);
+    assert.equal(vHek.valid, false, 'Sir Hekhtur without Canis Rex must be flagged by Battle Forge validator');
+    assert.ok(vHek.issues.some((x) => x.includes('Canis Rex')), 'Validator must explain Canis Rex requirement for Sir Hekhtur');
+  }
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);
