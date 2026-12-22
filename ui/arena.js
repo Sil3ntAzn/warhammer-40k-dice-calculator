@@ -1045,8 +1045,11 @@
 
     drawArena(time) {
       if (!this.canvas || !this.unitA || !this.unitB) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
       const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
       const rect = this.canvas.parentElement.getBoundingClientRect();
+      // Skip invisible offscreen frames (e.g. while Battle Forge tab is open) to save mobile battery & GPU
+      if (rect.width < 20 || rect.height < 20) return;
       const W = Math.max(280, Math.floor(rect.width));
       const H = Math.max(200, Math.floor(rect.height));
       this.lastCanvasW = W;
@@ -1185,11 +1188,6 @@
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = isStealth ? '#c4b5fd' : '#38bdf8';
-        ctx.font = W < 460 ? '800 8px ui-monospace, monospace' : '800 9.5px ui-monospace, monospace';
-        ctx.textAlign = 'center';
-        const coverLblY = W < 460 ? H * 0.565 : H * 0.84;
-        ctx.fillText(isStealth ? 'STEALTH COVER' : 'COVER (BS -1)', xBase + W * 0.033, coverLblY, W * 0.24);
         ctx.restore();
       };
       const atkHasCover = this.options && this.options.attacker && (this.options.attacker.inCover || this.options.attacker.stealth);
@@ -1312,6 +1310,30 @@
       };
       drawCountPill(10, false, this.dispA, fColA);
       drawCountPill(W - 10, true, this.dispB, fColB);
+
+      // Foreground Cover / Stealth HUD Badges (drawn ABOVE squads in upper corners so never obscured by sprites on mobile or desktop!)
+      const drawCoverBadge = (isLeft, isStealth) => {
+        const lbl = isStealth ? 'STEALTH COVER' : 'COVER (BS -1)';
+        ctx.save();
+        ctx.globalAlpha = 1 - this.engageLerp * 0.40;
+        ctx.font = W < 460 ? '800 9px ui-monospace, SFMono-Regular, monospace' : '800 10px ui-monospace, SFMono-Regular, monospace';
+        const bw = ctx.measureText(lbl).width + 14;
+        const bx = isLeft ? 10 : (W - 10 - bw);
+        const by = 40;
+        ctx.fillStyle = 'rgba(7, 11, 20, 0.84)';
+        ctx.strokeStyle = isStealth ? 'rgba(167, 139, 250, 0.75)' : 'rgba(56, 189, 248, 0.75)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(bx, by, bw, 17, 999) : ctx.rect(bx, by, bw, 17);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = isStealth ? '#c4b5fd' : '#38bdf8';
+        ctx.textAlign = 'center';
+        ctx.fillText(lbl, bx + bw / 2, by + 11.5);
+        ctx.restore();
+      };
+      if (atkHasCover) drawCoverBadge(true, Boolean(this.options.attacker.stealth));
+      if (defHasCover) drawCoverBadge(false, Boolean(this.options.defender.stealth));
       ctx.restore();
 
       ctx.restore();

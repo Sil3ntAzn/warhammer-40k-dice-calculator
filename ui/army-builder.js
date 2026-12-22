@@ -569,7 +569,8 @@
 
   function parseArmyFromText(text, catalog, codex) {
     const warnings = [];
-    const lines = String(text || '').replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
+    const rawLines = String(text || '').replace(/\r/g, '').split('\n').filter((l) => l.trim().length > 0);
+    const lines = rawLines.map((l) => l.trim());
     if (!lines.length) throw new Error('Army text is empty.');
 
     const factions = Array.from(new Set((catalog || []).map((u) => u.faction).filter(Boolean)));
@@ -642,12 +643,14 @@
       }
       if (/^exported\s+with\b/i.test(ln) || /^created\s+with\b/i.test(ln)) continue;
 
+      const isSubWargearBullet = /^◦/.test(ln);
       const isBullet = /^[•\-\*◦]/.test(ln);
       if (isBullet && current) {
         const sub = ln.replace(/^[•\-\*◦]\s*/, '').trim();
         const mMod = sub.match(/^(\d+)\s*models?\b/i);
         if (mMod) {
           current.models = Math.max(1, Math.min(30, parseInt(mMod[1], 10)));
+          current._hasExplicitModels = true;
           continue;
         }
         if (/^warlord\b/i.test(sub)) {
@@ -664,11 +667,24 @@
           leaderAttachments.push({ leaderIdx: entries.length - 1, bgName: mAtt[1].trim() });
           continue;
         }
+        // GW 40K App top-level model-breakdown bullets (e.g. "• 1x Intercessor Sergeant" + "• 9x Intercessor"), ignoring wargear sub-bullets ("◦ ...")!
+        if (!isSubWargearBullet) {
+          const mModelRow = sub.match(/^(\d+)\s*[x×]\s+(.+)$/i);
+          if (mModelRow) {
+            const label = mModelRow[2].toLowerCase();
+            const looksLikeWargear = /\b(pistol|rifle|bolter|boltgun|sword|chainsword|fist|claw|klaw|gun|cannon|lance|melta|flamer|launcher|missile|grenade|shield|blade|weapon|choppa|shoota|slugga|axe|hammer|spear|staff|carbine|blaster|beamer|talons?|claws?)\b/i.test(label);
+            if (!looksLikeWargear) {
+              current._bulletModelSum = (current._bulletModelSum || 0) + parseInt(mModelRow[1], 10);
+            }
+          }
+        }
         continue;
       }
 
       // Parse potential unit header line: "Intercessor Squad (80 Points)" or "5x Intercessor Squad (80 pts)"
       let qtyOverride = null;
+      const mPts = ln.match(/\(\s*([\d,]+)\s*(?:points|pts)\s*\)\s*$/i);
+      const parsedPts = mPts ? parseInt(mPts[1].replace(/,/g, ''), 10) : null;
       let candidate = ln.replace(/\s*\(\s*[\d,]+\s*(?:points|pts)\s*\)\s*$/i, '').trim();
       const mQty = candidate.match(/^(\d+)\s*[x×]\s+(.+)$/i);
       if (mQty) {
@@ -679,20 +695,47 @@
       if (unit) {
         if (!faction) faction = unit.faction;
         const tiers = getCostTiersForUnit(codex, unit);
-        const defaultM = qtyOverride || (tiers[0] ? tiers[0].models : (unit.models || 1));
+        // Official GW 40K App text lists include "(160 points)" without "• 10 models" — match exact or closest official cost tier!
+        let tierByPts = null;
+        if (parsedPts !== null && tiers.length > 1) {
+          tierByPts = tiers.find((t) => t.pts === parsedPts) || null;
+          if (!tierByPts) {
+            let bestTier = null;
+            let bestRatio = Infinity;
+            for (const t of tiers) {
+              if (t.pts > 0) {
+                const ratio = Math.abs(t.pts - parsedPts) / Math.max(t.pts, parsedPts);
+                if (ratio < bestRatio) { bestRatio = ratio; bestTier = t; }
+              }
+            }
+            if (bestTier && bestRatio <= 0.25) tierByPts = bestTier;
+          }
+        }
+        const defaultM = qtyOverride || (tierByPts ? tierByPts.models : (tiers[0] ? tiers[0].models : (unit.models || 1)));
         current = {
           unitId: unit.id,
           unitName: unit.name,
           models: defaultM,
+          _hasExplicitModels: Boolean(qtyOverride),
+          _bulletModelSum: 0,
           isWarlord: false,
           enhancementName: null,
           attachedToIndex: -1
         };
         entries.push(current);
-      } else if (!isBullet && /\(\s*[\d,]+\s*(?:points|pts)\s*\)/i.test(ln)) {
+      } else if (!isBullet && mPts) {
         warnings.push(`Could not match unit "${candidate}" in catalog.`);
         current = null;
       }
+    }
+
+    // Apply GW 40K App top-level model-bullet sums (e.g. "1x Sergeant + 9x Intercessor = 10") when no explicit "• X models" line appeared
+    for (const en of entries) {
+      if (!en._hasExplicitModels && en._bulletModelSum > 0) {
+        en.models = Math.max(1, Math.min(30, en._bulletModelSum));
+      }
+      delete en._hasExplicitModels;
+      delete en._bulletModelSum;
     }
 
     // Resolve text-based "Attached Leader -> Leading <Unit>" links
@@ -843,7 +886,7 @@
       const inter = findByName('Space Marines', 'Intercessor Squad');
       const term = findByName('Space Marines', 'Terminator Squad');
       const redemp = findByName('Space Marines', 'Redemptor Dreadnought');
-      addIf(cap, 1, true, 'Fire Discipline');
+      addIf(cap, 1, true, 'Artificer Armour');
       addIf(inter, 5, false, null);
       addIf(term, 5, false, null);
       addIf(redemp, 1, false, null);
@@ -1264,7 +1307,13 @@
             // Keep roster entries only if compatible (e.g. switching between SM & SM chapter), else clear cleanly
             const allowedIds = new Set(this._getAvailableUnitsForFaction(nextFac).map((u) => u.id));
             army.entries = (army.entries || []).filter((en) => allowedIds.has(en.unitId));
-            for (const en of army.entries) en.enhancementId = null;
+            const remainingEntryIds = new Set(army.entries.map((en) => en.entryId));
+            for (const en of army.entries) {
+              en.enhancementId = null;
+              if (en.attachedToEntryId && !remainingEntryIds.has(en.attachedToEntryId)) {
+                en.attachedToEntryId = null;
+              }
+            }
             this._saveArmies();
             this.render();
             this.onToast(`Switched army faction to ${nextFac}`);

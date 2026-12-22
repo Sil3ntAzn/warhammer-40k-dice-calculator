@@ -89,6 +89,7 @@
     defenderId: 'ik-armiger-warglaive',
     attackerLeaderId: null,
     defenderLeaderId: null,
+    defenderTempKeywords: [],
     attackerFilter: { faction: 'ALL', query: '' },
     defenderFilter: { faction: 'ALL', query: '' },
     attacker: null, // live working copy synced from catalog
@@ -255,6 +256,7 @@
     const unit = deepClone(getCatalogUnit(id));
     state.defenderId = unit.id;
     state.defenderLeaderId = null;
+    state.defenderTempKeywords = [];
     state.defender = unit;
     if (!preserveOptions) {
       state.options.defender.models = unit.models;
@@ -1266,7 +1268,12 @@
         <span style="font-size:11px;font-weight:600;color:var(--muted)">Click quick-tags to test [ANTI-X] &amp; Conditional rules</span>
       </div>
       <div class="keywords-row">
-        ${(u.keywords || []).map((k) => `<span class="kw-chip key-highlight">${esc(k)}</span>`).join('')}
+        ${(u.keywords || []).map((k) => {
+          const isTemp = (state.defenderTempKeywords || []).includes(k);
+          return isTemp
+            ? `<button type="button" class="kw-chip key-highlight clickable" data-rm-def-kw="${esc(k)}" title="Click to remove temporary ${esc(k)} keyword">${esc(k)} ×</button>`
+            : `<span class="kw-chip key-highlight">${esc(k)}</span>`;
+        }).join('')}
         ${quickKeywords.filter((k) => !(u.keywords || []).map((x) => x.toUpperCase()).includes(k)).map((k) =>
           `<button type="button" class="kw-chip clickable" data-add-def-kw="${esc(k)}" title="Temporarily add ${k} keyword">+ ${esc(k)}</button>`
         ).join('')}
@@ -1551,7 +1558,18 @@
     panel.querySelectorAll('[data-add-def-kw]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const kw = btn.dataset.addDefKw;
-        if (!u.keywords.includes(kw)) u.keywords.push(kw);
+        if (!u.keywords.includes(kw)) {
+          u.keywords.push(kw);
+          if (!state.defenderTempKeywords.includes(kw)) state.defenderTempKeywords.push(kw);
+        }
+        recomputeAndRender(false);
+      });
+    });
+    panel.querySelectorAll('[data-rm-def-kw]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const kw = btn.dataset.rmDefKw;
+        u.keywords = (u.keywords || []).filter((k) => k !== kw);
+        state.defenderTempKeywords = (state.defenderTempKeywords || []).filter((k) => k !== kw);
         recomputeAndRender(false);
       });
     });
@@ -2328,9 +2346,12 @@
 
   function openDatasheetEditor(side) {
     state.editingSide = side;
-    state.editorDraft = deepClone(side === 'attacker' ? state.attacker : state.defender);
+    // Always edit the clean base catalog datasheet (never bake attached Leader weapons/name into the catalog!)
+    const baseId = side === 'attacker' ? state.attackerId : state.defenderId;
+    state.editorDraft = deepClone(getCatalogUnit(baseId));
+    const hasLdr = side === 'attacker' ? Boolean(state.attackerLeaderId) : Boolean(state.defenderLeaderId);
     document.getElementById('editorModalTitle').textContent =
-      `Edit ${side === 'attacker' ? 'Attacker' : 'Defender'} Datasheet — ${state.editorDraft.name}`;
+      `Edit ${side === 'attacker' ? 'Attacker' : 'Defender'} Datasheet — ${state.editorDraft.name}${hasLdr ? ' (Base Unit)' : ''}`;
     renderEditorBody();
     openModal('editorModal');
   }
@@ -2579,11 +2600,21 @@
     if (idx >= 0) state.catalog[idx] = deepClone(d);
     else state.catalog.push(deepClone(d));
 
-    // Synchronize BOTH sides if the edited unit is selected on Attacker and/or Defender!
-    if (state.attackerId === d.id) state.attacker = deepClone(d);
+    // Synchronize BOTH sides if the edited unit is selected on Attacker and/or Defender, preserving Attached Leaders & Enhancements!
+    if (state.attackerId === d.id) {
+      const prevLdrA = state.attackerLeaderId;
+      const prevEnhA = deepClone(state.options.attacker.enhancements || []);
+      loadAttacker(d.id, true);
+      state.options.attacker.enhancements = prevEnhA;
+      if (prevLdrA) attachAttackerLeader(prevLdrA);
+    }
     if (state.defenderId === d.id) {
-      state.defender = deepClone(d);
+      const prevLdrB = state.defenderLeaderId;
+      const prevEnhB = deepClone(state.options.defender.enhancements || []);
+      loadDefender(d.id, true);
+      state.options.defender.enhancements = prevEnhB;
       state.options.defender.woundedFirstModelHp = d.stats.W;
+      if (prevLdrB) attachDefenderLeader(prevLdrB);
     }
 
     saveCustomOverrides();
@@ -3693,19 +3724,25 @@
         recomputeAndRender(true);
         showToast(`⚡ First Strike Reversed: ${firstUnit.name} ${state.mode === 'melee-duel' ? 'strikes' : 'shoots & strikes'} first!`);
       } else {
-        // In one-way volley modes (Shooting / Fighting / Shoot -> Fight), swap sides while preserving exact unit sizes & cover!
+        // In one-way volley modes (Shooting / Fighting / Shoot -> Fight), swap sides while preserving exact unit sizes, Leaders, Enhancements & Cover!
         const prevA = state.attackerId;
         const prevD = state.defenderId;
+        const prevLdrA = state.attackerLeaderId;
+        const prevLdrD = state.defenderLeaderId;
         const prevAModels = state.attacker.models;
         const prevDModels = state.options.defender.models;
+        const prevEnhA = deepClone(state.options.attacker.enhancements || []);
+        const prevEnhB = deepClone(state.options.defender.enhancements || []);
         const prevDefA = { inCover: state.options.attacker.inCover, stealth: state.options.attacker.stealth, fnp: state.options.attacker.fnp, armorOfContempt: state.options.attacker.armorOfContempt, fightOnDeathOn: state.options.attacker.fightOnDeathOn };
         const prevDefB = { inCover: state.options.defender.inCover, stealth: state.options.defender.stealth, fnp: state.options.defender.fnp, armorOfContempt: state.options.defender.armorOfContempt, fightOnDeathOn: state.options.defender.fightOnDeathOn };
         loadAttacker(prevD, false);
         setAttackerModelCount(prevDModels);
-        Object.assign(state.options.attacker, prevDefB);
+        if (prevLdrD) attachAttackerLeader(prevLdrD);
+        Object.assign(state.options.attacker, prevDefB, { enhancements: prevEnhB });
         loadDefender(prevA, false);
         state.options.defender.models = prevAModels;
-        Object.assign(state.options.defender, prevDefA);
+        if (prevLdrA) attachDefenderLeader(prevLdrA);
+        Object.assign(state.options.defender, prevDefA, { enhancements: prevEnhA });
         recomputeAndRender(true);
         showToast(`⚡ Reversed First Shooter: ${state.attacker.name} (${prevDModels}) now attacks ${state.defender.name} (${prevAModels})!`);
       }
@@ -3768,7 +3805,7 @@
     document.getElementById('btnRollDice').addEventListener('click', rollWithAudio);
     document.getElementById('btnRollDiceSecondary').addEventListener('click', rollWithAudio);
 
-    // Swap units (preserves exact model counts, Cover/Stealth & Attached Leaders on both sides!)
+    // Swap units (preserves exact model counts, Cover/Stealth, Enhancements & Attached Leaders on both sides!)
     document.getElementById('btnSwapUnits').addEventListener('click', () => {
       const prevA = state.attackerId;
       const prevD = state.defenderId;
@@ -3776,16 +3813,18 @@
       const prevLdrD = state.defenderLeaderId;
       const prevAModels = state.attacker.models;
       const prevDModels = state.options.defender.models;
+      const prevEnhA = deepClone(state.options.attacker.enhancements || []);
+      const prevEnhB = deepClone(state.options.defender.enhancements || []);
       const prevDefA = { inCover: state.options.attacker.inCover, stealth: state.options.attacker.stealth, fnp: state.options.attacker.fnp, armorOfContempt: state.options.attacker.armorOfContempt, fightOnDeathOn: state.options.attacker.fightOnDeathOn };
       const prevDefB = { inCover: state.options.defender.inCover, stealth: state.options.defender.stealth, fnp: state.options.defender.fnp, armorOfContempt: state.options.defender.armorOfContempt, fightOnDeathOn: state.options.defender.fightOnDeathOn };
       loadAttacker(prevD, false);
       setAttackerModelCount(prevDModels);
       if (prevLdrD) attachAttackerLeader(prevLdrD);
-      Object.assign(state.options.attacker, prevDefB);
+      Object.assign(state.options.attacker, prevDefB, { enhancements: prevEnhB });
       loadDefender(prevA, false);
       state.options.defender.models = prevAModels;
       if (prevLdrA) attachDefenderLeader(prevLdrA);
-      Object.assign(state.options.defender, prevDefA);
+      Object.assign(state.options.defender, prevDefA, { enhancements: prevEnhA });
       recomputeAndRender(true);
       showToast(`⇄ Swapped: ${state.attacker.name} now attacking ${state.defender.name}`);
     });
@@ -3904,8 +3943,15 @@
     if (armyWs) armyWs.classList.toggle('active', isArmy);
     const phaseBar = document.getElementById('arenaPhaseSwitcher');
     if (phaseBar) phaseBar.style.display = isArmy ? 'none' : '';
+    if (isArmy && state.arena && state.arena.playing) {
+      // Pause Arena playback & SFX cleanly when switching to Battle Forge so battle audio doesn't play invisibly!
+      state.arena.stopPlayback();
+    }
     if (!isArmy) {
-      setTimeout(() => renderChart(), 40);
+      setTimeout(() => {
+        renderChart();
+        if (state.arena) state.arena.drawArena(performance.now() / 1000);
+      }, 40);
     } else if (state.armyBuilder) {
       state.armyBuilder.render();
     }

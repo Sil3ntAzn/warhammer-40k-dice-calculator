@@ -1290,7 +1290,7 @@ test('Mobile Phone PWA Assets, Offline Service Worker, Shareable Army/Matchup Li
     assert.ok(buf.length > 4000 && buf.subarray(0, 4).equals(pngSig), `Invalid PNG file: ${rel}`);
   }
   const swText = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('w40k-arena-v1') && swText.includes('assets/sprites/'), 'Service Worker must precache core shell and cache HD-2D sprites');
+  assert.ok(/w40k-arena-v\d+/.test(swText) && swText.includes('assets/sprites/'), 'Service Worker must precache core shell and cache HD-2D sprites');
   const indexHtml = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
   assert.ok(indexHtml.includes('manifest.webmanifest') && indexHtml.includes('apple-touch-icon.png') && indexHtml.includes('og:image'), 'index.html must include PWA manifest, iOS icon & Open Graph share meta tags');
 
@@ -1379,7 +1379,58 @@ test('Mobile Phone PWA Assets, Offline Service Worker, Shareable Army/Matchup Li
   assert.equal(impText.entries[1].models, 10);
   assert.equal(impText.entries[0].attachedToEntryId, impText.entries[1].entryId, '40K App text import must preserve Attached Leader pairing!');
 
-  // 7. Narrow Phone Viewport Arena Canvas Render Check (360x204 portrait)
+  // 6b. Real GW Warhammer 40K App multi-bullet export (infers 10 models from "(160 points)" cost tier & ignores wargear sub-bullets!)
+  const interTiers = ARMY_BUILDER.getCostTiersForUnit(CODEX, intercessors);
+  const tenManTier = interTiers.find((t) => t.models === 10) || interTiers[interTiers.length - 1];
+  const gwAppRaw = `
+    Ultramarines Real Export (500 points)
+    Space Marines
+    Gladius Task Force
+    Incursion (1000 points)
+
+    CHARACTERS
+    Captain (80 points)
+      • Warlord
+      • 1x Bolt Pistol
+      • Enhancement: Artificer Armour
+
+    BATTLELINE
+    Intercessor Squad (160 points)
+      • 1x Intercessor Sergeant
+        ◦ 1x Bolt pistol
+        ◦ 1x Bolt rifle
+      • 9x Intercessor
+        ◦ 9x Bolt rifle
+  `;
+  const resGw = ARMY_BUILDER.parseArmyImport(gwAppRaw, fullRoster, CODEX);
+  assert.equal(resGw.armies[0].faction, 'Space Marines');
+  assert.equal(resGw.armies[0].detachmentId, gladius.id);
+  assert.equal(resGw.armies[0].entries.length, 2);
+  assert.equal(resGw.armies[0].entries[0].isWarlord, true);
+  assert.ok(resGw.armies[0].entries[0].enhancementId, 'GW 40K App text import must equip Artificer Armour by name');
+  assert.equal(resGw.armies[0].entries[1].models, 10, 'GW 40K App text import must infer 10 models from 1x+9x bullets & closest cost tier (even for 10th Ed 160 pts lists)!');
+
+  // 6c. Charge CP Re-roll timeline shows distinct failed initial roll + CP RE-ROLL step
+  let sawChargeReroll = false;
+  for (let tries = 0; tries < 40; tries++) {
+    const tlCh = ENGINE.rollLiveTimeline({
+      attacker: intercessors,
+      defender: redemptor,
+      mode: 'both',
+      options: { charge: { enabled: true, distance: 12, reroll: true } }
+    });
+    const chEv = tlCh.events.find((e) => e.phase === 'charge');
+    if (chEv && chEv.modifiers.includes('CP RE-ROLL')) {
+      assert.equal(chEv.steps.length, 2, 'Charge with CP re-roll must render both initial failed roll and CP RE-ROLL dice steps');
+      assert.equal(chEv.steps[0].dice[0].outcome, 'fail');
+      assert.ok(chEv.steps[1].label.includes('CP RE-ROLL'));
+      sawChargeReroll = true;
+      break;
+    }
+  }
+  assert.ok(sawChargeReroll, 'Expected to observe at least one 12" Charge CP Re-roll step');
+
+  // 7. Narrow Phone Viewport Arena Canvas Render Check (360x204 portrait) + Offscreen Hidden Canvas Skip
   const noop = () => {};
   const mockGrad = () => ({ addColorStop: noop });
   const mockCtx = new Proxy(
@@ -1401,6 +1452,10 @@ test('Mobile Phone PWA Assets, Offline Service Worker, Shareable Army/Matchup Li
     arena.drawArena(0.5);
     assert.equal(arena.lastCanvasW, 360);
     assert.equal(arena.lastCanvasH, 204);
+    // Hidden tab (0x0 rect) must return safely without resizing/painting
+    arena.canvas.parentElement.getBoundingClientRect = () => ({ width: 0, height: 0 });
+    arena.drawArena(1.0);
+    assert.equal(arena.lastCanvasW, 360, 'Hidden canvas frame must be skipped cleanly');
     arena.stopPlayback();
   } finally {
     MODELS.getModelSprite = origGetSprite;

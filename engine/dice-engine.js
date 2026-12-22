@@ -2505,19 +2505,42 @@
         + ((stateA.leaderModels || 0) > 0 ? (stateA.leaderModels - 1) * (stateA.leaderMaxW || 0) + stateA.leaderHp : 0);
       const totalHpB = (stateB.survivingModels > 0 ? (stateB.survivingModels - 1) * stateB.maxW + stateB.woundedModelHp : 0)
         + ((stateB.leaderModels || 0) > 0 ? (stateB.leaderModels - 1) * (stateB.leaderMaxW || 0) + stateB.leaderHp : 0);
+      const chargeSteps = rerolled
+        ? [
+            {
+              label: `CHARGE ${target}+`,
+              kind: 'hit',
+              dice: [
+                { face: d1, outcome: 'fail', badges: ['REROLL'] },
+                { face: d2, outcome: 'fail', badges: ['REROLL'] }
+              ]
+            },
+            {
+              label: `CP RE-ROLL (${target}+)`,
+              kind: 'hit',
+              dice: [
+                { face: rerolled.d1, outcome: chargeSucceeded ? 'success' : 'fail', badges: [] },
+                { face: rerolled.d2, outcome: chargeSucceeded ? 'success' : 'fail', badges: [] }
+              ]
+            }
+          ]
+        : [{
+            label: `CHARGE ${target}+`,
+            kind: 'hit',
+            dice: [
+              { face: d1, outcome: chargeSucceeded ? 'success' : 'fail', badges: [] },
+              { face: d2, outcome: chargeSucceeded ? 'success' : 'fail', badges: [] }
+            ]
+          }];
       events.push({
         round: 1, phase: 'charge', side: 'A',
         attackerName: attacker.name, defenderName: defender.name,
         weaponName: `Charge Roll (Need ${target}")`,
-        modifiers: chargeSucceeded ? ['CHARGE SUCCEEDED'] : ['CHARGE FAILED'],
-        steps: [{
-          label: `CHARGE ${target}+`,
-          kind: 'hit',
-          dice: [
-            { face: d1, outcome: chargeSucceeded ? 'success' : 'fail', badges: [] },
-            { face: d2, outcome: chargeSucceeded ? 'success' : 'fail', badges: [] }
-          ]
-        }],
+        modifiers: [
+          ...(rerolled ? ['CP RE-ROLL'] : []),
+          chargeSucceeded ? 'CHARGE SUCCEEDED' : 'CHARGE FAILED'
+        ],
+        steps: chargeSteps,
         chargeSucceeded,
         damageDealt: 0, modelsSlain: 0, hazardFails: 0,
         snapshotA: { hp: totalHpA, maxHp: maxHpA, models: aliveA(), maxModels: startModelsA, bodyguardModels: stateA.survivingModels, maxBodyguardModels: startBodyA, leaderModels: stateA.leaderModels || 0, maxLeaderModels: startLdrA, leaderHp: stateA.leaderHp || 0, leaderMaxHp: startLdrA * (stateA.leaderMaxW || 0), woundedHp: stateA.woundedModelHp, unitW: stateA.maxW },
