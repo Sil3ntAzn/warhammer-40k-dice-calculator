@@ -2847,3 +2847,120 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
   padding-top: 6px;
   border-top: 1px dashed var(--border);
 }
+
+/* ==========================================================================
+   ATTACHED LEADER (LEADER + BODYGUARD) CONTROLS & BADGES (ARENA + BATTLE FORGE)
+   ========================================================================== */
+.leader-hud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 900;
+  font-family: var(--font-mono);
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.22), rgba(212, 166, 74, 0.14));
+  border: 1px solid var(--brass);
+  color: var(--primary);
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.leader-attach-bar {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.leader-attach-bar.has-leader {
+  border-color: var(--brass);
+  background: linear-gradient(180deg, rgba(234, 179, 8, 0.08), var(--bg));
+}
+.leader-attach-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.leader-attached-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--card);
+  border: 1px solid var(--brass-dim);
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+.leader-thumb {
+  width: 42px;
+  height: 42px;
+  border-radius: 7px;
+  background: radial-gradient(circle at 50% 70%, rgba(234, 179, 8, 0.16), var(--bg));
+  border: 1px solid var(--brass);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.leader-thumb img { width: 92%; height: 92%; object-fit: contain; }
+.leader-card-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.leader-card-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; }
+.leader-stat-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.leader-card-sub { display: flex; flex-wrap: wrap; gap: 5px; font-size: 11px; }
+.leader-buff-tag {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--primary-soft);
+  border: 1px solid var(--brass-dim);
+  color: var(--primary);
+}
+
+/* Battle Forge Attached Leader Banner */
+.bf-roster-card.has-attached-leader {
+  border-color: var(--brass);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+.bf-attached-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  border: 1px solid var(--brass-dim);
+  color: var(--primary);
+}
+.bf-leader-hint {
+  font-size: 11px;
+  color: var(--dim);
+  font-style: italic;
+}
+.bf-attached-banner {
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.1), var(--card));
+  border: 1px solid var(--brass-dim);
+  border-radius: 8px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bf-ab-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.bf-ab-info { flex: 1; min-width: 160px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
+.bf-ab-buffs { font-size: 11px; color: var(--primary); font-weight: 700; }

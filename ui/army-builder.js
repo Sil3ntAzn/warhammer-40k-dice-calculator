@@ -120,6 +120,26 @@
     return basePts + enhPts;
   }
 
+  function getEngine() {
+    if (typeof window !== 'undefined' && window.W40K_ENGINE) return window.W40K_ENGINE;
+    if (typeof require === 'function') {
+      try { return require('../engine/dice-engine.js'); } catch { return null; }
+    }
+    return null;
+  }
+
+  function findLeaderRule(codex, unit) {
+    const eng = getEngine();
+    if (eng && eng.findLeaderRule) return eng.findLeaderRule(codex, unit);
+    return null;
+  }
+
+  function canLeaderLeadUnit(codex, leader, bodyguard) {
+    const eng = getEngine();
+    if (eng && eng.canLeaderLeadUnit) return eng.canLeaderLeadUnit(codex, leader, bodyguard);
+    return false;
+  }
+
   function validateArmy(army, catalogById, codex) {
     const issues = [];
     const dets = getDetachmentsForFaction(codex, army.faction);
@@ -182,6 +202,31 @@
       issues.push('No Warlord selected — assign a Character as your Warlord (👑).');
     } else if (warlordCount > 1) {
       issues.push(`Only 1 Warlord allowed (${warlordCount} currently marked).`);
+    }
+
+    // Validate Attached Leaders (Official 11th Ed: 1 Leader per Bodyguard unless Co-Leader rule applies)
+    const entryById = new Map((army.entries || []).map((e) => [e.entryId, e]));
+    const leadersByBody = new Map();
+    for (const e of (army.entries || [])) {
+      if (!e.attachedToEntryId) continue;
+      const bg = entryById.get(e.attachedToEntryId);
+      const uLdr = catalogById.get(e.unitId);
+      const uBg = bg && catalogById.get(bg.unitId);
+      if (!bg || !uBg) {
+        issues.push(`${uLdr ? uLdr.name : 'Leader'} is attached to a missing Bodyguard unit.`);
+        continue;
+      }
+      if (!leadersByBody.has(bg.entryId)) leadersByBody.set(bg.entryId, []);
+      leadersByBody.get(bg.entryId).push({ entry: e, unit: uLdr, rule: findLeaderRule(codex, uLdr) });
+    }
+    for (const [bgId, list] of leadersByBody.entries()) {
+      const bg = entryById.get(bgId);
+      const uBg = bg && catalogById.get(bg.unitId);
+      if (list.length > 2) {
+        issues.push(`${uBg ? uBg.name : 'Unit'} has ${list.length} Leaders attached (max 2 even with Co-Leader rules).`);
+      } else if (list.length === 2 && !list.some((x) => x.rule && x.rule.canCoLead)) {
+        issues.push(`${uBg ? uBg.name : 'Unit'} has 2 Leaders attached, but neither has a Co-Leader attachment rule.`);
+      }
     }
 
     return {
@@ -249,6 +294,11 @@
         if (e.enhancementId && v.detachment) {
           const en = (v.detachment.enhancements || []).find((x) => x.id === e.enhancementId);
           if (en) lines.push(`  • Enhancement: ${en.name} (+${en.pts} pts)`);
+        }
+        if (e.attachedToEntryId) {
+          const bgE = (army.entries || []).find((x) => x.entryId === e.attachedToEntryId);
+          const bgU = bgE && catalogById.get(bgE.unitId);
+          if (bgU) lines.push(`  • Attached Leader → Leading ${bgU.name}`);
         }
         lines.push('');
       }
@@ -324,6 +374,10 @@
       addIf(inter, 5, false, null);
       addIf(term, 5, false, null);
       addIf(redemp, 1, false, null);
+      // Combine starter Captain with Intercessor Squad to showcase Attached Units right away!
+      if (entries.length >= 2 && cap && inter && canLeaderLeadUnit(this.CODEX, cap, inter)) {
+        entries[0].attachedToEntryId = entries[1].entryId;
+      }
 
       return {
         id: 'army-starter-sm',
@@ -554,9 +608,27 @@
 
         const rmBtn = e.target.closest('[data-bf-remove]');
         if (rmBtn) {
-          army.entries = army.entries.filter((x) => x.entryId !== rmBtn.dataset.bfRemove);
+          const rmId = rmBtn.dataset.bfRemove;
+          army.entries = army.entries.filter((x) => x.entryId !== rmId);
+          // Detach any Leaders that were attached to the removed Bodyguard
+          for (const en of army.entries) {
+            if (en.attachedToEntryId === rmId) en.attachedToEntryId = null;
+          }
           this._saveArmies();
           this.render();
+          return;
+        }
+
+        const detachBtn = e.target.closest('[data-bf-detach-leader]');
+        if (detachBtn) {
+          const lid = detachBtn.dataset.bfDetachLeader;
+          const ldrE = army.entries.find((x) => x.entryId === lid);
+          if (ldrE) {
+            ldrE.attachedToEntryId = null;
+            this._saveArmies();
+            this.render();
+            this.onToast('🔗 Detached Leader from Bodyguard unit.');
+          }
           return;
         }
 
@@ -575,11 +647,25 @@
           const entry = army.entries.find((x) => x.entryId === sendBtn.dataset.bfEntry);
           const unit = entry && catMap.get(entry.unitId);
           if (entry && unit && typeof this.onSendToArena === 'function') {
-            const detEnh = (entry.enhancementId && activeDet)
-              ? (activeDet.enhancements || []).find((x) => x.id === entry.enhancementId)
+            // If sending a Bodyguard with an attached Leader (or sending an attached Leader), send the COMBINED Attached Unit!
+            let bgEntry = entry;
+            let bgUnit = unit;
+            let ldrEntry = army.entries.find((x) => x.attachedToEntryId === entry.entryId) || null;
+            if (entry.attachedToEntryId) {
+              const targetBg = army.entries.find((x) => x.entryId === entry.attachedToEntryId);
+              if (targetBg && catMap.get(targetBg.unitId)) {
+                bgEntry = targetBg;
+                bgUnit = catMap.get(targetBg.unitId);
+                ldrEntry = entry;
+              }
+            }
+            const ldrUnit = ldrEntry ? catMap.get(ldrEntry.unitId) : null;
+            const enhOwner = ldrEntry && ldrEntry.enhancementId ? ldrEntry : bgEntry;
+            const detEnh = (enhOwner.enhancementId && activeDet)
+              ? (activeDet.enhancements || []).find((x) => x.id === enhOwner.enhancementId)
               : null;
             const resolvedEnh = this._resolveEnhancementForArena(detEnh, army.faction);
-            this.onSendToArena(side, unit, entry.models, resolvedEnh, activeDet);
+            this.onSendToArena(side, bgUnit, bgEntry.models, resolvedEnh, activeDet, ldrUnit);
           }
           return;
         }
@@ -675,6 +761,24 @@
             this._saveArmies();
             this.render();
           }
+          return;
+        }
+
+        // Roster Leader -> Bodyguard attachment change
+        if (e.target.dataset && e.target.dataset.bfAttach) {
+          const entry = army.entries.find((x) => x.entryId === e.target.dataset.bfAttach);
+          if (entry) {
+            entry.attachedToEntryId = e.target.value || null;
+            this._saveArmies();
+            this.render();
+            if (entry.attachedToEntryId) {
+              const catMap = this._getCatalogMap();
+              const uL = catMap.get(entry.unitId);
+              const bgE = army.entries.find((x) => x.entryId === entry.attachedToEntryId);
+              const uB = bgE && catMap.get(bgE.unitId);
+              if (uL && uB) this.onToast(`🔗 Combined ${uL.name} to lead ${uB.name}!`);
+            }
+          }
         }
       });
 
@@ -764,6 +868,13 @@
       const catMap = this._getCatalogMap();
       const det = validation.detachment;
       const usedEnhIds = new Set((army.entries || []).map((e) => e.enhancementId).filter(Boolean));
+      const attachedLeadersByBg = new Map();
+      for (const en of (army.entries || [])) {
+        if (en.attachedToEntryId) {
+          if (!attachedLeadersByBg.has(en.attachedToEntryId)) attachedLeadersByBg.set(en.attachedToEntryId, []);
+          attachedLeadersByBg.get(en.attachedToEntryId).push(en);
+        }
+      }
 
       if (!army.entries.length) {
         return `
@@ -807,8 +918,27 @@
                 const expanded = this.expandedEntryIds.has(e.entryId);
                 const activeEnh = (e.enhancementId && det) ? (det.enhancements || []).find((x) => x.id === e.enhancementId) : null;
 
+                // Leader <-> Bodyguard attachment metadata
+                const ldrRule = isChar ? findLeaderRule(this.CODEX, u) : null;
+                const eligibleBodies = (ldrRule && ldrRule.canLead && ldrRule.canLead.length)
+                  ? army.entries.filter((bgE) => {
+                      if (bgE.entryId === e.entryId) return false;
+                      const bgU = catMap.get(bgE.unitId);
+                      if (!bgU || !canLeaderLeadUnit(this.CODEX, u, bgU)) return false;
+                      const curAttached = (attachedLeadersByBg.get(bgE.entryId) || []).filter((x) => x.entryId !== e.entryId);
+                      if (curAttached.length === 0) return true;
+                      if (curAttached.length === 1 && ldrRule.canCoLead) return true;
+                      return false;
+                    })
+                  : [];
+                const attachedToBgEntry = e.attachedToEntryId ? army.entries.find((x) => x.entryId === e.attachedToEntryId) : null;
+                const attachedToBgUnit = attachedToBgEntry ? catMap.get(attachedToBgEntry.unitId) : null;
+                const myAttachedLeaders = attachedLeadersByBg.get(e.entryId) || [];
+                const combinedPts = totalPts + myAttachedLeaders.reduce((acc, le) => acc + computeEntryPoints(le, catMap.get(le.unitId), this.CODEX, det), 0);
+                const isCombined = myAttachedLeaders.length > 0 || Boolean(attachedToBgUnit);
+
                 return `
-                  <div class="bf-roster-card ${e.isWarlord ? 'is-warlord' : ''}">
+                  <div class="bf-roster-card ${e.isWarlord ? 'is-warlord' : ''} ${myAttachedLeaders.length ? 'has-attached-leader' : ''}">
                     <div class="bf-rc-top">
                       <div class="bf-thumb lg">
                         ${spriteUrl ? `<img src="${esc(spriteUrl)}" alt="${esc(u.name)}" />` : ''}
@@ -818,6 +948,8 @@
                           <strong class="bf-rc-name">${esc(u.name)}</strong>
                           ${e.isWarlord ? `<span class="bf-warlord-pill">👑 WARLORD</span>` : ''}
                           ${activeEnh ? `<span class="bf-enh-tag">★ ${esc(activeEnh.name)} (+${activeEnh.pts}pts)</span>` : ''}
+                          ${attachedToBgUnit ? `<span class="bf-attached-pill">🔗 Leading: ${esc(attachedToBgUnit.name)}</span>` : ''}
+                          ${myAttachedLeaders.length ? `<span class="bf-attached-pill">🔗 Attached Unit (${combinedPts} pts total)</span>` : ''}
                         </div>
                         <div class="bf-rc-controls">
                           ${tiers.length > 1 ? `
@@ -840,6 +972,18 @@
                               </select>
                             </label>
                           ` : ''}
+
+                          ${ldrRule ? (eligibleBodies.length || attachedToBgEntry ? `
+                            <label class="bf-inline-lbl">🔗 Lead Unit
+                              <select data-bf-attach="${esc(e.entryId)}">
+                                <option value="">Unattached (Solo)</option>
+                                ${eligibleBodies.map((bgE) => {
+                                  const bgU = catMap.get(bgE.unitId);
+                                  return `<option value="${esc(bgE.entryId)}" ${e.attachedToEntryId === bgE.entryId ? 'selected' : ''}>${esc(bgU.name)} (${bgE.models}m)</option>`;
+                                }).join('')}
+                              </select>
+                            </label>
+                          ` : `<span class="bf-leader-hint" title="Add one of these units to your roster to attach ${esc(u.name)}: ${esc(ldrRule.canLead.join(', '))}">🔗 Can lead: ${esc(ldrRule.canLead.slice(0, 3).join(', '))}${ldrRule.canLead.length > 3 ? ` +${ldrRule.canLead.length - 3}` : ''}</span>`) : ''}
                         </div>
                       </div>
                       <div class="bf-rc-pts-col">
@@ -847,12 +991,36 @@
                       </div>
                     </div>
 
+                    ${myAttachedLeaders.length ? `
+                      <div class="bf-attached-banner">
+                        ${myAttachedLeaders.map((le) => {
+                          const lu = catMap.get(le.unitId);
+                          if (!lu) return '';
+                          const lSpr = this.MODELS ? this.MODELS.getSpriteUrl(lu.modelKey, lu.customPhotoUrl) : null;
+                          const lRule = findLeaderRule(this.CODEX, lu);
+                          const lBuffs = (lRule && lRule.leadBuffs ? lRule.leadBuffs : []).filter((b) => b.effect && Object.keys(b.effect).length);
+                          const lEnh = (le.enhancementId && det) ? (det.enhancements || []).find((x) => x.id === le.enhancementId) : null;
+                          return `
+                            <div class="bf-ab-row">
+                              <div class="bf-thumb" style="width:34px;height:34px;">${lSpr ? `<img src="${esc(lSpr)}" alt="${esc(lu.name)}" />` : ''}</div>
+                              <div class="bf-ab-info">
+                                <div><strong>👑 Led by ${esc(lu.name)}</strong>${lEnh ? ` <span class="bf-enh-tag">★ ${esc(lEnh.name)}</span>` : ''}</div>
+                                <div class="bf-ab-buffs">${lBuffs.length ? lBuffs.map((b) => `<span>★ ${esc(b.name)}: ${esc(b.summary)}</span>`).join(' · ') : 'Combined weapons, keywords &amp; Bodyguard wound screen'}</div>
+                              </div>
+                              <button type="button" class="btn btn-sm" data-bf-detach-leader="${esc(le.entryId)}" style="color:var(--danger);">✕ Detach</button>
+                            </div>
+                          `;
+                        }).join('')}
+                      </div>
+                    ` : ''}
+
                     <div class="bf-rc-actions">
                       <div class="bf-rc-act-left">
                         ${isChar ? `<button type="button" class="btn btn-sm ${e.isWarlord ? 'btn-primary' : ''}" data-bf-warlord="${esc(e.entryId)}" title="Toggle Army Warlord">👑 ${e.isWarlord ? 'Warlord' : 'Set Warlord'}</button>` : ''}
+                        ${attachedToBgEntry ? `<button type="button" class="btn btn-sm" data-bf-detach-leader="${esc(e.entryId)}" style="color:var(--danger);">🔗 Detach</button>` : ''}
                         <button type="button" class="btn btn-sm" data-bf-expand="${esc(e.entryId)}">${expanded ? '▴ Hide Stats' : '▾ Stats & Weapons'}</button>
-                        <button type="button" class="btn btn-sm bf-arena-btn" data-bf-send="A" data-bf-entry="${esc(e.entryId)}" title="Load this unit + its Enhancement straight into Unit A in the HD-2D Dice Arena">⚔️ Send to Unit A</button>
-                        <button type="button" class="btn btn-sm bf-arena-btn def" data-bf-send="B" data-bf-entry="${esc(e.entryId)}" title="Load this unit + its Enhancement straight into Unit B in the HD-2D Dice Arena">🛡️ Send to Unit B</button>
+                        <button type="button" class="btn btn-sm bf-arena-btn" data-bf-send="A" data-bf-entry="${esc(e.entryId)}" title="Load ${isCombined ? 'combined Attached Unit (Bodyguard + Leader + Enhancement)' : 'this unit'} straight into Unit A in the HD-2D Dice Arena">${isCombined ? '⚔️ Send Combined → A' : '⚔️ Send to Unit A'}</button>
+                        <button type="button" class="btn btn-sm bf-arena-btn def" data-bf-send="B" data-bf-entry="${esc(e.entryId)}" title="Load ${isCombined ? 'combined Attached Unit (Bodyguard + Leader + Enhancement)' : 'this unit'} straight into Unit B in the HD-2D Dice Arena">${isCombined ? '🛡️ Send Combined → B' : '🛡️ Send to Unit B'}</button>
                       </div>
                       <div class="bf-rc-act-right">
                         ${!isEpicHero(u) ? `<button type="button" class="btn btn-sm" data-bf-clone="${esc(e.entryId)}" title="Add another copy of this unit">＋1</button>` : ''}

@@ -141,7 +141,10 @@
   // =========================================================================
   function computeEffectiveDefender(defender, phase, defOpts) {
     const o = defOpts || {};
-    const baseT = Math.max(1, Number(defender.stats.T) || 4);
+    // Official 11th Ed Attached Unit rule: if Bodyguard is already dead, defend with Leader's own stats!
+    const useLeaderStats = Boolean(defender.attachedLeader && o.bodyguardDead);
+    const activeStats = useLeaderStats ? (defender.attachedLeader.stats || defender.stats) : defender.stats;
+    const baseT = Math.max(1, Number(activeStats.T) || 4);
     let enhTMod = 0;
     let enhWMod = 0;
     let enhSetSv = null;
@@ -171,10 +174,10 @@
 
     const effT = Math.max(1, baseT + (Number(o.toughnessMod) || 0) + enhTMod);
 
-    const baseSv = Math.max(2, Math.min(7, Number(defender.stats.Sv) || 4));
+    const baseSv = Math.max(2, Math.min(7, Number(activeStats.Sv) || 4));
     const effSv = enhSetSv ? Math.min(baseSv, enhSetSv) : baseSv;
-    const baseInv = defender.stats.Inv ? Number(defender.stats.Inv) : null;
-    const invRangedOnly = Boolean(defender.stats.invRangedOnly);
+    const baseInv = activeStats.Inv ? Number(activeStats.Inv) : null;
+    const invRangedOnly = Boolean(activeStats.invRangedOnly);
 
     let effInv = baseInv;
     const invNotes = [];
@@ -187,10 +190,11 @@
       invNotes.push(`Enhancement: ${enhInv}+ Inv`);
     }
 
-    // Active defender unit abilities
+    // Active defender unit abilities (skip requiresLeaderAlive buffs if attached Leader was sniped!)
     const activeAbilities = (defender.abilities || []).filter((ab) => {
       if (ab.role !== 'defender' && ab.role !== 'both') return false;
       if (ab.phase !== 'both' && ab.phase !== phase) return false;
+      if (ab.requiresLeaderAlive && o.leaderAlive === false) return false;
       const toggled = o.activeAbilities && ab.id in o.activeAbilities
         ? o.activeAbilities[ab.id]
         : ab.defaultActive;
@@ -198,6 +202,11 @@
     });
 
     let dutyEternalActive = false;
+    let abFnp = null;
+    let abStealth = false;
+    let abCover = false;
+    let defHitPenalty = 0;
+    let minusOneToWound = false;
     for (const ab of activeAbilities) {
       const e = ab.effect || {};
       if (e.grantInv) {
@@ -207,6 +216,11 @@
       if (e.invRangedOnly && phase === 'shooting') {
         effInv = effInv ? Math.min(effInv, e.invRangedOnly) : e.invRangedOnly;
       }
+      if (e.grantFnp) abFnp = abFnp ? Math.min(abFnp, Number(e.grantFnp)) : Number(e.grantFnp);
+      if (e.grantStealth) abStealth = true;
+      if (e.grantCover) abCover = true;
+      if (e.defHitPenalty) defHitPenalty = Math.min(defHitPenalty, Number(e.defHitPenalty));
+      if (e.minusOneToWound) minusOneToWound = true;
       if (e.woundModIfSGtT) {
         dutyEternalActive = true;
       }
@@ -220,19 +234,24 @@
       }
     }
 
-    const baseFnp = o.fnp ? Number(o.fnp) : (defender.stats.Fnp ? Number(defender.stats.Fnp) : null);
-    const fnp = enhFnp ? (baseFnp ? Math.min(baseFnp, enhFnp) : enhFnp) : baseFnp;
-    const stealth = Boolean(o.stealth) || enhStealth;
-    const inCover = Boolean(o.inCover);
+    const baseFnp = o.fnp ? Number(o.fnp) : (activeStats.Fnp ? Number(activeStats.Fnp) : null);
+    let fnp = enhFnp ? (baseFnp ? Math.min(baseFnp, enhFnp) : enhFnp) : baseFnp;
+    if (abFnp) fnp = fnp ? Math.min(fnp, abFnp) : abFnp;
+    const stealth = Boolean(o.stealth) || enhStealth || abStealth;
+    const inCover = Boolean(o.inCover) || abCover;
     const armorOfContempt = Boolean(o.armorOfContempt) || enhAoC;
     const damageMod = (o.damageMod && o.damageMod !== 'none') ? o.damageMod : (enhDmgMod || 'none');
     const saveReroll = bestReroll(o.saveReroll || 'none', enhSaveReroll);
     const models = Math.max(1, Number(o.models !== undefined ? o.models : defender.models) || 1);
     const baseW = Math.max(1, Number(defender.stats.W) || 1);
-    const W = Math.max(1, baseW + enhWMod);
+    const W = Math.max(1, baseW + (defender.attachedLeader ? 0 : enhWMod));
     const woundedFirstModelHp = o.woundedFirstModelHp && o.woundedFirstModelHp < W
       ? Math.max(1, Number(o.woundedFirstModelHp))
       : W;
+
+    const ldr = defender.attachedLeader || null;
+    const leaderModels = ldr ? Math.max(1, Number(ldr.models) || 1) : 0;
+    const leaderW = ldr ? Math.max(1, (Number(ldr.stats && ldr.stats.W) || 4) + enhWMod) : 0;
 
     return {
       baseT,
@@ -247,6 +266,10 @@
       W,
       models,
       woundedFirstModelHp,
+      hasLeader: Boolean(ldr),
+      attachedLeader: ldr,
+      leaderModels,
+      leaderW,
       fnp,
       stealth,
       inCover,
@@ -254,6 +277,8 @@
       damageMod,
       saveReroll,
       dutyEternalActive,
+      defHitPenalty,
+      minusOneToWound,
       keywords: normalizeKeywords(defender.keywords),
       activeAbilities,
       defEnhancements
@@ -297,6 +322,7 @@
       if (ab.role !== 'attacker' && ab.role !== 'both') return false;
       if (ab.phase !== 'both' && ab.phase !== phase) return false;
       if (ab.requiresCharge && !atkOpts.charged) return false;
+      if (ab.requiresLeaderAlive && atkOpts.leaderAlive === false) return false;
       const toggled = atkOpts.activeAbilities && ab.id in atkOpts.activeAbilities
         ? atkOpts.activeAbilities[ab.id]
         : ab.defaultActive;
@@ -307,7 +333,7 @@
       return true;
     });
 
-    // Merge granted weapon abilities from unit abilities
+    // Helper to merge standardized ability/enhancement/leader buff payloads
     const grantedAbilities = [];
     let abilityHitMod = 0;
     let abilityWoundMod = 0;
@@ -322,20 +348,34 @@
     let abilityWoundReroll = 'none';
     let damageReroll = false;
 
-    for (const ab of activeAtkAbilities) {
-      const e = ab.effect || {};
-      if (e.grantAbility) grantedAbilities.push(e.grantAbility);
+    const applyOffEffect = (e, sourceLabel) => {
+      if (e.grantAbility) grantedAbilities.push({ ...e.grantAbility, fromEnhancement: sourceLabel });
       if (e.grantShootingAbility && phase === 'shooting') grantedAbilities.push(e.grantShootingAbility);
-      if (e.hitMod) abilityHitMod += e.hitMod;
-      if (e.woundMod) abilityWoundMod += e.woundMod;
-      if (e.strengthMod) abilityStrengthMod += e.strengthMod;
-      if (e.apMod) abilityApMod += e.apMod;
-      if (e.attacksMod) abilityAttacksMod += e.attacksMod;
-      if (e.damageMod) abilityDamageMod += e.damageMod;
-      if (e.bsImprove && phase === 'shooting') abilityBsImprove += e.bsImprove;
+      if (e.grantLethalHits) grantedAbilities.push({ id: 'LETHAL HITS', condition: e.lethalCondition || undefined, fromEnhancement: sourceLabel });
+      if (e.grantSustainedHits) grantedAbilities.push({ id: 'SUSTAINED HITS', value: Number(e.grantSustainedHits) || 1, fromEnhancement: sourceLabel });
+      if (e.grantDevastatingWounds) grantedAbilities.push({ id: 'DEVASTATING WOUNDS', fromEnhancement: sourceLabel });
+      if (e.grantIgnoresCover && phase === 'shooting') grantedAbilities.push({ id: 'IGNORES COVER', fromEnhancement: sourceLabel });
+      if (e.grantLance && phase === 'fighting') grantedAbilities.push({ id: 'LANCE', fromEnhancement: sourceLabel });
+      if (e.grantPrecision) grantedAbilities.push({ id: 'PRECISION', fromEnhancement: sourceLabel });
+      if (e.hitMod) abilityHitMod += Number(e.hitMod);
+      if (e.woundMod) abilityWoundMod += Number(e.woundMod);
+      if (e.strengthMod) abilityStrengthMod += Number(e.strengthMod);
+      if (e.addS) abilityStrengthMod += Number(e.addS);
+      if (e.apMod) abilityApMod += Number(e.apMod);
+      if (e.attacksMod) abilityAttacksMod += Number(e.attacksMod);
+      if (e.addA) abilityAttacksMod += Number(e.addA);
+      if (e.damageMod) abilityDamageMod += Number(e.damageMod);
+      if (e.addD) abilityDamageMod += Number(e.addD);
+      if (e.bsImprove && phase === 'shooting') abilityBsImprove += Number(e.bsImprove);
+      if (e.critHitOn) abilityCritHitOn = Math.min(abilityCritHitOn, Number(e.critHitOn));
+      if (e.critWoundOn) abilityCritWoundOn = Math.min(abilityCritWoundOn, Number(e.critWoundOn));
       if (e.hitReroll) abilityHitReroll = bestReroll(abilityHitReroll, e.hitReroll);
       if (e.woundReroll) abilityWoundReroll = bestReroll(abilityWoundReroll, e.woundReroll);
       if (e.damageReroll) damageReroll = true;
+    };
+
+    for (const ab of activeAtkAbilities) {
+      applyOffEffect(ab.effect || {}, ab.name);
     }
 
     // Apply equipped Attacker Enhancements for this phase
@@ -343,19 +383,7 @@
       en && (en.role === 'attacker' || en.role === 'both') && (en.phase === 'both' || en.phase === phase)
     );
     for (const en of atkEnhancements) {
-      const e = en.effect || {};
-      if (e.grantAbility) grantedAbilities.push({ ...e.grantAbility, fromEnhancement: en.name });
-      if (e.hitMod) abilityHitMod += Number(e.hitMod);
-      if (e.woundMod) abilityWoundMod += Number(e.woundMod);
-      if (e.strengthMod) abilityStrengthMod += Number(e.strengthMod);
-      if (e.apMod) abilityApMod += Number(e.apMod);
-      if (e.attacksMod) abilityAttacksMod += Number(e.attacksMod);
-      if (e.damageMod) abilityDamageMod += Number(e.damageMod);
-      if (e.bsImprove && phase === 'shooting') abilityBsImprove += Number(e.bsImprove);
-      if (e.critHitOn) abilityCritHitOn = Math.min(abilityCritHitOn, Number(e.critHitOn));
-      if (e.critWoundOn) abilityCritWoundOn = Math.min(abilityCritWoundOn, Number(e.critWoundOn));
-      if (e.hitReroll) abilityHitReroll = bestReroll(abilityHitReroll, e.hitReroll);
-      if (e.woundReroll) abilityWoundReroll = bestReroll(abilityWoundReroll, e.woundReroll);
+      applyOffEffect(en.effect || {}, en.name);
     }
 
     const allAbilities = mergeAbilityList(weapon.abilities, grantedAbilities);
@@ -491,7 +519,8 @@
     }
 
     // Hit roll modifiers (clamped to [-1, +1] per Core Rules)
-    let rawHitMod = (Number(atkOpts.hitMod) || 0) + abilityHitMod;
+    let rawHitMod = (Number(atkOpts.hitMod) || 0) + abilityHitMod + (Number(effDef.defHitPenalty) || 0);
+    if (effDef.defHitPenalty) skillReasons.push('-1 Hit (Target Leader Aura)');
     if (hasActive('HEAVY')) rawHitMod += 1;
     // Official 11th Ed Close-Quarters Shooting (10.06): Engaged Monsters/Vehicles suffer -1 Hit on non-[CLOSE-QUARTERS] ranged guns
     const isCloseQuarters = Boolean(hasAny('CLOSE-QUARTERS') || hasAny('PISTOL'));
@@ -538,7 +567,9 @@
     let rawWoundMod = (Number(atkOpts.woundMod) || 0) + abilityWoundMod;
     if (hasActive('LANCE')) rawWoundMod += 1;
     if (effDef.dutyEternalActive && effS > effDef.effT) rawWoundMod -= 1;
+    if (effDef.minusOneToWound) rawWoundMod -= 1;
     const netWoundMod = Math.max(-1, Math.min(1, rawWoundMod));
+    const isPrecision = Boolean(hasActive('PRECISION'));
 
     // Critical Wound threshold (Anti-Keyword Y+ & Enhancements)
     let critWoundThreshold = Math.min(
@@ -781,6 +812,7 @@
       indirectMinUnmod,
       isHazardous,
       isExtraAttacks,
+      isPrecision,
       sustainedExpr,
       hasLethalAbility,
       useLethalHits,
@@ -849,15 +881,19 @@
     return false;
   }
 
-  function applyDamageToSquad(dmgPool, state, effDef, rng, recordDice) {
+  function applyDamageToSquad(dmgPool, state, effDef, rng, recordDice, isPrecision) {
     // Applies an array of damage instances (each { amount, isDevastating })
-    // enforcing 11th Ed no-spillover AND Devastating Wounds 1-model cap + Feel No Pain
+    // enforcing 11th Ed no-spillover, Devastating Wounds 1-model cap, Feel No Pain,
+    // AND official Attached Unit allocation (Bodyguard absorbs wounds first; [PRECISION] targets Leader!).
     const fnpLog = [];
     let totalDamageApplied = 0;
     let modelsSlainNow = 0;
+    let leaderSlainNow = 0;
 
     for (let i = 0; i < dmgPool.length; i++) {
-      if (state.survivingModels <= 0) break;
+      const hasBody = state.survivingModels > 0;
+      const hasLeader = (state.leaderModels || 0) > 0;
+      if (!hasBody && !hasLeader) break;
       const hit = dmgPool[i];
       let finalDmg = hit.amount;
 
@@ -874,18 +910,34 @@
 
       if (finalDmg <= 0) continue;
 
-      const applied = Math.min(finalDmg, state.woundedModelHp);
-      totalDamageApplied += applied;
-      state.woundedModelHp -= finalDmg;
+      // Official 11th Ed Attached Unit Allocation:
+      //  - [PRECISION] allocates directly to the attached Character Leader while alive.
+      //  - Normal attacks MUST allocate to Bodyguard models first, then spill to Leader once Bodyguard is wiped!
+      const hitLeader = (Boolean(isPrecision) && hasLeader) || (!hasBody && hasLeader);
+      if (hitLeader) {
+        const applied = Math.min(finalDmg, state.leaderHp);
+        totalDamageApplied += applied;
+        state.leaderHp -= finalDmg;
+        if (state.leaderHp <= 0) {
+          state.leaderModels -= 1;
+          modelsSlainNow += 1;
+          leaderSlainNow += 1;
+          state.leaderHp = state.leaderModels > 0 ? (state.leaderMaxW || effDef.leaderW || 4) : 0;
+        }
+      } else {
+        const applied = Math.min(finalDmg, state.woundedModelHp);
+        totalDamageApplied += applied;
+        state.woundedModelHp -= finalDmg;
 
-      if (state.woundedModelHp <= 0) {
-        state.survivingModels -= 1;
-        modelsSlainNow += 1;
-        state.woundedModelHp = state.survivingModels > 0 ? effDef.W : 0;
+        if (state.woundedModelHp <= 0) {
+          state.survivingModels -= 1;
+          modelsSlainNow += 1;
+          state.woundedModelHp = state.survivingModels > 0 ? effDef.W : 0;
+        }
       }
     }
 
-    return { totalDamageApplied, modelsSlainNow, fnpLog };
+    return { totalDamageApplied, modelsSlainNow, leaderSlainNow, fnpLog };
   }
 
   function resolveWeaponInstance(eff, state, rng, recordDice) {
@@ -1036,7 +1088,7 @@
     for (let i = 0; i < unsavedNormal; i++) rollOneDmg(false);
     for (let i = 0; i < devWounds; i++) rollOneDmg(true);
 
-    const applied = applyDamageToSquad(dmgPool, state, effDef, rng, recordDice);
+    const applied = applyDamageToSquad(dmgPool, state, effDef, rng, recordDice, eff.isPrecision);
 
     // 11th Edition Hazardous roll: 1D6 per Hazardous weapon, fails on 1–2
     let hazardFails = 0;
@@ -1064,6 +1116,7 @@
       unsavedTotal: unsavedNormal + devWounds,
       damageDealt: applied.totalDamageApplied,
       modelsSlain: applied.modelsSlainNow,
+      leaderSlain: applied.leaderSlainNow || 0,
       hazardFails,
       dice: recordDice ? { hitDice, woundDice, saveDice, damageDice, fnpLog: applied.fnpLog, hazardDice } : null
     };
@@ -1094,10 +1147,13 @@
     const effDefShoot = computeEffectiveDefender(defender, 'shooting', defOpts);
     const effDefFight = computeEffectiveDefender(defender, 'fighting', defOpts);
 
-    const startModels = effDefShoot.models;
+    const startBodyModels = effDefShoot.models;
+    const startLeaderModels = effDefShoot.leaderModels || 0;
+    const startModels = startBodyModels + startLeaderModels;
     const startW = effDefShoot.W;
+    const startLeaderW = effDefShoot.leaderW || 0;
     const startHpFirst = effDefShoot.woundedFirstModelHp;
-    const maxTotalHp = (startModels - 1) * startW + startHpFirst;
+    const maxTotalHp = (startBodyModels - 1) * startW + startHpFirst + startLeaderModels * startLeaderW;
 
     const shootWeapons = (mode === 'shooting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'shooting') : [];
     const fightWeapons = (mode === 'fighting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'fighting') : [];
@@ -1149,7 +1205,13 @@
     const halfThreshold = Math.floor(startModels / 2); // Below half-strength if surviving < startModels / 2
 
     for (let t = 0; t < trials; t++) {
-      const state = { survivingModels: startModels, woundedModelHp: startHpFirst };
+      const state = {
+        survivingModels: startBodyModels,
+        woundedModelHp: startHpFirst,
+        leaderModels: startLeaderModels,
+        leaderHp: startLeaderModels > 0 ? startLeaderW : 0,
+        leaderMaxW: startLeaderW
+      };
       let tShootDmg = 0, tShootSlain = 0;
       let tFightDmg = 0, tFightSlain = 0;
       let tHazard = 0;
@@ -1164,13 +1226,14 @@
         }
       }
 
-      if (state.survivingModels <= 0) {
+      const aliveAfterShoot = state.survivingModels + state.leaderModels;
+      if (aliveAfterShoot <= 0) {
         wipedInShootCount++;
       }
 
       // Optional Charge Roll between Shooting & Fighting
       let chargeSucceeded = true;
-      if (useChargeCheck && state.survivingModels > 0) {
+      if (useChargeCheck && aliveAfterShoot > 0) {
         let roll = rollD(6, rng) + rollD(6, rng);
         if (roll < chargeTarget && chargeOpts.reroll) {
           roll = rollD(6, rng) + rollD(6, rng);
@@ -1180,8 +1243,8 @@
       if (chargeSucceeded) chargeSuccessCount++;
 
       // Phase 2: Fighting (only if target models survive & charge succeeded!)
-      if (fightWeapons.length > 0 && state.survivingModels > 0 && chargeSucceeded) {
-        const bucket = Math.floor(state.survivingModels / 5);
+      if (fightWeapons.length > 0 && aliveAfterShoot > 0 && chargeSucceeded) {
+        const bucket = Math.floor(aliveAfterShoot / 5);
         const list = fightEffByModels.get(bucket) || fightEffList;
         for (let i = 0; i < list.length; i++) {
           const r = resolveWeaponInstance(list[i], state, rng, false);
@@ -1212,9 +1275,10 @@
       sumHazardFails += tHazard;
 
       // Below half-strength check (11th Ed: if startModels === 1, below half wounds; else surviving < startModels / 2)
+      const totalAliveEnd = state.survivingModels + state.leaderModels;
       const isBelowHalf = startModels === 1
-        ? (state.survivingModels === 0 || state.woundedModelHp < startW / 2)
-        : (state.survivingModels < startModels / 2);
+        ? (totalAliveEnd === 0 || state.woundedModelHp < startW / 2)
+        : (totalAliveEnd < startModels / 2);
       if (isBelowHalf) halfStrengthCount++;
     }
 
@@ -1342,11 +1406,20 @@
     const chargeOpts = options.charge || { enabled: false, distance: 7, reroll: false };
 
     const effDefShoot = computeEffectiveDefender(defender, 'shooting', defOpts);
-    const startModels = effDefShoot.models;
+    const startBodyModels = effDefShoot.models;
+    const startLeaderModels = effDefShoot.leaderModels || 0;
+    const startModels = startBodyModels + startLeaderModels;
     const startW = effDefShoot.W;
+    const startLeaderW = effDefShoot.leaderW || 0;
     const startHpFirst = effDefShoot.woundedFirstModelHp;
 
-    const state = { survivingModels: startModels, woundedModelHp: startHpFirst };
+    const state = {
+      survivingModels: startBodyModels,
+      woundedModelHp: startHpFirst,
+      leaderModels: startLeaderModels,
+      leaderHp: startLeaderModels > 0 ? startLeaderW : 0,
+      leaderMaxW: startLeaderW
+    };
     const shootWeapons = (mode === 'shooting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'shooting') : [];
     const fightWeapons = (mode === 'fighting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'fighting') : [];
 
@@ -1361,11 +1434,11 @@
       shootingLogs.push({ eff, res });
     }
 
-    const survivingAfterShoot = state.survivingModels;
+    const survivingAfterShoot = state.survivingModels + state.leaderModels;
     let chargeRoll = null;
     let chargeSucceeded = true;
 
-    if (mode === 'both' && chargeOpts.enabled && state.survivingModels > 0) {
+    if (mode === 'both' && chargeOpts.enabled && survivingAfterShoot > 0) {
       const d1 = rollD(6, rng), d2 = rollD(6, rng);
       let total = d1 + d2;
       let rerolled = null;
@@ -1382,8 +1455,8 @@
     const fightingLogs = [];
     let fightSlain = 0, fightDmg = 0;
 
-    if (fightWeapons.length > 0 && state.survivingModels > 0 && chargeSucceeded) {
-      const modelsAtFightStart = state.survivingModels;
+    if (fightWeapons.length > 0 && survivingAfterShoot > 0 && chargeSucceeded) {
+      const modelsAtFightStart = survivingAfterShoot;
       for (const w of fightWeapons) {
         const eff = computeEffectiveWeapon(w, attacker, defender, 'fighting', modelsAtFightStart, options);
         const res = resolveWeaponInstance(eff, state, rng, true);
@@ -1396,18 +1469,32 @@
     const totalSlain = shootSlain + fightSlain;
     const totalDmg = shootDmg + fightDmg;
 
-    // Build per-model visual status array for the Target Squad Model Grid
+    // Build per-model visual status array for the Target Squad Model Grid (Bodyguard + optional Attached Leader)
     const modelStatuses = [];
-    for (let i = 0; i < startModels; i++) {
-      if (i < shootSlain) {
+    const bodySlain = startBodyModels - state.survivingModels;
+    const bodyShootSlain = Math.min(bodySlain, shootSlain);
+    for (let i = 0; i < startBodyModels; i++) {
+      if (i < bodyShootSlain) {
         modelStatuses.push({ index: i + 1, status: 'slain-shooting', hp: 0, maxHp: startW });
-      } else if (i < shootSlain + fightSlain) {
+      } else if (i < bodySlain) {
         modelStatuses.push({ index: i + 1, status: 'slain-fighting', hp: 0, maxHp: startW });
-      } else if (i === shootSlain + fightSlain && state.woundedModelHp < startW && state.survivingModels > 0) {
+      } else if (i === bodySlain && state.woundedModelHp < startW && state.survivingModels > 0) {
         modelStatuses.push({ index: i + 1, status: 'wounded', hp: state.woundedModelHp, maxHp: startW });
       } else {
         modelStatuses.push({ index: i + 1, status: 'intact', hp: startW, maxHp: startW });
       }
+    }
+    if (startLeaderModels > 0) {
+      const ldrDead = state.leaderModels <= 0;
+      const ldrWounded = !ldrDead && state.leaderHp < startLeaderW;
+      modelStatuses.push({
+        index: startBodyModels + 1,
+        isLeader: true,
+        leaderName: effDefShoot.attachedLeader ? effDefShoot.attachedLeader.name : 'Leader',
+        status: ldrDead ? (survivingAfterShoot <= 0 ? 'slain-shooting' : 'slain-fighting') : (ldrWounded ? 'wounded' : 'intact'),
+        hp: ldrDead ? 0 : state.leaderHp,
+        maxHp: startLeaderW
+      });
     }
 
     // Compute exact Roll Luck Percentile from simResults!
@@ -1440,7 +1527,9 @@
       fightingLogs,
       chargeRoll,
       survivingAfterShoot,
-      survivingModels: state.survivingModels,
+      survivingModels: state.survivingModels + state.leaderModels,
+      bodyguardModels: state.survivingModels,
+      leaderModels: state.leaderModels,
       woundedModelHp: state.woundedModelHp,
       shootSlain,
       fightSlain,
@@ -1499,91 +1588,99 @@
    *  - Multi-mount models (e.g. 3 Crisis Suits x 2 Burst Cannons = 6, or 1 Wraithlord x 2 Bright Lances)
    *    drop the exact weapon mounts belonging to each dead model.
    */
-  function allocateWeaponsForSurvivors(weaponList, baseUnitModels, startModels, survivingModels) {
-    if (!weaponList || !weaponList.length || survivingModels <= 0) return [];
-    const baseM = Math.max(1, Number(baseUnitModels) || 1);
-    const startM = Math.max(1, Number(startModels) || baseM);
-    const alive = Math.max(0, Math.min(startM, Math.round(survivingModels)));
-    if (alive <= 0) return [];
+  function allocateWeaponsForSurvivors(weaponList, baseUnitModels, startModels, survivingModels, leaderAlive) {
+    if (!weaponList || !weaponList.length) return [];
+    const leaderWeapons = weaponList.filter((w) => w.isLeaderWeapon);
+    const bodyWeapons = weaponList.filter((w) => !w.isLeaderWeapon);
+    const results = [];
 
-    // 1. Compute full starting loadout at `startM` models
-    const entries = weaponList.map((w, idx) => ({
-      w,
-      idx,
-      isExtra: (w.abilities || []).some((a) => a.id === 'EXTRA ATTACKS'),
-      isLeader: /\((Sergeant|Sgt|Boss Nob|Klaivex|Aspiring Sorcerer|Sorcerer|Weapon Platform)\)/i.test(w.name || ''),
-      startCount: scaleWeaponCountForSurvivors(w, baseM, startM),
-      count: 0
-    })).filter((e) => e.startCount > 0);
+    // 1. Bodyguard squad weapons scale strictly by surviving Bodyguard models
+    if (bodyWeapons.length && survivingModels > 0) {
+      const baseM = Math.max(1, Number(baseUnitModels) || 1);
+      const startM = Math.max(1, Number(startModels) || baseM);
+      const alive = Math.max(0, Math.min(startM, Math.round(survivingModels)));
+      if (alive > 0) {
+        const entries = bodyWeapons.map((w, idx) => ({
+          w,
+          idx,
+          isExtra: (w.abilities || []).some((a) => a.id === 'EXTRA ATTACKS'),
+          isLeader: /\((Sergeant|Sgt|Boss Nob|Klaivex|Aspiring Sorcerer|Sorcerer|Weapon Platform)\)/i.test(w.name || ''),
+          startCount: scaleWeaponCountForSurvivors(w, baseM, startM),
+          count: 0
+        })).filter((e) => e.startCount > 0);
 
-    if (!entries.length) return [];
+        if (entries.length) {
+          if (alive >= startM || startM === 1) {
+            for (const e of entries) results.push({ weapon: e.w, count: e.startCount });
+          } else {
+            const dead = startM - alive;
+            const regular = entries.filter((e) => !e.isExtra);
+            const extras = entries.filter((e) => e.isExtra);
 
-    // Full strength (no casualties) or single-model unit still alive -> return exact starting loadout
-    if (alive >= startM || startM === 1) {
-      return entries.map((e) => ({ weapon: e.w, count: e.startCount }));
-    }
+            for (const ex of extras) {
+              if (ex.startCount % startM === 0) {
+                ex.count = (ex.startCount / startM) * alive;
+              } else if (ex.isLeader && ex.startCount === 1) {
+                ex.count = 1;
+              } else {
+                ex.count = Math.min(alive, Math.max(0, ex.startCount - dead));
+              }
+            }
 
-    // 2. Casualties occurred (alive < startM on a multi-model unit): strictly exclude dead models!
-    const dead = startM - alive;
-    const regular = entries.filter((e) => !e.isExtra);
-    const extras = entries.filter((e) => e.isExtra);
+            const sumReg = regular.reduce((acc, e) => acc + e.startCount, 0);
+            if (sumReg <= startM) {
+              for (const r of regular) r.count = r.startCount;
+              let toRemove = dead;
+              const removalOrder = [...regular].sort((a, b) => {
+                if (a.isLeader !== b.isLeader) return a.isLeader ? 1 : -1;
+                return b.startCount - a.startCount;
+              });
+              for (const r of removalOrder) {
+                if (toRemove <= 0) break;
+                const drop = Math.min(r.count, toRemove);
+                r.count -= drop;
+                toRemove -= drop;
+              }
+              let currentSum = regular.reduce((acc, e) => acc + e.count, 0);
+              if (currentSum > alive) {
+                let excess = currentSum - alive;
+                for (const r of removalOrder) {
+                  if (excess <= 0) break;
+                  const drop = Math.min(r.count, excess);
+                  r.count -= drop;
+                  excess -= drop;
+                }
+              }
+            } else {
+              for (const r of regular) {
+                if (r.startCount % startM === 0) {
+                  r.count = (r.startCount / startM) * alive;
+                } else if (r.isLeader && r.startCount === 1) {
+                  r.count = 1;
+                } else {
+                  r.count = Math.min(alive, Math.min(r.startCount, Math.max(1, Math.round(r.startCount * (alive / startM)))));
+                }
+              }
+            }
 
-    // Extra-attack weapons scale cleanly per surviving carrier (never > alive if 1 per model)
-    for (const ex of extras) {
-      if (ex.startCount % startM === 0) {
-        ex.count = (ex.startCount / startM) * alive;
-      } else if (ex.isLeader && ex.startCount === 1) {
-        ex.count = 1;
-      } else {
-        ex.count = Math.min(alive, Math.max(0, ex.startCount - dead));
-      }
-    }
-
-    const sumReg = regular.reduce((acc, e) => acc + e.startCount, 0);
-    if (sumReg <= startM) {
-      // One-weapon-per-model squad: pull dead models from expendable basic weapons first (largest count),
-      // keeping special/heavy/leader weapons alive last, and strictly enforcing total <= alive!
-      for (const r of regular) r.count = r.startCount;
-      let toRemove = dead;
-      // Order expendable -> prized: non-leader with largest startCount first; leader last!
-      const removalOrder = [...regular].sort((a, b) => {
-        if (a.isLeader !== b.isLeader) return a.isLeader ? 1 : -1;
-        return b.startCount - a.startCount;
-      });
-      for (const r of removalOrder) {
-        if (toRemove <= 0) break;
-        const drop = Math.min(r.count, toRemove);
-        r.count -= drop;
-        toRemove -= drop;
-      }
-      // Hard invariant: total primary weapons can NEVER exceed survivingModels!
-      let currentSum = regular.reduce((acc, e) => acc + e.count, 0);
-      if (currentSum > alive) {
-        let excess = currentSum - alive;
-        for (const r of removalOrder) {
-          if (excess <= 0) break;
-          const drop = Math.min(r.count, excess);
-          r.count -= drop;
-          excess -= drop;
+            for (const e of entries) {
+              if (e.count > 0) results.push({ weapon: e.w, count: e.count });
+            }
+          }
         }
       }
-    } else {
-      // Multi-mount or primary + auxiliary loadout (e.g. 5 Bolt Rifles + 1 Grenade Launcher, or 3 Suits x 2 Guns)
-      for (const r of regular) {
-        if (r.startCount % startM === 0) {
-          r.count = (r.startCount / startM) * alive;
-        } else if (r.isLeader && r.startCount === 1) {
-          r.count = 1;
-        } else {
-          // Auxiliary / special mount: capped at surviving models and scaled down proportionally
-          r.count = Math.min(alive, Math.min(r.startCount, Math.max(1, Math.round(r.startCount * (alive / startM)))));
-        }
+    }
+
+    // 2. Attached Character Leader weapons fire ONLY while the attached Leader is alive!
+    const ldrAlive = leaderAlive === undefined ? (survivingModels > 0) : (Number(leaderAlive) > 0);
+    if (leaderWeapons.length && ldrAlive) {
+      for (const lw of leaderWeapons) {
+        const cnt = Math.max(1, Number(lw.count) || 1);
+        results.push({ weapon: lw, count: cnt });
       }
     }
 
-    return entries
-      .filter((e) => e.count > 0)
-      .map((e) => ({ weapon: e.w, count: e.count }));
+    return results;
   }
 
   /**
@@ -1594,7 +1691,7 @@
    * Ensures any models killed by their own Hazardous weapons are immediately excluded from later rolls!
    */
   function applyHazardousSelfCasualties(atkUnit, atkState, effAtkDef, hazardFails, rng) {
-    if (!hazardFails || hazardFails <= 0 || atkState.survivingModels <= 0) return 0;
+    if (!hazardFails || hazardFails <= 0 || ((atkState.survivingModels || 0) + (atkState.leaderModels || 0)) <= 0) return 0;
     const kw = normalizeKeywords(atkUnit.keywords);
     const isMonsterOrVehicle = kw.includes('MONSTER') || kw.includes('VEHICLE');
     const mwPerFail = isMonsterOrVehicle ? 3 : 1;
@@ -1602,16 +1699,145 @@
     let slain = 0;
 
     for (let m = 0; m < totalRawMw; m++) {
-      if (atkState.survivingModels <= 0) break;
+      if ((atkState.survivingModels || 0) <= 0 && (atkState.leaderModels || 0) <= 0) break;
       if (effAtkDef && effAtkDef.fnp && rollD(6, rng) >= effAtkDef.fnp) continue;
-      atkState.woundedModelHp -= 1;
-      if (atkState.woundedModelHp <= 0) {
-        atkState.survivingModels -= 1;
-        slain += 1;
-        atkState.woundedModelHp = atkState.survivingModels > 0 ? atkState.maxW : 0;
+      if (atkState.survivingModels > 0) {
+        atkState.woundedModelHp -= 1;
+        if (atkState.woundedModelHp <= 0) {
+          atkState.survivingModels -= 1;
+          slain += 1;
+          atkState.woundedModelHp = atkState.survivingModels > 0 ? atkState.maxW : 0;
+        }
+      } else if ((atkState.leaderModels || 0) > 0) {
+        atkState.leaderHp -= 1;
+        if (atkState.leaderHp <= 0) {
+          atkState.leaderModels -= 1;
+          slain += 1;
+          atkState.leaderHp = atkState.leaderModels > 0 ? (atkState.leaderMaxW || 4) : 0;
+        }
       }
     }
     return slain;
+  }
+
+  // =========================================================================
+  // OFFICIAL 11TH EDITION ATTACHED UNIT (LEADER + BODYGUARD) MERGER HELPERS
+  // =========================================================================
+  const FLAGSHIP_NAME_ALIASES = {
+    'orkboyz': 'boyz',
+    'boyz': 'orkboyz',
+    'chaosspacemarines': 'legionaries',
+    'custodianguard': 'custodianguardsodality',
+    'custodianguardsodality': 'custodianguard',
+    'allaruscutodians': 'allaruscustodians',
+    'battlesisterssquad': 'battlesisterssquad'
+  };
+
+  function normLeaderLookup(faction, name) {
+    return `${String(faction || '').toLowerCase()}|${String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}`;
+  }
+
+  function findLeaderRule(codex, leader) {
+    if (!codex || !codex.LEADERS || !leader) return null;
+    const exact = codex.LEADERS[normLeaderLookup(leader.faction, leader.name)];
+    if (exact) return exact;
+    const smShared = codex.LEADERS[normLeaderLookup('Space Marines', leader.name)];
+    if (smShared) return smShared;
+    const targetNorm = String(leader.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    for (const entry of Object.values(codex.LEADERS)) {
+      const enNorm = String(entry.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+      if (enNorm === targetNorm) return entry;
+    }
+    return null;
+  }
+
+  function canLeaderLeadUnit(codex, leader, bodyguard) {
+    if (!leader || !bodyguard || leader.id === bodyguard.id) return false;
+    const rule = findLeaderRule(codex, leader);
+    if (!rule || !Array.isArray(rule.canLead) || !rule.canLead.length) return false;
+    const bgNorm = String(bodyguard.baseName || bodyguard.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const bgAlias = FLAGSHIP_NAME_ALIASES[bgNorm] || null;
+    return rule.canLead.some((nm) => {
+      const n = String(nm || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+      return n === bgNorm || (bgAlias && n === bgAlias) || (n.length >= 6 && (bgNorm.includes(n) || n.includes(bgNorm)));
+    });
+  }
+
+  function buildAttachedUnit(bodyguard, leader, leaderRule) {
+    if (!bodyguard || !leader) return bodyguard;
+    const bgClone = JSON.parse(JSON.stringify(bodyguard));
+    const ldrModels = Math.max(1, Number(leader.models) || 1);
+    const ldrW = Math.max(1, Number(leader.stats && leader.stats.W) || 4);
+
+    // Combine keywords (11th Ed: Attached unit shares all keywords of Bodyguard & Leader)
+    const kwSet = new Set((bgClone.keywords || []).map((k) => String(k).toUpperCase()));
+    for (const k of (leader.keywords || [])) kwSet.add(String(k).toUpperCase());
+    bgClone.keywords = Array.from(kwSet);
+
+    // Combine weapons (Bodyguard weapons + Leader weapons tagged with isLeaderWeapon: true)
+    const bodyWeapons = (bgClone.weapons || []).map((w) => ({ ...w, isLeaderWeapon: false }));
+    const ldrWeapons = (leader.weapons || []).map((w) => ({
+      ...JSON.parse(JSON.stringify(w)),
+      id: `ldr-${w.id}`,
+      name: `👑 ${w.name}`,
+      isLeaderWeapon: true,
+      leaderName: leader.name
+    }));
+    bgClone.weapons = [...bodyWeapons, ...ldrWeapons];
+
+    // Combine abilities: Bodyguard abilities + Leader's official "While leading" buffs + Leader Fights First
+    const existingIds = new Set((bgClone.abilities || []).map((a) => a.id));
+    const mergedAbilities = [...(bgClone.abilities || [])];
+    const leadBuffs = (leaderRule && leaderRule.leadBuffs) ? leaderRule.leadBuffs : [];
+    for (const b of leadBuffs) {
+      if (!b || !b.effect || !Object.keys(b.effect).length) continue;
+      const aid = `ldr-${b.id}`;
+      if (existingIds.has(aid)) continue;
+      existingIds.add(aid);
+      mergedAbilities.push({
+        id: aid,
+        name: `👑 ${b.name} (${b.summary})`,
+        role: b.role || 'both',
+        phase: b.phase || 'both',
+        defaultActive: true,
+        requiresLeaderAlive: true,
+        fromLeader: leader.name,
+        description: b.description || '',
+        effect: { ...b.effect }
+      });
+    }
+    // Also carry over core Fights First if the Leader itself grants/has it on its datasheet
+    for (const lab of (leader.abilities || [])) {
+      if (lab && lab.effect && lab.effect.fightsFirst && !mergedAbilities.some((x) => x.effect && x.effect.fightsFirst)) {
+        mergedAbilities.push({
+          ...JSON.parse(JSON.stringify(lab)),
+          id: `ldr-${lab.id}`,
+          name: `👑 ${lab.name} (${leader.name})`,
+          defaultActive: true,
+          requiresLeaderAlive: true,
+          fromLeader: leader.name
+        });
+      }
+    }
+    bgClone.abilities = mergedAbilities;
+    bgClone.baseName = bodyguard.baseName || bodyguard.name;
+    bgClone.name = `${bgClone.baseName} + ${leader.name}`;
+    bgClone.pts = (Number(bodyguard.pts) || 0) + (Number(leader.pts) || 0);
+    bgClone.attachedLeader = {
+      id: leader.id,
+      name: leader.name,
+      faction: leader.faction,
+      pts: Number(leader.pts) || 0,
+      models: ldrModels,
+      modelKey: leader.modelKey,
+      heightMm: leader.heightMm || 42,
+      baseSize: leader.baseSize || '40mm',
+      customPhotoUrl: leader.customPhotoUrl || null,
+      stats: { ...(leader.stats || {}), W: ldrW },
+      keywords: [...(leader.keywords || [])],
+      leadBuffs
+    };
+    return bgClone;
   }
 
   function unitHasFightsFirst(unit, atkOpts, defOpts) {
@@ -1832,6 +2058,8 @@
     }
 
     const modifiers = [];
+    if (eff.isPrecision && eff.effDef.hasLeader && res.damageDealt > 0) modifiers.push('🎯 PRECISION');
+    if (res.leaderSlain > 0) modifiers.push('👑 LEADER SLAIN');
     if (eff.coverApplies) modifiers.push('COVER BS-1');
     if (eff.meltaBonus) modifiers.push(`MELTA +${eff.meltaBonus}`);
     if (eff.hasDevastating && res.devWounds > 0) modifiers.push(`${res.devWounds} DEV MW`);
@@ -1840,8 +2068,12 @@
     if (eff.netHitMod < 0) modifiers.push('HIT -1');
     if (eff.netHitMod > 0) modifiers.push('HIT +1');
 
-    const totalHpA = stateA.survivingModels > 0 ? (stateA.survivingModels - 1) * stateA.maxW + stateA.woundedModelHp : 0;
-    const totalHpB = stateB.survivingModels > 0 ? (stateB.survivingModels - 1) * stateB.maxW + stateB.woundedModelHp : 0;
+    const bodyHpA = stateA.survivingModels > 0 ? (stateA.survivingModels - 1) * stateA.maxW + stateA.woundedModelHp : 0;
+    const ldrHpA = (stateA.leaderModels || 0) > 0 ? (stateA.leaderModels - 1) * (stateA.leaderMaxW || 0) + (stateA.leaderHp || 0) : 0;
+    const totalHpA = bodyHpA + ldrHpA;
+    const bodyHpB = stateB.survivingModels > 0 ? (stateB.survivingModels - 1) * stateB.maxW + stateB.woundedModelHp : 0;
+    const ldrHpB = (stateB.leaderModels || 0) > 0 ? (stateB.leaderModels - 1) * (stateB.leaderMaxW || 0) + (stateB.leaderHp || 0) : 0;
+    const totalHpB = bodyHpB + ldrHpB;
 
     return {
       round,
@@ -1853,6 +2085,7 @@
       rawWeaponName: eff.weapon.name,
       weaponCount: eff.weaponCount,
       isTorrent: eff.isTorrent,
+      isLeaderWeapon: Boolean(eff.weapon.isLeaderWeapon),
       abilities: (eff.weapon.abilities || []).map((a) => a.id),
       weaponS: eff.effS,
       weaponAP: eff.effAP,
@@ -1865,9 +2098,34 @@
       unsavedTotal: res.unsavedTotal,
       damageDealt: res.damageDealt,
       modelsSlain: res.modelsSlain,
+      leaderSlain: res.leaderSlain || 0,
       hazardFails: res.hazardFails,
-      snapshotA: { hp: totalHpA, maxHp: maxHpA, models: stateA.survivingModels, maxModels: startModelsA, woundedHp: stateA.woundedModelHp, unitW: stateA.maxW },
-      snapshotB: { hp: totalHpB, maxHp: maxHpB, models: stateB.survivingModels, maxModels: startModelsB, woundedHp: stateB.woundedModelHp, unitW: stateB.maxW }
+      snapshotA: {
+        hp: totalHpA, maxHp: maxHpA,
+        models: stateA.survivingModels + (stateA.leaderModels || 0),
+        maxModels: startModelsA,
+        bodyguardModels: stateA.survivingModels,
+        maxBodyguardModels: stateA.startBodyModels || startModelsA,
+        leaderModels: stateA.leaderModels || 0,
+        maxLeaderModels: stateA.startLeaderModels || 0,
+        leaderHp: ldrHpA,
+        leaderMaxHp: (stateA.startLeaderModels || 0) * (stateA.leaderMaxW || 0),
+        woundedHp: stateA.woundedModelHp,
+        unitW: stateA.maxW
+      },
+      snapshotB: {
+        hp: totalHpB, maxHp: maxHpB,
+        models: stateB.survivingModels + (stateB.leaderModels || 0),
+        maxModels: startModelsB,
+        bodyguardModels: stateB.survivingModels,
+        maxBodyguardModels: stateB.startBodyModels || startModelsB,
+        leaderModels: stateB.leaderModels || 0,
+        maxLeaderModels: stateB.startLeaderModels || 0,
+        leaderHp: ldrHpB,
+        leaderMaxHp: (stateB.startLeaderModels || 0) * (stateB.leaderMaxW || 0),
+        woundedHp: stateB.woundedModelHp,
+        unitW: stateB.maxW
+      }
     };
   }
 
@@ -1913,13 +2171,25 @@
     });
     const effDefB = computeEffectiveDefender(unitB, statPhase, defOptsB);
 
-    const startModelsA = effDefA.models;
-    const startModelsB = effDefB.models;
-    const maxHpA = startModelsA * effDefA.W;
-    const maxHpB = (startModelsB - 1) * effDefB.W + effDefB.woundedFirstModelHp;
+    const startBodyA = effDefA.models;
+    const startLdrA = effDefA.leaderModels || 0;
+    const startModelsA = startBodyA + startLdrA;
+    const startBodyB = effDefB.models;
+    const startLdrB = effDefB.leaderModels || 0;
+    const startModelsB = startBodyB + startLdrB;
+    const maxHpA = startBodyA * effDefA.W + startLdrA * (effDefA.leaderW || 0);
+    const maxHpB = (startBodyB - 1) * effDefB.W + effDefB.woundedFirstModelHp + startLdrB * (effDefB.leaderW || 0);
 
-    const stateA = { survivingModels: startModelsA, woundedModelHp: effDefA.W, maxW: effDefA.W };
-    const stateB = { survivingModels: startModelsB, woundedModelHp: effDefB.woundedFirstModelHp, maxW: effDefB.W };
+    const stateA = {
+      survivingModels: startBodyA, startBodyModels: startBodyA, woundedModelHp: effDefA.W, maxW: effDefA.W,
+      leaderModels: startLdrA, startLeaderModels: startLdrA, leaderHp: startLdrA > 0 ? effDefA.leaderW : 0, leaderMaxW: effDefA.leaderW || 0
+    };
+    const stateB = {
+      survivingModels: startBodyB, startBodyModels: startBodyB, woundedModelHp: effDefB.woundedFirstModelHp, maxW: effDefB.W,
+      leaderModels: startLdrB, startLeaderModels: startLdrB, leaderHp: startLdrB > 0 ? effDefB.leaderW : 0, leaderMaxW: effDefB.leaderW || 0
+    };
+
+    const totalAlive = (st) => (st.survivingModels || 0) + (st.leaderModels || 0);
 
     const events = [];
     let rounds = 0;
@@ -1930,24 +2200,31 @@
     const shootB = getActiveWeaponsForPhase(unitB, 'shooting');
     const fightB = getActiveWeaponsForPhase(unitB, 'fighting');
 
-    const fireSide = (round, phase, side, atkUnit, defUnit, atkState, defState, weaponList, startAtkModels, atkBaseOpts, defBaseOpts, effAtkDef, isEngaged, extraTag) => {
-      if (atkState.survivingModels <= 0 || defState.survivingModels <= 0) return;
+    const fireSide = (round, phase, side, atkUnit, defUnit, atkState, defState, weaponList, startAtkBody, atkBaseOpts, defBaseOpts, effAtkDef, isEngaged, extraTag) => {
+      if (totalAlive(atkState) <= 0 || totalAlive(defState) <= 0) return;
       const effectiveList = (phase === 'shooting' && isEngaged)
         ? filterEngagedShootingWeapons(atkUnit, weaponList)
         : weaponList;
       if (!effectiveList.length) return;
-      const isDamaged = Boolean(atkUnit.damagedAt && startAtkModels === 1 && atkState.woundedModelHp <= atkUnit.damagedAt);
-      const localOpts = {
-        attacker: buildSideOptions(atkUnit, atkBaseOpts, isDamaged, round === 1, isEngaged),
-        defender: defBaseOpts
-      };
-      const baseModelsForWeapons = Math.max(1, Number(atkUnit.models) || startAtkModels || 1);
-      // Strictly allocate weapons ONLY to currently alive models — dead models NEVER roll!
-      const allocated = allocateWeaponsForSurvivors(effectiveList, baseModelsForWeapons, startAtkModels, atkState.survivingModels);
+      const isDamaged = Boolean(atkUnit.damagedAt && startAtkBody === 1 && !atkUnit.attachedLeader && atkState.woundedModelHp <= atkUnit.damagedAt);
+      const baseModelsForWeapons = Math.max(1, Number(atkUnit.models) || startAtkBody || 1);
+      // Strictly allocate Bodyguard weapons to surviving Bodyguard models AND Leader weapons only if Leader is alive!
+      const allocated = allocateWeaponsForSurvivors(effectiveList, baseModelsForWeapons, startAtkBody, atkState.survivingModels, atkState.leaderModels || 0);
       for (const { weapon: w, count: scaledCount } of allocated) {
-        if (defState.survivingModels <= 0 || atkState.survivingModels <= 0) break;
+        if (totalAlive(defState) <= 0 || totalAlive(atkState) <= 0) break;
+        const localOpts = {
+          attacker: {
+            ...buildSideOptions(atkUnit, atkBaseOpts, isDamaged, round === 1, isEngaged),
+            leaderAlive: (atkState.leaderModels || 0) > 0
+          },
+          defender: {
+            ...defBaseOpts,
+            leaderAlive: (defState.leaderModels || 0) > 0,
+            bodyguardDead: defState.survivingModels <= 0
+          }
+        };
         const scaledW = scaledCount === w.count ? w : { ...w, count: scaledCount };
-        const eff = computeEffectiveWeapon(scaledW, atkUnit, defUnit, phase, defState.survivingModels, localOpts);
+        const eff = computeEffectiveWeapon(scaledW, atkUnit, defUnit, phase, totalAlive(defState), localOpts);
         const res = resolveWeaponInstance(eff, defState, rng, recordTimeline);
         // Apply 11th Ed [HAZARDOUS] self-casualties immediately (06.03: 1 MW, or 3 MW Monster/Vehicle)
         const hazardSlain = res.hazardFails > 0
@@ -1968,7 +2245,7 @@
     };
 
     const defOptsForA = {
-      models: startModelsA,
+      models: startBodyA,
       inCover: Boolean(atkOptsA.inCover),
       stealth: Boolean(atkOptsA.stealth),
       fnp: atkOptsA.fnp || null,
@@ -1986,89 +2263,89 @@
 
     const firstSide = options.firstSide === 'B' ? 'B' : 'A';
     const sideConfigs = {
-      A: { side: 'A', unit: unitA, state: stateA, shoot: shootA, fight: fightA, startModels: startModelsA, atkOpts: atkOptsA, defOpts: defOptsForA, effDef: effDefA, maxW: effDefA.W },
-      B: { side: 'B', unit: unitB, state: stateB, shoot: shootB, fight: fightB, startModels: startModelsB, atkOpts: atkOptsForB, defOpts: defOptsB, effDef: effDefB, maxW: effDefB.W }
+      A: { side: 'A', unit: unitA, state: stateA, shoot: shootA, fight: fightA, startBody: startBodyA, atkOpts: atkOptsA, defOpts: defOptsForA, effDef: effDefA, maxW: effDefA.W },
+      B: { side: 'B', unit: unitB, state: stateB, shoot: shootB, fight: fightB, startBody: startBodyB, atkOpts: atkOptsForB, defOpts: defOptsB, effDef: effDefB, maxW: effDefB.W }
     };
     const first = sideConfigs[firstSide];
     const second = sideConfigs[firstSide === 'A' ? 'B' : 'A'];
     let isEngaged = meleeOnly;
 
-    while (rounds < maxRounds && stateA.survivingModels > 0 && stateB.survivingModels > 0) {
+    while (rounds < maxRounds && totalAlive(stateA) > 0 && totalAlive(stateB) > 0) {
       rounds++;
       // Shooting Phase (Round 1: unengaged normal shooting; Round 2+: official 11th Ed 10.06 Engaged Close-Quarters Shooting!)
       if (!meleeOnly) {
-        const secBeforeShoot1 = second.state.survivingModels;
-        fireSide(rounds, 'shooting', first.side, first.unit, second.unit, first.state, second.state, first.shoot, first.startModels, first.atkOpts, second.defOpts, first.effDef, isEngaged, null);
-        const secSlainShoot = secBeforeShoot1 - second.state.survivingModels;
-        // Shoot-on-Death (e.g. Hellblasters "For the Chapter! 3+", Leman Russ Commander "2+")
-        if (secSlainShoot > 0 && first.state.survivingModels > 0) {
+        const secBeforeShoot1 = totalAlive(second.state);
+        fireSide(rounds, 'shooting', first.side, first.unit, second.unit, first.state, second.state, first.shoot, first.startBody, first.atkOpts, second.defOpts, first.effDef, isEngaged, null);
+        const secSlainShoot = secBeforeShoot1 - totalAlive(second.state);
+        if (secSlainShoot > 0 && totalAlive(first.state) > 0) {
           const sodT = getOnDeathThreshold(second.unit, second.atkOpts, second.defOpts, 'shoot', options);
           const sodPassed = rollOnDeathSurvivors(secSlainShoot, sodT, rng);
           if (sodPassed > 0 && second.shoot.length > 0) {
-            const tempSod = { survivingModels: sodPassed, woundedModelHp: 1, maxW: second.maxW };
+            const tempSod = { survivingModels: sodPassed, woundedModelHp: 1, maxW: second.maxW, leaderModels: 0 };
             const beforeLen = events.length;
-            fireSide(rounds, 'shooting', second.side, second.unit, first.unit, tempSod, first.state, second.shoot, second.startModels, second.atkOpts, first.defOpts, second.effDef, isEngaged, null);
+            fireSide(rounds, 'shooting', second.side, second.unit, first.unit, tempSod, first.state, second.shoot, second.startBody, second.atkOpts, first.defOpts, second.effDef, isEngaged, null);
             if (recordTimeline) {
               const lbl = sodT === 1 ? `SHOOT ON DEATH (${sodPassed})` : `SHOOT ON DEATH ${sodT}+ (${sodPassed}/${secSlainShoot})`;
               for (let k = beforeLen; k < events.length; k++) events[k].modifiers.unshift(lbl);
             }
           }
         }
-        if (second.state.survivingModels <= 0 || first.state.survivingModels <= 0) break;
+        if (totalAlive(second.state) <= 0 || totalAlive(first.state) <= 0) break;
 
-        const firstBeforeShoot2 = first.state.survivingModels;
-        fireSide(rounds, 'shooting', second.side, second.unit, first.unit, second.state, first.state, second.shoot, second.startModels, second.atkOpts, first.defOpts, second.effDef, isEngaged, null);
-        const firstSlainShoot = firstBeforeShoot2 - first.state.survivingModels;
-        if (firstSlainShoot > 0 && second.state.survivingModels > 0) {
+        const firstBeforeShoot2 = totalAlive(first.state);
+        fireSide(rounds, 'shooting', second.side, second.unit, first.unit, second.state, first.state, second.shoot, second.startBody, second.atkOpts, first.defOpts, second.effDef, isEngaged, null);
+        const firstSlainShoot = firstBeforeShoot2 - totalAlive(first.state);
+        if (firstSlainShoot > 0 && totalAlive(second.state) > 0) {
           const sodT = getOnDeathThreshold(first.unit, first.atkOpts, first.defOpts, 'shoot', options);
           const sodPassed = rollOnDeathSurvivors(firstSlainShoot, sodT, rng);
           if (sodPassed > 0 && first.shoot.length > 0) {
-            const tempSod = { survivingModels: sodPassed, woundedModelHp: 1, maxW: first.maxW };
+            const tempSod = { survivingModels: sodPassed, woundedModelHp: 1, maxW: first.maxW, leaderModels: 0 };
             const beforeLen = events.length;
-            fireSide(rounds, 'shooting', first.side, first.unit, second.unit, tempSod, second.state, first.shoot, first.startModels, first.atkOpts, second.defOpts, first.effDef, isEngaged, null);
+            fireSide(rounds, 'shooting', first.side, first.unit, second.unit, tempSod, second.state, first.shoot, first.startBody, first.atkOpts, second.defOpts, first.effDef, isEngaged, null);
             if (recordTimeline) {
               const lbl = sodT === 1 ? `SHOOT ON DEATH (${sodPassed})` : `SHOOT ON DEATH ${sodT}+ (${sodPassed}/${firstSlainShoot})`;
               for (let k = beforeLen; k < events.length; k++) events[k].modifiers.unshift(lbl);
             }
           }
         }
-        if (first.state.survivingModels <= 0 || second.state.survivingModels <= 0) break;
+        if (totalAlive(first.state) <= 0 || totalAlive(second.state) <= 0) break;
       }
 
       // Fight Phase (units are now Engaged in Melee for this Fight Phase and subsequent rounds!)
       isEngaged = true;
 
-      // Official 11th Ed Fight Order (Sec. 24.13 Fights First vs Charge Bonus):
-      // Round 1: `first` charged (has Fights First from Charge Bonus).
-      // Round 2+ (ongoing melee, neither charged): if ONLY `second` has Fights First, `second` strikes first!
       const firstHasFF = unitHasFightsFirst(first.unit, first.atkOpts, first.defOpts);
       const secondHasFF = unitHasFightsFirst(second.unit, second.atkOpts, second.defOpts);
       const fightFirst = (rounds > 1 && secondHasFF && !firstHasFF) ? second : first;
       const fightSecond = fightFirst === first ? second : first;
       const ffTag = (rounds > 1 && fightFirst === second && secondHasFF) ? 'FIGHTS FIRST' : null;
 
-      const secondAliveBeforeMelee = fightSecond.state.survivingModels;
-      fireSide(rounds, 'fighting', fightFirst.side, fightFirst.unit, fightSecond.unit, fightFirst.state, fightSecond.state, fightFirst.fight, fightFirst.startModels, fightFirst.atkOpts, fightSecond.defOpts, fightFirst.effDef, true, ffTag);
-      const secondSlainInMelee = secondAliveBeforeMelee - fightSecond.state.survivingModels;
+      const secondAliveBeforeMelee = totalAlive(fightSecond.state);
+      const secondLdrBeforeMelee = fightSecond.state.leaderModels || 0;
+      fireSide(rounds, 'fighting', fightFirst.side, fightFirst.unit, fightSecond.unit, fightFirst.state, fightSecond.state, fightFirst.fight, fightFirst.startBody, fightFirst.atkOpts, fightSecond.defOpts, fightFirst.effDef, true, ffTag);
+      const secondSlainInMelee = secondAliveBeforeMelee - totalAlive(fightSecond.state);
+      const secondLdrSlainInMelee = secondLdrBeforeMelee - (fightSecond.state.leaderModels || 0);
 
       let fodPassed = 0;
       let fodThresh = null;
-      if (secondSlainInMelee > 0 && fightFirst.state.survivingModels > 0) {
+      if (secondSlainInMelee > 0 && totalAlive(fightFirst.state) > 0) {
         fodThresh = getOnDeathThreshold(fightSecond.unit, fightSecond.atkOpts, fightSecond.defOpts, 'fight', options);
         fodPassed = rollOnDeathSurvivors(secondSlainInMelee, fodThresh, rng);
       }
 
-      const totalFightBackModels = fightSecond.state.survivingModels + fodPassed;
-      if (totalFightBackModels > 0 && fightFirst.state.survivingModels > 0) {
+      const totalFightBackModels = totalAlive(fightSecond.state) + fodPassed;
+      if (totalFightBackModels > 0 && totalAlive(fightFirst.state) > 0) {
         if (fodPassed > 0) {
-          // Surviving models + ONLY the dying models that passed their Fight-on-Death roll strike back!
           const tempFightState = {
-            survivingModels: totalFightBackModels,
+            survivingModels: fightSecond.state.survivingModels + Math.max(0, fodPassed - secondLdrSlainInMelee),
             woundedModelHp: fightSecond.state.survivingModels > 0 ? fightSecond.state.woundedModelHp : 1,
-            maxW: fightSecond.maxW
+            maxW: fightSecond.maxW,
+            leaderModels: (fightSecond.state.leaderModels || 0) + Math.min(fodPassed, secondLdrSlainInMelee),
+            leaderHp: 1,
+            leaderMaxW: fightSecond.state.leaderMaxW || 0
           };
           const beforeLen = events.length;
-          fireSide(rounds, 'fighting', fightSecond.side, fightSecond.unit, fightFirst.unit, tempFightState, fightFirst.state, fightSecond.fight, fightSecond.startModels, fightSecond.atkOpts, fightFirst.defOpts, fightSecond.effDef, true, null);
+          fireSide(rounds, 'fighting', fightSecond.side, fightSecond.unit, fightFirst.unit, tempFightState, fightFirst.state, fightSecond.fight, fightSecond.startBody, fightSecond.atkOpts, fightFirst.defOpts, fightSecond.effDef, true, null);
           if (recordTimeline) {
             const lbl = fodThresh === 1
               ? `FIGHT ON DEATH (${fodPassed})`
@@ -2076,13 +2353,15 @@
             for (let k = beforeLen; k < events.length; k++) events[k].modifiers.unshift(lbl);
           }
         } else {
-          fireSide(rounds, 'fighting', fightSecond.side, fightSecond.unit, fightFirst.unit, fightSecond.state, fightFirst.state, fightSecond.fight, fightSecond.startModels, fightSecond.atkOpts, fightFirst.defOpts, fightSecond.effDef, true, null);
+          fireSide(rounds, 'fighting', fightSecond.side, fightSecond.unit, fightFirst.unit, fightSecond.state, fightFirst.state, fightSecond.fight, fightSecond.startBody, fightSecond.atkOpts, fightFirst.defOpts, fightSecond.effDef, true, null);
         }
       }
     }
 
-    const remHpA = stateA.survivingModels > 0 ? (stateA.survivingModels - 1) * effDefA.W + stateA.woundedModelHp : 0;
-    const remHpB = stateB.survivingModels > 0 ? (stateB.survivingModels - 1) * effDefB.W + stateB.woundedModelHp : 0;
+    const remHpA = (stateA.survivingModels > 0 ? (stateA.survivingModels - 1) * effDefA.W + stateA.woundedModelHp : 0)
+      + ((stateA.leaderModels || 0) > 0 ? (stateA.leaderModels - 1) * (stateA.leaderMaxW || 0) + stateA.leaderHp : 0);
+    const remHpB = (stateB.survivingModels > 0 ? (stateB.survivingModels - 1) * effDefB.W + stateB.woundedModelHp : 0)
+      + ((stateB.leaderModels || 0) > 0 ? (stateB.leaderModels - 1) * (stateB.leaderMaxW || 0) + stateB.leaderHp : 0);
 
     let winner = 'draw';
     if (remHpA > 0 && remHpB === 0) winner = 'A';
@@ -2100,13 +2379,21 @@
       rounds,
       remHpA,
       maxHpA,
-      remModelsA: stateA.survivingModels,
+      remModelsA: totalAlive(stateA),
       startModelsA,
+      remBodyA: stateA.survivingModels,
+      startBodyA,
+      remLeaderA: stateA.leaderModels || 0,
+      startLeaderA: startLdrA,
       unitWA: effDefA.W,
       remHpB,
       maxHpB,
-      remModelsB: stateB.survivingModels,
+      remModelsB: totalAlive(stateB),
       startModelsB,
+      remBodyB: stateB.survivingModels,
+      startBodyB,
+      remLeaderB: stateB.leaderModels || 0,
+      startLeaderB: startLdrB,
       unitWB: effDefB.W,
       events
     };
@@ -2164,20 +2451,32 @@
     });
     const effDefB = computeEffectiveDefender(defender, 'shooting', defOpts);
 
-    const startModelsA = effDefA.models;
-    const startModelsB = effDefB.models;
-    const maxHpA = startModelsA * effDefA.W;
-    const maxHpB = (startModelsB - 1) * effDefB.W + effDefB.woundedFirstModelHp;
+    const startBodyA = effDefA.models;
+    const startLdrA = effDefA.leaderModels || 0;
+    const startModelsA = startBodyA + startLdrA;
+    const startBodyB = effDefB.models;
+    const startLdrB = effDefB.leaderModels || 0;
+    const startModelsB = startBodyB + startLdrB;
+    const maxHpA = startBodyA * effDefA.W + startLdrA * (effDefA.leaderW || 0);
+    const maxHpB = (startBodyB - 1) * effDefB.W + effDefB.woundedFirstModelHp + startLdrB * (effDefB.leaderW || 0);
 
-    const stateA = { survivingModels: startModelsA, woundedModelHp: effDefA.W, maxW: effDefA.W };
-    const stateB = { survivingModels: startModelsB, woundedModelHp: effDefB.woundedFirstModelHp, maxW: effDefB.W };
+    const stateA = {
+      survivingModels: startBodyA, startBodyModels: startBodyA, woundedModelHp: effDefA.W, maxW: effDefA.W,
+      leaderModels: startLdrA, startLeaderModels: startLdrA, leaderHp: startLdrA > 0 ? effDefA.leaderW : 0, leaderMaxW: effDefA.leaderW || 0
+    };
+    const stateB = {
+      survivingModels: startBodyB, startBodyModels: startBodyB, woundedModelHp: effDefB.woundedFirstModelHp, maxW: effDefB.W,
+      leaderModels: startLdrB, startLeaderModels: startLdrB, leaderHp: startLdrB > 0 ? effDefB.leaderW : 0, leaderMaxW: effDefB.leaderW || 0
+    };
+    const aliveB = () => stateB.survivingModels + (stateB.leaderModels || 0);
+    const aliveA = () => stateA.survivingModels + (stateA.leaderModels || 0);
     const events = [];
 
     const shootWeapons = (mode === 'shooting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'shooting') : [];
     const fightWeapons = (mode === 'fighting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'fighting') : [];
 
     for (const w of shootWeapons) {
-      if (stateB.survivingModels <= 0 || stateA.survivingModels <= 0) break;
+      if (aliveB() <= 0 || aliveA() <= 0) break;
       const eff = computeEffectiveWeapon(w, attacker, defender, 'shooting', startModelsB, options);
       const res = resolveWeaponInstance(eff, stateB, rng, true);
       const hazardSlain = res.hazardFails > 0
@@ -2191,7 +2490,7 @@
     // Optional Charge event in Shoot -> Fight (only if BOTH attacker & defender still have surviving models!)
     let chargeSucceeded = true;
     const chargeOpts = options.charge || { enabled: false, distance: 7, reroll: false };
-    if (mode === 'both' && chargeOpts.enabled && stateB.survivingModels > 0 && stateA.survivingModels > 0) {
+    if (mode === 'both' && chargeOpts.enabled && aliveB() > 0 && aliveA() > 0) {
       const d1 = rollD(6, rng), d2 = rollD(6, rng);
       let finalTotal = d1 + d2;
       const target = Math.max(2, Math.min(12, Number(chargeOpts.distance) || 7));
@@ -2202,8 +2501,10 @@
         finalTotal = r1 + r2;
       }
       chargeSucceeded = finalTotal >= target;
-      const totalHpA = stateA.survivingModels > 0 ? (stateA.survivingModels - 1) * stateA.maxW + stateA.woundedModelHp : 0;
-      const totalHpB = (stateB.survivingModels - 1) * stateB.maxW + stateB.woundedModelHp;
+      const totalHpA = (stateA.survivingModels > 0 ? (stateA.survivingModels - 1) * stateA.maxW + stateA.woundedModelHp : 0)
+        + ((stateA.leaderModels || 0) > 0 ? (stateA.leaderModels - 1) * (stateA.leaderMaxW || 0) + stateA.leaderHp : 0);
+      const totalHpB = (stateB.survivingModels > 0 ? (stateB.survivingModels - 1) * stateB.maxW + stateB.woundedModelHp : 0)
+        + ((stateB.leaderModels || 0) > 0 ? (stateB.leaderModels - 1) * (stateB.leaderMaxW || 0) + stateB.leaderHp : 0);
       events.push({
         round: 1, phase: 'charge', side: 'A',
         attackerName: attacker.name, defenderName: defender.name,
@@ -2219,17 +2520,16 @@
         }],
         chargeSucceeded,
         damageDealt: 0, modelsSlain: 0, hazardFails: 0,
-        snapshotA: { hp: totalHpA, maxHp: maxHpA, models: stateA.survivingModels, maxModels: startModelsA, woundedHp: stateA.woundedModelHp, unitW: stateA.maxW },
-        snapshotB: { hp: totalHpB, maxHp: maxHpB, models: stateB.survivingModels, maxModels: startModelsB, woundedHp: stateB.woundedModelHp, unitW: stateB.maxW }
+        snapshotA: { hp: totalHpA, maxHp: maxHpA, models: aliveA(), maxModels: startModelsA, bodyguardModels: stateA.survivingModels, maxBodyguardModels: startBodyA, leaderModels: stateA.leaderModels || 0, maxLeaderModels: startLdrA, leaderHp: stateA.leaderHp || 0, leaderMaxHp: startLdrA * (stateA.leaderMaxW || 0), woundedHp: stateA.woundedModelHp, unitW: stateA.maxW },
+        snapshotB: { hp: totalHpB, maxHp: maxHpB, models: aliveB(), maxModels: startModelsB, bodyguardModels: stateB.survivingModels, maxBodyguardModels: startBodyB, leaderModels: stateB.leaderModels || 0, maxLeaderModels: startLdrB, leaderHp: stateB.leaderHp || 0, leaderMaxHp: startLdrB * (stateB.leaderMaxW || 0), woundedHp: stateB.woundedModelHp, unitW: stateB.maxW }
       });
     }
 
-    if (fightWeapons.length > 0 && stateB.survivingModels > 0 && stateA.survivingModels > 0 && chargeSucceeded) {
-      const survivingAtFight = stateB.survivingModels;
-      // Only surviving attacking models fight (any self-slain [HAZARDOUS] models are excluded!)
-      const allocatedFight = allocateWeaponsForSurvivors(fightWeapons, attacker.models, startModelsA, stateA.survivingModels);
+    if (fightWeapons.length > 0 && aliveB() > 0 && aliveA() > 0 && chargeSucceeded) {
+      const survivingAtFight = aliveB();
+      const allocatedFight = allocateWeaponsForSurvivors(fightWeapons, attacker.models, startBodyA, stateA.survivingModels, stateA.leaderModels || 0);
       for (const { weapon: w, count: scaledCount } of allocatedFight) {
-        if (stateB.survivingModels <= 0 || stateA.survivingModels <= 0) break;
+        if (aliveB() <= 0 || aliveA() <= 0) break;
         const scaledW = scaledCount === w.count ? w : { ...w, count: scaledCount };
         const eff = computeEffectiveWeapon(scaledW, attacker, defender, 'fighting', survivingAtFight, options);
         const res = resolveWeaponInstance(eff, stateB, rng, true);
@@ -2242,14 +2542,16 @@
       }
     }
 
-    const remHpA = stateA.survivingModels > 0 ? (stateA.survivingModels - 1) * effDefA.W + stateA.woundedModelHp : 0;
-    const remHpB = stateB.survivingModels > 0 ? (stateB.survivingModels - 1) * effDefB.W + stateB.woundedModelHp : 0;
+    const remHpA = (stateA.survivingModels > 0 ? (stateA.survivingModels - 1) * effDefA.W + stateA.woundedModelHp : 0)
+      + ((stateA.leaderModels || 0) > 0 ? (stateA.leaderModels - 1) * (stateA.leaderMaxW || 0) + stateA.leaderHp : 0);
+    const remHpB = (stateB.survivingModels > 0 ? (stateB.survivingModels - 1) * effDefB.W + stateB.woundedModelHp : 0)
+      + ((stateB.leaderModels || 0) > 0 ? (stateB.leaderModels - 1) * (stateB.leaderMaxW || 0) + stateB.leaderHp : 0);
     return {
       winner: remHpB === 0 ? 'A' : 'ongoing',
       firstSide: 'A',
       rounds: 1,
-      remHpA, maxHpA, remModelsA: stateA.survivingModels, startModelsA, unitWA: effDefA.W,
-      remHpB, maxHpB, remModelsB: stateB.survivingModels, startModelsB, unitWB: effDefB.W,
+      remHpA, maxHpA, remModelsA: aliveA(), startModelsA, remBodyA: stateA.survivingModels, startBodyA, remLeaderA: stateA.leaderModels || 0, startLeaderA: startLdrA, unitWA: effDefA.W,
+      remHpB, maxHpB, remModelsB: aliveB(), startModelsB, remBodyB: stateB.survivingModels, startBodyB, remLeaderB: stateB.leaderModels || 0, startLeaderB: startLdrB, unitWB: effDefB.W,
       events
     };
   }
@@ -2271,6 +2573,9 @@
     rollLiveTimeline,
     scaleWeaponCountForSurvivors,
     allocateWeaponsForSurvivors,
-    filterEngagedShootingWeapons
+    filterEngagedShootingWeapons,
+    findLeaderRule,
+    canLeaderLeadUnit,
+    buildAttachedUnit
   };
 }));

@@ -42,6 +42,7 @@ CSV_FILES = [
     "Enhancements.csv",
     "Detachment_abilities.csv",
     "Stratagems.csv",
+    "Datasheets_leader.csv",
 ]
 
 SM_CHAPTER_SOURCES = {
@@ -1340,6 +1341,9 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, last_u
             if key not in cost_tiers or len(tiers) > len(cost_tiers[key]):
                 cost_tiers[key] = tiers
 
+    # 6. Official Leader -> Bodyguard Pairings & "While leading a unit" Combat Buffs!
+    leaders_map = compile_leader_rules(cache_dir, factions_map, sources_map)
+
     return {
         "LAST_UPDATED": last_updated,
         "TOTAL_STRATAGEMS": total_strats,
@@ -1347,7 +1351,178 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, last_u
         "ARMY_RULES": army_rules,
         "DETACHMENTS": detachments,
         "COST_TIERS": cost_tiers,
+        "LEADERS": leaders_map,
     }
+
+
+def parse_leading_buff_effect(name, desc):
+    """Parse official 11th Ed unit-wide Leader buffs ('While leading a unit' & 11th Ed 'This unit's attacks / This unit has')."""
+    dlow = desc.lower()
+    # Scope: shooting, fighting, or both
+    is_melee = ("melee weapon" in dlow or "melee attack" in dlow or "in the fight phase" in dlow) and "ranged" not in dlow
+    is_ranged = ("ranged weapon" in dlow or "ranged attack" in dlow or "in your shooting phase" in dlow) and "melee" not in dlow
+    phase = "fighting" if is_melee else ("shooting" if is_ranged else "both")
+
+    eff = {}
+    parts = []
+    role = "attacker"
+
+    # Offensive unit-wide leading buffs (supports both 10th-transition and verbatim 11th Ed syntax!)
+    m_lh = re.search(r"\[lethal hits(?:\s*:\s*([^\]]+))?\]", dlow)
+    if m_lh:
+        eff["grantLethalHits"] = True
+        cond = (m_lh.group(1) or "").strip()
+        if cond:
+            eff["lethalCondition"] = cond
+            parts.append(f"[LETHAL HITS ({cond})]")
+        else:
+            parts.append("[LETHAL HITS]")
+    m_sust = re.search(r"\[sustained hits\s+(\d)(?:\s*:\s*([^\]]+))?\]", dlow)
+    if m_sust:
+        eff["grantSustainedHits"] = int(m_sust.group(1))
+        parts.append(f"[SUSTAINED HITS {m_sust.group(1)}]")
+    if re.search(r"\[devastating wounds", dlow):
+        eff["grantDevastatingWounds"] = True; parts.append("[DEVASTATING WOUNDS]")
+    if re.search(r"\[ignores cover", dlow):
+        eff["grantIgnoresCover"] = True; parts.append("[IGNORES COVER]")
+    if re.search(r"\[lance", dlow):
+        eff["grantLance"] = True; parts.append("[LANCE]")
+    if re.search(r"\[precision", dlow):
+        eff["grantPrecision"] = True; parts.append("[PRECISION]")
+    if "fights first" in dlow:
+        eff["fightsFirst"] = True; parts.append("Fights First"); role = "both"
+    if re.search(r"(?:add 1 to|\+1 to)\s+(?:the\s+)?hit rolls?", dlow):
+        eff["hitMod"] = 1; parts.append("+1 Hit")
+    if re.search(r"(?:add 1 to|\+1 to)\s+(?:the\s+)?wound rolls?", dlow):
+        eff["woundMod"] = 1; parts.append("+1 Wound")
+    if re.search(r"(?:add 1 to the attacks characteristic|\+1\s+a\b)", dlow) and "purifying flame" not in dlow:
+        eff["addA"] = 1; parts.append("+1 Attacks")
+    if re.search(r"(?:add 1 to the strength characteristic|\+1\s+s\b)", dlow):
+        eff["addS"] = 1; parts.append("+1 Strength")
+    if re.search(r"improve the armour penetration characteristic.*?by 1", dlow):
+        eff["apMod"] = -1; parts.append("AP -1")
+    if re.search(r"re-roll (?:a |an )?hit rolls? of 1", dlow):
+        eff["hitReroll"] = "ones"; parts.append("RR Hit 1s")
+    elif re.search(r"re-roll (?:the |a )?hit rolls?", dlow):
+        eff["hitReroll"] = "failed"; parts.append("RR Hits")
+    if re.search(r"re-roll (?:a |an )?wound rolls? of 1", dlow):
+        eff["woundReroll"] = "ones"; parts.append("RR Wound 1s")
+    elif re.search(r"re-roll (?:the |a )?wound rolls?", dlow):
+        eff["woundReroll"] = "failed"; parts.append("RR Wounds")
+    if re.search(r"unmodified hit roll of 5\+.*?critical hit", dlow):
+        eff["critHitOn"] = 5; parts.append("Crit Hit 5+")
+
+    # Defensive unit-wide leading buffs
+    def_only = True if not eff else False
+    m_inv = re.search(r"have a (\d)\+\s*(?:invulnerable save|insv)", dlow)
+    if m_inv:
+        eff["grantInv"] = int(m_inv.group(1)); parts.append(f"{m_inv.group(1)}++ Inv"); role = "defender" if def_only else "both"
+    m_fnp = re.search(r"feel no pain (\d)\+", dlow)
+    if m_fnp and "mortal wound" not in dlow and "psychic" not in dlow:
+        eff["grantFnp"] = int(m_fnp.group(1)); parts.append(f"FNP {m_fnp.group(1)}+"); role = "defender" if def_only else "both"
+    if "stealth ability" in dlow or "has stealth" in dlow or "have stealth" in dlow:
+        eff["grantStealth"] = True; parts.append("Stealth"); role = "defender" if def_only else "both"
+    if re.search(r"(?:attacks that target (?:that|this) unit.*?(?:subtract 1 from|-1 to)\s+(?:the\s+)?hit roll)", dlow):
+        eff["defHitPenalty"] = -1; parts.append("-1 Hit (Def)"); role = "defender" if def_only else "both"
+    if re.search(r"(?:attacks that target (?:that|this) unit.*?(?:subtract 1 from|-1 to)\s+(?:the\s+)?wound roll)", dlow):
+        eff["minusOneToWound"] = True; parts.append("-1 Wound (Def)"); role = "defender" if def_only else "both"
+    if "benefit of cover" in dlow and "ignores cover" not in dlow:
+        eff["grantCover"] = True; parts.append("Benefit of Cover"); role = "defender" if def_only else "both"
+
+    return {
+        "id": "lead-" + slugify(name)[:42],
+        "name": name,
+        "role": role,
+        "phase": phase,
+        "summary": ", ".join(parts) if parts else "Leader Ability",
+        "description": desc[:260] + ("…" if len(desc) > 260 else ""),
+        "effect": eff,
+    }
+
+
+def compile_leader_rules(cache_dir, factions_map, sources_map):
+    """Build official 11th Ed Leader -> Bodyguard attachment table & Leading combat buffs."""
+    ds_info = {}
+    for row in load_csv(cache_dir, "Datasheets.csv"):
+        if row.get("virtual") == "true":
+            continue
+        src = sources_map.get(row.get("source_id"), {})
+        sname = norm_faction(src.get("name") or "")
+        if "legend" in sname.lower() or "legend" in (src.get("type") or "").lower():
+            continue
+        fid = row.get("faction_id") or ""
+        fname = factions_map.get(fid, "")
+        if not fname or fname == "Unbound Adversaries":
+            continue
+        display_faction = sname if (fid == "SM" and sname in SM_CHAPTER_SOURCES) else fname
+        name = strip_html(row.get("name") or "")
+        if not name:
+            continue
+        footer = strip_html(row.get("leader_footer") or "")
+        ds_info[row["id"]] = {
+            "name": name,
+            "faction": display_faction,
+            "baseFaction": fname,
+            "footer": footer,
+            "canCoLead": bool(footer and ("even if" in footer.lower() or "already been attached" in footer.lower())),
+        }
+
+    # Build Leader -> CanLead list first from Datasheets_leader.csv
+    pairs_by_leader = defaultdict(set)
+    leader_csv = os.path.join(cache_dir, "Datasheets_leader.csv")
+    if os.path.exists(leader_csv):
+        for r in load_csv(cache_dir, "Datasheets_leader.csv"):
+            lid = (r.get("leader_id") or "").strip()
+            aid = (r.get("attached_id") or "").strip()
+            if lid in ds_info and aid in ds_info:
+                pairs_by_leader[lid].add(ds_info[aid]["name"])
+
+    # Index unit-wide Leading abilities on official Leaders (10th-transition 'leading a unit' AND 11th Ed 'this unit's / this unit has')
+    lead_buffs_by_ds = defaultdict(list)
+    for r in load_csv(cache_dir, "Datasheets_abilities.csv"):
+        did = r.get("datasheet_id")
+        if did not in pairs_by_leader:
+            continue
+        desc = strip_html(r.get("description") or "")
+        dlow = desc.lower()
+        if not desc:
+            continue
+        # Only capture unit-wide buffs (skip self-only 'this model has' wargear rules like Storm Shield)
+        is_unit_wide = (
+            "leading a unit" in dlow
+            or "this unit's" in dlow
+            or "this unit has" in dlow
+            or "models in this unit" in dlow
+            or "models in that unit" in dlow
+        )
+        if not is_unit_wide:
+            continue
+        aname = strip_html(r.get("name") or "")
+        if not aname or aname.lower() in ("leader", "lone operative", "deep strike", "scouts"):
+            continue
+        parsed = parse_leading_buff_effect(aname, desc)
+        # Keep if it has a real combat effect OR explicitly says 'leading a unit'
+        if parsed["effect"] or "leading a unit" in dlow:
+            lead_buffs_by_ds[did].append(parsed)
+
+    leaders_out = {}
+    for lid, targets in pairs_by_leader.items():
+        info = ds_info[lid]
+        key = f"{info['faction'].lower()}|{re.sub(r'[^a-z0-9]+', '', info['name'].lower())}"
+        sorted_targets = sorted(targets)
+        if key in leaders_out:
+            merged = sorted(set(leaders_out[key]["canLead"]) | set(sorted_targets))
+            leaders_out[key]["canLead"] = merged
+            continue
+        leaders_out[key] = {
+            "name": info["name"],
+            "faction": info["faction"],
+            "canLead": sorted_targets,
+            "canCoLead": info["canCoLead"],
+            "footer": info["footer"],
+            "leadBuffs": lead_buffs_by_ds.get(lid, []),
+        }
+    return leaders_out
 
 
 def main():

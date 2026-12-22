@@ -1127,4 +1127,147 @@ test('Battle Forge Army Builder, Official 11th Ed Detachments (309), Army Rules 
   assert.ok(vBad.issues.some((x) => x.includes('Over Battle Size')), 'Must flag exceeding 1,000pt Incursion limit');
 });
 
+test('Official 11th Ed Attached Units (Leader + Bodyguard): 311 Official Leaders, Leading Buffs, Bodyguard Screen, [PRECISION] Sniping & Combined Arena Rendering', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const byNameFac = (fac, nm) => fullRoster.find((u) => u.faction === fac && u.name.toLowerCase() === nm.toLowerCase());
+  const byIdMap = new Map(fullRoster.map((u) => [u.id, u]));
+
+  // 1. Official Leader table integrity & legality checks
+  assert.ok(Object.keys(CODEX.LEADERS).length >= 300, `Expected >= 300 official Leaders, got ${Object.keys(CODEX.LEADERS).length}`);
+  const intercessors = byId('sm-intercessor-squad');
+  const redemptor = byId('sm-redemptor-dreadnought');
+  const lieutenant = byNameFac('Space Marines', 'Lieutenant');
+  const chaplain = byNameFac('Space Marines', 'Chaplain');
+  const judiciar = byNameFac('Space Marines', 'Judiciar');
+  const technomancer = byNameFac('Necrons', 'Technomancer');
+  const warriors = byId('nec-warriors');
+  const warboss = byId('ork-warboss');
+  const boyz = byId('ork-boyz');
+  assert.ok(lieutenant && chaplain && judiciar && technomancer, 'Core Leaders must exist in full roster');
+
+  assert.equal(ENGINE.canLeaderLeadUnit(CODEX, lieutenant, intercessors), true, 'Lieutenant must legally lead Intercessor Squad');
+  assert.equal(ENGINE.canLeaderLeadUnit(CODEX, lieutenant, redemptor), false, 'Lieutenant must NOT legally lead Redemptor Dreadnought');
+  assert.equal(ENGINE.canLeaderLeadUnit(CODEX, technomancer, warriors), true, 'Technomancer must legally lead Necron Warriors');
+  assert.equal(ENGINE.canLeaderLeadUnit(CODEX, warboss, boyz), true, 'Ork Warboss must legally lead flagship Ork Boyz');
+
+  // 2. Combining Leader + Bodyguard merges keywords, weapons, and Leading Buffs!
+  const ltRule = ENGINE.findLeaderRule(CODEX, lieutenant);
+  const attachedIntLt = ENGINE.buildAttachedUnit(intercessors, lieutenant, ltRule);
+  assert.ok(attachedIntLt.attachedLeader && attachedIntLt.attachedLeader.name === 'Lieutenant');
+  assert.ok(attachedIntLt.keywords.includes('CHARACTER'), 'Attached unit must inherit CHARACTER keyword from Leader');
+  assert.ok(attachedIntLt.weapons.some((w) => w.isLeaderWeapon), 'Attached unit must include Leader weapons');
+  assert.ok(attachedIntLt.weapons.some((w) => !w.isLeaderWeapon), 'Attached unit must keep Bodyguard weapons');
+
+  // Lieutenant's 11th Ed Tactical Precision grants [LETHAL HITS (non-MONSTER/VEHICLE)] to Intercessors' Bolt Rifles vs Infantry!
+  const boltRifle = attachedIntLt.weapons.find((w) => !w.isLeaderWeapon && w.phase === 'shooting' && w.active);
+  const effVsBoyz = ENGINE.computeEffectiveWeapon(boltRifle, attachedIntLt, boyz, 'shooting', 10, {});
+  const effVsRedemp = ENGINE.computeEffectiveWeapon(boltRifle, attachedIntLt, redemptor, 'shooting', 1, {});
+  assert.equal(effVsBoyz.hasLethalAbility, true, 'Lieutenant Tactical Precision must grant [LETHAL HITS] to Intercessor Bolt Rifles vs INFANTRY');
+  assert.equal(effVsRedemp.hasLethalAbility, false, 'Lieutenant Tactical Precision (non-MONSTER/VEHICLE) must NOT trigger vs VEHICLE');
+
+  // Technomancer leading Necron Warriors grants 5+ Feel No Pain!
+  const techRule = ENGINE.findLeaderRule(CODEX, technomancer);
+  const attachedWarTech = ENGINE.buildAttachedUnit(warriors, technomancer, techRule);
+  const effDefWar = ENGINE.computeEffectiveDefender(attachedWarTech, 'shooting', {});
+  assert.equal(effDefWar.fnp, 5, 'Technomancer Rites of Reanimation must grant 5+ Feel No Pain to led Necron Warriors');
+  assert.equal(effDefWar.leaderModels, 1);
+
+  // 3. Official 11th Ed Wound Allocation: Normal weapon hits Bodyguard first (Leader untouched); [PRECISION] snipes Leader directly!
+  const normalShooter = {
+    ...intercessors, id: 'test-norm-s', name: 'Normal Shooter', models: 1, abilities: [],
+    weapons: [{ id: 'ns-1', name: 'Guaranteed D2 Shot', phase: 'shooting', range: '24"', A: '2', skill: 2, S: 12, AP: -6, D: '2', count: 1, active: true, abilities: [{ id: 'TORRENT' }] }]
+  };
+  const precisionSniper = {
+    ...intercessors, id: 'test-prec-s', name: 'Vindicare Sniper', models: 1, abilities: [],
+    weapons: [{ id: 'ps-1', name: 'Exitus Rifle', phase: 'shooting', range: '48"', A: '6', skill: 2, S: 14, AP: -6, D: '4', count: 1, active: true, abilities: [{ id: 'TORRENT' }, { id: 'PRECISION' }, { id: 'DEVASTATING WOUNDS' }] }]
+  };
+
+  // Normal 2x D2 shots vs 5x 2W Intercessors + 4W Lieutenant: damages Bodyguards only, Leader MUST stay at 1/1 (4/4W)!
+  const tlNormal = ENGINE.rollLiveTimeline({
+    attacker: normalShooter,
+    defender: attachedIntLt,
+    mode: 'shooting',
+    options: { defender: { models: 5 } }
+  });
+  const lastNormSnap = tlNormal.events[tlNormal.events.length - 1].snapshotB;
+  assert.equal(lastNormSnap.leaderModels, 1, 'Normal non-Precision attacks MUST allocate to Bodyguard first (Leader stays alive!)');
+  assert.equal(lastNormSnap.leaderHp, lastNormSnap.leaderMaxHp, 'Leader HP must remain full while Bodyguard absorbs normal wounds');
+
+  // [PRECISION] Sniper vs 5x Intercessors + Lieutenant: allocates directly into Leader, slaying Leader while Bodyguards survive!
+  const tlPrec = ENGINE.rollLiveTimeline({
+    attacker: precisionSniper,
+    defender: attachedIntLt,
+    mode: 'shooting',
+    options: { defender: { models: 5 } }
+  });
+  const precEv = tlPrec.events[0];
+  assert.equal(precEv.snapshotB.leaderModels, 0, '[PRECISION] weapon must snipe and slay the attached Character Leader directly!');
+  assert.ok(precEv.modifiers.includes('🎯 PRECISION'), 'Precision event must display 🎯 PRECISION tag');
+  assert.ok(precEv.modifiers.includes('👑 LEADER SLAIN'), 'Slaying Leader must display 👑 LEADER SLAIN tag');
+
+  // Once Leader is dead (leaderAlive=0), allocateWeaponsForSurvivors strictly excludes Leader weapons while keeping Bodyguard weapons!
+  const activeShootAll = attachedIntLt.weapons.filter((w) => w.phase === 'shooting' && w.active);
+  const allocWithLdr = ENGINE.allocateWeaponsForSurvivors(activeShootAll, 5, 5, 5, 1);
+  const allocDeadLdr = ENGINE.allocateWeaponsForSurvivors(activeShootAll, 5, 5, 5, 0);
+  const allocDeadBody = ENGINE.allocateWeaponsForSurvivors(activeShootAll, 5, 5, 0, 1);
+  assert.ok(allocWithLdr.some((a) => a.weapon.isLeaderWeapon) && allocWithLdr.some((a) => !a.weapon.isLeaderWeapon), 'Both Bodyguard & Leader weapons fire when both alive');
+  assert.ok(!allocDeadLdr.some((a) => a.weapon.isLeaderWeapon) && allocDeadLdr.some((a) => !a.weapon.isLeaderWeapon), 'Dead Leader weapons MUST be excluded when sniped!');
+  assert.ok(allocDeadBody.some((a) => a.weapon.isLeaderWeapon) && !allocDeadBody.some((a) => !a.weapon.isLeaderWeapon), 'Surviving Leader fights on alone after Bodyguard is wiped!');
+
+  // 4. Battle Forge Validation for Attached Leaders & Export
+  const gladius = CODEX.DETACHMENTS.find((d) => d.name === 'Gladius Task Force');
+  const attachedArmy = {
+    id: 'a-att', name: 'Attached Strike Force', faction: 'Space Marines', battleSize: 'strike-force', detachmentId: gladius.id,
+    entries: [
+      { entryId: 'eL1', unitId: lieutenant.id, models: 1, isWarlord: true, enhancementId: null, attachedToEntryId: 'eB1' },
+      { entryId: 'eB1', unitId: intercessors.id, models: 5, isWarlord: false, enhancementId: null }
+    ]
+  };
+  assert.equal(ARMY_BUILDER.validateArmy(attachedArmy, byIdMap, CODEX).valid, true, 'Single attached Leader must validate cleanly');
+  const expAtt = ARMY_BUILDER.formatArmyExportText(attachedArmy, byIdMap, CODEX);
+  assert.ok(expAtt.includes('Attached Leader → Leading Intercessor Squad'), 'Exported list must show attached Leader pairing');
+
+  // Two non-co-leader Characters attached to same Bodyguard must flag muster alert
+  const twoNonCoLdr = {
+    ...attachedArmy,
+    entries: [
+      { entryId: 'eL1', unitId: chaplain.id, models: 1, isWarlord: true, enhancementId: null, attachedToEntryId: 'eB1' },
+      { entryId: 'eL2', unitId: judiciar.id, models: 1, isWarlord: false, enhancementId: null, attachedToEntryId: 'eB1' },
+      { entryId: 'eB1', unitId: intercessors.id, models: 5, isWarlord: false, enhancementId: null }
+    ]
+  };
+  assert.ok(ARMY_BUILDER.validateArmy(twoNonCoLdr, byIdMap, CODEX).issues.some((x) => x.includes('2 Leaders attached')), 'Must flag 2 non-co-leader Characters on one Bodyguard');
+
+  // 5. Arena Canvas & HUD render combined Attached Unit cleanly with 👑 badge
+  const noop = () => {};
+  const mockGrad = () => ({ addColorStop: noop });
+  const mockCtx = new Proxy(
+    { measureText: () => ({ width: 40 }), createLinearGradient: mockGrad, createRadialGradient: mockGrad },
+    { get: (t, p) => (p in t ? t[p] : noop), set: (t, p, v) => { t[p] = v; return true; } }
+  );
+  global.window = { W40K_MODELS: MODELS, W40K_DATASHEETS: DATA, devicePixelRatio: 1 };
+  global.requestAnimationFrame = () => 1;
+  const origGetSprite = MODELS.getModelSprite;
+  MODELS.getModelSprite = () => null;
+  try {
+    const hudEl = { innerHTML: '' };
+    const consoleEl = { innerHTML: '' };
+    const arena = new ARENA.BattlefieldArena({
+      canvas: { width: 900, height: 300, getContext: () => mockCtx, parentElement: { getBoundingClientRect: () => ({ width: 900, height: 300 }) } },
+      hudEl,
+      consoleEl
+    });
+    const tlAtt = ENGINE.rollLiveTimeline({ attacker: attachedIntLt, defender: boyz, mode: 'duel', options: {} });
+    arena.setMatchup({ unitA: attachedIntLt, unitB: boyz, options: {}, mode: 'duel', timeline: tlAtt, duelSim: null, autoPlay: false });
+    arena.drawArena(1.2);
+    assert.ok(hudEl.innerHTML.includes('👑 +Lieutenant'), 'Wounds HUD must display 👑 +Lieutenant attached badge');
+    assert.ok(hudEl.innerHTML.includes('BODYGUARD'), 'Wounds HUD must show Bodyguard + Leader wound split');
+    arena.stopPlayback();
+  } finally {
+    MODELS.getModelSprite = origGetSprite;
+    delete global.window;
+    delete global.requestAnimationFrame;
+  }
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

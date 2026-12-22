@@ -7,8 +7,10 @@
   const RULES = window.W40K_RULES;
   const DATA = window.W40K_DATASHEETS;
   const ENH = window.W40K_ENHANCEMENTS;
+  const CODEX = window.W40K_CODEX;
   const MODELS = window.W40K_MODELS;
   const ENGINE = window.W40K_ENGINE;
+  const SM_CHAPTER_NAMES = new Set(['Blood Angels', 'Dark Angels', 'Space Wolves', 'Black Templars', 'Deathwatch']);
 
   const STORAGE_KEY = 'w40k_11th_datasheets_v1';
   const ENH_STORAGE_KEY = 'w40k_11th_custom_enhancements_v1';
@@ -85,6 +87,8 @@
     mode: 'duel', // 'duel' | 'both' | 'shooting' | 'fighting'
     attackerId: 'ael-wraithlord',
     defenderId: 'ik-armiger-warglaive',
+    attackerLeaderId: null,
+    defenderLeaderId: null,
     attackerFilter: { faction: 'ALL', query: '' },
     defenderFilter: { faction: 'ALL', query: '' },
     attacker: null, // live working copy synced from catalog
@@ -170,11 +174,44 @@
       w._baseCount = Math.max(0, Number(w.count) || 0);
     });
     state.attackerId = unit.id;
+    state.attackerLeaderId = null;
     state.attacker = unit;
     state.options.attacker.models = unit._baseModels;
     if (!preserveOptions) {
       state.options.attacker.activeAbilities = initAbilityMap(unit, 'attacker');
       state.options.attacker.enhancements = [];
+    }
+  }
+
+  function attachAttackerLeader(leaderId) {
+    const curModels = state.attacker ? state.attacker.models : 1;
+    const base = deepClone(getCatalogUnit(state.attackerId));
+    base._baseModels = Math.max(1, Number(base.models) || 1);
+    (base.weapons || []).forEach((w) => {
+      w._baseCount = Math.max(0, Number(w.count) || 0);
+    });
+    if (!leaderId) {
+      state.attackerLeaderId = null;
+      state.attacker = base;
+      setAttackerModelCount(curModels);
+      state.options.attacker.activeAbilities = initAbilityMap(state.attacker, 'attacker');
+      return;
+    }
+    const leader = getCatalogUnit(leaderId);
+    const rule = ENGINE.findLeaderRule(CODEX, leader);
+    const merged = ENGINE.buildAttachedUnit(base, leader, rule);
+    merged._baseModels = base._baseModels;
+    (merged.weapons || []).forEach((w) => {
+      if (!w.isLeaderWeapon) w._baseCount = Math.max(0, Number(w.count) || 0);
+    });
+    state.attackerLeaderId = leader.id;
+    state.attacker = merged;
+    setAttackerModelCount(curModels);
+    // Activate new Leader abilities by default while keeping existing ability toggles
+    const mergedMap = initAbilityMap(merged, 'attacker');
+    state.options.attacker.activeAbilities = Object.assign(mergedMap, state.options.attacker.activeAbilities || {});
+    for (const ab of (merged.abilities || [])) {
+      if (ab.fromLeader) state.options.attacker.activeAbilities[ab.id] = true;
     }
   }
 
@@ -185,9 +222,10 @@
     const baseM = Math.max(1, Number(u._baseModels || u.models) || 1);
     u.models = clamped;
     state.options.attacker.models = clamped;
-    // Allocate cleanly per phase so reducing model count drops dead models' weapons without exceeding unit size
+    // Scale ONLY Bodyguard weapons (leave attached Leader's weapons untouched!)
     const byPhase = { shooting: [], fighting: [] };
     (u.weapons || []).forEach((w) => {
+      if (w.isLeaderWeapon) return;
       const baseC = w._baseCount !== undefined ? w._baseCount : (Number(w.count) || 0);
       byPhase[w.phase === 'fighting' ? 'fighting' : 'shooting'].push({ w, baseC });
     });
@@ -216,6 +254,7 @@
   function loadDefender(id, preserveOptions) {
     const unit = deepClone(getCatalogUnit(id));
     state.defenderId = unit.id;
+    state.defenderLeaderId = null;
     state.defender = unit;
     if (!preserveOptions) {
       state.options.defender.models = unit.models;
@@ -226,6 +265,109 @@
       state.options.defender.models = Math.max(1, Number(unit.models) || 1);
       state.options.defender.woundedFirstModelHp = unit.stats.W;
     }
+  }
+
+  function attachDefenderLeader(leaderId) {
+    const curModels = state.options.defender.models || 1;
+    const base = deepClone(getCatalogUnit(state.defenderId));
+    if (!leaderId) {
+      state.defenderLeaderId = null;
+      state.defender = base;
+      state.options.defender.models = curModels;
+      state.options.defender.activeAbilities = initAbilityMap(base, 'defender');
+      return;
+    }
+    const leader = getCatalogUnit(leaderId);
+    const rule = ENGINE.findLeaderRule(CODEX, leader);
+    const merged = ENGINE.buildAttachedUnit(base, leader, rule);
+    state.defenderLeaderId = leader.id;
+    state.defender = merged;
+    state.options.defender.models = curModels;
+    const mergedMap = initAbilityMap(merged, 'defender');
+    state.options.defender.activeAbilities = Object.assign(mergedMap, state.options.defender.activeAbilities || {});
+    for (const ab of (merged.abilities || [])) {
+      if (ab.fromLeader) state.options.defender.activeAbilities[ab.id] = true;
+    }
+  }
+
+  function buildLeaderOptionsHTML(bodyguardUnit, selectedLeaderId) {
+    if (!bodyguardUnit) return '<option value="">None (Unattached)</option>';
+    const isChar = (u) => (u.keywords || []).some((k) => String(k).toUpperCase() === 'CHARACTER');
+    const sameFac = (u) => {
+      if (u.faction === bodyguardUnit.faction) return true;
+      if (SM_CHAPTER_NAMES.has(bodyguardUnit.faction) && u.faction === 'Space Marines') return true;
+      if (bodyguardUnit.faction === 'Space Marines' && SM_CHAPTER_NAMES.has(u.faction)) return true;
+      return false;
+    };
+    const official = [];
+    const customChars = [];
+    for (const cand of state.catalog) {
+      if (cand.id === bodyguardUnit.id) continue;
+      if (!sameFac(cand)) continue;
+      if (ENGINE.canLeaderLeadUnit(CODEX, cand, bodyguardUnit)) {
+        official.push(cand);
+      } else if (isChar(cand)) {
+        customChars.push(cand);
+      }
+    }
+    official.sort((a, b) => a.name.localeCompare(b.name));
+    customChars.sort((a, b) => a.name.localeCompare(b.name));
+    let html = `<option value="" ${!selectedLeaderId ? 'selected' : ''}>None — Standalone Unit</option>`;
+    if (official.length) {
+      html += `<optgroup label="✓ Official Leaders for ${esc(bodyguardUnit.baseName || bodyguardUnit.name)} (${official.length})">`;
+      for (const l of official) {
+        const rule = ENGINE.findLeaderRule(CODEX, l);
+        const buffSum = rule && rule.leadBuffs && rule.leadBuffs.length ? ` · ${rule.leadBuffs[0].summary}` : '';
+        html += `<option value="${esc(l.id)}" ${l.id === selectedLeaderId ? 'selected' : ''}>👑 ${esc(l.name)}${l.pts ? ` (${l.pts} pts)` : ''}${esc(buffSum)}</option>`;
+      }
+      html += `</optgroup>`;
+    }
+    if (customChars.length) {
+      html += `<optgroup label="Other ${esc(bodyguardUnit.faction)} Characters (${customChars.length})">`;
+      for (const l of customChars) {
+        html += `<option value="${esc(l.id)}" ${l.id === selectedLeaderId ? 'selected' : ''}>${esc(l.name)}${l.pts ? ` (${l.pts} pts)` : ''}</option>`;
+      }
+      html += `</optgroup>`;
+    }
+    return html;
+  }
+
+  function renderAttachedLeaderBoxHTML(side, unit, selectedLeaderId) {
+    const selId = side === 'A' ? 'selAtkLeader' : 'selDefLeader';
+    const rmId = side === 'A' ? 'btnDetachAtkLeader' : 'btnDetachDefLeader';
+    const ldr = unit.attachedLeader || null;
+    const ldrSprite = ldr ? MODELS.getSpriteUrl(ldr.modelKey, ldr.customPhotoUrl) : null;
+    const buffs = ldr ? (ldr.leadBuffs || []).filter((b) => b && b.effect && Object.keys(b.effect).length) : [];
+    return `
+      <div class="leader-attach-bar ${ldr ? 'has-leader' : ''}">
+        <div class="leader-attach-row">
+          <label class="field-inline" style="flex:1;min-width:190px;">
+            <span style="color:var(--primary);font-weight:800;">🔗 Leader:</span>
+            <select id="${selId}" style="flex:1;min-width:0;" aria-label="Attach Character Leader to Unit ${side}">
+              ${buildLeaderOptionsHTML(unit, selectedLeaderId)}
+            </select>
+          </label>
+          ${ldr ? `<button type="button" id="${rmId}" class="btn btn-sm" style="color:var(--danger);" title="Detach ${esc(ldr.name)}">✕ Detach</button>` : ''}
+        </div>
+        ${ldr ? `
+          <div class="leader-attached-card">
+            <div class="leader-thumb">${ldrSprite ? `<img src="${esc(ldrSprite)}" alt="${esc(ldr.name)}" />` : ''}</div>
+            <div class="leader-card-info">
+              <div class="leader-card-title">
+                <strong>👑 ${esc(ldr.name)}</strong>
+                <span class="leader-stat-pill">T${ldr.stats.T} · ${ldr.stats.Sv}+${ldr.stats.Inv ? `/${ldr.stats.Inv}++` : ''} · ${ldr.stats.W}W</span>
+                ${ldr.pts ? `<span class="leader-stat-pill">+${ldr.pts} pts</span>` : ''}
+              </div>
+              <div class="leader-card-sub">
+                ${buffs.length
+                  ? buffs.map((b) => `<span class="leader-buff-tag" title="${esc(b.description)}">★ ${esc(b.name)}: ${esc(b.summary)}</span>`).join(' ')
+                  : `<span style="color:var(--muted);">Combined weapons &amp; keywords active · Bodyguard absorbs normal wounds first ([PRECISION] targets Leader).</span>`}
+              </div>
+            </div>
+          </div>
+        ` : ''}
+      </div>
+    `;
   }
 
   // =========================================================================
@@ -574,7 +716,7 @@
       <!-- Hero Model + Searchable Unit Selector -->
       <div class="unit-hero">
         <div class="model-stage" style="border-color:${fCol}55">
-          <span class="model-count-badge" title="${u.models} model${u.models > 1 ? 's' : ''} in this attacking unit">×${u.models}</span>
+          <span class="model-count-badge" title="${u.models} model${u.models > 1 ? 's' : ''}${u.attachedLeader ? ` + 1 attached ${u.attachedLeader.name}` : ''}">×${u.models}${u.attachedLeader ? '+👑1' : ''}</span>
           ${MODELS.renderUnitModelSVG(u.modelKey, { status: 'intact', facing: 'right', customPhotoUrl: u.customPhotoUrl })}
           <span class="model-base-tag">${esc(u.baseSize || '32mm')} · ~${u.heightMm || (MODELS.MODEL_CATALOG[u.modelKey] && MODELS.MODEL_CATALOG[u.modelKey].heightMm) || 39}mm</span>
         </div>
@@ -627,9 +769,12 @@
           </span>
         ` : ''}
         <span style="font-size:12px;color:var(--muted);font-family:var(--font-mono);">
-          Unit Pool: <strong>${u.models * u.stats.W} W</strong> (${u.models}×${u.stats.W}W)
+          Unit Pool: <strong>${u.models * u.stats.W + (u.attachedLeader ? (u.attachedLeader.models || 1) * (u.attachedLeader.stats.W || 4) : 0)} W</strong> (${u.models}×${u.stats.W}W${u.attachedLeader ? ` + 👑${u.attachedLeader.stats.W}W` : ''})
         </span>
       </div>
+
+      <!-- Optional Attached Character Leader (Combines Weapons, Keywords, Leading Buffs & Wound Pool!) -->
+      ${renderAttachedLeaderBoxHTML('A', u, state.attackerLeaderId)}
 
       <!-- Unit & Faction Abilities Toggles -->
       ${atkAbilities.length ? `
@@ -916,6 +1061,27 @@
       });
     });
 
+    const selAtkLdr = panel.querySelector('#selAtkLeader');
+    if (selAtkLdr) {
+      selAtkLdr.addEventListener('change', (e) => {
+        attachAttackerLeader(e.target.value || null);
+        recomputeAndRender(true);
+        if (state.attacker.attachedLeader) {
+          showToast(`👑 Attached ${state.attacker.attachedLeader.name} to lead ${state.attacker.baseName}!`);
+        } else {
+          showToast(`Detached Leader from ${state.attacker.name}`);
+        }
+      });
+    }
+    const btnDetachAtkLdr = panel.querySelector('#btnDetachAtkLeader');
+    if (btnDetachAtkLdr) {
+      btnDetachAtkLdr.addEventListener('click', () => {
+        attachAttackerLeader(null);
+        recomputeAndRender(true);
+        showToast(`Detached Leader from ${state.attacker.name}`);
+      });
+    }
+
     panel.querySelectorAll('[data-atk-ab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.dataset.atkAb;
@@ -1046,7 +1212,7 @@
       <!-- Hero Model + Searchable Unit Selector -->
       <div class="unit-hero">
         <div class="model-stage" style="border-color:${fCol}55">
-          <span class="model-count-badge" title="${o.models} model${o.models > 1 ? 's' : ''} in this defending unit">×${o.models}</span>
+          <span class="model-count-badge" title="${o.models} model${o.models > 1 ? 's' : ''}${u.attachedLeader ? ` + 1 attached ${u.attachedLeader.name}` : ''}">×${o.models}${u.attachedLeader ? '+👑1' : ''}</span>
           ${MODELS.renderUnitModelSVG(u.modelKey, { status: 'intact', facing: 'left', customPhotoUrl: u.customPhotoUrl })}
           <span class="model-base-tag">${esc(u.baseSize || '32mm')} · ~${u.heightMm || (MODELS.MODEL_CATALOG[u.modelKey] && MODELS.MODEL_CATALOG[u.modelKey].heightMm) || 39}mm</span>
         </div>
@@ -1130,6 +1296,9 @@
           </label>
         ` : ''}
       </div>
+
+      <!-- Optional Attached Character Leader (Unit B Bodyguard absorbs wounds first; [PRECISION] targets Leader!) -->
+      ${renderAttachedLeaderBoxHTML('B', u, state.defenderLeaderId)}
 
       <!-- Defender Datasheet Abilities -->
       ${defAbilities.length ? `
@@ -1322,6 +1491,27 @@
       leadHp.addEventListener('change', (e) => {
         o.woundedFirstModelHp = Math.max(1, Math.min(effDef.W, parseInt(e.target.value, 10) || effDef.W));
         recomputeAndRender(false);
+      });
+    }
+
+    const selDefLdr = panel.querySelector('#selDefLeader');
+    if (selDefLdr) {
+      selDefLdr.addEventListener('change', (e) => {
+        attachDefenderLeader(e.target.value || null);
+        recomputeAndRender(true);
+        if (state.defender.attachedLeader) {
+          showToast(`👑 Attached ${state.defender.attachedLeader.name} to lead ${state.defender.baseName}!`);
+        } else {
+          showToast(`Detached Leader from ${state.defender.name}`);
+        }
+      });
+    }
+    const btnDetachDefLdr = panel.querySelector('#btnDetachDefLeader');
+    if (btnDetachDefLdr) {
+      btnDetachDefLdr.addEventListener('click', () => {
+        attachDefenderLeader(null);
+        recomputeAndRender(true);
+        showToast(`Detached Leader from ${state.defender.name}`);
       });
     }
 
@@ -3223,19 +3413,23 @@
     document.getElementById('btnRollDice').addEventListener('click', rollWithAudio);
     document.getElementById('btnRollDiceSecondary').addEventListener('click', rollWithAudio);
 
-    // Swap units (preserves exact model counts & Cover/Stealth states on both sides!)
+    // Swap units (preserves exact model counts, Cover/Stealth & Attached Leaders on both sides!)
     document.getElementById('btnSwapUnits').addEventListener('click', () => {
       const prevA = state.attackerId;
       const prevD = state.defenderId;
+      const prevLdrA = state.attackerLeaderId;
+      const prevLdrD = state.defenderLeaderId;
       const prevAModels = state.attacker.models;
       const prevDModels = state.options.defender.models;
       const prevDefA = { inCover: state.options.attacker.inCover, stealth: state.options.attacker.stealth, fnp: state.options.attacker.fnp, armorOfContempt: state.options.attacker.armorOfContempt, fightOnDeathOn: state.options.attacker.fightOnDeathOn };
       const prevDefB = { inCover: state.options.defender.inCover, stealth: state.options.defender.stealth, fnp: state.options.defender.fnp, armorOfContempt: state.options.defender.armorOfContempt, fightOnDeathOn: state.options.defender.fightOnDeathOn };
       loadAttacker(prevD, false);
       setAttackerModelCount(prevDModels);
+      if (prevLdrD) attachAttackerLeader(prevLdrD);
       Object.assign(state.options.attacker, prevDefB);
       loadDefender(prevA, false);
       state.options.defender.models = prevAModels;
+      if (prevLdrA) attachDefenderLeader(prevLdrA);
       Object.assign(state.options.defender, prevDefA);
       recomputeAndRender(true);
       showToast(`⇄ Swapped: ${state.attacker.name} now attacking ${state.defender.name}`);
@@ -3366,23 +3560,26 @@
       getCatalog: () => state.catalog,
       getEnhancementCatalog: () => state.enhancementCatalog,
       onToast: showToast,
-      onSendToArena: (side, unit, models, enhObj, activeDet) => {
+      onSendToArena: (side, unit, models, enhObj, activeDet, attachedLeaderObj) => {
         if (side === 'B') {
           state.defenderFilter = { faction: 'ALL', query: '' };
           loadDefender(unit.id, false);
           state.options.defender.models = Math.max(1, Math.min(30, Number(models) || unit.models || 1));
+          if (attachedLeaderObj) attachDefenderLeader(attachedLeaderObj.id);
           if (enhObj) state.options.defender.enhancements = [deepClone(enhObj)];
         } else {
           state.attackerFilter = { faction: 'ALL', query: '' };
           loadAttacker(unit.id, false);
           setAttackerModelCount(Math.max(1, Math.min(30, Number(models) || unit.models || 1)));
+          if (attachedLeaderObj) attachAttackerLeader(attachedLeaderObj.id);
           if (enhObj) state.options.attacker.enhancements = [deepClone(enhObj)];
         }
         switchAppView('arena');
         recomputeAndRender(true);
+        const ldrMsg = attachedLeaderObj ? ` + 👑 ${attachedLeaderObj.name}` : '';
         const enhMsg = enhObj ? ` + ★ ${enhObj.name}` : '';
         const detMsg = activeDet ? ` (${activeDet.name})` : '';
-        showToast(`⚔️ Loaded ${models}× ${unit.name}${enhMsg}${detMsg} as Unit ${side} in the Arena!`);
+        showToast(`⚔️ Loaded ${models}× ${unit.name}${ldrMsg}${enhMsg}${detMsg} as Unit ${side} in the Arena!`);
       }
     });
   }

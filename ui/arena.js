@@ -445,14 +445,30 @@
       this.sparks = [];
 
       if (this.timeline) {
+        const ldrA = this.unitA && this.unitA.attachedLeader;
+        const ldrB = this.unitB && this.unitB.attachedLeader;
+        const ldrMaxHpA = ldrA ? (Number(ldrA.models) || 1) * (Number(ldrA.stats && ldrA.stats.W) || 4) : 0;
+        const ldrMaxHpB = ldrB ? (Number(ldrB.models) || 1) * (Number(ldrB.stats && ldrB.stats.W) || 4) : 0;
         this.dispA = {
           hp: this.timeline.maxHpA, maxHp: this.timeline.maxHpA,
           models: this.timeline.startModelsA, maxModels: this.timeline.startModelsA,
+          bodyguardModels: this.timeline.startBodyA !== undefined ? this.timeline.startBodyA : this.timeline.startModelsA,
+          maxBodyguardModels: this.timeline.startBodyA !== undefined ? this.timeline.startBodyA : this.timeline.startModelsA,
+          leaderModels: this.timeline.startLeaderA || 0,
+          maxLeaderModels: this.timeline.startLeaderA || 0,
+          leaderHp: ldrMaxHpA,
+          leaderMaxHp: ldrMaxHpA,
           unitW: this.timeline.unitWA
         };
         this.dispB = {
           hp: this.timeline.maxHpB, maxHp: this.timeline.maxHpB,
           models: this.timeline.startModelsB, maxModels: this.timeline.startModelsB,
+          bodyguardModels: this.timeline.startBodyB !== undefined ? this.timeline.startBodyB : this.timeline.startModelsB,
+          maxBodyguardModels: this.timeline.startBodyB !== undefined ? this.timeline.startBodyB : this.timeline.startModelsB,
+          leaderModels: this.timeline.startLeaderB || 0,
+          maxLeaderModels: this.timeline.startLeaderB || 0,
+          leaderHp: ldrMaxHpB,
+          leaderMaxHp: ldrMaxHpB,
           unitW: this.timeline.unitWB
         };
       }
@@ -506,14 +522,24 @@
         this.engageTarget = 1;
         this.engageLerp = 1;
       }
-      this.dispA = {
+      const lastSnapA = lastEv && lastEv.snapshotA;
+      const lastSnapB = lastEv && lastEv.snapshotB;
+      this.dispA = lastSnapA ? { ...lastSnapA } : {
         hp: this.timeline.remHpA, maxHp: this.timeline.maxHpA,
         models: this.timeline.remModelsA, maxModels: this.timeline.startModelsA,
+        bodyguardModels: this.timeline.remBodyA !== undefined ? this.timeline.remBodyA : this.timeline.remModelsA,
+        maxBodyguardModels: this.timeline.startBodyA !== undefined ? this.timeline.startBodyA : this.timeline.startModelsA,
+        leaderModels: this.timeline.remLeaderA || 0,
+        maxLeaderModels: this.timeline.startLeaderA || 0,
         unitW: this.timeline.unitWA
       };
-      this.dispB = {
+      this.dispB = lastSnapB ? { ...lastSnapB } : {
         hp: this.timeline.remHpB, maxHp: this.timeline.maxHpB,
         models: this.timeline.remModelsB, maxModels: this.timeline.startModelsB,
+        bodyguardModels: this.timeline.remBodyB !== undefined ? this.timeline.remBodyB : this.timeline.remModelsB,
+        maxBodyguardModels: this.timeline.startBodyB !== undefined ? this.timeline.startBodyB : this.timeline.startModelsB,
+        leaderModels: this.timeline.remLeaderB || 0,
+        maxLeaderModels: this.timeline.startLeaderB || 0,
         unitW: this.timeline.unitWB
       };
       this.renderWoundsHUD();
@@ -1670,15 +1696,28 @@
       const otherUnit = isA ? this.unitB : this.unitA;
       const otherMeta = this.MODELS.MODEL_CATALOG[otherUnit.modelKey] || { heightMm: 39 };
 
-      // EXACT 1-to-1 MODEL COUNT (zero cap! 1, 3, 5, 10, 20, 30 models all faithfully rendered!)
+      // EXACT 1-to-1 MODEL COUNT (Bodyguard models + optional Attached Character Leader!)
+      const attachedLdr = unit.attachedLeader || null;
       const totalModels = Math.max(1, Math.round(disp.maxModels || unit.models || 1));
       const aliveModels = Math.max(0, Math.min(totalModels, Math.round(disp.models || 0)));
+      const bodyTotal = disp.maxBodyguardModels !== undefined
+        ? Math.max(1, Math.round(disp.maxBodyguardModels))
+        : (attachedLdr ? Math.max(1, totalModels - (attachedLdr.models || 1)) : totalModels);
+      const bodyAlive = disp.bodyguardModels !== undefined
+        ? Math.max(0, Math.min(bodyTotal, Math.round(disp.bodyguardModels)))
+        : Math.min(bodyTotal, aliveModels);
+      const leaderAlive = Boolean(attachedLdr && (disp.leaderModels !== undefined ? disp.leaderModels > 0 : disp.hp > 0));
       const isEliminated = disp.hp <= 0;
+
+      // Load attached Leader's dedicated HD-2D sprite too!
+      const leaderSprite = attachedLdr ? this.MODELS.getModelSprite(attachedLdr.modelKey, attachedLdr.customPhotoUrl) : null;
+      const leaderMeta = attachedLdr ? (this.MODELS.MODEL_CATALOG[attachedLdr.modelKey] || { heightMm: 42 }) : null;
 
       // TRUE PROPORTIONAL TABLETOP SIZING using authentic miniature height in mm!
       const hA = unit.heightMm || meta.heightMm || 39;
       const hOther = otherUnit.heightMm || otherMeta.heightMm || 39;
-      const maxPairMm = Math.max(hA, hOther, 58);
+      const hLdr = attachedLdr ? (attachedLdr.heightMm || (leaderMeta && leaderMeta.heightMm) || 44) : 0;
+      const maxPairMm = Math.max(hA, hOther, hLdr, 58);
       const maxPixelHeight = Math.min(H * 0.72, 206);
       const relRatio = Math.pow(hA / maxPairMm, 0.78);
       const squadCrowdFactor = totalModels === 1 ? 1.0
@@ -1694,6 +1733,13 @@
         ? (sprite.naturalWidth / sprite.naturalHeight)
         : 1.0;
       const spriteW = Math.min(spriteH * aspect, W * 0.36);
+
+      const ldrRelRatio = attachedLdr ? Math.pow(hLdr / maxPairMm, 0.78) : 0;
+      const ldrH = attachedLdr ? Math.max(minH + 6, Math.min(maxPixelHeight, maxPixelHeight * ldrRelRatio * Math.min(1, squadCrowdFactor + 0.08))) : 0;
+      const ldrAspect = (leaderSprite && leaderSprite.naturalWidth && leaderSprite.naturalHeight)
+        ? (leaderSprite.naturalWidth / leaderSprite.naturalHeight)
+        : 1.0;
+      const ldrW = attachedLdr ? Math.min(ldrH * ldrAspect, W * 0.32) : 0;
 
       // Compute dynamic Charge Rush, Melee Lunge, Vertical Slam Hop, Recoil & Knockback offsets!
       const engageSpan = totalModels >= 10 ? 0.095 : (totalModels >= 4 ? 0.115 : 0.13);
@@ -1754,15 +1800,15 @@
       const baseCenterX = (isA ? W * 0.23 : W * 0.77) + engageOffset + chargeBounceX + meleeX + recoilPx + knockPx;
       const groundLineY = H * 0.87;
 
-      // Build centered, balanced, staggered formation rows summing to EXACTLY `totalModels`!
+      // Build centered, balanced, staggered formation rows for Bodyguard + heroic Commander slot for Attached Leader!
       const slots = [];
-      if (totalModels === 1) {
-        slots.push({ x: baseCenterX, groundY: groundLineY, idx: 0 });
+      if (bodyTotal === 1) {
+        slots.push({ x: baseCenterX - (attachedLdr ? (isA ? spriteW * 0.28 : -spriteW * 0.28) : 0), groundY: groundLineY, idx: 0, isLeaderSlot: false });
       } else {
-        const rowCounts = buildFormationRows(totalModels);
+        const rowCounts = buildFormationRows(bodyTotal);
         const numRows = rowCounts.length;
         const maxCols = Math.max(...rowCounts);
-        const maxSpanX = Math.max(40, W * (totalModels > 12 ? 0.38 : 0.34) - spriteW * 0.65);
+        const maxSpanX = Math.max(40, W * (bodyTotal > 12 ? 0.38 : 0.34) - spriteW * 0.65);
         const stepX = Math.min(spriteW * 0.76, maxCols > 1 ? maxSpanX / (maxCols - 1) : 0);
         const maxDepthY = Math.min(H * 0.30, 84);
         const stepY = numRows > 1 ? Math.min(Math.max(16, spriteH * 0.28), maxDepthY / (numRows - 1)) : 0;
@@ -1778,10 +1824,23 @@
             slots.push({
               x: baseCenterX + offsetX,
               groundY: rowGroundY,
-              idx: idx++
+              idx: idx++,
+              isLeaderSlot: false
             });
           }
         }
+      }
+
+      if (attachedLdr) {
+        // Place the Attached Character Leader prominently at the squad's command flank so it's unmistakable!
+        const leadDir = isA ? 1 : -1;
+        const leadOffsetX = bodyTotal === 1 ? leadDir * Math.max(28, spriteW * 0.42) : leadDir * Math.min(W * 0.14, Math.max(38, spriteW * 0.75));
+        slots.push({
+          x: baseCenterX + leadOffsetX,
+          groundY: groundLineY + 5,
+          idx: bodyTotal,
+          isLeaderSlot: true
+        });
       }
 
       // Draw back-to-front by groundY for authentic HD-2D depth sorting!
@@ -1792,35 +1851,39 @@
 
       const recordedSlots = [];
       for (const sl of slots) {
-        // Indices 0..aliveModels-1 survive (back ranks hold while front ranks fall first!)
-        const alive = sl.idx < aliveModels && !isEliminated;
+        const isLdr = Boolean(sl.isLeaderSlot);
+        const alive = isLdr ? (leaderAlive && !isEliminated) : (sl.idx < bodyAlive && !isEliminated);
+        const curSpr = isLdr ? (leaderSprite || sprite) : sprite;
+        const curW = isLdr ? ldrW : spriteW;
+        const curH = isLdr ? ldrH : spriteH;
         const bob = alive ? Math.sin(time * 3.2 + sl.idx * 0.9) * 1.6 : 0;
         const modelHop = alive ? (chargeHop > 0 ? Math.abs(Math.sin(time * 22 + sl.idx * 1.1)) * chargeHop : 0) : 0;
         const modelMeleeY = alive ? meleeY : 0;
-        const ringRx = Math.max(spriteW * 0.38, spriteH * 0.26);
-        const ringRy = Math.max(4, Math.min(18, spriteH * 0.085));
+        const ringRx = Math.max(curW * 0.38, curH * 0.26);
+        const ringRy = Math.max(4, Math.min(18, curH * 0.085));
 
         recordedSlots.push({
           nx: sl.x / W,
-          ny: (sl.groundY - spriteH * 0.50) / H,
+          ny: (sl.groundY - curH * 0.50) / H,
           nGroundY: sl.groundY / H,
-          nW: spriteW / W,
-          nH: spriteH / H,
-          alive
+          nW: curW / W,
+          nH: curH / H,
+          alive,
+          isLeaderSlot: isLdr
         });
 
-        // Tactical Dawn of War Ground Selection Ring directly beneath feet/treads
+        // Tactical Dawn of War Ground Selection Ring (Imperial Gold double-ring for Attached Leader!)
         ctx.save();
         ctx.beginPath();
         ctx.ellipse(sl.x, sl.groundY, ringRx, ringRy, 0, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(2, 6, 23, 0.58)';
+        ctx.fillStyle = isLdr && alive ? 'rgba(234, 179, 8, 0.22)' : 'rgba(2, 6, 23, 0.58)';
         ctx.fill();
-        ctx.strokeStyle = alive ? factionColor : 'rgba(239, 68, 68, 0.38)';
-        ctx.lineWidth = totalModels === 1 ? 2.4 : (totalModels > 12 ? 1.1 : 1.5);
+        ctx.strokeStyle = alive ? (isLdr ? '#eab308' : factionColor) : 'rgba(239, 68, 68, 0.38)';
+        ctx.lineWidth = isLdr ? 2.4 : (totalModels === 1 ? 2.4 : (totalModels > 12 ? 1.1 : 1.5));
         ctx.stroke();
         ctx.restore();
 
-        if (sprite) {
+        if (curSpr) {
           ctx.save();
           ctx.translate(sl.x, sl.groundY + bob - modelHop + modelMeleeY);
           if (alive && leanAngle !== 0) {
@@ -1832,11 +1895,12 @@
             ctx.globalAlpha = 0.36;
           } else if (hitFlash > 0.1) {
             ctx.filter = `brightness(${1 + hitFlash * 0.95}) drop-shadow(0 0 10px #ef4444)`;
+          } else if (isLdr) {
+            ctx.filter = 'drop-shadow(0 0 6px rgba(234, 179, 8, 0.48)) drop-shadow(0 4px 5px rgba(0, 0, 0, 0.55))';
           } else {
             ctx.filter = 'drop-shadow(0 4px 5px rgba(0, 0, 0, 0.55))';
           }
-          // Feet sit at 96.8% of the normalized PNG height -> flush inside the base ellipse!
-          ctx.drawImage(sprite, -spriteW / 2, -spriteH * 0.965, spriteW, spriteH);
+          ctx.drawImage(curSpr, -curW / 2, -curH * 0.965, curW, curH);
           ctx.restore();
         }
       }
@@ -1872,21 +1936,44 @@
       const buildUnitHud = (unit, disp, side) => {
         const fCol = (this.DATA.FACTION_META[unit.faction] && this.DATA.FACTION_META[unit.faction].accent) || '#38bdf8';
         const isDead = disp.hp <= 0;
+        const ldr = unit.attachedLeader || null;
         const maxSegs = Math.min(disp.maxHp, 22);
-        const filledSegs = disp.maxHp <= 22 ? disp.hp : Math.round((disp.hp / disp.maxHp) * maxSegs);
+        const ldrMaxHp = ldr ? (disp.leaderMaxHp || ((ldr.models || 1) * ((ldr.stats && ldr.stats.W) || 4))) : 0;
+        const ldrHp = ldr ? (disp.leaderHp !== undefined ? disp.leaderHp : (disp.leaderModels > 0 ? ldrMaxHp : 0)) : 0;
+        const bodyMaxHp = Math.max(0, disp.maxHp - ldrMaxHp);
+        const bodyHp = Math.max(0, disp.hp - ldrHp);
 
         let segs = '';
-        for (let i = 0; i < maxSegs; i++) {
-          const on = i < filledSegs;
-          segs += `<span class="arena-wp-seg ${on ? 'on' : ''}" style="${on ? `background:${fCol};box-shadow:0 0 6px ${fCol}66;` : ''}"></span>`;
+        if (ldr && ldrMaxHp > 0 && disp.maxHp > 0) {
+          const ldrSegsTotal = Math.max(2, Math.min(8, Math.round((ldrMaxHp / disp.maxHp) * maxSegs)));
+          const bodySegsTotal = Math.max(1, maxSegs - ldrSegsTotal);
+          const bodyFilled = bodyMaxHp > 0 ? Math.round((bodyHp / bodyMaxHp) * bodySegsTotal) : 0;
+          const ldrFilled = Math.round((ldrHp / ldrMaxHp) * ldrSegsTotal);
+          for (let i = 0; i < bodySegsTotal; i++) {
+            const on = i < bodyFilled;
+            segs += `<span class="arena-wp-seg ${on ? 'on' : ''}" style="${on ? `background:${fCol};box-shadow:0 0 6px ${fCol}66;` : ''}"></span>`;
+          }
+          for (let i = 0; i < ldrSegsTotal; i++) {
+            const on = i < ldrFilled;
+            segs += `<span class="arena-wp-seg ${on ? 'on' : ''}" style="${on ? 'background:#eab308;box-shadow:0 0 6px rgba(234,179,8,0.65);' : ''}" title="Attached Leader Wounds"></span>`;
+          }
+        } else {
+          const filledSegs = disp.maxHp <= 22 ? disp.hp : Math.round((disp.hp / disp.maxHp) * maxSegs);
+          for (let i = 0; i < maxSegs; i++) {
+            const on = i < filledSegs;
+            segs += `<span class="arena-wp-seg ${on ? 'on' : ''}" style="${on ? `background:${fCol};box-shadow:0 0 6px ${fCol}66;` : ''}"></span>`;
+          }
         }
 
         const defLine = `T${unit.stats.T} / ${unit.stats.Sv}+${unit.stats.Inv ? ` / ${unit.stats.Inv}++${unit.stats.invRangedOnly ? ' RANGED' : ''}` : ''}`;
-        const modelSummary = disp.maxModels > 1
-          ? `MODELS ${disp.models}/${disp.maxModels}`
-          : `${disp.models > 0 ? '1' : '0'}/1 MODEL`;
+        const modelSummary = ldr
+          ? `BODYGUARD ${disp.bodyguardModels !== undefined ? disp.bodyguardModels : Math.max(0, disp.models - (disp.leaderModels || 0))}/${disp.maxBodyguardModels || Math.max(1, disp.maxModels - (ldr.models || 1))} · 👑 LEADER ${ldrHp}/${ldrMaxHp}W`
+          : (disp.maxModels > 1 ? `MODELS ${disp.models}/${disp.maxModels}` : `${disp.models > 0 ? '1' : '0'}/1 MODEL`);
         const firstBadge = side === firstSide
           ? `<span class="first-strike-pill" title="Shoots &amp; strikes first">⚡ 1ST</span>`
+          : '';
+        const leaderBadge = ldr
+          ? `<span class="leader-hud-pill" title="Attached Character Leader (11th Ed: Bodyguard absorbs wounds first; [PRECISION] targets Leader)">👑 +${esc(ldr.name)}</span>`
           : '';
         const sideOpts = side === 'A'
           ? ((this.options && this.options.attacker) || {})
@@ -1902,7 +1989,7 @@
             <div class="arena-hud-top">
               <div>
                 <div class="arena-hud-faction" style="color:${fCol}">${esc(unit.faction)} · ${unit.pts ? unit.pts + ' PTS' : '11TH ED'}</div>
-                <div class="arena-hud-name">${esc(unit.name)}${firstBadge}${coverBadge}</div>
+                <div class="arena-hud-name">${esc(unit.baseName || unit.name)}${leaderBadge}${firstBadge}${coverBadge}</div>
               </div>
               <div class="arena-hud-def">${esc(defLine)}</div>
             </div>

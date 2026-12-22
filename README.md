@@ -5,6 +5,7 @@ An interactive, visually rich **Warhammer 40,000 (11th Edition)** combat probabi
 ## Features
 
 - **Official 11th Edition Rules Engine (June 2026 Core Rules + December 2026 Balance Dataslate / MFM v1.7)**:
+  - **Attached Units — Combine Leaders & Bodyguards (Official 11th Ed Leader Rules)**: Attach any of **311 official Character Leaders** to their legal Bodyguard units directly in **Battle Forge** OR in **Unit A / Unit B** of the Dice Arena! Combines weapons, keywords, and **142 parsed "While leading" buffs** (e.g., Lieutenant `[LETHAL HITS]`, Chaplain `[LANCE]`, Judiciar `Fights First`, Technomancer `5+ FNP`, Cadre Fireblade `+1 Attacks`), allocates normal damage to Bodyguard models first while `[PRECISION]` snipes the Leader directly, renders the Leader's actual HD-2D sprite in formation inside a golden commander ring, and shows split Bodyguard + golden Leader wounds on the HUD.
   - **Dual-Unit Benefit of Cover (Sec. 13.08) & Stealth (Sec. 24.18)**: Toggle **Benefit of Cover (BS -1)** and **Stealth (Blocks `[IGNORES COVER]`)** independently on **Unit A, Unit B, or BOTH**! Live glowing cover walls render on each covered unit's battlefield flank alongside HUD `🛡️ COVER` / `👁 STEALTH` badges. Cover worsens incoming ranged BS by 1 (not +1 Armor Save), strictly clamped to `[2+, 6+]` per Sec. `03.05`.
   - **Engaged Close-Quarters Shooting (Sec. 10.06 & 24.07)**: Once units engage in Round 1 Fight Phase, Round 2+ shooting automatically restricts non-`MONSTER`/non-`VEHICLE` models strictly to `[CLOSE-QUARTERS]` weapons, allows `MONSTER`/`VEHICLE` units to shoot non-`[BLAST]` guns at `-1 to Hit` on non-`[CLOSE-QUARTERS]` weapons, and disables `[HEAVY]` while engaged (Sec. `24.16`).
   - **Fights First (Sec. 24.13) & Dead-Model Exclusion**: Official `Fights First` abilities (e.g., *Lion El'Jonson*, *Howling Banshees*, *Mephiston*) are auto-parsed across the roster and take strike priority in Round 2+ ongoing melee. Slain models are immediately excluded from all subsequent rolls (exact mixed-weapon survivor allocation) unless they have an active datasheet or stratagem **Fight-on-Death** / **Shoot-on-Death** ability (e.g., *Wraithblades 3+*, *Hellblasters 3+*).
@@ -94,5 +95,5 @@ warhammer-40k-dice-calculator/
 │   ├── Program.cs                  # Zero-dependency C# Windows desktop launcher source
 │   └── build-exe.ps1               # Reproducible .exe & icon build script
 └── tests/
-    └── engine.test.mjs             # Automated Node.js test suite (22 suites: rules, 1,010 units, 121 sprites, Army Builder & Codex)
+    └── engine.test.mjs             # Automated Node.js test suite (23 suites: rules, 1,010 units, 121 sprites, Army Builder & Attached Units)
 ```
