@@ -3227,7 +3227,12 @@
   const PUBLIC_SHARE_BASE_URL = 'https://sil3ntazn.github.io/warhammer-40k-dice-calculator/';
 
   function getShareBaseUrl() {
-    if (window.location && /^https?:$/i.test(window.location.protocol)) {
+    if (
+      window.location &&
+      /^https?:$/i.test(window.location.protocol) &&
+      window.location.hostname !== '127.0.0.1' &&
+      window.location.hostname !== 'localhost'
+    ) {
       return `${window.location.origin}${window.location.pathname}`;
     }
     return PUBLIC_SHARE_BASE_URL;

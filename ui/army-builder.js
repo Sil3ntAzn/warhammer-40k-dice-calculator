@@ -1148,7 +1148,13 @@
       const token = encodeArmyForShare(army);
       let base = baseUrl;
       if (!base) {
-        if (typeof window !== 'undefined' && window.location && /^https?:$/i.test(window.location.protocol)) {
+        if (
+          typeof window !== 'undefined' &&
+          window.location &&
+          /^https?:$/i.test(window.location.protocol) &&
+          window.location.hostname !== '127.0.0.1' &&
+          window.location.hostname !== 'localhost'
+        ) {
           base = `${window.location.origin}${window.location.pathname}`;
         } else {
           base = DEFAULT_PUBLIC_SHARE_URL;
