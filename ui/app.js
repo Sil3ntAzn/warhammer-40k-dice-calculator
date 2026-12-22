@@ -2896,6 +2896,7 @@
     // Quick Duel Showcase Pills
     document.querySelectorAll('.preset-pill').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (window.W40K_SFX) window.W40K_SFX.unlock();
         const [idA, idB, mode] = btn.dataset.preset.split('|');
         state.mode = mode || 'duel';
         state.attackerFilter = { faction: 'ALL', query: '' };
@@ -2909,14 +2910,17 @@
 
     // Arena Playback Controls
     document.getElementById('btnArenaPlay').addEventListener('click', () => {
+      if (window.W40K_SFX) window.W40K_SFX.unlock();
       if (!state.arena) return;
       if (state.arena.finished) triggerLiveRoll(true);
       else state.arena.play();
     });
     document.getElementById('btnArenaStep').addEventListener('click', () => {
+      if (window.W40K_SFX) window.W40K_SFX.unlock();
       if (state.arena) state.arena.stepOnce();
     });
     document.getElementById('btnArenaReplay').addEventListener('click', () => {
+      if (window.W40K_SFX) window.W40K_SFX.unlock();
       if (state.arena) { state.arena.resetToStart(); state.arena.play(); }
     });
     document.getElementById('btnArenaSkip').addEventListener('click', () => {
@@ -2930,6 +2934,35 @@
       });
     });
 
+    // Battlefield Sound Effects Controls (Mute Toggle + Volume Slider)
+    const btnSfx = document.getElementById('btnArenaSfxToggle');
+    const rngSfx = document.getElementById('rngArenaSfxVol');
+    if (btnSfx && rngSfx && window.W40K_SFX) {
+      const SFX = window.W40K_SFX;
+      const syncSfxUi = () => {
+        const on = SFX.isEnabled() && SFX.getVolume() > 0.01;
+        const volPct = Math.round(SFX.getVolume() * 100);
+        rngSfx.value = String(volPct);
+        btnSfx.textContent = !on ? '🔇 Muted' : (volPct < 40 ? '🔉 SFX' : '🔊 SFX');
+        btnSfx.classList.toggle('sfx-muted', !on);
+      };
+      syncSfxUi();
+      btnSfx.addEventListener('click', () => {
+        const next = !SFX.isEnabled();
+        SFX.setEnabled(next);
+        if (next && SFX.getVolume() < 0.05) SFX.setVolume(0.65);
+        syncSfxUi();
+        if (next) SFX.playDiceRoll(3);
+      });
+      rngSfx.addEventListener('input', (e) => {
+        const v = Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0)) / 100;
+        SFX.unlock();
+        if (v > 0 && !SFX.isEnabled()) SFX.setEnabled(true);
+        SFX.setVolume(v);
+        syncSfxUi();
+      });
+    }
+
     // Analytics Deck Tabs
     document.querySelectorAll('#analyticsDeckTabs .tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2941,8 +2974,15 @@
     });
 
     // Roll buttons
-    document.getElementById('btnRollDice').addEventListener('click', () => triggerLiveRoll(true));
-    document.getElementById('btnRollDiceSecondary').addEventListener('click', () => triggerLiveRoll(true));
+    const rollWithAudio = () => {
+      if (window.W40K_SFX) {
+        window.W40K_SFX.unlock();
+        window.W40K_SFX.playDiceRoll(5);
+      }
+      triggerLiveRoll(true);
+    };
+    document.getElementById('btnRollDice').addEventListener('click', rollWithAudio);
+    document.getElementById('btnRollDiceSecondary').addEventListener('click', rollWithAudio);
 
     // Swap units
     document.getElementById('btnSwapUnits').addEventListener('click', () => {

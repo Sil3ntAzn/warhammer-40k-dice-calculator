@@ -11,8 +11,9 @@ An interactive, visually rich **Warhammer 40,000 (11th Edition)** combat probabi
   - **Conditional Weapon Abilities**: Live evaluation against Defender keywords (e.g. `[LETHAL HITS (non-MONSTER/VEHICLE)]`, `[DEVASTATING WOUNDS (non-MONSTER/VEHICLE)]`).
   - **`[DEVASTATING WOUNDS]` (1-Model Cap)**: Mortal wounds equal to `D` bypassing saves (Feel No Pain still applies), strictly capped at 1 model per Critical Wound with no spillover.
   - **All 22 Official 11th Edition Weapon Abilities**: `[CLEAVE X]`, `[BLAST X]`, `[CLOSE-QUARTERS]`, `[HEAVY]` (`≤ 3"` movement), `[INDIRECT FIRE]` (`1–5` fail or `1–3` if Spotted & Stationary, no Hit re-rolls), `[HAZARDOUS]` (`1–2` fail in 11th Ed), `[MELTA X]` (added after Half/-1 Damage per official modifier order), `[RAPID FIRE X]`, `[SUSTAINED HITS X]`, `[TWIN-LINKED]`, `[ANTI-KEYWORD Y+]`, `[EXTRA ATTACKS]`, `[LANCE]`, `[TORRENT]`, `[PRECISION]`, `[ASSAULT]`, `[CONVERSION]`, `[ONE SHOT]`, `[PSYCHIC]`, and more.
-- **HD-2D Dawn of War Battlefield Arena & Live Step-by-Step Dice Console**:
-  - Watch animated 60 FPS HD-2D fighting squads face off across a gothic cratered warzone with glowing bolter tracers, bright lances, plasma bolts, melta beams, flamer cones, charge rushes, melee slash arcs, targeting reticles, and floating damage popups.
+- **HD-2D Dawn of War Battlefield Arena, Procedural Combat SFX & Live Step-by-Step Dice Console**:
+  - Watch animated 60 FPS HD-2D squads rendered at their **exact 1-to-1 model counts** (1 to 30+ models in centered staggered formations) with weapon-accurate animations for all 183 ranged & melee weapons, smooth Charge Rush sprints, and dynamic melee clashes.
+  - Built-in zero-dependency **Web Audio Procedural Sound Effects** (`🔊 SFX` mute toggle + volume slider) tailored to each weapon firing, charging warhorn & footsteps, chainsword revs / thunder hammer slams / power blade clashes, D6 dice rattle, deflected armor ricochets, faction-specific unit deaths (vehicle explosions, monster shrieks, Necron phase-out, Ork groans, infantry falls), and unit elimination fanfare.
   - Synchronized **step-by-step dice roll console** showing chronological rows (`ATTACKS` → `HIT` → `HIT RR` → `WOUND` → `WND RR` → `SAVE` → `DAMAGE` → `FNP`) with color-coded rounded-square D6 dice and live segmented **Wounds bars on BOTH units**.
   - **4 Combat Modes**: **Full Duel to Elimination** (round-by-round fightback with **10,000+ Simulated Duels** Win/Loss/Draw bar chart), **Shoot → Fight** (with surviving-model carry-over, dynamic `[CLEAVE X]`, and optional `2D6` Charge), **Shooting**, and **Fighting**.
 - **58 Verified 11th Edition Datasheets across 20 Factions + HD-2D Fighting Models**:
@@ -68,6 +69,7 @@ warhammer-40k-dice-calculator/
 ├── engine/
 │   └── dice-engine.js       # Pure 11th Edition analytical + 20,000-trial & full duel engine
 ├── ui/
+│   ├── sfx.js               # Zero-dependency Web Audio procedural weapon, charge, melee & death SFX
 │   ├── arena.js             # 60 FPS HD-2D Dawn of War Battlefield Canvas, Wounds HUD & Dice Console
 │   └── app.js               # Interactive UI, canvas charts, live dice tray, Enhancements & JSON updater
 ├── tools/
@@ -76,5 +78,5 @@ warhammer-40k-dice-calculator/
 │   ├── Program.cs           # Zero-dependency C# Windows desktop launcher source
 │   └── build-exe.ps1        # Reproducible .exe & icon build script
 └── tests/
-    └── engine.test.mjs      # Automated Node.js test suite (13 suites, 11th Ed rules & 58 sprites)
+    └── engine.test.mjs      # Automated Node.js test suite (15 suites: 11th Ed rules, 58 sprites, SFX)
 ```

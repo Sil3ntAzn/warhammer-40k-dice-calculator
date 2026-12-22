@@ -88,6 +88,10 @@
             <button type="button" class="tab-btn" data-speed="2">2×</button>
             <button type="button" class="tab-btn" data-speed="4">4×</button>
           </div>
+          <div class="sfx-control" title="Battlefield Combat Sound Effects">
+            <button type="button" id="btnArenaSfxToggle" class="btn btn-sm" aria-label="Toggle Sound Effects">🔊 SFX</button>
+            <input type="range" id="rngArenaSfxVol" min="0" max="100" value="65" aria-label="Sound Effects Volume" />
+          </div>
         </div>
       </div>
 
@@ -267,6 +271,7 @@
   <script src="data/enhancements-11th.js"></script>
   <script src="data/unit-models.js"></script>
   <script src="engine/dice-engine.js"></script>
+  <script src="ui/sfx.js"></script>
   <script src="ui/arena.js"></script>
   <script src="ui/app.js"></script>
 </body>

@@ -212,6 +212,7 @@
       this.ctx = this.canvas.getContext('2d');
       this.MODELS = window.W40K_MODELS;
       this.DATA = window.W40K_DATASHEETS;
+      this.SFX = window.W40K_SFX || null;
 
       this.unitA = null;
       this.unitB = null;
@@ -352,6 +353,7 @@
     }
 
     play() {
+      if (this.SFX) this.SFX.unlock();
       if (!this.timeline || !this.timeline.events.length) return;
       if (this.finished) this.resetToStart();
       this.playing = true;
@@ -359,6 +361,7 @@
     }
 
     stepOnce() {
+      if (this.SFX) this.SFX.unlock();
       this.stopPlayback();
       if (!this.timeline || !this.timeline.events.length) return;
       if (this.finished) this.resetToStart();
@@ -435,9 +438,15 @@
 
       const ev = events[this.eventIndex];
 
-      // Trigger Dawn of War HD-2D Weapon / Charge / Melee Animations at exact dice steps!
+      // Trigger Dawn of War HD-2D Weapon / Charge / Melee Animations & SFX at exact dice steps!
       if (this.stepIndex === 0) {
         this.triggerAttackVFX(ev);
+      }
+      if (this.stepIndex >= 0 && this.stepIndex < ev.steps.length) {
+        const curStep = ev.steps[this.stepIndex];
+        if (this.SFX && curStep && curStep.dice && curStep.dice.length > 0) {
+          this.SFX.playDiceRoll(curStep.dice.length);
+        }
       }
       // When reaching final step (damage callout / event completion), apply live wound bar update + impact burst!
       if (this.stepIndex >= ev.steps.length) {
@@ -489,6 +498,7 @@
     // ---------- CHARGE RUSH CHOREOGRAPHY ----------
     triggerChargeRush(side, succeeded) {
       const fromA = side === 'A';
+      if (this.SFX) this.SFX.playCharge(succeeded);
       this.chargeAnim = {
         side,
         succeeded,
@@ -556,6 +566,7 @@
       const fromA = ev.side === 'A';
       const meleeInfo = classifyMeleeWeapon(ev.rawWeaponName, ev.devWounds > 0);
       const style = meleeInfo.style;
+      if (this.SFX) this.SFX.playMelee(style, ev.weaponCount || 1);
 
       this.meleeAnim = {
         side: ev.side,
@@ -654,6 +665,7 @@
       const shooters = this.getAliveSlots(ev.side);
       const targets = this.getAliveSlots(fromA ? 'B' : 'A');
       const activeGuns = Math.max(1, Math.min(shooters.length, ev.weaponCount || 1));
+      if (this.SFX) this.SFX.playRanged(style, activeGuns);
 
       const isCone = style === 'flamer' || style === 'warpflamer' || style === 'acidflamer';
       const isBeam = style === 'lascannon' || style === 'railgun' || style === 'brightlance' || style === 'melta' || style === 'gauss' || style === 'arc';
@@ -713,8 +725,11 @@
     }
 
     applyEventImpact(ev) {
+      const prevHpTarget = ev.side === 'A' ? this.dispB.hp : this.dispA.hp;
       this.dispA = { ...ev.snapshotA };
       this.dispB = { ...ev.snapshotB };
+      const newHpTarget = ev.side === 'A' ? this.dispB.hp : this.dispA.hp;
+      const targetUnit = ev.side === 'A' ? this.unitB : this.unitA;
 
       const targetSide = ev.side === 'A' ? 'B' : 'A';
       const tc = this.getSideCentroid(targetSide);
@@ -722,6 +737,15 @@
       const targetY = tc.y;
 
       if (ev.damageDealt > 0) {
+        if (this.SFX) {
+          this.SFX.playDamageHit(ev.damageDealt, ev.devWounds > 0);
+          if (ev.modelsSlain > 0) {
+            this.SFX.playModelDeath(targetUnit, ev.modelsSlain);
+          }
+          if (prevHpTarget > 0 && newHpTarget <= 0) {
+            this.SFX.playEliminated();
+          }
+        }
         if (ev.side === 'A') {
           this.hitFlashB = 1.0;
           this.knockbackB = Math.max(this.knockbackB, 1.0);
@@ -757,6 +781,7 @@
           });
         }
       } else if (ev.totalHits > 0) {
+        if (this.SFX) this.SFX.playDeflect();
         // Saved / deflected shield flash!
         this.reticles.push({ x: targetX, y: targetY, life: 0, maxLife: 0.45, color: '#38bdf8' });
         this.spawnFloatText(targetX, Math.max(0.20, targetY - 0.14), 'DEFLECTED!', '#38bdf8');

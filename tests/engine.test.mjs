@@ -13,6 +13,7 @@ const DATA = require('../data/datasheets-11th.js');
 const ENH = require('../data/enhancements-11th.js');
 const MODELS = require('../data/unit-models.js');
 const ENGINE = require('../engine/dice-engine.js');
+const SFX = require('../ui/sfx.js');
 const ARENA = require('../ui/arena.js');
 
 let passed = 0;
@@ -423,6 +424,57 @@ test('Exact Unit Model Counts (1..30), Squad Weapon Scaling, and 183 Weapon Anim
       }
     }
   }
+});
+
+test('Web Audio SFX Engine synthesizes all shooting, charge, melee, dice, deflect & unit death sounds cleanly', () => {
+  // Mock Web Audio API to exercise every single audio synthesis graph node!
+  let nodesCreated = 0;
+  const mockParam = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {} });
+  const mockNode = () => ({
+    connect() {}, start() {}, stop() {},
+    frequency: mockParam(), gain: mockParam(), Q: mockParam(),
+    threshold: mockParam(), knee: mockParam(), ratio: mockParam(), attack: mockParam(), release: mockParam(),
+    type: 'sine', buffer: null
+  });
+  global.window = {
+    AudioContext: class MockAudioContext {
+      constructor() { this.currentTime = 0; this.sampleRate = 44100; this.state = 'running'; this.destination = mockNode(); }
+      resume() { return Promise.resolve(); }
+      createOscillator() { nodesCreated++; return mockNode(); }
+      createGain() { nodesCreated++; return mockNode(); }
+      createBiquadFilter() { nodesCreated++; return mockNode(); }
+      createBufferSource() { nodesCreated++; return mockNode(); }
+      createDynamicsCompressor() { nodesCreated++; return mockNode(); }
+      createBuffer(ch, len) { return { getChannelData: () => new Float32Array(len) }; }
+    }
+  };
+
+  SFX.setEnabled(true);
+  SFX.setVolume(0.7);
+  assert.equal(SFX.isEnabled(), true);
+  assert.equal(SFX.getVolume(), 0.7);
+  SFX.unlock();
+
+  const rangedStyles = ['bolter', 'gatling', 'dakka', 'lasgun', 'lascannon', 'railgun', 'brightlance', 'plasma', 'violetplasma', 'acidplasma', 'melta', 'arc', 'flamer', 'warpflamer', 'acidflamer', 'gauss', 'psychic', 'acidpsychic', 'missile', 'shuriken', 'bio'];
+  for (const st of rangedStyles) SFX.playRanged(st, 3);
+
+  const meleeStyles = ['chainsaw', 'hammer', 'fist', 'scythe', 'claws', 'whip', 'ram', 'powerblade'];
+  for (const st of meleeStyles) SFX.playMelee(st, 2);
+
+  SFX.playCharge(true);
+  SFX.playCharge(false);
+  SFX.playDiceRoll(6);
+  SFX.playDeflect();
+  SFX.playDamageHit(5, true);
+  SFX.playModelDeath(byId('ik-knight-paladin'), 1);     // Vehicle/Titanic explosion
+  SFX.playModelDeath(byId('tyr-hive-tyrant'), 1);       // Tyranid monster shriek
+  SFX.playModelDeath(byId('nec-warriors'), 3);          // Necron phase-out
+  SFX.playModelDeath(byId('ork-boyz'), 4);              // Ork groan cascade
+  SFX.playModelDeath(byId('sm-intercessor-squad'), 2);  // Marine infantry fall
+  SFX.playEliminated();
+
+  assert.ok(nodesCreated > 200, `Expected >200 audio nodes synthesized across all SFX recipes, got ${nodesCreated}`);
+  delete global.window;
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

@@ -272,6 +272,29 @@ html, body {
   gap: 6px;
 }
 
+.sfx-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 2px 3px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.sfx-control .btn-sm {
+  border: none;
+  background: transparent;
+  padding: 3px 6px;
+}
+.sfx-control .btn-sm.sfx-muted {
+  color: var(--dim);
+}
+.sfx-control input[type="range"] {
+  width: 64px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
 .arena-canvas-wrap {
   position: relative;
   width: 100%;
