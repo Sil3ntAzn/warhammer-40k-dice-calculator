@@ -1,0 +1,84 @@
+name: Auto-Sync Wahapedia 11th Edition
+
+on:
+  schedule:
+    # Check Wahapedia 11th Edition automatically every day at 08:00 UTC
+    - cron: '0 8 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Force full re-download & compile even if Last_update.csv timestamp matches'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: sync-wahapedia
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check & Sync Latest Wahapedia 11th Edition CSVs
+        id: sync
+        run: |
+          if [ "${{ inputs.force }}" = "true" ]; then
+            python3 tools/sync_wahapedia.py --download --force --bump-sw
+          else
+            python3 tools/sync_wahapedia.py --download --if-changed --bump-sw
+          fi
+
+      - name: Detect Data Changes
+        id: diff
+        run: |
+          if git diff --quiet -- data/datasheets-roster-11th.js data/enhancements-roster-11th.js data/codex-11th.js data/sync-meta.json sw.js; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No new Wahapedia changes detected."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            WAHA_DATE=$(python3 -c "import json; print(json.load(open('data/sync-meta.json'))['wahapediaDate'])")
+            echo "waha_date=$WAHA_DATE" >> "$GITHUB_OUTPUT"
+            git status -s -- data/ sw.js
+          fi
+
+      - name: Run 24-Suite 11th Edition Verification Gate
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          node --check sw.js
+          node --check data/datasheets-roster-11th.js
+          node --check data/enhancements-roster-11th.js
+          node --check data/codex-11th.js
+          node tests/engine.test.mjs
+
+      - name: Commit, Push & Deploy Updated Live Site
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/datasheets-roster-11th.js data/enhancements-roster-11th.js data/codex-11th.js data/sync-meta.json sw.js
+          git commit -m "Auto-sync Wahapedia 11th Ed data (${{ steps.diff.outputs.waha_date }})"
+          git push origin main
+          # Ensure GitHub Pages immediately rebuilds & publishes the newly synced 11th Ed data
+          gh api --method POST "repos/${{ github.repository }}/pages/builds" || true

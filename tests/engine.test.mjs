@@ -1344,7 +1344,13 @@ test('Mobile Phone PWA Assets, Offline Service Worker, Shareable Army/Matchup Li
     assert.ok(buf.length > 4000 && buf.subarray(0, 4).equals(pngSig), `Invalid PNG file: ${rel}`);
   }
   const swText = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
-  assert.ok(/w40k-arena-v\d+/.test(swText) && swText.includes('assets/sprites/'), 'Service Worker must precache core shell and cache HD-2D sprites');
+  assert.ok(/w40k-arena-[a-z0-9-]+/i.test(swText) && swText.includes('assets/sprites/'), 'Service Worker must precache core shell and cache HD-2D sprites');
+  const syncMetaPath = path.join(PROJECT_ROOT, 'data', 'sync-meta.json');
+  assert.ok(fs.existsSync(syncMetaPath), 'data/sync-meta.json must exist for live auto-sync detection');
+  const syncMeta = JSON.parse(fs.readFileSync(syncMetaPath, 'utf8'));
+  assert.ok(syncMeta.wahapediaDate && syncMeta.wahapediaTimestamp && syncMeta.totalUnits >= 1000 && syncMeta.totalDetachments >= 250, 'sync-meta.json must contain valid Wahapedia sync telemetry');
+  const wfPath = path.join(PROJECT_ROOT, '.github', 'workflows', 'sync-wahapedia.yml');
+  assert.ok(fs.existsSync(wfPath), 'GitHub Actions daily Wahapedia auto-sync workflow must exist');
   const indexHtml = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
   assert.ok(indexHtml.includes('manifest.webmanifest') && indexHtml.includes('apple-touch-icon.png') && indexHtml.includes('og:image'), 'index.html must include PWA manifest, iOS icon & Open Graph share meta tags');
 

@@ -12,20 +12,27 @@ Usage:
 """
 import argparse
 import csv
+from datetime import datetime, timezone
 import html
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
+import time
 import urllib.request
 from collections import defaultdict
 
-PROJECT_DIR = r"d:\warhammer-40k-dice-calculator"
-DEFAULT_CACHE = r"C:\Users\hermb\.gemini\antigravity\brain\e14a529d-8cf1-4903-90bb-0dbe4f0ff97a\scratch\waha11"
+PROJECT_DIR = str(Path(__file__).resolve().parent.parent)
+DEFAULT_CACHE = os.path.join(tempfile.gettempdir(), "waha11_cache")
 OUT_ROSTER_JS = os.path.join(PROJECT_DIR, "data", "datasheets-roster-11th.js")
 OUT_ENH_JS = os.path.join(PROJECT_DIR, "data", "enhancements-roster-11th.js")
 OUT_CODEX_JS = os.path.join(PROJECT_DIR, "data", "codex-11th.js")
+OUT_SYNC_META = os.path.join(PROJECT_DIR, "data", "sync-meta.json")
+SW_JS_PATH = os.path.join(PROJECT_DIR, "sw.js")
+WAHA_BASE_URL = "https://wahapedia.ru/wh40k11ed/"
 
 CSV_FILES = [
     "Last_update.csv",
@@ -80,16 +87,72 @@ def slugify(text):
     return s or "unit"
 
 
-def download_csvs(cache_dir):
+def fetch_url_with_retry(url, retries=3, timeout=25):
+    last_err = None
+    for attempt in range(1, retries + 1):
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": "Mozilla/5.0 (compatible; W40K-Dice-Arena-AutoSync/1.0)"},
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except Exception as exc:
+            last_err = exc
+            if attempt < retries:
+                time.sleep(1.5 * attempt)
+    raise last_err
+
+
+def fetch_remote_last_update():
+    """Fetch only tiny Last_update.csv (~40 bytes) from Wahapedia to check if anything changed."""
+    raw = fetch_url_with_retry(WAHA_BASE_URL + "Last_update.csv", retries=3, timeout=15)
+    text = raw.decode("utf-8-sig", errors="replace")
+    rows = list(csv.DictReader(text.splitlines(), delimiter="|"))
+    ts = (rows[0].get("last_update") or "").strip() if rows else ""
+    return ts, raw
+
+
+def load_existing_sync_meta():
+    if not os.path.exists(OUT_SYNC_META):
+        return {}
+    try:
+        with open(OUT_SYNC_META, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def download_csvs(cache_dir, pre_fetched_last_update=None):
     os.makedirs(cache_dir, exist_ok=True)
     for fn in CSV_FILES:
-        url = "https://wahapedia.ru/wh40k11ed/" + fn
-        print(f"Downloading {url}...")
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=25) as resp:
-            data = resp.read()
+        if fn == "Last_update.csv" and pre_fetched_last_update is not None:
+            data = pre_fetched_last_update
+        else:
+            url = WAHA_BASE_URL + fn
+            print(f"Downloading {url}...")
+            data = fetch_url_with_retry(url, retries=3, timeout=25)
         with open(os.path.join(cache_dir, fn), "wb") as f:
             f.write(data)
+
+
+def bump_service_worker_cache(date_slug):
+    """Update sw.js CACHE_NAME whenever Wahapedia data updates so installed phone PWAs refresh cleanly."""
+    if not os.path.exists(SW_JS_PATH):
+        return
+    with open(SW_JS_PATH, encoding="utf-8") as f:
+        text = f.read()
+    new_name = f"w40k-arena-{date_slug}"
+    updated = re.sub(
+        r"const\s+CACHE_NAME\s*=\s*['\"][^'\"]+['\"]\s*;",
+        f"const CACHE_NAME = '{new_name}';",
+        text,
+        count=1,
+    )
+    if updated != text:
+        with open(SW_JS_PATH, "w", encoding="utf-8", newline="\n") as f:
+            f.write(updated)
+        print(f"Updated sw.js cache key -> {new_name}")
 
 
 def load_csv(cache_dir, fn):
@@ -101,7 +164,7 @@ def load_csv(cache_dir, fn):
 
 
 def load_existing_flagship_units():
-    """Query Node.js to get our 58 hand-verified flagship units so we never duplicate them."""
+    """Query Node.js to get our 58 hand-verified flagship units so we never duplicate them, while still syncing their live MFM points."""
     cmd = [
         "node", "-e",
         "const d = require('./data/datasheets-11th.js').OFFICIAL_DATASHEETS;"
@@ -109,11 +172,11 @@ def load_existing_flagship_units():
     ]
     out = subprocess.check_output(cmd, cwd=PROJECT_DIR, text=True)
     items = json.loads(out)
-    by_fn = set()
+    by_fn = {}
     by_id = set()
     for it in items:
         by_id.add(it["id"])
-        by_fn.add((norm_faction(it["faction"]).lower(), re.sub(r"[^a-z0-9]+", "", it["name"].lower())))
+        by_fn[(norm_faction(it["faction"]).lower(), re.sub(r"[^a-z0-9]+", "", it["name"].lower()))] = it["id"]
     return by_id, by_fn
 
 
@@ -1568,14 +1631,26 @@ def compile_leader_rules(cache_dir, factions_map, sources_map):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--download", action="store_true", help="Fetch latest 11th Ed CSV exports from Wahapedia")
+    parser.add_argument("--if-changed", action="store_true", help="With --download, skip full download if Wahapedia Last_update.csv matches data/sync-meta.json")
+    parser.add_argument("--force", action="store_true", help="Force full download & recompile even if Last_update.csv is unchanged")
+    parser.add_argument("--bump-sw", action="store_true", help="Bump sw.js cache key after compiling so phone PWAs refresh offline cache")
     parser.add_argument("--cache", default=DEFAULT_CACHE, help="Directory holding Wahapedia CSV files")
     args = parser.parse_args()
 
+    pre_fetched_lu = None
     if args.download:
-        download_csvs(args.cache)
+        existing_meta = load_existing_sync_meta()
+        remote_ts, pre_fetched_lu = fetch_remote_last_update()
+        prev_ts = existing_meta.get("wahapediaTimestamp", "")
+        print(f"Wahapedia live Last_update: {remote_ts or '(empty)'} | Repo synced: {prev_ts or '(none)'}")
+        if args.if_changed and not args.force and remote_ts and prev_ts == remote_ts:
+            print("Already up to date with Wahapedia. Skipping full download & compile.")
+            return
+        download_csvs(args.cache, pre_fetched_last_update=pre_fetched_lu)
 
     last_upd_rows = load_csv(args.cache, "Last_update.csv")
-    last_updated = (last_upd_rows[0].get("last_update") or "2026-12-19")[:10] if last_upd_rows else "2026-12-19"
+    waha_timestamp = (last_upd_rows[0].get("last_update") or "2026-12-19").strip() if last_upd_rows else "2026-12-19"
+    last_updated = waha_timestamp[:10]
     factions_map = {r["id"]: norm_faction(r["name"]) for r in load_csv(args.cache, "Factions.csv")}
     sources_map = {r["id"]: r for r in load_csv(args.cache, "Source.csv")}
     abils_ref = {r["id"]: strip_html(r["name"]) for r in load_csv(args.cache, "Abilities.csv")}
@@ -1604,11 +1679,12 @@ def main():
     for r in load_csv(args.cache, "Datasheets_abilities.csv"):
         ab_by_ds[r["datasheet_id"]].append(r)
 
-    flagship_ids, flagship_fn = load_existing_flagship_units()
+    flagship_ids, flagship_fn_map = load_existing_flagship_units()
+    flagship_sync = {}
 
     compiled = []
     seen_ids = set(flagship_ids)
-    seen_fn = set(flagship_fn)
+    seen_fn = set(flagship_fn_map.keys())
 
     for row in load_csv(args.cache, "Datasheets.csv"):
         if row.get("virtual") == "true":
@@ -1641,6 +1717,13 @@ def main():
             continue
 
         norm_key = (display_faction.lower(), re.sub(r"[^a-z0-9]+", "", name.lower()))
+        if norm_key in flagship_fn_map:
+            # Keep flagship profile hand-crafted while still syncing its latest live Wahapedia MFM points!
+            fid_match = flagship_fn_map[norm_key]
+            _, live_pts = parse_starting_models_and_pts(costs_by_ds.get(ds_id, []), comp_by_ds.get(ds_id, []))
+            if live_pts > 0 and fid_match not in flagship_sync:
+                flagship_sync[fid_match] = {"pts": live_pts, "editionTag": f"11th Ed ({last_updated})"}
+            continue
         if norm_key in seen_fn:
             continue
 
@@ -1734,7 +1817,7 @@ def main():
     # Sort cleanly by faction then name
     compiled.sort(key=lambda u: (u["faction"], u["name"]))
 
-    # Write compact UMD module `data/datasheets-roster-11th.js`
+    # Write compact UMD module `data/datasheets-roster-11th.js` (also updates live flagship pts!)
     roster_js = (
         "/**\n"
         f" * Warhammer 40,000 — Official 11th Edition Complete Army Roster ({len(compiled)} additional datasheets)\n"
@@ -1746,16 +1829,28 @@ def main():
         "  if (typeof module === 'object' && module.exports) {\n"
         "    module.exports = extra;\n"
         "  } else if (root.W40K_DATASHEETS && Array.isArray(root.W40K_DATASHEETS.OFFICIAL_DATASHEETS)) {\n"
+        "    if (extra.FLAGSHIP_SYNC) {\n"
+        "      for (const u of root.W40K_DATASHEETS.OFFICIAL_DATASHEETS) {\n"
+        "        const up = extra.FLAGSHIP_SYNC[u.id];\n"
+        "        if (up) {\n"
+        "          if (up.pts) u.pts = up.pts;\n"
+        "          if (up.editionTag) u.editionTag = up.editionTag;\n"
+        "        }\n"
+        "      }\n"
+        "    }\n"
         "    root.W40K_DATASHEETS.OFFICIAL_DATASHEETS.push(...extra.ROSTER_DATASHEETS);\n"
         "    root.W40K_DATASHEETS.ROSTER_LAST_UPDATED = extra.LAST_UPDATED;\n"
+        "    root.W40K_DATASHEETS.WAHAPEDIA_TIMESTAMP = extra.WAHAPEDIA_TIMESTAMP;\n"
         "  }\n"
         "}(typeof self !== 'undefined' ? self : this, function () {\n"
         f"  const LAST_UPDATED = {json.dumps(last_updated)};\n"
+        f"  const WAHAPEDIA_TIMESTAMP = {json.dumps(waha_timestamp)};\n"
+        "  const FLAGSHIP_SYNC = " + json.dumps(flagship_sync, separators=(",", ":"), ensure_ascii=False) + ";\n"
         "  const ROSTER_DATASHEETS = " + json.dumps(compiled, separators=(",", ":"), ensure_ascii=False) + ";\n"
-        "  return { LAST_UPDATED, ROSTER_DATASHEETS };\n"
+        "  return { LAST_UPDATED, WAHAPEDIA_TIMESTAMP, FLAGSHIP_SYNC, ROSTER_DATASHEETS };\n"
         "}));\n"
     )
-    with open(OUT_ROSTER_JS, "w", encoding="utf-8") as f:
+    with open(OUT_ROSTER_JS, "w", encoding="utf-8", newline="\n") as f:
         f.write(roster_js)
 
     # Compile official Wahapedia detachment enhancements
@@ -1802,16 +1897,40 @@ def main():
         "  return " + json.dumps(codex_data, separators=(",", ":"), ensure_ascii=False) + ";\n"
         "}));\n"
     )
-    with open(OUT_CODEX_JS, "w", encoding="utf-8") as f:
+    with open(OUT_CODEX_JS, "w", encoding="utf-8", newline="\n") as f:
         f.write(codex_js)
+
+    # Write lightweight `data/sync-meta.json` so the live app & PWA detect new Wahapedia syncs immediately!
+    all_factions_count = len(set(u["faction"].lower() for u in compiled) | set(k[0] for k in flagship_fn_map.keys()))
+    sync_meta = {
+        "wahapediaDate": last_updated,
+        "wahapediaTimestamp": waha_timestamp,
+        "lastSyncedUtc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "totalUnits": len(compiled) + len(flagship_ids),
+        "totalFactions": all_factions_count,
+        "totalDetachments": len(codex_data["DETACHMENTS"]),
+        "totalStratagems": codex_data["TOTAL_STRATAGEMS"],
+        "totalEnhancements": len(enh_compiled),
+        "totalLeaders": len(codex_data["LEADERS"]),
+        "flagshipPointsSynced": len(flagship_sync),
+        "sourceUrl": WAHA_BASE_URL,
+    }
+    with open(OUT_SYNC_META, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(sync_meta, f, indent=2)
+        f.write("\n")
+
+    if args.bump_sw:
+        slug = re.sub(r"[^0-9]+", "", waha_timestamp)[:12] or datetime.now(timezone.utc).strftime("%Y%m%d%H%M")
+        bump_service_worker_cache(f"sync-{slug}")
 
     # Print summary per faction
     by_f = defaultdict(int)
     for u in compiled:
         by_f[u["faction"]] += 1
-    print(f"Compiled {len(compiled)} additional datasheets (+ {len(flagship_ids)} flagship = {len(compiled) + len(flagship_ids)} TOTAL) -> {OUT_ROSTER_JS} ({os.path.getsize(OUT_ROSTER_JS)/1024:.1f} KB)")
+    print(f"Compiled {len(compiled)} additional datasheets (+ {len(flagship_ids)} flagship = {len(compiled) + len(flagship_ids)} TOTAL; synced pts on {len(flagship_sync)} flagships) -> {OUT_ROSTER_JS} ({os.path.getsize(OUT_ROSTER_JS)/1024:.1f} KB)")
     print(f"Compiled {len(enh_compiled)} official enhancements -> {OUT_ENH_JS} ({os.path.getsize(OUT_ENH_JS)/1024:.1f} KB)")
-    print(f"Compiled {len(codex_data['DETACHMENTS'])} detachments, {codex_data['TOTAL_STRATAGEMS']} stratagems, {len(codex_data['COST_TIERS'])} cost-tier tables -> {OUT_CODEX_JS} ({os.path.getsize(OUT_CODEX_JS)/1024:.1f} KB)")
+    print(f"Compiled {len(codex_data['DETACHMENTS'])} detachments, {codex_data['TOTAL_STRATAGEMS']} stratagems, {len(codex_data['LEADERS'])} leaders, {len(codex_data['COST_TIERS'])} cost-tier tables -> {OUT_CODEX_JS} ({os.path.getsize(OUT_CODEX_JS)/1024:.1f} KB)")
+    print(f"Wrote sync metadata -> {OUT_SYNC_META} (Wahapedia: {waha_timestamp})")
     for f_name, cnt in sorted(by_f.items()):
         print(f"  {f_name:24s}: +{cnt}")
 

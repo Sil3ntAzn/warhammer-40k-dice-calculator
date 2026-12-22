@@ -35,7 +35,7 @@ An interactive, visually rich **Warhammer 40,000 (11th Edition)** combat probabi
 - **Complete 11th Edition Roster — 1,010 Official Datasheets across All 29 Armies & Chapters + 121 HD-2D Sprites**:
   - Compiled directly from official **Wahapedia 11th Edition CSV exports (Dec 2026)** covering every non-Legends unit in **Space Marines** (plus dedicated **Blood Angels, Dark Angels, Space Wolves, Black Templars, Deathwatch** chapter rosters), **Orks**, **Chaos Space Marines**, **World Eaters**, **Death Guard**, **Thousand Sons**, **Emperor's Children**, **Chaos Daemons**, **Adeptus Custodes**, **Grey Knights**, **Astra Militarum**, **Adepta Sororitas**, **Adeptus Mechanicus**, **Imperial Agents**, **Imperial Knights**, **Chaos Knights**, **Adeptus Titanicus**, **Aeldari**, **Drukhari**, **Tyranids**, **Necrons**, **T'au Empire**, **Leagues of Votann**, and **Genestealer Cults**.
   - **121 dedicated HD-2D painted pixel-art miniature PNG sprites** (`assets/sprites/*.png`, Dawn of War × Octopath Traveler aesthetic) mapped by strict archetype accuracy across all 1,010 units — including faction-accurate Aircraft/Gunships (Orion Assault Dropship, Stormraven, Valkyrie, Heldrake, Dakkajet, Crimson Hunter, Razorshark, Doom Scythe, Archaeopter, Harpy), Tanks/Grav-Tanks/Transports (Caladius, Land Raider, Exorcist, Chaos Tank, Plagueburst Crawler, Dunecrawler, Battlewagon, Fire Prism, Hammerhead, Monolith, Hekaton, Goliath), Walkers/Titans, Jetbikes/Cavalry/Outriders, and authentic per-unit physical tabletop heights (`heightMm`: 25mm swarms up to 340mm Titans), with bespoke vector SVG fallbacks and optional **Custom Painted Model Photo upload** in `Edit Profile`.
-  - Refresh the entire roster anytime with `python tools/sync_wahapedia.py --download`.
+  - **Automatic Daily Wahapedia 11th Edition Sync**: A scheduled GitHub Actions workflow ([.github/workflows/sync-wahapedia.yml](.github/workflows/sync-wahapedia.yml)) automatically checks `wahapedia.ru/wh40k11ed/` every day at `08:00 UTC` (and can also be triggered manually in one click), compiles any new datasheets, MFM points, detachments (1–3 DP), stratagems, enhancements & leader rules, runs all 24 verification test suites as a safety gate, updates `sw.js` cache + `data/sync-meta.json`, and redeploys your live phone/web app automatically! For local Windows copies, double-click **`Sync-Wahapedia-Now.bat`** anytime (or run `python tools/sync_wahapedia.py --download --force`).
 - **Visual Dice Probabilities & Live Physical D6 Roller**:
   - **Per-Stage D6 Face Probability Strips**: See the exact 1–6 die faces colored by outcome (Fail, Normal Hit/Wound, Critical, Devastating, Saved, Unsaved, Re-rolled `↻`) alongside exact stage percentages.
   - **20,000-Trial Probability Distribution Chart**: Interactive PMF bars (`P = k`) + cumulative `P(≥ k)` curve + Mean marker + live green pin showing where your latest physical roll landed.
@@ -81,6 +81,9 @@ warhammer-40k-dice-calculator/
 ├── 40K Dice Calculator.exe     # One-click Windows desktop app launcher (built from launcher/Program.cs)
 ├── Start-40K-Calculator.bat    # Double-clickable script launcher fallback
 ├── Start-40K-Phone-Server.bat  # Local Wi-Fi server for testing PC edits directly on a phone
+├── Sync-Wahapedia-Now.bat      # One-click Windows local Wahapedia 11th Ed live sync + test runner
+├── .github/workflows/
+│   └── sync-wahapedia.yml          # Daily automated GitHub Actions Wahapedia sync + test gate + Pages deploy
 ├── index.html                  # Main application page (PWA + Open Graph mobile share tags)
 ├── manifest.webmanifest        # Installable Progressive Web App manifest (iOS & Android)
 ├── sw.js                       # Offline-first Service Worker (precaches core app & caches sprites)

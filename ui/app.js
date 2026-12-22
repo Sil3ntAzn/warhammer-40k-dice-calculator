@@ -2646,13 +2646,35 @@
   // =========================================================================
   function openManagerModal() {
     const customCount = state.catalog.filter((u) => u.isCustomUpdated).length;
+    const loadedDate = (DATA && DATA.ROSTER_LAST_UPDATED) || (CODEX && CODEX.LAST_UPDATED) || '2026-12-19';
+    const loadedTs = (DATA && DATA.WAHAPEDIA_TIMESTAMP) || loadedDate;
+    const detCount = (CODEX && CODEX.DETACHMENTS && CODEX.DETACHMENTS.length) || 0;
+    const stratCount = (CODEX && CODEX.TOTAL_STRATAGEMS) || 0;
     const body = document.getElementById('managerModalBody');
     body.innerHTML = `
+      <div style="margin-bottom:12px;padding:12px;border-radius:9px;background:var(--bg);border:1px solid var(--brass-dim);border-left:3px solid var(--success);">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:5px;">
+          <strong style="color:var(--fg);">🟢 Wahapedia 11th Edition Auto-Sync Active</strong>
+          <span class="bf-pts-badge" style="background:var(--success-soft);color:var(--success);border:1px solid rgba(34,197,94,0.4);">Synced: ${esc(loadedDate)}</span>
+        </div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:9px;">
+          GitHub Actions automatically checks <strong>wahapedia.ru/wh40k11ed</strong> every day (08:00 UTC), compiles any new datasheets, MFM points, detachments (1–3 DP), stratagems, enhancements &amp; leaders, runs all 24 rules verification suites, and publishes straight to your live phone &amp; desktop link.
+          <div style="margin-top:4px;font-family:var(--font-mono);font-size:11px;color:var(--fg);">
+            Loaded: <strong>${state.catalog.length.toLocaleString()}</strong> units · <strong>${detCount}</strong> detachments · <strong>${stratCount.toLocaleString()}</strong> stratagems · Stamp: ${esc(loadedTs)}
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <button type="button" class="btn btn-sm btn-primary" id="btnCheckWahaUpdate">🔄 Check for New Sync</button>
+          <a class="btn btn-sm" href="https://github.com/Sil3ntAzn/warhammer-40k-dice-calculator/actions/workflows/sync-wahapedia.yml" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">⚙️ Daily Auto-Sync Log</a>
+          <span id="wahaCheckStatus" style="font-size:11.5px;color:var(--muted);"></span>
+        </div>
+      </div>
+
       <div style="margin-bottom:14px;padding:12px;border-radius:9px;background:var(--bg);border:1px solid var(--border);">
         <div style="font-weight:800;margin-bottom:4px;">Ruleset Baseline: ${esc(RULES.RULES_VERSION.edition)} · ${esc(RULES.RULES_VERSION.dataslate)}</div>
         <div style="font-size:12.5px;color:var(--muted);">
           <strong>${state.catalog.length}</strong> datasheets loaded (<strong>${customCount}</strong> locally modified/custom).
-          Whenever Games Workshop publishes a new Codex or Balance Dataslate, edit any datasheet inline or import an updated JSON pack below—the calculator updates immediately and persists in your browser.
+          Edit any datasheet inline or import an updated JSON pack below—changes persist in your browser immediately.
         </div>
       </div>
 
@@ -2676,6 +2698,15 @@
         </label>
       </div>
     `;
+
+    const btnCheckWaha = body.querySelector('#btnCheckWahaUpdate');
+    if (btnCheckWaha) {
+      btnCheckWaha.addEventListener('click', () => {
+        const statusEl = body.querySelector('#wahaCheckStatus');
+        if (statusEl) statusEl.textContent = 'Checking live sync manifest…';
+        checkForWahapediaUpdates(true, statusEl);
+      });
+    }
 
     body.querySelector('#btnCreateNewUnit').addEventListener('click', () => {
       const newUnit = {
@@ -3533,6 +3564,51 @@
     window.addEventListener('appinstalled', () => {
       if (btnInstall) btnInstall.style.display = 'none';
     });
+
+    // 4. Silent live Wahapedia update check on boot (detects newly auto-synced data on GitHub Pages / PWA!)
+    if (window.location && /^https?:$/i.test(window.location.protocol)) {
+      setTimeout(() => checkForWahapediaUpdates(false, null), 2200);
+    }
+  }
+
+  function checkForWahapediaUpdates(interactive, statusEl) {
+    if (!window.location || !/^https?:$/i.test(window.location.protocol)) {
+      const msg = 'Run Sync-Wahapedia-Now.bat locally, or open the hosted GitHub Pages link for automatic cloud sync.';
+      if (statusEl) statusEl.textContent = msg;
+      if (interactive) showToast('ℹ️ ' + msg);
+      return;
+    }
+    const loadedTs = (DATA && DATA.WAHAPEDIA_TIMESTAMP) || (DATA && DATA.ROSTER_LAST_UPDATED) || (CODEX && CODEX.LAST_UPDATED) || '';
+    fetch(`./data/sync-meta.json?t=${Date.now()}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((meta) => {
+        if (!meta || !meta.wahapediaTimestamp) {
+          if (statusEl) statusEl.textContent = 'Sync manifest unavailable.';
+          return;
+        }
+        state.syncMeta = meta;
+        const isNewer = Boolean(loadedTs && meta.wahapediaTimestamp > loadedTs);
+        if (isNewer) {
+          const msg = `New Wahapedia 11th Ed data (${meta.wahapediaDate}) available — refreshing!`;
+          if (statusEl) statusEl.textContent = '✓ ' + msg;
+          showToast('🔄 ' + msg);
+          if ('caches' in window) {
+            caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))).finally(() => {
+              if (interactive) window.location.reload();
+            });
+          } else if (interactive) {
+            window.location.reload();
+          }
+        } else {
+          const okMsg = `✓ Up to date (Wahapedia ${meta.wahapediaDate} · ${meta.totalUnits.toLocaleString()} units)`;
+          if (statusEl) statusEl.textContent = okMsg;
+          if (interactive) showToast(okMsg);
+        }
+      })
+      .catch(() => {
+        if (statusEl) statusEl.textContent = 'Offline — using cached 11th Ed Wahapedia data.';
+        if (interactive) showToast('Offline — using cached 11th Ed Wahapedia data.');
+      });
   }
 
   // =========================================================================
