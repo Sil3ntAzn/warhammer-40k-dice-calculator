@@ -3337,3 +3337,374 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .arena-canvas-wrap { height: 204px; }
   .bf-thumb.lg { width: 42px; height: 42px; }
 }
+
+/* ==========================================================================
+   ALL 29 ARMIES & CODEXES SHELF + 11TH ED DETACHMENT POINTS (1-3 DP) SYSTEM
+   ========================================================================== */
+.bf-new-army-banner {
+  background: linear-gradient(135deg, var(--primary-soft), var(--card));
+  border: 1.5px solid var(--primary);
+  border-radius: 10px;
+  padding: 11px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bf-codex-toolbar {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bf-codex-toolbar-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bf-codex-shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.bf-alliance-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bf-alliance-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--brass);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.bf-alliance-cnt {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.bf-codex-shelf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 11px;
+}
+
+.bf-faction-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--fac-col, var(--brass));
+  border-radius: 10px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.bf-faction-card:hover {
+  border-color: var(--fac-col, var(--primary));
+  transform: translateY(-1px);
+}
+.bf-faction-card.is-active {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--brass-dim), var(--shadow-sm);
+}
+
+.bf-fc-top {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.bf-fc-sprite {
+  width: 56px;
+  height: 56px;
+  border-radius: 9px;
+  background: radial-gradient(circle at 50% 65%, color-mix(in srgb, var(--fac-col, #eab308) 26%, transparent), var(--bg));
+  border: 1px solid color-mix(in srgb, var(--fac-col, #eab308) 45%, var(--border));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.bf-fc-sprite img {
+  width: 92%;
+  height: 92%;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.55));
+}
+.bf-fc-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.bf-fc-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.bf-fc-name {
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--fg);
+}
+.bf-saved-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid rgba(34, 197, 94, 0.4);
+}
+.bf-fc-rule {
+  font-size: 11.5px;
+  color: var(--primary);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bf-fc-stats {
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.bf-dp-mini {
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 900;
+  color: var(--brass);
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--primary-soft);
+}
+.bf-fc-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+.bf-fc-actions .btn-sm {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+/* Independent Codex Faction Switcher Bar inside Detachments & Stratagems */
+.bf-browse-bar {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--brass);
+  border-radius: 9px;
+  padding: 9px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* 11th Edition Detachment Points (1-3 DP) Badges, Pips & Multi-Detachment Chips */
+.bf-dp-header-pill {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  border: 1px solid var(--brass);
+  white-space: nowrap;
+}
+.bf-dp-header-pill.over {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.bf-dp-badge {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  letter-spacing: 0.03em;
+}
+.bf-dp-badge.dp-1 {
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid rgba(34, 197, 94, 0.5);
+}
+.bf-dp-badge.dp-2 {
+  background: var(--shoot-soft);
+  color: var(--shoot);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+}
+.bf-dp-badge.dp-3 {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border: 1px solid var(--brass);
+}
+
+.bf-disp-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--card-subtle);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.bf-codex-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.bf-dp-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.bf-dp-pip {
+  width: 11px;
+  height: 11px;
+  transform: rotate(45deg);
+  border-radius: 2px;
+  background: var(--bg-elevated);
+  border: 1.5px solid var(--border-strong);
+  transition: all 0.16s ease;
+}
+.bf-dp-pip.on {
+  background: var(--primary);
+  border-color: var(--primary);
+  box-shadow: 0 0 6px rgba(234, 179, 8, 0.55);
+}
+.bf-dp-pip.over {
+  background: var(--danger);
+  border-color: var(--danger);
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.65);
+}
+
+.bf-dp-budget-bar {
+  background: var(--card);
+  border: 1px solid var(--brass-dim);
+  border-left: 4px solid var(--primary);
+  border-radius: 9px;
+  padding: 10px 13px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.bf-dp-budget-bar.over {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.bf-dp-budget-left {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.bf-dp-num {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--primary);
+}
+.bf-dp-rem {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--success);
+}
+
+.bf-active-det-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bf-det-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.bf-det-chip-disp {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.bf-det-chip-x {
+  appearance: none;
+  border: none;
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-radius: 999px;
+  width: 19px;
+  height: 19px;
+  font-weight: 900;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.bf-det-chip-x:hover {
+  background: var(--danger);
+  color: #fff;
+}
+
+.bf-dp-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--border);
+}
+
+@media (max-width: 768px) {
+  .bf-codex-shelf-grid { grid-template-columns: 1fr; }
+  .bf-codex-toolbar-top .bf-search-input { max-width: none !important; width: 100%; }
+  .bf-browse-bar { flex-direction: column; align-items: stretch; }
+  .bf-browse-bar .bf-inline-lbl { min-width: 0 !important; flex-direction: column; align-items: stretch; gap: 5px; }
+  .bf-browse-bar select { max-width: none !important; width: 100%; }
+  .bf-fc-actions .btn-sm { min-height: 36px; }
+}

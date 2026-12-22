@@ -1052,19 +1052,29 @@ test('Strict Sprite Archetype & Scale Integrity Across All 1,010 Units (Zero Air
   }
 });
 
-test('Battle Forge Army Builder, Official 11th Ed Detachments (309), Army Rules (29 Armies) & Stratagems (1,417)', () => {
+test('Battle Forge Army Builder, All 29 Codexes, Official 11th Ed 3-DP Multi-Detachment System (256 Detachments, 1,209 Stratagems)', () => {
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   const byIdMap = new Map(fullRoster.map((u) => [u.id, u]));
 
-  // 1. Official Codex data integrity
+  // 1. Official Codex data integrity (256 Matched Play detachments with exact 1-3 DP & Force Disposition!)
   assert.equal(CODEX.CORE_STRATAGEMS.length, 10, 'Expected all 10 official 11th Edition Core Stratagems');
-  assert.ok(CODEX.DETACHMENTS.length >= 300, `Expected >= 300 official Matched Play detachments, got ${CODEX.DETACHMENTS.length}`);
-  assert.ok(CODEX.TOTAL_STRATAGEMS >= 1400, `Expected >= 1,400 official stratagems, got ${CODEX.TOTAL_STRATAGEMS}`);
+  assert.ok(CODEX.DETACHMENTS.length >= 250, `Expected >= 250 official Matched Play detachments, got ${CODEX.DETACHMENTS.length}`);
+  assert.ok(CODEX.TOTAL_STRATAGEMS >= 1200, `Expected >= 1,200 official Matched Play stratagems, got ${CODEX.TOTAL_STRATAGEMS}`);
   assert.equal(Object.keys(CODEX.ARMY_RULES).length, 29, 'All 29 armies & chapters must have official Army Rules');
+  assert.ok(CODEX.DETACHMENTS.every((d) => [1, 2, 3].includes(d.dp)), 'Every official 11th Ed detachment must carry a valid 1, 2, or 3 DP cost');
+  assert.ok(CODEX.DETACHMENTS.some((d) => d.dp === 1) && CODEX.DETACHMENTS.some((d) => d.dp === 2) && CODEX.DETACHMENTS.some((d) => d.dp === 3), 'Catalog must contain 1 DP, 2 DP, and 3 DP detachments');
 
-  // Verify iconic detachments exist with real rules, stratagems, and enhancements
+  // All 29 factions must map cleanly to a Grand Alliance (Imperium / Chaos / Xenos) and valid sprite icon!
+  const allFactions = Array.from(new Set(fullRoster.map((u) => u.faction)));
+  assert.equal(allFactions.length, 29);
+  for (const fac of allFactions) {
+    assert.ok(['Imperium', 'Chaos', 'Xenos'].includes(ARMY_BUILDER.FACTION_ALLIANCE[fac]), `Missing Grand Alliance for ${fac}`);
+    assert.ok(MODELS.MODEL_CATALOG[ARMY_BUILDER.FACTION_ICON_SPRITE[fac]], `Missing Codex card sprite for ${fac}`);
+  }
+
+  // Verify iconic detachments & exact official 11th Ed DP costs
   const gladius = CODEX.DETACHMENTS.find((d) => d.name === 'Gladius Task Force');
-  assert.ok(gladius && gladius.rules.length >= 1 && gladius.stratagems.length === 6 && gladius.enhancements.length === 4, 'Gladius Task Force must have rules, 6 stratagems, and 4 enhancements');
+  assert.ok(gladius && gladius.dp === 3 && gladius.rules.length >= 1 && gladius.stratagems.length === 6 && gladius.enhancements.length === 4, 'Gladius Task Force must be 3 DP with rules, 6 stratagems, and 4 enhancements');
   assert.ok(gladius.stratagems.every((s) => s.name && s.effect && s.cp >= 0), 'Every Gladius stratagem must have parsed effect & CP cost');
 
   // Blood Angels gets both its own Chapter detachments AND Codex Space Marines detachments
@@ -1072,9 +1082,53 @@ test('Battle Forge Army Builder, Official 11th Ed Detachments (309), Army Rules 
   assert.ok(baDets.some((d) => d.name === 'Angelic Inheritors'), 'Blood Angels must include Angelic Inheritors');
   assert.ok(baDets.some((d) => d.name === 'Gladius Task Force'), 'Blood Angels must also access Codex Space Marines detachments');
 
-  // Adeptus Custodes detachments & official multi-tier points
+  // Official 11th Ed Multi-Detachment 3-DP Stacking!
+  // Example A: Adeptus Custodes taking THREE 1-DP detachments (1 + 1 + 1 = 3 / 3 DP in Strike Force!)
   const acDets = ARMY_BUILDER.getDetachmentsForFaction(CODEX, 'Adeptus Custodes');
   assert.ok(acDets.length >= 10, `Expected >= 10 Custodes detachments, got ${acDets.length}`);
+  const acOneDp = acDets.filter((d) => d.dp === 1);
+  assert.ok(acOneDp.length >= 3, 'Custodes must have at least 3 one-DP detachments to stack 3x1 DP');
+  const custodesLeader = fullRoster.find((u) => u.faction === 'Adeptus Custodes' && ARMY_BUILDER.classifyUnitRole(u) === 'character' && !(u.keywords || []).includes('EPIC HERO'));
+  const threeDetArmy = {
+    id: 'test-3dp',
+    name: 'Tri-Host Custodes',
+    faction: 'Adeptus Custodes',
+    battleSize: 'strike-force',
+    detachmentId: acOneDp[0].id,
+    detachmentIds: [acOneDp[0].id, acOneDp[1].id, acOneDp[2].id],
+    entries: [{ entryId: 'c1', unitId: custodesLeader.id, models: 1, isWarlord: true, enhancementId: (acOneDp[1].enhancements[0] || {}).id || null }]
+  };
+  const v3dp = ARMY_BUILDER.validateArmy(threeDetArmy, byIdMap, CODEX);
+  assert.equal(v3dp.valid, true, `3x1 DP Strike Force army must be valid, got: ${v3dp.issues.join('; ')}`);
+  assert.equal(v3dp.usedDp, 3);
+  assert.equal(v3dp.dpLimit, 3);
+  assert.equal(v3dp.detachments.length, 3);
+
+  // Exceeding 3 DP in Strike Force (e.g. 3 DP + 1 DP = 4 DP) must trigger DP validation alert!
+  const acThreeDp = acDets.find((d) => d.dp === 3);
+  assert.ok(acThreeDp, 'Custodes must have a 3 DP detachment (Guardians of the Throne)');
+  const overDpArmy = { ...threeDetArmy, detachmentIds: [acThreeDp.id, acOneDp[0].id] };
+  const vOverDp = ARMY_BUILDER.validateArmy(overDpArmy, byIdMap, CODEX);
+  assert.equal(vOverDp.dpOverBudget, true);
+  assert.ok(vOverDp.issues.some((x) => x.includes('Detachment Points exceeded')), 'Must flag exceeding 3 DP budget in Strike Force');
+
+  // Official 11th Ed Incursion Lone 3-DP Exception: 1 single 3 DP detachment IS legal in 1,000pt Incursion, while 2+1 = 3 DP is NOT!
+  const incLone3 = { ...threeDetArmy, battleSize: 'incursion', detachmentIds: [acThreeDp.id], entries: [{ entryId: 'c1', unitId: custodesLeader.id, models: 1, isWarlord: true, enhancementId: null }] };
+  const vIncLone = ARMY_BUILDER.validateArmy(incLone3, byIdMap, CODEX);
+  assert.equal(vIncLone.dpOverBudget, false, 'Lone 3 DP detachment must be allowed in Incursion (1,000 pts)');
+  assert.equal(vIncLone.isLoneIncursionException, true);
+  const incThree1s = { ...incLone3, detachmentIds: [acOneDp[0].id, acOneDp[1].id, acOneDp[2].id] };
+  assert.equal(ARMY_BUILDER.validateArmy(incThree1s, byIdMap, CODEX).dpOverBudget, true, '3x1 DP (3 DP across multiple detachments) must exceed 2 DP Incursion budget');
+
+  // Multi-Detachment Share Link & JSON & Text Export round-trip preserves ALL 3 stacked detachments!
+  const multiToken = ARMY_BUILDER.encodeArmyForShare(threeDetArmy);
+  const multiShareRes = ARMY_BUILDER.decodeSharedArmy(multiToken, fullRoster, CODEX);
+  assert.equal(multiShareRes.army.detachmentIds.length, 3, 'Shareable link must preserve all 3 stacked detachments!');
+  const multiText = ARMY_BUILDER.formatArmyExportText(threeDetArmy, byIdMap, CODEX);
+  assert.ok(multiText.includes('(1 DP) +') && multiText.includes('3/3 DP'), 'Exported text must display multi-detachment DP breakdown');
+  const multiTextRes = ARMY_BUILDER.parseArmyImport(multiText, fullRoster, CODEX);
+  assert.equal(multiTextRes.armies[0].detachmentIds.length, 3, 'Text import must restore all 3 stacked detachments!');
+
   const intercessors = fullRoster.find((u) => u.id === 'sm-intercessor-squad');
   const interTiers = ARMY_BUILDER.getCostTiersForUnit(CODEX, intercessors);
   assert.ok(interTiers.length >= 2, 'Intercessor Squad must have multi-size official points tiers (5 & 10 models)');

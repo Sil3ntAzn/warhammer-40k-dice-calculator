@@ -1,10 +1,17 @@
 /**
- * Warhammer 40,000 — 11th Edition Battle Forge Army Builder, Detachments & Stratagems Hub
- * Mirrors the official Warhammer 40,000 App workflow:
- *  - Build & validate armies (Incursion 1,000 / Strike Force 2,000 / Onslaught 3,000 pts)
- *  - Browse & choose official 11th Ed Detachments and read full Detachment & Army Rules
- *  - Inspect turn/phase color-coded Detachment & Core Stratagems (WHEN / TARGET / EFFECT)
- *  - Attach Detachment Enhancements to Characters & send any unit straight to the HD-2D Dice Arena
+ * Warhammer 40,000 — 11th Edition Battle Forge Army Builder, All 29 Codexes,
+ * Multi-Detachment 3-DP System & Stratagems Command Hub
+ *
+ * Official 11th Edition Features:
+ *  - Browse ALL 29 Official Armies & Codexes grouped by Imperium (14), Chaos (7), and Xenos (8)
+ *  - Official 11th Edition Detachment Points (DP) System:
+ *      • Incursion (1,000 pts): 2 DP budget (plus 11th Ed Lone 3 DP Detachment exception)
+ *      • Strike Force (2,000 pts): 3 DP budget (1×3 DP, or 2 DP + 1 DP, or 3×1 DP!)
+ *      • Onslaught (3,000 pts): 4 DP budget
+ *    Every official Matched Play Detachment displays its exact 1 DP / 2 DP / 3 DP cost & Force Disposition.
+ *  - Multi-Detachment stacking automatically combines Detachment Rules, Enhancements & Stratagems!
+ *  - Browse ALL 256 Matched Play Detachments & ALL 1,209 Official Stratagems across all 29 armies
+ *  - Attach Character Leaders to Bodyguards, Import/Export JSON, Backup Bundles, Shareable Phone Links & GW 40K App Text
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -17,11 +24,84 @@
 
   const ARMIES_STORAGE_KEY = 'w40k_11th_battle_forge_armies_v1';
   const SM_CHAPTERS = new Set(['Blood Angels', 'Dark Angels', 'Space Wolves', 'Black Templars', 'Deathwatch']);
+  const IMPERIUM_ALLIES = new Set(['Imperial Agents', 'Imperial Knights', 'Adeptus Titanicus']);
+  const CHAOS_ALLIES = new Set(['Chaos Daemons', 'Chaos Knights']);
+
   const BATTLE_SIZES = [
-    { id: 'incursion', label: 'Incursion', limit: 1000 },
-    { id: 'strike-force', label: 'Strike Force', limit: 2000 },
-    { id: 'onslaught', label: 'Onslaught', limit: 3000 }
+    { id: 'incursion', label: 'Incursion', limit: 1000, dpLimit: 2, enhLimit: 3 },
+    { id: 'strike-force', label: 'Strike Force', limit: 2000, dpLimit: 3, enhLimit: 3 },
+    { id: 'onslaught', label: 'Onslaught', limit: 3000, dpLimit: 4, enhLimit: 4 }
   ];
+
+  const ALLIANCE_ORDER = [
+    { id: 'Imperium', label: 'Imperium of Man', icon: '🦅' },
+    { id: 'Chaos', label: 'Forces of Chaos', icon: '☠️' },
+    { id: 'Xenos', label: 'Xenos Armies', icon: '👽' }
+  ];
+
+  const FACTION_ALLIANCE = {
+    'Space Marines': 'Imperium',
+    'Blood Angels': 'Imperium',
+    'Dark Angels': 'Imperium',
+    'Space Wolves': 'Imperium',
+    'Black Templars': 'Imperium',
+    'Deathwatch': 'Imperium',
+    'Adeptus Custodes': 'Imperium',
+    'Adepta Sororitas': 'Imperium',
+    'Adeptus Mechanicus': 'Imperium',
+    'Astra Militarum': 'Imperium',
+    'Grey Knights': 'Imperium',
+    'Imperial Agents': 'Imperium',
+    'Imperial Knights': 'Imperium',
+    'Adeptus Titanicus': 'Imperium',
+    'Chaos Space Marines': 'Chaos',
+    'Death Guard': 'Chaos',
+    'Thousand Sons': 'Chaos',
+    'World Eaters': 'Chaos',
+    "Emperor's Children": 'Chaos',
+    'Chaos Daemons': 'Chaos',
+    'Chaos Knights': 'Chaos',
+    'Aeldari': 'Xenos',
+    'Drukhari': 'Xenos',
+    'Tyranids': 'Xenos',
+    'Necrons': 'Xenos',
+    'Orks': 'Xenos',
+    "T'au Empire": 'Xenos',
+    'Leagues of Votann': 'Xenos',
+    'Genestealer Cults': 'Xenos'
+  };
+
+  const FACTION_ICON_SPRITE = {
+    'Space Marines': 'intercessor',
+    'Blood Angels': 'ba-sanguinary-guard',
+    'Dark Angels': 'da-deathwing-knight',
+    'Space Wolves': 'sw-thunderwolf',
+    'Black Templars': 'bladeguard',
+    'Deathwatch': 'bladeguard',
+    'Adeptus Custodes': 'custodian-guard',
+    'Adepta Sororitas': 'sister-of-battle',
+    'Adeptus Mechanicus': 'skitarii',
+    'Astra Militarum': 'guardsman',
+    'Grey Knights': 'grey-knight-term',
+    'Imperial Agents': 'ia-inquisitor',
+    'Imperial Knights': 'knight-paladin',
+    'Adeptus Titanicus': 'warhound-titan',
+    'Chaos Space Marines': 'csm-legionaries',
+    'Death Guard': 'plague-marine',
+    'Thousand Sons': 'rubric-marine',
+    'World Eaters': 'berzerker',
+    "Emperor's Children": 'ec-flawless-blade',
+    'Chaos Daemons': 'daemon-bloodletter',
+    'Chaos Knights': 'chaos-knight',
+    'Aeldari': 'aeldari-guardian',
+    'Drukhari': 'incubi',
+    'Tyranids': 'hive-tyrant',
+    'Necrons': 'necron-warriors',
+    'Orks': 'ork-boyz',
+    "T'au Empire": 'crisis-battlesuit',
+    'Leagues of Votann': 'votann-hearthguard',
+    'Genestealer Cults': 'aberrant'
+  };
 
   function esc(str) {
     return String(str == null ? '' : str)
@@ -72,9 +152,16 @@
     return (unit.keywords || []).some((k) => String(k).toUpperCase() === 'EPIC HERO');
   }
 
+  function getDetachmentDp(det) {
+    if (!det) return 0;
+    const raw = Number(det.dp);
+    if (Number.isFinite(raw) && raw >= 1 && raw <= 3) return Math.round(raw);
+    return 1;
+  }
+
   function getDetachmentsForFaction(codex, faction) {
     const all = (codex && codex.DETACHMENTS) || [];
-    if (!faction) return all;
+    if (!faction || faction === 'ALL') return all;
     if (SM_CHAPTERS.has(faction)) {
       const own = all.filter((d) => d.faction === faction);
       const shared = all.filter((d) => d.faction === 'Space Marines' && d.isSpaceMarineCodex);
@@ -84,12 +171,67 @@
     return direct.length ? direct : all.filter((d) => d.faction === 'Space Marines').slice(0, 6);
   }
 
+  function getSelectedDetachments(army, codex) {
+    const dets = getDetachmentsForFaction(codex, army && army.faction);
+    if (!dets.length) return [];
+    const byId = new Map(dets.map((d) => [d.id, d]));
+    const rawIds = Array.isArray(army && army.detachmentIds) && army.detachmentIds.length
+      ? army.detachmentIds
+      : (army && army.detachmentId ? [army.detachmentId] : []);
+    const out = [];
+    const seen = new Set();
+    for (const id of rawIds) {
+      if (id && byId.has(id) && !seen.has(id)) {
+        seen.add(id);
+        out.push(byId.get(id));
+      }
+    }
+    if (!out.length && dets[0]) out.push(dets[0]);
+    return out;
+  }
+
+  function getDetachmentBudget(army, codex) {
+    const sizeObj = BATTLE_SIZES.find((b) => b.id === (army && army.battleSize)) || BATTLE_SIZES[1];
+    const selected = getSelectedDetachments(army, codex);
+    const usedDp = selected.reduce((sum, d) => sum + getDetachmentDp(d), 0);
+    const dpLimit = sizeObj.dpLimit || 3;
+    // Official 11th Edition Rule: Incursion (2 DP) explicitly allows taking ONE single lone 3 DP detachment!
+    const isLoneIncursionException = sizeObj.id === 'incursion' && selected.length === 1 && getDetachmentDp(selected[0]) === 3;
+    const effectiveLimit = isLoneIncursionException ? 3 : dpLimit;
+    const remainingDp = Math.max(0, effectiveLimit - usedDp);
+    const overBudget = usedDp > effectiveLimit;
+    return {
+      selected,
+      usedDp,
+      dpLimit,
+      effectiveLimit,
+      remainingDp,
+      overBudget,
+      isLoneIncursionException
+    };
+  }
+
+  function getAllSelectedEnhancements(detachmentsOrDet) {
+    if (!detachmentsOrDet) return [];
+    const list = Array.isArray(detachmentsOrDet) ? detachmentsOrDet : [detachmentsOrDet];
+    const out = [];
+    const seen = new Set();
+    for (const d of list) {
+      for (const en of ((d && d.enhancements) || [])) {
+        if (!seen.has(en.id)) {
+          seen.add(en.id);
+          out.push({ ...en, detachmentName: d.name, detachmentId: d.id });
+        }
+      }
+    }
+    return out;
+  }
+
   function getCostTiersForUnit(codex, unit) {
     if (!unit) return [{ models: 1, pts: 0 }];
     const map = (codex && codex.COST_TIERS) || {};
     const exact = map[normNameKey(unit.faction, unit.name)];
     if (exact && exact.length) return exact;
-    // Try base Space Marines lookup for shared flagship units
     if (SM_CHAPTERS.has(unit.faction)) {
       const smTiers = map[normNameKey('Space Marines', unit.name)];
       if (smTiers && smTiers.length) return smTiers;
@@ -99,7 +241,7 @@
     return [{ models: m, pts: p }];
   }
 
-  function computeEntryPoints(entry, unit, codex, detachment) {
+  function computeEntryPoints(entry, unit, codex, detachmentOrList) {
     if (!unit) return 0;
     const tiers = getCostTiersForUnit(codex, unit);
     const matched = tiers.find((t) => t.models === entry.models);
@@ -113,8 +255,9 @@
       basePts = Number(unit.pts) || 0;
     }
     let enhPts = 0;
-    if (entry.enhancementId && detachment) {
-      const en = (detachment.enhancements || []).find((e) => e.id === entry.enhancementId);
+    if (entry.enhancementId && detachmentOrList) {
+      const allEnh = getAllSelectedEnhancements(detachmentOrList);
+      const en = allEnh.find((e) => e.id === entry.enhancementId);
       if (en) enhPts = Number(en.pts) || 0;
     }
     return basePts + enhPts;
@@ -142,9 +285,13 @@
 
   function validateArmy(army, catalogById, codex) {
     const issues = [];
-    const dets = getDetachmentsForFaction(codex, army.faction);
-    const detachment = dets.find((d) => d.id === army.detachmentId) || dets[0] || null;
     const sizeObj = BATTLE_SIZES.find((b) => b.id === army.battleSize) || BATTLE_SIZES[1];
+    const dpBudget = getDetachmentBudget(army, codex);
+    const selectedDets = dpBudget.selected;
+    const detachment = selectedDets[0] || null;
+    const allEnhancements = getAllSelectedEnhancements(selectedDets);
+    const validEnhIds = new Set(allEnhancements.map((e) => e.id));
+    const maxEnh = sizeObj.enhLimit || 3;
 
     let totalPts = 0;
     let warlordCount = 0;
@@ -155,7 +302,7 @@
     for (const entry of (army.entries || [])) {
       const unit = catalogById.get(entry.unitId);
       if (!unit) continue;
-      totalPts += computeEntryPoints(entry, unit, codex, detachment);
+      totalPts += computeEntryPoints(entry, unit, codex, selectedDets);
       if (entry.isWarlord) warlordCount++;
 
       const curCopies = (copyCounts.get(unit.id) || 0) + 1;
@@ -173,8 +320,8 @@
           issues.push('Duplicate Enhancement equipped (each Enhancement can only be taken once).');
         }
         seenEnh.add(entry.enhancementId);
-        if (detachment && !(detachment.enhancements || []).some((e) => e.id === entry.enhancementId)) {
-          issues.push(`${unit.name} has an Enhancement from another Detachment.`);
+        if (selectedDets.length && !validEnhIds.has(entry.enhancementId)) {
+          issues.push(`${unit.name} has an Enhancement not belonging to your active Detachment(s).`);
         }
       }
     }
@@ -192,11 +339,14 @@
       }
     }
 
+    if (dpBudget.overBudget) {
+      issues.push(`Detachment Points exceeded (${dpBudget.usedDp} / ${dpBudget.dpLimit} DP for ${sizeObj.label}) — remove a Detachment or choose a larger Battle Size.`);
+    }
     if (totalPts > sizeObj.limit) {
       issues.push(`Over Battle Size limit by ${totalPts - sizeObj.limit} pts (${totalPts} / ${sizeObj.limit} pts).`);
     }
-    if (enhCount > 3) {
-      issues.push(`Too many Enhancements equipped (${enhCount} / 3 max per army).`);
+    if (enhCount > maxEnh) {
+      issues.push(`Too many Enhancements equipped (${enhCount} / ${maxEnh} max per army).`);
     }
     if ((army.entries || []).length > 0 && warlordCount === 0) {
       issues.push('No Warlord selected — assign a Character as your Warlord (👑).');
@@ -234,7 +384,14 @@
       limit: sizeObj.limit,
       sizeLabel: sizeObj.label,
       detachment,
+      detachments: selectedDets,
+      usedDp: dpBudget.usedDp,
+      dpLimit: dpBudget.dpLimit,
+      remainingDp: dpBudget.remainingDp,
+      dpOverBudget: dpBudget.overBudget,
+      isLoneIncursionException: dpBudget.isLoneIncursionException,
       enhCount,
+      maxEnh,
       warlordCount,
       issues,
       valid: issues.length === 0 && (army.entries || []).length > 0
@@ -263,12 +420,15 @@
 
   function formatArmyExportText(army, catalogById, codex) {
     const v = validateArmy(army, catalogById, codex);
-    const detName = v.detachment ? v.detachment.name : 'No Detachment';
+    const detLine = v.detachments.length
+      ? v.detachments.map((d) => `${d.name} (${getDetachmentDp(d)} DP)`).join(' + ')
+      : 'No Detachment';
+    const allEnh = getAllSelectedEnhancements(v.detachments);
     const lines = [
       `${army.name || 'Untitled Army'} (${v.totalPts} Points)`,
       `${army.faction}`,
-      `${detName}`,
-      `${v.sizeLabel} (${v.limit} Points)`,
+      `${detLine}`,
+      `${v.sizeLabel} (${v.limit} Points · ${v.usedDp}/${v.dpLimit} DP)`,
       ''
     ];
     const sections = [
@@ -287,12 +447,12 @@
       lines.push('');
       for (const e of items) {
         const u = catalogById.get(e.unitId);
-        const pts = computeEntryPoints(e, u, codex, v.detachment);
+        const pts = computeEntryPoints(e, u, codex, v.detachments);
         lines.push(`${u.name} (${pts} Points)`);
         lines.push(`  • ${e.models} model${e.models > 1 ? 's' : ''}`);
         if (e.isWarlord) lines.push('  • Warlord');
-        if (e.enhancementId && v.detachment) {
-          const en = (v.detachment.enhancements || []).find((x) => x.id === e.enhancementId);
+        if (e.enhancementId) {
+          const en = allEnh.find((x) => x.id === e.enhancementId);
           if (en) lines.push(`  • Enhancement: ${en.name} (+${en.pts} pts)`);
         }
         if (e.attachedToEntryId) {
@@ -350,25 +510,28 @@
   }
 
   function exportArmyToJson(army, catalogById, codex) {
-    const dets = getDetachmentsForFaction(codex, army.faction);
-    const det = dets.find((d) => d.id === army.detachmentId) || dets[0] || null;
+    const selectedDets = getSelectedDetachments(army, codex);
+    const primaryDet = selectedDets[0] || null;
+    const allEnh = getAllSelectedEnhancements(selectedDets);
+    const usedDp = selectedDets.reduce((s, d) => s + getDetachmentDp(d), 0);
     const entries = army.entries || [];
     const idxById = new Map(entries.map((e, i) => [e.entryId, i]));
     return {
       format: 'w40k-11th-army',
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       army: {
         name: army.name || 'Untitled Army',
         faction: army.faction || 'Space Marines',
         battleSize: army.battleSize || 'strike-force',
-        detachmentId: det ? det.id : (army.detachmentId || null),
-        detachmentName: det ? det.name : '',
+        detachmentId: primaryDet ? primaryDet.id : (army.detachmentId || null),
+        detachmentName: primaryDet ? primaryDet.name : '',
+        detachmentIds: selectedDets.map((d) => d.id),
+        detachmentNames: selectedDets.map((d) => d.name),
+        usedDp,
         entries: entries.map((e) => {
           const u = catalogById ? catalogById.get(e.unitId) : null;
-          const enh = (e.enhancementId && det)
-            ? (det.enhancements || []).find((x) => x.id === e.enhancementId)
-            : null;
+          const enh = e.enhancementId ? allEnh.find((x) => x.id === e.enhancementId) : null;
           const attIdx = e.attachedToEntryId && idxById.has(e.attachedToEntryId)
             ? idxById.get(e.attachedToEntryId)
             : null;
@@ -389,7 +552,7 @@
   function exportAllArmiesToJson(armies, catalogById, codex) {
     return {
       format: 'w40k-11th-armies-bundle',
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       armies: (armies || []).map((a) => exportArmyToJson(a, catalogById, codex).army)
     };
@@ -398,11 +561,15 @@
   function encodeArmyForShare(army) {
     const entries = army.entries || [];
     const idxById = new Map(entries.map((e, i) => [e.entryId, i]));
+    const detIds = Array.isArray(army.detachmentIds) && army.detachmentIds.length
+      ? army.detachmentIds
+      : (army.detachmentId ? [army.detachmentId] : []);
     const compact = {
       n: String(army.name || 'Shared Army').slice(0, 80),
       f: String(army.faction || 'Space Marines'),
       s: String(army.battleSize || 'strike-force'),
-      d: String(army.detachmentId || ''),
+      d: String(detIds[0] || ''),
+      ...(detIds.length > 1 ? { ds: detIds } : {}),
       e: entries.map((e) => {
         const attIdx = e.attachedToEntryId && idxById.has(e.attachedToEntryId)
           ? idxById.get(e.attachedToEntryId)
@@ -464,13 +631,35 @@
           : 'strike-force'));
 
     const dets = getDetachmentsForFaction(codex, faction);
-    const rawDetId = raw.detachmentId || raw.d || '';
-    const rawDetName = raw.detachmentName || '';
-    const det = dets.find((d) => d.id === rawDetId)
-      || (rawDetName ? dets.find((d) => normalizeLooseName(d.name) === normalizeLooseName(rawDetName)) : null)
-      || dets[0]
-      || null;
+    const resolvedDets = [];
+    const seenDetIds = new Set();
+    const pushDet = (d) => {
+      if (d && !seenDetIds.has(d.id)) {
+        seenDetIds.add(d.id);
+        resolvedDets.push(d);
+      }
+    };
 
+    const rawDetIdList = Array.isArray(raw.detachmentIds) ? raw.detachmentIds
+      : (Array.isArray(raw.ds) ? raw.ds : []);
+    for (const did of rawDetIdList) {
+      pushDet(dets.find((d) => d.id === did));
+    }
+    const rawDetNameList = Array.isArray(raw.detachmentNames) ? raw.detachmentNames : [];
+    for (const dnm of rawDetNameList) {
+      pushDet(dets.find((d) => normalizeLooseName(d.name) === normalizeLooseName(dnm)));
+    }
+    if (!resolvedDets.length) {
+      const rawDetId = raw.detachmentId || raw.d || '';
+      const rawDetName = raw.detachmentName || '';
+      pushDet(
+        dets.find((d) => d.id === rawDetId)
+        || (rawDetName ? dets.find((d) => normalizeLooseName(d.name) === normalizeLooseName(rawDetName)) : null)
+        || dets[0]
+      );
+    }
+
+    const allEnh = getAllSelectedEnhancements(resolvedDets);
     const rawEntries = Array.isArray(raw.entries) ? raw.entries : (Array.isArray(raw.e) ? raw.e : []);
     const built = [];
     const oldIdToNew = new Map();
@@ -508,9 +697,9 @@
       }
 
       let resolvedEnhId = null;
-      if (det && (enhId || enhName)) {
-        const enhObj = (det.enhancements || []).find((x) => x.id === enhId)
-          || (enhName ? (det.enhancements || []).find((x) => normalizeLooseName(x.name) === normalizeLooseName(enhName)) : null);
+      if (allEnh.length && (enhId || enhName)) {
+        const enhObj = allEnh.find((x) => x.id === enhId)
+          || (enhName ? allEnh.find((x) => normalizeLooseName(x.name) === normalizeLooseName(enhName)) : null);
         if (enhObj) resolvedEnhId = enhObj.id;
       }
 
@@ -542,18 +731,19 @@
     }
 
     const cleanEntries = built.filter(Boolean);
-    // If imported list had no explicit faction matched, infer from first unit!
     if (!rawFac && cleanEntries.length) {
       const firstU = catalog.find((u) => u.id === cleanEntries[0].unitId);
       if (firstU) faction = firstU.faction;
     }
 
+    const detIds = resolvedDets.map((d) => d.id);
     return {
       id: 'army-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
       name: String(raw.name || raw.n || `Imported ${faction} Army`).trim() || `Imported ${faction} Army`,
       faction,
       battleSize,
-      detachmentId: det ? det.id : null,
+      detachmentId: detIds[0] || null,
+      detachmentIds: detIds,
       entries: cleanEntries
     };
   }
@@ -581,10 +771,9 @@
 
     let name = '';
     let faction = '';
-    let detachmentName = '';
+    let detachmentNames = [];
     let battleSize = 'strike-force';
 
-    // Scan header lines before first section header
     let bodyStart = 0;
     for (let i = 0; i < Math.min(lines.length, 8); i++) {
       const ln = lines[i];
@@ -614,16 +803,16 @@
         bodyStart = i + 1;
         continue;
       }
-      // Check if line matches an official detachment name
+      // Match single OR multi-detachment line: "Wrath of the Rock (2 DP) + Inner Circle Task Force (1 DP)"
       const detPool = faction ? getDetachmentsForFaction(codex, faction) : ((codex && codex.DETACHMENTS) || []);
-      const matchedDet = detPool.find((d) => normalizeLooseName(d.name) === normalizeLooseName(ln));
-      if (matchedDet && !detachmentName) {
-        detachmentName = matchedDet.name;
-        if (!faction) faction = matchedDet.faction;
+      const parts = ln.split(/\s*\+\s*/).map((p) => p.replace(/\s*\(\s*\d+\s*DP\s*\)\s*$/i, '').trim()).filter(Boolean);
+      const matchedParts = parts.map((p) => detPool.find((d) => normalizeLooseName(d.name) === normalizeLooseName(p))).filter(Boolean);
+      if (matchedParts.length && matchedParts.length === parts.length && !detachmentNames.length) {
+        detachmentNames = matchedParts.map((d) => d.name);
+        if (!faction) faction = matchedParts[0].faction;
         bodyStart = i + 1;
         continue;
       }
-      // If first line didn't have "(X Points)" and wasn't a unit name, treat as Army Name
       if (i === 0 && !name && !findUnitByIdOrName(catalog, faction, null, ln)) {
         name = ln;
         bodyStart = i + 1;
@@ -631,7 +820,7 @@
     }
 
     const entries = [];
-    const leaderAttachments = []; // { leaderIdx, bgName }
+    const leaderAttachments = [];
     let current = null;
 
     for (let i = bodyStart; i < lines.length; i++) {
@@ -667,7 +856,6 @@
           leaderAttachments.push({ leaderIdx: entries.length - 1, bgName: mAtt[1].trim() });
           continue;
         }
-        // GW 40K App top-level model-breakdown bullets (e.g. "• 1x Intercessor Sergeant" + "• 9x Intercessor"), ignoring wargear sub-bullets ("◦ ...")!
         if (!isSubWargearBullet) {
           const mModelRow = sub.match(/^(\d+)\s*[x×]\s+(.+)$/i);
           if (mModelRow) {
@@ -681,7 +869,6 @@
         continue;
       }
 
-      // Parse potential unit header line: "Intercessor Squad (80 Points)" or "5x Intercessor Squad (80 pts)"
       let qtyOverride = null;
       const mPts = ln.match(/\(\s*([\d,]+)\s*(?:points|pts)\s*\)\s*$/i);
       const parsedPts = mPts ? parseInt(mPts[1].replace(/,/g, ''), 10) : null;
@@ -695,7 +882,6 @@
       if (unit) {
         if (!faction) faction = unit.faction;
         const tiers = getCostTiersForUnit(codex, unit);
-        // Official GW 40K App text lists include "(160 points)" without "• 10 models" — match exact or closest official cost tier!
         let tierByPts = null;
         if (parsedPts !== null && tiers.length > 1) {
           tierByPts = tiers.find((t) => t.pts === parsedPts) || null;
@@ -729,7 +915,6 @@
       }
     }
 
-    // Apply GW 40K App top-level model-bullet sums (e.g. "1x Sergeant + 9x Intercessor = 10") when no explicit "• X models" line appeared
     for (const en of entries) {
       if (!en._hasExplicitModels && en._bulletModelSum > 0) {
         en.models = Math.max(1, Math.min(30, en._bulletModelSum));
@@ -738,7 +923,6 @@
       delete en._bulletModelSum;
     }
 
-    // Resolve text-based "Attached Leader -> Leading <Unit>" links
     const usedBgIndices = new Set();
     for (const att of leaderAttachments) {
       const targetNorm = normalizeLooseName(att.bgName);
@@ -758,7 +942,8 @@
       name: name || `Imported ${faction || '40K'} Roster`,
       faction: faction || 'Space Marines',
       battleSize,
-      detachmentName,
+      detachmentNames,
+      detachmentName: detachmentNames[0] || '',
       entries
     }, catalog, codex, warnings);
     return { armies: [army], warnings, formatDetected: 'text' };
@@ -768,14 +953,12 @@
     const raw = String(rawInput || '').trim();
     if (!raw) throw new Error('Nothing to import — paste an army JSON, shared link, or 40K App text list.');
 
-    // 1. Check for Share URL containing ?...army=<token> or #...army=<token>
     const urlMatch = raw.match(/[?&#]army=([A-Za-z0-9\-_]+)/);
     if (urlMatch) {
       const res = decodeSharedArmy(urlMatch[1], catalog, codex);
       return { armies: [res.army], warnings: res.warnings, formatDetected: 'share-link' };
     }
 
-    // 2. Check for JSON (single army export, multi-army bundle, or raw army object)
     if (raw.startsWith('{') || raw.startsWith('[')) {
       const parsed = JSON.parse(raw);
       const warnings = [];
@@ -806,22 +989,20 @@
       throw new Error('Unrecognized JSON army structure.');
     }
 
-    // 3. Bare share token (single base64url line that decodes to compact share JSON)
     if (/^[A-Za-z0-9\-_]{24,}$/.test(raw)) {
       try {
         const res = decodeSharedArmy(raw, catalog, codex);
         return { armies: [res.army], warnings: res.warnings, formatDetected: 'share-link' };
       } catch {
-        // Fall through to text parser
+        // fall through to text
       }
     }
 
-    // 4. Official Warhammer 40K App / Battle Forge Text List
     return parseArmyFromText(raw, catalog, codex);
   }
 
   // =========================================================================
-  // INTERACTIVE BATTLE FORGE UI CONTROLLER
+  // INTERACTIVE BATTLE FORGE & ALL-29-CODEXES UI CONTROLLER
   // =========================================================================
   class ArmyBuilderController {
     constructor(opts) {
@@ -837,15 +1018,29 @@
       this.DATA = opts.data || (typeof window !== 'undefined' ? window.W40K_DATASHEETS : null);
       this.MODELS = opts.models || (typeof window !== 'undefined' ? window.W40K_MODELS : null);
 
-      this.subTab = 'roster'; // 'roster' | 'detachment' | 'stratagems'
+      // Default to 'codexes' so ALL 29 Warhammer 40K Armies & Codexes are immediately visible!
+      this.subTab = 'codexes'; // 'codexes' | 'roster' | 'detachment' | 'stratagems'
+      this.pickingNewArmyFaction = false;
+      this.codexAlliance = 'ALL'; // 'ALL' | 'Imperium' | 'Chaos' | 'Xenos'
+      this.codexSearch = '';
+
+      // Independent Codex browsing faction (null = follow active army's faction, 'ALL' = browse ALL 29 armies!)
+      this.browseFaction = null;
+      this.browseDetId = null;
+      this.detDpFilter = 'all'; // 'all' | '1' | '2' | '3'
+      this.detSearch = '';
+
+      // Battle Forge unit catalog filters
       this.catalogSearch = '';
       this.catalogRole = 'all'; // 'all' | 'character' | 'battleline' | 'transport' | 'other'
+      this.catalogScope = 'faction'; // 'faction' | 'allies' | 'all'
       this.includeSharedSM = true;
       this.expandedEntryIds = new Set();
 
-      this.stratSource = 'all'; // 'all' | 'detachment' | 'core'
-      this.stratPhase = 'all';  // 'all' | 'command' | 'movement' | 'shooting' | 'charge' | 'fight' | 'any'
-      this.stratTurn = 'all';   // 'all' | 'turn-yours' | 'turn-opponent' | 'turn-either'
+      // Stratagem filters
+      this.stratSource = 'active'; // 'active' | 'faction' | 'all-armies' | 'core'
+      this.stratPhase = 'all';
+      this.stratTurn = 'all';
       this.stratSearch = '';
 
       this.armies = this._loadArmies();
@@ -858,6 +1053,19 @@
       const map = new Map();
       for (const u of (this.getCatalog() || [])) map.set(u.id, u);
       return map;
+    }
+
+    _getAllFactions() {
+      const cat = this.getCatalog() || [];
+      return Array.from(new Set(cat.map((u) => u.faction || 'Custom'))).sort();
+    }
+
+    _ensureArmyDetIds(army) {
+      if (!army) return [];
+      const selected = getSelectedDetachments(army, this.CODEX);
+      army.detachmentIds = selected.map((d) => d.id);
+      army.detachmentId = army.detachmentIds[0] || null;
+      return selected;
     }
 
     _makeDefaultStarterArmy() {
@@ -890,7 +1098,6 @@
       addIf(inter, 5, false, null);
       addIf(term, 5, false, null);
       addIf(redemp, 1, false, null);
-      // Combine starter Captain with Intercessor Squad to showcase Attached Units right away!
       if (entries.length >= 2 && cap && inter && canLeaderLeadUnit(this.CODEX, cap, inter)) {
         entries[0].attachedToEntryId = entries[1].entryId;
       }
@@ -901,6 +1108,7 @@
         faction: 'Space Marines',
         battleSize: 'strike-force',
         detachmentId: gladius ? gladius.id : null,
+        detachmentIds: gladius ? [gladius.id] : [],
         entries
       };
     }
@@ -911,7 +1119,10 @@
           const raw = window.localStorage.getItem(ARMIES_STORAGE_KEY);
           if (raw) {
             const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              for (const a of parsed) this._ensureArmyDetIds(a);
+              return parsed;
+            }
           }
         }
       } catch { /* ignore */ }
@@ -927,7 +1138,9 @@
     }
 
     getActiveArmy() {
-      return this.armies.find((a) => a.id === this.activeArmyId) || this.armies[0];
+      const a = this.armies.find((x) => x.id === this.activeArmyId) || this.armies[0];
+      this._ensureArmyDetIds(a);
+      return a;
     }
 
     getShareUrl(baseUrl) {
@@ -951,6 +1164,8 @@
         this.armies.unshift(res.armies[i]);
       }
       this.activeArmyId = res.armies[0].id;
+      this.browseFaction = null;
+      this.pickingNewArmyFaction = false;
       this.subTab = 'roster';
       this._saveArmies();
       this.render();
@@ -960,23 +1175,24 @@
     importSharedToken(token) {
       const cat = this.getCatalog() || [];
       const res = decodeSharedArmy(token, cat, this.CODEX);
-      // Avoid creating duplicate copies if the exact same shared army is already in Saved Armies
       const sig = (a) => JSON.stringify({
         n: a.name,
         f: a.faction,
-        d: a.detachmentId,
+        ds: a.detachmentIds || [a.detachmentId],
         e: (a.entries || []).map((x) => [x.unitId, x.models, x.isWarlord ? 1 : 0, x.enhancementId || ''])
       });
       const targetSig = sig(res.army);
       const existing = this.armies.find((a) => sig(a) === targetSig);
       if (existing) {
         this.activeArmyId = existing.id;
+        this.browseFaction = null;
         this.subTab = 'roster';
         this.render();
         return { army: existing, deduplicated: true, warnings: res.warnings };
       }
       this.armies.unshift(res.army);
       this.activeArmyId = res.army.id;
+      this.browseFaction = null;
       this.subTab = 'roster';
       this._saveArmies();
       this.render();
@@ -987,7 +1203,7 @@
       if (!this.badgeEl) return;
       const v = validation || validateArmy(this.getActiveArmy(), this._getCatalogMap(), this.CODEX);
       this.badgeEl.textContent = `${v.totalPts.toLocaleString()} / ${v.limit.toLocaleString()} pts`;
-      this.badgeEl.classList.toggle('over-limit', v.totalPts > v.limit);
+      this.badgeEl.classList.toggle('over-limit', v.totalPts > v.limit || v.dpOverBudget);
     }
 
     _factionColor(faction) {
@@ -996,10 +1212,18 @@
 
     _getAvailableUnitsForFaction(faction) {
       const cat = this.getCatalog() || [];
-      if (SM_CHAPTERS.has(faction) && this.includeSharedSM) {
-        return cat.filter((u) => u.faction === faction || u.faction === 'Space Marines');
+      if (this.catalogScope === 'all') return cat;
+      const allowed = new Set([faction]);
+      if (SM_CHAPTERS.has(faction) && this.includeSharedSM) allowed.add('Space Marines');
+      if (this.catalogScope === 'allies') {
+        const alliance = FACTION_ALLIANCE[faction];
+        if (alliance === 'Imperium') {
+          for (const a of IMPERIUM_ALLIES) allowed.add(a);
+        } else if (alliance === 'Chaos') {
+          for (const a of CHAOS_ALLIES) allowed.add(a);
+        }
       }
-      return cat.filter((u) => u.faction === faction);
+      return cat.filter((u) => allowed.has(u.faction));
     }
 
     _resolveEnhancementForArena(detEnh, faction) {
@@ -1024,19 +1248,108 @@
     _createNewArmy(faction) {
       const fac = faction || 'Adeptus Custodes';
       const dets = getDetachmentsForFaction(this.CODEX, fac);
+      const firstId = dets[0] ? dets[0].id : null;
       const army = {
         id: 'army-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5),
-        name: `New ${fac} Force`,
+        name: `${fac} Strike Force`,
         faction: fac,
         battleSize: 'strike-force',
-        detachmentId: dets[0] ? dets[0].id : null,
+        detachmentId: firstId,
+        detachmentIds: firstId ? [firstId] : [],
         entries: []
       };
       this.armies.unshift(army);
       this.activeArmyId = army.id;
+      this.browseFaction = null;
+      this.pickingNewArmyFaction = false;
+      this.subTab = 'roster';
+      this.catalogScope = 'faction';
       this._saveArmies();
       this.render();
       this.onToast(`🛡️ Created new ${fac} roster!`);
+    }
+
+    _openOrCreateFactionArmy(faction, forceNew) {
+      if (!forceNew) {
+        const existing = this.armies.find((a) => a.faction === faction);
+        if (existing) {
+          this.activeArmyId = existing.id;
+          this.browseFaction = null;
+          this.pickingNewArmyFaction = false;
+          this.subTab = 'roster';
+          this.render();
+          this.onToast(`🛡️ Opened your ${existing.name} (${faction}) roster!`);
+          return;
+        }
+      }
+      this._createNewArmy(faction);
+    }
+
+    _pruneInvalidEnhancements(army) {
+      const selected = getSelectedDetachments(army, this.CODEX);
+      const validEnhIds = new Set(getAllSelectedEnhancements(selected).map((e) => e.id));
+      for (const en of (army.entries || [])) {
+        if (en.enhancementId && !validEnhIds.has(en.enhancementId)) {
+          en.enhancementId = null;
+        }
+      }
+    }
+
+    _addDetachmentToArmy(army, detId) {
+      const dets = getDetachmentsForFaction(this.CODEX, army.faction);
+      const target = dets.find((d) => d.id === detId);
+      if (!target) return;
+      const budget = getDetachmentBudget(army, this.CODEX);
+      const curIds = budget.selected.map((d) => d.id);
+      if (curIds.includes(detId)) return;
+
+      const dpCost = getDetachmentDp(target);
+      if (budget.usedDp + dpCost <= budget.dpLimit) {
+        army.detachmentIds = [...curIds, detId];
+        army.detachmentId = army.detachmentIds[0];
+        this._saveArmies();
+        this.render();
+        const nextBudget = getDetachmentBudget(army, this.CODEX);
+        this.onToast(`＋ Added ${target.name} (${dpCost} DP) · ${nextBudget.usedDp}/${nextBudget.dpLimit} DP used!`);
+      } else {
+        // Replace active detachments cleanly if it doesn't fit in remaining DP
+        army.detachmentIds = [detId];
+        army.detachmentId = detId;
+        this._pruneInvalidEnhancements(army);
+        this._saveArmies();
+        this.render();
+        const nextBudget = getDetachmentBudget(army, this.CODEX);
+        this.onToast(`📜 Active Detachment set to ${target.name} (${dpCost} DP · ${nextBudget.remainingDp} DP remaining)!`);
+      }
+    }
+
+    _replaceDetachmentOnArmy(army, detId) {
+      const dets = getDetachmentsForFaction(this.CODEX, army.faction);
+      const target = dets.find((d) => d.id === detId);
+      if (!target) return;
+      army.detachmentIds = [detId];
+      army.detachmentId = detId;
+      this._pruneInvalidEnhancements(army);
+      this._saveArmies();
+      this.render();
+      const nextBudget = getDetachmentBudget(army, this.CODEX);
+      this.onToast(`📜 Selected ${target.name} (${getDetachmentDp(target)} DP · ${nextBudget.remainingDp} DP remaining)!`);
+    }
+
+    _removeDetachmentFromArmy(army, detId) {
+      const curIds = (army.detachmentIds || []).filter((id) => id !== detId);
+      if (!curIds.length) {
+        this.onToast('An army must keep at least 1 active Detachment — pick another detachment to swap.');
+        return;
+      }
+      const dets = getDetachmentsForFaction(this.CODEX, army.faction);
+      const removed = dets.find((d) => d.id === detId);
+      army.detachmentIds = curIds;
+      army.detachmentId = curIds[0];
+      this._pruneInvalidEnhancements(army);
+      this._saveArmies();
+      this.render();
+      if (removed) this.onToast(`Removed ${removed.name} (${getDetachmentDp(removed)} DP freed).`);
     }
 
     _addUnitToArmy(unitId) {
@@ -1066,22 +1379,74 @@
       this.container.addEventListener('click', (e) => {
         const army = this.getActiveArmy();
         const catMap = this._getCatalogMap();
-        const dets = getDetachmentsForFaction(this.CODEX, army.faction);
-        const activeDet = dets.find((d) => d.id === army.detachmentId) || dets[0] || null;
+        const selectedDets = getSelectedDetachments(army, this.CODEX);
+        const allSelectedEnh = getAllSelectedEnhancements(selectedDets);
 
         // Sub-tab switch
         const tabBtn = e.target.closest('[data-bf-tab]');
         if (tabBtn) {
           this.subTab = tabBtn.dataset.bfTab;
+          if (this.subTab !== 'codexes') this.pickingNewArmyFaction = false;
           this.render();
           return;
         }
 
-        // New / Delete / Export / Clear army buttons
-        if (e.target.closest('#btnBfNewArmy')) {
-          this._createNewArmy(army.faction);
+        // All 29 Codexes & Armies card actions
+        const codexBuild = e.target.closest('[data-bf-codex-build]');
+        if (codexBuild) {
+          const fac = codexBuild.dataset.bfCodexBuild;
+          const forceNew = this.pickingNewArmyFaction || codexBuild.dataset.bfForceNew === '1';
+          this._openOrCreateFactionArmy(fac, forceNew);
           return;
         }
+        const codexDet = e.target.closest('[data-bf-codex-det]');
+        if (codexDet) {
+          const fac = codexDet.dataset.bfCodexDet;
+          this.browseFaction = fac === army.faction ? null : fac;
+          this.browseDetId = null;
+          this.detDpFilter = 'all';
+          this.pickingNewArmyFaction = false;
+          this.subTab = 'detachment';
+          this.render();
+          return;
+        }
+        const codexStrat = e.target.closest('[data-bf-codex-strat]');
+        if (codexStrat) {
+          const fac = codexStrat.dataset.bfCodexStrat;
+          this.browseFaction = fac === army.faction ? null : fac;
+          this.stratSource = fac === army.faction ? 'active' : 'faction';
+          this.pickingNewArmyFaction = false;
+          this.subTab = 'stratagems';
+          this.render();
+          return;
+        }
+
+        // Alliance filter pills on Codexes tab
+        const allyBtn = e.target.closest('[data-bf-alliance]');
+        if (allyBtn) {
+          this.codexAlliance = allyBtn.dataset.bfAlliance;
+          this.render();
+          return;
+        }
+
+        // Cancel New Army picker banner
+        if (e.target.closest('#btnBfCancelNewPick')) {
+          this.pickingNewArmyFaction = false;
+          this.render();
+          return;
+        }
+
+        // New Army button -> opens All 29 Armies picker so you can choose ANY faction!
+        if (e.target.closest('#btnBfNewArmy')) {
+          this.pickingNewArmyFaction = true;
+          this.codexAlliance = 'ALL';
+          this.codexSearch = '';
+          this.subTab = 'codexes';
+          this.render();
+          this.onToast('🛡️ Choose any of all 29 armies below to muster a new roster!');
+          return;
+        }
+
         if (e.target.closest('#btnBfDeleteArmy')) {
           if (this.armies.length <= 1) {
             army.entries = [];
@@ -1138,15 +1503,50 @@
           return;
         }
 
-        // Role filter pills
+        // Multi-Detachment Add / Replace / Remove / Preview actions
+        const addDetBtn = e.target.closest('[data-bf-add-det]');
+        if (addDetBtn) {
+          this._addDetachmentToArmy(army, addDetBtn.dataset.bfAddDet);
+          return;
+        }
+        const repDetBtn = e.target.closest('[data-bf-replace-det]');
+        if (repDetBtn) {
+          this._replaceDetachmentOnArmy(army, repDetBtn.dataset.bfReplaceDet);
+          return;
+        }
+        const rmDetBtn = e.target.closest('[data-bf-rm-det]');
+        if (rmDetBtn) {
+          this._removeDetachmentFromArmy(army, rmDetBtn.dataset.bfRmDet);
+          return;
+        }
+        const prevDetBtn = e.target.closest('[data-bf-preview-det]');
+        if (prevDetBtn) {
+          this.browseDetId = prevDetBtn.dataset.bfPreviewDet;
+          this.render();
+          return;
+        }
+
+        // Detachment DP filter pills (All / 1 DP / 2 DP / 3 DP)
+        const dpBtn = e.target.closest('[data-bf-dp-filter]');
+        if (dpBtn) {
+          this.detDpFilter = dpBtn.dataset.bfDpFilter;
+          this.render();
+          return;
+        }
+
+        // Role & Catalog Scope filter pills
         const roleBtn = e.target.closest('[data-bf-role]');
         if (roleBtn) {
           this.catalogRole = roleBtn.dataset.bfRole;
           this.render();
           return;
         }
-
-        // Include Codex SM toggle for SM chapters
+        const scopeBtn = e.target.closest('[data-bf-scope]');
+        if (scopeBtn) {
+          this.catalogScope = scopeBtn.dataset.bfScope;
+          this.render();
+          return;
+        }
         if (e.target.closest('#btnBfToggleSharedSM')) {
           this.includeSharedSM = !this.includeSharedSM;
           this.render();
@@ -1160,7 +1560,7 @@
           return;
         }
 
-        // Roster entry actions: Warlord, Clone, Remove, Expand Stats, Send to Arena A/B
+        // Roster entry actions
         const wlBtn = e.target.closest('[data-bf-warlord]');
         if (wlBtn) {
           const eid = wlBtn.dataset.bfWarlord;
@@ -1174,7 +1574,6 @@
           }
           return;
         }
-
         const cloneBtn = e.target.closest('[data-bf-clone]');
         if (cloneBtn) {
           const orig = army.entries.find((x) => x.entryId === cloneBtn.dataset.bfClone);
@@ -1191,12 +1590,10 @@
           }
           return;
         }
-
         const rmBtn = e.target.closest('[data-bf-remove]');
         if (rmBtn) {
           const rmId = rmBtn.dataset.bfRemove;
           army.entries = army.entries.filter((x) => x.entryId !== rmId);
-          // Detach any Leaders that were attached to the removed Bodyguard
           for (const en of army.entries) {
             if (en.attachedToEntryId === rmId) en.attachedToEntryId = null;
           }
@@ -1204,7 +1601,6 @@
           this.render();
           return;
         }
-
         const detachBtn = e.target.closest('[data-bf-detach-leader]');
         if (detachBtn) {
           const lid = detachBtn.dataset.bfDetachLeader;
@@ -1217,7 +1613,6 @@
           }
           return;
         }
-
         const expBtn = e.target.closest('[data-bf-expand]');
         if (expBtn) {
           const eid = expBtn.dataset.bfExpand;
@@ -1226,14 +1621,12 @@
           this.render();
           return;
         }
-
         const sendBtn = e.target.closest('[data-bf-send]');
         if (sendBtn) {
-          const side = sendBtn.dataset.bfSend; // 'A' | 'B'
+          const side = sendBtn.dataset.bfSend;
           const entry = army.entries.find((x) => x.entryId === sendBtn.dataset.bfEntry);
           const unit = entry && catMap.get(entry.unitId);
           if (entry && unit && typeof this.onSendToArena === 'function') {
-            // If sending a Bodyguard with an attached Leader (or sending an attached Leader), send the COMBINED Attached Unit!
             let bgEntry = entry;
             let bgUnit = unit;
             let ldrEntry = army.entries.find((x) => x.attachedToEntryId === entry.entryId) || null;
@@ -1247,30 +1640,11 @@
             }
             const ldrUnit = ldrEntry ? catMap.get(ldrEntry.unitId) : null;
             const enhOwner = ldrEntry && ldrEntry.enhancementId ? ldrEntry : bgEntry;
-            const detEnh = (enhOwner.enhancementId && activeDet)
-              ? (activeDet.enhancements || []).find((x) => x.id === enhOwner.enhancementId)
+            const detEnh = enhOwner.enhancementId
+              ? allSelectedEnh.find((x) => x.id === enhOwner.enhancementId)
               : null;
             const resolvedEnh = this._resolveEnhancementForArena(detEnh, army.faction);
-            this.onSendToArena(side, bgUnit, bgEntry.models, resolvedEnh, activeDet, ldrUnit);
-          }
-          return;
-        }
-
-        // Select Detachment card in Detachments tab
-        const detCard = e.target.closest('[data-bf-pick-det]');
-        if (detCard) {
-          const newDetId = detCard.dataset.bfPickDet;
-          if (army.detachmentId !== newDetId) {
-            army.detachmentId = newDetId;
-            // Clear enhancements belonging to old detachment so roster stays valid
-            const newDet = dets.find((d) => d.id === newDetId);
-            const validEnhIds = new Set(((newDet && newDet.enhancements) || []).map((x) => x.id));
-            for (const en of army.entries) {
-              if (en.enhancementId && !validEnhIds.has(en.enhancementId)) en.enhancementId = null;
-            }
-            this._saveArmies();
-            this.render();
-            if (newDet) this.onToast(`📜 Active Detachment set to ${newDet.name}!`);
+            this.onSendToArena(side, bgUnit, bgEntry.models, resolvedEnh, selectedDets[0] || null, ldrUnit);
           }
           return;
         }
@@ -1289,6 +1663,7 @@
 
         if (e.target.id === 'selBfArmySwitch') {
           this.activeArmyId = e.target.value;
+          this.browseFaction = null;
           this.render();
           return;
         }
@@ -1303,8 +1678,11 @@
           if (army.faction !== nextFac) {
             army.faction = nextFac;
             const dets = getDetachmentsForFaction(this.CODEX, nextFac);
-            army.detachmentId = dets[0] ? dets[0].id : null;
-            // Keep roster entries only if compatible (e.g. switching between SM & SM chapter), else clear cleanly
+            const firstId = dets[0] ? dets[0].id : null;
+            army.detachmentId = firstId;
+            army.detachmentIds = firstId ? [firstId] : [];
+            this.browseFaction = null;
+            this.catalogScope = 'faction';
             const allowedIds = new Set(this._getAvailableUnitsForFaction(nextFac).map((u) => u.id));
             army.entries = (army.entries || []).filter((en) => allowedIds.has(en.unitId));
             const remainingEntryIds = new Set(army.entries.map((en) => en.entryId));
@@ -1320,21 +1698,31 @@
           }
           return;
         }
+        // Quick Add / Replace Detachment dropdown in header
         if (e.target.id === 'selBfDetachment') {
-          army.detachmentId = e.target.value;
-          const dets = getDetachmentsForFaction(this.CODEX, army.faction);
-          const newDet = dets.find((d) => d.id === army.detachmentId);
-          const validEnhIds = new Set(((newDet && newDet.enhancements) || []).map((x) => x.id));
-          for (const en of army.entries) {
-            if (en.enhancementId && !validEnhIds.has(en.enhancementId)) en.enhancementId = null;
+          const val = e.target.value;
+          if (!val) return;
+          if (val.startsWith('ADD:')) {
+            this._addDetachmentToArmy(army, val.slice(4));
+          } else {
+            this._replaceDetachmentOnArmy(army, val);
           }
-          this._saveArmies();
+          return;
+        }
+        // Independent Codex Faction switcher inside Detachments & Stratagems tabs
+        if (e.target.id === 'selBfBrowseFaction') {
+          const val = e.target.value;
+          this.browseFaction = val === '__ACTIVE__' ? null : val;
+          this.browseDetId = null;
+          if (this.subTab === 'stratagems') {
+            if (val === 'ALL') this.stratSource = 'all-armies';
+            else if (val !== '__ACTIVE__') this.stratSource = 'faction';
+            else this.stratSource = 'active';
+          }
           this.render();
-          if (newDet) this.onToast(`📜 Active Detachment: ${newDet.name}`);
           return;
         }
 
-        // Roster size tier change
         if (e.target.dataset && e.target.dataset.bfTier) {
           const entry = army.entries.find((x) => x.entryId === e.target.dataset.bfTier);
           if (entry) {
@@ -1344,8 +1732,6 @@
           }
           return;
         }
-
-        // Roster enhancement change
         if (e.target.dataset && e.target.dataset.bfEnh) {
           const entry = army.entries.find((x) => x.entryId === e.target.dataset.bfEnh);
           if (entry) {
@@ -1355,8 +1741,6 @@
           }
           return;
         }
-
-        // Roster Leader -> Bodyguard attachment change
         if (e.target.dataset && e.target.dataset.bfAttach) {
           const entry = army.entries.find((x) => x.entryId === e.target.dataset.bfAttach);
           if (entry) {
@@ -1383,6 +1767,19 @@
           if (opt) opt.textContent = `${army.name || 'Untitled Army'} (${army.faction})`;
           return;
         }
+        if (e.target.id === 'inpBfCodexSearch') {
+          this.codexSearch = e.target.value;
+          const shelf = this.container.querySelector('#bfCodexShelf');
+          if (shelf) shelf.innerHTML = this._renderCodexShelfGroupsHTML(army);
+          return;
+        }
+        if (e.target.id === 'inpBfDetSearch') {
+          this.detSearch = e.target.value;
+          this.render();
+          const inp = this.container.querySelector('#inpBfDetSearch');
+          if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+          return;
+        }
         if (e.target.id === 'inpBfUnitSearch') {
           this.catalogSearch = e.target.value;
           const listEl = this.container.querySelector('#bfCatalogList');
@@ -1397,6 +1794,142 @@
       });
     }
 
+    // =========================================================================
+    // SUB-TAB 1: ALL 29 ARMIES & CODEXES LIBRARY (WARHAMMER 40K APP REFERENCE)
+    // =========================================================================
+    _renderCodexShelfGroupsHTML(activeArmy) {
+      const cat = this.getCatalog() || [];
+      const factions = this._getAllFactions();
+      const q = (this.codexSearch || '').trim().toLowerCase();
+
+      const unitsByFac = new Map();
+      for (const u of cat) unitsByFac.set(u.faction, (unitsByFac.get(u.faction) || 0) + 1);
+
+      const savedCountByFac = new Map();
+      for (const a of this.armies) savedCountByFac.set(a.faction, (savedCountByFac.get(a.faction) || 0) + 1);
+
+      const groups = ALLIANCE_ORDER
+        .filter((al) => this.codexAlliance === 'ALL' || this.codexAlliance === al.id)
+        .map((al) => {
+          const list = factions.filter((f) => {
+            const fa = FACTION_ALLIANCE[f] || 'Imperium';
+            if (fa !== al.id) return false;
+            if (!q) return true;
+            const dets = getDetachmentsForFaction(this.CODEX, f);
+            const hay = `${f} ${al.id} ${dets.map((d) => d.name).join(' ')}`.toLowerCase();
+            return hay.includes(q);
+          });
+          if (!list.length) return '';
+
+          return `
+            <section class="bf-alliance-group">
+              <div class="bf-alliance-head">
+                <span>${al.icon} ${esc(al.label)}</span>
+                <span class="bf-alliance-cnt">${list.length} Arm${list.length === 1 ? 'y' : 'ies'}</span>
+              </div>
+              <div class="bf-codex-shelf-grid">
+                ${list.map((fac) => {
+                  const fCol = this._factionColor(fac);
+                  const spriteKey = FACTION_ICON_SPRITE[fac] || 'intercessor';
+                  const spriteUrl = this.MODELS ? this.MODELS.getSpriteUrl(spriteKey) : null;
+                  const unitCnt = unitsByFac.get(fac) || 0;
+                  const dets = getDetachmentsForFaction(this.CODEX, fac);
+                  const ownDets = SM_CHAPTERS.has(fac) ? dets.filter((d) => d.faction === fac) : dets;
+                  const stratCnt = dets.reduce((acc, d) => acc + ((d.stratagems || []).length), 0);
+                  const rules = (this.CODEX && this.CODEX.ARMY_RULES && this.CODEX.ARMY_RULES[fac]) || [];
+                  const primaryRule = rules[0] ? rules[0].name : 'Faction Rules';
+                  const isActive = activeArmy && activeArmy.faction === fac;
+                  const savedCnt = savedCountByFac.get(fac) || 0;
+                  const dpSet = Array.from(new Set(dets.map((d) => getDetachmentDp(d)))).sort();
+                  const dpSpan = dpSet.length > 1 ? `${dpSet[0]}–${dpSet[dpSet.length - 1]} DP` : (dpSet[0] ? `${dpSet[0]} DP` : '');
+
+                  return `
+                    <article class="bf-faction-card ${isActive ? 'is-active' : ''}" style="--fac-col:${fCol};">
+                      <div class="bf-fc-top">
+                        <div class="bf-fc-sprite">
+                          ${spriteUrl ? `<img src="${esc(spriteUrl)}" alt="${esc(fac)}" loading="lazy" />` : ''}
+                        </div>
+                        <div class="bf-fc-info">
+                          <div class="bf-fc-title-row">
+                            <strong class="bf-fc-name">${esc(fac)}</strong>
+                            ${isActive ? `<span class="bf-active-tag">ACTIVE</span>` : (savedCnt ? `<span class="bf-saved-tag">${savedCnt} Saved</span>` : '')}
+                          </div>
+                          <div class="bf-fc-rule">⚔️ ${esc(primaryRule)}</div>
+                          <div class="bf-fc-stats">
+                            <span><strong>${unitCnt}</strong> Units</span>
+                            <span>· <strong>${dets.length}</strong> Detachments${SM_CHAPTERS.has(fac) ? ` (${ownDets.length} Ch.)` : ''}${dpSpan ? ` <em class="bf-dp-mini">${dpSpan}</em>` : ''}</span>
+                            <span>· <strong>${stratCnt}</strong> Strats</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="bf-fc-actions">
+                        <button type="button" class="btn btn-sm btn-primary" data-bf-codex-build="${esc(fac)}" data-bf-force-new="${this.pickingNewArmyFaction ? '1' : '0'}">
+                          ${this.pickingNewArmyFaction ? '＋ Create Army' : (savedCnt ? '🛡️ Open Army' : '⚔️ Build Army')}
+                        </button>
+                        <button type="button" class="btn btn-sm" data-bf-codex-det="${esc(fac)}">📜 Codex (${dets.length})</button>
+                        <button type="button" class="btn btn-sm" data-bf-codex-strat="${esc(fac)}">⚡ Strats</button>
+                      </div>
+                    </article>
+                  `;
+                }).join('')}
+              </div>
+            </section>
+          `;
+        }).filter(Boolean);
+
+      if (!groups.length) {
+        return `<div class="empty-note">No armies or detachments match "${esc(this.codexSearch)}".</div>`;
+      }
+      return groups.join('');
+    }
+
+    _renderAllCodexesTabHTML(activeArmy) {
+      const factions = this._getAllFactions();
+      const impCnt = factions.filter((f) => (FACTION_ALLIANCE[f] || 'Imperium') === 'Imperium').length;
+      const chaosCnt = factions.filter((f) => FACTION_ALLIANCE[f] === 'Chaos').length;
+      const xenosCnt = factions.filter((f) => FACTION_ALLIANCE[f] === 'Xenos').length;
+      const totalUnits = (this.getCatalog() || []).length;
+      const totalDets = ((this.CODEX && this.CODEX.DETACHMENTS) || []).length;
+      const totalStrats = (this.CODEX && this.CODEX.TOTAL_STRATAGEMS) || 0;
+
+      return `
+        ${this.pickingNewArmyFaction ? `
+          <div class="bf-new-army-banner">
+            <div>
+              <strong>🛡️ Create a New Army — Pick Any of All ${factions.length} Official 11th Edition Armies Below</strong>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px;">Click <strong>＋ Create Army</strong> on any faction card to start a fresh Battle Forge roster with its official Detachments &amp; 3-DP budget.</div>
+            </div>
+            <button type="button" id="btnBfCancelNewPick" class="btn btn-sm">✕ Cancel</button>
+          </div>
+        ` : ''}
+
+        <div class="bf-codex-toolbar">
+          <div class="bf-codex-toolbar-top">
+            <div>
+              <div class="bf-codex-kicker">WARHAMMER 40,000 · 11TH EDITION COMPLETE CODEX COMPENDIUM</div>
+              <div style="font-size:12.5px;color:var(--muted);margin-top:2px;">
+                All <strong>${factions.length} Armies</strong> · <strong>${totalUnits.toLocaleString()} Units</strong> · <strong>${totalDets} Detachments (1–3 DP)</strong> · <strong>${totalStrats.toLocaleString()} Stratagems</strong>
+              </div>
+            </div>
+            <input type="text" id="inpBfCodexSearch" class="bf-search-input" style="max-width:320px;" value="${esc(this.codexSearch)}" placeholder="Search all 29 armies or detachments…" aria-label="Search all 29 armies and codexes" />
+          </div>
+          <div class="bf-pill-group">
+            <button type="button" class="preset-pill ${this.codexAlliance === 'ALL' ? 'active-pill' : ''}" data-bf-alliance="ALL">🌐 All ${factions.length} Armies</button>
+            <button type="button" class="preset-pill ${this.codexAlliance === 'Imperium' ? 'active-pill' : ''}" data-bf-alliance="Imperium">🦅 Imperium (${impCnt})</button>
+            <button type="button" class="preset-pill ${this.codexAlliance === 'Chaos' ? 'active-pill' : ''}" data-bf-alliance="Chaos">☠️ Chaos (${chaosCnt})</button>
+            <button type="button" class="preset-pill ${this.codexAlliance === 'Xenos' ? 'active-pill' : ''}" data-bf-alliance="Xenos">👽 Xenos (${xenosCnt})</button>
+          </div>
+        </div>
+
+        <div id="bfCodexShelf" class="bf-codex-shelf">
+          ${this._renderCodexShelfGroupsHTML(activeArmy)}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // SUB-TAB 2: BATTLE FORGE UNIT CATALOG & ROSTER
+    // =========================================================================
     _renderCatalogItemsHTML(army) {
       const units = this._getAvailableUnitsForFaction(army.faction);
       const q = (this.catalogSearch || '').trim().toLowerCase();
@@ -1407,6 +1940,7 @@
         if (this.catalogRole !== 'all' && classifyUnitRole(u) !== this.catalogRole) return false;
         if (q) {
           return u.name.toLowerCase().includes(q)
+            || (u.faction || '').toLowerCase().includes(q)
             || (u.keywords || []).some((k) => k.toLowerCase().includes(q));
         }
         return true;
@@ -1421,10 +1955,13 @@
       });
 
       if (!filtered.length) {
-        return `<div class="empty-note">No matching units in ${esc(army.faction)}. Try clearing the search filter.</div>`;
+        return `<div class="empty-note">No matching units found. Try clearing search or switching unit scope.</div>`;
       }
 
-      return filtered.map((u) => {
+      const cap = this.catalogScope === 'all' && !q ? 140 : filtered.length;
+      const shown = filtered.slice(0, cap);
+
+      return shown.map((u) => {
         const tiers = getCostTiersForUnit(this.CODEX, u);
         const startM = tiers[0] ? tiers[0].models : (u.models || 1);
         const startPts = tiers[0] ? tiers[0].pts : (u.pts || 0);
@@ -1433,6 +1970,7 @@
           : (role === 'battleline' ? 'BATTLELINE' : (role === 'transport' ? 'TRANSPORT' : 'UNIT'));
         const spriteUrl = this.MODELS ? this.MODELS.getSpriteUrl(u.modelKey, u.customPhotoUrl) : null;
         const inArmy = countMap.get(u.id) || 0;
+        const isExternalFac = u.faction !== army.faction;
 
         return `
           <div class="bf-cat-row">
@@ -1443,6 +1981,7 @@
               <div class="bf-cat-name">
                 <span>${esc(u.name)}</span>
                 ${inArmy ? `<span class="bf-qty-pill">×${inArmy}</span>` : ''}
+                ${isExternalFac ? `<span class="bf-chap-pill">${esc(u.faction)}</span>` : ''}
               </div>
               <div class="bf-cat-meta">
                 <span class="bf-role-tag role-${role}">${roleTag}</span>
@@ -1453,12 +1992,13 @@
             <button type="button" class="btn btn-sm btn-primary bf-add-btn" data-bf-add-unit="${esc(u.id)}">＋ Add</button>
           </div>
         `;
-      }).join('');
+      }).join('') + (filtered.length > cap ? `<div class="empty-note">Showing first ${cap} of ${filtered.length} units — type in the search box above to filter all 1,010 units instantly.</div>` : '');
     }
 
     _renderRosterPaneHTML(army, validation) {
       const catMap = this._getCatalogMap();
-      const det = validation.detachment;
+      const selectedDets = validation.detachments;
+      const allEnh = getAllSelectedEnhancements(selectedDets);
       const usedEnhIds = new Set((army.entries || []).map((e) => e.enhancementId).filter(Boolean));
       const attachedLeadersByBg = new Map();
       for (const en of (army.entries || [])) {
@@ -1473,7 +2013,7 @@
           <div class="empty-note" style="padding:32px 18px;">
             <div style="font-size:22px;margin-bottom:6px;">🛡️</div>
             <strong style="color:var(--fg);font-size:14px;">Your ${esc(army.faction)} Roster is Empty</strong>
-            <div style="margin-top:4px;">Click <strong>＋ Add</strong> on units from the left catalog to muster your army, assign a Warlord, equip ${det ? esc(det.name) : 'Detachment'} Enhancements, and launch units straight into the HD-2D Dice Arena.</div>
+            <div style="margin-top:4px;">Click <strong>＋ Add</strong> on units from the catalog to muster your army, spend your <strong>${validation.dpLimit} Detachment Points (DP)</strong> across 1–3 Detachments, attach Character Leaders, and launch units straight into the HD-2D Dice Arena.</div>
           </div>
         `;
       }
@@ -1491,7 +2031,7 @@
           return u && classifyUnitRole(u) === g.key;
         });
         if (!rows.length) return '';
-        const grpPts = rows.reduce((acc, e) => acc + computeEntryPoints(e, catMap.get(e.unitId), this.CODEX, det), 0);
+        const grpPts = rows.reduce((acc, e) => acc + computeEntryPoints(e, catMap.get(e.unitId), this.CODEX, selectedDets), 0);
 
         return `
           <div class="bf-roster-group">
@@ -1503,14 +2043,13 @@
               ${rows.map((e) => {
                 const u = catMap.get(e.unitId);
                 const tiers = getCostTiersForUnit(this.CODEX, u);
-                const totalPts = computeEntryPoints(e, u, this.CODEX, det);
+                const totalPts = computeEntryPoints(e, u, this.CODEX, selectedDets);
                 const spriteUrl = this.MODELS ? this.MODELS.getSpriteUrl(u.modelKey, u.customPhotoUrl) : null;
                 const isChar = g.key === 'character';
-                const canTakeEnh = isChar && !isEpicHero(u) && det && (det.enhancements || []).length > 0;
+                const canTakeEnh = isChar && !isEpicHero(u) && allEnh.length > 0;
                 const expanded = this.expandedEntryIds.has(e.entryId);
-                const activeEnh = (e.enhancementId && det) ? (det.enhancements || []).find((x) => x.id === e.enhancementId) : null;
+                const activeEnh = e.enhancementId ? allEnh.find((x) => x.id === e.enhancementId) : null;
 
-                // Leader <-> Bodyguard attachment metadata
                 const ldrRule = isChar ? findLeaderRule(this.CODEX, u) : null;
                 const eligibleBodies = (ldrRule && ldrRule.canLead && ldrRule.canLead.length)
                   ? army.entries.filter((bgE) => {
@@ -1526,8 +2065,31 @@
                 const attachedToBgEntry = e.attachedToEntryId ? army.entries.find((x) => x.entryId === e.attachedToEntryId) : null;
                 const attachedToBgUnit = attachedToBgEntry ? catMap.get(attachedToBgEntry.unitId) : null;
                 const myAttachedLeaders = attachedLeadersByBg.get(e.entryId) || [];
-                const combinedPts = totalPts + myAttachedLeaders.reduce((acc, le) => acc + computeEntryPoints(le, catMap.get(le.unitId), this.CODEX, det), 0);
+                const combinedPts = totalPts + myAttachedLeaders.reduce((acc, le) => acc + computeEntryPoints(le, catMap.get(le.unitId), this.CODEX, selectedDets), 0);
                 const isCombined = myAttachedLeaders.length > 0 || Boolean(attachedToBgUnit);
+
+                // Group enhancements by Detachment if multiple Detachments are equipped!
+                let enhOptionsHtml = '<option value="">None</option>';
+                if (canTakeEnh) {
+                  if (selectedDets.length > 1) {
+                    enhOptionsHtml += selectedDets.map((d) => {
+                      if (!(d.enhancements || []).length) return '';
+                      return `<optgroup label="${esc(d.name)} (${getDetachmentDp(d)} DP)">` +
+                        d.enhancements.map((en) => {
+                          const takenElsewhere = usedEnhIds.has(en.id) && e.enhancementId !== en.id;
+                          const capReached = validation.enhCount >= validation.maxEnh && !e.enhancementId;
+                          return `<option value="${esc(en.id)}" ${e.enhancementId === en.id ? 'selected' : ''} ${(takenElsewhere || capReached) ? 'disabled' : ''}>${esc(en.name)} (+${en.pts} pts)${takenElsewhere ? ' [Used]' : ''}</option>`;
+                        }).join('') +
+                        `</optgroup>`;
+                    }).join('');
+                  } else {
+                    enhOptionsHtml += allEnh.map((en) => {
+                      const takenElsewhere = usedEnhIds.has(en.id) && e.enhancementId !== en.id;
+                      const capReached = validation.enhCount >= validation.maxEnh && !e.enhancementId;
+                      return `<option value="${esc(en.id)}" ${e.enhancementId === en.id ? 'selected' : ''} ${(takenElsewhere || capReached) ? 'disabled' : ''}>${esc(en.name)} (+${en.pts} pts)${takenElsewhere ? ' [Used]' : ''}</option>`;
+                    }).join('');
+                  }
+                }
 
                 return `
                   <div class="bf-roster-card ${e.isWarlord ? 'is-warlord' : ''} ${myAttachedLeaders.length ? 'has-attached-leader' : ''}">
@@ -1538,6 +2100,7 @@
                       <div class="bf-rc-main">
                         <div class="bf-rc-title-row">
                           <strong class="bf-rc-name">${esc(u.name)}</strong>
+                          ${u.faction !== army.faction ? `<span class="bf-chap-pill">${esc(u.faction)}</span>` : ''}
                           ${e.isWarlord ? `<span class="bf-warlord-pill">👑 WARLORD</span>` : ''}
                           ${activeEnh ? `<span class="bf-enh-tag">★ ${esc(activeEnh.name)} (+${activeEnh.pts}pts)</span>` : ''}
                           ${attachedToBgUnit ? `<span class="bf-attached-pill">🔗 Leading: ${esc(attachedToBgUnit.name)}</span>` : ''}
@@ -1554,14 +2117,7 @@
 
                           ${canTakeEnh ? `
                             <label class="bf-inline-lbl">Enhancement
-                              <select data-bf-enh="${esc(e.entryId)}">
-                                <option value="">None</option>
-                                ${(det.enhancements || []).map((en) => {
-                                  const takenElsewhere = usedEnhIds.has(en.id) && e.enhancementId !== en.id;
-                                  const capReached = validation.enhCount >= 3 && !e.enhancementId;
-                                  return `<option value="${esc(en.id)}" ${e.enhancementId === en.id ? 'selected' : ''} ${(takenElsewhere || capReached) ? 'disabled' : ''}>${esc(en.name)} (+${en.pts} pts)${takenElsewhere ? ' [Used]' : ''}</option>`;
-                                }).join('')}
-                              </select>
+                              <select data-bf-enh="${esc(e.entryId)}">${enhOptionsHtml}</select>
                             </label>
                           ` : ''}
 
@@ -1591,7 +2147,7 @@
                           const lSpr = this.MODELS ? this.MODELS.getSpriteUrl(lu.modelKey, lu.customPhotoUrl) : null;
                           const lRule = findLeaderRule(this.CODEX, lu);
                           const lBuffs = (lRule && lRule.leadBuffs ? lRule.leadBuffs : []).filter((b) => b.effect && Object.keys(b.effect).length);
-                          const lEnh = (le.enhancementId && det) ? (det.enhancements || []).find((x) => x.id === le.enhancementId) : null;
+                          const lEnh = le.enhancementId ? allEnh.find((x) => x.id === le.enhancementId) : null;
                           return `
                             <div class="bf-ab-row">
                               <div class="bf-thumb" style="width:34px;height:34px;">${lSpr ? `<img src="${esc(lSpr)}" alt="${esc(lu.name)}" />` : ''}</div>
@@ -1611,8 +2167,8 @@
                         ${isChar ? `<button type="button" class="btn btn-sm ${e.isWarlord ? 'btn-primary' : ''}" data-bf-warlord="${esc(e.entryId)}" title="Toggle Army Warlord">👑 ${e.isWarlord ? 'Warlord' : 'Set Warlord'}</button>` : ''}
                         ${attachedToBgEntry ? `<button type="button" class="btn btn-sm" data-bf-detach-leader="${esc(e.entryId)}" style="color:var(--danger);">🔗 Detach</button>` : ''}
                         <button type="button" class="btn btn-sm" data-bf-expand="${esc(e.entryId)}">${expanded ? '▴ Hide Stats' : '▾ Stats & Weapons'}</button>
-                        <button type="button" class="btn btn-sm bf-arena-btn" data-bf-send="A" data-bf-entry="${esc(e.entryId)}" title="Load ${isCombined ? 'combined Attached Unit (Bodyguard + Leader + Enhancement)' : 'this unit'} straight into Unit A in the HD-2D Dice Arena">${isCombined ? '⚔️ Send Combined → A' : '⚔️ Send to Unit A'}</button>
-                        <button type="button" class="btn btn-sm bf-arena-btn def" data-bf-send="B" data-bf-entry="${esc(e.entryId)}" title="Load ${isCombined ? 'combined Attached Unit (Bodyguard + Leader + Enhancement)' : 'this unit'} straight into Unit B in the HD-2D Dice Arena">${isCombined ? '🛡️ Send Combined → B' : '🛡️ Send to Unit B'}</button>
+                        <button type="button" class="btn btn-sm bf-arena-btn" data-bf-send="A" data-bf-entry="${esc(e.entryId)}">${isCombined ? '⚔️ Send Combined → A' : '⚔️ Send to Unit A'}</button>
+                        <button type="button" class="btn btn-sm bf-arena-btn def" data-bf-send="B" data-bf-entry="${esc(e.entryId)}">${isCombined ? '🛡️ Send Combined → B' : '🛡️ Send to Unit B'}</button>
                       </div>
                       <div class="bf-rc-act-right">
                         ${!isEpicHero(u) ? `<button type="button" class="btn btn-sm" data-bf-clone="${esc(e.entryId)}" title="Add another copy of this unit">＋1</button>` : ''}
@@ -1656,13 +2212,126 @@
       }).join('');
     }
 
-    _renderDetachmentTabHTML(army, validation) {
-      const dets = getDetachmentsForFaction(this.CODEX, army.faction);
-      const activeDet = validation.detachment;
-      const armyRules = (this.CODEX && this.CODEX.ARMY_RULES && this.CODEX.ARMY_RULES[army.faction]) || [];
-      const fCol = this._factionColor(army.faction);
+    // =========================================================================
+    // HELPER: DETACHMENT POINTS VISUAL PIPS & BROWSE FACTION SELECTOR BAR
+    // =========================================================================
+    _renderDpPipsHTML(usedDp, dpLimit, overBudget) {
+      const slots = Math.max(dpLimit, usedDp);
+      let html = '<span class="bf-dp-pips" aria-hidden="true">';
+      for (let i = 0; i < slots; i++) {
+        const filled = i < usedDp;
+        const overflow = i >= dpLimit && filled;
+        html += `<span class="bf-dp-pip ${filled ? 'on' : ''} ${overflow ? 'over' : ''}"></span>`;
+      }
+      html += '</span>';
+      return html;
+    }
 
-      // Track which roster characters currently hold each detachment enhancement
+    _renderBrowseFactionBarHTML(army, contextLabel) {
+      const factions = this._getAllFactions();
+      const curVal = this.browseFaction === null ? '__ACTIVE__' : this.browseFaction;
+      const isBrowsingOther = this.browseFaction && this.browseFaction !== 'ALL' && this.browseFaction !== army.faction;
+      return `
+        <div class="bf-browse-bar">
+          <label class="bf-inline-lbl" style="flex:1;min-width:220px;">
+            <span>📚 ${esc(contextLabel)}:</span>
+            <select id="selBfBrowseFaction" style="flex:1;max-width:360px;" aria-label="Browse any of all 29 armies">
+              <option value="__ACTIVE__" ${curVal === '__ACTIVE__' ? 'selected' : ''}>Active Army — ${esc(army.faction)}</option>
+              <option value="ALL" ${curVal === 'ALL' ? 'selected' : ''}>🌐 All ${factions.length} Armies (Complete 11th Ed Codex)</option>
+              ${ALLIANCE_ORDER.map((al) => {
+                const facs = factions.filter((f) => (FACTION_ALLIANCE[f] || 'Imperium') === al.id);
+                if (!facs.length) return '';
+                return `<optgroup label="${al.icon} ${esc(al.label)}">` +
+                  facs.map((f) => `<option value="${esc(f)}" ${curVal === f ? 'selected' : ''}>${esc(f)}</option>`).join('') +
+                  `</optgroup>`;
+              }).join('')}
+            </select>
+          </label>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            ${isBrowsingOther ? `<button type="button" class="btn btn-sm btn-primary" data-bf-codex-build="${esc(this.browseFaction)}" data-bf-force-new="0">⚔️ Build ${esc(this.browseFaction)} Army</button>` : ''}
+            <button type="button" class="btn btn-sm" data-bf-tab="codexes">📚 All 29 Codexes</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // SUB-TAB 3: DETACHMENTS (1–3 DP MULTI-SELECT) & OFFICIAL ARMY RULES
+    // =========================================================================
+    _renderDetachmentDetailCard(det, faction, fCol, holderByEnh, isArmyActive, canRemove) {
+      const dp = getDetachmentDp(det);
+      return `
+        <section class="bf-codex-card active-det-card" style="border-top-color:${fCol}">
+          <div class="bf-codex-head">
+            <div>
+              <div class="bf-codex-kicker" style="color:${fCol}">
+                ${esc(det.faction || faction)} · ${isArmyActive ? 'ACTIVE ARMY DETACHMENT' : 'DETACHMENT PREVIEW'}
+              </div>
+              <div class="bf-codex-title-row">
+                <h3 class="bf-codex-title">${esc(det.name)}</h3>
+                <span class="bf-dp-badge dp-${dp}">${dp} DP</span>
+                ${det.forceDisposition ? `<span class="bf-disp-pill">🎯 ${esc(det.forceDisposition)}</span>` : ''}
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${isArmyActive && canRemove ? `<button type="button" class="btn btn-sm bf-rm-btn" data-bf-rm-det="${esc(det.id)}">✕ Remove (${dp} DP)</button>` : ''}
+              <button type="button" class="btn btn-primary btn-sm" data-bf-tab="stratagems">⚡ ${(det.stratagems || []).length} Stratagems →</button>
+            </div>
+          </div>
+
+          ${det.legend ? `<div class="bf-rule-lore" style="margin-bottom:10px;">${esc(det.legend)}</div>` : ''}
+
+          <div class="bf-det-rules-stack">
+            ${(det.rules || []).map((r) => `
+              <div class="bf-rule-block">
+                <div class="bf-rule-name">📜 ${esc(r.name)}</div>
+                ${r.legend ? `<div class="bf-rule-lore">${esc(r.legend)}</div>` : ''}
+                <div class="bf-rule-body">${formatRichHtml(r.description)}</div>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="bf-subhead" style="margin-top:14px;">
+            <span>★ Detachment Enhancements (${(det.enhancements || []).length})</span>
+            <span style="font-size:11px;color:var(--muted);">Equip on Characters in Battle Forge</span>
+          </div>
+          <div class="bf-enh-grid">
+            ${(det.enhancements || []).length ? det.enhancements.map((en) => {
+              const holder = holderByEnh.get(en.id);
+              return `
+                <div class="bf-enh-codex-card ${holder ? 'equipped' : ''}">
+                  <div class="bf-enh-codex-top">
+                    <strong>${esc(en.name)}</strong>
+                    <span class="bf-pts-badge">${en.pts} PTS</span>
+                  </div>
+                  ${holder ? `<div class="bf-enh-holder">Equipped on: <strong>${esc(holder)}</strong></div>` : ''}
+                  <div class="bf-rule-body sm">${formatRichHtml(en.description)}</div>
+                </div>
+              `;
+            }).join('') : `<div class="empty-note">No enhancements listed for this detachment.</div>`}
+          </div>
+        </section>
+      `;
+    }
+
+    _renderDetachmentTabHTML(army, validation) {
+      const viewFac = this.browseFaction || army.faction;
+      const isViewingAll = viewFac === 'ALL';
+      const isActiveArmyFac = !isViewingAll && viewFac === army.faction;
+      const allDets = getDetachmentsForFaction(this.CODEX, viewFac);
+      const activeDetIds = new Set(validation.detachments.map((d) => d.id));
+      const fCol = isViewingAll ? '#d4a64a' : this._factionColor(viewFac);
+
+      const q = (this.detSearch || '').trim().toLowerCase();
+      const filteredDets = allDets.filter((d) => {
+        if (this.detDpFilter !== 'all' && String(getDetachmentDp(d)) !== this.detDpFilter) return false;
+        if (q) {
+          const hay = `${d.name} ${d.faction} ${d.forceDisposition || ''} ${(d.rules || []).map((r) => r.name).join(' ')}`.toLowerCase();
+          return hay.includes(q);
+        }
+        return true;
+      });
+
       const catMap = this._getCatalogMap();
       const holderByEnh = new Map();
       for (const e of (army.entries || [])) {
@@ -1672,94 +2341,123 @@
         }
       }
 
+      const armyRules = !isViewingAll
+        ? ((this.CODEX && this.CODEX.ARMY_RULES && this.CODEX.ARMY_RULES[viewFac]) || [])
+        : [];
+
+      // Main pane: show ALL active detachments when viewing active army, OR preview selected detachment when browsing another faction/All!
+      const detsToShow = isActiveArmyFac
+        ? validation.detachments
+        : [filteredDets.find((d) => d.id === this.browseDetId) || filteredDets[0]].filter(Boolean);
+
       return `
+        ${this._renderBrowseFactionBarHTML(army, 'Codex Detachments & Rules')}
+
+        ${isActiveArmyFac ? `
+          <div class="bf-dp-budget-bar ${validation.dpOverBudget ? 'over' : ''}">
+            <div class="bf-dp-budget-left">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="bf-adb-lbl">11TH ED DETACHMENT POINTS (${esc(validation.sizeLabel.toUpperCase())}):</span>
+                ${this._renderDpPipsHTML(validation.usedDp, validation.dpLimit, validation.dpOverBudget)}
+                <strong class="bf-dp-num">${validation.usedDp} / ${validation.dpLimit} DP</strong>
+                ${validation.isLoneIncursionException ? `<span class="bf-disp-pill">✓ Lone 3 DP Incursion Allowed</span>` : ''}
+                ${validation.remainingDp > 0 ? `<span class="bf-dp-rem">＋ ${validation.remainingDp} DP left — pick another ${validation.remainingDp === 1 ? '1 DP' : `1–${validation.remainingDp} DP`} Detachment!</span>` : ''}
+              </div>
+              <div class="bf-active-det-chips">
+                ${validation.detachments.map((d) => `
+                  <span class="bf-det-chip">
+                    <span class="bf-dp-badge dp-${getDetachmentDp(d)}">${getDetachmentDp(d)} DP</span>
+                    <strong>${esc(d.name)}</strong>
+                    ${d.forceDisposition ? `<span class="bf-det-chip-disp">${esc(d.forceDisposition)}</span>` : ''}
+                    ${validation.detachments.length > 1 ? `<button type="button" class="bf-det-chip-x" data-bf-rm-det="${esc(d.id)}" title="Remove ${esc(d.name)}" aria-label="Remove ${esc(d.name)}">×</button>` : ''}
+                  </span>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        ` : ''}
+
         <div class="bf-codex-layout">
-          <!-- Left / Top: Official Army Rules & Active Detachment Full Rules -->
+          <!-- Main Column: Active / Previewed Detachment(s) + Official Army Rules -->
           <div class="bf-codex-main">
-            ${activeDet ? `
-              <section class="bf-codex-card active-det-card" style="border-top-color:${fCol}">
+            ${detsToShow.length ? detsToShow.map((d) =>
+              this._renderDetachmentDetailCard(d, viewFac, isViewingAll ? this._factionColor(d.faction) : fCol, holderByEnh, isActiveArmyFac && activeDetIds.has(d.id), validation.detachments.length > 1)
+            ).join('') : `<div class="empty-note">No Detachments match your current DP or search filter.</div>`}
+
+            ${!isViewingAll ? `
+              <section class="bf-codex-card">
                 <div class="bf-codex-head">
                   <div>
-                    <div class="bf-codex-kicker" style="color:${fCol}">${esc(army.faction)} · ACTIVE DETACHMENT</div>
-                    <h3 class="bf-codex-title">${esc(activeDet.name)}</h3>
+                    <div class="bf-codex-kicker">OFFICIAL 11TH EDITION ARMY RULES</div>
+                    <h3 class="bf-codex-title">${esc(viewFac)} Faction Abilities</h3>
                   </div>
-                  <button type="button" class="btn btn-primary btn-sm" data-bf-tab="stratagems">⚡ View ${activeDet.stratagems.length} Stratagems →</button>
                 </div>
-
                 <div class="bf-det-rules-stack">
-                  ${(activeDet.rules || []).map((r) => `
+                  ${armyRules.length ? armyRules.map((ar) => `
                     <div class="bf-rule-block">
-                      <div class="bf-rule-name">📜 ${esc(r.name)}</div>
-                      ${r.legend ? `<div class="bf-rule-lore">${esc(r.legend)}</div>` : ''}
-                      <div class="bf-rule-body">${formatRichHtml(r.description)}</div>
+                      <div class="bf-rule-name">⚔️ ${esc(ar.name)}</div>
+                      ${ar.legend ? `<div class="bf-rule-lore">${esc(ar.legend)}</div>` : ''}
+                      <div class="bf-rule-body">${formatRichHtml(ar.description)}</div>
                     </div>
-                  `).join('')}
-                </div>
-
-                <div class="bf-subhead" style="margin-top:14px;">
-                  <span>★ Detachment Enhancements (${(activeDet.enhancements || []).length})</span>
-                  <span style="font-size:11px;color:var(--muted);">Equip on Characters in Battle Forge (max 3 per army)</span>
-                </div>
-                <div class="bf-enh-grid">
-                  ${(activeDet.enhancements || []).length ? activeDet.enhancements.map((en) => {
-                    const holder = holderByEnh.get(en.id);
-                    return `
-                      <div class="bf-enh-codex-card ${holder ? 'equipped' : ''}">
-                        <div class="bf-enh-codex-top">
-                          <strong>${esc(en.name)}</strong>
-                          <span class="bf-pts-badge">${en.pts} PTS</span>
-                        </div>
-                        ${holder ? `<div class="bf-enh-holder">Equipped on: <strong>${esc(holder)}</strong></div>` : ''}
-                        <div class="bf-rule-body sm">${formatRichHtml(en.description)}</div>
-                      </div>
-                    `;
-                  }).join('') : `<div class="empty-note">No enhancements listed for this detachment.</div>`}
+                  `).join('') : `<div class="empty-note">No faction army rules listed.</div>`}
                 </div>
               </section>
-            ` : `<div class="empty-note">No official detachments found for ${esc(army.faction)}.</div>`}
-
-            <!-- Official Faction Army Rules -->
-            <section class="bf-codex-card">
-              <div class="bf-codex-head">
-                <div>
-                  <div class="bf-codex-kicker">OFFICIAL 11TH EDITION ARMY RULES</div>
-                  <h3 class="bf-codex-title">${esc(army.faction)} Faction Abilities</h3>
-                </div>
-              </div>
-              <div class="bf-det-rules-stack">
-                ${armyRules.length ? armyRules.map((ar) => `
-                  <div class="bf-rule-block">
-                    <div class="bf-rule-name">⚔️ ${esc(ar.name)}</div>
-                    ${ar.legend ? `<div class="bf-rule-lore">${esc(ar.legend)}</div>` : ''}
-                    <div class="bf-rule-body">${formatRichHtml(ar.description)}</div>
-                  </div>
-                `).join('') : `<div class="empty-note">Select a faction above to view its official Army Rules.</div>`}
-              </div>
-            </section>
+            ` : ''}
           </div>
 
-          <!-- Right Sidebar: Choose / Compare All Detachments for This Faction -->
+          <!-- Right Sidebar: Multi-Detachment 3-DP Picker Rail -->
           <aside class="bf-det-picker-rail">
             <div class="bf-subhead" style="margin-top:0;">
-              <span>Choose Detachment (${dets.length})</span>
-              <span style="font-size:11px;color:var(--muted);">Click to switch</span>
+              <span>${isViewingAll ? `All 29 Armies (${filteredDets.length})` : `${esc(viewFac)} (${filteredDets.length})`}</span>
+              <span style="font-size:11px;color:var(--muted);">${isActiveArmyFac ? `Mix up to ${validation.dpLimit} DP` : 'Click to inspect'}</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:7px;margin-bottom:9px;">
+              <input type="text" id="inpBfDetSearch" class="bf-search-input" value="${esc(this.detSearch)}" placeholder="Search detachments or dispositions…" aria-label="Search Detachments" />
+              <div class="bf-pill-group">
+                ${[
+                  ['all', `All (${allDets.length})`],
+                  ['1', `1 DP (${allDets.filter((d) => getDetachmentDp(d) === 1).length})`],
+                  ['2', `2 DP (${allDets.filter((d) => getDetachmentDp(d) === 2).length})`],
+                  ['3', `3 DP (${allDets.filter((d) => getDetachmentDp(d) === 3).length})`]
+                ].map(([k, lbl]) => `<button type="button" class="preset-pill ${this.detDpFilter === k ? 'active-pill' : ''}" data-bf-dp-filter="${k}">${lbl}</button>`).join('')}
+              </div>
             </div>
             <div class="bf-det-picker-list">
-              ${dets.map((d) => {
-                const isAct = activeDet && activeDet.id === d.id;
+              ${filteredDets.map((d) => {
+                const dp = getDetachmentDp(d);
+                const isAct = isActiveArmyFac && activeDetIds.has(d.id);
+                const isPrev = !isActiveArmyFac && detsToShow[0] && detsToShow[0].id === d.id;
+                const canStack = isActiveArmyFac && !isAct && (validation.usedDp + dp <= validation.dpLimit);
                 const firstRule = (d.rules && d.rules[0]) ? d.rules[0].name : 'Detachment Rule';
-                const chapBadge = SM_CHAPTERS.has(army.faction)
-                  ? (d.faction === army.faction ? `<span class="bf-chap-pill own">${esc(army.faction)}</span>` : `<span class="bf-chap-pill">Codex SM</span>`)
-                  : '';
+                const chapBadge = isViewingAll
+                  ? `<span class="bf-chap-pill own">${esc(d.faction)}</span>`
+                  : (SM_CHAPTERS.has(viewFac)
+                    ? (d.faction === viewFac ? `<span class="bf-chap-pill own">${esc(viewFac)}</span>` : `<span class="bf-chap-pill">Codex SM</span>`)
+                    : '');
+
                 return `
-                  <button type="button" class="bf-det-pick-card ${isAct ? 'active' : ''}" data-bf-pick-det="${esc(d.id)}">
+                  <div class="bf-det-pick-card ${isAct || isPrev ? 'active' : ''}">
                     <div class="bf-dp-top">
                       <strong>${esc(d.name)}</strong>
-                      ${isAct ? `<span class="bf-active-tag">ACTIVE</span>` : chapBadge}
+                      <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+                        <span class="bf-dp-badge dp-${dp}">${dp} DP</span>
+                        ${isAct ? `<span class="bf-active-tag">ACTIVE</span>` : chapBadge}
+                      </div>
                     </div>
-                    <div class="bf-dp-rule">${esc(firstRule)}</div>
-                    <div class="bf-dp-counts">⚡ ${d.stratagems.length} Stratagems · ★ ${d.enhancements.length} Enhancements</div>
-                  </button>
+                    <div class="bf-dp-rule">${esc(firstRule)}${d.forceDisposition ? ` · <em>${esc(d.forceDisposition)}</em>` : ''}</div>
+                    <div class="bf-dp-foot">
+                      <span class="bf-dp-counts">⚡ ${(d.stratagems || []).length} Strats · ★ ${(d.enhancements || []).length} Enh</span>
+                      ${isActiveArmyFac ? (
+                        isAct
+                          ? (validation.detachments.length > 1
+                            ? `<button type="button" class="btn btn-sm bf-rm-btn" data-bf-rm-det="${esc(d.id)}">✕ Remove</button>`
+                            : `<span style="font-size:10.5px;color:var(--primary);font-weight:800;">Selected</span>`)
+                          : (canStack
+                            ? `<button type="button" class="btn btn-sm btn-primary" data-bf-add-det="${esc(d.id)}">＋ Add (${dp} DP)</button>`
+                            : `<button type="button" class="btn btn-sm" data-bf-replace-det="${esc(d.id)}" title="Replaces current detachment(s) so DP stays within ${validation.dpLimit} DP">⇄ Select (${dp} DP)</button>`)
+                      ) : `<button type="button" class="btn btn-sm" data-bf-preview-det="${esc(d.id)}">${isPrev ? 'Viewing' : 'Inspect'}</button>`}
+                    </div>
+                  </div>
                 `;
               }).join('')}
             </div>
@@ -1768,29 +2466,50 @@
       `;
     }
 
+    // =========================================================================
+    // SUB-TAB 4: STRATAGEMS (ACTIVE DETACHMENTS · FACTION · ALL 29 ARMIES · CORE)
+    // =========================================================================
     _renderStratagemCardsHTML(army) {
-      const dets = getDetachmentsForFaction(this.CODEX, army.faction);
-      const activeDet = dets.find((d) => d.id === army.detachmentId) || dets[0] || null;
-      const detStrats = (activeDet && activeDet.stratagems ? activeDet.stratagems : []).map((s) => ({
-        ...s,
-        sourceLabel: activeDet.name,
-        isCore: false
-      }));
+      const viewFac = this.browseFaction || army.faction;
+      const selectedDets = getSelectedDetachments(army, this.CODEX);
+      const activeDetStrats = [];
+      for (const d of selectedDets) {
+        for (const s of (d.stratagems || [])) {
+          activeDetStrats.push({ ...s, sourceLabel: `${d.name} (${getDetachmentDp(d)} DP)`, factionLabel: d.faction, isCore: false });
+        }
+      }
+      const facDets = getDetachmentsForFaction(this.CODEX, viewFac === 'ALL' ? army.faction : viewFac);
+      const facStrats = [];
+      for (const d of facDets) {
+        for (const s of (d.stratagems || [])) {
+          facStrats.push({ ...s, sourceLabel: `${d.name} (${getDetachmentDp(d)} DP)`, factionLabel: d.faction, isCore: false });
+        }
+      }
+      const allArmiesStrats = [];
+      for (const d of ((this.CODEX && this.CODEX.DETACHMENTS) || [])) {
+        for (const s of (d.stratagems || [])) {
+          allArmiesStrats.push({ ...s, sourceLabel: `${d.faction} · ${d.name} (${getDetachmentDp(d)} DP)`, factionLabel: d.faction, isCore: false });
+        }
+      }
       const coreStrats = ((this.CODEX && this.CODEX.CORE_STRATAGEMS) || []).map((s) => ({
         ...s,
         sourceLabel: 'Core (11th Ed)',
+        factionLabel: 'Core',
         isCore: true
       }));
 
-      let list = this.stratSource === 'detachment' ? detStrats
-        : (this.stratSource === 'core' ? coreStrats : [...detStrats, ...coreStrats]);
+      let list = [];
+      if (this.stratSource === 'core') list = coreStrats;
+      else if (this.stratSource === 'faction') list = [...facStrats, ...coreStrats];
+      else if (this.stratSource === 'all-armies') list = [...coreStrats, ...allArmiesStrats];
+      else list = [...activeDetStrats, ...coreStrats];
 
       const q = (this.stratSearch || '').trim().toLowerCase();
       list = list.filter((s) => {
         if (!matchPhaseFilter(s.phase, this.stratPhase)) return false;
         if (!matchTurnFilter(s.turn, this.stratTurn)) return false;
         if (q) {
-          const hay = `${s.name} ${s.type} ${s.phase} ${s.when} ${s.target} ${s.effect} ${s.restrictions} ${s.sourceLabel}`.toLowerCase();
+          const hay = `${s.name} ${s.type} ${s.phase} ${s.when} ${s.target} ${s.effect} ${s.restrictions} ${s.sourceLabel} ${s.factionLabel}`.toLowerCase();
           return hay.includes(q);
         }
         return true;
@@ -1800,7 +2519,10 @@
         return `<div class="empty-note" style="grid-column:1 / -1;">No Stratagems match your current Phase / Turn / Search filters.</div>`;
       }
 
-      return list.map((s) => {
+      const cap = this.stratSource === 'all-armies' && !q ? 80 : list.length;
+      const shown = list.slice(0, cap);
+
+      return shown.map((s) => {
         const turnCls = classifyTurnClass(s.turn);
         return `
           <article class="bf-strat-card ${turnCls}">
@@ -1829,13 +2551,16 @@
             </div>
           </article>
         `;
-      }).join('');
+      }).join('') + (list.length > cap ? `<div class="empty-note" style="grid-column:1 / -1;">Showing first ${cap} of ${list.length.toLocaleString()} stratagems across all 29 armies — type in the search box or filter by Phase/Turn/Army to narrow instantly.</div>` : '');
     }
 
     _renderStratagemsTabHTML(army, validation) {
-      const det = validation.detachment;
-      const detCount = det ? (det.stratagems || []).length : 0;
+      const viewFac = this.browseFaction && this.browseFaction !== 'ALL' ? this.browseFaction : army.faction;
+      const activeDetStratCnt = validation.detachments.reduce((acc, d) => acc + ((d.stratagems || []).length), 0);
+      const facStratCnt = getDetachmentsForFaction(this.CODEX, viewFac).reduce((acc, d) => acc + ((d.stratagems || []).length), 0);
       const coreCount = ((this.CODEX && this.CODEX.CORE_STRATAGEMS) || []).length;
+      const totalAllCount = (this.CODEX && this.CODEX.TOTAL_STRATAGEMS) || (coreCount + facStratCnt);
+
       const phases = [
         { id: 'all', lbl: 'All Phases' },
         { id: 'command', lbl: 'Command' },
@@ -1853,14 +2578,16 @@
       ];
 
       return `
+        ${this._renderBrowseFactionBarHTML(army, 'Stratagems Codex')}
         <div class="bf-strat-toolbar">
           <div class="bf-strat-row">
             <div class="tab-strip">
-              <button type="button" class="tab-btn ${this.stratSource === 'all' ? 'active' : ''}" data-bf-strat-src="all">All (${detCount + coreCount})</button>
-              <button type="button" class="tab-btn ${this.stratSource === 'detachment' ? 'active' : ''}" data-bf-strat-src="detachment">${det ? esc(det.name) : 'Detachment'} (${detCount})</button>
-              <button type="button" class="tab-btn ${this.stratSource === 'core' ? 'active' : ''}" data-bf-strat-src="core">Core 11th Ed (${coreCount})</button>
+              <button type="button" class="tab-btn ${this.stratSource === 'active' ? 'active' : ''}" data-bf-strat-src="active">Active Detachments (${activeDetStratCnt + coreCount})</button>
+              <button type="button" class="tab-btn ${this.stratSource === 'faction' ? 'active' : ''}" data-bf-strat-src="faction">All ${esc(viewFac)} (${facStratCnt + coreCount})</button>
+              <button type="button" class="tab-btn ${this.stratSource === 'all-armies' ? 'active' : ''}" data-bf-strat-src="all-armies">🌐 All 29 Armies (${totalAllCount.toLocaleString()})</button>
+              <button type="button" class="tab-btn ${this.stratSource === 'core' ? 'active' : ''}" data-bf-strat-src="core">Core (${coreCount})</button>
             </div>
-            <input type="text" id="inpBfStratSearch" class="bf-search-input" value="${esc(this.stratSearch)}" placeholder="Search stratagems (e.g. Lance, Overwatch, Mortal, Fight)…" aria-label="Search Stratagems" />
+            <input type="text" id="inpBfStratSearch" class="bf-search-input" value="${esc(this.stratSearch)}" placeholder="Search stratagems (e.g. Lance, Overwatch, Fight on Death, Mortal)…" aria-label="Search Stratagems" />
           </div>
           <div class="bf-strat-row">
             <div class="bf-pill-group" role="group" aria-label="Filter by Phase">
@@ -1877,110 +2604,143 @@
       `;
     }
 
+    // =========================================================================
+    // MAIN SHELL RENDER
+    // =========================================================================
     render() {
       if (!this.container) return;
       const army = this.getActiveArmy();
-      const cat = this.getCatalog() || [];
       const catMap = this._getCatalogMap();
       const validation = validateArmy(army, catMap, this.CODEX);
       this._syncTopBadge(validation);
 
-      const factions = Array.from(new Set(cat.map((u) => u.faction || 'Custom'))).sort();
+      const factions = this._getAllFactions();
       const dets = getDetachmentsForFaction(this.CODEX, army.faction);
-      const activeDet = validation.detachment;
+      const selectedDets = validation.detachments;
+      const activeDetIds = new Set(selectedDets.map((d) => d.id));
       const fCol = this._factionColor(army.faction);
       const pctFill = Math.min(100, Math.round((validation.totalPts / Math.max(1, validation.limit)) * 100));
       const overBudget = validation.totalPts > validation.limit;
-      const detCount = activeDet ? (activeDet.stratagems || []).length : 0;
-      const coreCount = ((this.CODEX && this.CODEX.CORE_STRATAGEMS) || []).length;
+      const totalDetsAll = ((this.CODEX && this.CODEX.DETACHMENTS) || []).length;
+      const totalStratsAll = (this.CODEX && this.CODEX.TOTAL_STRATAGEMS) || 0;
+      const activeStratCnt = selectedDets.reduce((acc, d) => acc + ((d.stratagems || []).length), 0);
+      const alliance = FACTION_ALLIANCE[army.faction];
+      const hasAllies = alliance === 'Imperium' || alliance === 'Chaos';
 
-      // Group SM chapter detachments cleanly in the top Detachment dropdown
+      // Build Detachment quick-picker dropdown showing exact 1–3 DP cost & "+ Add" options when DP remain!
+      const fittingToAdd = dets.filter((d) => !activeDetIds.has(d.id) && getDetachmentDp(d) <= validation.remainingDp);
       let detOptionsHtml = '';
+      if (fittingToAdd.length && validation.remainingDp > 0) {
+        detOptionsHtml += `<optgroup label="＋ Stack Additional Detachment (${validation.remainingDp} DP remaining)">` +
+          fittingToAdd.map((d) => `<option value="ADD:${esc(d.id)}">＋ Add: ${esc(d.name)} (${getDetachmentDp(d)} DP)</option>`).join('') +
+          `</optgroup>`;
+      }
+      const renderDetOpt = (d) => {
+        const dp = getDetachmentDp(d);
+        const sel = selectedDets.length === 1 && selectedDets[0].id === d.id;
+        const mark = activeDetIds.has(d.id) ? '✓ ' : '';
+        return `<option value="${esc(d.id)}" ${sel ? 'selected' : ''}>${mark}${esc(d.name)} (${dp} DP)</option>`;
+      };
+      if (selectedDets.length > 1) {
+        detOptionsHtml = `<option value="" selected>${selectedDets.length} Detachments (${validation.usedDp}/${validation.dpLimit} DP) — Add or Swap…</option>` + detOptionsHtml;
+      }
       if (SM_CHAPTERS.has(army.faction)) {
         const own = dets.filter((d) => d.faction === army.faction);
         const shared = dets.filter((d) => d.faction !== army.faction);
-        if (own.length) {
-          detOptionsHtml += `<optgroup label="${esc(army.faction)} Chapter Detachments">` +
-            own.map((d) => `<option value="${esc(d.id)}" ${activeDet && activeDet.id === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('') +
-            `</optgroup>`;
-        }
-        if (shared.length) {
-          detOptionsHtml += `<optgroup label="Codex: Space Marines Detachments">` +
-            shared.map((d) => `<option value="${esc(d.id)}" ${activeDet && activeDet.id === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('') +
-            `</optgroup>`;
-        }
+        if (own.length) detOptionsHtml += `<optgroup label="${esc(army.faction)} Chapter Detachments">${own.map(renderDetOpt).join('')}</optgroup>`;
+        if (shared.length) detOptionsHtml += `<optgroup label="Codex: Space Marines Detachments">${shared.map(renderDetOpt).join('')}</optgroup>`;
       } else {
-        detOptionsHtml = dets.map((d) => `<option value="${esc(d.id)}" ${activeDet && activeDet.id === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('');
+        detOptionsHtml += `<optgroup label="Switch Primary Detachment (${dets.length} Official)">${dets.map(renderDetOpt).join('')}</optgroup>`;
       }
 
-      const mainBody = this.subTab === 'detachment'
-        ? this._renderDetachmentTabHTML(army, validation)
-        : (this.subTab === 'stratagems'
-          ? this._renderStratagemsTabHTML(army, validation)
-          : `
-            <!-- Active Detachment Quick Summary Strip -->
-            ${activeDet ? `
+      const mainBody = this.subTab === 'codexes'
+        ? this._renderAllCodexesTabHTML(army)
+        : (this.subTab === 'detachment'
+          ? this._renderDetachmentTabHTML(army, validation)
+          : (this.subTab === 'stratagems'
+            ? this._renderStratagemsTabHTML(army, validation)
+            : `
+              <!-- Active Detachments & Official 11th Ed 3-DP Budget Strip -->
               <div class="bf-active-det-banner" style="border-left-color:${fCol}">
-                <div class="bf-adb-text">
-                  <span class="bf-adb-lbl">ACTIVE DETACHMENT:</span>
-                  <strong>${esc(activeDet.name)}</strong>
-                  ${activeDet.rules && activeDet.rules[0] ? `<span class="bf-adb-rule">— ${esc(activeDet.rules[0].name)}</span>` : ''}
+                <div class="bf-adb-text" style="flex-direction:column;align-items:flex-start;gap:6px;">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span class="bf-adb-lbl">DETACHMENTS (${validation.usedDp} / ${validation.dpLimit} DP):</span>
+                    ${this._renderDpPipsHTML(validation.usedDp, validation.dpLimit, validation.dpOverBudget)}
+                    ${validation.remainingDp > 0 ? `<span class="bf-dp-rem">＋ ${validation.remainingDp} DP left — take another Detachment!</span>` : ''}
+                    ${validation.isLoneIncursionException ? `<span class="bf-disp-pill">✓ Lone 3 DP Incursion</span>` : ''}
+                  </div>
+                  <div class="bf-active-det-chips">
+                    ${selectedDets.map((d) => `
+                      <span class="bf-det-chip">
+                        <span class="bf-dp-badge dp-${getDetachmentDp(d)}">${getDetachmentDp(d)} DP</span>
+                        <strong>${esc(d.name)}</strong>
+                        ${d.forceDisposition ? `<span class="bf-det-chip-disp">${esc(d.forceDisposition)}</span>` : ''}
+                        ${selectedDets.length > 1 ? `<button type="button" class="bf-det-chip-x" data-bf-rm-det="${esc(d.id)}" title="Remove ${esc(d.name)}">×</button>` : ''}
+                      </span>
+                    `).join('')}
+                  </div>
                 </div>
                 <div class="bf-adb-actions">
-                  <button type="button" class="btn btn-sm" data-bf-tab="detachment">📜 Detachment Rules</button>
-                  <button type="button" class="btn btn-sm" data-bf-tab="stratagems">⚡ ${detCount} Stratagems</button>
+                  <button type="button" class="btn btn-sm ${validation.remainingDp > 0 ? 'btn-primary' : ''}" data-bf-tab="detachment">${validation.remainingDp > 0 ? `＋ Add Detachment (${validation.remainingDp} DP)` : '📜 Detachment Rules'}</button>
+                  <button type="button" class="btn btn-sm" data-bf-tab="stratagems">⚡ ${activeStratCnt} Stratagems</button>
                 </div>
               </div>
-            ` : ''}
 
-            <div class="bf-forge-grid">
-              <!-- LEFT: ADD UNITS CATALOG -->
-              <section class="bf-pane">
-                <div class="bf-pane-head">
-                  <strong>Add Units — ${esc(army.faction)}</strong>
-                  ${SM_CHAPTERS.has(army.faction) ? `
-                    <button type="button" id="btnBfToggleSharedSM" class="toggle-chip ${this.includeSharedSM ? 'on' : ''}" style="padding:3px 8px;font-size:11px;">
-                      <span class="dot"></span> + Codex Space Marines
-                    </button>
-                  ` : ''}
-                </div>
-                <div class="bf-cat-filters">
-                  <input type="text" id="inpBfUnitSearch" class="bf-search-input" value="${esc(this.catalogSearch)}" placeholder="Search ${esc(army.faction)} units or keywords…" aria-label="Search faction units" />
-                  <div class="bf-pill-group">
-                    ${[
-                      ['all', 'All'],
-                      ['character', 'Characters'],
-                      ['battleline', 'Battleline'],
-                      ['transport', 'Transports'],
-                      ['other', 'Other']
-                    ].map(([k, lbl]) => `<button type="button" class="preset-pill ${this.catalogRole === k ? 'active-pill' : ''}" data-bf-role="${k}">${lbl}</button>`).join('')}
+              <div class="bf-forge-grid">
+                <!-- LEFT: ADD UNITS CATALOG -->
+                <section class="bf-pane">
+                  <div class="bf-pane-head">
+                    <strong>Add Units — ${this.catalogScope === 'all' ? 'All 29 Armies (1,010 Units)' : esc(army.faction)}</strong>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+                      ${SM_CHAPTERS.has(army.faction) && this.catalogScope !== 'all' ? `
+                        <button type="button" id="btnBfToggleSharedSM" class="toggle-chip ${this.includeSharedSM ? 'on' : ''}" style="padding:3px 8px;font-size:11px;">
+                          <span class="dot"></span> + Codex SM
+                        </button>
+                      ` : ''}
+                    </div>
                   </div>
-                </div>
-                <div id="bfCatalogList" class="bf-catalog-list">
-                  ${this._renderCatalogItemsHTML(army)}
-                </div>
-              </section>
+                  <div class="bf-cat-filters">
+                    <div class="bf-pill-group">
+                      <button type="button" class="preset-pill ${this.catalogScope === 'faction' ? 'active-pill' : ''}" data-bf-scope="faction">${esc(army.faction)}</button>
+                      ${hasAllies ? `<button type="button" class="preset-pill ${this.catalogScope === 'allies' ? 'active-pill' : ''}" data-bf-scope="allies">+ Allied Units</button>` : ''}
+                      <button type="button" class="preset-pill ${this.catalogScope === 'all' ? 'active-pill' : ''}" data-bf-scope="all">🌐 All 29 Armies</button>
+                    </div>
+                    <input type="text" id="inpBfUnitSearch" class="bf-search-input" value="${esc(this.catalogSearch)}" placeholder="Search ${this.catalogScope === 'all' ? 'all 1,010 units across 29 armies' : esc(army.faction) + ' units'}…" aria-label="Search units" />
+                    <div class="bf-pill-group">
+                      ${[
+                        ['all', 'All'],
+                        ['character', 'Characters'],
+                        ['battleline', 'Battleline'],
+                        ['transport', 'Transports'],
+                        ['other', 'Other']
+                      ].map(([k, lbl]) => `<button type="button" class="preset-pill ${this.catalogRole === k ? 'active-pill' : ''}" data-bf-role="${k}">${lbl}</button>`).join('')}
+                    </div>
+                  </div>
+                  <div id="bfCatalogList" class="bf-catalog-list">
+                    ${this._renderCatalogItemsHTML(army)}
+                  </div>
+                </section>
 
-              <!-- RIGHT: YOUR ARMY ROSTER -->
-              <section class="bf-pane">
-                <div class="bf-pane-head">
-                  <strong>Mustered Roster (${army.entries.length} Unit${army.entries.length === 1 ? '' : 's'})</strong>
-                  <span class="bf-enh-counter">Enhancements: <strong>${validation.enhCount} / 3</strong></span>
-                </div>
-                ${validation.issues.length ? `
-                  <div class="bf-validation-box warn">
-                    <strong>⚠ Muster Alerts:</strong>
-                    <ul>${validation.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
+                <!-- RIGHT: YOUR ARMY ROSTER -->
+                <section class="bf-pane">
+                  <div class="bf-pane-head">
+                    <strong>Mustered Roster (${army.entries.length} Unit${army.entries.length === 1 ? '' : 's'})</strong>
+                    <span class="bf-enh-counter">DP: <strong>${validation.usedDp}/${validation.dpLimit}</strong> · Enh: <strong>${validation.enhCount}/${validation.maxEnh}</strong></span>
                   </div>
-                ` : (army.entries.length ? `
-                  <div class="bf-validation-box ok">✓ Valid 11th Edition Muster · Ready for Battle!</div>
-                ` : '')}
-                <div class="bf-roster-scroll">
-                  ${this._renderRosterPaneHTML(army, validation)}
-                </div>
-              </section>
-            </div>
-          `);
+                  ${validation.issues.length ? `
+                    <div class="bf-validation-box warn">
+                      <strong>⚠ Muster Alerts:</strong>
+                      <ul>${validation.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
+                    </div>
+                  ` : (army.entries.length ? `
+                    <div class="bf-validation-box ok">✓ Valid 11th Edition Muster · ${validation.usedDp}/${validation.dpLimit} Detachment Points · Ready for Battle!</div>
+                  ` : '')}
+                  <div class="bf-roster-scroll">
+                    ${this._renderRosterPaneHTML(army, validation)}
+                  </div>
+                </section>
+              </div>
+            `));
 
       this.container.innerHTML = `
         <section class="card bf-shell">
@@ -1988,24 +2748,27 @@
           <div class="bf-header" style="border-top: 2px solid ${fCol};">
             <div class="bf-header-top">
               <div class="bf-roster-switcher">
-                <label class="bf-field-lbl">Saved Armies
+                <label class="bf-field-lbl">Saved Armies (${this.armies.length})
                   <select id="selBfArmySwitch" aria-label="Select Saved Army">
                     ${this.armies.map((a) => `<option value="${esc(a.id)}" ${a.id === army.id ? 'selected' : ''}>${esc(a.name || 'Untitled Army')} (${esc(a.faction)})</option>`).join('')}
                   </select>
                 </label>
-                <button type="button" id="btnBfNewArmy" class="btn btn-sm btn-primary">＋ New</button>
+                <button type="button" id="btnBfNewArmy" class="btn btn-sm btn-primary" title="Create a new army from any of all 29 Warhammer 40K factions">＋ New Army</button>
                 <button type="button" id="btnBfImportExport" class="btn btn-sm" title="Import or Export armies as JSON, Backup Bundle, Share Link, or 40K App Text">⇅ Import / Export</button>
                 <button type="button" id="btnBfShareArmy" class="btn btn-sm" title="Share a direct phone-ready link to this army roster">🔗 Share</button>
                 <button type="button" id="btnBfExportList" class="btn btn-sm" title="Quick-copy official Warhammer 40K App formatted text list">📋 Copy List</button>
                 <button type="button" id="btnBfDeleteArmy" class="btn btn-sm bf-rm-btn" title="${this.armies.length > 1 ? 'Delete current army' : 'Clear all units'}">🗑</button>
               </div>
 
-              <!-- Live Points Progress Bar -->
-              <div class="bf-points-box ${overBudget ? 'over' : ''}">
+              <!-- Live Points & 11th Ed Detachment Points Progress Box -->
+              <div class="bf-points-box ${(overBudget || validation.dpOverBudget) ? 'over' : ''}">
                 <div class="bf-points-row">
                   <span class="bf-points-num">${validation.totalPts.toLocaleString()} / ${validation.limit.toLocaleString()} <span>PTS</span></span>
+                  <span class="bf-dp-header-pill ${validation.dpOverBudget ? 'over' : ''}" title="11th Edition Detachment Points spent / allowed for ${esc(validation.sizeLabel)}">
+                    ${validation.usedDp}/${validation.dpLimit} DP
+                  </span>
                   <span class="bf-valid-pill ${validation.valid ? 'ok' : (army.entries.length ? 'warn' : '')}">
-                    ${validation.valid ? '✓ Valid' : (army.entries.length ? `⚠ ${validation.issues.length} Alert${validation.issues.length > 1 ? 's' : ''}` : 'Empty')}
+                    ${validation.valid ? '✓ Valid' : (army.entries.length ? `⚠ ${validation.issues.length}` : 'Empty')}
                   </span>
                 </div>
                 <div class="bf-points-track">
@@ -2014,38 +2777,46 @@
               </div>
             </div>
 
-            <!-- Army Configuration Strip (Name · Faction · Detachment · Battle Size) -->
+            <!-- Army Configuration Strip (Name · Faction · Detachment(s) · Battle Size) -->
             <div class="bf-config-grid">
               <label class="bf-field-lbl">Army Name
                 <input type="text" id="inpBfArmyName" value="${esc(army.name)}" placeholder="My Strike Force…" />
               </label>
-              <label class="bf-field-lbl">Army Faction (29 Armies)
+              <label class="bf-field-lbl">Army Faction (${factions.length} Armies)
                 <select id="selBfFaction">
-                  ${factions.map((f) => `<option value="${esc(f)}" ${f === army.faction ? 'selected' : ''}>${esc(f)}</option>`).join('')}
+                  ${ALLIANCE_ORDER.map((al) => {
+                    const facs = factions.filter((f) => (FACTION_ALLIANCE[f] || 'Imperium') === al.id);
+                    return `<optgroup label="${al.icon} ${esc(al.label)}">` +
+                      facs.map((f) => `<option value="${esc(f)}" ${f === army.faction ? 'selected' : ''}>${esc(f)}</option>`).join('') +
+                      `</optgroup>`;
+                  }).join('')}
                 </select>
               </label>
-              <label class="bf-field-lbl">Detachment (${dets.length} Official)
+              <label class="bf-field-lbl">Detachment(s) · ${validation.usedDp}/${validation.dpLimit} DP
                 <select id="selBfDetachment">
                   ${detOptionsHtml}
                 </select>
               </label>
-              <label class="bf-field-lbl">Battle Size
+              <label class="bf-field-lbl">Battle Size &amp; DP Budget
                 <select id="selBfBattleSize">
-                  ${BATTLE_SIZES.map((b) => `<option value="${b.id}" ${b.id === army.battleSize ? 'selected' : ''}>${b.label} (${b.limit.toLocaleString()} pts)</option>`).join('')}
+                  ${BATTLE_SIZES.map((b) => `<option value="${b.id}" ${b.id === army.battleSize ? 'selected' : ''}>${b.label} (${b.limit.toLocaleString()} pts · ${b.dpLimit} DP)</option>`).join('')}
                 </select>
               </label>
             </div>
 
             <!-- Warhammer 40K App Inner Command Sub-Tabs -->
             <div class="bf-subtabs" role="tablist">
+              <button type="button" class="bf-subtab ${this.subTab === 'codexes' ? 'active' : ''}" data-bf-tab="codexes" role="tab">
+                📚 All 29 Armies &amp; Codexes <span class="bf-tab-cnt">${factions.length}</span>
+              </button>
               <button type="button" class="bf-subtab ${this.subTab === 'roster' ? 'active' : ''}" data-bf-tab="roster" role="tab">
                 📋 Battle Forge Roster <span class="bf-tab-cnt">${army.entries.length}</span>
               </button>
               <button type="button" class="bf-subtab ${this.subTab === 'detachment' ? 'active' : ''}" data-bf-tab="detachment" role="tab">
-                📜 Detachments &amp; Army Rules <span class="bf-tab-cnt">${dets.length}</span>
+                📜 Detachments &amp; Rules <span class="bf-tab-cnt">${totalDetsAll}</span>
               </button>
               <button type="button" class="bf-subtab ${this.subTab === 'stratagems' ? 'active' : ''}" data-bf-tab="stratagems" role="tab">
-                ⚡ Stratagems <span class="bf-tab-cnt">${detCount + coreCount}</span>
+                ⚡ Stratagems <span class="bf-tab-cnt">${totalStratsAll.toLocaleString()}</span>
               </button>
             </div>
           </div>
@@ -2062,9 +2833,16 @@
   return {
     ArmyBuilderController,
     BATTLE_SIZES,
+    ALLIANCE_ORDER,
+    FACTION_ALLIANCE,
+    FACTION_ICON_SPRITE,
     DEFAULT_PUBLIC_SHARE_URL,
     classifyUnitRole,
+    getDetachmentDp,
     getDetachmentsForFaction,
+    getSelectedDetachments,
+    getDetachmentBudget,
+    getAllSelectedEnhancements,
     getCostTiersForUnit,
     computeEntryPoints,
     validateArmy,

@@ -40,6 +40,7 @@ CSV_FILES = [
     "Datasheets_abilities.csv",
     "Abilities.csv",
     "Enhancements.csv",
+    "Detachments.csv",
     "Detachment_abilities.csv",
     "Stratagems.csv",
     "Datasheets_leader.csv",
@@ -1058,8 +1059,11 @@ SM_CHAPTER_DETACHMENTS = {
     "Darkflight Pursuit": "Dark Angels",
     "Champions of Fenris": "Space Wolves",
     "Saga of the Beastslayer": "Space Wolves",
+    "Saga of the Great Wolf": "Space Wolves",
     "Vow-sworn Crusaders": "Black Templars",
     "Marshal's Household": "Black Templars",
+    "Fist of the God-Emperor": "Black Templars",
+    "Black Spear Task Force": "Deathwatch",
     "Deathwatch Support": "Deathwatch",
 }
 
@@ -1216,7 +1220,28 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, last_u
             "description": format_rich_text(r.get("description") or ""),
         })
 
-    # 3. Detachments & Detachment Rules from Detachment_abilities.csv
+    # 3. Official Detachment Points (1-3 DP), Force Disposition & Type from Detachments.csv
+    det_csv_info = {}
+    for r in load_csv(cache_dir, "Detachments.csv"):
+        did = (r.get("id") or "").strip()
+        if not did:
+            continue
+        dtype = strip_html(r.get("type") or "")
+        dp_raw = (r.get("dp") or "").strip()
+        dp_val = parse_int(dp_raw, 0) if dp_raw else 0
+        det_csv_info[did] = {
+            "faction_id": (r.get("faction_id") or "").strip(),
+            "name": strip_html(r.get("name") or ""),
+            "legend": strip_html(r.get("legend") or ""),
+            "type": dtype,
+            "isBoarding": "boarding" in dtype.lower(),
+            "dp": dp_val,
+            "forceDisposition": strip_html(r.get("force_disposition") or ""),
+        }
+        if "boarding" in dtype.lower():
+            ba_det_ids.add(did)
+
+    # 3b. Detachments & Detachment Rules from Detachment_abilities.csv
     da_by_det = defaultdict(list)
     det_meta = {}
     for r in load_csv(cache_dir, "Detachment_abilities.csv"):
@@ -1237,6 +1262,15 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, last_u
         if rname and rdesc:
             da_by_det[did].append({"name": rname, "legend": rleg, "description": rdesc})
 
+    # Include any Matched Play detachments in Detachments.csv that might not have a row in Detachment_abilities.csv
+    for did, info in det_csv_info.items():
+        if info["isBoarding"] or did in det_meta:
+            continue
+        fid = info["faction_id"]
+        fname = factions_map.get(fid, "")
+        if fname and fname != "Unbound Adversaries" and info["name"]:
+            det_meta[did] = (fid, fname, info["name"])
+
     detachments = []
     seen_det_key = set()
     total_strats = len(core_strats)
@@ -1244,6 +1278,7 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, last_u
         sts = st_by_det.get(did, [])
         ens = en_by_det.get(did, [])
         rules = da_by_det.get(did, [])
+        csv_row = det_csv_info.get(did, {})
         if not rules and not sts:
             continue
         # Deduplicate duplicate Wahapedia detachment rows keeping the richest entry
@@ -1258,18 +1293,23 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, last_u
         ens.sort(key=lambda x: (x["pts"], x["name"]))
         total_strats += len(sts)
 
-        detachments.append({
+        dp_val = csv_row.get("dp") or (3 if len(sts) >= 6 else (2 if len(sts) >= 4 else 1))
+        det_obj = {
             "id": "det-" + slugify(out_faction[:6] + "-" + dname)[:50],
             "wahaId": did,
             "name": dname,
             "faction": out_faction,
+            "dp": dp_val,
+            "forceDisposition": csv_row.get("forceDisposition") or "",
+            "legend": csv_row.get("legend") or "",
             "isSpaceMarineCodex": bool(fname == "Space Marines" and not chapter),
             "rules": rules,
             "stratagems": sts,
             "enhancements": ens,
-        })
+        }
+        detachments.append(det_obj)
 
-    detachments.sort(key=lambda x: (x["faction"], -len(x["stratagems"]), x["name"]))
+    detachments.sort(key=lambda x: (x["faction"], -x["dp"], -len(x["stratagems"]), x["name"]))
 
     # 4. Official Army Rules per Faction from Abilities.csv
     skip_ab = {
