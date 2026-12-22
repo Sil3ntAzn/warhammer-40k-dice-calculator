@@ -35,10 +35,23 @@ An interactive, visually rich **Warhammer 40,000 (11th Edition)** combat probabi
   - Inline **Edit Profile** modal updates base stats, keywords, model artwork, and weapon profiles live across Attacker and Defender.
   - **Datasheet Sync / JSON Updater** imports/exports JSON profiles (persisted in `localStorage`) so you can keep profiles synchronized whenever Games Workshop releases new Codexes or Balance Dataslates.
 
+- **Add or Remove Enhancements (Official Detachment & Custom Builder)**:
+  - Equip or remove enhancements with one click on both Attacker and Defender (26 built-in faction & universal enhancements including *Fire Discipline*, *The Honour Vehement*, *Artificer Armour*, *Headwoppa's Killchoppa*, *Supa-Cybork Body*, *Auric Mantle*, *Adaptive Biology*, *Nether-Realm Casket*, *Exemplar of the Kauyon*, *Unyielding Paragon*, and more).
+  - Create and save your own custom offensive or defensive enhancements (persisted in `localStorage`) with live Base → Effective stat and weapon profile updates.
+- **One-Click Windows Program Launcher**:
+  - Double-click **`40K Dice Calculator.exe`** (or **`Start-40K-Calculator.bat`**) to open the calculator directly in its own standalone desktop app window with automatic local hosting and clean shutdown when closed.
+
 ## Quick Start
 
-Zero build step required:
+### Option A — One-Click Program (Windows)
+Double-click **`40K Dice Calculator.exe`** (or **`Start-40K-Calculator.bat`**) in the project folder to launch the calculator immediately in a dedicated desktop app window.
 
+To rebuild the `.exe` from source (`launcher/Program.cs`):
+```powershell
+powershell -ExecutionPolicy Bypass -File launcher\build-exe.ps1
+```
+
+### Option B — Browser / GitHub Pages
 1. Open `index.html` directly in any modern web browser (or serve via GitHub Pages / local HTTP server).
 2. Run the automated 11th Edition rules verification suite with Node.js:
 
@@ -50,16 +63,22 @@ node tests/engine.test.mjs
 
 ```text
 warhammer-40k-dice-calculator/
+├── 40K Dice Calculator.exe  # One-click Windows desktop app launcher (built from launcher/Program.cs)
+├── Start-40K-Calculator.bat # Double-clickable script launcher fallback
 ├── index.html               # Main application page
 ├── styles.css               # Dark & Light tactical cogitator theme
 ├── data/
 │   ├── rules-11th.js        # 22 official 11th Edition weapon abilities & core rules
 │   ├── datasheets-11th.js   # 17 verified 11th Edition datasheets across 10 factions
+│   ├── enhancements-11th.js # 26 official faction & universal enhancements
 │   └── unit-models.js       # 17 bespoke miniature SVG models
 ├── engine/
 │   └── dice-engine.js       # Pure 11th Edition analytical + 20,000-trial simulation engine
 ├── ui/
-│   └── app.js               # Interactive UI, canvas charts, live dice tray & JSON updater
+│   └── app.js               # Interactive UI, canvas charts, live dice tray, Enhancements & JSON updater
+├── launcher/
+│   ├── Program.cs           # Zero-dependency C# Windows desktop launcher source
+│   └── build-exe.ps1        # Reproducible .exe & icon build script
 └── tests/
     └── engine.test.mjs      # Automated Node.js test suite for 11th Ed rules accuracy
 ```

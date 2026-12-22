@@ -142,9 +142,37 @@
   function computeEffectiveDefender(defender, phase, defOpts) {
     const o = defOpts || {};
     const baseT = Math.max(1, Number(defender.stats.T) || 4);
-    const effT = Math.max(1, baseT + (Number(o.toughnessMod) || 0));
+    let enhTMod = 0;
+    let enhWMod = 0;
+    let enhSetSv = null;
+    let enhInv = null;
+    let enhFnp = null;
+    let enhStealth = false;
+    let enhAoC = false;
+    let enhDmgMod = null;
+    let enhSaveReroll = 'none';
+
+    const defEnhancements = (o.enhancements || []).filter((en) =>
+      en && (en.role === 'defender' || en.role === 'both') && (en.phase === 'both' || en.phase === phase)
+    );
+    for (const en of defEnhancements) {
+      const e = en.effect || {};
+      if (e.toughnessMod) enhTMod += Number(e.toughnessMod);
+      if (e.woundsMod) enhWMod += Number(e.woundsMod);
+      if (e.setSv) enhSetSv = enhSetSv ? Math.min(enhSetSv, Number(e.setSv)) : Number(e.setSv);
+      if (e.grantInv) enhInv = enhInv ? Math.min(enhInv, Number(e.grantInv)) : Number(e.grantInv);
+      if (e.grantFnp) enhFnp = enhFnp ? Math.min(enhFnp, Number(e.grantFnp)) : Number(e.grantFnp);
+      if (e.grantStealth) enhStealth = true;
+      if (e.armorOfContempt) enhAoC = true;
+      if (e.defDamageMod === 'half') enhDmgMod = 'half';
+      else if (e.defDamageMod === 'minus1' && enhDmgMod !== 'half') enhDmgMod = 'minus1';
+      if (e.saveReroll) enhSaveReroll = bestReroll(enhSaveReroll, e.saveReroll);
+    }
+
+    const effT = Math.max(1, baseT + (Number(o.toughnessMod) || 0) + enhTMod);
 
     const baseSv = Math.max(2, Math.min(7, Number(defender.stats.Sv) || 4));
+    const effSv = enhSetSv ? Math.min(baseSv, enhSetSv) : baseSv;
     const baseInv = defender.stats.Inv ? Number(defender.stats.Inv) : null;
     const invRangedOnly = Boolean(defender.stats.invRangedOnly);
 
@@ -153,6 +181,10 @@
     if (baseInv && invRangedOnly && phase === 'fighting') {
       effInv = null;
       invNotes.push(`Base ${baseInv}+ Inv is Ranged-only (Ion Shield)`);
+    }
+    if (enhInv) {
+      effInv = effInv ? Math.min(effInv, enhInv) : enhInv;
+      invNotes.push(`Enhancement: ${enhInv}+ Inv`);
     }
 
     // Active defender unit abilities
@@ -188,14 +220,16 @@
       }
     }
 
-    const fnp = o.fnp ? Number(o.fnp) : (defender.stats.Fnp ? Number(defender.stats.Fnp) : null);
-    const stealth = Boolean(o.stealth);
+    const baseFnp = o.fnp ? Number(o.fnp) : (defender.stats.Fnp ? Number(defender.stats.Fnp) : null);
+    const fnp = enhFnp ? (baseFnp ? Math.min(baseFnp, enhFnp) : enhFnp) : baseFnp;
+    const stealth = Boolean(o.stealth) || enhStealth;
     const inCover = Boolean(o.inCover);
-    const armorOfContempt = Boolean(o.armorOfContempt);
-    const damageMod = o.damageMod || 'none'; // 'none' | 'minus1' | 'half'
-    const saveReroll = o.saveReroll || 'none'; // 'none' | 'ones' | 'failed'
+    const armorOfContempt = Boolean(o.armorOfContempt) || enhAoC;
+    const damageMod = (o.damageMod && o.damageMod !== 'none') ? o.damageMod : (enhDmgMod || 'none');
+    const saveReroll = bestReroll(o.saveReroll || 'none', enhSaveReroll);
     const models = Math.max(1, Number(o.models !== undefined ? o.models : defender.models) || 1);
-    const W = Math.max(1, Number(defender.stats.W) || 1);
+    const baseW = Math.max(1, Number(defender.stats.W) || 1);
+    const W = Math.max(1, baseW + enhWMod);
     const woundedFirstModelHp = o.woundedFirstModelHp && o.woundedFirstModelHp < W
       ? Math.max(1, Number(o.woundedFirstModelHp))
       : W;
@@ -204,10 +238,12 @@
       baseT,
       effT,
       baseSv,
+      effSv,
       baseInv,
       effInv,
       invRangedOnly,
       invNotes,
+      baseW,
       W,
       models,
       woundedFirstModelHp,
@@ -219,7 +255,8 @@
       saveReroll,
       dutyEternalActive,
       keywords: normalizeKeywords(defender.keywords),
-      activeAbilities
+      activeAbilities,
+      defEnhancements
     };
   }
 
@@ -277,7 +314,10 @@
     let abilityStrengthMod = 0;
     let abilityApMod = 0;
     let abilityAttacksMod = 0;
+    let abilityDamageMod = 0;
     let abilityBsImprove = 0;
+    let abilityCritHitOn = 6;
+    let abilityCritWoundOn = 6;
     let abilityHitReroll = 'none';
     let abilityWoundReroll = 'none';
     let damageReroll = false;
@@ -291,10 +331,31 @@
       if (e.strengthMod) abilityStrengthMod += e.strengthMod;
       if (e.apMod) abilityApMod += e.apMod;
       if (e.attacksMod) abilityAttacksMod += e.attacksMod;
+      if (e.damageMod) abilityDamageMod += e.damageMod;
       if (e.bsImprove && phase === 'shooting') abilityBsImprove += e.bsImprove;
       if (e.hitReroll) abilityHitReroll = bestReroll(abilityHitReroll, e.hitReroll);
       if (e.woundReroll) abilityWoundReroll = bestReroll(abilityWoundReroll, e.woundReroll);
       if (e.damageReroll) damageReroll = true;
+    }
+
+    // Apply equipped Attacker Enhancements for this phase
+    const atkEnhancements = (atkOpts.enhancements || []).filter((en) =>
+      en && (en.role === 'attacker' || en.role === 'both') && (en.phase === 'both' || en.phase === phase)
+    );
+    for (const en of atkEnhancements) {
+      const e = en.effect || {};
+      if (e.grantAbility) grantedAbilities.push({ ...e.grantAbility, fromEnhancement: en.name });
+      if (e.hitMod) abilityHitMod += Number(e.hitMod);
+      if (e.woundMod) abilityWoundMod += Number(e.woundMod);
+      if (e.strengthMod) abilityStrengthMod += Number(e.strengthMod);
+      if (e.apMod) abilityApMod += Number(e.apMod);
+      if (e.attacksMod) abilityAttacksMod += Number(e.attacksMod);
+      if (e.damageMod) abilityDamageMod += Number(e.damageMod);
+      if (e.bsImprove && phase === 'shooting') abilityBsImprove += Number(e.bsImprove);
+      if (e.critHitOn) abilityCritHitOn = Math.min(abilityCritHitOn, Number(e.critHitOn));
+      if (e.critWoundOn) abilityCritWoundOn = Math.min(abilityCritWoundOn, Number(e.critWoundOn));
+      if (e.hitReroll) abilityHitReroll = bestReroll(abilityHitReroll, e.hitReroll);
+      if (e.woundReroll) abilityWoundReroll = bestReroll(abilityWoundReroll, e.woundReroll);
     }
 
     const allAbilities = mergeAbilityList(weapon.abilities, grantedAbilities);
@@ -432,7 +493,10 @@
     const netHitMod = Math.max(-1, Math.min(1, rawHitMod));
 
     // Critical Hit threshold
-    let critHitThreshold = Math.max(2, Math.min(6, Number(atkOpts.critHitOn) || 6));
+    let critHitThreshold = Math.min(
+      Math.max(2, Math.min(6, Number(atkOpts.critHitOn) || 6)),
+      abilityCritHitOn
+    );
     if (hasActive('CONVERSION')) critHitThreshold = Math.min(critHitThreshold, 4);
 
     // Hit Re-rolls (forbidden under Indirect Fire Sec 10.07!)
@@ -467,8 +531,11 @@
     if (effDef.dutyEternalActive && effS > effDef.effT) rawWoundMod -= 1;
     const netWoundMod = Math.max(-1, Math.min(1, rawWoundMod));
 
-    // Critical Wound threshold (Anti-Keyword Y+)
-    let critWoundThreshold = Math.max(2, Math.min(6, Number(atkOpts.critWoundOn) || 6));
+    // Critical Wound threshold (Anti-Keyword Y+ & Enhancements)
+    let critWoundThreshold = Math.min(
+      Math.max(2, Math.min(6, Number(atkOpts.critWoundOn) || 6)),
+      abilityCritWoundOn
+    );
     let antiTriggered = null;
     for (const ab of abilityStatus) {
       if (ab.id === 'ANTI' && ab.active && ab.value) {
@@ -485,17 +552,18 @@
     if (isTwinLinked) woundReroll = bestReroll(woundReroll, 'failed');
 
     // --- 4. SAVING THROW (NO COVER BONUS TO SAVE IN 11th ED!) ---
-    const armorSaveNeeded = effDef.baseSv - effAP; // e.g. 3 - (-2) = 5+
+    const armorSaveNeeded = effDef.effSv - effAP; // e.g. 2 - (-2) = 4+
     const bestSaveNeeded = effDef.effInv ? Math.min(armorSaveNeeded, effDef.effInv) : armorSaveNeeded;
     const usingInvuln = Boolean(effDef.effInv && effDef.effInv < armorSaveNeeded);
 
-    // --- 5. DAMAGE & MELTA (Official Modifier Order: Half -> -1 -> +Melta) ---
+    // --- 5. DAMAGE & MELTA (Official Modifier Order: +Enhancement D -> Half -> -1 -> +Melta) ---
     const baseD = parseDiceExpr(weapon.D);
     const meltaAb = hasActive('MELTA');
     const meltaBonus = meltaAb ? (Number(meltaAb.value) || 1) : 0;
+    const enhDamageBonus = abilityDamageMod;
 
     function resolveSingleDamageValue(rawRoll) {
-      let d = rawRoll;
+      let d = rawRoll + enhDamageBonus;
       if (effDef.damageMod === 'half') d = Math.ceil(d / 2);
       else if (effDef.damageMod === 'minus1') d = Math.max(1, d - 1);
       d += meltaBonus;
@@ -723,7 +791,8 @@
       bestSaveNeeded,
       usingInvuln,
       baseD: weapon.D,
-      effectiveD: formatDiceExprWithFlatAdd(weapon.D, meltaBonus),
+      effectiveD: formatDiceExprWithFlatAdd(weapon.D, enhDamageBonus + meltaBonus),
+      enhDamageBonus,
       meltaBonus,
       damageReroll,
       resolveSingleDamageValue,

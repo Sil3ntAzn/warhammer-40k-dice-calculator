@@ -6,10 +6,12 @@
 
   const RULES = window.W40K_RULES;
   const DATA = window.W40K_DATASHEETS;
+  const ENH = window.W40K_ENHANCEMENTS;
   const MODELS = window.W40K_MODELS;
   const ENGINE = window.W40K_ENGINE;
 
   const STORAGE_KEY = 'w40k_11th_datasheets_v1';
+  const ENH_STORAGE_KEY = 'w40k_11th_custom_enhancements_v1';
   const THEME_KEY = 'w40k_11th_theme';
 
   // =========================================================================
@@ -17,6 +19,32 @@
   // =========================================================================
   function deepClone(obj) {
     return JSON.parse(JSON.stringify(obj));
+  }
+
+  function loadEnhancementCatalog() {
+    const base = deepClone((ENH && ENH.OFFICIAL_ENHANCEMENTS) || []);
+    try {
+      const raw = localStorage.getItem(ENH_STORAGE_KEY);
+      if (!raw) return base;
+      const custom = JSON.parse(raw);
+      if (!Array.isArray(custom)) return base;
+      const map = new Map(base.map((e) => [e.id, e]));
+      for (const item of custom) {
+        if (item && item.id && item.name) map.set(item.id, item);
+      }
+      return Array.from(map.values());
+    } catch {
+      return base;
+    }
+  }
+
+  function saveCustomEnhancements() {
+    try {
+      const custom = state.enhancementCatalog.filter((e) => e.isCustom);
+      localStorage.setItem(ENH_STORAGE_KEY, JSON.stringify(custom));
+    } catch {
+      // ignore storage errors
+    }
   }
 
   function loadDatasheetCatalog() {
@@ -53,6 +81,7 @@
 
   const state = {
     catalog: loadDatasheetCatalog(),
+    enhancementCatalog: loadEnhancementCatalog(),
     mode: 'both', // 'shooting' | 'fighting' | 'both'
     attackerId: 'sm-intercessor-squad',
     defenderId: 'ork-boyz',
@@ -74,7 +103,8 @@
         woundReroll: 'none',
         critHitOn: 6,
         critWoundOn: 6,
-        activeAbilities: {}
+        activeAbilities: {},
+        enhancements: []
       },
       defender: {
         models: 10,
@@ -87,7 +117,8 @@
         saveReroll: 'none',
         toughnessMod: 0,
         invOverride: null,
-        activeAbilities: {}
+        activeAbilities: {},
+        enhancements: []
       },
       charge: {
         enabled: false,
@@ -124,6 +155,7 @@
     state.attacker = unit;
     if (!preserveOptions) {
       state.options.attacker.activeAbilities = initAbilityMap(unit, 'attacker');
+      state.options.attacker.enhancements = [];
     }
   }
 
@@ -135,6 +167,7 @@
       state.options.defender.models = unit.models;
       state.options.defender.woundedFirstModelHp = unit.stats.W;
       state.options.defender.activeAbilities = initAbilityMap(unit, 'defender');
+      state.options.defender.enhancements = [];
     } else {
       state.options.defender.models = Math.max(1, Number(unit.models) || 1);
       state.options.defender.woundedFirstModelHp = unit.stats.W;
@@ -450,6 +483,25 @@
         </div>
       ` : ''}
 
+      <!-- Enhancements (Add / Remove Official & Custom) -->
+      <div class="section-subhead">
+        <span>Detachment Enhancements (${o.enhancements.length})</span>
+        <div style="display:flex;gap:6px;align-items:center;">
+          ${o.enhancements.length ? `<button type="button" class="btn btn-sm" id="btnClearAtkEnh" style="color:var(--danger);padding:2px 7px;">Clear</button>` : ''}
+          <button type="button" class="btn btn-sm" id="btnAddAtkEnh" style="border-color:var(--both);color:var(--both);">＋ Add Enhancement</button>
+        </div>
+      </div>
+      <div class="enh-bar">
+        ${o.enhancements.length ? o.enhancements.map((en) => `
+          <span class="enh-chip" title="${esc(en.description)}">
+            <span>★ ${esc(en.name)}</span>
+            <span style="font-size:11px;color:var(--muted);font-weight:600;">(${esc(en.summary)})</span>
+            ${en.pts ? `<span class="enh-pts">${en.pts}pts</span>` : ''}
+            <button type="button" class="enh-rm" data-rm-atk-enh="${esc(en.id)}" title="Remove ${esc(en.name)}" aria-label="Remove ${esc(en.name)}">×</button>
+          </span>
+        `).join('') : `<span style="font-size:12px;color:var(--dim);">No enhancements equipped — click <strong>＋ Add Enhancement</strong> to attach detachment or custom upgrades.</span>`}
+      </div>
+
       <!-- Tactical Conditions Bar -->
       <div class="section-subhead"><span>11th Ed Tactical Conditions &amp; Modifiers</span></div>
       <div class="toggle-group">
@@ -715,6 +767,26 @@
     panel.querySelectorAll('[data-rule-id]').forEach((btn) => {
       btn.addEventListener('click', () => openRulesModal(btn.dataset.ruleId));
     });
+
+    const btnAddAtkEnh = panel.querySelector('#btnAddAtkEnh');
+    if (btnAddAtkEnh) btnAddAtkEnh.addEventListener('click', () => openEnhancementsModal('attacker'));
+    const btnClearAtkEnh = panel.querySelector('#btnClearAtkEnh');
+    if (btnClearAtkEnh) {
+      btnClearAtkEnh.addEventListener('click', () => {
+        o.enhancements = [];
+        recomputeAndRender(false);
+        showToast('Removed all Attacker enhancements');
+      });
+    }
+    panel.querySelectorAll('[data-rm-atk-enh]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.rmAtkEnh;
+        const removed = o.enhancements.find((x) => x.id === id);
+        o.enhancements = o.enhancements.filter((x) => x.id !== id);
+        recomputeAndRender(false);
+        if (removed) showToast(`Removed enhancement: ${removed.name}`);
+      });
+    });
   }
 
   // =========================================================================
@@ -729,6 +801,8 @@
     const defAbilities = (u.abilities || []).filter((ab) => ab.role === 'defender' || ab.role === 'both');
 
     const tChanged = effDef.effT !== effDef.baseT;
+    const svChanged = effDef.effSv !== effDef.baseSv;
+    const wChanged = effDef.W !== effDef.baseW;
     const invChanged = effDef.effInv !== effDef.baseInv;
     const invDisplay = effDef.effInv ? `${effDef.effInv}+` : '—';
     const baseInvDisplay = effDef.baseInv ? `${effDef.baseInv}+` : '—';
@@ -760,13 +834,21 @@
               <div class="stat-val">${effDef.effT}</div>
               ${tChanged ? `<div class="stat-diff">base ${effDef.baseT}</div>` : ''}
             </div>
-            <div class="stat-cell"><div class="stat-label">Sv</div><div class="stat-val">${effDef.baseSv}+</div></div>
+            <div class="stat-cell ${svChanged ? 'modified' : ''}" title="${svChanged ? `Base Sv ${effDef.baseSv}+ → Effective Sv ${effDef.effSv}+` : ''}">
+              <div class="stat-label">Sv</div>
+              <div class="stat-val">${effDef.effSv}+</div>
+              ${svChanged ? `<div class="stat-diff">base ${effDef.baseSv}+</div>` : ''}
+            </div>
             <div class="stat-cell ${invChanged ? 'modified' : ''}" title="${esc(effDef.invNotes.join(' · '))}">
               <div class="stat-label">InSv</div>
               <div class="stat-val">${invDisplay}</div>
               ${invChanged ? `<div class="stat-diff">base ${baseInvDisplay}</div>` : (effDef.invRangedOnly ? `<div class="stat-diff">Ranged</div>` : '')}
             </div>
-            <div class="stat-cell"><div class="stat-label">W</div><div class="stat-val">${effDef.W}</div></div>
+            <div class="stat-cell ${wChanged ? 'modified' : ''}" title="${wChanged ? `Base W ${effDef.baseW} → Effective W ${effDef.W}` : ''}">
+              <div class="stat-label">W</div>
+              <div class="stat-val">${effDef.W}</div>
+              ${wChanged ? `<div class="stat-diff">base ${effDef.baseW}</div>` : ''}
+            </div>
             <div class="stat-cell"><div class="stat-label">Ld</div><div class="stat-val">${esc(u.stats.Ld)}</div></div>
             <div class="stat-cell"><div class="stat-label">OC</div><div class="stat-val">${u.stats.OC}</div></div>
           </div>
@@ -817,6 +899,25 @@
           }).join('')}
         </div>
       ` : ''}
+
+      <!-- Defender Enhancements (Add / Remove Official & Custom) -->
+      <div class="section-subhead">
+        <span>Defender Enhancements (${o.enhancements.length})</span>
+        <div style="display:flex;gap:6px;align-items:center;">
+          ${o.enhancements.length ? `<button type="button" class="btn btn-sm" id="btnClearDefEnh" style="color:var(--danger);padding:2px 7px;">Clear</button>` : ''}
+          <button type="button" class="btn btn-sm" id="btnAddDefEnh" style="border-color:var(--both);color:var(--both);">＋ Add Enhancement</button>
+        </div>
+      </div>
+      <div class="enh-bar">
+        ${o.enhancements.length ? o.enhancements.map((en) => `
+          <span class="enh-chip" title="${esc(en.description)}">
+            <span>★ ${esc(en.name)}</span>
+            <span style="font-size:11px;color:var(--muted);font-weight:600;">(${esc(en.summary)})</span>
+            ${en.pts ? `<span class="enh-pts">${en.pts}pts</span>` : ''}
+            <button type="button" class="enh-rm" data-rm-def-enh="${esc(en.id)}" title="Remove ${esc(en.name)}" aria-label="Remove ${esc(en.name)}">×</button>
+          </span>
+        `).join('') : `<span style="font-size:12px;color:var(--dim);">No defensive enhancements equipped — click <strong>＋ Add Enhancement</strong> to attach (e.g. Artificer Armour, Supa-Cybork, Auric Mantle).</span>`}
+      </div>
 
       <!-- 11th Edition Defensive Rules & Modifiers -->
       <div class="section-subhead">
@@ -881,11 +982,12 @@
       <!-- Quick Defender Wargear & Profile Note -->
       <div style="font-size:12px;color:var(--muted);padding:8px 10px;border-radius:8px;background:var(--card-subtle);border:1px solid var(--border);line-height:1.45;">
         <strong style="color:var(--fg)">11th Ed Defensive Summary:</strong>
-        T<strong>${effDef.effT}</strong> · Sv <strong>${effDef.baseSv}+</strong>${effDef.effInv ? ` / <strong>${effDef.effInv}++</strong>` : ''}
+        T<strong>${effDef.effT}</strong> · Sv <strong>${effDef.effSv}+</strong>${effDef.effInv ? ` / <strong>${effDef.effInv}++</strong>` : ''} · W <strong>${effDef.W}</strong>
         ${effDef.fnp ? ` · <strong>${effDef.fnp}+++ FNP</strong>` : ''}
         ${effDef.stealth ? ' · <span style="color:var(--info)">Stealth (Cover BS-1, immune to Ignores Cover)</span>' : (effDef.inCover ? ' · <span style="color:var(--info)">Benefit of Cover (BS-1 vs Ranged)</span>' : '')}
         ${effDef.dutyEternalActive ? ' · <span style="color:var(--primary)">Duty Eternal (-1 Wound if S > T)</span>' : ''}
         ${effDef.armorOfContempt ? ' · <span style="color:var(--primary)">AoC (Worsen AP 1)</span>' : ''}
+        ${effDef.damageMod === 'half' ? ' · <span style="color:var(--both)">Half Dmg</span>' : effDef.damageMod === 'minus1' ? ' · <span style="color:var(--both)">-1 Dmg</span>' : ''}
       </div>
 
       <!-- Live Strength vs Toughness Wound Thresholds for this Defender -->
@@ -909,7 +1011,7 @@
       <div class="ref-mini-grid">
         ${[0, -1, -2, -3, -4].map((ap) => {
           const effAp = effDef.armorOfContempt && ap < 0 ? ap + 1 : ap;
-          const arm = effDef.baseSv - effAp;
+          const arm = effDef.effSv - effAp;
           const useInv = effDef.effInv && effDef.effInv < arm;
           const best = useInv ? effDef.effInv : arm;
           const cls = best >= 7 ? 'no-sv' : (useInv ? 'inv-hit' : '');
@@ -985,6 +1087,28 @@
         recomputeAndRender(false);
       });
     });
+
+    const btnAddDefEnh = panel.querySelector('#btnAddDefEnh');
+    if (btnAddDefEnh) btnAddDefEnh.addEventListener('click', () => openEnhancementsModal('defender'));
+    const btnClearDefEnh = panel.querySelector('#btnClearDefEnh');
+    if (btnClearDefEnh) {
+      btnClearDefEnh.addEventListener('click', () => {
+        o.enhancements = [];
+        o.woundedFirstModelHp = state.defender.stats.W;
+        recomputeAndRender(false);
+        showToast('Removed all Defender enhancements');
+      });
+    }
+    panel.querySelectorAll('[data-rm-def-enh]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.rmDefEnh;
+        const removed = o.enhancements.find((x) => x.id === id);
+        o.enhancements = o.enhancements.filter((x) => x.id !== id);
+        o.woundedFirstModelHp = null;
+        recomputeAndRender(false);
+        if (removed) showToast(`Removed enhancement: ${removed.name}`);
+      });
+    });
   }
 
   // =========================================================================
@@ -1052,8 +1176,8 @@
       const woundSubtitle = `S${eff.effS} vs T${effDef.effT} → ${eff.baseWoundNeeded}+${eff.netWoundMod ? ` (${eff.netWoundMod > 0 ? '+' : ''}${eff.netWoundMod} mod)` : ''}${eff.antiTriggered ? ` · ${eff.antiTriggered}` : ''}${eff.woundReroll !== 'none' ? ` · RR ${eff.woundReroll}` : ''}`;
 
       const saveSubtitle = eff.bestSaveNeeded >= 7
-        ? `Sv ${effDef.baseSv}+ vs AP ${eff.effAP} → No Save!`
-        : `${eff.usingInvuln ? `${effDef.effInv}+ Invuln` : `Sv ${effDef.baseSv}+ vs AP ${eff.effAP} → ${eff.armorSaveNeeded}+`}${effDef.saveReroll !== 'none' ? ` · RR ${effDef.saveReroll}` : ''}${eff.hasDevastating ? ' · Dev bypasses!' : ''}`;
+        ? `Sv ${effDef.effSv}+ vs AP ${eff.effAP} → No Save!`
+        : `${eff.usingInvuln ? `${effDef.effInv}+ Invuln` : `Sv ${effDef.effSv}+ vs AP ${eff.effAP} → ${eff.armorSaveNeeded}+`}${effDef.saveReroll !== 'none' ? ` · RR ${effDef.saveReroll}` : ''}${eff.hasDevastating ? ' · Dev bypasses!' : ''}`;
 
       const fnpSubtitle = effDef.fnp
         ? `FNP ${effDef.fnp}+ ignores ${pct(eff.fnpPassProb)} · Eff Dmg ${fmt(eff.avgDmgAfterFnp)}/unsaved`
@@ -2199,6 +2323,328 @@
         if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 60);
     }
+  }
+
+  // =========================================================================
+  // 14B. ENHANCEMENTS PICKER & CUSTOM ENHANCEMENT BUILDER MODAL
+  // =========================================================================
+  function openEnhancementsModal(side) {
+    const unit = side === 'attacker' ? state.attacker : state.defender;
+    const equippedList = side === 'attacker' ? state.options.attacker.enhancements : state.options.defender.enhancements;
+    document.getElementById('enhancementsModalTitle').textContent =
+      `Add or Remove Enhancements — ${side === 'attacker' ? 'Attacker' : 'Defender'}: ${unit.name}`;
+
+    const body = document.getElementById('enhancementsModalBody');
+    let activeTab = 'library'; // 'library' | 'custom'
+    let filterMode = 'faction'; // 'faction' | 'all' | 'universal' | 'custom'
+    let searchText = '';
+
+    const isEquipped = (id) => equippedList.some((e) => e.id === id);
+
+    const toggleEquip = (enhObj) => {
+      const idx = equippedList.findIndex((e) => e.id === enhObj.id);
+      if (idx >= 0) {
+        equippedList.splice(idx, 1);
+        showToast(`Removed ${enhObj.name}`);
+      } else {
+        equippedList.push(deepClone(enhObj));
+        showToast(`Equipped ★ ${enhObj.name}`);
+      }
+      if (side === 'defender') state.options.defender.woundedFirstModelHp = null;
+      recomputeAndRender(false);
+      renderModal();
+    };
+
+    const renderModal = () => {
+      const matchingCatalog = state.enhancementCatalog.filter((en) => {
+        const roleOk = en.role === side || en.role === 'both';
+        if (!roleOk) return false;
+        if (filterMode === 'faction' && en.faction !== unit.faction && en.faction !== 'Universal') return false;
+        if (filterMode === 'universal' && en.faction !== 'Universal') return false;
+        if (filterMode === 'custom' && !en.isCustom) return false;
+        if (searchText) {
+          const q = searchText.toLowerCase();
+          return en.name.toLowerCase().includes(q) ||
+            (en.faction || '').toLowerCase().includes(q) ||
+            (en.summary || '').toLowerCase().includes(q) ||
+            (en.description || '').toLowerCase().includes(q);
+        }
+        return true;
+      });
+
+      body.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+          <div class="tab-strip">
+            <button type="button" class="tab-btn ${activeTab === 'library' ? 'active' : ''}" data-enh-tab="library">
+              ★ Official &amp; Saved (${state.enhancementCatalog.filter((e) => e.role === side || e.role === 'both').length})
+            </button>
+            <button type="button" class="tab-btn ${activeTab === 'custom' ? 'active' : ''}" data-enh-tab="custom">
+              ＋ Create Custom Enhancement
+            </button>
+          </div>
+          <span style="font-size:12px;color:var(--muted);">
+            Currently equipped: <strong style="color:var(--both)">${equippedList.length}</strong>
+          </span>
+        </div>
+
+        ${equippedList.length ? `
+          <div class="enh-bar" style="padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;margin-bottom:12px;">
+            <span style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;">Equipped:</span>
+            ${equippedList.map((en) => `
+              <span class="enh-chip">
+                <span>★ ${esc(en.name)}</span>
+                <button type="button" class="enh-rm" data-modal-rm-enh="${esc(en.id)}">×</button>
+              </span>
+            `).join('')}
+          </div>
+        ` : ''}
+
+        ${activeTab === 'library' ? `
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">
+            <input type="text" id="inpEnhSearch" value="${esc(searchText)}" placeholder="Search enhancements (e.g. Fire Discipline, Artificer, FNP, Stealth)…" style="flex:1;min-width:200px;" />
+            <div class="tab-strip">
+              <button type="button" class="tab-btn ${filterMode === 'faction' ? 'active' : ''}" data-enh-filter="faction">${esc(unit.faction)} + Univ</button>
+              <button type="button" class="tab-btn ${filterMode === 'all' ? 'active' : ''}" data-enh-filter="all">All Factions</button>
+              <button type="button" class="tab-btn ${filterMode === 'custom' ? 'active' : ''}" data-enh-filter="custom">Custom</button>
+            </div>
+          </div>
+
+          ${matchingCatalog.length ? `
+            <div class="rules-grid">
+              ${matchingCatalog.map((en) => {
+                const eq = isEquipped(en.id);
+                return `
+                  <div class="enh-card ${eq ? 'equipped' : ''}">
+                    <div>
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:4px;">
+                        <strong style="font-size:13px;">${esc(en.name)}</strong>
+                        <span class="edition-pill" style="font-size:10px;">${en.pts ? en.pts + ' pts' : 'Custom'}</span>
+                      </div>
+                      <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">
+                        ${esc(en.faction)} · ${esc(en.detachment || 'Detachment')} · ${esc(en.phase.toUpperCase())}
+                      </div>
+                      <div style="font-size:12px;font-weight:750;color:var(--primary);margin-bottom:4px;">${esc(en.summary)}</div>
+                      <div style="font-size:12px;color:var(--muted);">${esc(en.description)}</div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px;">
+                      <button type="button" class="btn btn-sm ${eq ? '' : 'btn-primary'}" data-toggle-enh="${esc(en.id)}" style="${eq ? 'border-color:var(--danger);color:var(--danger);' : ''}">
+                        ${eq ? '✕ Remove' : '＋ Add to Unit'}
+                      </button>
+                      ${en.isCustom ? `<button type="button" class="btn btn-sm" data-del-custom-enh="${esc(en.id)}" style="color:var(--danger);">🗑</button>` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : `<div class="empty-note">No matching enhancements found. Switch to <strong>All Factions</strong> or click <strong>＋ Create Custom Enhancement</strong>.</div>`}
+        ` : `
+          <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px;">
+            <div class="editor-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">
+              <div class="editor-field">
+                <label>Enhancement Name</label>
+                <input type="text" id="ceName" placeholder="e.g. Relic Power Blade" />
+              </div>
+              <div class="editor-field">
+                <label>Points Cost</label>
+                <input type="number" id="cePts" min="0" max="100" value="20" />
+              </div>
+              <div class="editor-field">
+                <label>Phase</label>
+                <select id="cePhase">
+                  <option value="both">Both Shooting &amp; Fighting</option>
+                  <option value="shooting">Shooting Only</option>
+                  <option value="fighting">Fighting Only</option>
+                </select>
+              </div>
+            </div>
+
+            ${side === 'attacker' ? `
+              <div class="section-subhead"><span>Offensive Bonuses</span></div>
+              <div class="editor-grid">
+                <div class="editor-field"><label>Attacks (+A)</label><input type="number" id="ceAtk" min="-5" max="10" value="0" /></div>
+                <div class="editor-field"><label>Strength (+S)</label><input type="number" id="ceStr" min="-5" max="10" value="0" /></div>
+                <div class="editor-field"><label>AP Mod (e.g. -1)</label><input type="number" id="ceAp" min="-4" max="0" value="0" /></div>
+                <div class="editor-field"><label>Damage (+D)</label><input type="number" id="ceDmg" min="0" max="6" value="0" /></div>
+                <div class="editor-field"><label>Hit Mod</label><input type="number" id="ceHit" min="-1" max="1" value="0" /></div>
+                <div class="editor-field"><label>Wound Mod</label><input type="number" id="ceWnd" min="-1" max="1" value="0" /></div>
+                <div class="editor-field">
+                  <label>Crit Hit On</label>
+                  <select id="ceCritHit"><option value="">Normal (6+)</option><option value="5">5+</option></select>
+                </div>
+                <div class="editor-field">
+                  <label>Grant Ability</label>
+                  <select id="ceGrantAb">
+                    <option value="">None</option>
+                    <option value="SUSTAINED HITS:1">[SUSTAINED HITS 1]</option>
+                    <option value="SUSTAINED HITS:2">[SUSTAINED HITS 2]</option>
+                    <option value="LETHAL HITS">[LETHAL HITS]</option>
+                    <option value="DEVASTATING WOUNDS">[DEVASTATING WOUNDS]</option>
+                    <option value="LANCE">[LANCE]</option>
+                    <option value="IGNORES COVER">[IGNORES COVER]</option>
+                    <option value="TWIN-LINKED">[TWIN-LINKED]</option>
+                    <option value="PRECISION">[PRECISION]</option>
+                  </select>
+                </div>
+              </div>
+            ` : `
+              <div class="section-subhead"><span>Defensive Bonuses</span></div>
+              <div class="editor-grid">
+                <div class="editor-field"><label>Toughness (+T)</label><input type="number" id="ceT" min="-2" max="6" value="0" /></div>
+                <div class="editor-field"><label>Wounds (+W)</label><input type="number" id="ceW" min="0" max="10" value="0" /></div>
+                <div class="editor-field">
+                  <label>Set Armor Save</label>
+                  <select id="ceSv"><option value="">Unchanged</option><option value="2">2+ Save</option><option value="3">3+ Save</option></select>
+                </div>
+                <div class="editor-field">
+                  <label>Grant Invuln</label>
+                  <select id="ceInv"><option value="">None</option><option value="4">4++ Inv</option><option value="5">5++ Inv</option><option value="6">6++ Inv</option></select>
+                </div>
+                <div class="editor-field">
+                  <label>Feel No Pain</label>
+                  <select id="ceFnp"><option value="">None</option><option value="4">4+ FNP</option><option value="5">5+ FNP</option><option value="6">6+ FNP</option></select>
+                </div>
+                <div class="editor-field">
+                  <label>Damage Reduction</label>
+                  <select id="ceDefDmg"><option value="">None</option><option value="minus1">-1 Damage</option><option value="half">Half Damage</option></select>
+                </div>
+                <div class="editor-field">
+                  <label>Extra Def Rules</label>
+                  <select id="ceExtraDef">
+                    <option value="">None</option>
+                    <option value="stealth">Grant [STEALTH]</option>
+                    <option value="aoc">Worsen AP by 1 (AoC)</option>
+                  </select>
+                </div>
+              </div>
+            `}
+
+            <div class="editor-field" style="margin-bottom:12px;">
+              <label>Description</label>
+              <input type="text" id="ceDesc" placeholder="Official or custom rule text for this enhancement…" />
+            </div>
+
+            <button type="button" class="btn btn-primary" id="btnSaveCustomEnh">★ Save &amp; Equip Enhancement</button>
+          </div>
+        `}
+      `;
+
+      // Bind modal tabs & controls
+      body.querySelectorAll('[data-enh-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => { activeTab = btn.dataset.enhTab; renderModal(); });
+      });
+      body.querySelectorAll('[data-enh-filter]').forEach((btn) => {
+        btn.addEventListener('click', () => { filterMode = btn.dataset.enhFilter; renderModal(); });
+      });
+      const inpSearch = body.querySelector('#inpEnhSearch');
+      if (inpSearch) {
+        inpSearch.addEventListener('input', (e) => {
+          searchText = e.target.value;
+          const pos = e.target.selectionStart;
+          renderModal();
+          const refreshed = body.querySelector('#inpEnhSearch');
+          if (refreshed) { refreshed.focus(); refreshed.setSelectionRange(pos, pos); }
+        });
+      }
+      body.querySelectorAll('[data-toggle-enh]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const en = state.enhancementCatalog.find((x) => x.id === btn.dataset.toggleEnh);
+          if (en) toggleEquip(en);
+        });
+      });
+      body.querySelectorAll('[data-modal-rm-enh]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const en = equippedList.find((x) => x.id === btn.dataset.modalRmEnh);
+          if (en) toggleEquip(en);
+        });
+      });
+      body.querySelectorAll('[data-del-custom-enh]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.delCustomEnh;
+          state.enhancementCatalog = state.enhancementCatalog.filter((x) => x.id !== id);
+          state.options.attacker.enhancements = state.options.attacker.enhancements.filter((x) => x.id !== id);
+          state.options.defender.enhancements = state.options.defender.enhancements.filter((x) => x.id !== id);
+          saveCustomEnhancements();
+          recomputeAndRender(false);
+          renderModal();
+          showToast('Deleted custom enhancement');
+        });
+      });
+
+      const btnSaveCustom = body.querySelector('#btnSaveCustomEnh');
+      if (btnSaveCustom) {
+        btnSaveCustom.addEventListener('click', () => {
+          const name = body.querySelector('#ceName').value.trim() || 'Custom Enhancement';
+          const pts = Math.max(0, parseInt(body.querySelector('#cePts').value, 10) || 0);
+          const phase = body.querySelector('#cePhase').value;
+          const desc = body.querySelector('#ceDesc').value.trim();
+          const effect = {};
+          const parts = [];
+
+          if (side === 'attacker') {
+            const a = parseInt(body.querySelector('#ceAtk').value, 10) || 0;
+            const s = parseInt(body.querySelector('#ceStr').value, 10) || 0;
+            const ap = parseInt(body.querySelector('#ceAp').value, 10) || 0;
+            const d = parseInt(body.querySelector('#ceDmg').value, 10) || 0;
+            const h = parseInt(body.querySelector('#ceHit').value, 10) || 0;
+            const w = parseInt(body.querySelector('#ceWnd').value, 10) || 0;
+            const ch = body.querySelector('#ceCritHit').value;
+            const ab = body.querySelector('#ceGrantAb').value;
+            if (a) { effect.attacksMod = a; parts.push(`${a > 0 ? '+' : ''}${a} A`); }
+            if (s) { effect.strengthMod = s; parts.push(`${s > 0 ? '+' : ''}${s} S`); }
+            if (ap) { effect.apMod = ap; parts.push(`${ap} AP`); }
+            if (d) { effect.damageMod = d; parts.push(`+${d} D`); }
+            if (h) { effect.hitMod = h; parts.push(`${h > 0 ? '+' : ''}${h} Hit`); }
+            if (w) { effect.woundMod = w; parts.push(`${w > 0 ? '+' : ''}${w} Wound`); }
+            if (ch) { effect.critHitOn = Number(ch); parts.push(`Crit ${ch}+`); }
+            if (ab) {
+              const [abId, abVal] = ab.split(':');
+              effect.grantAbility = abVal ? { id: abId, value: Number(abVal) } : { id: abId };
+              parts.push(`[${abId}${abVal ? ' ' + abVal : ''}]`);
+            }
+          } else {
+            const t = parseInt(body.querySelector('#ceT').value, 10) || 0;
+            const w = parseInt(body.querySelector('#ceW').value, 10) || 0;
+            const sv = body.querySelector('#ceSv').value;
+            const inv = body.querySelector('#ceInv').value;
+            const fnp = body.querySelector('#ceFnp').value;
+            const dmg = body.querySelector('#ceDefDmg').value;
+            const ex = body.querySelector('#ceExtraDef').value;
+            if (t) { effect.toughnessMod = t; parts.push(`${t > 0 ? '+' : ''}${t} T`); }
+            if (w) { effect.woundsMod = w; parts.push(`+${w} W`); }
+            if (sv) { effect.setSv = Number(sv); parts.push(`Sv ${sv}+`); }
+            if (inv) { effect.grantInv = Number(inv); parts.push(`${inv}++ Inv`); }
+            if (fnp) { effect.grantFnp = Number(fnp); parts.push(`${fnp}+ FNP`); }
+            if (dmg) { effect.defDamageMod = dmg; parts.push(dmg === 'half' ? 'Half Dmg' : '-1 Dmg'); }
+            if (ex === 'stealth') { effect.grantStealth = true; parts.push('[STEALTH]'); }
+            if (ex === 'aoc') { effect.armorOfContempt = true; parts.push('Worsen AP 1'); }
+          }
+
+          const summary = parts.length ? parts.join(', ') : 'Custom Effect';
+          const newEnh = {
+            id: 'custom-enh-' + Date.now(),
+            name,
+            faction: unit.faction,
+            detachment: 'Custom Enhancement',
+            pts,
+            role: side,
+            phase,
+            summary,
+            description: desc || summary,
+            effect,
+            isCustom: true
+          };
+          state.enhancementCatalog.unshift(newEnh);
+          saveCustomEnhancements();
+          toggleEquip(newEnh);
+          activeTab = 'library';
+          filterMode = 'custom';
+          renderModal();
+        });
+      }
+    };
+
+    renderModal();
+    openModal('enhancementsModal');
   }
 
   // =========================================================================

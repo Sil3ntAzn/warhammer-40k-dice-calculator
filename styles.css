@@ -1128,6 +1128,71 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
 .ref-mini-val.inv-hit { color: var(--info); }
 .ref-mini-val.no-sv { color: var(--danger); }
 
+/* Enhancements Equipped Chips & Picker Cards */
+.enh-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.enh-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--both-soft);
+  border: 1px solid rgba(167, 139, 250, 0.55);
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.enh-chip .enh-pts {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--both);
+}
+
+.enh-chip .enh-rm {
+  appearance: none;
+  border: none;
+  background: rgba(239, 68, 68, 0.2);
+  color: var(--danger);
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.enh-chip .enh-rm:hover {
+  background: var(--danger);
+  color: #fff;
+}
+
+.enh-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+.enh-card.equipped {
+  border-color: var(--both);
+  background: var(--both-soft);
+}
+
 .weapon-edit-card {
   background: var(--bg);
   border: 1px solid var(--border);

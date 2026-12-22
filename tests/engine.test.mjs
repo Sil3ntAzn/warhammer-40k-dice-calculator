@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const RULES = require('../data/rules-11th.js');
 const DATA = require('../data/datasheets-11th.js');
+const ENH = require('../data/enhancements-11th.js');
 const MODELS = require('../data/unit-models.js');
 const ENGINE = require('../engine/dice-engine.js');
 
@@ -248,6 +249,54 @@ test('Redemptor Duty Eternal (-1 Wound when S > T) & Assault Intercessor Targete
   const lascannon = byId('csm-legionaries').weapons.find((w) => w.id === 'csm-lascannon'); // S12 > T10
   const vsRedemptor = ENGINE.computeEffectiveWeapon(lascannon, byId('csm-legionaries'), redemptor, 'shooting', 1, {});
   assert.equal(vsRedemptor.netWoundMod, -1, 'Duty Eternal applies -1 to Wound when S12 > T10');
+});
+
+test('Enhancements: Offensive (Fire Discipline Crit 5+ & Sustained 1, Honour Vehement +2A/+2S, Master-Crafted +1AP/+1D)', () => {
+  const intercessors = byId('sm-intercessor-squad');
+  const boyz = byId('ork-boyz');
+  const boltRifle = intercessors.weapons.find((w) => w.id === 'br-saturation');
+  const knives = intercessors.weapons.find((w) => w.id === 'knives-fists');
+
+  const fireDiscDev = ENH.OFFICIAL_ENHANCEMENTS.find((e) => e.id === 'enh-sm-fire-discipline-dev');
+  const honourAss = ENH.OFFICIAL_ENHANCEMENTS.find((e) => e.id === 'enh-sm-honour-vehement-assault');
+  const masterCraft = ENH.OFFICIAL_ENHANCEMENTS.find((e) => e.id === 'enh-sm-champion-of-humanity');
+
+  const rangedEff = ENGINE.computeEffectiveWeapon(boltRifle, intercessors, boyz, 'shooting', 10, {
+    attacker: { enhancements: [fireDiscDev] }
+  });
+  assert.equal(rangedEff.critHitThreshold, 5, 'Fire Discipline Devastator sets Crit Hit to 5+');
+  assert.ok(rangedEff.sustainedExpr && rangedEff.sustainedExpr.flat === 1, 'Fire Discipline grants Sustained Hits 1');
+  approx(rangedEff.hitProbs.pCrit, 2 / 6, 1e-6);
+
+  const meleeEff = ENGINE.computeEffectiveWeapon(knives, intercessors, boyz, 'fighting', 10, {
+    attacker: { enhancements: [honourAss, masterCraft] }
+  });
+  assert.equal(meleeEff.effectiveA, '5', 'Knives A3 + 2 Honour Vehement = 5');
+  assert.equal(meleeEff.effS, 7, 'Knives S5 + 2 Honour Vehement = 7');
+  assert.equal(meleeEff.effAP, -1, 'Knives AP0 - 1 Master-Crafted = -1');
+  assert.equal(meleeEff.effectiveD, '2', 'Knives D1 + 1 Master-Crafted = 2');
+});
+
+test('Enhancements: Defensive (Artificer Armour Sv2+/FNP5+, Auric Mantle +2W, Nether-Realm Casket Stealth)', () => {
+  const boyz = byId('ork-boyz'); // Sv 5+, W 1
+  const artificer = ENH.OFFICIAL_ENHANCEMENTS.find((e) => e.id === 'enh-sm-artificer-armour');
+  const auric = ENH.OFFICIAL_ENHANCEMENTS.find((e) => e.id === 'enh-cust-auric-mantle');
+  const casket = ENH.OFFICIAL_ENHANCEMENTS.find((e) => e.id === 'enh-nec-nether-realm-casket');
+
+  const effDef = ENGINE.computeEffectiveDefender(boyz, 'shooting', {
+    enhancements: [artificer, auric, casket]
+  });
+  assert.equal(effDef.effSv, 2, 'Artificer Armour improves Sv 5+ -> 2+');
+  assert.equal(effDef.fnp, 5, 'Artificer Armour grants 5+ FNP');
+  assert.equal(effDef.W, 3, 'Auric Mantle increases W 1 -> 3');
+  assert.equal(effDef.stealth, true, 'Nether-Realm Casket grants Stealth');
+
+  // Verify removing enhancements restores exact baseline
+  const cleanDef = ENGINE.computeEffectiveDefender(boyz, 'shooting', { enhancements: [] });
+  assert.equal(cleanDef.effSv, 5);
+  assert.equal(cleanDef.fnp, null);
+  assert.equal(cleanDef.W, 1);
+  assert.equal(cleanDef.stealth, false);
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);
