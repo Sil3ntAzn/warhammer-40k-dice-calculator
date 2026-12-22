@@ -1667,13 +1667,15 @@
   function runSingleDuel(unitA, unitB, options, rng, recordTimeline) {
     const defOptsB = options.defender || {};
     const atkOptsA = options.attacker || {};
+    const meleeOnly = Boolean(options.meleeOnly);
+    const statPhase = meleeOnly ? 'fighting' : 'shooting';
 
     // Compute starting pools for both units (A = Attacker on Left, B = Defender on Right)
-    const effDefA = computeEffectiveDefender(unitA, 'shooting', {
+    const effDefA = computeEffectiveDefender(unitA, statPhase, {
       models: atkOptsA.models !== undefined ? atkOptsA.models : unitA.models,
       enhancements: (atkOptsA.enhancements || []).filter((e) => e.role === 'defender' || e.role === 'both')
     });
-    const effDefB = computeEffectiveDefender(unitB, 'shooting', defOptsB);
+    const effDefB = computeEffectiveDefender(unitB, statPhase, defOptsB);
 
     const startModelsA = effDefA.models;
     const startModelsB = effDefB.models;
@@ -1736,11 +1738,13 @@
 
     while (rounds < maxRounds && stateA.survivingModels > 0 && stateB.survivingModels > 0) {
       rounds++;
-      // Shooting Phase: First Striker fires, then Second Striker returns fire if alive
-      fireSide(rounds, 'shooting', first.side, first.unit, second.unit, first.state, second.state, first.shoot, first.startModels, first.atkOpts, second.defOpts);
-      if (second.state.survivingModels <= 0) break;
-      fireSide(rounds, 'shooting', second.side, second.unit, first.unit, second.state, first.state, second.shoot, second.startModels, second.atkOpts, first.defOpts);
-      if (first.state.survivingModels <= 0) break;
+      // Shooting Phase (skipped completely in Melee-Only Fight Duel!)
+      if (!meleeOnly) {
+        fireSide(rounds, 'shooting', first.side, first.unit, second.unit, first.state, second.state, first.shoot, first.startModels, first.atkOpts, second.defOpts);
+        if (second.state.survivingModels <= 0) break;
+        fireSide(rounds, 'shooting', second.side, second.unit, first.unit, second.state, first.state, second.shoot, second.startModels, second.atkOpts, first.defOpts);
+        if (first.state.survivingModels <= 0) break;
+      }
 
       // Fight Phase: First Striker charges/strikes first, then Second Striker fights back (with optional Battle Frenzy fight-on-death!)
       const secondAliveBeforeMelee = second.state.survivingModels > 0;
@@ -1773,6 +1777,7 @@
     return {
       winner,
       firstSide,
+      meleeOnly,
       rounds,
       remHpA,
       maxHpA,
@@ -1789,12 +1794,13 @@
   }
 
   function simulateDuel(config) {
-    const { attacker, defender, options = {}, trials = 12000, seed = null } = config;
+    const { attacker, defender, mode = 'duel', options = {}, trials = 12000, seed = null } = config;
+    const duelOpts = (mode === 'melee-duel' || options.meleeOnly) ? { ...options, meleeOnly: true } : options;
     const rng = createRng(seed);
     let winA = 0, winB = 0, draw = 0, sumRounds = 0, sumRemA = 0, sumRemB = 0;
 
     for (let t = 0; t < trials; t++) {
-      const res = runSingleDuel(attacker, defender, options, rng, false);
+      const res = runSingleDuel(attacker, defender, duelOpts, rng, false);
       if (res.winner === 'A') winA++;
       else if (res.winner === 'B') winB++;
       else draw++;
@@ -1805,7 +1811,8 @@
 
     return {
       trials,
-      firstSide: options.firstSide === 'B' ? 'B' : 'A',
+      firstSide: duelOpts.firstSide === 'B' ? 'B' : 'A',
+      meleeOnly: Boolean(duelOpts.meleeOnly),
       winAProb: winA / trials,
       winBProb: winB / trials,
       drawProb: draw / trials,
@@ -1819,8 +1826,9 @@
     const { attacker, defender, mode = 'both', options = {} } = config;
     const rng = Math.random;
 
-    if (mode === 'duel') {
-      return runSingleDuel(attacker, defender, options, rng, true);
+    if (mode === 'duel' || mode === 'melee-duel') {
+      const duelOpts = mode === 'melee-duel' ? { ...options, meleeOnly: true } : options;
+      return runSingleDuel(attacker, defender, duelOpts, rng, true);
     }
 
     // One-way volley timeline (Shooting, Fighting, or Shoot -> Fight) with identical event schema!

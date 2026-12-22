@@ -31,18 +31,21 @@
         </div>
       </div>
 
-      <!-- 4-Way Combat Sequence Mode Switcher -->
+      <!-- 5-Way Combat Sequence Mode Switcher -->
       <div class="phase-switcher" role="tablist" aria-label="Combat Sequence Mode">
         <button class="phase-btn active" data-mode="duel" role="tab" aria-selected="true" title="Both units shoot &amp; fight round-by-round until elimination">
           <span>⚔️</span> Full Duel
         </button>
+        <button class="phase-btn" data-mode="melee-duel" role="tab" aria-selected="false" title="Both units fight in MELEE ONLY round-by-round until elimination (no shooting)">
+          <span>🗡️⚔️</span> Fight Duel
+        </button>
         <button class="phase-btn" data-mode="both" role="tab" aria-selected="false" title="Attacker shoots, then charges &amp; fights">
           <span>🎯→🗡️</span> Shoot → Fight
         </button>
-        <button class="phase-btn" data-mode="shooting" role="tab" aria-selected="false">
+        <button class="phase-btn" data-mode="shooting" role="tab" aria-selected="false" title="Attacker shoots only">
           <span>🎯</span> Shooting
         </button>
-        <button class="phase-btn" data-mode="fighting" role="tab" aria-selected="false">
+        <button class="phase-btn" data-mode="fighting" role="tab" aria-selected="false" title="Attacker fights in melee only (one-way)">
           <span>🗡️</span> Fighting
         </button>
       </div>

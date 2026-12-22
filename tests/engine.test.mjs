@@ -562,4 +562,40 @@ test('Reverse First Shooter (firstSide A vs B) & Battle Dice Roll History / Repl
   }
 });
 
+test('Melee-Only Both-Sides Fight Duel (melee-duel): Zero shooting, both sides fight back, supports firstSide A/B', () => {
+  const angron = byId('we-angron');
+  const knight = byId('ik-knight-paladin'); // Has ranged weapons AND melee Reaper Chainsword + 5++ ranged-only Ion Shield
+
+  const tlMeleeA = ENGINE.rollLiveTimeline({
+    attacker: angron,
+    defender: knight,
+    mode: 'melee-duel',
+    options: { firstSide: 'A', battleFrenzy: true }
+  });
+  assert.equal(tlMeleeA.meleeOnly, true);
+  assert.ok(tlMeleeA.events.length > 0, 'Melee Duel must emit fight events');
+  assert.ok(tlMeleeA.events.every((e) => e.phase === 'fighting'), 'Melee Duel must emit ZERO shooting events');
+  assert.equal(tlMeleeA.events[0].side, 'A', 'firstSide=A strikes first in Melee Duel');
+
+  const tlMeleeB = ENGINE.rollLiveTimeline({
+    attacker: angron,
+    defender: knight,
+    mode: 'melee-duel',
+    options: { firstSide: 'B', battleFrenzy: true }
+  });
+  assert.ok(tlMeleeB.events.every((e) => e.phase === 'fighting'), 'Reversed Melee Duel must also emit ZERO shooting events');
+  assert.equal(tlMeleeB.events[0].side, 'B', 'firstSide=B (Knight Paladin) strikes first when reversed');
+
+  const simMelee = ENGINE.simulateDuel({
+    attacker: byId('ael-wraithlord'),
+    defender: byId('ik-armiger-warglaive'),
+    mode: 'melee-duel',
+    options: { firstSide: 'A', battleFrenzy: true },
+    trials: 3000,
+    seed: 77
+  });
+  assert.equal(simMelee.meleeOnly, true);
+  approx(simMelee.winAProb + simMelee.winBProb + simMelee.drawProb, 1.0, 1e-6);
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

@@ -372,10 +372,11 @@
       const firstSide = this.timeline.firstSide === 'B' ? 'B' : 'A';
       const firstName = firstSide === 'B' ? this.unitB.name : this.unitA.name;
       let outcomeText = '';
-      if (this.mode === 'duel') {
-        if (this.timeline.winner === 'A') outcomeText = `🏆 ${this.unitA.name} Wins (R${this.timeline.rounds})`;
-        else if (this.timeline.winner === 'B') outcomeText = `🏆 ${this.unitB.name} Wins (R${this.timeline.rounds})`;
-        else outcomeText = `⚔️ Draw (R${this.timeline.rounds})`;
+      if (this.mode === 'duel' || this.mode === 'melee-duel') {
+        const tag = this.mode === 'melee-duel' ? 'Melee · ' : '';
+        if (this.timeline.winner === 'A') outcomeText = `🏆 ${tag}${this.unitA.name} Wins (R${this.timeline.rounds})`;
+        else if (this.timeline.winner === 'B') outcomeText = `🏆 ${tag}${this.unitB.name} Wins (R${this.timeline.rounds})`;
+        else outcomeText = `⚔️ ${tag}Draw (R${this.timeline.rounds})`;
       } else {
         const dmg = this.timeline.maxHpB - this.timeline.remHpB;
         const slain = this.timeline.startModelsB - this.timeline.remModelsB;
@@ -1207,7 +1208,7 @@
       // 10. Top-Center Phase / Weapon Banner + Bottom Corner Exact Model-Count Badges
       const curEv = this.eventIndex >= 0 && this.timeline && this.timeline.events[this.eventIndex];
       const bannerTxt = this.finished
-        ? (this.mode === 'duel'
+        ? ((this.mode === 'duel' || this.mode === 'melee-duel')
           ? (this.timeline.winner === 'A' ? `🏆 ${this.unitA.name.toUpperCase()} WINS!`
             : this.timeline.winner === 'B' ? `🏆 ${this.unitB.name.toUpperCase()} WINS!`
               : '⚔️ DOUBLE KILL / DRAW!')
@@ -1932,7 +1933,7 @@
       }
 
       const ev = this.eventIndex >= 0 ? this.timeline.events[this.eventIndex] : null;
-      const showSummaryBar = this.mode === 'duel' && this.duelSim;
+      const showSummaryBar = (this.mode === 'duel' || this.mode === 'melee-duel') && this.duelSim;
 
       let consoleHtml = '';
 
@@ -2017,9 +2018,10 @@
         const fColA = (this.DATA.FACTION_META[this.unitA.faction] && this.DATA.FACTION_META[this.unitA.faction].accent) || '#fb7185';
         const fColB = (this.DATA.FACTION_META[this.unitB.faction] && this.DATA.FACTION_META[this.unitB.faction].accent) || '#fbbf24';
         const firstUnitLabel = ds.firstSide === 'B' ? this.unitB.name.toUpperCase() : this.unitA.name.toUpperCase();
+        const duelKindLabel = ds.meleeOnly ? 'SIMULATED MELEE DUELS' : 'SIMULATED DUELS';
         consoleHtml += `
           <div class="hm-duel-summary">
-            <div class="hm-duel-title">${ds.trials.toLocaleString()} SIMULATED DUELS (AVG ${ds.avgRounds.toFixed(1)} ROUNDS · FIRST: ${esc(firstUnitLabel)})</div>
+            <div class="hm-duel-title">${ds.trials.toLocaleString()} ${duelKindLabel} (AVG ${ds.avgRounds.toFixed(1)} ROUNDS · FIRST: ${esc(firstUnitLabel)})</div>
             <div class="hm-bar-row">
               <div class="hm-bar-head"><span>${esc(this.unitA.name.toUpperCase())}</span><strong style="color:${fColA}">${(ds.winAProb * 100).toFixed(2)}%</strong></div>
               <div class="hm-bar-track"><div class="hm-bar-fill" style="width:${(ds.winAProb * 100).toFixed(1)}%;background:${fColA};"></div></div>
