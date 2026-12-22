@@ -1736,6 +1736,7 @@
     'brotherhoodterminators': 'brotherhoodterminatorsquad',
     'brotherhoodterminatorsquad': 'brotherhoodterminators',
     'eradicatorsquad': 'eradicatorsquadwithmeltarifles',
+    'crisisbattlesuits': 'crisisstarscythebattlesuits',
     'eradicatorsquadwithmeltarifles': 'eradicatorsquad',
     'allaruscutodians': 'allaruscustodians',
     'battlesisterssquad': 'battlesisterssquad'
@@ -2864,6 +2865,1124 @@
     };
   }
 
+  /**
+   * Returns a human-readable "Who Can Take This" summary for any Enhancement (official 40K App style).
+   */
+  function getEnhancementWhoCanTake(enh, codex, factionCatalog, rosterEntries) {
+    if (!enh) {
+      return { restriction: '', isUpgrade: false, eligibleUnits: [], rosterEligible: [], summary: '' };
+    }
+    const rec = lookupEnhancementRecord(enh, codex);
+    const isUpgrade = Boolean((rec && rec.up) || enh.isUpgrade);
+    const restriction = (rec && rec.r) || enh.restriction || (isUpgrade ? 'Eligible 11th Ed Unit Upgrade' : 'Non-Epic Hero CHARACTER only');
+    let eligibleUnits = Array.isArray(rec && rec.u) ? rec.u.slice() : [];
+
+    // Fallback: compute eligible units from factionCatalog if not in Wahapedia table (e.g., curated/custom enhancements)
+    if (!eligibleUnits.length && Array.isArray(factionCatalog) && factionCatalog.length) {
+      eligibleUnits = factionCatalog
+        .filter((u) => checkSingleBearerEnhancement(u, enh, codex).eligible)
+        .map((u) => u.name);
+    }
+
+    const rosterEligible = [];
+    if (Array.isArray(rosterEntries) && rosterEntries.length && Array.isArray(factionCatalog)) {
+      const byId = new Map(factionCatalog.map((u) => [u.id, u]));
+      const seen = new Set();
+      for (const e of rosterEntries) {
+        const u = byId.get(e.unitId);
+        if (u && !seen.has(u.name) && checkSingleBearerEnhancement(u, enh, codex).eligible) {
+          seen.add(u.name);
+          rosterEligible.push(u.name);
+        }
+      }
+    }
+
+    const preview = eligibleUnits.slice(0, 5).join(', ');
+    const more = eligibleUnits.length > 5 ? ` (+${eligibleUnits.length - 5} more)` : '';
+    const summary = eligibleUnits.length
+      ? `${restriction} — e.g. ${preview}${more}`
+      : restriction;
+
+    return { restriction, isUpgrade, eligibleUnits, rosterEligible, summary };
+  }
+
+  /**
+   * Validates ALL Enhancements equipped on a single unit or Attached Unit per Official 11th Ed Core Rules:
+   *  - Every enhancement must be legal for the bearer (keyword/model restriction, no Epic Heroes unless explicitly named)
+   *  - Max 1 Character Enhancement per eligible non-Epic Character bearer (a single Character can NEVER take 2!)
+   *  - No duplicate Enhancements
+   */
+  function validateUnitEnhancements(unit, equippedEnhs, codex) {
+    const list = Array.isArray(equippedEnhs) ? equippedEnhs.filter(Boolean) : [];
+    const attached = (Array.isArray(unit && unit.attachedLeaders) && unit.attachedLeaders.length)
+      ? unit.attachedLeaders
+      : (unit && unit.attachedLeader ? [unit.attachedLeader] : []);
+
+    const charBearers = [];
+    if (unit) {
+      const bk = normalizeKeywords(unit.baseKeywords || unit.keywords);
+      if (bk.includes('CHARACTER') && !bk.includes('EPIC HERO')) {
+        charBearers.push(unit.baseName || unit.name);
+      }
+    }
+    for (const ch of attached) {
+      const ck = normalizeKeywords(ch.keywords);
+      if (ck.includes('CHARACTER') && !ck.includes('EPIC HERO')) {
+        charBearers.push(ch.name);
+      }
+    }
+
+    const issues = [];
+    const seenIds = new Set();
+    const bearerSlotsUsed = new Map();
+    const assignments = [];
+    let charEnhCount = 0;
+
+    // Assign most-constrained Character Enhancements FIRST (bipartite greedy) so e.g. Captain-only + Any-Character
+    // cleanly bind to Captain and Apothecary regardless of the order the user added them!
+    const validCharItems = [];
+    for (const en of list) {
+      if (seenIds.has(en.id)) {
+        issues.push(`Duplicate Enhancement "${en.name}" — each Enhancement can only be taken once.`);
+        continue;
+      }
+      seenIds.add(en.id);
+
+      const chk = canUnitTakeEnhancement(unit, en, codex);
+      if (!chk.eligible) {
+        issues.push(`"${en.name}" is illegal on ${unit ? unit.name : 'this unit'}: ${chk.reason}`);
+        continue;
+      }
+
+      if (chk.isUpgrade) {
+        assignments.push({ enh: en, bearerName: chk.bearerName || (unit && unit.name), isUpgrade: true });
+        continue;
+      }
+
+      const candidateBearers = [];
+      if (unit && checkSingleBearerEnhancement({ ...unit, name: unit.baseName || unit.name, keywords: unit.baseKeywords || unit.keywords }, en, codex).eligible) {
+        candidateBearers.push(unit.baseName || unit.name);
+      }
+      for (const ch of attached) {
+        if (checkSingleBearerEnhancement(ch, en, codex).eligible) {
+          candidateBearers.push(ch.name);
+        }
+      }
+      validCharItems.push({ en, candidateBearers });
+    }
+
+    validCharItems.sort((a, b) => a.candidateBearers.length - b.candidateBearers.length);
+    for (const item of validCharItems) {
+      const { en, candidateBearers } = item;
+      charEnhCount++;
+      const freeBearer = candidateBearers.find((bn) => !bearerSlotsUsed.has(bn));
+      if (freeBearer) {
+        bearerSlotsUsed.set(freeBearer, en.name);
+        assignments.push({ enh: en, bearerName: freeBearer, isUpgrade: false });
+      } else if (candidateBearers.length > 0) {
+        const holder = candidateBearers[0];
+        issues.push(`Official 40K Rule: ${holder} can only hold 1 Enhancement (already carries "${bearerSlotsUsed.get(holder)}"). Remove one before adding "${en.name}".`);
+      } else if (charEnhCount > Math.max(1, charBearers.length)) {
+        issues.push(`Too many Enhancements (${charEnhCount} / ${Math.max(1, charBearers.length)} max — 1 per eligible Character).`);
+      }
+    }
+
+    return {
+      valid: issues.length === 0,
+      issues,
+      maxCharBearers: charBearers.length,
+      charBearerNames: charBearers,
+      charEnhCount,
+      assignments
+    };
+  }
+
+  // =========================================================================
+  // OFFICIAL 11TH EDITION WARGEAR OPTIONS & LOADOUT LEGALITY ENGINE
+  // =========================================================================
+  const WG_WEAPON_CLASSES = [
+    'pistol', 'rifle', 'carbine', 'bolter', 'boltgun', 'cannon', 'flamer', 'melta',
+    'gun', 'launcher', 'blaster', 'spear', 'blade', 'sword', 'chainsword', 'fist',
+    'hammer', 'claw', 'klaw', 'choppa', 'axe', 'glaive', 'halberd', 'staff',
+    'shield', 'missile', 'stubber', 'mortar', 'lascannon', 'autocannon', 'shoota', 'slugga'
+  ];
+
+  function stripWeaponProfileSuffix(name) {
+    let s = String(name || '').trim();
+    // Remove parenthetical bearer/multiplier hints like "(Sergeant)", "(Boss Nob)", "(×2)"
+    s = s.replace(/\s*\([^)]*\)\s*$/g, '').trim();
+    // Split profile separator " — " or " - " (preserve hyphenated weapon names like "Master-crafted" or "Heavy-flamer")
+    const parts = s.split(/\s+[—–-]\s+/);
+    return (parts[0] || s).trim();
+  }
+
+  function normWargearName(name) {
+    let s = stripWeaponProfileSuffix(name).toLowerCase();
+    s = s.replace(/&/g, ' and ').replace(/[’'`]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    // Normalize common tabletop plural endings without corrupting words like "fists" in "knives and fists"
+    if (s === 'knives and fists' || s === 'fists and knives') return 'knives and fists';
+    const tokens = s.split(' ').map((tok) => {
+      if (tok.length <= 3) return tok;
+      if (tok === 'knives') return 'knife';
+      if (tok === 'staves') return 'staff';
+      if (tok === 'axes') return 'axe';
+      if (tok.endsWith('ches') || tok.endsWith('shes')) return tok.slice(0, -2);
+      if (tok.endsWith('s') && !tok.endsWith('ss') && !tok.endsWith('us') && !tok.endsWith('is')) {
+        return tok.slice(0, -1);
+      }
+      return tok;
+    });
+    return tokens.join(' ');
+  }
+
+  function weaponClassOf(normStr) {
+    const words = normStr.split(' ');
+    for (let i = words.length - 1; i >= 0; i--) {
+      if (WG_WEAPON_CLASSES.includes(words[i])) return words[i];
+    }
+    return null;
+  }
+
+  function wargearNamesMatch(a, b) {
+    const na = normWargearName(a);
+    const nb = normWargearName(b);
+    if (!na || !nb) return false;
+    if (na === nb) return true;
+    // Compact match for compound spellings like "battlecannon" vs "battle cannon", "exoarmour" vs "exo armour", "coaxial" vs "co axial"
+    const caCompact = na.replace(/\s+/g, '');
+    const cbCompact = nb.replace(/\s+/g, '');
+    if (caCompact === cbCompact) return true;
+
+    // Strip leading faction/unit adjectives like "astartes ", "leman russ ", "kabalite ", "piranha "
+    const stripAdj = (s) => s.replace(/^(?:astartes|leman russ|tau|ork|aeldari|drukhari|kabalite|piranha|imperial|chaos|heretic|deathwatch|tyranid|necron|custodes|votann|exarch)\s+/, '');
+    const sa = stripAdj(na);
+    const sb = stripAdj(nb);
+    if (sa === sb || sa.replace(/\s+/g, '') === sb.replace(/\s+/g, '')) return true;
+
+    // Distinct heavy/twin variants must NOT collapse into light/single variants (e.g. "onslaught gatling cannon" !== "heavy onslaught gatling cannon"!)
+    const hasHeavyA = /\bheavy\b/.test(sa);
+    const hasHeavyB = /\bheavy\b/.test(sb);
+    if (hasHeavyA !== hasHeavyB) return false;
+    const hasTwinA = /\btwin\b/.test(sa);
+    const hasTwinB = /\btwin\b/.test(sb);
+    if (hasTwinA !== hasTwinB) return false;
+
+    // Prevent cross-class collisions like "boltgun" vs "bolt pistol", "plasma gun" vs "plasma pistol" vs "plasma cannon"
+    const ca = weaponClassOf(sa);
+    const cb = weaponClassOf(sb);
+    if (ca && cb && ca !== cb) return false;
+
+    // Match if one cleanly contains the other as whole word boundary (e.g. "grenade launcher" in "astartes grenade launcher")
+    const shorter = sa.length <= sb.length ? sa : sb;
+    const longer = sa.length <= sb.length ? sb : sa;
+    if (shorter.length >= 5) {
+      const re = new RegExp(`(?:^| )${shorter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?: |$)`);
+      if (re.test(longer)) return true;
+    }
+    return false;
+  }
+
+  function getUnitWargearRules(codex, unit) {
+    if (!codex || !codex.WARGEAR_RULES || !unit) return null;
+    const map = codex.WARGEAR_RULES;
+    const fac = String(unit.faction || '').toLowerCase();
+    const rawName = unit.baseName || unit.name || '';
+    const normU = normEnhUnitName(rawName);
+    const aliasU = FLAGSHIP_NAME_ALIASES[normU] || null;
+
+    const tryKeys = [`${fac}|${normU}`];
+    if (aliasU) tryKeys.push(`${fac}|${aliasU}`);
+    if (ENH_SM_CHAPTERS.has(unit.faction)) {
+      tryKeys.push(`space marines|${normU}`);
+      if (aliasU) tryKeys.push(`space marines|${aliasU}`);
+    }
+    for (const k of tryKeys) {
+      if (map[k]) return map[k];
+    }
+    return null;
+  }
+
+  function getUnitRoleBreakdown(rule, modelCount) {
+    const m = Math.max(1, Number(modelCount) || 1);
+    const comp = (rule && rule.c) || [];
+
+    // Handle "OR"-separated composition branches (e.g. "1 Shock Trooper Sergeant and 9 Shock Troopers" OR "2 Shock Trooper Sergeants and 18 Shock Troopers")
+    const branches = [[]];
+    for (const line of comp) {
+      if (/^or:?$/i.test(String(line || '').trim())) {
+        branches.push([]);
+      } else {
+        branches[branches.length - 1].push(String(line || ''));
+      }
+    }
+    const parseBranch = (lines) => {
+      const roles = [];
+      for (const rawLine of lines) {
+        // Split inline "1 Jakhal Pack Leader, 1 Dishonoured and 8 Jakhals"
+        const parts = rawLine.split(/\s*,\s*(?=\d+)|\s+and\s+(?=\d+)/i);
+        for (const p of parts) {
+          const mt = p.trim().match(/^(\d+)(?:\s*[-–—]\s*(\d+))?\s+(.+)$/);
+          if (!mt) continue;
+          const minC = parseInt(mt[1], 10);
+          const maxC = mt[2] ? parseInt(mt[2], 10) : minC;
+          const roleName = mt[3].replace(/\s*[—–-]\s*EPIC HERO$/i, '').replace(/\s+models?$/i, '').trim();
+          roles.push({ role: roleName, roleLow: roleName.toLowerCase(), min: minC, max: maxC });
+        }
+      }
+      return roles;
+    };
+    const parsedBranches = branches.map(parseBranch).filter((b) => b.length > 0);
+    let roles = parsedBranches[0] || [];
+    if (parsedBranches.length > 1) {
+      let bestDist = Infinity;
+      for (const b of parsedBranches) {
+        const bMin = b.reduce((s, r) => s + r.min, 0);
+        const bMax = b.reduce((s, r) => s + r.max, 0);
+        const dist = (m >= bMin && m <= bMax) ? 0 : Math.min(Math.abs(m - bMin), Math.abs(m - bMax));
+        if (dist < bestDist) { bestDist = dist; roles = b; }
+      }
+    }
+
+    const counts = new Map();
+    if (!roles.length) {
+      counts.set('model', m);
+      return { roles, counts };
+    }
+    if (roles.length === 1) {
+      counts.set(roles[0].roleLow, m);
+      return { roles, counts };
+    }
+    let remaining = m;
+    const variableRoles = [];
+    for (const r of roles) {
+      if (r.min === r.max) {
+        const take = Math.min(remaining, r.min);
+        counts.set(r.roleLow, take);
+        remaining -= take;
+      } else {
+        variableRoles.push(r);
+      }
+    }
+    if (variableRoles.length === 1) {
+      counts.set(variableRoles[0].roleLow, Math.max(0, remaining));
+    } else if (variableRoles.length > 1) {
+      const minSum = variableRoles.reduce((s, r) => s + r.min, 0) || 1;
+      const scale = m / minSum;
+      let used = 0;
+      for (let i = 0; i < variableRoles.length; i++) {
+        const r = variableRoles[i];
+        const est = i === variableRoles.length - 1
+          ? Math.max(0, remaining - used)
+          : Math.max(r.min, Math.min(r.max, Math.round(r.min * scale)));
+        counts.set(r.roleLow, est);
+        used += est;
+      }
+    }
+    return { roles, counts };
+  }
+
+  function resolveRoleCount(roleText, modelCount, rule) {
+    const m = Math.max(1, Number(modelCount) || 1);
+    const subs = String(roleText || '').trim().split(/\s+and\s+(?=(?:every|each|the|all|\d+)\s)/i);
+    if (subs.length > 1) {
+      return Math.min(m, subs.reduce((acc, sub) => acc + resolveRoleCount(sub, m, rule), 0));
+    }
+    const { roles, counts } = getUnitRoleBreakdown(rule, m);
+    let rl = String(roleText || '').toLowerCase().replace(/^(?:every|each|the|all)\s+/, '').replace(/\s+models?$/, '').trim();
+    const mLead = rl.match(/^(\d+)\s+(.+)$/);
+    if (mLead) return Math.min(m, parseInt(mLead[1], 10));
+    if (!rl || rl === 'model' || rl === 'models' || rl === 'this model' || rl === 'unit') {
+      return m;
+    }
+    // If the datasheet only has ONE single "Every <X> is equipped with:" block, it applies to the entire unit!
+    if (rule && Array.isArray(rule.d) && rule.d.length === 1 && /^every\s+/i.test(String(rule.d[0].w || ''))) {
+      return m;
+    }
+    const stripS = (s) => s.replace(/s\b/g, '');
+    if (counts.has(rl)) return counts.get(rl);
+    const leadRe = /\b(?:sergeant|champion|nob|sybarite|exarch|shas'?vre|justicar|paragon|princeps|alpha|boss|leader|superior|aspiring|pack leader|sword brother|commander|underseer|miraculist|salvationist)\b/i;
+    const rlIsLead = leadRe.test(rl);
+    const rlS = stripS(rl);
+    for (const [k, v] of counts.entries()) {
+      const kS = stripS(k);
+      if (leadRe.test(k) === rlIsLead && (kS === rlS || kS.includes(rlS) || rlS.includes(kS))) return v;
+    }
+    for (const [k, v] of counts.entries()) {
+      const kS = stripS(k);
+      if (kS === rlS || kS.includes(rlS) || rlS.includes(kS)) return v;
+    }
+    if (rlIsLead) return 1;
+    return roles.length > 1 ? Math.max(1, m - 1) : m;
+  }
+
+  function getOptionMaxTimes(opt, modelCount, rule) {
+    const m = Math.max(1, Number(modelCount) || 1);
+    if (!opt || !opt.s) return 1;
+    const sc = opt.s;
+    if (sc.t === 'eachDefault') {
+      const defMap = computeDefaultItemCounts(m, rule);
+      if (Array.isArray(opt.r) && opt.r.length) {
+        let tot = 0;
+        for (const [dk, cnt] of defMap.entries()) {
+          if (wargearNamesMatch(opt.r[0].n, dk)) tot += cnt;
+        }
+        return Math.max(1, tot);
+      }
+      return m;
+    }
+    if (sc.t === 'model') return Math.max(1, Number(sc.m) || 1);
+    if (sc.t === 'upTo') return Math.max(1, Number(sc.m) || 1);
+    if (sc.t === 'perN') {
+      const per = Math.max(1, Number(sc.p) || 5);
+      const cnt = Math.max(1, Number(sc.c) || 1);
+      return Math.floor(m / per) * cnt;
+    }
+    if (sc.t === 'any') {
+      if (sc.r && sc.r.toLowerCase() !== 'models') {
+        return Math.max(0, resolveRoleCount(sc.r, m, rule));
+      }
+      return m;
+    }
+    if (sc.t === 'all') return m;
+    return 1;
+  }
+
+  function computeDefaultItemCounts(modelCount, rule) {
+    const m = Math.max(1, Number(modelCount) || 1);
+    const byNorm = new Map();
+    if (!rule || !Array.isArray(rule.d)) return byNorm;
+    for (const blk of rule.d) {
+      let mult = m;
+      if (!blk.all) {
+        const who = String(blk.w || '').replace(/^every\s+/i, '').replace(/^the\s+/i, '').trim();
+        mult = resolveRoleCount(who, m, rule);
+      }
+      for (const it of (blk.i || [])) {
+        const nk = normWargearName(it.n);
+        if (!nk) continue;
+        byNorm.set(nk, (byNorm.get(nk) || 0) + (Number(it.q) || 1) * mult);
+      }
+    }
+    return byNorm;
+  }
+
+  function getWargearItemCost(itemName, rule) {
+    if (!rule || !rule.p) return 0;
+    for (const [k, pts] of Object.entries(rule.p)) {
+      if (wargearNamesMatch(itemName, k)) return Number(pts) || 0;
+    }
+    return 0;
+  }
+
+  function findMatchingUnitWeapons(unit, itemName) {
+    return (unit && unit.weapons || []).filter((w) => !w.isLeaderWeapon && wargearNamesMatch(w.name, itemName));
+  }
+
+  /**
+   * Computes physical weapon groups & counts for a unit (ignoring attached Leader weapons).
+   * Dual-profile weapons (e.g. Standard/Supercharge, Frag/Krak) count once; dual-phase weapons (e.g. Guardian Spear) take max(shoot, fight).
+   */
+  function summarizePhysicalWeapons(unit) {
+    const bodyWeapons = (unit && unit.weapons || []).filter((w) => !w.isLeaderWeapon);
+    const byPhaseGroup = new Map();
+    const profileConflicts = [];
+
+    for (const w of bodyWeapons) {
+      const ph = w.phase === 'fighting' ? 'fighting' : 'shooting';
+      const gKey = w.profileGroup ? `${ph}|pg:${w.profileGroup}` : `${ph}|nm:${normWargearName(w.name)}`;
+      if (!byPhaseGroup.has(gKey)) byPhaseGroup.set(gKey, []);
+      byPhaseGroup.get(gKey).push(w);
+    }
+
+    const byPhysicalNorm = new Map();
+    for (const list of byPhaseGroup.values()) {
+      const activeItems = list.filter((w) => w.active && (Number(w.count) || 0) > 0);
+      if (activeItems.length > 1) {
+        profileConflicts.push({
+          baseName: stripWeaponProfileSuffix(activeItems[0].name),
+          profiles: activeItems.map((x) => x.name),
+          weapons: activeItems
+        });
+      }
+      const normName = normWargearName(list[0].name);
+      const maxActive = activeItems.reduce((mx, w) => Math.max(mx, Number(w.count) || 0), 0);
+      const cur = byPhysicalNorm.get(normName) || { normName, displayName: stripWeaponProfileSuffix(list[0].name), count: 0, weapons: [] };
+      cur.count = Math.max(cur.count, maxActive);
+      cur.weapons.push(...list);
+      byPhysicalNorm.set(normName, cur);
+    }
+    return { byPhysicalNorm, profileConflicts, bodyWeapons };
+  }
+
+  /**
+   * Applies official structured `wargearChoices` ({ [optIdx]: { [choiceIdx]: times } }) onto a cloned or live `unit`.
+   * Returns { weaponsUpdated, nonWeaponWargear, wargearPts, summaryItems }.
+   */
+  function applyWargearChoicesToUnit(unit, modelCount, codex, wargearChoices) {
+    const m = Math.max(1, Number(modelCount || (unit && unit.models)) || 1);
+    const rule = getUnitWargearRules(codex, unit);
+    if (!unit || !rule) {
+      return { weaponsUpdated: false, nonWeaponWargear: [], wargearPts: 0, summaryItems: [] };
+    }
+
+    const itemCounts = computeDefaultItemCounts(m, rule);
+    const choicesMap = (wargearChoices && typeof wargearChoices === 'object') ? wargearChoices : {};
+    const opts = rule.o || [];
+
+    for (let oi = 0; oi < opts.length; oi++) {
+      const opt = opts[oi];
+      if (!opt || opt.k === 'note') continue;
+      const sel = choicesMap[oi] || choicesMap[String(oi)];
+      if (!sel || typeof sel !== 'object') continue;
+      const maxT = getOptionMaxTimes(opt, m, rule);
+      const pickMax = Math.max(1, Number(opt.pm) || 1);
+      let usedT = 0;
+
+      for (let ci = 0; ci < (opt.c || []).length; ci++) {
+        let times = Math.max(0, Math.floor(Number(sel[ci] != null ? sel[ci] : sel[String(ci)]) || 0));
+        if (!times) continue;
+        const limit = opt.s && opt.s.t === 'all' ? m : (maxT * pickMax);
+        times = Math.min(times, Math.max(0, limit - usedT));
+        if (opt.nd) times = Math.min(times, m);
+        if (!times) continue;
+        usedT += times;
+
+        if (opt.k === 'replace' && Array.isArray(opt.r)) {
+          for (const rep of opt.r) {
+            const rk = normWargearName(rep.n);
+            const cur = itemCounts.get(rk) || 0;
+            itemCounts.set(rk, Math.max(0, cur - (Number(rep.q) || 1) * times));
+          }
+        }
+        const ch = opt.c[ci];
+        for (const it of (ch.i || [])) {
+          const ik = normWargearName(it.n);
+          itemCounts.set(ik, (itemCounts.get(ik) || 0) + (Number(it.q) || 1) * times);
+        }
+      }
+    }
+
+    // Apply computed legal itemCounts onto unit.weapons (leaving attached Leader weapons untouched!)
+    const bodyWeapons = (unit.weapons || []).filter((w) => !w.isLeaderWeapon);
+    const seenGroups = new Set();
+    const matchedItemKeys = new Set();
+
+    for (const w of bodyWeapons) {
+      let qty = 0;
+      for (const [ik, cnt] of itemCounts.entries()) {
+        if (wargearNamesMatch(w.name, ik)) {
+          qty += cnt;
+          matchedItemKeys.add(ik);
+        }
+      }
+      const ph = w.phase === 'fighting' ? 'fighting' : 'shooting';
+      const gKey = w.profileGroup ? `${ph}|pg:${w.profileGroup}` : `${ph}|nm:${normWargearName(w.name)}`;
+
+      if (qty > 0) {
+        w.count = Math.min(30, qty);
+        w._baseCount = w.count;
+        if (!seenGroups.has(gKey)) {
+          // Keep currently active sibling if one was already active, else activate first!
+          const siblings = bodyWeapons.filter((x) => {
+            const xph = x.phase === 'fighting' ? 'fighting' : 'shooting';
+            const xgk = x.profileGroup ? `${xph}|pg:${x.profileGroup}` : `${xph}|nm:${normWargearName(x.name)}`;
+            return xgk === gKey;
+          });
+          const alreadyActive = siblings.find((x) => x.active);
+          if (alreadyActive) {
+            siblings.forEach((x) => { x.active = (x === alreadyActive); x.count = Math.min(30, qty); x._baseCount = x.count; });
+          } else {
+            w.active = true;
+            siblings.forEach((x) => { if (x !== w) { x.active = false; x.count = Math.min(30, qty); x._baseCount = x.count; } });
+          }
+          seenGroups.add(gKey);
+        }
+      } else {
+        w.active = false;
+        w.count = 0;
+        w._baseCount = 0;
+      }
+    }
+
+    // Guarantee at least 1 active weapon per phase if unit had weapons that didn't map cleanly by name (defensive fallback)
+    const nonWeaponWargear = [];
+    let wargearPts = 0;
+    const summaryItems = [];
+
+    for (const [ik, cnt] of itemCounts.entries()) {
+      if (cnt <= 0) continue;
+      const costEach = getWargearItemCost(ik, rule);
+      if (costEach > 0) wargearPts += costEach * cnt;
+      summaryItems.push({ name: ik, count: cnt, ptsEach: costEach });
+      if (!matchedItemKeys.has(ik)) {
+        nonWeaponWargear.push({ name: ik, count: cnt, ptsEach: costEach });
+      }
+    }
+
+    return { weaponsUpdated: true, nonWeaponWargear, wargearPts, summaryItems };
+  }
+
+  /**
+   * Computes human-readable legal role info for each weapon row in Arena / Battle Forge tables:
+   *  - Default vs Replaces <X> vs Add-on (<scope>) + 11th Ed MFM wargear points cost.
+   */
+  function getWeaponLegalInfo(unit, weapon, codex, modelCount) {
+    const m = Math.max(1, Number(modelCount || (unit && unit.models)) || 1);
+    const rule = getUnitWargearRules(codex, unit);
+    if (!weapon || !rule) {
+      return { status: 'default', badge: '', defaultQty: weapon ? weapon.count : 0, maxLegal: m, ptsEach: 0, rulesText: '' };
+    }
+    const defMap = computeDefaultItemCounts(m, rule);
+    let defaultQty = 0;
+    for (const [dk, cnt] of defMap.entries()) {
+      if (wargearNamesMatch(weapon.name, dk)) defaultQty += cnt;
+    }
+    const ptsEach = getWargearItemCost(weapon.name, rule);
+    const grantOpts = [];
+    const replaceTargets = new Set();
+    let extraMax = 0;
+
+    for (const opt of (rule.o || [])) {
+      if (!opt || opt.k === 'note') continue;
+      const optMax = getOptionMaxTimes(opt, m, rule);
+      let maxItemQtyInOpt = 0;
+      for (const ch of (opt.c || [])) {
+        let qInChoice = 0;
+        for (const it of (ch.i || [])) {
+          if (wargearNamesMatch(weapon.name, it.n)) qInChoice += Number(it.q) || 1;
+        }
+        if (qInChoice > maxItemQtyInOpt) maxItemQtyInOpt = qInChoice;
+      }
+      if (maxItemQtyInOpt > 0) {
+        grantOpts.push(opt);
+        extraMax += maxItemQtyInOpt * optMax;
+        if (opt.k === 'replace' && Array.isArray(opt.r)) {
+          opt.r.forEach((r) => replaceTargets.add(r.n));
+        }
+      }
+    }
+
+    const maxLegal = Math.min(30, defaultQty + extraMax);
+    let status = 'default';
+    let badge = '';
+    if (defaultQty > 0 && grantOpts.length === 0) {
+      status = 'default';
+      badge = `Default (${defaultQty})`;
+    } else if (defaultQty > 0 && grantOpts.length > 0) {
+      status = 'default';
+      badge = `Default ${defaultQty} · Max ${maxLegal}`;
+    } else if (replaceTargets.size > 0) {
+      status = 'replace';
+      const repList = Array.from(replaceTargets).slice(0, 2).join(' + ');
+      const scopeHint = grantOpts[0] && grantOpts[0].s && grantOpts[0].s.t === 'perN'
+        ? ` (${grantOpts[0].s.l})`
+        : (maxLegal > 0 ? ` (max ${maxLegal})` : ' (needs larger squad)');
+      badge = `Replaces ${repList}${scopeHint}`;
+    } else if (grantOpts.length > 0) {
+      status = 'addon';
+      const sc = grantOpts[0].s || {};
+      badge = sc.t === 'perN'
+        ? `Add-on · ${sc.l}`
+        : (maxLegal > 0 ? `Add-on · max ${maxLegal}` : 'Add-on (needs larger squad)');
+    } else {
+      status = 'fixed';
+      badge = '';
+    }
+
+    return {
+      status,
+      badge,
+      defaultQty,
+      maxLegal: maxLegal > 0 ? maxLegal : defaultQty,
+      ptsEach,
+      rulesText: grantOpts.map((o) => o.t).join(' | ') || rule.l || ''
+    };
+  }
+
+  /**
+   * Validates whether a unit's LIVE weapon loadout is legal under official 11th Edition Wahapedia Wargear Options.
+   * Returns { valid, issues, wargearPts, hasRules, hasOptions, loadoutText }.
+   */
+  function validateUnitLoadout(unit, modelCount, codex, wargearChoices) {
+    const m = Math.max(1, Number(modelCount || (unit && unit.models)) || 1);
+    const rule = getUnitWargearRules(codex, unit);
+    const issues = [];
+    if (!unit) {
+      return { valid: true, issues, wargearPts: 0, hasRules: false, hasOptions: false, loadoutText: '' };
+    }
+
+    const { byPhysicalNorm, profileConflicts } = summarizePhysicalWeapons(unit);
+
+    // 1. Mutually exclusive weapon profile check (ALWAYS runs, even for custom units!)
+    for (const conf of profileConflicts) {
+      issues.push({
+        severity: 'error',
+        weaponName: conf.baseName,
+        message: `Cannot use multiple profiles of "${conf.baseName}" at once (${conf.profiles.join(' + ')}) — pick ONE profile.`
+      });
+    }
+
+    if (!rule) {
+      return { valid: issues.length === 0, issues, wargearPts: 0, hasRules: false, hasOptions: false, loadoutText: '' };
+    }
+
+    const opts = (rule.o || []).filter((o) => o && o.k !== 'note');
+    const defMap = computeDefaultItemCounts(m, rule);
+
+    // Compute wargear points cost (from live active weapons + any selected non-weapon wargear)
+    let wargearPts = 0;
+    for (const phW of byPhysicalNorm.values()) {
+      if (phW.count > 0) {
+        const c = getWargearItemCost(phW.displayName, rule);
+        if (c > 0) wargearPts += c * phW.count;
+      }
+    }
+    if (wargearChoices && typeof wargearChoices === 'object') {
+      const allOpts = rule.o || [];
+      for (let oi = 0; oi < allOpts.length; oi++) {
+        const opt = allOpts[oi];
+        if (!opt || opt.k === 'note') continue;
+        const sel = wargearChoices[oi] || wargearChoices[String(oi)];
+        if (!sel) continue;
+        for (let ci = 0; ci < (opt.c || []).length; ci++) {
+          const times = Math.max(0, Math.floor(Number(sel[ci] != null ? sel[ci] : sel[String(ci)]) || 0));
+          if (!times) continue;
+          for (const it of (opt.c[ci].i || [])) {
+            // Only add non-weapon wargear cost here so we don't double-bill weapons already counted above
+            if (!findMatchingUnitWeapons(unit, it.n).length) {
+              const c = getWargearItemCost(it.n, rule);
+              if (c > 0) wargearPts += c * (Number(it.q) || 1) * times;
+            }
+          }
+        }
+      }
+    }
+
+    // Helper: lookup current active count & default count for any weapon name present in unit.weapons
+    const getCurCount = (itemName) => {
+      let best = 0;
+      for (const phW of byPhysicalNorm.values()) {
+        if (wargearNamesMatch(phW.displayName, itemName)) best = Math.max(best, phW.count);
+      }
+      return best;
+    };
+    const getDefCount = (itemName) => {
+      let total = 0;
+      for (const [dk, cnt] of defMap.entries()) {
+        if (wargearNamesMatch(itemName, dk)) total += cnt;
+      }
+      return total;
+    };
+    const hasWeaponOnDatasheet = (itemName) => findMatchingUnitWeapons(unit, itemName).length > 0;
+
+    // 2. Track option usage & replacement weapon deficits across all active extra weapons
+    // Process most-constrained weapons first (smallest total option capacity) so e.g. Heavy Melee Weapon claims
+    // its dedicated Champion/Legionary slot before unlimited Any-number Chainswords!
+    const optionUsage = opts.map(() => ({ timesUsed: 0, chosenLabels: new Set(), choiceTimes: new Map() }));
+    const replacedDeficitNeeded = new Map(); // normReplacedName -> qty that MUST have been removed from default
+
+    const extraWeaponsList = [];
+    for (const phW of byPhysicalNorm.values()) {
+      const defQty = getDefCount(phW.displayName);
+      const extra = phW.count - defQty;
+      if (extra <= 0) continue;
+      let totalCap = 0;
+      for (const opt of opts) {
+        const mt = getOptionMaxTimes(opt, m, rule);
+        if ((opt.c || []).some((ch) => (ch.i || []).some((it) => wargearNamesMatch(phW.displayName, it.n)))) {
+          totalCap += mt;
+        }
+      }
+      extraWeaponsList.push({ phW, defQty, extra, totalCap });
+    }
+    extraWeaponsList.sort((a, b) => a.totalCap - b.totalCap || a.extra - b.extra);
+
+    for (const { phW, defQty, extra } of extraWeaponsList) {
+
+      // Find all options that can grant this weapon
+      const providers = [];
+      for (let oi = 0; oi < opts.length; oi++) {
+        const opt = opts[oi];
+        const maxT = getOptionMaxTimes(opt, m, rule);
+        for (let ci = 0; ci < (opt.c || []).length; ci++) {
+          const ch = opt.c[ci];
+          let qPerTime = 0;
+          for (const it of (ch.i || [])) {
+            if (wargearNamesMatch(phW.displayName, it.n)) qPerTime += Number(it.q) || 1;
+          }
+          if (qPerTime > 0) {
+            const alreadyPaid = optionUsage[oi].choiceTimes.get(ci) || 0;
+            // Priority: 0 = bundled item already paid for by this exact choice! 1 = replace w/ reduced default, 2 = equip add-on, 3 = replace
+            let repReduced = true;
+            if (opt.k === 'replace' && Array.isArray(opt.r)) {
+              repReduced = opt.r.every((r) => {
+                if (!hasWeaponOnDatasheet(r.n)) return true;
+                return getCurCount(r.n) < getDefCount(r.n);
+              });
+            }
+            const priority = alreadyPaid > 0 ? 0 : ((opt.k === 'replace' && repReduced) ? 1 : (opt.k === 'equip' ? 2 : 3));
+            providers.push({ oi, ci, opt, ch, qPerTime, maxT, priority });
+          }
+        }
+      }
+
+      if (!providers.length) {
+        issues.push({
+          severity: 'error',
+          weaponName: phW.displayName,
+          message: defQty > 0
+            ? `${phW.displayName} has ${phW.count} equipped (max legal is ${defQty} for ${m} model${m > 1 ? 's' : ''}).`
+            : `${phW.displayName} (${phW.count}) is not part of ${unit.name}'s legal wargear for ${m} model${m > 1 ? 's' : ''}.`
+        });
+        continue;
+      }
+
+      providers.sort((a, b) => a.priority - b.priority || b.qPerTime - a.qPerTime);
+      let remaining = extra;
+
+      for (const prov of providers) {
+        if (remaining <= 0) break;
+        const alreadyPaid = optionUsage[prov.oi].choiceTimes.get(prov.ci) || 0;
+        if (alreadyPaid > 0) {
+          // This choice bundle was ALREADY taken (e.g. "1 oppressor cannon and 1 coaxial autocannon")!
+          remaining = Math.max(0, remaining - alreadyPaid * prov.qPerTime);
+          if (remaining <= 0) break;
+        }
+        const pickMax = Math.max(1, Number(prov.opt.pm) || 1);
+        const capTimes = prov.maxT * pickMax;
+        const availTimes = Math.max(0, capTimes - optionUsage[prov.oi].timesUsed);
+        if (availTimes <= 0) continue;
+
+        const neededTimes = Math.ceil(remaining / prov.qPerTime);
+        const takeTimes = Math.min(availTimes, neededTimes);
+        if (takeTimes <= 0) continue;
+
+        optionUsage[prov.oi].timesUsed += takeTimes;
+        optionUsage[prov.oi].chosenLabels.add(prov.ch.l);
+        optionUsage[prov.oi].choiceTimes.set(prov.ci, alreadyPaid + takeTimes);
+        remaining = Math.max(0, remaining - takeTimes * prov.qPerTime);
+
+        if (prov.opt.k === 'replace' && Array.isArray(prov.opt.r)) {
+          for (const rep of prov.opt.r) {
+            if (!hasWeaponOnDatasheet(rep.n)) continue;
+            // Net replacement: if the chosen bundle ALSO returns the replaced weapon (e.g. "1 Storm Bolter and 1 Cyclone Missile Launcher" replacing "Storm Bolter"), net removed is 0!
+            let returnedQty = 0;
+            for (const cit of (prov.ch.i || [])) {
+              if (wargearNamesMatch(cit.n, rep.n)) returnedQty += Number(cit.q) || 1;
+            }
+            const netRemovedPerTime = Math.max(0, (Number(rep.q) || 1) - returnedQty);
+            if (netRemovedPerTime <= 0) continue;
+            const rk = normWargearName(rep.n);
+            const curNeed = replacedDeficitNeeded.get(rk) || { name: rep.n, needed: 0, byWeapons: new Set() };
+            curNeed.needed += netRemovedPerTime * takeTimes;
+            curNeed.byWeapons.add(phW.displayName);
+            replacedDeficitNeeded.set(rk, curNeed);
+          }
+        }
+      }
+
+      if (remaining > 0) {
+        const bestOpt = providers[0].opt;
+        const maxT = providers[0].maxT;
+        const maxUnits = maxT * providers[0].qPerTime + defQty;
+        const slotConflict = phW.count <= maxUnits && maxT > 0;
+        issues.push({
+          severity: 'error',
+          weaponName: phW.displayName,
+          message: maxT === 0
+            ? `${phW.displayName} cannot be taken at ${m} model${m > 1 ? 's' : ''} (${bestOpt.s.l}).`
+            : (slotConflict
+              ? `Option slot already used — cannot take ${phW.displayName} alongside another choice from: ${bestOpt.t}`
+              : `Too many ${phW.displayName} (${phW.count} equipped, max ${maxUnits} legal for ${m} model${m > 1 ? 's' : ''}): ${bestOpt.t}`)
+        });
+      }
+    }
+
+    // 3. Check mutually exclusive multi-choice options ("one of the following") & over-budget options
+    for (let oi = 0; oi < opts.length; oi++) {
+      const opt = opts[oi];
+      const u = optionUsage[oi];
+      const maxT = getOptionMaxTimes(opt, m, rule);
+      const pickMax = Math.max(1, Number(opt.pm) || 1);
+      if (u.timesUsed > maxT * pickMax) {
+        issues.push({
+          severity: 'error',
+          message: `Exceeds option limit (${u.timesUsed}/${maxT * pickMax}): ${opt.t}`
+        });
+      } else if (u.chosenLabels.size > 1 && maxT === 1 && pickMax === 1) {
+        issues.push({
+          severity: 'error',
+          message: `Mutually exclusive wargear — pick only ONE of (${Array.from(u.chosenLabels).join(', ')}): ${opt.t}`
+        });
+      }
+    }
+
+    // 4. Verify replaced default weapons were actually removed/reduced!
+    for (const [, info] of replacedDeficitNeeded.entries()) {
+      const defCnt = getDefCount(info.name);
+      const curCnt = getCurCount(info.name);
+      const maxAllowedKept = Math.max(0, defCnt - info.needed);
+      if (curCnt > maxAllowedKept) {
+        const takers = Array.from(info.byWeapons).join(' + ');
+        issues.push({
+          severity: 'error',
+          weaponName: info.name,
+          message: `${takers} must replace ${info.needed}× ${info.name} — reduce ${info.name} from ${curCnt} to ${maxAllowedKept} (or click ✨ Auto-Fix).`
+        });
+      }
+    }
+
+    return {
+      valid: issues.length === 0,
+      issues,
+      wargearPts,
+      hasRules: true,
+      hasOptions: opts.length > 0,
+      loadoutText: rule.l || ''
+    };
+  }
+
+  /**
+   * Smart 40K-App toggle/stepper helper for Dice Arena when Strict Legal Swaps is ON:
+   * Automatically swaps out replaced weapons and clamps quantities to official limits!
+   */
+  function applySmartWeaponEdit(unit, weaponId, mode, value, codex, modelCount) {
+    const m = Math.max(1, Number(modelCount || (unit && unit.models)) || 1);
+    const w = (unit && unit.weapons || []).find((x) => x.id === weaponId);
+    if (!w) return { changed: false, note: '' };
+    const rule = getUnitWargearRules(codex, unit);
+
+    if (mode === 'toggle') {
+      const turningOn = Boolean(value);
+      w.active = turningOn;
+      if (turningOn) {
+        // Deactivate mutually exclusive profileGroup / same-base sibling profiles
+        const ph = w.phase === 'fighting' ? 'fighting' : 'shooting';
+        const gKey = w.profileGroup ? `${ph}|pg:${w.profileGroup}` : `${ph}|nm:${normWargearName(w.name)}`;
+        for (const other of (unit.weapons || [])) {
+          if (other.id === w.id || other.isLeaderWeapon !== w.isLeaderWeapon) continue;
+          const oph = other.phase === 'fighting' ? 'fighting' : 'shooting';
+          const ogk = other.profileGroup ? `${oph}|pg:${other.profileGroup}` : `${oph}|nm:${normWargearName(other.name)}`;
+          if (ogk === gKey) other.active = false;
+        }
+        if ((Number(w.count) || 0) <= 0) w.count = 1;
+      }
+      if (!rule || w.isLeaderWeapon) return { changed: true, note: '' };
+
+      const info = getWeaponLegalInfo(unit, w, codex, m);
+      if (turningOn) {
+        if (info.maxLegal <= 0) {
+          w.active = false;
+          w.count = 0;
+          return { changed: false, note: `🚫 ${w.name} cannot be taken at ${m} model${m > 1 ? 's' : ''} (${info.badge || 'unavailable'}).` };
+        }
+        // Find matching option to auto-set legal bundle quantity (e.g. 2 multi-meltas!) and auto-swap replaced weapon!
+        const opts = (rule.o || []).filter((o) => o && o.k !== 'note');
+        for (const opt of opts) {
+          const maxT = getOptionMaxTimes(opt, m, rule);
+          if (maxT <= 0) continue;
+          const ch = (opt.c || []).find((c) => (c.i || []).some((it) => wargearNamesMatch(w.name, it.n)));
+          if (!ch) continue;
+          const itMatch = (ch.i || []).find((it) => wargearNamesMatch(w.name, it.n));
+          const bundleQty = Number(itMatch && itMatch.q) || 1;
+          w.count = Math.min(info.maxLegal, Math.max(bundleQty, Number(w.count) || bundleQty));
+
+          // If mutually exclusive single-pick option, turn off sibling choices from the same option!
+          if (maxT === 1 && (Number(opt.pm) || 1) === 1 && (opt.c || []).length > 1) {
+            for (const sibCh of opt.c) {
+              if (sibCh === ch) continue;
+              for (const sit of (sibCh.i || [])) {
+                for (const sw of findMatchingUnitWeapons(unit, sit.n)) {
+                  if (sw.id !== w.id && sw.active) {
+                    const sDef = getWeaponLegalInfo(unit, sw, codex, m).defaultQty;
+                    if (sDef === 0) { sw.active = false; sw.count = 0; }
+                  }
+                }
+              }
+            }
+          }
+          // If replacement option, deduct NET replaced weapon(s) (skip if choice also returns that weapon, like Cyclone + Storm Bolter!)
+          if (opt.k === 'replace' && Array.isArray(opt.r)) {
+            const notes = [];
+            for (const rep of opt.r) {
+              let returnedQty = 0;
+              for (const cit of (ch.i || [])) {
+                if (wargearNamesMatch(cit.n, rep.n)) returnedQty += Number(cit.q) || 1;
+              }
+              const sub = Math.max(0, (Number(rep.q) || 1) - returnedQty);
+              if (sub <= 0) continue;
+              const repWs = findMatchingUnitWeapons(unit, rep.n);
+              for (const rw of repWs) {
+                const nextC = Math.max(0, (Number(rw.count) || 0) - sub);
+                rw.count = nextC;
+                if (nextC === 0) rw.active = false;
+                notes.push(`${rw.name} → ${nextC}`);
+              }
+            }
+            if (notes.length) {
+              return { changed: true, note: `🔄 Official Swap: ${w.name} (${w.count}) replaced ${notes.join(', ')}` };
+            }
+          }
+          break;
+        }
+      } else {
+        // Turning OFF a replacement weapon: restore its replaced default weapon if currently below default!
+        const opts = (rule.o || []).filter((o) => o && o.k === 'replace');
+        for (const opt of opts) {
+          const ch = (opt.c || []).find((c) => (c.i || []).some((it) => wargearNamesMatch(w.name, it.n)));
+          if (!ch || !Array.isArray(opt.r)) continue;
+          const prevCnt = Math.max(1, Number(w.count) || 1);
+          for (const rep of opt.r) {
+            const repWs = findMatchingUnitWeapons(unit, rep.n);
+            const defMap = computeDefaultItemCounts(m, rule);
+            let defC = 0;
+            for (const [dk, cnt] of defMap.entries()) if (wargearNamesMatch(rep.n, dk)) defC += cnt;
+            for (const rw of repWs) {
+              if ((Number(rw.count) || 0) < defC) {
+                rw.count = Math.min(defC, (Number(rw.count) || 0) + prevCnt);
+                rw.active = rw.count > 0;
+                break;
+              }
+            }
+          }
+          break;
+        }
+      }
+      return { changed: true, note: '' };
+    }
+
+    if (mode === 'qty') {
+      const delta = Number(value) || 0;
+      const cur = Number(w.count) || 0;
+      let next = Math.max(0, Math.min(30, cur + delta));
+      if (rule && !w.isLeaderWeapon) {
+        const info = getWeaponLegalInfo(unit, w, codex, m);
+        if (delta > 0 && info.maxLegal > 0 && next > info.maxLegal) {
+          return { changed: false, note: `🚫 Max legal ${w.name} for ${m} model${m > 1 ? 's' : ''} is ${info.maxLegal} (${info.badge}).` };
+        }
+        // Keep replacement balance synced when incrementing/decrementing!
+        if (next !== cur) {
+          const diff = next - cur;
+          const repOpt = (rule.o || []).find((o) => o && o.k === 'replace' && (o.c || []).some((c) => (c.i || []).some((it) => wargearNamesMatch(w.name, it.n))));
+          if (repOpt && Array.isArray(repOpt.r)) {
+            for (const rep of repOpt.r) {
+              const repWs = findMatchingUnitWeapons(unit, rep.n);
+              const defMap = computeDefaultItemCounts(m, rule);
+              let defC = 0;
+              for (const [dk, cnt] of defMap.entries()) if (wargearNamesMatch(rep.n, dk)) defC += cnt;
+              for (const rw of repWs) {
+                const newRep = Math.max(0, Math.min(defC, (Number(rw.count) || 0) - diff));
+                rw.count = newRep;
+                rw.active = newRep > 0;
+                break;
+              }
+            }
+          }
+        }
+      }
+      w.count = next;
+      if (next === 0) w.active = false;
+      else if (cur === 0 && next > 0) w.active = true;
+      return { changed: true, note: '' };
+    }
+
+    return { changed: false, note: '' };
+  }
+
+  /**
+   * Auto-fixes illegal weapon profiles on `unit` (resolves duplicate profiles, deducts replaced weapons, clamps over-caps).
+   */
+  function autoFixUnitLoadout(unit, modelCount, codex) {
+    const m = Math.max(1, Number(modelCount || (unit && unit.models)) || 1);
+    const rule = getUnitWargearRules(codex, unit);
+    if (!unit) return { fixed: false, changes: [] };
+    const changes = [];
+
+    // 1. Resolve any duplicate active profileGroup weapons first
+    const { profileConflicts } = summarizePhysicalWeapons(unit);
+    for (const conf of profileConflicts) {
+      for (let i = 1; i < conf.weapons.length; i++) {
+        conf.weapons[i].active = false;
+        changes.push(`Deactivated duplicate profile "${conf.weapons[i].name}"`);
+      }
+    }
+
+    if (!rule) return { fixed: changes.length > 0, changes };
+
+    // 2. Clamp every active weapon to its official maxLegal for this squad size
+    for (const w of (unit.weapons || [])) {
+      if (w.isLeaderWeapon || !w.active) continue;
+      const info = getWeaponLegalInfo(unit, w, codex, m);
+      if (info.maxLegal <= 0 && info.defaultQty === 0) {
+        w.active = false;
+        w.count = 0;
+        changes.push(`Removed "${w.name}" (unavailable at ${m} models)`);
+      } else if (w.count > info.maxLegal && info.maxLegal > 0) {
+        w.count = info.maxLegal;
+        changes.push(`Clamped "${w.name}" to max ${info.maxLegal}`);
+      }
+    }
+
+    // 3. Re-validate and resolve remaining replacement/mutually-exclusive violations cleanly
+    let check = validateUnitLoadout(unit, m, codex);
+    if (!check.valid) {
+      // Deduct replaced weapons where needed
+      const defMap = computeDefaultItemCounts(m, rule);
+      const opts = (rule.o || []).filter((o) => o && o.k !== 'note');
+      for (const opt of opts) {
+        const maxT = getOptionMaxTimes(opt, m, rule);
+        const pickMax = Math.max(1, Number(opt.pm) || 1);
+        let used = 0;
+        for (const ch of (opt.c || [])) {
+          for (const it of (ch.i || [])) {
+            const ws = findMatchingUnitWeapons(unit, it.n).filter((w) => w.active && w.count > 0);
+            if (!ws.length) continue;
+            const w = ws[0];
+            let defC = 0;
+            for (const [dk, cnt] of defMap.entries()) if (wargearNamesMatch(w.name, dk)) defC += cnt;
+            const extra = Math.max(0, w.count - defC);
+            if (extra <= 0) continue;
+            const qPer = Number(it.q) || 1;
+            const times = Math.ceil(extra / qPer);
+            const allow = Math.max(0, maxT * pickMax - used);
+            if (times > allow) {
+              const nextC = defC + allow * qPer;
+              w.count = nextC;
+              if (nextC === 0) w.active = false;
+              changes.push(`Adjusted "${w.name}" to ${nextC}`);
+              used += allow;
+            } else {
+              used += times;
+            }
+            if (opt.k === 'replace' && Array.isArray(opt.r) && allow > 0) {
+              const effTimes = Math.min(times, allow);
+              for (const rep of opt.r) {
+                let rDef = 0;
+                for (const [dk, cnt] of defMap.entries()) if (wargearNamesMatch(rep.n, dk)) rDef += cnt;
+                const maxKept = Math.max(0, rDef - effTimes * (Number(rep.q) || 1));
+                for (const rw of findMatchingUnitWeapons(unit, rep.n)) {
+                  if (rw.active && rw.count > maxKept) {
+                    rw.count = maxKept;
+                    if (maxKept === 0) rw.active = false;
+                    changes.push(`Reduced replaced "${rw.name}" to ${maxKept}`);
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      // Final fallback if still invalid (complex overlapping swaps): reset cleanly to official default loadout!
+      check = validateUnitLoadout(unit, m, codex);
+      if (!check.valid) {
+        applyWargearChoicesToUnit(unit, m, codex, {});
+        changes.push('Reset to official default loadout');
+      }
+    }
+
+    return { fixed: changes.length > 0, changes };
+  }
+
   return {
     parseDiceExpr,
     avgDiceExpr,
@@ -2887,6 +4006,17 @@
     getEligibleAttachmentsForBodyguard,
     buildAttachedUnit,
     canUnitTakeEnhancement,
-    getUnitEnhancementEligibility
+    getUnitEnhancementEligibility,
+    getEnhancementWhoCanTake,
+    validateUnitEnhancements,
+    normWargearName,
+    wargearNamesMatch,
+    getUnitWargearRules,
+    getOptionMaxTimes,
+    getWeaponLegalInfo,
+    applyWargearChoicesToUnit,
+    validateUnitLoadout,
+    applySmartWeaponEdit,
+    autoFixUnitLoadout
   };
 }));

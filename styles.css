@@ -5407,3 +5407,276 @@ html, body {
   .bib-pills { padding-left: 0; }
   .guide-flow-grid { grid-template-columns: 1fr; }
 }
+
+/* ==========================================================================
+   OFFICIAL 11TH ED WARGEAR OPTIONS & LEGALITY UI (BATTLE FORGE + DICE ARENA)
+   ========================================================================== */
+.bf-wg-editor {
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bf-wg-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bf-wg-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--brass);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.bf-wg-comp, .bf-wg-loadout {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 2px;
+  line-height: 1.4;
+}
+.bf-wg-comp strong, .bf-wg-loadout strong { color: var(--fg); }
+.bf-wg-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.bf-wg-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.bf-wg-pill.ok {
+  background: var(--success-soft);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: var(--success);
+}
+.bf-wg-pill.invalid {
+  background: var(--danger-soft);
+  border-color: rgba(239, 68, 68, 0.5);
+  color: var(--danger);
+}
+.bf-wg-pill.pts {
+  background: var(--primary-soft);
+  border-color: var(--brass-dim);
+  color: var(--primary);
+}
+.bf-wg-alert-btn {
+  border-color: rgba(239, 68, 68, 0.55) !important;
+  color: var(--danger) !important;
+}
+.bf-wg-issues {
+  background: var(--danger-soft);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 11.5px;
+  color: var(--danger);
+  font-weight: 650;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  line-height: 1.4;
+}
+.bf-wg-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.bf-wg-opt-row {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.bf-wg-opt-row.is-locked {
+  opacity: 0.65;
+  border-style: dashed;
+}
+.bf-wg-opt-row.is-invalid {
+  border-color: rgba(239, 68, 68, 0.65);
+  background: rgba(239, 68, 68, 0.06);
+}
+.bf-wg-opt-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.bf-wg-kind {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 850;
+  padding: 2px 7px;
+  border-radius: 999px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.bf-wg-kind.replace {
+  background: rgba(234, 179, 8, 0.14);
+  border: 1px solid rgba(234, 179, 8, 0.45);
+  color: var(--primary);
+}
+.bf-wg-kind.equip {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: var(--info);
+}
+.bf-wg-scope {
+  font-size: 11px;
+  color: var(--muted);
+}
+.bf-wg-opt-desc {
+  font-size: 11.5px;
+  color: var(--fg);
+  line-height: 1.38;
+}
+.bf-wg-opt-ctrl select {
+  width: 100%;
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: 7px;
+}
+.bf-wg-step-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 2px;
+}
+.bf-wg-step-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+}
+.bf-wg-step-item.is-chosen {
+  border-color: var(--brass-dim);
+  background: var(--primary-soft);
+}
+.bf-wg-step-lbl {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg);
+}
+.bf-wg-note {
+  font-size: 11px;
+  color: var(--muted);
+  background: rgba(234, 179, 8, 0.08);
+  border-left: 3px solid var(--brass-dim);
+  padding: 5px 8px;
+  border-radius: 4px;
+}
+.bf-wg-none {
+  font-size: 11.5px;
+  color: var(--success);
+  font-weight: 650;
+}
+.bf-wg-nonweapon {
+  font-size: 11.5px;
+  color: var(--muted);
+  padding-top: 4px;
+  border-top: 1px dashed var(--border);
+}
+.bf-enh-who {
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 5px 8px;
+  margin: 5px 0 6px;
+  line-height: 1.4;
+}
+.bf-enh-who strong { color: var(--fg); }
+.bf-enh-who-roster {
+  margin-top: 3px;
+  color: var(--success);
+  font-size: 11px;
+}
+.enh-card-who {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 4px;
+  line-height: 1.35;
+}
+.enh-card-who strong { color: var(--fg); }
+
+/* Dice Arena Wargear Legality Bar & Per-Weapon Rule Tags */
+.arena-wg-box {
+  background: var(--card-subtle);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 7px 9px;
+  margin-bottom: 8px;
+}
+.arena-wg-box.invalid {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.05);
+}
+.arena-wg-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.arena-wg-left, .arena-wg-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.arena-wg-drawer {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+.btn-strict-on {
+  border-color: rgba(34, 197, 94, 0.45) !important;
+  color: var(--success) !important;
+  background: var(--success-soft) !important;
+}
+.weapon-rule-tag {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--muted);
+  margin-top: 1px;
+}
+.weapon-rule-tag.tag-replace { color: var(--primary); font-weight: 650; }
+.weapon-rule-tag.tag-addon { color: var(--info); font-weight: 650; }
+.wg-pts-mini {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border: 1px solid var(--brass-dim);
+  border-radius: 999px;
+  padding: 0 5px;
+}
+.weapon-table tr.weapon-illegal-row {
+  background: rgba(239, 68, 68, 0.1) !important;
+  outline: 1px solid rgba(239, 68, 68, 0.5);
+}

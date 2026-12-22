@@ -2087,4 +2087,112 @@ test('Suite 29: Zero Duplicate Unit Names, Zero Duplicate Sprites, Zero Enhancem
   }
 });
 
+test('30. Official 11th Ed Wargear Options, Take/Replace Legality, MFM Wargear Points & Enhancement Caps', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const byIdMap = new Map(fullRoster.map((u) => [u.id, u]));
+
+  // 1. All 1,006 catalog datasheets have official WARGEAR_RULES coverage and 100% legal default loadouts!
+  assert.ok(CODEX.WARGEAR_RULES && Object.keys(CODEX.WARGEAR_RULES).length >= 1100, 'CODEX must ship >= 1,100 compiled Wahapedia WARGEAR_RULES entries');
+  let matchedRules = 0;
+  for (const u of fullRoster) {
+    if (ENGINE.getUnitWargearRules(CODEX, u)) matchedRules++;
+    const v = ENGINE.validateUnitLoadout(u, u.models, CODEX);
+    assert.equal(v.valid, true, `Default loadout must be 100% legal on ${u.id} (${u.name}): ${v.issues.map((i) => i.message).join(' | ')}`);
+  }
+  assert.equal(matchedRules, fullRoster.length, `All ${fullRoster.length} catalog units must resolve official WARGEAR_RULES`);
+
+  // 2. Leman Russ Battle Tank: legal swap + sponson + pintle + HK vs illegal keeping replaced Lascannon!
+  const lrBase = byIdMap.get('am-leman-russ');
+  const lrGood = JSON.parse(JSON.stringify(lrBase));
+  ENGINE.applyWargearChoicesToUnit(lrGood, 1, CODEX, { 0: { 0: 1 }, 1: { 0: 1 }, 2: { 0: 1 }, 3: { 0: 1 } });
+  const vLrGood = ENGINE.validateUnitLoadout(lrGood, 1, CODEX);
+  assert.equal(vLrGood.valid, true, `Hull HB + 2x Sponson HB + Stubber + HK must be legal: ${vLrGood.issues.map((i) => i.message).join('; ')}`);
+  assert.equal(lrGood.weapons.find((w) => w.id === 'lr-heavy-bolter').count, 3, 'Hull HB (1) + Sponson HBs (2) must combine to 3 Heavy Bolters');
+  assert.equal(lrGood.weapons.find((w) => w.id === 'lr-hull-lascannon').active, false, 'Replaced Lascannon must be deactivated');
+
+  const lrBad = JSON.parse(JSON.stringify(lrBase));
+  lrBad.weapons.find((w) => w.id === 'lr-heavy-bolter').active = true;
+  lrBad.weapons.find((w) => w.id === 'lr-heavy-bolter').count = 3;
+  const vLrBad = ENGINE.validateUnitLoadout(lrBad, 1, CODEX);
+  assert.equal(vLrBad.valid, false, 'Keeping Lascannon while taking 3 Heavy Bolters must be flagged illegal');
+  assert.ok(vLrBad.issues.some((i) => /lascannon/i.test(i.message)), 'Illegal swap message must explain that Heavy Bolter replaces Lascannon');
+
+  // 3. Intercessor Squad: Sergeant Power Fist replaces 1 Knives and Fists; Auto-Fix repairs illegal 5+1; Smart Swap deducts automatically!
+  const interBad = JSON.parse(JSON.stringify(byIdMap.get('sm-intercessor-squad')));
+  interBad.weapons.find((w) => w.id === 'knives-fists').count = 5;
+  assert.equal(ENGINE.validateUnitLoadout(interBad, 5, CODEX).valid, false, '5 Knives + 1 Power Fist on 5-man squad must be flagged illegal');
+  ENGINE.autoFixUnitLoadout(interBad, 5, CODEX);
+  assert.equal(ENGINE.validateUnitLoadout(interBad, 5, CODEX).valid, true, 'Auto-Fix must repair Intercessor Squad back to legal loadout');
+  assert.equal(interBad.weapons.find((w) => w.id === 'knives-fists').count, 4, 'Auto-Fix must reduce replaced Knives and Fists to 4');
+
+  // Mutually exclusive weapon profiles (Saturation + Focused Fire) must always be blocked!
+  const interDual = JSON.parse(JSON.stringify(byIdMap.get('sm-intercessor-squad')));
+  interDual.weapons.find((w) => w.id === 'br-focused').active = true;
+  assert.equal(ENGINE.validateUnitLoadout(interDual, 5, CODEX).valid, false, 'Both Bolt Rifle profiles active simultaneously must be flagged illegal');
+
+  // 4. Smart Weapon Edit in Arena auto-swaps replaced weapon cleanly (Warboss Kustom Shoota -> Kombi-rokkit)!
+  const wb = JSON.parse(JSON.stringify(byIdMap.get('ork-warboss')));
+  const swapRes = ENGINE.applySmartWeaponEdit(wb, 'wb-kombi-rokkit', 'toggle', true, CODEX, 1);
+  assert.equal(swapRes.changed, true);
+  assert.equal(wb.weapons.find((w) => w.id === 'wb-kombi').active, false, 'Smart Swap must deactivate replaced Kustom Shoota');
+  assert.equal(ENGINE.validateUnitLoadout(wb, 1, CODEX).valid, true, 'Warboss after Smart Swap must be 100% legal');
+
+  // 5. Battle Forge Wargear Customization, 11th Ed MFM Wargear Points, Resize Validation & JSON Round-Trip!
+  const dwTerm = fullRoster.find((u) => u.faction === 'Dark Angels' && /deathwing terminator squad/i.test(u.name));
+  assert.ok(dwTerm, 'Deathwing Terminator Squad must exist');
+  const dwRule = ENGINE.getUnitWargearRules(CODEX, dwTerm);
+  const cycOptIdx = dwRule.o.findIndex((o) => o.c && o.c.some((c) => /cyclone missile launcher/i.test(c.l)));
+  const cycChoiceIdx = dwRule.o[cycOptIdx].c.findIndex((c) => /cyclone missile launcher/i.test(c.l));
+  const dwEntry = { entryId: 'dw-1', unitId: dwTerm.id, models: 5, isWarlord: false, enhancementId: null, wargearChoices: { [cycOptIdx]: { [cycChoiceIdx]: 1 } } };
+  const dwBasePts = ARMY_BUILDER.computeEntryPoints({ ...dwEntry, wargearChoices: null }, dwTerm, CODEX, []);
+  const dwCustomPts = ARMY_BUILDER.computeEntryPoints(dwEntry, dwTerm, CODEX, []);
+  assert.equal(dwCustomPts, dwBasePts + 10, 'Deathwing Terminator with 1 Cyclone Missile Launcher must add +10 MFM wargear pts');
+
+  // Over-limit wargear (2 Cyclones in a 5-man squad) must be flagged by Battle Forge validateArmy and repaired by autoFixEntryWargear!
+  const dwBadEntry = { ...dwEntry, wargearChoices: { [cycOptIdx]: { [cycChoiceIdx]: 2 } } };
+  const daDet = CODEX.DETACHMENTS.find((d) => d.faction === 'Dark Angels');
+  const daCap = fullRoster.find((u) => u.faction === 'Space Marines' && u.name === 'Captain');
+  const badWgArmy = {
+    id: 'bad-wg', name: 'Bad WG', faction: 'Dark Angels', battleSize: 'strike-force',
+    detachmentId: daDet.id, detachmentIds: [daDet.id],
+    entries: [
+      { entryId: 'c1', unitId: daCap.id, models: 1, isWarlord: true, enhancementId: null },
+      dwBadEntry
+    ]
+  };
+  const vBadWg = ARMY_BUILDER.validateArmy(badWgArmy, byIdMap, CODEX);
+  assert.equal(vBadWg.valid, false, 'Battle Forge must reject 2 Cyclone Missile Launchers on a 5-man squad');
+  ARMY_BUILDER.autoFixEntryWargear(dwBadEntry, dwTerm, CODEX);
+  assert.equal(ARMY_BUILDER.validateArmy(badWgArmy, byIdMap, CODEX).valid, true, 'autoFixEntryWargear must restore Battle Forge army legality');
+
+  // JSON Export/Import round-trip preserves wargearChoices!
+  const expJson = ARMY_BUILDER.exportArmyToJson(badWgArmy, byIdMap, CODEX);
+  const impJson = ARMY_BUILDER.parseArmyImport(JSON.stringify(expJson), fullRoster, CODEX);
+  assert.deepEqual(impJson.armies[0].entries[1].wargearChoices, dwBadEntry.wargearChoices, 'JSON export/import must preserve unit wargearChoices');
+
+  // 6. Official 11th Ed Enhancement Bearer Cap & Who-Can-Take Summary!
+  const cap = fullRoster.find((u) => u.faction === 'Space Marines' && u.name === 'Captain');
+  const apo = fullRoster.find((u) => u.faction === 'Space Marines' && u.name === 'Apothecary');
+  const gladius = CODEX.DETACHMENTS.find((d) => d.name === 'Gladius Task Force');
+  const enhPair = gladius.enhancements.slice(0, 2);
+  assert.equal(ENGINE.validateUnitEnhancements(cap, [enhPair[0]], CODEX).valid, true, 'Solo Captain with 1 Enhancement must be legal');
+  assert.equal(ENGINE.validateUnitEnhancements(cap, enhPair, CODEX).valid, false, 'Solo Captain with 2 Enhancements must be blocked (max 1 per Character)');
+
+  const mergedInter = ENGINE.buildAttachedUnit(
+    byIdMap.get('sm-intercessor-squad'),
+    [cap, apo],
+    [ENGINE.findLeaderRule(CODEX, cap), ENGINE.findLeaderRule(CODEX, apo)]
+  );
+  const vTwoChars = ENGINE.validateUnitEnhancements(mergedInter, enhPair, CODEX);
+  assert.equal(vTwoChars.valid, true, 'Attached Captain + Apothecary must legally hold 2 Enhancements (1 per Character via bipartite assignment)');
+  assert.equal(vTwoChars.assignments.length, 2);
+
+  const whoAllarus = ENGINE.getEnhancementWhoCanTake(
+    CODEX.DETACHMENTS.find((d) => d.name === 'Lions of the Emperor').enhancements.find((e) => /lightning descent/i.test(e.name)),
+    CODEX,
+    fullRoster
+  );
+  assert.ok(whoAllarus.eligibleUnits.some((n) => /allarus/i.test(n)), 'getEnhancementWhoCanTake must list Shield-Captain in Allarus Terminator Armour');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

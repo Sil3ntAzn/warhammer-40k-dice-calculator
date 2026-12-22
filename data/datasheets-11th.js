@@ -92,8 +92,8 @@
       weapons: [
         { id: 'br-saturation', name: 'Bolt Rifle — Saturation', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 5, AP: -1, D: '1', count: 5, active: true, profileGroup: 'bolt-rifle', abilities: [{ id: 'ASSAULT' }, { id: 'RAPID FIRE', value: 1 }] },
         { id: 'br-focused', name: 'Bolt Rifle — Focused Fire', phase: 'shooting', range: '24"', A: '1', skill: 3, S: 6, AP: -1, D: '2', count: 5, active: false, profileGroup: 'bolt-rifle', abilities: [{ id: 'RAPID FIRE', value: 1 }, { id: 'HEAVY' }] },
-        { id: 'agl-frag', name: 'Astartes Grenade Launcher — Frag', phase: 'shooting', range: '24"', A: 'D3', skill: 3, S: 4, AP: 0, D: '1', count: 1, active: false, abilities: [{ id: 'BLAST', value: 1 }] },
-        { id: 'agl-krak', name: 'Astartes Grenade Launcher — Krak', phase: 'shooting', range: '24"', A: '1', skill: 3, S: 9, AP: -2, D: 'D3', count: 1, active: false, abilities: [] },
+        { id: 'agl-frag', name: 'Astartes Grenade Launcher — Frag', phase: 'shooting', range: '24"', A: 'D3', skill: 3, S: 4, AP: 0, D: '1', count: 1, active: false, profileGroup: 'astartes-grenade-launcher', abilities: [{ id: 'BLAST', value: 1 }] },
+        { id: 'agl-krak', name: 'Astartes Grenade Launcher — Krak', phase: 'shooting', range: '24"', A: '1', skill: 3, S: 9, AP: -2, D: 'D3', count: 1, active: false, profileGroup: 'astartes-grenade-launcher', abilities: [] },
         { id: 'knives-fists', name: 'Knives and Fists', phase: 'fighting', range: 'Melee', A: '3', skill: 3, S: 5, AP: 0, D: '1', count: 4, active: true, abilities: [] },
         { id: 'sgt-power-fist', name: 'Power Fist (Sergeant)', phase: 'fighting', range: 'Melee', A: '3', skill: 3, S: 8, AP: -2, D: '2', count: 1, active: true, abilities: [] }
       ]
@@ -126,7 +126,7 @@
       weapons: [
         { id: 'hb-plasma-super', name: 'Plasma Incinerator — Supercharge', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 8, AP: -3, D: '2', count: 5, active: true, profileGroup: 'hb-plasma', abilities: [{ id: 'ASSAULT' }, { id: 'HAZARDOUS' }] },
         { id: 'hb-plasma-std', name: 'Plasma Incinerator — Standard', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 7, AP: -3, D: '1', count: 5, active: false, profileGroup: 'hb-plasma', abilities: [{ id: 'ASSAULT' }] },
-        { id: 'hb-ccw', name: 'Close Combat Weapon', phase: 'fighting', range: 'Melee', A: '3', skill: 3, S: 4, AP: 0, D: '1', count: 5, active: true, abilities: [] }
+        { id: 'hb-ccw', name: 'Ceramite Fists', phase: 'fighting', range: 'Melee', A: '3', skill: 3, S: 4, AP: 0, D: '1', count: 5, active: true, abilities: [] }
       ]
     },
     {
@@ -141,7 +141,7 @@
       ],
       weapons: [
         { id: 'bg-hbp', name: 'Heavy Bolt Pistol', phase: 'shooting', range: '18"', A: '1', skill: 3, S: 4, AP: -1, D: '1', count: 3, active: true, abilities: [{ id: 'CLOSE-QUARTERS' }] },
-        { id: 'bg-mcpw', name: 'Master-Crafted Power Weapon', phase: 'fighting', range: 'Melee', A: '5', skill: 3, S: 5, AP: -2, D: '2', count: 3, active: true, abilities: [] }
+        { id: 'bg-mcpw', name: 'Master-crafted Power Sword', phase: 'fighting', range: 'Melee', A: '5', skill: 3, S: 5, AP: -2, D: '2', count: 3, active: true, abilities: [] }
       ]
     },
     {
@@ -174,7 +174,7 @@
       weapons: [
         { id: 'erad-melta-rifle', name: 'Melta Rifle', phase: 'shooting', range: '18"', A: '1', skill: 3, S: 9, AP: -4, D: 'D6', count: 2, active: true, abilities: [{ id: 'MELTA', value: 2 }] },
         { id: 'erad-multi-melta', name: 'Multi-Melta', phase: 'shooting', range: '18"', A: '2', skill: 4, S: 10, AP: -4, D: 'D6', count: 1, active: true, abilities: [{ id: 'HEAVY' }, { id: 'MELTA', value: 2 }, { id: 'TWIN-LINKED' }] },
-        { id: 'erad-ccw', name: 'Close Combat Weapon', phase: 'fighting', range: 'Melee', A: '3', skill: 3, S: 4, AP: 0, D: '1', count: 3, active: true, abilities: [] }
+        { id: 'erad-ccw', name: 'Ceramite Fists', phase: 'fighting', range: 'Melee', A: '3', skill: 3, S: 4, AP: 0, D: '1', count: 3, active: true, abilities: [] }
       ]
     },
     {
@@ -204,9 +204,9 @@
       ],
       weapons: [
         { id: 'bal-lascannon', name: 'Ballistus Lascannon', phase: 'shooting', range: '48"', A: '2', skill: 3, S: 12, AP: -3, D: 'D6+1', count: 1, active: true, abilities: [] },
-        { id: 'bal-krak', name: 'Ballistus Missile — Krak', phase: 'shooting', range: '48"', A: '2', skill: 3, S: 10, AP: -2, D: 'D6', count: 1, active: true, profileGroup: 'bal-msl', abilities: [] },
-        { id: 'bal-frag', name: 'Ballistus Missile — Frag', phase: 'shooting', range: '48"', A: '2D6', skill: 3, S: 5, AP: 0, D: '1', count: 1, active: false, profileGroup: 'bal-msl', abilities: [{ id: 'BLAST', value: 1 }] },
-        { id: 'bal-sb', name: 'Twin Storm Bolter', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 4, AP: 0, D: '1', count: 1, active: true, abilities: [{ id: 'RAPID FIRE', value: 2 }, { id: 'TWIN-LINKED' }] },
+        { id: 'bal-krak', name: 'Ballistus Missile Launcher — Krak', phase: 'shooting', range: '48"', A: '2', skill: 3, S: 10, AP: -2, D: 'D6', count: 1, active: true, profileGroup: 'bal-msl', abilities: [] },
+        { id: 'bal-frag', name: 'Ballistus Missile Launcher — Frag', phase: 'shooting', range: '48"', A: '2D6', skill: 3, S: 5, AP: 0, D: '1', count: 1, active: false, profileGroup: 'bal-msl', abilities: [{ id: 'BLAST', value: 1 }] },
+        { id: 'bal-sb', name: 'Storm Bolter', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 4, AP: 0, D: '1', count: 1, active: true, abilities: [{ id: 'RAPID FIRE', value: 2 }] },
         { id: 'bal-feet', name: 'Armoured Feet', phase: 'fighting', range: 'Melee', A: '5', skill: 3, S: 7, AP: 0, D: '1', count: 1, active: true, abilities: [] }
       ]
     },
@@ -241,8 +241,8 @@
       ],
       weapons: [
         { id: 'ork-shoota', name: 'Shoota', phase: 'shooting', range: '18"', A: '2', skill: 5, S: 4, AP: 0, D: '1', count: 8, active: true, abilities: [{ id: 'LETHAL HITS', condition: 'non-MONSTER/VEHICLE' }, { id: 'RAPID FIRE', value: 1 }] },
-        { id: 'ork-rokkit-blasta', name: 'Rokkit Launcha — Blasta', phase: 'shooting', range: '24"', A: '2', skill: 5, S: 4, AP: 0, D: '1', count: 1, active: true, abilities: [{ id: 'BLAST', value: 2 }] },
-        { id: 'ork-rokkit-busta', name: 'Rokkit Launcha — Busta', phase: 'shooting', range: '24"', A: '2', skill: 5, S: 10, AP: -2, D: '3', count: 1, active: false, abilities: [] },
+        { id: 'ork-rokkit-blasta', name: 'Rokkit Launcha — Blasta', phase: 'shooting', range: '24"', A: '2', skill: 5, S: 4, AP: 0, D: '1', count: 1, active: true, profileGroup: 'rokkit-launcha', abilities: [{ id: 'BLAST', value: 2 }] },
+        { id: 'ork-rokkit-busta', name: 'Rokkit Launcha — Busta', phase: 'shooting', range: '24"', A: '2', skill: 5, S: 10, AP: -2, D: '3', count: 1, active: false, profileGroup: 'rokkit-launcha', abilities: [] },
         { id: 'ork-choppa', name: 'Choppa', phase: 'fighting', range: 'Melee', A: '3', skill: 3, S: 5, AP: -1, D: '1', count: 9, active: true, abilities: [] },
         { id: 'nob-power-klaw', name: 'Power Klaw (Boss Nob)', phase: 'fighting', range: 'Melee', A: '3', skill: 3, S: 10, AP: -2, D: '2', count: 1, active: true, abilities: [] }
       ]
@@ -254,9 +254,9 @@
       keywords: ['INFANTRY', 'GRENADES', 'ORKS'],
       abilities: [WAAAGH_DEF_ABILITY],
       weapons: [
-        { id: 'nobz-slugga', name: 'Slugga', phase: 'shooting', range: '12"', A: '1', skill: 5, S: 4, AP: 0, D: '1', count: 5, active: true, abilities: [{ id: 'CLOSE-QUARTERS' }] },
-        { id: 'nobz-klaw', name: 'Power Klaw', phase: 'fighting', range: 'Melee', A: '3', skill: 4, S: 9, AP: -2, D: '2', count: 5, active: true, profileGroup: 'nobz-melee', abilities: [] },
-        { id: 'nobz-choppa', name: 'Big Choppa', phase: 'fighting', range: 'Melee', A: '4', skill: 3, S: 7, AP: -1, D: '2', count: 5, active: false, profileGroup: 'nobz-melee', abilities: [] }
+        { id: 'nobz-slugga', name: 'Kustom Shoota', phase: 'shooting', range: '18"', A: '4', skill: 5, S: 4, AP: 0, D: '1', count: 5, active: true, abilities: [{ id: 'RAPID FIRE', value: 2 }] },
+        { id: 'nobz-klaw', name: 'Kustom Krumpa', phase: 'fighting', range: 'Melee', A: '3', skill: 4, S: 9, AP: -2, D: '2', count: 5, active: true, profileGroup: 'nobz-melee', abilities: [] },
+        { id: 'nobz-choppa', name: 'Big Choppa', phase: 'fighting', range: 'Melee', A: '4', skill: 3, S: 7, AP: -1, D: '2', count: 1, active: false, profileGroup: 'nobz-melee', abilities: [] }
       ]
     },
     {
@@ -308,8 +308,9 @@
         WAAAGH_DEF_ABILITY
       ],
       weapons: [
-        { id: 'wb-kombi', name: 'Kombi-Weapon', phase: 'shooting', range: '24"', A: '1', skill: 5, S: 4, AP: 0, D: '1', count: 1, active: true, abilities: [{ id: 'ANTI', keyword: 'INFANTRY', value: 4 }, { id: 'DEVASTATING WOUNDS' }, { id: 'RAPID FIRE', value: 1 }] },
-        { id: 'wb-twin-slugga', name: 'Twin Slugga', phase: 'shooting', range: '12"', A: '2', skill: 5, S: 4, AP: 0, D: '1', count: 1, active: true, abilities: [{ id: 'CLOSE-QUARTERS' }, { id: 'TWIN-LINKED' }] },
+        { id: 'wb-kombi', name: 'Kustom Shoota', phase: 'shooting', range: '18"', A: '4', skill: 5, S: 4, AP: 0, D: '1', count: 1, active: true, abilities: [{ id: 'RAPID FIRE', value: 2 }] },
+        { id: 'wb-kombi-rokkit', name: 'Kombi-rokkit', phase: 'shooting', range: '24"', A: '1', skill: 5, S: 10, AP: -2, D: '3', count: 0, active: false, abilities: [] },
+        { id: 'wb-kombi-skorcha', name: 'Kombi-skorcha', phase: 'shooting', range: '12"', A: 'D6', skill: null, S: 5, AP: -1, D: '1', count: 0, active: false, abilities: [{ id: 'IGNORES COVER' }, { id: 'TORRENT' }] },
         { id: 'wb-power-klaw', name: 'Power Klaw', phase: 'fighting', range: 'Melee', A: '6', skill: 2, S: 12, AP: -2, D: '2', count: 1, active: true, profileGroup: 'wb-melee', abilities: [] },
         { id: 'wb-kustom-choppa', name: 'Kustom Choppa', phase: 'fighting', range: 'Melee', A: '6', skill: 2, S: 7, AP: -2, D: '2', count: 1, active: false, profileGroup: 'wb-melee', abilities: [{ id: 'CLEAVE', value: 2 }] }
       ]
@@ -343,10 +344,11 @@
         { id: 'veterans-long-war', name: 'Veterans of the Long War (Re-roll Wound)', role: 'attacker', phase: 'fighting', defaultActive: true, description: 'Melee re-rolls Wound 1s (full Wound re-rolls on objective).', effect: { woundReroll: 'failed' } }
       ],
       weapons: [
-        { id: 'csm-boltgun', name: 'Boltgun', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 5, AP: -1, D: '1', count: 3, active: true, abilities: [] },
-        { id: 'csm-plasma-super', name: 'Plasma Gun — Supercharge', phase: 'shooting', range: '24"', A: '1', skill: 3, S: 8, AP: -3, D: '2', count: 1, active: true, abilities: [{ id: 'HAZARDOUS' }, { id: 'RAPID FIRE', value: 1 }] },
+        { id: 'csm-boltgun', name: 'Boltgun', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 5, AP: -1, D: '1', count: 0, active: false, abilities: [] },
+        { id: 'csm-bolt-pistol', name: 'Bolt Pistol', phase: 'shooting', range: '12"', A: '1', skill: 3, S: 4, AP: 0, D: '1', count: 4, active: true, abilities: [{ id: 'CLOSE-QUARTERS' }] },
+        { id: 'csm-plasma-super', name: 'Plasma Gun — Supercharge', phase: 'shooting', range: '24"', A: '1', skill: 3, S: 8, AP: -3, D: '2', count: 0, active: false, abilities: [{ id: 'HAZARDOUS' }, { id: 'RAPID FIRE', value: 1 }] },
         { id: 'csm-lascannon', name: 'Lascannon', phase: 'shooting', range: '48"', A: '1', skill: 4, S: 12, AP: -3, D: 'D6+1', count: 1, active: true, abilities: [{ id: 'HEAVY' }] },
-        { id: 'csm-chainsword', name: 'Astartes Chainsword', phase: 'fighting', range: 'Melee', A: '4', skill: 3, S: 5, AP: -1, D: '1', count: 3, active: true, abilities: [] },
+        { id: 'csm-chainsword', name: 'Astartes Chainsword', phase: 'fighting', range: 'Melee', A: '4', skill: 3, S: 5, AP: -1, D: '1', count: 2, active: true, abilities: [] },
         { id: 'csm-heavy-melee', name: 'Heavy Melee Weapon', phase: 'fighting', range: 'Melee', A: '3', skill: 3, S: 8, AP: -2, D: '2', count: 2, active: true, abilities: [] }
       ]
     },
@@ -376,7 +378,8 @@
       weapons: [
         { id: 'ff-ecto', name: 'Ectoplasma Cannon (×3)', phase: 'shooting', range: '36"', A: 'D3', skill: 4, S: 10, AP: -3, D: '3', count: 3, active: true, profileGroup: 'ff-guns', abilities: [{ id: 'BLAST', value: 1 }, { id: 'RAPID FIRE', value: 1 }] },
         { id: 'ff-hades', name: 'Hades Autocannon (×2)', phase: 'shooting', range: '36"', A: '6', skill: 4, S: 8, AP: -1, D: '2', count: 2, active: false, profileGroup: 'ff-guns', abilities: [{ id: 'RAPID FIRE', value: 4 }] },
-        { id: 'ff-claws', name: 'Forgefiend Claws', phase: 'fighting', range: 'Melee', A: '6', skill: 3, S: 6, AP: 0, D: '1', count: 1, active: true, abilities: [] }
+        { id: 'ff-limbs', name: 'Armoured Limbs', phase: 'fighting', range: 'Melee', A: '2', skill: 3, S: 6, AP: 0, D: '1', count: 1, active: true, abilities: [] },
+        { id: 'ff-claws', name: 'Forgefiend Jaws', phase: 'fighting', range: 'Melee', A: '5', skill: 3, S: 7, AP: 0, D: '2', count: 0, active: false, abilities: [] }
       ]
     },
     {
@@ -440,11 +443,11 @@
       keywords: ['INFANTRY', 'BATTLELINE', 'CHAOS', 'NURGLE', 'GRENADES'],
       abilities: [],
       weapons: [
-        { id: 'dg-boltgun', name: 'Plague Boltgun', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 5, AP: -1, D: '1', count: 3, active: true, abilities: [{ id: 'LETHAL HITS' }] },
+        { id: 'dg-boltgun', name: 'Boltgun', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 5, AP: -1, D: '1', count: 1, active: true, abilities: [{ id: 'LETHAL HITS' }] },
         { id: 'dg-blight', name: 'Blight Launcher', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 6, AP: -1, D: '2', count: 1, active: true, abilities: [{ id: 'LETHAL HITS' }] },
         { id: 'dg-spewer', name: 'Plague Spewer', phase: 'shooting', range: '12"', A: 'D6', skill: null, S: 5, AP: -1, D: '1', count: 1, active: true, abilities: [{ id: 'ANTI', keyword: 'INFANTRY', value: 2 }, { id: 'IGNORES COVER' }, { id: 'TORRENT' }] },
         { id: 'dg-heavy-pw', name: 'Heavy Plague Weapon', phase: 'fighting', range: 'Melee', A: '3', skill: 4, S: 8, AP: -2, D: '2', count: 2, active: true, abilities: [{ id: 'LETHAL HITS' }] },
-        { id: 'dg-bubotic', name: 'Bubotic Weapons', phase: 'fighting', range: 'Melee', A: '4', skill: 3, S: 5, AP: -2, D: '1', count: 3, active: true, abilities: [{ id: 'LETHAL HITS' }] }
+        { id: 'dg-bubotic', name: 'Bubotic Weapons', phase: 'fighting', range: 'Melee', A: '4', skill: 3, S: 5, AP: -2, D: '1', count: 1, active: true, abilities: [{ id: 'LETHAL HITS' }] }
       ]
     },
     {
@@ -599,6 +602,13 @@
         { id: 'lr-battle-cannon', name: 'Leman Russ Battle Cannon', phase: 'shooting', range: '48"', A: 'D6+3', skill: 4, S: 10, AP: -1, D: '2', count: 1, active: true, abilities: [{ id: 'BLAST', value: 1 }] },
         { id: 'lr-hull-lascannon', name: 'Lascannon (Hull)', phase: 'shooting', range: '48"', A: '1', skill: 4, S: 12, AP: -3, D: 'D6+1', count: 1, active: true, abilities: [] },
         { id: 'lr-sponson-mm', name: 'Multi-Melta (Sponsons)', phase: 'shooting', range: '18"', A: '2', skill: 4, S: 9, AP: -4, D: 'D6', count: 2, active: true, abilities: [{ id: 'MELTA', value: 2 }] },
+        { id: 'lr-heavy-bolter', name: 'Heavy Bolter', phase: 'shooting', range: '36"', A: '3', skill: 4, S: 5, AP: -1, D: '2', count: 0, active: false, abilities: [{ id: 'SUSTAINED HITS', value: 1 }] },
+        { id: 'lr-heavy-flamer', name: 'Heavy Flamer', phase: 'shooting', range: '12"', A: 'D6', skill: null, S: 5, AP: -1, D: '1', count: 0, active: false, abilities: [{ id: 'IGNORES COVER' }, { id: 'TORRENT' }] },
+        { id: 'lr-plasma-cannon-std', name: 'Plasma Cannon — Standard', phase: 'shooting', range: '36"', A: 'D3', skill: 4, S: 7, AP: -2, D: '1', count: 0, active: false, profileGroup: 'lr-plasma', abilities: [{ id: 'BLAST', value: 1 }] },
+        { id: 'lr-plasma-cannon-sup', name: 'Plasma Cannon — Supercharge', phase: 'shooting', range: '36"', A: 'D3', skill: 4, S: 8, AP: -3, D: '2', count: 0, active: false, profileGroup: 'lr-plasma', abilities: [{ id: 'BLAST', value: 1 }, { id: 'HAZARDOUS' }] },
+        { id: 'lr-heavy-stubber', name: 'Heavy Stubber', phase: 'shooting', range: '36"', A: '3', skill: 4, S: 4, AP: 0, D: '1', count: 0, active: false, abilities: [{ id: 'RAPID FIRE', value: 3 }] },
+        { id: 'lr-storm-bolter', name: 'Storm Bolter', phase: 'shooting', range: '24"', A: '2', skill: 4, S: 4, AP: 0, D: '1', count: 0, active: false, abilities: [{ id: 'RAPID FIRE', value: 2 }] },
+        { id: 'lr-hk-missile', name: 'Hunter-killer Missile', phase: 'shooting', range: '48"', A: '1', skill: 4, S: 14, AP: -3, D: 'D6', count: 0, active: false, abilities: [{ id: 'ONE SHOT' }] },
         { id: 'lr-tracks', name: 'Armoured Tracks', phase: 'fighting', range: 'Melee', A: '6', skill: 4, S: 6, AP: 0, D: '1', count: 1, active: true, abilities: [] }
       ]
     },
@@ -844,7 +854,7 @@
       weapons: [
         { id: 'ht-heavy-venom', name: 'Heavy Venom Cannon', phase: 'shooting', range: '36"', A: 'D3', skill: 2, S: 9, AP: -2, D: '3', count: 1, active: true, abilities: [{ id: 'BLAST', value: 1 }] },
         { id: 'ht-bonesword', name: 'Monstrous Bonesword & Lash Whip', phase: 'fighting', range: 'Melee', A: '6', skill: 2, S: 9, AP: -2, D: '3', count: 1, active: true, abilities: [{ id: 'TWIN-LINKED' }] },
-        { id: 'ht-scything-talons', name: 'Monstrous Scything Talons', phase: 'fighting', range: 'Melee', A: '4', skill: 2, S: 7, AP: -2, D: '2', count: 1, active: true, abilities: [{ id: 'EXTRA ATTACKS' }] }
+        { id: 'ht-scything-talons', name: 'Monstrous Scything Talons', phase: 'fighting', range: 'Melee', A: '4', skill: 2, S: 7, AP: -2, D: '2', count: 0, active: false, abilities: [{ id: 'EXTRA ATTACKS' }] }
       ]
     },
     {

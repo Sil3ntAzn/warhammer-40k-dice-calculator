@@ -277,6 +277,134 @@
     return [{ models: m, pts: p }];
   }
 
+  function hasCustomWargearChoices(choices) {
+    if (!choices || typeof choices !== 'object') return false;
+    for (const sel of Object.values(choices)) {
+      if (!sel || typeof sel !== 'object') continue;
+      for (const v of Object.values(sel)) {
+        if (Number(v) > 0) return true;
+      }
+    }
+    return false;
+  }
+
+  function validateEntryWargearChoices(entry, unit, codex) {
+    const issues = [];
+    const eng = getEngine();
+    if (!entry || !unit || !eng || !eng.getUnitWargearRules) return issues;
+    const rule = eng.getUnitWargearRules(codex, unit);
+    if (!rule || !entry.wargearChoices) return issues;
+    const opts = rule.o || [];
+    const m = Math.max(1, Number(entry.models) || 1);
+
+    for (let oi = 0; oi < opts.length; oi++) {
+      const opt = opts[oi];
+      if (!opt || opt.k === 'note') continue;
+      const sel = entry.wargearChoices[oi] || entry.wargearChoices[String(oi)];
+      if (!sel || typeof sel !== 'object') continue;
+      const maxT = eng.getOptionMaxTimes(opt, m, rule);
+      const pickMax = Math.max(1, Number(opt.pm) || 1);
+      const limit = opt.s && opt.s.t === 'all' ? m : (maxT * pickMax);
+      let used = 0;
+      const chosenKeys = [];
+      for (let ci = 0; ci < (opt.c || []).length; ci++) {
+        const q = Math.max(0, Math.floor(Number(sel[ci] != null ? sel[ci] : sel[String(ci)]) || 0));
+        if (q > 0) {
+          used += q;
+          chosenKeys.push(opt.c[ci].l);
+          if (opt.nd && q > m) {
+            issues.push(`${unit.name}: "${opt.c[ci].l}" cannot take duplicates (${q} selected).`);
+          }
+        }
+      }
+      if (used > limit) {
+        issues.push(`${unit.name}: Wargear option "${opt.t}" exceeds legal limit (${used} selected, max ${limit} for ${m} model${m > 1 ? 's' : ''}).`);
+      }
+    }
+    return issues;
+  }
+
+  function buildConfiguredUnitForEntry(entry, unit, codex) {
+    if (!unit) return { unit: null, validation: { valid: true, issues: [], wargearPts: 0 }, wargearPts: 0, nonWeaponWargear: [], summaryItems: [], hasCustomWargear: false };
+    const clone = JSON.parse(JSON.stringify(unit));
+    const m = Math.max(1, Number(entry && entry.models) || unit.models || 1);
+    clone.models = m;
+    const eng = getEngine();
+    const hasCustom = hasCustomWargearChoices(entry && entry.wargearChoices);
+    let nonWeaponWargear = [];
+    let summaryItems = [];
+    let wargearPts = 0;
+
+    if (eng && eng.applyWargearChoicesToUnit && hasCustom) {
+      const applied = eng.applyWargearChoicesToUnit(clone, m, codex, entry.wargearChoices);
+      nonWeaponWargear = applied.nonWeaponWargear || [];
+      summaryItems = applied.summaryItems || [];
+      wargearPts = Number(applied.wargearPts) || 0;
+      clone.wargearChoices = JSON.parse(JSON.stringify(entry.wargearChoices));
+    } else if (eng && eng.scaleWeaponCountForSurvivors && m !== (unit.models || 1)) {
+      const baseM = Math.max(1, Number(unit.models) || 1);
+      for (const w of (clone.weapons || [])) {
+        w.count = eng.scaleWeaponCountForSurvivors(w, baseM, m);
+      }
+    }
+
+    const choiceIssues = validateEntryWargearChoices(entry, unit, codex);
+    const val = (eng && eng.validateUnitLoadout)
+      ? eng.validateUnitLoadout(clone, m, codex, entry && entry.wargearChoices)
+      : { valid: true, issues: [], wargearPts: 0, hasRules: false, hasOptions: false, loadoutText: '' };
+
+    if (!hasCustom && val && val.wargearPts > 0) {
+      // Only bill optional/non-default wargear points when user customized wargear, preserving base tier pts on default entries
+      wargearPts = 0;
+    } else if (hasCustom && val && val.wargearPts > wargearPts) {
+      wargearPts = val.wargearPts;
+    }
+
+    const mergedIssues = [
+      ...choiceIssues.map((msg) => ({ severity: 'error', message: msg })),
+      ...(val.issues || [])
+    ];
+    return {
+      unit: clone,
+      validation: { ...val, issues: mergedIssues, valid: mergedIssues.length === 0, wargearPts },
+      wargearPts,
+      nonWeaponWargear,
+      summaryItems,
+      hasCustomWargear: hasCustom
+    };
+  }
+
+  function autoFixEntryWargear(entry, unit, codex) {
+    const eng = getEngine();
+    if (!entry || !unit || !eng || !eng.getUnitWargearRules) return;
+    const rule = eng.getUnitWargearRules(codex, unit);
+    if (!rule || !entry.wargearChoices) return;
+    const opts = rule.o || [];
+    const m = Math.max(1, Number(entry.models) || 1);
+    const next = {};
+    for (let oi = 0; oi < opts.length; oi++) {
+      const opt = opts[oi];
+      if (!opt || opt.k === 'note') continue;
+      const sel = entry.wargearChoices[oi] || entry.wargearChoices[String(oi)];
+      if (!sel || typeof sel !== 'object') continue;
+      const maxT = eng.getOptionMaxTimes(opt, m, rule);
+      const pickMax = Math.max(1, Number(opt.pm) || 1);
+      let rem = opt.s && opt.s.t === 'all' ? m : (maxT * pickMax);
+      const cleanSel = {};
+      for (let ci = 0; ci < (opt.c || []).length; ci++) {
+        let q = Math.max(0, Math.floor(Number(sel[ci] != null ? sel[ci] : sel[String(ci)]) || 0));
+        if (opt.nd) q = Math.min(q, m);
+        q = Math.min(q, rem);
+        if (q > 0) {
+          cleanSel[ci] = q;
+          rem -= q;
+        }
+      }
+      if (Object.keys(cleanSel).length) next[oi] = cleanSel;
+    }
+    entry.wargearChoices = Object.keys(next).length ? next : null;
+  }
+
   function computeEntryPoints(entry, unit, codex, detachmentOrList) {
     if (!unit) return 0;
     const tiers = getCostTiersForUnit(codex, unit);
@@ -296,7 +424,11 @@
       const en = allEnh.find((e) => e.id === entry.enhancementId);
       if (en) enhPts = Number(en.pts) || 0;
     }
-    return basePts + enhPts;
+    let wgPts = 0;
+    if (hasCustomWargearChoices(entry && entry.wargearChoices)) {
+      wgPts = buildConfiguredUnitForEntry(entry, unit, codex).wargearPts || 0;
+    }
+    return basePts + enhPts + wgPts;
   }
 
   function getEngine() {
@@ -367,6 +499,17 @@
         } else {
           if (isEpicHero(unit)) issues.push(`${unit.name} is an Epic Hero and cannot take Enhancements.`);
           if (classifyUnitRole(unit) !== 'character') issues.push(`${unit.name} is not a Character and cannot take Enhancements.`);
+        }
+      }
+
+      // Official 11th Ed Wargear Legality validation for customized unit loadouts!
+      if (hasCustomWargearChoices(entry.wargearChoices)) {
+        const cfg = buildConfiguredUnitForEntry(entry, unit, codex);
+        if (!cfg.validation.valid) {
+          for (const iss of cfg.validation.issues.slice(0, 2)) {
+            const msg = iss.message || String(iss);
+            issues.push(msg.startsWith(unit.name) ? msg : `${unit.name}: ${msg}`);
+          }
         }
       }
     }
@@ -512,6 +655,13 @@
           const en = allEnh.find((x) => x.id === e.enhancementId);
           if (en) lines.push(`  • Enhancement: ${en.name} (+${en.pts} pts)`);
         }
+        if (hasCustomWargearChoices(e.wargearChoices)) {
+          const cfg = buildConfiguredUnitForEntry(e, u, codex);
+          const actW = (cfg.unit.weapons || []).filter((w) => w.active && w.count > 0);
+          if (actW.length) {
+            lines.push(`  • Wargear: ${actW.map((w) => `${w.count}× ${w.name}`).join(', ')}${cfg.nonWeaponWargear.length ? ', ' + cfg.nonWeaponWargear.map((x) => `${x.count}× ${x.name}`).join(', ') : ''}${cfg.wargearPts ? ` (+${cfg.wargearPts} pts)` : ''}`);
+          }
+        }
         if (e.attachedToEntryId) {
           const bgE = (army.entries || []).find((x) => x.entryId === e.attachedToEntryId);
           const bgU = bgE && catalogById.get(bgE.unitId);
@@ -599,7 +749,8 @@
             isWarlord: Boolean(e.isWarlord),
             enhancementId: e.enhancementId || null,
             enhancementName: enh ? enh.name : null,
-            attachedToIndex: attIdx
+            attachedToIndex: attIdx,
+            ...(hasCustomWargearChoices(e.wargearChoices) ? { wargearChoices: e.wargearChoices } : {})
           };
         })
       }
@@ -776,7 +927,10 @@
         models: Math.max(1, Math.min(30, Number(models) || unit.models || 1)),
         isWarlord: Boolean(isWarlord),
         enhancementId: resolvedEnhId,
-        attachedToEntryId: null
+        attachedToEntryId: null,
+        wargearChoices: (item && typeof item === 'object' && !Array.isArray(item) && hasCustomWargearChoices(item.wargearChoices))
+          ? JSON.parse(JSON.stringify(item.wargearChoices))
+          : null
       };
       if (oldEntryId) oldIdToNew.set(oldEntryId, newEntry.entryId);
       built.push(newEntry);
@@ -1803,10 +1957,70 @@
               unitId: orig.unitId,
               models: orig.models,
               isWarlord: false,
-              enhancementId: null
+              enhancementId: null,
+              wargearChoices: orig.wargearChoices ? JSON.parse(JSON.stringify(orig.wargearChoices)) : null
             });
             this._saveArmies();
             this.render();
+          }
+          return;
+        }
+        const wgStepBtn = e.target.closest('[data-bf-wg-step]');
+        if (wgStepBtn) {
+          const eid = wgStepBtn.dataset.bfEntry;
+          const oi = parseInt(wgStepBtn.dataset.bfOpt, 10);
+          const ci = parseInt(wgStepBtn.dataset.bfChoice, 10);
+          const delta = parseInt(wgStepBtn.dataset.bfWgStep, 10) || 0;
+          const entry = army.entries.find((x) => x.entryId === eid);
+          const u = entry && catMap.get(entry.unitId);
+          const eng = getEngine();
+          if (entry && u && eng && eng.getUnitWargearRules) {
+            const rule = eng.getUnitWargearRules(this.CODEX, u);
+            const opt = rule && rule.o && rule.o[oi];
+            if (opt) {
+              const m = Math.max(1, Number(entry.models) || 1);
+              const maxT = eng.getOptionMaxTimes(opt, m, rule);
+              const pickMax = Math.max(1, Number(opt.pm) || 1);
+              const limit = opt.s && opt.s.t === 'all' ? m : (maxT * pickMax);
+              if (!entry.wargearChoices) entry.wargearChoices = {};
+              if (!entry.wargearChoices[oi]) entry.wargearChoices[oi] = {};
+              const sel = entry.wargearChoices[oi];
+              const cur = Math.max(0, Math.floor(Number(sel[ci]) || 0));
+              const usedOther = Object.entries(sel).reduce((s, [k, v]) => (Number(k) === ci ? s : s + Math.max(0, Math.floor(Number(v) || 0))), 0);
+              const stepAmt = (opt.s && opt.s.t === 'all') ? m : 1;
+              let next = cur + (delta > 0 ? stepAmt : -stepAmt);
+              const maxForThis = opt.nd ? Math.min(m, Math.max(0, limit - usedOther)) : Math.max(0, limit - usedOther);
+              next = Math.max(0, Math.min(maxForThis, next));
+              if (next === 0) delete sel[ci];
+              else sel[ci] = next;
+              if (!Object.keys(sel).length) delete entry.wargearChoices[oi];
+              if (!hasCustomWargearChoices(entry.wargearChoices)) entry.wargearChoices = null;
+              this._saveArmies();
+              this.render();
+            }
+          }
+          return;
+        }
+        const wgResetBtn = e.target.closest('[data-bf-wg-reset]');
+        if (wgResetBtn) {
+          const entry = army.entries.find((x) => x.entryId === wgResetBtn.dataset.bfWgReset);
+          if (entry) {
+            entry.wargearChoices = null;
+            this._saveArmies();
+            this.render();
+            this.onToast('↺ Reset unit wargear to official default loadout.');
+          }
+          return;
+        }
+        const wgFixBtn = e.target.closest('[data-bf-wg-autofix]');
+        if (wgFixBtn) {
+          const entry = army.entries.find((x) => x.entryId === wgFixBtn.dataset.bfWgAutofix);
+          const u = entry && catMap.get(entry.unitId);
+          if (entry && u) {
+            autoFixEntryWargear(entry, u, this.CODEX);
+            this._saveArmies();
+            this.render();
+            this.onToast(`✨ Auto-fixed ${u.name}'s wargear to legal 11th Edition limits!`);
           }
           return;
         }
@@ -1857,13 +2071,17 @@
               }
             }
             const attachedEntries = army.entries.filter((x) => x.attachedToEntryId === bgEntry.entryId);
-            const attachedUnits = attachedEntries.map((x) => catMap.get(x.unitId)).filter(Boolean);
+            const attachedUnits = attachedEntries.map((x) => {
+              const au = catMap.get(x.unitId);
+              return au ? buildConfiguredUnitForEntry(x, au, this.CODEX).unit : null;
+            }).filter(Boolean);
+            const configuredBg = buildConfiguredUnitForEntry(bgEntry, bgUnit, this.CODEX).unit;
             const enhOwner = attachedEntries.find((x) => x.enhancementId) || bgEntry;
             const detEnh = enhOwner.enhancementId
               ? allSelectedEnh.find((x) => x.id === enhOwner.enhancementId)
               : null;
             const resolvedEnh = this._resolveEnhancementForArena(detEnh, army.faction);
-            this.onSendToArena(side, bgUnit, bgEntry.models, resolvedEnh, selectedDets[0] || null, attachedUnits);
+            this.onSendToArena(side, configuredBg, bgEntry.models, resolvedEnh, selectedDets[0] || null, attachedUnits);
           }
           return;
         }
@@ -1946,6 +2164,34 @@
           const entry = army.entries.find((x) => x.entryId === e.target.dataset.bfTier);
           if (entry) {
             entry.models = Math.max(1, Math.min(30, parseInt(e.target.value, 10) || 1));
+            const catMap = this._getCatalogMap();
+            const u = catMap.get(entry.unitId);
+            if (u && hasCustomWargearChoices(entry.wargearChoices)) {
+              const issues = validateEntryWargearChoices(entry, u, this.CODEX);
+              if (issues.length) {
+                this.onToast(`⚠️ Squad resized to ${entry.models}m — check Wargear limits (${issues.length} issue${issues.length > 1 ? 's' : ''})!`);
+              }
+            }
+            this._saveArmies();
+            this.render();
+          }
+          return;
+        }
+        if (e.target.dataset && e.target.dataset.bfWgSelect !== undefined) {
+          const eid = e.target.dataset.bfEntry;
+          const oi = parseInt(e.target.dataset.bfWgSelect, 10);
+          const val = e.target.value;
+          const entry = army.entries.find((x) => x.entryId === eid);
+          if (entry) {
+            if (!entry.wargearChoices) entry.wargearChoices = {};
+            if (val === '' || val === 'default') {
+              delete entry.wargearChoices[oi];
+            } else {
+              const ci = parseInt(val, 10);
+              const qty = parseInt(e.target.dataset.bfWgQty || '1', 10) || 1;
+              entry.wargearChoices[oi] = { [ci]: qty };
+            }
+            if (!hasCustomWargearChoices(entry.wargearChoices)) entry.wargearChoices = null;
             this._saveArmies();
             this.render();
           }
@@ -2309,6 +2555,10 @@
               ${rows.map((e) => {
                 const u = catMap.get(e.unitId);
                 const tiers = getCostTiersForUnit(this.CODEX, u);
+                const cfg = buildConfiguredUnitForEntry(e, u, this.CODEX);
+                const displayUnit = cfg.unit || u;
+                const wgRule = (getEngine() && getEngine().getUnitWargearRules) ? getEngine().getUnitWargearRules(this.CODEX, u) : null;
+                const wgActionOpts = ((wgRule && wgRule.o) || []).filter((o) => o && o.k !== 'note');
                 const totalPts = computeEntryPoints(e, u, this.CODEX, selectedDets);
                 const spriteUrl = this.MODELS ? this.MODELS.getSpriteUrl(u.modelKey, u.customPhotoUrl) : null;
                 const isChar = g.key === 'character';
@@ -2389,6 +2639,7 @@
                           ${e.isWarlord ? `<span class="bf-warlord-pill">👑 WARLORD</span>` : ''}
                           ${ldrRule ? `<span class="bf-attach-role-tag ${isSupportChar ? 'support' : 'leader'}" title="${esc(ldrRule.coLeadNote || '')}">${isSupportChar ? '✚ SUPPORT' : '👑 LEADER'}</span>` : ''}
                           ${activeEnh ? `<span class="bf-enh-tag">★ ${esc(activeEnh.name)} (+${activeEnh.pts}pts)</span>` : ''}
+                          ${!cfg.validation.valid ? `<span class="bf-wg-pill invalid" title="${esc(cfg.validation.issues.map((x) => x.message).join(' | '))}">⚠️ Illegal Wargear (${cfg.validation.issues.length})</span>` : (cfg.hasCustomWargear ? `<span class="bf-wg-pill ok">⚙️ Custom Wargear${cfg.wargearPts ? ` (+${cfg.wargearPts}pts)` : ''}</span>` : '')}
                           ${attachedToBgUnit ? `<span class="bf-attached-pill">🔗 ${isSupportChar ? 'Supporting' : 'Leading'}: ${esc(attachedToBgUnit.name)}</span>` : ''}
                           ${myAttachedLeaders.length ? `<span class="bf-attached-pill">🔗 Attached Unit (${combinedPts} pts total)</span>` : ''}
                         </div>
@@ -2461,7 +2712,7 @@
                       <div class="bf-rc-act-left">
                         ${isChar ? `<button type="button" class="btn btn-sm ${e.isWarlord ? 'btn-primary' : ''}" data-bf-warlord="${esc(e.entryId)}" title="Toggle Army Warlord">👑 ${e.isWarlord ? 'Warlord' : 'Set Warlord'}</button>` : ''}
                         ${attachedToBgEntry ? `<button type="button" class="btn btn-sm" data-bf-detach-leader="${esc(e.entryId)}" style="color:var(--danger);">🔗 Detach</button>` : ''}
-                        <button type="button" class="btn btn-sm" data-bf-expand="${esc(e.entryId)}">${expanded ? '▴ Hide Stats' : '▾ Stats & Weapons'}</button>
+                        <button type="button" class="btn btn-sm ${!cfg.validation.valid ? 'bf-wg-alert-btn' : ''}" data-bf-expand="${esc(e.entryId)}">${expanded ? '▴ Hide Wargear' : (wgActionOpts.length ? `▾ Wargear (${wgActionOpts.length}) & Stats` : '▾ Stats & Weapons')}</button>
                         <button type="button" class="btn btn-sm bf-arena-btn" data-bf-send="A" data-bf-entry="${esc(e.entryId)}">${isCombined ? '⚔️ Send Combined → A' : '⚔️ Send to Unit A'}</button>
                         <button type="button" class="btn btn-sm bf-arena-btn def" data-bf-send="B" data-bf-entry="${esc(e.entryId)}">${isCombined ? '🛡️ Send Combined → B' : '🛡️ Send to Unit B'}</button>
                       </div>
@@ -2482,11 +2733,113 @@
                           <span><strong>Ld</strong> ${esc(u.stats.Ld)}</span>
                           <span><strong>OC</strong> ${u.stats.OC}</span>
                         </div>
+
+                        ${wgRule ? `
+                          <div class="bf-wg-editor">
+                            <div class="bf-wg-head">
+                              <div>
+                                <div class="bf-wg-title">⚙️ Official 11th Ed Wargear &amp; Loadout</div>
+                                ${wgRule.c && wgRule.c.length ? `<div class="bf-wg-comp"><strong>Unit Composition:</strong> ${esc(wgRule.c.join(' · '))}</div>` : ''}
+                                ${wgRule.l ? `<div class="bf-wg-loadout"><strong>Default Loadout:</strong> ${esc(wgRule.l)}</div>` : ''}
+                              </div>
+                              <div class="bf-wg-head-actions">
+                                <span class="bf-wg-pill ${cfg.validation.valid ? 'ok' : 'invalid'}">${cfg.validation.valid ? '✓ Legal Loadout' : `⚠️ ${cfg.validation.issues.length} Illegal`}</span>
+                                ${!cfg.validation.valid ? `<button type="button" class="btn btn-sm btn-primary" data-bf-wg-autofix="${esc(e.entryId)}">✨ Auto-Fix</button>` : ''}
+                                ${cfg.hasCustomWargear ? `<button type="button" class="btn btn-sm" data-bf-wg-reset="${esc(e.entryId)}">↺ Default</button>` : ''}
+                              </div>
+                            </div>
+
+                            ${!cfg.validation.valid ? `
+                              <div class="bf-wg-issues">
+                                ${cfg.validation.issues.map((iss) => `<div>⚠️ ${esc(iss.message || iss)}</div>`).join('')}
+                              </div>
+                            ` : ''}
+
+                            ${(wgRule.o || []).length ? `
+                              <div class="bf-wg-opts">
+                                ${(wgRule.o || []).map((opt, oi) => {
+                                  if (opt.k === 'note') {
+                                    return `<div class="bf-wg-note">ⓘ ${esc(opt.t)}</div>`;
+                                  }
+                                  const maxT = eng ? eng.getOptionMaxTimes(opt, e.models, wgRule) : 1;
+                                  const pickMax = Math.max(1, Number(opt.pm) || 1);
+                                  const limit = opt.s && opt.s.t === 'all' ? e.models : (maxT * pickMax);
+                                  const sel = (e.wargearChoices && (e.wargearChoices[oi] || e.wargearChoices[String(oi)])) || {};
+                                  const used = Object.values(sel).reduce((s, v) => s + Math.max(0, Math.floor(Number(v) || 0)), 0);
+                                  const repLabel = (opt.k === 'replace' && opt.r && opt.r.length)
+                                    ? opt.r.map((r) => `${r.q > 1 ? r.q + '× ' : ''}${r.n}`).join(' + ')
+                                    : '';
+                                  const singlePick = limit === 1 && (opt.c || []).length >= 1;
+                                  const allOrNothing = opt.s && opt.s.t === 'all' && (opt.c || []).length >= 1;
+                                  const selectedSingleCi = Object.keys(sel).find((k) => Number(sel[k]) > 0);
+                                  const costTagForChoice = (ch) => {
+                                    if (!wgRule.p || !eng) return '';
+                                    let pts = 0;
+                                    for (const it of (ch.i || [])) {
+                                      for (const [pk, pv] of Object.entries(wgRule.p)) {
+                                        if (eng.wargearNamesMatch(it.n, pk)) pts += (Number(pv) || 0) * (Number(it.q) || 1);
+                                      }
+                                    }
+                                    return pts > 0 ? ` (+${pts} pts)` : '';
+                                  };
+
+                                  return `
+                                    <div class="bf-wg-opt-row ${limit === 0 ? 'is-locked' : ''} ${used > limit ? 'is-invalid' : ''}">
+                                      <div class="bf-wg-opt-meta">
+                                        <span class="bf-wg-kind ${opt.k === 'replace' ? 'replace' : 'equip'}">
+                                          ${opt.k === 'replace' ? `🔄 REPLACES ${esc(repLabel)}` : '＋ OPTIONAL ADD-ON'}
+                                        </span>
+                                        <span class="bf-wg-scope">${esc((opt.s && opt.s.l) || '1 model')}${limit > 1 ? ` · <strong>${used}/${limit} used</strong>` : (limit === 0 ? ' · 🔒 Needs larger squad' : '')}</span>
+                                      </div>
+                                      <div class="bf-wg-opt-desc">${esc(opt.t)}</div>
+                                      ${limit === 0 ? '' : (singlePick || allOrNothing ? `
+                                        <div class="bf-wg-opt-ctrl">
+                                          <select data-bf-wg-select="${oi}" data-bf-entry="${esc(e.entryId)}" data-bf-wg-qty="${allOrNothing ? e.models : 1}">
+                                            <option value="default" ${selectedSingleCi === undefined ? 'selected' : ''}>${opt.k === 'replace' ? `Keep Default (${esc(repLabel)})` : 'None (Do Not Equip)'}</option>
+                                            ${(opt.c || []).map((ch, ci) => `
+                                              <option value="${ci}" ${String(selectedSingleCi) === String(ci) ? 'selected' : ''}>
+                                                ${allOrNothing ? `All ${e.models}× ` : ''}${esc(ch.l)}${esc(costTagForChoice(ch))}${ch.n ? ` — ${esc(ch.n)}` : ''}
+                                              </option>
+                                            `).join('')}
+                                          </select>
+                                        </div>
+                                      ` : `
+                                        <div class="bf-wg-step-list">
+                                          ${(opt.c || []).map((ch, ci) => {
+                                            const q = Math.max(0, Math.floor(Number(sel[ci] != null ? sel[ci] : sel[String(ci)]) || 0));
+                                            const canInc = used < limit && (!opt.nd || q < e.models);
+                                            return `
+                                              <div class="bf-wg-step-item ${q > 0 ? 'is-chosen' : ''}">
+                                                <span class="bf-wg-step-lbl">${esc(ch.l)}<strong>${esc(costTagForChoice(ch))}</strong>${ch.n ? ` <em style="color:var(--muted);">(${esc(ch.n)})</em>` : ''}</span>
+                                                <div class="stepper" style="transform:scale(0.9);">
+                                                  <button type="button" data-bf-wg-step="-1" data-bf-entry="${esc(e.entryId)}" data-bf-opt="${oi}" data-bf-choice="${ci}" ${q <= 0 ? 'disabled' : ''}>−</button>
+                                                  <span>${q}</span>
+                                                  <button type="button" data-bf-wg-step="1" data-bf-entry="${esc(e.entryId)}" data-bf-opt="${oi}" data-bf-choice="${ci}" ${!canInc ? 'disabled' : ''}>+</button>
+                                                </div>
+                                              </div>
+                                            `;
+                                          }).join('')}
+                                        </div>
+                                      `)}
+                                    </div>
+                                  `;
+                                }).join('')}
+                              </div>
+                            ` : `<div class="bf-wg-none">✓ Fixed Official Loadout — this unit has no optional wargear swaps (all models carry default equipment).</div>`}
+
+                            ${cfg.nonWeaponWargear.length ? `
+                              <div class="bf-wg-nonweapon">
+                                <strong>Equipped Wargear Items:</strong> ${cfg.nonWeaponWargear.map((x) => `${x.count}× ${esc(x.name)}${x.ptsEach ? ` (+${x.ptsEach * x.count} pts)` : ''}`).join(' · ')}
+                              </div>
+                            ` : ''}
+                          </div>
+                        ` : ''}
+
                         <div class="bf-mini-weapons">
-                          ${(u.weapons || []).filter((w) => w.active).slice(0, 6).map((w) => `
+                          ${(displayUnit.weapons || []).filter((w) => w.active && w.count > 0).map((w) => `
                             <div class="bf-mw-row">
                               <span class="phase-tag ${w.phase === 'shooting' ? 'shoot' : 'fight'}">${w.phase === 'shooting' ? 'R' : 'M'}</span>
-                              <strong>${esc(w.name)}</strong>
+                              <strong>${w.count > 1 ? `${w.count}× ` : ''}${esc(w.name)}</strong>
                               <span class="bf-mw-nums">${esc(w.range)} · A${esc(w.A)} · ${w.skill ? w.skill + '+' : 'Auto'} · S${w.S} · AP${w.AP} · D${esc(w.D)}</span>
                             </div>
                           `).join('')}
@@ -2516,9 +2869,20 @@
                             ${bgEligibleChars.supports.length ? `<div style="font-size:11.5px;margin-top:3px;"><strong style="color:#34d399;">✚ Support / 2nd Character (${bgEligibleChars.supports.length}):</strong> ${bgEligibleChars.supports.map((x) => esc(x.unit.name)).join(', ')}</div>` : ''}
                           </div>
                         ` : '')}
-                        ${activeEnh ? `
+                        ${allEnh.length ? `
                           <div class="bf-enh-detail-box">
-                            <strong>★ ${esc(activeEnh.name)} (${activeEnh.pts} pts):</strong> ${esc(activeEnh.description)}
+                            ${activeEnh ? `<div style="margin-bottom:6px;"><strong>★ Equipped: ${esc(activeEnh.name)} (${activeEnh.pts} pts):</strong> ${esc(activeEnh.description)}</div>` : ''}
+                            <div style="font-size:11.5px;">
+                              <strong>📜 Active Detachment Enhancements for ${esc(u.name)}:</strong>
+                              ${eligibleEnhForUnit.length
+                                ? `<span style="color:var(--success);font-weight:700;">Can take ${eligibleEnhForUnit.length}/${allEnh.length}:</span> ${eligibleEnhForUnit.map((x) => `${esc(x.name)} (+${x.pts}pts)`).join(', ')}`
+                                : `<span style="color:var(--danger);font-weight:700;">None eligible</span> — ${isEpicHero(u) ? 'Epic Heroes cannot take Enhancements (11th Ed Core Rules).' : (!isChar ? 'Non-Character unit (attach a non-Epic Character Leader/Support to equip Enhancements).' : 'No active Detachment Enhancement matches this model\'s keywords.')}`}
+                            </div>
+                            ${allEnh.filter((x) => !enhCheckFor(x).eligible).length && isChar && !isEpicHero(u) ? `
+                              <div style="font-size:11px;color:var(--muted);margin-top:3px;">
+                                🚫 Restricted: ${allEnh.filter((x) => !enhCheckFor(x).eligible).slice(0, 4).map((x) => `${esc(x.name)} (${esc(enhCheckFor(x).restriction || 'Ineligible')})`).join(' · ')}
+                              </div>
+                            ` : ''}
                           </div>
                         ` : ''}
                       </div>
@@ -2578,8 +2942,10 @@
     // =========================================================================
     // SUB-TAB 3: DETACHMENTS (1–3 DP MULTI-SELECT) & OFFICIAL ARMY RULES
     // =========================================================================
-    _renderDetachmentDetailCard(det, faction, fCol, holderByEnh, isArmyActive, canRemove) {
+    _renderDetachmentDetailCard(det, faction, fCol, holderByEnh, isArmyActive, canRemove, army) {
       const dp = getDetachmentDp(det);
+      const eng = getEngine();
+      const facCatalog = this.getCatalog() || [];
       return `
         <section class="bf-codex-card active-det-card" style="border-top-color:${fCol}">
           <div class="bf-codex-head">
@@ -2618,6 +2984,9 @@
           <div class="bf-enh-grid">
             ${(det.enhancements || []).length ? det.enhancements.map((en) => {
               const holder = holderByEnh.get(en.id);
+              const who = (eng && eng.getEnhancementWhoCanTake)
+                ? eng.getEnhancementWhoCanTake(en, this.CODEX, facCatalog, isArmyActive && army ? army.entries : [])
+                : null;
               return `
                 <div class="bf-enh-codex-card ${holder ? 'equipped' : ''}">
                   <div class="bf-enh-codex-top">
@@ -2625,6 +2994,13 @@
                     <span class="bf-pts-badge">${en.pts} PTS</span>
                   </div>
                   ${en.restriction || en.isUpgrade ? `<div class="bf-enh-restr">${en.isUpgrade ? '<span class="bf-upg-pill">11TH ED UNIT UPGRADE</span> ' : ''}${esc(en.restriction || 'Eligible Character only')}</div>` : ''}
+                  ${who && who.eligibleUnits.length ? `
+                    <div class="bf-enh-who">
+                      <strong>✓ Who Can Take This (${who.eligibleUnits.length}):</strong>
+                      <span>${esc(who.eligibleUnits.slice(0, 6).join(', '))}${who.eligibleUnits.length > 6 ? ` +${who.eligibleUnits.length - 6} more` : ''}</span>
+                      ${who.rosterEligible.length ? `<div class="bf-enh-who-roster">✓ In your roster: <strong>${esc(who.rosterEligible.join(', '))}</strong></div>` : ''}
+                    </div>
+                  ` : ''}
                   ${holder ? `<div class="bf-enh-holder">Equipped on: <strong>${esc(holder)}</strong></div>` : ''}
                   <div class="bf-rule-body sm">${formatRichHtml(en.description)}</div>
                 </div>
@@ -2702,7 +3078,7 @@
           <!-- Main Column: Active / Previewed Detachment(s) + Official Army Rules -->
           <div class="bf-codex-main">
             ${detsToShow.length ? detsToShow.map((d) =>
-              this._renderDetachmentDetailCard(d, viewFac, isViewingAll ? this._factionColor(d.faction) : fCol, holderByEnh, isActiveArmyFac && activeDetIds.has(d.id), validation.detachments.length > 1)
+              this._renderDetachmentDetailCard(d, viewFac, isViewingAll ? this._factionColor(d.faction) : fCol, holderByEnh, isActiveArmyFac && activeDetIds.has(d.id), validation.detachments.length > 1, army)
             ).join('') : `<div class="empty-note">No Detachments match your current DP or search filter.</div>`}
 
             ${!isViewingAll ? `
@@ -3182,6 +3558,8 @@
     getDetachmentBudget,
     getAllSelectedEnhancements,
     getCostTiersForUnit,
+    buildConfiguredUnitForEntry,
+    autoFixEntryWargear,
     computeEntryPoints,
     validateArmy,
     formatArmyExportText,

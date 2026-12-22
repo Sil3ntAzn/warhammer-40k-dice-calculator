@@ -43,6 +43,7 @@ CSV_FILES = [
     "Datasheets_models_cost.csv",
     "Datasheets_unit_composition.csv",
     "Datasheets_wargear.csv",
+    "Datasheets_options.csv",
     "Datasheets_keywords.csv",
     "Datasheets_abilities.csv",
     "Abilities.csv",
@@ -1129,9 +1130,114 @@ def assign_model_key(name, faction, keywords, role, wounds):
     return "intercessor"
 
 
-def build_weapons_for_datasheet(wargear_rows, loadout_html, start_models):
-    """Build clean 11th Ed weapon profiles with accurate default active flags & profile groups."""
+def build_weapons_for_datasheet(wargear_rows, loadout_html, start_models, comp_rows=None):
+    """Build clean 11th Ed weapon profiles with accurate per-role default active flags & profile groups."""
     loadout_low = strip_html(loadout_html).lower()
+    comp_lines = [strip_html(c.get("description") or "") for c in (comp_rows or []) if strip_html(c.get("description") or "")]
+    def_blocks = parse_loadout_defaults(loadout_html)
+
+    # Compute exact role counts at `start_models` from `Datasheets_unit_composition.csv`
+    branches = [[]]
+    for cl in comp_lines:
+        if re.match(r"^or:?$", cl.strip(), flags=re.I):
+            branches.append([])
+        else:
+            branches[-1].append(cl)
+    parsed_branches = []
+    for blines in branches:
+        b_roles = []
+        for cl in blines:
+            for seg in re.split(r"\s*,\s*(?=\d+)|\s+and\s+(?=\d+)", cl, flags=re.I):
+                mc = re.match(r"^(\d+)(?:\s*[-–—]\s*(\d+))?\s+(.+)$", seg.strip())
+                if not mc:
+                    continue
+                rmin = int(mc.group(1))
+                rmax = int(mc.group(2)) if mc.group(2) else rmin
+                rname = re.sub(r"\s*[—–-]\s*epic hero$", "", mc.group(3), flags=re.I)
+                rname = re.sub(r"\s+models?$", "", rname, flags=re.I).strip().lower()
+                b_roles.append((rname, rmin, rmax))
+        if b_roles:
+            parsed_branches.append(b_roles)
+    role_rows = parsed_branches[0] if parsed_branches else []
+    if len(parsed_branches) > 1:
+        role_rows = min(parsed_branches, key=lambda b: 0 if sum(x[1] for x in b) <= start_models <= sum(x[2] for x in b) else min(abs(start_models - sum(x[1] for x in b)), abs(start_models - sum(x[2] for x in b))))
+
+    role_counts = {}
+    if len(role_rows) == 1:
+        role_counts[role_rows[0][0]] = start_models
+    elif len(role_rows) > 1:
+        rem = start_models
+        var_roles = []
+        for rn, rmin, rmax in role_rows:
+            if rmin == rmax:
+                take = min(rem, rmin)
+                role_counts[rn] = take
+                rem -= take
+            else:
+                var_roles.append((rn, rmin, rmax))
+        if len(var_roles) == 1:
+            role_counts[var_roles[0][0]] = max(0, rem)
+        elif var_roles:
+            min_sum = sum(x[1] for x in var_roles) or 1
+            scale = start_models / min_sum
+            used = 0
+            for idx_v, (rn, rmin, rmax) in enumerate(var_roles):
+                est = max(0, rem - used) if idx_v == len(var_roles) - 1 else max(rmin, min(rmax, round(rmin * scale)))
+                role_counts[rn] = est
+                used += est
+
+    def _single_role_qty(sub):
+        wl = re.sub(r"^(?:every|each|the|all)\s+", "", (sub or "").strip(), flags=re.I)
+        wl = re.sub(r"\s+models?$", "", wl, flags=re.I).strip().lower()
+        m_lead = re.match(r"^(\d+)\s+(.+)$", wl)
+        if m_lead:
+            return int(m_lead.group(1))
+        if not wl or wl in ("model", "models", "this model", "unit"):
+            return start_models
+        if wl in role_counts:
+            return role_counts[wl]
+        strip_s = lambda x: re.sub(r"s\b", "", x)
+        wls = strip_s(wl)
+        is_lead_phrase = bool(re.search(r"\b(?:sergeant|champion|nob|sybarite|exarch|alpha|superior|justicar|commander|underseer|miraculist|salvationist|leader)\b", wl))
+        for rk, rv in role_counts.items():
+            rks = strip_s(rk)
+            rk_lead = bool(re.search(r"\b(?:sergeant|champion|nob|sybarite|exarch|alpha|superior|justicar|commander|underseer|miraculist|salvationist|leader)\b", rk))
+            if rk_lead == is_lead_phrase and (rks == wls or rks in wls or wls in rks):
+                return rv
+        for rk, rv in role_counts.items():
+            rks = strip_s(rk)
+            if rks == wls or rks in wls or wls in rks:
+                return rv
+        return 1 if is_lead_phrase else (max(1, start_models - 1) if len(role_rows) > 1 else start_models)
+
+    def _role_qty(who_str):
+        # Handle compound subjects like "The Jakhal Pack Leader and every Jakhal"
+        subs = re.split(r"\s+and\s+(?=(?:every|each|the|all|\d+)\s)", (who_str or "").strip(), flags=re.I)
+        if len(subs) > 1:
+            return min(start_models, sum(_single_role_qty(s) for s in subs))
+        return _single_role_qty(who_str)
+
+    def _norm_w(s):
+        s = re.sub(r"\s*\([^)]*\)\s*$", "", (s or "")).strip()
+        s = re.split(r"\s+[—–-]\s+", s, maxsplit=1)[0].strip().lower()
+        s = s.replace("&", " and ").replace("’", "").replace("'", "")
+        s = re.sub(r"[^a-z0-9]+", " ", s).strip()
+        toks = []
+        for t in s.split():
+            if len(t) > 3 and t.endswith("s") and not t.endswith(("ss", "us", "is")):
+                t = t[:-1]
+            toks.append(t)
+        return " ".join(toks)
+
+    # Sum exact default weapon quantities from structured `def_blocks`
+    structured_defaults = defaultdict(int)
+    for blk in def_blocks:
+        mult = start_models if blk.get("all") else _role_qty(blk.get("w"))
+        for it in blk.get("i") or []:
+            nk = _norm_w(it["n"])
+            if nk:
+                structured_defaults[nk] += int(it.get("q") or 1) * mult
+
     weapons = []
     used_ids = set()
 
@@ -1180,20 +1286,31 @@ def build_weapons_for_datasheet(wargear_rows, loadout_html, start_models):
         has_group = group_counts[gkey] > 1
         profile_group = slugify(base_name + "-" + phase) if has_group else None
 
-        # Determine if this weapon is mentioned in the default `loadout` text
-        base_low = base_name.lower()
-        # Handle simple plural matching (e.g. "shuriken catapult" in "2 shuriken catapults")
-        in_loadout = False
-        explicit_qty = None
-        if base_low and len(base_low) >= 3:
-            # Look for explicit quantity like "2 bright lances" or "1 bolt rifle"
-            esc = re.escape(base_low.rstrip("s"))
-            mq = re.search(r"(\d+)\s+" + esc + r"s?\b", loadout_low)
-            if mq:
-                in_loadout = True
-                explicit_qty = int(mq.group(1))
-            elif re.search(r"\b" + esc + r"s?\b", loadout_low):
-                in_loadout = True
+        # Match weapon against structured default loadout first (exact per-role counts!)
+        wnorm = _norm_w(base_name)
+        struct_qty = structured_defaults.get(wnorm, 0)
+        if struct_qty == 0 and wnorm:
+            for dk, dv in structured_defaults.items():
+                if dk == wnorm:
+                    struct_qty += dv
+                elif (len(wnorm) >= 5 and len(dk) >= 5 and ("heavy " in wnorm) == ("heavy " in dk) and ("twin " in wnorm) == ("twin " in dk)):
+                    if f" {wnorm} " in f" {dk} " or f" {dk} " in f" {wnorm} ":
+                        struct_qty += dv
+
+        in_loadout = struct_qty > 0
+        qty = struct_qty if in_loadout else (1 if start_models == 1 else start_models)
+
+        if not def_blocks and not in_loadout:
+            base_low = base_name.lower()
+            if base_low and len(base_low) >= 3:
+                esc_w = re.escape(base_low.rstrip("s"))
+                mq = re.search(r"(\d+)\s+" + esc_w + r"s?\b", loadout_low)
+                if mq:
+                    in_loadout = True
+                    qty = int(mq.group(1))
+                elif re.search(r"\b" + esc_w + r"s?\b", loadout_low):
+                    in_loadout = True
+                    qty = start_models if "every model is equipped with" in loadout_low else 1
 
         # Only activate the first profile of a mutually-exclusive profileGroup by default
         active = False
@@ -1204,17 +1321,6 @@ def build_weapons_for_datasheet(wargear_rows, loadout_html, start_models):
                     group_first_seen.add(profile_group)
             else:
                 active = True
-
-        # Compute realistic weapon count
-        if start_models == 1:
-            qty = explicit_qty if explicit_qty else 1
-        else:
-            if "every model is equipped with" in loadout_low and in_loadout:
-                qty = start_models * (explicit_qty or 1)
-            elif explicit_qty:
-                qty = explicit_qty
-            else:
-                qty = start_models
 
         wid = slugify(wname + "-" + phase)
         if wid in used_ids:
@@ -1242,11 +1348,9 @@ def build_weapons_for_datasheet(wargear_rows, loadout_html, start_models):
             wobj["profileGroup"] = profile_group
         weapons.append(wobj)
 
-    # Guarantee at least 1 active ranged weapon (if unit has ranged) and 1 active melee weapon (if unit has melee)
-    for ph in ("shooting", "fighting"):
-        ph_ws = [w for w in weapons if w["phase"] == ph]
-        if ph_ws and not any(w["active"] for w in ph_ws):
-            ph_ws[0]["active"] = True
+    # Guarantee at least 1 active ranged weapon (if unit has ranged) and 1 active melee weapon (if unit has melee) ONLY if zero active across whole unit
+    if weapons and not any(w["active"] for w in weapons):
+        weapons[0]["active"] = True
 
     return weapons
 
@@ -1677,7 +1781,358 @@ def parse_cost_tiers(cost_rows):
     return [{"models": k, "pts": v} for k, v in sorted(tiers.items())]
 
 
-def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, last_updated, enh_elig_map=None, enh_elig_by_waha=None):
+def parse_wargear_costs(cost_rows):
+    """Extract official 11th Edition Munitorum Field Manual wargear option point costs (e.g. 'per Cyclone Missile Launcher' -> 10)."""
+    out = {}
+    in_wargear = False
+    for r in cost_rows:
+        desc = strip_html(r.get("description") or "")
+        cost_s = (r.get("cost") or "").strip()
+        dlow = desc.lower()
+        if not cost_s or not re.search(r"\d", cost_s):
+            if "wargear" in dlow:
+                in_wargear = True
+            elif "unit" in dlow or "cost" in dlow:
+                in_wargear = False
+            continue
+        if not (in_wargear or dlow.startswith("per ") or dlow.startswith("+")):
+            continue
+        pts = parse_int(cost_s, 0)
+        if pts <= 0:
+            continue
+        item_name = re.sub(r"^(?:per|\+)\s+", "", desc, flags=re.I).strip().rstrip(".")
+        if item_name:
+            k = item_name.lower()
+            if k not in out or pts > out[k]:
+                out[k] = pts
+    return out
+
+
+WG_WORD_NUMS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+}
+
+
+def _wg_num(tok):
+    t = (tok or "").strip().lower()
+    if t.isdigit():
+        return int(t)
+    return WG_WORD_NUMS.get(t, 1)
+
+
+def _clean_wg_items(phrase):
+    """Parse '1 heavy bolter and 1 storm bolter (note)' -> ([{'n': 'heavy bolter', 'q': 1}, ...], note)."""
+    p = strip_html(phrase)
+    note = ""
+    # Split trailing constraint sentences like ". This model's boltgun cannot be replaced."
+    m_sent = re.search(r"\.\s+((?:this|that|each|you|models?|the)\b.+)$", p, flags=re.I)
+    if m_sent:
+        note = m_sent.group(1).strip().rstrip(".")
+        p = p[:m_sent.start()].strip()
+    m_par = re.search(r"\(([^)]+)\)\s*\.?$", p)
+    if m_par:
+        pnote = m_par.group(1).strip()
+        note = f"{pnote}; {note}".strip("; ") if note else pnote
+        p = p[:m_par.start()].strip()
+    p = p.rstrip(".* ").strip()
+    if not p:
+        return [], note
+    if re.search(r"\bknives and fists\b|\btooth and claw\b|\bclaws and teeth\b", p, flags=re.I):
+        parts = [p]
+    else:
+        parts = re.split(
+            r"\s*;\s*|\s*,\s+(?=(?:\d+|one|two|three|four|five|a|an)\s)|\s+and\s+(?=(?:\d+|one|two|three|four|five|a|an)\s)",
+            p,
+            flags=re.I,
+        )
+    items = []
+    for part in parts:
+        part = re.sub(r"^(?:up to\s+)?", "", part.strip(), flags=re.I).rstrip(".* ").strip()
+        if not part:
+            continue
+        m = re.match(r"^(\d+|one|two|three|four|five|six|a|an)\s+(.+)$", part, flags=re.I)
+        if m:
+            qt = m.group(1).lower()
+            qty = 1 if qt in ("a", "an") else _wg_num(qt)
+            nm = m.group(2).strip().rstrip(".")
+        else:
+            qty = 1
+            nm = part.rstrip(".")
+        nm = re.sub(r"^(?:additional|extra|different)\s+", "", nm, flags=re.I).strip()
+        if nm:
+            items.append({"n": nm, "q": qty})
+    return items, note
+
+
+def _parse_wg_replaces(phrase):
+    p = strip_html(phrase).strip().rstrip(".")
+    p = re.sub(
+        r"^(?:one of (?:its|their)|all of (?:its|their)|up to \d+ of (?:its|their)|its|their|this model's|the model's)\s+",
+        "",
+        p,
+        flags=re.I,
+    ).strip()
+    if not p:
+        return []
+    if re.search(r"\bknives and fists\b|\btooth and claw\b|\bclaws and teeth\b|\bhammer and shield\b|\bsword and board\b|\bbonesword and lash whip\b|\bsamni'arius and spinegrinder\b", p, flags=re.I):
+        parts = [p]
+    else:
+        parts = re.split(r"\s*;\s*|\s+and\s+", p, flags=re.I)
+    out = []
+    for part in parts:
+        part = part.strip().rstrip(".")
+        if not part:
+            continue
+        m = re.match(r"^(\d+|one|two|three|four|five|a|an)\s+(.+)$", part, flags=re.I)
+        if m:
+            qt = m.group(1).lower()
+            qty = 1 if qt in ("a", "an") else _wg_num(qt)
+            nm = m.group(2).strip()
+        else:
+            qty = 1
+            nm = part
+        if nm:
+            out.append({"n": nm, "q": qty})
+    return out
+
+
+def parse_wargear_option(raw_html):
+    """Parse one Wahapedia Datasheets_options.csv HTML row into a structured official 40K rule."""
+    raw = (raw_html or "").strip()
+    plain = strip_html(raw)
+    if not plain or plain.lower() == "none":
+        return None
+    if plain.startswith("*"):
+        return {"k": "note", "t": plain.lstrip("* ").strip()}
+
+    li_matches = re.findall(r"<\s*li[^>]*>(.*?)<\s*/\s*li\s*>", raw, flags=re.I | re.S)
+    head_html = re.split(r"<\s*ul\b", raw, maxsplit=1, flags=re.I)[0]
+    head = strip_html(head_html)
+    head_low = head.lower()
+
+    # Determine scope (who & how many models/times)
+    scope = {"t": "model", "m": 1, "l": "1 model"}
+    m_per = re.search(r"for every (\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+models?\b", head_low)
+    if m_per:
+        per_n = _wg_num(m_per.group(1))
+        rest = head_low[m_per.end():]
+        m_upto = re.search(r"up to\s+(\d+|one|two|three|four|five)\b", rest)
+        m_cnt = re.search(r",\s*(\d+|one|two|three|four|five)\s+", rest)
+        cnt = _wg_num(m_upto.group(1)) if m_upto else (_wg_num(m_cnt.group(1)) if m_cnt else 1)
+        scope = {"t": "perN", "p": per_n, "c": cnt, "l": f"{cnt} per {per_n} models"}
+    elif re.search(r"^each of (?:this model's|its|their)\b", head_low):
+        scope = {"t": "eachDefault", "l": "Each default copy"}
+    elif re.search(r"^all\s+(?:of the\s+)?models?\b|^every\s+model\b", head_low):
+        scope = {"t": "all", "l": "All models in unit"}
+    elif re.search(r"^any number of\b", head_low):
+        m_role = re.match(r"^any number of\s+(.+?)\s+(?:models?\s+)?(?:can|may)\b", head, flags=re.I)
+        rlbl = m_role.group(1).strip() if m_role else "models"
+        scope = {"t": "any", "r": rlbl, "l": f"Any number of {rlbl}"}
+    elif re.search(r"^up to\s+(\d+|one|two|three|four|five)\b", head_low):
+        m_u = re.search(r"^up to\s+(\d+|one|two|three|four|five)\b", head_low)
+        mx = _wg_num(m_u.group(1))
+        scope = {"t": "upTo", "m": mx, "l": f"Up to {mx} model{'s' if mx > 1 else ''}"}
+    elif re.search(r"^(?:this model|the\s+|if this model)", head_low):
+        m_who = re.match(r"^(?:if\s+)?(this model|the\s+[^']+?)(?:'s|\s+can|\s+may|\s+is)\b", head, flags=re.I)
+        who = m_who.group(1).strip() if m_who else "1 model"
+        m_eq_upto = re.search(r"equipped with up to\s+(\d+|one|two|three|four|five)\s+(.+?)\.?$", head, flags=re.I)
+        if m_eq_upto and not li_matches:
+            mx = _wg_num(m_eq_upto.group(1))
+            scope = {"t": "upTo", "m": mx, "l": f"{who} (up to {mx})"}
+        else:
+            scope = {"t": "model", "m": 1, "l": who}
+    else:
+        m_lead = re.match(r"^(\d+|one|two|three|four|five)\s+([^']+?)(?:'s|\s+can|\s+may)\b", head, flags=re.I)
+        if m_lead:
+            cnt = _wg_num(m_lead.group(1))
+            who = m_lead.group(2).strip()
+            scope = {"t": "model", "m": cnt, "l": f"{cnt} {who}"}
+
+    pick_max = 1
+    m_pick = re.search(r"up to\s+(\d+|one|two|three|four|five)\s+of the following", head_low)
+    if m_pick:
+        pick_max = _wg_num(m_pick.group(1))
+    no_dups = bool("cannot take duplicates" in head_low or "cannot select the same" in head_low)
+
+    kind = None
+    replaces = []
+    inline_rhs = ""
+
+    m_r1 = re.search(r"have (?:their|its)\s+(.+?)\s+replaced with\s*(.*)$", head, flags=re.I)
+    m_r2 = re.search(r"'s\s+(.+?)\s+(?:can|may)\s+be replaced with\s*(.*)$", head, flags=re.I)
+    m_r3 = re.search(r"replace\s+(?:one of\s+)?(?:their|its)\s+(.+?)\s+with\s*(.*)$", head, flags=re.I)
+    m_e1 = re.search(r"(?:can|may)\s+(?:each\s+)?be equipped with\s*(.*)$", head, flags=re.I)
+    m_e2 = re.search(r"(?:can|may)\s+have\s+(\d+\s+.+)$", head, flags=re.I)
+
+    if m_r1:
+        kind = "replace"
+        replaces = _parse_wg_replaces(m_r1.group(1))
+        inline_rhs = m_r1.group(2).strip()
+    elif m_r2:
+        kind = "replace"
+        replaces = _parse_wg_replaces(m_r2.group(1))
+        inline_rhs = m_r2.group(2).strip()
+    elif m_r3:
+        kind = "replace"
+        replaces = _parse_wg_replaces(m_r3.group(1))
+        inline_rhs = m_r3.group(2).strip()
+    elif m_e1:
+        kind = "equip"
+        inline_rhs = m_e1.group(1).strip()
+    elif m_e2:
+        kind = "equip"
+        inline_rhs = m_e2.group(1).strip()
+    else:
+        return {"k": "note", "t": plain}
+
+    choices = []
+    if li_matches:
+        for li in li_matches:
+            items, note = _clean_wg_items(li)
+            if items:
+                c = {"l": strip_html(li).rstrip("."), "i": items}
+                if note:
+                    c["n"] = note
+                choices.append(c)
+    else:
+        # Handle inline comma-separated "one of the following: 1 Big Choppa, 1 Power Klaw"
+        m_inline_list = re.match(r"^(?:one|up to \w+)\s+of the following[^:]*:\s*(.+)$", inline_rhs, flags=re.I)
+        if m_inline_list:
+            raw_parts = re.split(r"\s*,\s*(?=(?:\d+|one|two|three|four|five|a|an)\s)|\s*;\s*", m_inline_list.group(1).strip(), flags=re.I)
+            for rp in raw_parts:
+                items, note = _clean_wg_items(rp)
+                if items:
+                    c = {"l": strip_html(rp).rstrip("."), "i": items}
+                    if note:
+                        c["n"] = note
+                    choices.append(c)
+        else:
+            rhs = re.sub(r"^one of the following.*?:?\s*$", "", inline_rhs, flags=re.I).strip()
+            rhs = re.sub(r"\s+in addition to any other.*$", "", rhs, flags=re.I).strip()
+            rhs = re.sub(r"^up to\s+(\d+|one|two|three|four|five)\s+", "1 ", rhs, flags=re.I)
+            items, note = _clean_wg_items(rhs)
+            if items:
+                lbl = strip_html(inline_rhs).rstrip(".")
+                lbl = re.sub(r"\.\s+(?:this|that|each|you|models?|the)\b.+$", "", lbl, flags=re.I).strip()
+                c = {"l": lbl, "i": items}
+                if note:
+                    c["n"] = note
+                choices.append(c)
+
+    if not choices:
+        return {"k": "note", "t": plain}
+
+    full_text = head
+    if li_matches:
+        full_text = head.rstrip(":") + ": " + "; ".join(strip_html(x).rstrip(".") for x in li_matches)
+
+    res = {"k": kind, "s": scope, "c": choices, "t": full_text}
+    if replaces:
+        res["r"] = replaces
+    if pick_max > 1:
+        res["pm"] = pick_max
+    if no_dups:
+        res["nd"] = True
+    return res
+
+
+def parse_loadout_defaults(loadout_html):
+    """Parse official Wahapedia `loadout` text into structured default equipment blocks."""
+    txt = strip_html(loadout_html)
+    if not txt:
+        return []
+    blocks = []
+    # Match sentences like "Every model is equipped with: A; B; C." or "Every Nob is equipped with: A; B."
+    for m in re.finditer(r"([^.:]+?)\s+(?:is|are)\s+equipped\s+with\s*:\s*([^.]+)\.?", txt, flags=re.I):
+        who = m.group(1).strip()
+        rhs = m.group(2).strip()
+        items = []
+        for seg in re.split(r"\s*;\s*|\s*,\s+(?=(?:\d+|one|two|three|four|five)\s)", rhs, flags=re.I):
+            seg = seg.strip().rstrip(".")
+            if not seg or seg.lower() == "nothing":
+                continue
+            mm = re.match(r"^(\d+|one|two|three|four|five|a|an)\s+(.+)$", seg, flags=re.I)
+            if mm:
+                qt = mm.group(1).lower()
+                qty = 1 if qt in ("a", "an") else _wg_num(qt)
+                nm = mm.group(2).strip()
+            else:
+                qty = 1
+                nm = seg
+            if nm:
+                items.append({"n": nm, "q": qty})
+        if items:
+            wlow = who.lower()
+            every_flag = wlow.startswith("every model") or wlow.startswith("each model") or wlow.startswith("all models") or wlow == "this model"
+            blocks.append({"w": who, "all": every_flag, "i": items})
+    return blocks
+
+
+def compile_wargear_rules(cache_dir, factions_map, sources_map, costs_by_ds, comp_by_ds):
+    """Compile official 11th Ed Default Loadout, Unit Composition, Wargear Options & Wargear Costs for ALL datasheets."""
+    opts_by_ds = defaultdict(list)
+    opt_path = os.path.join(cache_dir, "Datasheets_options.csv")
+    if os.path.exists(opt_path):
+        for r in load_csv(cache_dir, "Datasheets_options.csv"):
+            did = (r.get("datasheet_id") or "").strip()
+            if did:
+                opts_by_ds[did].append(r)
+
+    wargear_rules = {}
+    for row in load_csv(cache_dir, "Datasheets.csv"):
+        if row.get("virtual") == "true":
+            continue
+        src = sources_map.get(row.get("source_id"), {})
+        sname = norm_faction(src.get("name") or "")
+        if "legend" in sname.lower() or "legend" in (src.get("type") or "").lower():
+            continue
+        fid = row.get("faction_id") or ""
+        fname = factions_map.get(fid, "")
+        if not fname or fname == "Unbound Adversaries":
+            continue
+        display_faction = sname if (fid == "SM" and sname in SM_CHAPTER_SOURCES) else fname
+        name = polish_unit_name(strip_html(row.get("name") or ""))
+        if not name:
+            continue
+
+        did = row["id"]
+        loadout_txt = strip_html(row.get("loadout") or "")
+        defaults = parse_loadout_defaults(row.get("loadout") or "")
+        comp_lines = [strip_html(c.get("description") or "") for c in comp_by_ds.get(did, []) if strip_html(c.get("description") or "")]
+        raw_opts = sorted(opts_by_ds.get(did, []), key=lambda x: parse_int(x.get("line"), 0))
+        parsed_opts = []
+        for o in raw_opts:
+            po = parse_wargear_option(o.get("description") or "")
+            if po:
+                parsed_opts.append(po)
+        wg_costs = parse_wargear_costs(costs_by_ds.get(did, []))
+
+        entry = {"l": loadout_txt, "d": defaults, "o": parsed_opts}
+        if comp_lines:
+            entry["c"] = comp_lines
+        if wg_costs:
+            entry["p"] = wg_costs
+
+        key = f"{display_faction.lower()}|{re.sub(r'[^a-z0-9]+', '', name.lower())}"
+        if key not in wargear_rules or len(parsed_opts) > len(wargear_rules[key].get("o", [])):
+            wargear_rules[key] = entry
+
+    # Mirror Wahapedia Wargear Rules onto our 4 aliased flagship names
+    wg_aliases = [
+        ("orks|boyz", "orks|orkboyz"),
+        ("adeptus custodes|custodianguardsodality", "adeptus custodes|custodianguard"),
+        ("grey knights|brotherhoodterminatorsquad", "grey knights|brotherhoodterminators"),
+        ("space marines|eradicatorsquadwithmeltarifles", "space marines|eradicatorsquad"),
+    ]
+    for src_k, dst_k in wg_aliases:
+        if src_k in wargear_rules and dst_k not in wargear_rules:
+            wargear_rules[dst_k] = wargear_rules[src_k]
+
+    return wargear_rules
+
+
+def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_by_ds, last_updated, enh_elig_map=None, enh_elig_by_waha=None):
     """Compile all 11th Ed Core Stratagems, Army Rules, Detachments, Detachment Stratagems, Enhancements & Unit Cost Tiers."""
     enh_elig_map = enh_elig_map or {}
     enh_elig_by_waha = enh_elig_by_waha or {}
@@ -1938,6 +2393,9 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, last_u
     # 6. Official Leader -> Bodyguard Pairings & "While leading a unit" Combat Buffs!
     leaders_map = compile_leader_rules(cache_dir, factions_map, sources_map)
 
+    # 7. Official 11th Edition Wargear Options, Default Loadout, Unit Composition & Wargear Point Costs!
+    wargear_rules = compile_wargear_rules(cache_dir, factions_map, sources_map, costs_by_ds, comp_by_ds)
+
     return {
         "LAST_UPDATED": last_updated,
         "TOTAL_STRATAGEMS": total_strats,
@@ -1947,6 +2405,7 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, last_u
         "COST_TIERS": cost_tiers,
         "LEADERS": leaders_map,
         "ENHANCEMENT_ELIGIBILITY": enh_elig_map,
+        "WARGEAR_RULES": wargear_rules,
     }
 
 
@@ -2389,7 +2848,7 @@ def main():
                 kws.append(k)
 
         start_models, pts = parse_starting_models_and_pts(costs_by_ds.get(ds_id, []), comp_by_ds.get(ds_id, []))
-        weapons = build_weapons_for_datasheet(wg_by_ds.get(ds_id, []), row.get("loadout") or "", start_models)
+        weapons = build_weapons_for_datasheet(wg_by_ds.get(ds_id, []), row.get("loadout") or "", start_models, comp_by_ds.get(ds_id, []))
         if not weapons:
             continue
 
@@ -2511,8 +2970,8 @@ def main():
     with open(OUT_ENH_JS, "w", encoding="utf-8", newline="\n") as f:
         f.write(enh_js)
 
-    # Compile official 11th Edition Codex Data: Detachments, Detachment Rules, Stratagems, Army Rules & Exact Cost Tiers!
-    codex_data = compile_codex_data(args.cache, factions_map, sources_map, costs_by_ds, last_updated, enh_elig_map, enh_elig_by_waha)
+    # Compile official 11th Edition Codex Data: Detachments, Detachment Rules, Stratagems, Army Rules, Exact Cost Tiers & Wargear Rules!
+    codex_data = compile_codex_data(args.cache, factions_map, sources_map, costs_by_ds, comp_by_ds, last_updated, enh_elig_map, enh_elig_by_waha)
     codex_js = (
         "/**\n"
         f" * Warhammer 40,000 — Official 11th Edition Codex Data ({len(codex_data['DETACHMENTS'])} Detachments, {codex_data['TOTAL_STRATAGEMS']} Stratagems)\n"
@@ -2543,6 +3002,7 @@ def main():
         "totalStratagems": codex_data["TOTAL_STRATAGEMS"],
         "totalEnhancements": len(enh_compiled),
         "totalLeaders": len(codex_data["LEADERS"]),
+        "totalWargearRules": len(codex_data["WARGEAR_RULES"]),
         "flagshipPointsSynced": len(flagship_sync),
         "sourceUrl": WAHA_BASE_URL,
     }

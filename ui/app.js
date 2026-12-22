@@ -176,7 +176,12 @@
     arena: null,
     chartMeta: null,
     editingSide: null, // 'attacker' | 'defender'
-    editorDraft: null
+    editorDraft: null,
+    strictWargear: true,
+    atkWargearOpen: false,
+    defWargearOpen: false,
+    atkWargearChoices: {},
+    defWargearChoices: {}
   };
 
   function getCatalogUnit(id) {
@@ -204,6 +209,7 @@
     state.attackerLeaderId = null;
     state.attackerSupportId = null;
     state.attacker = unit;
+    state.atkWargearChoices = {};
     state.options.attacker.models = unit._baseModels;
     if (!preserveOptions) {
       state.options.attacker.activeAbilities = initAbilityMap(unit, 'attacker');
@@ -216,16 +222,23 @@
     const opts = side === 'attacker' ? state.options.attacker : state.options.defender;
     if (!unit || !opts || !Array.isArray(opts.enhancements) || !opts.enhancements.length) return;
     const removed = [];
-    opts.enhancements = opts.enhancements.filter((en) => {
+    const kept = [];
+    for (const en of opts.enhancements) {
       const chk = ENGINE.canUnitTakeEnhancement(unit, en, CODEX);
       if (!chk.eligible) {
         removed.push(en.name);
-        return false;
+        continue;
       }
-      return true;
-    });
+      const capCheck = ENGINE.validateUnitEnhancements(unit, [...kept, en], CODEX);
+      if (!capCheck.valid) {
+        removed.push(en.name);
+        continue;
+      }
+      kept.push(en);
+    }
+    opts.enhancements = kept;
     if (removed.length && !silent) {
-      showToast(`🚫 Removed ineligible enhancement${removed.length > 1 ? 's' : ''}: ${removed.join(', ')}`);
+      showToast(`🚫 Removed ineligible/excess enhancement${removed.length > 1 ? 's' : ''}: ${removed.join(', ')}`);
     }
   }
 
@@ -310,6 +323,7 @@
     state.defenderSupportId = null;
     state.defenderTempKeywords = [];
     state.defender = unit;
+    state.defWargearChoices = {};
     if (!preserveOptions) {
       state.options.defender.models = unit.models;
       state.options.defender.woundedFirstModelHp = unit.stats.W;
@@ -1070,6 +1084,211 @@
   }
 
   // =========================================================================
+  // 5B. OFFICIAL 11TH ED WARGEAR OPTIONS & LEGALITY BAR FOR DICE ARENA
+  // =========================================================================
+  function renderArenaWargearBarHTML(side, unit, modelCount) {
+    if (!unit || !ENGINE || !ENGINE.validateUnitLoadout) return '';
+    const choices = side === 'attacker' ? state.atkWargearChoices : state.defWargearChoices;
+    const isOpen = side === 'attacker' ? state.atkWargearOpen : state.defWargearOpen;
+    const val = ENGINE.validateUnitLoadout(unit, modelCount, CODEX, choices);
+    const rule = ENGINE.getUnitWargearRules ? ENGINE.getUnitWargearRules(CODEX, unit) : null;
+    const opts = (rule && rule.o) || [];
+    const actionOptCount = opts.filter((o) => o && o.k !== 'note').length;
+
+    const costTagForChoice = (ch) => {
+      if (!rule || !rule.p) return '';
+      let pts = 0;
+      for (const it of (ch.i || [])) {
+        for (const [pk, pv] of Object.entries(rule.p)) {
+          if (ENGINE.wargearNamesMatch(it.n, pk)) pts += (Number(pv) || 0) * (Number(it.q) || 1);
+        }
+      }
+      return pts > 0 ? ` (+${pts} pts)` : '';
+    };
+
+    return `
+      <div class="arena-wg-box ${val.valid ? 'ok' : 'invalid'}">
+        <div class="arena-wg-bar">
+          <div class="arena-wg-left">
+            <span class="bf-wg-pill ${val.valid ? 'ok' : 'invalid'}">
+              ${val.valid ? '✓ Legal 11th Ed Loadout' : `⚠️ Illegal Loadout (${val.issues.length})`}
+            </span>
+            ${val.wargearPts > 0 ? `<span class="bf-wg-pill pts">+${val.wargearPts} pts wargear</span>` : ''}
+            ${rule ? `
+              <button type="button" class="btn btn-xs" data-arena-wg-toggle="${side}">
+                ${isOpen ? '▴ Hide' : '⚙ Wargear Options'}${actionOptCount ? ` (${actionOptCount})` : ''}
+              </button>
+            ` : ''}
+          </div>
+          <div class="arena-wg-right">
+            <button type="button" class="btn btn-xs ${state.strictWargear ? 'btn-strict-on' : ''}" data-arena-strict-toggle="1" title="When ON, checking a replacement weapon automatically swaps out the replaced weapon per official 40K rules">
+              ${state.strictWargear ? '🔒 Legal Swaps: ON' : '🔓 Sandbox: Free Edit'}
+            </button>
+            ${!val.valid ? `<button type="button" class="btn btn-xs btn-primary" data-arena-wg-autofix="${side}">✨ Auto-Fix</button>` : ''}
+            ${rule ? `<button type="button" class="btn btn-xs" data-arena-wg-reset="${side}" title="Restore official default loadout">↺ Default</button>` : ''}
+          </div>
+        </div>
+
+        ${!val.valid ? `
+          <div class="bf-wg-issues" style="margin-top:6px;">
+            ${val.issues.map((iss) => `<div>⚠️ ${esc(iss.message || iss)}</div>`).join('')}
+          </div>
+        ` : ''}
+
+        ${rule && isOpen ? `
+          <div class="arena-wg-drawer">
+            ${rule.c && rule.c.length ? `<div class="bf-wg-comp"><strong>Unit Composition:</strong> ${esc(rule.c.join(' · '))}</div>` : ''}
+            ${rule.l ? `<div class="bf-wg-loadout"><strong>Official Default Loadout:</strong> ${esc(rule.l)}</div>` : ''}
+            ${opts.length ? `
+              <div class="bf-wg-opts" style="margin-top:6px;">
+                ${opts.map((opt, oi) => {
+                  if (opt.k === 'note') return `<div class="bf-wg-note">ⓘ ${esc(opt.t)}</div>`;
+                  const maxT = ENGINE.getOptionMaxTimes(opt, modelCount, rule);
+                  const pickMax = Math.max(1, Number(opt.pm) || 1);
+                  const limit = opt.s && opt.s.t === 'all' ? modelCount : (maxT * pickMax);
+                  const sel = (choices && (choices[oi] || choices[String(oi)])) || {};
+                  const used = Object.values(sel).reduce((s, v) => s + Math.max(0, Math.floor(Number(v) || 0)), 0);
+                  const repLabel = (opt.k === 'replace' && opt.r && opt.r.length)
+                    ? opt.r.map((r) => `${r.q > 1 ? r.q + '× ' : ''}${r.n}`).join(' + ')
+                    : '';
+                  const singlePick = limit === 1 && (opt.c || []).length >= 1;
+                  const allOrNothing = opt.s && opt.s.t === 'all' && (opt.c || []).length >= 1;
+                  const selectedSingleCi = Object.keys(sel).find((k) => Number(sel[k]) > 0);
+                  return `
+                    <div class="bf-wg-opt-row ${limit === 0 ? 'is-locked' : ''}">
+                      <div class="bf-wg-opt-meta">
+                        <span class="bf-wg-kind ${opt.k === 'replace' ? 'replace' : 'equip'}">
+                          ${opt.k === 'replace' ? `🔄 REPLACES ${esc(repLabel)}` : '＋ OPTIONAL ADD-ON'}
+                        </span>
+                        <span class="bf-wg-scope">${esc((opt.s && opt.s.l) || '1 model')}${limit > 1 ? ` · <strong>${used}/${limit} used</strong>` : (limit === 0 ? ' · 🔒 Needs larger squad' : '')}</span>
+                      </div>
+                      <div class="bf-wg-opt-desc">${esc(opt.t)}</div>
+                      ${limit === 0 ? '' : (singlePick || allOrNothing ? `
+                        <div class="bf-wg-opt-ctrl">
+                          <select data-arena-wg-select="${oi}" data-arena-wg-side="${side}" data-arena-wg-qty="${allOrNothing ? modelCount : 1}">
+                            <option value="default" ${selectedSingleCi === undefined ? 'selected' : ''}>${opt.k === 'replace' ? `Keep Default (${esc(repLabel)})` : 'None (Do Not Equip)'}</option>
+                            ${(opt.c || []).map((ch, ci) => `
+                              <option value="${ci}" ${String(selectedSingleCi) === String(ci) ? 'selected' : ''}>
+                                ${allOrNothing ? `All ${modelCount}× ` : ''}${esc(ch.l)}${esc(costTagForChoice(ch))}${ch.n ? ` — ${esc(ch.n)}` : ''}
+                              </option>
+                            `).join('')}
+                          </select>
+                        </div>
+                      ` : `
+                        <div class="bf-wg-step-list">
+                          ${(opt.c || []).map((ch, ci) => {
+                            const q = Math.max(0, Math.floor(Number(sel[ci] != null ? sel[ci] : sel[String(ci)]) || 0));
+                            const canInc = used < limit && (!opt.nd || q < modelCount);
+                            return `
+                              <div class="bf-wg-step-item ${q > 0 ? 'is-chosen' : ''}">
+                                <span class="bf-wg-step-lbl">${esc(ch.l)}<strong>${esc(costTagForChoice(ch))}</strong>${ch.n ? ` <em style="color:var(--muted);">(${esc(ch.n)})</em>` : ''}</span>
+                                <div class="stepper" style="transform:scale(0.9);">
+                                  <button type="button" data-arena-wg-step="-1" data-arena-wg-side="${side}" data-arena-wg-opt="${oi}" data-arena-wg-choice="${ci}" ${q <= 0 ? 'disabled' : ''}>−</button>
+                                  <span>${q}</span>
+                                  <button type="button" data-arena-wg-step="1" data-arena-wg-side="${side}" data-arena-wg-opt="${oi}" data-arena-wg-choice="${ci}" ${!canInc ? 'disabled' : ''}>+</button>
+                                </div>
+                              </div>
+                            `;
+                          }).join('')}
+                        </div>
+                      `)}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : `<div class="bf-wg-none">✓ Fixed Official Loadout — no optional swaps available for this unit.</div>`}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function bindArenaWargearEvents(panel, side) {
+    const unit = side === 'attacker' ? state.attacker : state.defender;
+    const modelCount = side === 'attacker' ? unit.models : state.options.defender.models;
+    const getChoices = () => (side === 'attacker' ? state.atkWargearChoices : state.defWargearChoices);
+    const setChoices = (v) => { if (side === 'attacker') state.atkWargearChoices = v; else state.defWargearChoices = v; };
+
+    const togBtn = panel.querySelector(`[data-arena-wg-toggle="${side}"]`);
+    if (togBtn) {
+      togBtn.addEventListener('click', () => {
+        if (side === 'attacker') state.atkWargearOpen = !state.atkWargearOpen;
+        else state.defWargearOpen = !state.defWargearOpen;
+        recomputeAndRender(false);
+      });
+    }
+    const strictBtn = panel.querySelector('[data-arena-strict-toggle]');
+    if (strictBtn) {
+      strictBtn.addEventListener('click', () => {
+        state.strictWargear = !state.strictWargear;
+        showToast(state.strictWargear
+          ? '🔒 Legal Swaps ON — checking a replacement weapon automatically swaps out the replaced weapon!'
+          : '🔓 Sandbox Mode — free weapon editing (legality banner still checks rules!)');
+        recomputeAndRender(false);
+      });
+    }
+    const fixBtn = panel.querySelector(`[data-arena-wg-autofix="${side}"]`);
+    if (fixBtn) {
+      fixBtn.addEventListener('click', () => {
+        const res = ENGINE.autoFixUnitLoadout(unit, modelCount, CODEX);
+        showToast(res.fixed ? `✨ Auto-fixed ${unit.name}: ${res.changes[0]}` : 'Loadout is already legal!');
+        recomputeAndRender(false);
+      });
+    }
+    const resetBtn = panel.querySelector(`[data-arena-wg-reset="${side}"]`);
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        setChoices({});
+        ENGINE.applyWargearChoicesToUnit(unit, modelCount, CODEX, {});
+        showToast(`↺ Reset ${unit.name} to official default loadout.`);
+        recomputeAndRender(false);
+      });
+    }
+    panel.querySelectorAll(`[data-arena-wg-select][data-arena-wg-side="${side}"]`).forEach((selEl) => {
+      selEl.addEventListener('change', () => {
+        const oi = parseInt(selEl.dataset.arenaWgSelect, 10);
+        const val = selEl.value;
+        const choices = getChoices();
+        if (val === 'default' || val === '') {
+          delete choices[oi];
+        } else {
+          const ci = parseInt(val, 10);
+          const qty = parseInt(selEl.dataset.arenaWgQty || '1', 10) || 1;
+          choices[oi] = { [ci]: qty };
+        }
+        ENGINE.applyWargearChoicesToUnit(unit, modelCount, CODEX, choices);
+        recomputeAndRender(false);
+      });
+    });
+    panel.querySelectorAll(`[data-arena-wg-step][data-arena-wg-side="${side}"]`).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const oi = parseInt(btn.dataset.arenaWgOpt, 10);
+        const ci = parseInt(btn.dataset.arenaWgChoice, 10);
+        const delta = parseInt(btn.dataset.arenaWgStep, 10) || 0;
+        const rule = ENGINE.getUnitWargearRules(CODEX, unit);
+        const opt = rule && rule.o && rule.o[oi];
+        if (!opt) return;
+        const maxT = ENGINE.getOptionMaxTimes(opt, modelCount, rule);
+        const pickMax = Math.max(1, Number(opt.pm) || 1);
+        const limit = opt.s && opt.s.t === 'all' ? modelCount : (maxT * pickMax);
+        const choices = getChoices();
+        if (!choices[oi]) choices[oi] = {};
+        const sel = choices[oi];
+        const cur = Math.max(0, Math.floor(Number(sel[ci]) || 0));
+        const usedOther = Object.entries(sel).reduce((s, [k, v]) => (Number(k) === ci ? s : s + Math.max(0, Math.floor(Number(v) || 0))), 0);
+        const stepAmt = (opt.s && opt.s.t === 'all') ? modelCount : 1;
+        const maxForThis = opt.nd ? Math.min(modelCount, Math.max(0, limit - usedOther)) : Math.max(0, limit - usedOther);
+        const next = Math.max(0, Math.min(maxForThis, cur + (delta > 0 ? stepAmt : -stepAmt)));
+        if (next === 0) delete sel[ci];
+        else sel[ci] = next;
+        if (!Object.keys(sel).length) delete choices[oi];
+        ENGINE.applyWargearChoicesToUnit(unit, modelCount, CODEX, choices);
+        recomputeAndRender(false);
+      });
+    });
+  }
+
+  // =========================================================================
   // 6. ATTACKER DATASHEET PANEL (LIVE MODEL + LIVE WEAPON PROFILE DIFFS)
   // =========================================================================
   function renderAttackerPanel() {
@@ -1332,6 +1551,7 @@
         <span>Weapon Profiles (Base → Effective Live)</span>
         <span style="font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap;">Click [ABILITY] for rule</span>
       </div>
+      ${renderArenaWargearBarHTML('attacker', u, u.models)}
       <div class="weapon-table-wrap">
         <table class="weapon-table">
           <thead>
@@ -1347,14 +1567,19 @@
             </tr>
           </thead>
           <tbody>
-            ${u.weapons.map((w) => {
+            ${(() => {
+              const atkWgVal = ENGINE.validateUnitLoadout ? ENGINE.validateUnitLoadout(u, u.models, CODEX, state.atkWargearChoices) : { valid: true, issues: [] };
+              const badNames = new Set((atkWgVal.issues || []).map((x) => ENGINE.normWargearName(x.weaponName || '')).filter(Boolean));
+              return u.weapons.map((w) => {
               const eff = effMap.get(w.id);
               const phaseActive = state.mode === 'both'
                 || state.mode === 'duel'
                 || (state.mode === 'melee-duel' && w.phase === 'fighting')
                 || (state.mode === 'shoot-duel' && w.phase === 'shooting')
                 || state.mode === w.phase;
-              const rowCls = `${!w.active ? 'inactive-row' : ''} ${!phaseActive ? 'phase-muted' : ''}`;
+              const isRowBad = w.active && badNames.has(ENGINE.normWargearName(w.name));
+              const wLegalInfo = (!w.isLeaderWeapon && ENGINE.getWeaponLegalInfo) ? ENGINE.getWeaponLegalInfo(u, w, CODEX, u.models) : null;
+              const rowCls = `${!w.active ? 'inactive-row' : ''} ${!phaseActive ? 'phase-muted' : ''} ${isRowBad ? 'weapon-illegal-row' : ''}`;
 
               const renderStatCell = (baseStr, effStr, dirClass, tip) => {
                 if (String(baseStr) === String(effStr)) {
@@ -1384,7 +1609,9 @@
                       <span class="phase-tag ${w.phase === 'shooting' ? 'shoot' : 'fight'}">${w.phase === 'shooting' ? 'SHOOT' : 'MELEE'}</span>
                       <span>${esc(w.name)}</span>
                       <span style="font-size:11px;color:var(--dim);font-family:var(--font-mono)">${esc(w.range)}</span>
+                      ${wLegalInfo && wLegalInfo.ptsEach > 0 ? `<span class="wg-pts-mini">+${wLegalInfo.ptsEach}pts</span>` : ''}
                     </div>
+                    ${wLegalInfo && wLegalInfo.badge ? `<div class="weapon-rule-tag tag-${wLegalInfo.status}" title="${esc(wLegalInfo.rulesText)}">${wLegalInfo.status === 'replace' ? '🔄 ' : (wLegalInfo.status === 'addon' ? '＋ ' : '')}${esc(wLegalInfo.badge)}</div>` : ''}
                     ${eff.abilityStatus.length ? `
                       <div class="ability-pills">
                         ${eff.abilityStatus.map((ab) => {
@@ -1414,7 +1641,8 @@
                 <td class="num">${renderStatCell(apStr(eff.baseAP), apStr(eff.effAP), apDir, eff.apReasons.join(', '))}</td>
                 <td class="num">${renderStatCell(eff.baseD, eff.effectiveD, 'eff-better', eff.meltaBonus ? `+${eff.meltaBonus} Melta at ½ range` : '')}</td>
               </tr>`;
-            }).join('')}
+            }).join('');
+            })()}
           </tbody>
         </table>
       </div>
@@ -1554,16 +1782,22 @@
       });
     }
 
+    bindArenaWargearEvents(panel, 'attacker');
+
     panel.querySelectorAll('[data-w-toggle]').forEach((cb) => {
       cb.addEventListener('change', () => {
         const w = u.weapons.find((x) => x.id === cb.dataset.wToggle);
         if (!w) return;
-        w.active = cb.checked;
-        // If weapon belongs to a mutually exclusive profileGroup (e.g. Bolt Rifle Saturation vs Focused Fire), toggle sibling off!
-        if (w.active && w.profileGroup) {
-          u.weapons.forEach((other) => {
-            if (other.id !== w.id && other.profileGroup === w.profileGroup) other.active = false;
-          });
+        if (state.strictWargear && ENGINE.applySmartWeaponEdit) {
+          const res = ENGINE.applySmartWeaponEdit(u, w.id, 'toggle', cb.checked, CODEX, u.models);
+          if (res && res.note) showToast(res.note);
+        } else {
+          w.active = cb.checked;
+          if (w.active && w.profileGroup) {
+            u.weapons.forEach((other) => {
+              if (other.id !== w.id && other.profileGroup === w.profileGroup) other.active = false;
+            });
+          }
         }
         recomputeAndRender(false);
       });
@@ -1573,7 +1807,12 @@
       btn.addEventListener('click', () => {
         const w = u.weapons.find((x) => x.id === btn.dataset.wQty);
         if (!w) return;
-        w.count = Math.max(0, Math.min(30, (Number(w.count) || 0) + Number(btn.dataset.delta)));
+        if (state.strictWargear && ENGINE.applySmartWeaponEdit) {
+          const res = ENGINE.applySmartWeaponEdit(u, w.id, 'qty', Number(btn.dataset.delta), CODEX, u.models);
+          if (res && res.note) showToast(res.note);
+        } else {
+          w.count = Math.max(0, Math.min(30, (Number(w.count) || 0) + Number(btn.dataset.delta)));
+        }
         recomputeAndRender(false);
       });
     });
@@ -1881,10 +2120,99 @@
           return `<div class="ref-mini-cell"><div class="ref-mini-top">AP ${ap}</div><div class="ref-mini-val ${cls}">${txt}</div></div>`;
         }).join('')}
       </div>
+
+      ${isDuelMode(state.mode) && (u.weapons || []).length ? `
+        <div class="section-subhead" style="margin-top:10px;">
+          <span>Unit B Weapons &amp; Legal Wargear (${esc(state.mode === 'shoot-duel' ? 'Shoot Duel' : (state.mode === 'melee-duel' ? 'Fight Duel' : 'Full Duel'))})</span>
+          <span style="font-size:11px;font-weight:600;color:var(--muted);">${u.weapons.filter((w) => w.active).length} active</span>
+        </div>
+        ${renderArenaWargearBarHTML('defender', u, o.models)}
+        <div class="weapon-table-wrap">
+          <table class="weapon-table">
+            <thead>
+              <tr>
+                <th style="width:28px;">Use</th>
+                <th>Weapon</th>
+                <th class="num">Qty</th>
+                <th class="num">A</th>
+                <th class="num">BS/WS</th>
+                <th class="num">S</th>
+                <th class="num">AP</th>
+                <th class="num">D</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${u.weapons.map((w) => {
+                const wInfo = (!w.isLeaderWeapon && ENGINE.getWeaponLegalInfo) ? ENGINE.getWeaponLegalInfo(u, w, CODEX, o.models) : null;
+                return `<tr class="${!w.active ? 'inactive-row' : ''}">
+                  <td style="text-align:center;"><input type="checkbox" data-def-w-toggle="${esc(w.id)}" ${w.active ? 'checked' : ''} aria-label="Toggle ${esc(w.name)}" /></td>
+                  <td>
+                    <div class="weapon-name-cell">
+                      <div class="weapon-title-line">
+                        <span class="phase-tag ${w.phase === 'shooting' ? 'shoot' : 'fight'}">${w.phase === 'shooting' ? 'SHOOT' : 'MELEE'}</span>
+                        <span>${esc(w.name)}</span>
+                        <span style="font-size:11px;color:var(--dim);font-family:var(--font-mono)">${esc(w.range)}</span>
+                      </div>
+                      ${wInfo && wInfo.badge ? `<div class="weapon-rule-tag tag-${wInfo.status}" title="${esc(wInfo.rulesText)}">${wInfo.status === 'replace' ? '🔄 ' : (wInfo.status === 'addon' ? '＋ ' : '')}${esc(wInfo.badge)}</div>` : ''}
+                    </div>
+                  </td>
+                  <td class="num">
+                    <div class="stepper" style="transform:scale(0.92);">
+                      <button type="button" data-def-w-qty="${esc(w.id)}" data-delta="-1">−</button>
+                      <span>${w.count}</span>
+                      <button type="button" data-def-w-qty="${esc(w.id)}" data-delta="1">+</button>
+                    </div>
+                  </td>
+                  <td class="num">${esc(w.A)}</td>
+                  <td class="num">${w.skill ? w.skill + '+' : 'Auto'}</td>
+                  <td class="num">${w.S}</td>
+                  <td class="num">${w.AP}</td>
+                  <td class="num">${esc(w.D)}</td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : ''}
     `;
 
     const panel = document.getElementById('defenderPanel');
     panel.innerHTML = html;
+
+    if (isDuelMode(state.mode) && (u.weapons || []).length) {
+      bindArenaWargearEvents(panel, 'defender');
+      panel.querySelectorAll('[data-def-w-toggle]').forEach((cb) => {
+        cb.addEventListener('change', () => {
+          const w = u.weapons.find((x) => x.id === cb.dataset.defWToggle);
+          if (!w) return;
+          if (state.strictWargear && ENGINE.applySmartWeaponEdit) {
+            const res = ENGINE.applySmartWeaponEdit(u, w.id, 'toggle', cb.checked, CODEX, o.models);
+            if (res && res.note) showToast(res.note);
+          } else {
+            w.active = cb.checked;
+            if (w.active && w.profileGroup) {
+              u.weapons.forEach((other) => {
+                if (other.id !== w.id && other.profileGroup === w.profileGroup) other.active = false;
+              });
+            }
+          }
+          recomputeAndRender(false);
+        });
+      });
+      panel.querySelectorAll('[data-def-w-qty]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const w = u.weapons.find((x) => x.id === btn.dataset.defWQty);
+          if (!w) return;
+          if (state.strictWargear && ENGINE.applySmartWeaponEdit) {
+            const res = ENGINE.applySmartWeaponEdit(u, w.id, 'qty', Number(btn.dataset.delta), CODEX, o.models);
+            if (res && res.note) showToast(res.note);
+          } else {
+            w.count = Math.max(0, Math.min(30, (Number(w.count) || 0) + Number(btn.dataset.delta)));
+          }
+          recomputeAndRender(false);
+        });
+      });
+    }
 
     // Bind Defender events
     panel.querySelector('#selDefFaction').addEventListener('change', (e) => {
@@ -3386,8 +3714,27 @@
           showToast(`🚫 ${unit.name} cannot take ${enhObj.name}: ${chk.reason}`);
           return;
         }
-        equippedList.push(deepClone(enhObj));
-        showToast(`Equipped ★ ${enhObj.name}${chk.bearerName ? ` on ${chk.bearerName}` : ''}`);
+        // Enforce Official 11th Ed Core Rules: Max 1 Character Enhancement per eligible Character bearer!
+        if (ENGINE.validateUnitEnhancements) {
+          const capChk = ENGINE.validateUnitEnhancements(unit, [...equippedList, enhObj], CODEX);
+          if (!capChk.valid) {
+            if (!chk.isUpgrade && equippedList.length === 1 && capChk.maxCharBearers === 1) {
+              const prevName = equippedList[0].name;
+              equippedList.splice(0, 1, deepClone(enhObj));
+              showToast(`🔄 Replaced ★ ${prevName} → ★ ${enhObj.name} (Official 40K Rule: max 1 Enhancement per Character)`);
+            } else {
+              showToast(`🚫 ${capChk.issues[0]}`);
+              return;
+            }
+          } else {
+            equippedList.push(deepClone(enhObj));
+            const assigned = capChk.assignments.find((a) => a.enh.id === enhObj.id);
+            showToast(`Equipped ★ ${enhObj.name}${assigned && assigned.bearerName ? ` on ${assigned.bearerName}` : ''}`);
+          }
+        } else {
+          equippedList.push(deepClone(enhObj));
+          showToast(`Equipped ★ ${enhObj.name}${chk.bearerName ? ` on ${chk.bearerName}` : ''}`);
+        }
       }
       if (side === 'defender') state.options.defender.woundedFirstModelHp = null;
       recomputeAndRender(false);
@@ -3427,10 +3774,15 @@
       });
       const shownCatalog = matchingCatalog.slice(0, 90);
 
+      const enhValidation = ENGINE.validateUnitEnhancements ? ENGINE.validateUnitEnhancements(unit, equippedList, CODEX) : { valid: true, issues: [], maxCharBearers: unitEnhStatus.charBearerNames.length, assignments: [] };
+      const capText = unitEnhStatus.charBearerNames.length
+        ? `Max ${unitEnhStatus.charBearerNames.length} Character Enhancement${unitEnhStatus.charBearerNames.length > 1 ? 's' : ''} (1 per Character: ${unitEnhStatus.charBearerNames.join(', ')})`
+        : (unitEnhStatus.upgradeCount > 0 ? 'Eligible for 11th Ed Unit Upgrades' : '0 Character bearers');
+
       body.innerHTML = `
         <div class="enh-elig-banner ${unitEnhStatus.canTakeAny ? 'ok' : 'blocked'}">
-          <strong>${unitEnhStatus.canTakeAny ? '✓ Official 11th Ed Enhancement Eligible:' : '🚫 Not Eligible for Standard Enhancements:'}</strong>
-          <span>${esc(unitEnhStatus.reason)}</span>
+          <strong>${unitEnhStatus.canTakeAny ? '✓ Official 11th Ed Enhancement Rules:' : '🚫 Not Eligible for Standard Enhancements:'}</strong>
+          <span>${esc(unitEnhStatus.reason)} · <strong>${esc(capText)}</strong></span>
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
@@ -3475,6 +3827,9 @@
               ${shownCatalog.map((en) => {
                 const eq = isEquipped(en.id);
                 const chk = ENGINE.canUnitTakeEnhancement(unit, en, CODEX);
+                const who = ENGINE.getEnhancementWhoCanTake ? ENGINE.getEnhancementWhoCanTake(en, CODEX, state.catalog) : null;
+                const willSwap = !eq && chk.eligible && !chk.isUpgrade && equippedList.length === 1 && enhValidation.maxCharBearers === 1;
+                const slotFull = !eq && chk.eligible && !willSwap && ENGINE.validateUnitEnhancements && !ENGINE.validateUnitEnhancements(unit, [...equippedList, en], CODEX).valid;
                 return `
                   <div class="enh-card ${eq ? 'equipped' : ''} ${!chk.eligible && !eq ? 'ineligible' : ''}">
                     <div>
@@ -3487,12 +3842,13 @@
                         ${chk.isUpgrade ? ' · <strong style="color:#38bdf8;">11TH ED UPGRADE</strong>' : ''}
                       </div>
                       ${chk.restriction ? `<div class="enh-card-restr ${chk.eligible ? 'ok' : 'no'}">${chk.eligible ? '✓' : '🚫'} ${esc(chk.restriction)}</div>` : ''}
+                      ${who && who.eligibleUnits.length ? `<div class="enh-card-who"><strong>Can take:</strong> ${esc(who.eligibleUnits.slice(0, 4).join(', '))}${who.eligibleUnits.length > 4 ? ` +${who.eligibleUnits.length - 4} more` : ''}</div>` : ''}
                       <div style="font-size:12px;font-weight:750;color:var(--primary);margin-bottom:4px;">${esc(en.summary)}</div>
                       <div style="font-size:12px;color:var(--muted);">${esc(en.description)}</div>
                     </div>
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px;">
-                      <button type="button" class="btn btn-sm ${eq ? '' : (chk.eligible ? 'btn-primary' : '')}" data-toggle-enh="${esc(en.id)}" ${!chk.eligible && !eq ? 'disabled title="' + esc(chk.reason) + '"' : ''} style="${eq ? 'border-color:var(--danger);color:var(--danger);' : (!chk.eligible ? 'opacity:0.55;cursor:not-allowed;' : '')}">
-                        ${eq ? '✕ Remove' : (chk.eligible ? `＋ Equip${chk.bearerName && chk.bearerName !== (unit.baseName || unit.name) ? ' (' + esc(chk.bearerName) + ')' : ''}` : '🚫 Ineligible')}
+                      <button type="button" class="btn btn-sm ${eq ? '' : (chk.eligible && !slotFull ? 'btn-primary' : '')}" data-toggle-enh="${esc(en.id)}" ${(!chk.eligible && !eq) || slotFull ? 'disabled title="' + esc(slotFull ? 'All eligible Character bearers already hold 1 Enhancement — remove one first' : chk.reason) + '"' : ''} style="${eq ? 'border-color:var(--danger);color:var(--danger);' : ((!chk.eligible || slotFull) ? 'opacity:0.55;cursor:not-allowed;' : '')}">
+                        ${eq ? '✕ Remove' : (!chk.eligible ? '🚫 Ineligible' : (slotFull ? '🔒 Max 1 / Character' : (willSwap ? '⇄ Swap Enhancement' : `＋ Equip${chk.bearerName && chk.bearerName !== (unit.baseName || unit.name) ? ' (' + esc(chk.bearerName) + ')' : ''}`)))}
                       </button>
                       ${en.isCustom ? `<button type="button" class="btn btn-sm" data-del-custom-enh="${esc(en.id)}" style="color:var(--danger);">🗑</button>` : ''}
                     </div>
@@ -4648,12 +5004,20 @@
           state.defenderFilter = { faction: 'ALL', query: '' };
           loadDefender(unit.id, false);
           state.options.defender.models = Math.max(1, Math.min(30, Number(models) || unit.models || 1));
+          if (unit.wargearChoices && ENGINE.applyWargearChoicesToUnit) {
+            state.defWargearChoices = deepClone(unit.wargearChoices);
+            ENGINE.applyWargearChoicesToUnit(state.defender, state.options.defender.models, CODEX, state.defWargearChoices);
+          }
           if (primaryLdr || supLdr) attachDefenderLeader(primaryLdr ? primaryLdr.id : null, supLdr ? supLdr.id : null);
           if (enhObj) state.options.defender.enhancements = [deepClone(enhObj)];
         } else {
           state.attackerFilter = { faction: 'ALL', query: '' };
           loadAttacker(unit.id, false);
           setAttackerModelCount(Math.max(1, Math.min(30, Number(models) || unit.models || 1)));
+          if (unit.wargearChoices && ENGINE.applyWargearChoicesToUnit) {
+            state.atkWargearChoices = deepClone(unit.wargearChoices);
+            ENGINE.applyWargearChoicesToUnit(state.attacker, state.attacker.models, CODEX, state.atkWargearChoices);
+          }
           if (primaryLdr || supLdr) attachAttackerLeader(primaryLdr ? primaryLdr.id : null, supLdr ? supLdr.id : null);
           if (enhObj) state.options.attacker.enhancements = [deepClone(enhObj)];
         }

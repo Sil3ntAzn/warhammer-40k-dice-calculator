@@ -1,13 +1,14 @@
 {
   "wahapediaDate": "2026-12-19",
   "wahapediaTimestamp": "2026-12-19 23:15:11",
-  "lastSyncedUtc": "2026-12-22T23:13:12Z",
+  "lastSyncedUtc": "2026-12-22T23:30:51Z",
   "totalUnits": 1006,
   "totalFactions": 29,
   "totalDetachments": 256,
   "totalStratagems": 1213,
   "totalEnhancements": 808,
   "totalLeaders": 311,
+  "totalWargearRules": 1134,
   "flagshipPointsSynced": 57,
   "sourceUrl": "https://wahapedia.ru/wh40k11ed/"
 }
