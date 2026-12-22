@@ -656,4 +656,80 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 76 H
   assert.ok(ENH_ROSTER.ROSTER_ENHANCEMENTS.length >= 900, `Expected >=900 official detachment enhancements, got ${ENH_ROSTER.ROSTER_ENHANCEMENTS.length}`);
 });
 
+test('Dead Models Are Strictly Excluded from All Rolls (No Phantom Fight-on-Death, Exact Mixed-Weapon Casualty Cap, Hazardous Self-Kills)', () => {
+  // 1. Mixed 1-weapon-per-model squad (5 Legionaries: 3 Boltguns + 1 Plasma + 1 Lascannon) NEVER rolls more guns than alive models!
+  const leg = byId('csm-legionaries');
+  const legShoot = leg.weapons.filter((w) => w.phase === 'shooting' && w.active);
+  for (let alive = 0; alive <= 5; alive++) {
+    const alloc = ENGINE.allocateWeaponsForSurvivors(legShoot, 5, 5, alive);
+    const totalGuns = alloc.reduce((acc, a) => acc + a.count, 0);
+    assert.equal(totalGuns, alive, `Expected exact ${alive} guns for ${alive} surviving Legionaries, got ${totalGuns}`);
+  }
+  // When only 1 Legionary survives, Boltguns are dead & excluded (0 Boltguns), only 1 gun fires!
+  const oneLeg = ENGINE.allocateWeaponsForSurvivors(legShoot, 5, 5, 1);
+  assert.equal(oneLeg.length, 1);
+  assert.equal(oneLeg[0].count, 1);
+  assert.equal(ENGINE.allocateWeaponsForSurvivors(legShoot, 5, 5, 0).length, 0, '0 surviving models must roll 0 weapons');
+
+  // 2. Multi-mount squad (3 Crisis Suits x 2 Burst Cannons = 6) drops exact 2 guns per dead suit!
+  const crisis = byId('tau-crisis-suits');
+  const burst = crisis.weapons.filter((w) => w.name.includes('Burst Cannon'));
+  assert.equal(ENGINE.allocateWeaponsForSurvivors(burst, 3, 3, 3)[0].count, 6);
+  assert.equal(ENGINE.allocateWeaponsForSurvivors(burst, 3, 3, 2)[0].count, 4);
+  assert.equal(ENGINE.allocateWeaponsForSurvivors(burst, 3, 3, 1)[0].count, 2);
+  assert.equal(ENGINE.allocateWeaponsForSurvivors(burst, 3, 3, 0).length, 0);
+
+  // 3. Default duel (battleFrenzy=false): when a unit dies, it NEVER rolls another attack after dying!
+  const knight = byId('ik-knight-paladin');
+  const boyz = byId('ork-boyz');
+  for (let i = 0; i < 15; i++) {
+    const tl = ENGINE.rollLiveTimeline({
+      attacker: knight,
+      defender: boyz,
+      mode: 'duel',
+      options: { firstSide: 'A' } // battleFrenzy omitted -> false by default!
+    });
+    let bDead = false;
+    let aDead = false;
+    for (const ev of tl.events) {
+      if (ev.side === 'B') assert.ok(!bDead, 'Dead Unit B rolled an attack after reaching 0 models!');
+      if (ev.side === 'A') assert.ok(!aDead, 'Dead Unit A rolled an attack after reaching 0 models!');
+      if (ev.snapshotB.models <= 0) bDead = true;
+      if (ev.snapshotA.models <= 0) aDead = true;
+    }
+  }
+
+  // 4. Default duel win/loss check: no phantom Battle Frenzy double-kill draws when battleFrenzy is off!
+  const simNoFrenzy = ENGINE.simulateDuel({
+    attacker: byId('ael-wraithlord'),
+    defender: byId('ik-armiger-warglaive'),
+    options: { firstSide: 'A' },
+    trials: 2000,
+    seed: 55
+  });
+  assert.equal(simNoFrenzy.drawProb, 0, 'With dead models excluded (battleFrenzy off), a duel to elimination should never have phantom fight-on-death double-kills');
+
+  // 5. Units WITH an official Fight-on-Death datasheet ability (e.g. Wraithblades 3+, Mortifiers 2+, or explicit stratagem) DO fight on death!
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const wraithblades = fullRoster.find((u) => u.name === 'Wraithblades');
+  assert.ok(wraithblades, 'Wraithblades must exist in full roster');
+  const wbFod = (wraithblades.abilities || []).find((a) => a.effect && a.effect.fightOnDeathOn === 3);
+  assert.ok(wbFod && wbFod.defaultActive, 'Wraithblades Malevolent Souls must automatically grant Fight-on-Death 3+');
+
+  // Verify explicit Fight-on-Death Always lets a melee-slain unit swing back with a FIGHT ON DEATH tag
+  const angron = byId('we-angron');
+  const tlFod = ENGINE.rollLiveTimeline({
+    attacker: angron,
+    defender: byId('ork-boyz'),
+    mode: 'melee-duel',
+    options: { firstSide: 'A', defender: { models: 5, fightOnDeathOn: 1 } }
+  });
+  const fodEvents = tlFod.events.filter((e) => e.side === 'B' && e.modifiers.some((m) => m.includes('FIGHT ON DEATH')));
+  assert.ok(fodEvents.length > 0, 'When Fight-on-Death ability is active and models die in melee, slain models must fight back with FIGHT ON DEATH tag');
+
+  // Verify Hellblasters have Shoot-on-Death 3+ ("For the Chapter!")
+  const hellblasters = byId('sm-hellblasters');
+  assert.ok((hellblasters.abilities || []).some((a) => a.effect && a.effect.shootOnDeathOn === 3), 'Hellblasters must have For the Chapter! (Shoot on Death 3+)');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

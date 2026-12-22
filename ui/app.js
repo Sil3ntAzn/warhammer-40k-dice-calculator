@@ -90,7 +90,7 @@
     attacker: null, // live working copy synced from catalog
     defender: null,
     options: {
-      battleFrenzy: true,
+      battleFrenzy: false,
       firstSide: 'A',
       attacker: {
         withinHalfRange: true,
@@ -107,6 +107,7 @@
         woundReroll: 'none',
         critHitOn: 6,
         critWoundOn: 6,
+        fightOnDeathOn: null,
         activeAbilities: {},
         enhancements: []
       },
@@ -121,6 +122,7 @@
         saveReroll: 'none',
         toughnessMod: 0,
         invOverride: null,
+        fightOnDeathOn: null,
         activeAbilities: {},
         enhancements: []
       },
@@ -179,10 +181,32 @@
     const baseM = Math.max(1, Number(u._baseModels || u.models) || 1);
     u.models = clamped;
     state.options.attacker.models = clamped;
+    // Allocate cleanly per phase so reducing model count drops dead models' weapons without exceeding unit size
+    const byPhase = { shooting: [], fighting: [] };
     (u.weapons || []).forEach((w) => {
       const baseC = w._baseCount !== undefined ? w._baseCount : (Number(w.count) || 0);
-      w.count = ENGINE.scaleWeaponCountForSurvivors({ ...w, count: baseC }, baseM, clamped);
+      byPhase[w.phase === 'fighting' ? 'fighting' : 'shooting'].push({ w, baseC });
     });
+    for (const ph of ['shooting', 'fighting']) {
+      const list = byPhase[ph];
+      const activeList = list.filter((x) => x.w.active).map((x) => ({ ...x.w, count: x.baseC }));
+      const inactiveList = list.filter((x) => !x.w.active);
+      const allocMap = new Map();
+      if (clamped < baseM && activeList.length) {
+        const allocated = ENGINE.allocateWeaponsForSurvivors(activeList, baseM, baseM, clamped);
+        for (const a of allocated) allocMap.set(a.weapon.id, a.count);
+        for (const x of list.filter((item) => item.w.active)) {
+          x.w.count = allocMap.get(x.w.id) || 0;
+        }
+      } else {
+        for (const x of list.filter((item) => item.w.active)) {
+          x.w.count = ENGINE.scaleWeaponCountForSurvivors({ ...x.w, count: x.baseC }, baseM, clamped);
+        }
+      }
+      for (const x of inactiveList) {
+        x.w.count = ENGINE.scaleWeaponCountForSurvivors({ ...x.w, count: x.baseC }, baseM, clamped);
+      }
+    }
   }
 
   function loadDefender(id, preserveOptions) {
@@ -540,7 +564,7 @@
     const atkAbilities = (u.abilities || []).filter((ab) => ab.role === 'attacker' || ab.role === 'both');
     const chargeProb = charge2D6Prob(state.options.charge.distance, state.options.charge.reroll);
 
-    const advAtkOpen = o.hitMod !== 0 || o.woundMod !== 0 || o.hitReroll !== 'none' || o.woundReroll !== 'none' || o.critHitOn !== 6 || o.indirectFire || o.lethalMode !== 'optimal';
+    const advAtkOpen = o.hitMod !== 0 || o.woundMod !== 0 || o.hitReroll !== 'none' || o.woundReroll !== 'none' || o.critHitOn !== 6 || o.indirectFire || o.lethalMode !== 'optimal' || Boolean(o.fightOnDeathOn);
 
     const html = `
       <!-- Hero Model + Searchable Unit Selector -->
@@ -709,6 +733,15 @@
                 <option value="optimal" ${o.lethalMode === 'optimal' ? 'selected' : ''}>Auto-Optimal</option>
                 <option value="always" ${o.lethalMode === 'always' ? 'selected' : ''}>Always Use</option>
                 <option value="off" ${o.lethalMode === 'off' ? 'selected' : ''}>Decline (Off)</option>
+              </select>
+            </label>
+            <label class="field-inline" title="Dead models do not fight back unless an ability or stratagem lets them fight on death">Fight on Death
+              <select data-atk-select="fightOnDeathOn">
+                <option value="" ${!o.fightOnDeathOn ? 'selected' : ''}>Off (Datasheet Only)</option>
+                <option value="4" ${o.fightOnDeathOn === 4 ? 'selected' : ''}>4+</option>
+                <option value="3" ${o.fightOnDeathOn === 3 ? 'selected' : ''}>3+</option>
+                <option value="2" ${o.fightOnDeathOn === 2 ? 'selected' : ''}>2+</option>
+                <option value="1" ${o.fightOnDeathOn === 1 ? 'selected' : ''}>Always</option>
               </select>
             </label>
           </div>
@@ -881,9 +914,13 @@
       sel.addEventListener('change', (e) => {
         const key = sel.dataset.atkSelect;
         const val = e.target.value;
-        o[key] = (key === 'hitMod' || key === 'woundMod' || key === 'critHitOn' || key === 'critWoundOn')
-          ? Number(val)
-          : val;
+        if (key === 'fightOnDeathOn') {
+          o[key] = val ? Number(val) : null;
+        } else {
+          o[key] = (key === 'hitMod' || key === 'woundMod' || key === 'critHitOn' || key === 'critWoundOn')
+            ? Number(val)
+            : val;
+        }
         recomputeAndRender(false);
       });
     });
@@ -979,7 +1016,7 @@
 
     const quickKeywords = ['INFANTRY', 'VEHICLE', 'MONSTER', 'CHARACTER', 'PSYKER'];
 
-    const advDefOpen = o.armorOfContempt || o.damageMod !== 'none' || o.invOverride || o.saveReroll !== 'none' || o.toughnessMod !== 0;
+    const advDefOpen = o.armorOfContempt || o.damageMod !== 'none' || o.invOverride || o.saveReroll !== 'none' || o.toughnessMod !== 0 || Boolean(o.fightOnDeathOn);
 
     const html = `
       <!-- Hero Model + Searchable Unit Selector -->
@@ -1169,6 +1206,15 @@
                 <option value="2" ${o.toughnessMod === 2 ? 'selected' : ''}>+2</option>
               </select>
             </label>
+            <label class="field-inline" title="Dead models do not fight back unless an ability or stratagem lets them fight on death">Fight on Death
+              <select data-def-select="fightOnDeathOn">
+                <option value="" ${!o.fightOnDeathOn ? 'selected' : ''}>Off (Datasheet Only)</option>
+                <option value="4" ${o.fightOnDeathOn === 4 ? 'selected' : ''}>4+</option>
+                <option value="3" ${o.fightOnDeathOn === 3 ? 'selected' : ''}>3+</option>
+                <option value="2" ${o.fightOnDeathOn === 2 ? 'selected' : ''}>2+</option>
+                <option value="1" ${o.fightOnDeathOn === 1 ? 'selected' : ''}>Always</option>
+              </select>
+            </label>
           </div>
         </div>
       </details>
@@ -1277,7 +1323,7 @@
       sel.addEventListener('change', (e) => {
         const key = sel.dataset.defSelect;
         const val = e.target.value;
-        if (key === 'fnp' || key === 'invOverride') {
+        if (key === 'fnp' || key === 'invOverride' || key === 'fightOnDeathOn') {
           o[key] = val ? Number(val) : null;
         } else if (key === 'toughnessMod') {
           o[key] = Number(val);

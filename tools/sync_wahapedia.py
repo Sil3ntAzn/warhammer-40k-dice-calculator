@@ -746,6 +746,14 @@ def parse_unit_abilities(ds_ab_rows, abils_ref):
                 elif "subtract 1 from the wound roll" in dlow and "strength characteristic of that attack is greater" in dlow:
                     eff["defMinus1WoundIfSGreaterT"] = True
                     role = "defender"
+                elif ("do not remove" in dlow or "destroyed by a melee attack" in dlow) and ("has not fought" in dlow or "fight after" in dlow or "can fight" in dlow):
+                    mf = re.search(r"on a (\d)\+", dlow)
+                    eff["fightOnDeathOn"] = int(mf.group(1)) if mf else 1
+                    role = "both"
+                elif ("do not remove" in dlow or "is destroyed" in dlow) and ("shoot after" in dlow or "can shoot" in dlow) and "has not fought" not in dlow:
+                    ms = re.search(r"on a (\d)\+", dlow)
+                    eff["shootOnDeathOn"] = int(ms.group(1)) if ms else 1
+                    role = "both"
                 abilities.append({
                     "id": "ds-" + slugify(aname)[:32],
                     "name": aname,

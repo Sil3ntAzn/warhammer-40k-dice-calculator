@@ -1461,6 +1461,10 @@
     if (baseCount <= 0 || survivingModels <= 0) return 0;
     const baseM = Math.max(1, Number(baseUnitModels) || 1);
     if (survivingModels === baseM) return baseCount;
+    // Exact per-model multiple (e.g. 6 Burst Cannons on 3 Crisis Suits -> 2 per surviving model, or 5 Bolt Rifles on 5 Marines -> 1 per model)
+    if (baseCount % baseM === 0) {
+      return (baseCount / baseM) * survivingModels;
+    }
     // Leader / single-platform weapons stay at 1 while the unit has at least 1 survivor
     const isLeader = /\((Sergeant|Sgt|Boss Nob|Klaivex|Aspiring Sorcerer|Sorcerer|Weapon Platform)\)/i.test(weapon.name || '');
     if (isLeader && baseM > 1 && baseCount === 1) {
@@ -1470,7 +1474,196 @@
     if (baseM > 1 && baseCount === baseM - 1) {
       return Math.max(0, survivingModels - 1);
     }
+    // When scaling DOWN due to casualties, never invent extra weapons beyond surviving models
+    if (survivingModels < baseM) {
+      return Math.min(survivingModels, Math.floor(baseCount * (survivingModels / baseM)));
+    }
     return Math.max(1, Math.round(baseCount * (survivingModels / baseM)));
+  }
+
+  /**
+   * Allocates exact weapon counts across a phase's active weapons for `survivingModels` alive models.
+   * Guarantees dead models NEVER roll attacks:
+   *  - 0 surviving models => 0 weapons.
+   *  - Mixed 1-weapon-per-model squads (e.g. 3 Boltguns + 1 Plasma + 1 Lascannon) remove casualties
+   *    from basic expendable models first and NEVER exceed `survivingModels` total weapons!
+   *  - Multi-mount models (e.g. 3 Crisis Suits x 2 Burst Cannons = 6, or 1 Wraithlord x 2 Bright Lances)
+   *    drop the exact weapon mounts belonging to each dead model.
+   */
+  function allocateWeaponsForSurvivors(weaponList, baseUnitModels, startModels, survivingModels) {
+    if (!weaponList || !weaponList.length || survivingModels <= 0) return [];
+    const baseM = Math.max(1, Number(baseUnitModels) || 1);
+    const startM = Math.max(1, Number(startModels) || baseM);
+    const alive = Math.max(0, Math.min(startM, Math.round(survivingModels)));
+    if (alive <= 0) return [];
+
+    // 1. Compute full starting loadout at `startM` models
+    const entries = weaponList.map((w, idx) => ({
+      w,
+      idx,
+      isExtra: (w.abilities || []).some((a) => a.id === 'EXTRA ATTACKS'),
+      isLeader: /\((Sergeant|Sgt|Boss Nob|Klaivex|Aspiring Sorcerer|Sorcerer|Weapon Platform)\)/i.test(w.name || ''),
+      startCount: scaleWeaponCountForSurvivors(w, baseM, startM),
+      count: 0
+    })).filter((e) => e.startCount > 0);
+
+    if (!entries.length) return [];
+
+    // Full strength (no casualties) or single-model unit still alive -> return exact starting loadout
+    if (alive >= startM || startM === 1) {
+      return entries.map((e) => ({ weapon: e.w, count: e.startCount }));
+    }
+
+    // 2. Casualties occurred (alive < startM on a multi-model unit): strictly exclude dead models!
+    const dead = startM - alive;
+    const regular = entries.filter((e) => !e.isExtra);
+    const extras = entries.filter((e) => e.isExtra);
+
+    // Extra-attack weapons scale cleanly per surviving carrier (never > alive if 1 per model)
+    for (const ex of extras) {
+      if (ex.startCount % startM === 0) {
+        ex.count = (ex.startCount / startM) * alive;
+      } else if (ex.isLeader && ex.startCount === 1) {
+        ex.count = 1;
+      } else {
+        ex.count = Math.min(alive, Math.max(0, ex.startCount - dead));
+      }
+    }
+
+    const sumReg = regular.reduce((acc, e) => acc + e.startCount, 0);
+    if (sumReg <= startM) {
+      // One-weapon-per-model squad: pull dead models from expendable basic weapons first (largest count),
+      // keeping special/heavy/leader weapons alive last, and strictly enforcing total <= alive!
+      for (const r of regular) r.count = r.startCount;
+      let toRemove = dead;
+      // Order expendable -> prized: non-leader with largest startCount first; leader last!
+      const removalOrder = [...regular].sort((a, b) => {
+        if (a.isLeader !== b.isLeader) return a.isLeader ? 1 : -1;
+        return b.startCount - a.startCount;
+      });
+      for (const r of removalOrder) {
+        if (toRemove <= 0) break;
+        const drop = Math.min(r.count, toRemove);
+        r.count -= drop;
+        toRemove -= drop;
+      }
+      // Hard invariant: total primary weapons can NEVER exceed survivingModels!
+      let currentSum = regular.reduce((acc, e) => acc + e.count, 0);
+      if (currentSum > alive) {
+        let excess = currentSum - alive;
+        for (const r of removalOrder) {
+          if (excess <= 0) break;
+          const drop = Math.min(r.count, excess);
+          r.count -= drop;
+          excess -= drop;
+        }
+      }
+    } else {
+      // Multi-mount or primary + auxiliary loadout (e.g. 5 Bolt Rifles + 1 Grenade Launcher, or 3 Suits x 2 Guns)
+      for (const r of regular) {
+        if (r.startCount % startM === 0) {
+          r.count = (r.startCount / startM) * alive;
+        } else if (r.isLeader && r.startCount === 1) {
+          r.count = 1;
+        } else {
+          // Auxiliary / special mount: capped at surviving models and scaled down proportionally
+          r.count = Math.min(alive, Math.min(r.startCount, Math.max(1, Math.round(r.startCount * (alive / startM)))));
+        }
+      }
+    }
+
+    return entries
+      .filter((e) => e.count > 0)
+      .map((e) => ({ weapon: e.w, count: e.count }));
+  }
+
+  /**
+   * Applies official 11th Edition [HAZARDOUS] self-casualties (Fail on 1-2):
+   *  - Non-CHARACTER/MONSTER/VEHICLE models: 1 model slain per failed test.
+   *  - CHARACTER / MONSTER / VEHICLE models: 3 mortal wounds per failed test (FNP applies).
+   * Ensures models killed by their own Hazardous weapons are immediately excluded from later rolls!
+   */
+  function applyHazardousSelfCasualties(atkUnit, atkState, effAtkDef, hazardFails, rng) {
+    if (!hazardFails || hazardFails <= 0 || atkState.survivingModels <= 0) return 0;
+    const kw = normalizeKeywords(atkUnit.keywords);
+    const isBig = kw.includes('CHARACTER') || kw.includes('MONSTER') || kw.includes('VEHICLE');
+    let slain = 0;
+
+    for (let f = 0; f < hazardFails; f++) {
+      if (atkState.survivingModels <= 0) break;
+      if (!isBig) {
+        atkState.survivingModels -= 1;
+        slain += 1;
+        atkState.woundedModelHp = atkState.survivingModels > 0 ? atkState.maxW : 0;
+      } else {
+        let dmg = 3;
+        if (effAtkDef && effAtkDef.fnp) {
+          let rem = 0;
+          for (let d = 0; d < 3; d++) {
+            if (rollD(6, rng) < effAtkDef.fnp) rem++;
+          }
+          dmg = rem;
+        }
+        if (dmg > 0) {
+          atkState.woundedModelHp -= dmg;
+          while (atkState.woundedModelHp <= 0 && atkState.survivingModels > 0) {
+            atkState.survivingModels -= 1;
+            slain += 1;
+            atkState.woundedModelHp = atkState.survivingModels > 0 ? atkState.maxW : 0;
+          }
+        }
+      }
+    }
+    return slain;
+  }
+
+  /**
+   * Resolves whether a unit has an active Fight-on-Death or Shoot-on-Death ability
+   * (either built into its official datasheet like Wraithblades/Mortifiers/Hellblasters,
+   * granted by an enhancement, or enabled via manual Stratagem toggle).
+   * Returns D6 trigger threshold (1 = automatic, 2..6 = roll D6 >= X) or null if none.
+   */
+  function getOnDeathThreshold(unit, atkOpts, defOpts, kind, rootOptions) {
+    const key = kind === 'shoot' ? 'shootOnDeathOn' : 'fightOnDeathOn';
+    let best = null;
+    const consider = (v) => {
+      const n = Number(v);
+      if (n >= 1 && n <= 6) best = best === null ? n : Math.min(best, n);
+    };
+
+    if (atkOpts && atkOpts[key]) consider(atkOpts[key]);
+    if (defOpts && defOpts[key]) consider(defOpts[key]);
+    if (kind === 'fight' && rootOptions && rootOptions.battleFrenzy === true) consider(1);
+
+    const activeMap = Object.assign(
+      {},
+      (atkOpts && atkOpts.activeAbilities) || {},
+      (defOpts && defOpts.activeAbilities) || {}
+    );
+    for (const ab of (unit.abilities || [])) {
+      const eff = ab && ab.effect;
+      if (!eff || !eff[key]) continue;
+      const isOn = ab.id in activeMap ? Boolean(activeMap[ab.id]) : Boolean(ab.defaultActive);
+      if (isOn) consider(eff[key]);
+    }
+    const allEnh = [
+      ...((atkOpts && atkOpts.enhancements) || []),
+      ...((defOpts && defOpts.enhancements) || [])
+    ];
+    for (const en of allEnh) {
+      if (en && en.effect && en.effect[key]) consider(en.effect[key]);
+    }
+    return best;
+  }
+
+  function rollOnDeathSurvivors(slainCount, threshold, rng) {
+    if (slainCount <= 0 || !threshold) return 0;
+    if (threshold <= 1) return slainCount;
+    let passed = 0;
+    for (let i = 0; i < slainCount; i++) {
+      if (rollD(6, rng) >= threshold) passed++;
+    }
+    return passed;
   }
 
   function makeLiveWeaponEvent(round, phase, side, attackerUnit, defenderUnit, eff, res, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB) {
@@ -1694,24 +1887,29 @@
     const shootB = getActiveWeaponsForPhase(unitB, 'shooting');
     const fightB = getActiveWeaponsForPhase(unitB, 'fighting');
 
-    const fireSide = (round, phase, side, atkUnit, defUnit, atkState, defState, weaponList, startAtkModels, atkBaseOpts, defBaseOpts) => {
+    const fireSide = (round, phase, side, atkUnit, defUnit, atkState, defState, weaponList, startAtkModels, atkBaseOpts, defBaseOpts, effAtkDef) => {
       if (atkState.survivingModels <= 0 || defState.survivingModels <= 0) return;
       const isDamaged = Boolean(atkUnit.damagedAt && startAtkModels === 1 && atkState.woundedModelHp <= atkUnit.damagedAt);
       const localOpts = {
         attacker: buildSideOptions(atkUnit, atkBaseOpts, isDamaged, round === 1),
         defender: defBaseOpts
       };
-      for (const w of weaponList) {
-        if (defState.survivingModels <= 0) break;
-        const baseModelsForWeapons = Math.max(1, Number(atkUnit.models) || startAtkModels || 1);
-        const scaledCount = scaleWeaponCountForSurvivors(w, baseModelsForWeapons, atkState.survivingModels);
-        if (scaledCount <= 0) continue;
+      const baseModelsForWeapons = Math.max(1, Number(atkUnit.models) || startAtkModels || 1);
+      // Strictly allocate weapons ONLY to currently alive models — dead models NEVER roll!
+      const allocated = allocateWeaponsForSurvivors(weaponList, baseModelsForWeapons, startAtkModels, atkState.survivingModels);
+      for (const { weapon: w, count: scaledCount } of allocated) {
+        if (defState.survivingModels <= 0 || atkState.survivingModels <= 0) break;
         const scaledW = scaledCount === w.count ? w : { ...w, count: scaledCount };
         const eff = computeEffectiveWeapon(scaledW, atkUnit, defUnit, phase, defState.survivingModels, localOpts);
         const res = resolveWeaponInstance(eff, defState, rng, recordTimeline);
+        // Apply 11th Ed [HAZARDOUS] self-casualties immediately so self-slain models cannot roll later!
+        const hazardSlain = res.hazardFails > 0
+          ? applyHazardousSelfCasualties(atkUnit, atkState, effAtkDef, res.hazardFails, rng)
+          : 0;
         if (recordTimeline) {
           const ev = makeLiveWeaponEvent(round, phase, side, atkUnit, defUnit, eff, res, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB);
           if (isDamaged) ev.modifiers.unshift('DAMAGED -1 HIT');
+          if (hazardSlain > 0) ev.modifiers.push(`⚠ ${hazardSlain} HAZARD SLAIN`);
           events.push(ev);
         }
       }
@@ -1730,8 +1928,8 @@
 
     const firstSide = options.firstSide === 'B' ? 'B' : 'A';
     const sideConfigs = {
-      A: { side: 'A', unit: unitA, state: stateA, shoot: shootA, fight: fightA, startModels: startModelsA, atkOpts: atkOptsA, defOpts: defOptsForA, maxW: effDefA.W },
-      B: { side: 'B', unit: unitB, state: stateB, shoot: shootB, fight: fightB, startModels: startModelsB, atkOpts: atkOptsForB, defOpts: defOptsB, maxW: effDefB.W }
+      A: { side: 'A', unit: unitA, state: stateA, shoot: shootA, fight: fightA, startModels: startModelsA, atkOpts: atkOptsA, defOpts: defOptsForA, effDef: effDefA, maxW: effDefA.W },
+      B: { side: 'B', unit: unitB, state: stateB, shoot: shootB, fight: fightB, startModels: startModelsB, atkOpts: atkOptsForB, defOpts: defOptsB, effDef: effDefB, maxW: effDefB.W }
     };
     const first = sideConfigs[firstSide];
     const second = sideConfigs[firstSide === 'A' ? 'B' : 'A'];
@@ -1740,24 +1938,76 @@
       rounds++;
       // Shooting Phase (skipped completely in Melee-Only Fight Duel!)
       if (!meleeOnly) {
-        fireSide(rounds, 'shooting', first.side, first.unit, second.unit, first.state, second.state, first.shoot, first.startModels, first.atkOpts, second.defOpts);
-        if (second.state.survivingModels <= 0) break;
-        fireSide(rounds, 'shooting', second.side, second.unit, first.unit, second.state, first.state, second.shoot, second.startModels, second.atkOpts, first.defOpts);
-        if (first.state.survivingModels <= 0) break;
+        const secBeforeShoot1 = second.state.survivingModels;
+        fireSide(rounds, 'shooting', first.side, first.unit, second.unit, first.state, second.state, first.shoot, first.startModels, first.atkOpts, second.defOpts, first.effDef);
+        const secSlainShoot = secBeforeShoot1 - second.state.survivingModels;
+        // Shoot-on-Death (e.g. Hellblasters "For the Chapter! 3+", Leman Russ Commander "2+")
+        if (secSlainShoot > 0 && first.state.survivingModels > 0) {
+          const sodT = getOnDeathThreshold(second.unit, second.atkOpts, second.defOpts, 'shoot', options);
+          const sodPassed = rollOnDeathSurvivors(secSlainShoot, sodT, rng);
+          if (sodPassed > 0 && second.shoot.length > 0) {
+            const tempSod = { survivingModels: sodPassed, woundedModelHp: 1, maxW: second.maxW };
+            const beforeLen = events.length;
+            fireSide(rounds, 'shooting', second.side, second.unit, first.unit, tempSod, first.state, second.shoot, second.startModels, second.atkOpts, first.defOpts, second.effDef);
+            if (recordTimeline) {
+              const lbl = sodT === 1 ? `SHOOT ON DEATH (${sodPassed})` : `SHOOT ON DEATH ${sodT}+ (${sodPassed}/${secSlainShoot})`;
+              for (let k = beforeLen; k < events.length; k++) events[k].modifiers.unshift(lbl);
+            }
+          }
+        }
+        if (second.state.survivingModels <= 0 || first.state.survivingModels <= 0) break;
+
+        const firstBeforeShoot2 = first.state.survivingModels;
+        fireSide(rounds, 'shooting', second.side, second.unit, first.unit, second.state, first.state, second.shoot, second.startModels, second.atkOpts, first.defOpts, second.effDef);
+        const firstSlainShoot = firstBeforeShoot2 - first.state.survivingModels;
+        if (firstSlainShoot > 0 && second.state.survivingModels > 0) {
+          const sodT = getOnDeathThreshold(first.unit, first.atkOpts, first.defOpts, 'shoot', options);
+          const sodPassed = rollOnDeathSurvivors(firstSlainShoot, sodT, rng);
+          if (sodPassed > 0 && first.shoot.length > 0) {
+            const tempSod = { survivingModels: sodPassed, woundedModelHp: 1, maxW: first.maxW };
+            const beforeLen = events.length;
+            fireSide(rounds, 'shooting', first.side, first.unit, second.unit, tempSod, second.state, first.shoot, first.startModels, first.atkOpts, second.defOpts, first.effDef);
+            if (recordTimeline) {
+              const lbl = sodT === 1 ? `SHOOT ON DEATH (${sodPassed})` : `SHOOT ON DEATH ${sodT}+ (${sodPassed}/${firstSlainShoot})`;
+              for (let k = beforeLen; k < events.length; k++) events[k].modifiers.unshift(lbl);
+            }
+          }
+        }
+        if (first.state.survivingModels <= 0 || second.state.survivingModels <= 0) break;
       }
 
-      // Fight Phase: First Striker charges/strikes first, then Second Striker fights back (with optional Battle Frenzy fight-on-death!)
-      const secondAliveBeforeMelee = second.state.survivingModels > 0;
-      fireSide(rounds, 'fighting', first.side, first.unit, second.unit, first.state, second.state, first.fight, first.startModels, first.atkOpts, second.defOpts);
-      if (second.state.survivingModels > 0) {
-        fireSide(rounds, 'fighting', second.side, second.unit, first.unit, second.state, first.state, second.fight, second.startModels, second.atkOpts, first.defOpts);
-      } else if (secondAliveBeforeMelee && options.battleFrenzy) {
-        // Fight-on-death strike before removal!
-        const tempSecond = { survivingModels: 1, woundedModelHp: 1, maxW: second.maxW };
-        const beforeLen = events.length;
-        fireSide(rounds, 'fighting', second.side, second.unit, first.unit, tempSecond, first.state, second.fight, second.startModels, second.atkOpts, first.defOpts);
-        if (recordTimeline) {
-          for (let k = beforeLen; k < events.length; k++) events[k].modifiers.unshift('BATTLE FRENZY');
+      // Fight Phase: First Striker charges/strikes first, then surviving models of Second Striker fight back!
+      // Dead models NEVER fight back UNLESS the unit has an active Fight-on-Death ability (e.g. Wraithblades 3+, Mortifiers 2+, Cthonian Beserks 4+, or Stratagem).
+      const secondAliveBeforeMelee = second.state.survivingModels;
+      fireSide(rounds, 'fighting', first.side, first.unit, second.unit, first.state, second.state, first.fight, first.startModels, first.atkOpts, second.defOpts, first.effDef);
+      const secondSlainInMelee = secondAliveBeforeMelee - second.state.survivingModels;
+
+      let fodPassed = 0;
+      let fodThresh = null;
+      if (secondSlainInMelee > 0 && first.state.survivingModels > 0) {
+        fodThresh = getOnDeathThreshold(second.unit, second.atkOpts, second.defOpts, 'fight', options);
+        fodPassed = rollOnDeathSurvivors(secondSlainInMelee, fodThresh, rng);
+      }
+
+      const totalFightBackModels = second.state.survivingModels + fodPassed;
+      if (totalFightBackModels > 0 && first.state.survivingModels > 0) {
+        if (fodPassed > 0) {
+          // Surviving models + ONLY the dying models that passed their Fight-on-Death roll strike back!
+          const tempFightState = {
+            survivingModels: totalFightBackModels,
+            woundedModelHp: second.state.survivingModels > 0 ? second.state.woundedModelHp : 1,
+            maxW: second.maxW
+          };
+          const beforeLen = events.length;
+          fireSide(rounds, 'fighting', second.side, second.unit, first.unit, tempFightState, first.state, second.fight, second.startModels, second.atkOpts, first.defOpts, second.effDef);
+          if (recordTimeline) {
+            const lbl = fodThresh === 1
+              ? `FIGHT ON DEATH (${fodPassed})`
+              : `FIGHT ON DEATH ${fodThresh}+ (${fodPassed}/${secondSlainInMelee})`;
+            for (let k = beforeLen; k < events.length; k++) events[k].modifiers.unshift(lbl);
+          }
+        } else {
+          fireSide(rounds, 'fighting', second.side, second.unit, first.unit, second.state, first.state, second.fight, second.startModels, second.atkOpts, first.defOpts, second.effDef);
         }
       }
     }
@@ -1852,16 +2102,21 @@
     const fightWeapons = (mode === 'fighting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'fighting') : [];
 
     for (const w of shootWeapons) {
-      if (stateB.survivingModels <= 0) break;
+      if (stateB.survivingModels <= 0 || stateA.survivingModels <= 0) break;
       const eff = computeEffectiveWeapon(w, attacker, defender, 'shooting', startModelsB, options);
       const res = resolveWeaponInstance(eff, stateB, rng, true);
-      events.push(makeLiveWeaponEvent(1, 'shooting', 'A', attacker, defender, eff, res, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB));
+      const hazardSlain = res.hazardFails > 0
+        ? applyHazardousSelfCasualties(attacker, stateA, effDefA, res.hazardFails, rng)
+        : 0;
+      const ev = makeLiveWeaponEvent(1, 'shooting', 'A', attacker, defender, eff, res, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB);
+      if (hazardSlain > 0) ev.modifiers.push(`⚠ ${hazardSlain} HAZARD SLAIN`);
+      events.push(ev);
     }
 
-    // Optional Charge event in Shoot -> Fight
+    // Optional Charge event in Shoot -> Fight (only if BOTH attacker & defender still have surviving models!)
     let chargeSucceeded = true;
     const chargeOpts = options.charge || { enabled: false, distance: 7, reroll: false };
-    if (mode === 'both' && chargeOpts.enabled && stateB.survivingModels > 0) {
+    if (mode === 'both' && chargeOpts.enabled && stateB.survivingModels > 0 && stateA.survivingModels > 0) {
       const d1 = rollD(6, rng), d2 = rollD(6, rng);
       let finalTotal = d1 + d2;
       const target = Math.max(2, Math.min(12, Number(chargeOpts.distance) || 7));
@@ -1872,6 +2127,7 @@
         finalTotal = r1 + r2;
       }
       chargeSucceeded = finalTotal >= target;
+      const totalHpA = stateA.survivingModels > 0 ? (stateA.survivingModels - 1) * stateA.maxW + stateA.woundedModelHp : 0;
       const totalHpB = (stateB.survivingModels - 1) * stateB.maxW + stateB.woundedModelHp;
       events.push({
         round: 1, phase: 'charge', side: 'A',
@@ -1888,27 +2144,36 @@
         }],
         chargeSucceeded,
         damageDealt: 0, modelsSlain: 0, hazardFails: 0,
-        snapshotA: { hp: maxHpA, maxHp: maxHpA, models: startModelsA, maxModels: startModelsA, woundedHp: effDefA.W, unitW: effDefA.W },
+        snapshotA: { hp: totalHpA, maxHp: maxHpA, models: stateA.survivingModels, maxModels: startModelsA, woundedHp: stateA.woundedModelHp, unitW: stateA.maxW },
         snapshotB: { hp: totalHpB, maxHp: maxHpB, models: stateB.survivingModels, maxModels: startModelsB, woundedHp: stateB.woundedModelHp, unitW: stateB.maxW }
       });
     }
 
-    if (fightWeapons.length > 0 && stateB.survivingModels > 0 && chargeSucceeded) {
+    if (fightWeapons.length > 0 && stateB.survivingModels > 0 && stateA.survivingModels > 0 && chargeSucceeded) {
       const survivingAtFight = stateB.survivingModels;
-      for (const w of fightWeapons) {
-        if (stateB.survivingModels <= 0) break;
-        const eff = computeEffectiveWeapon(w, attacker, defender, 'fighting', survivingAtFight, options);
+      // Only surviving attacking models fight (any self-slain [HAZARDOUS] models are excluded!)
+      const allocatedFight = allocateWeaponsForSurvivors(fightWeapons, attacker.models, startModelsA, stateA.survivingModels);
+      for (const { weapon: w, count: scaledCount } of allocatedFight) {
+        if (stateB.survivingModels <= 0 || stateA.survivingModels <= 0) break;
+        const scaledW = scaledCount === w.count ? w : { ...w, count: scaledCount };
+        const eff = computeEffectiveWeapon(scaledW, attacker, defender, 'fighting', survivingAtFight, options);
         const res = resolveWeaponInstance(eff, stateB, rng, true);
-        events.push(makeLiveWeaponEvent(1, 'fighting', 'A', attacker, defender, eff, res, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB));
+        const hazardSlain = res.hazardFails > 0
+          ? applyHazardousSelfCasualties(attacker, stateA, effDefA, res.hazardFails, rng)
+          : 0;
+        const ev = makeLiveWeaponEvent(1, 'fighting', 'A', attacker, defender, eff, res, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB);
+        if (hazardSlain > 0) ev.modifiers.push(`⚠ ${hazardSlain} HAZARD SLAIN`);
+        events.push(ev);
       }
     }
 
+    const remHpA = stateA.survivingModels > 0 ? (stateA.survivingModels - 1) * effDefA.W + stateA.woundedModelHp : 0;
     const remHpB = stateB.survivingModels > 0 ? (stateB.survivingModels - 1) * effDefB.W + stateB.woundedModelHp : 0;
     return {
       winner: remHpB === 0 ? 'A' : 'ongoing',
       firstSide: 'A',
       rounds: 1,
-      remHpA: maxHpA, maxHpA, remModelsA: startModelsA, startModelsA, unitWA: effDefA.W,
+      remHpA, maxHpA, remModelsA: stateA.survivingModels, startModelsA, unitWA: effDefA.W,
       remHpB, maxHpB, remModelsB: stateB.survivingModels, startModelsB, unitWB: effDefB.W,
       events
     };
@@ -1929,6 +2194,7 @@
     rollLiveCombat,
     simulateDuel,
     rollLiveTimeline,
-    scaleWeaponCountForSurvivors
+    scaleWeaponCountForSurvivors,
+    allocateWeaponsForSurvivors
   };
 }));

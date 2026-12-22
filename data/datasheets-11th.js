@@ -119,7 +119,10 @@
       modelKey: 'hellblaster', baseSize: '32mm', editionTag: '11th Ed · wh40k11ed', lastUpdated: '2026-12-09',
       models: 5, stats: { M: '6"', T: 5, Sv: 3, Inv: null, W: 2, Ld: '6+', OC: 1 },
       keywords: ['INFANTRY', 'GRENADES', 'IMPERIUM', 'TACTICUS'],
-      abilities: [...OATH_ABILITIES],
+      abilities: [
+        { id: 'hb-for-the-chapter', name: 'For the Chapter! (Shoot on Death 3+)', role: 'both', phase: 'shooting', defaultActive: true, description: 'Each time a model in this unit is destroyed, roll one D6: on a 3+, it can shoot one final time before removal.', effect: { shootOnDeathOn: 3 } },
+        ...OATH_ABILITIES
+      ],
       weapons: [
         { id: 'hb-plasma-super', name: 'Plasma Incinerator — Supercharge', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 8, AP: -3, D: '2', count: 5, active: true, profileGroup: 'hb-plasma', abilities: [{ id: 'ASSAULT' }, { id: 'HAZARDOUS' }] },
         { id: 'hb-plasma-std', name: 'Plasma Incinerator — Standard', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 7, AP: -3, D: '1', count: 5, active: false, profileGroup: 'hb-plasma', abilities: [{ id: 'ASSAULT' }] },
