@@ -2965,6 +2965,23 @@
                     <strong>Mustered Roster (${army.entries.length} Unit${army.entries.length === 1 ? '' : 's'})</strong>
                     <span class="bf-enh-counter">DP: <strong>${validation.usedDp}/${validation.dpLimit}</strong> · Enh: <strong>${validation.enhCount}/${validation.maxEnh}</strong></span>
                   </div>
+                  ${(() => {
+                    const s1 = validation.usedDp > 0 && !validation.dpOverBudget;
+                    const s2 = (army.entries || []).length > 0;
+                    const s3 = (army.entries || []).some((x) => x.isWarlord);
+                    const s4 = validation.valid && s2;
+                    return `
+                      <div class="bf-steps-bar" aria-label="Beginner Army Checklist">
+                        <span class="bf-step-pill ${s1 ? 'done' : ''}">${s1 ? '✓' : '1'} Detachment (${validation.usedDp}/${validation.dpLimit} DP)</span>
+                        <span class="bf-step-arrow">→</span>
+                        <span class="bf-step-pill ${s2 ? 'done' : ''}">${s2 ? '✓' : '2'} Add Units</span>
+                        <span class="bf-step-arrow">→</span>
+                        <span class="bf-step-pill ${s3 ? 'done' : ''}">${s3 ? '✓' : '3'} Pick Warlord 👑</span>
+                        <span class="bf-step-arrow">→</span>
+                        <span class="bf-step-pill ${s4 ? 'done' : ''}">${s4 ? '✓' : '4'} Send to Arena ⚔️</span>
+                      </div>
+                    `;
+                  })()}
                   ${validation.issues.length ? `
                     <div class="bf-validation-box warn">
                       <strong>⚠ Muster Alerts:</strong>

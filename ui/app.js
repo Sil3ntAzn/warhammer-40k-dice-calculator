@@ -708,6 +708,7 @@
   function renderAll() {
     syncPhaseButtons();
     syncFirstStrikeButton();
+    renderBeginnerMatchupBanner();
     renderKPIStrip();
     renderAttackerPanel();
     renderDefenderPanel();
@@ -715,6 +716,219 @@
     renderTargetSquadAndFunnel();
     renderChart();
     renderLiveDiceTray();
+  }
+
+  // =========================================================================
+  // 3B. BEGINNER-FRIENDLY LIVE TACTICAL INSIGHT BAR & INTERACTIVE 40K GUIDE
+  // =========================================================================
+  const GUIDE_HIDDEN_KEY = 'w40k_11th_hide_beginner_bar';
+  let beginnerBarCollapsed = false;
+  try { beginnerBarCollapsed = localStorage.getItem(GUIDE_HIDDEN_KEY) === '1'; } catch { /* ignore */ }
+
+  function renderBeginnerMatchupBanner() {
+    const el = document.getElementById('beginnerMatchupBanner');
+    if (!el || !state.attacker || !state.defender || !state.simResults) return;
+    if (beginnerBarCollapsed) {
+      el.classList.add('is-collapsed');
+      el.innerHTML = `
+        <div class="bib-collapsed-row">
+          <span>💡 <strong>Beginner Tips Hidden</strong> — Click anytime for plain-English matchup takeaways &amp; 40K dice help.</span>
+          <div class="bib-actions">
+            <button type="button" class="btn btn-xs" data-open-guide="dice">🎓 Open 40K Guide</button>
+            <button type="button" class="btn btn-xs" id="btnToggleBeginnerBar">Show Tips</button>
+          </div>
+        </div>
+      `;
+      const tBtn = el.querySelector('#btnToggleBeginnerBar');
+      if (tBtn) tBtn.addEventListener('click', () => {
+        beginnerBarCollapsed = false;
+        try { localStorage.setItem(GUIDE_HIDDEN_KEY, '0'); } catch { /* ignore */ }
+        renderBeginnerMatchupBanner();
+      });
+      return;
+    }
+
+    el.classList.remove('is-collapsed');
+    const a = state.attacker;
+    const b = state.defender;
+    const sim = state.simResults;
+    const ds = state.duelSim;
+    const isDuel = isDuelMode(state.mode);
+    const modeTitle = state.mode === 'melee-duel' ? 'Fight Duel' : (state.mode === 'shoot-duel' ? 'Shoot Duel' : (state.mode === 'duel' ? 'Full Duel' : (state.mode === 'both' ? 'Shoot → Fight' : (state.mode === 'shooting' ? 'Shooting' : 'Melee'))));
+
+    let takeawayHtml = '';
+    if (isDuel && ds) {
+      const aPct = (ds.winAProb * 100).toFixed(1);
+      const bPct = (ds.winBProb * 100).toFixed(1);
+      const fav = ds.winAProb >= ds.winBProb ? a.name : b.name;
+      const favPct = Math.max(ds.winAProb, ds.winBProb) * 100;
+      const closeness = Math.abs(ds.winAProb - ds.winBProb) < 0.12
+        ? 'This is a razor-close clash!'
+        : (favPct >= 75 ? `<strong>${esc(fav)}</strong> heavily dominates (${favPct.toFixed(0)}% win rate).` : `<strong>${esc(fav)}</strong> holds the advantage (${favPct.toFixed(0)}% win rate).`);
+      const firstNm = ds.firstSide === 'B' ? b.name : a.name;
+      takeawayHtml = `
+        <strong>Plain-English Takeaway (${esc(modeTitle)}):</strong> ${closeness}
+        Expected length: <strong>~${ds.avgRounds.toFixed(1)} rounds</strong> with <strong>${esc(firstNm)}</strong> acting first (${esc(a.name)} ${aPct}% vs ${esc(b.name)} ${bPct}%).
+        <span class="bib-hint">Try toggling <strong>Cover (BS -1)</strong>, attaching a <strong>👑 Leader</strong>, or clicking <strong>⇄ 1st</strong> above to see how the odds swing!</span>
+      `;
+    } else {
+      const s = sim.summary;
+      const wipeTxt = s.wipeProb >= 0.7 ? 'very likely to wipe the target' : (s.wipeProb >= 0.35 ? 'a solid coin-flip to wipe the target' : 'unlikely to wipe the full unit in one go');
+      takeawayHtml = `
+        <strong>Plain-English Takeaway (${esc(modeTitle)}):</strong>
+        <strong>${esc(a.name)}</strong> averages <strong>${fmt(s.meanSlain, 1)} / ${sim.startModels} slain</strong> (${fmt(s.meanDmg, 1)} Wounds after Saves &amp; FNP) — ${wipeTxt} (<strong>${pct(s.wipeProb)}</strong> wipe chance).
+        <span class="bib-hint">Click <strong>▶ Play</strong> above to watch every Hit → Wound → Save → Damage die roll step-by-step!</span>
+      `;
+    }
+
+    el.innerHTML = `
+      <div class="bib-main">
+        <div class="bib-icon" aria-hidden="true">💡</div>
+        <div class="bib-text">${takeawayHtml}</div>
+      </div>
+      <div class="bib-pills">
+        <button type="button" class="bib-chip" data-open-guide="dice">🎲 How 40K Dice Work</button>
+        <button type="button" class="bib-chip" data-open-guide="modes">⚔️ 6 Combat Modes</button>
+        <button type="button" class="bib-chip" data-open-guide="leaders">👑 Leaders &amp; Enhancements</button>
+        <button type="button" class="bib-chip" data-open-guide="army">🛡️ Army Builder (3 DP)</button>
+        <button type="button" class="bib-hide-btn" id="btnToggleBeginnerBar" title="Hide beginner tips (re-open anytime via 🎓 Guide)">Hide</button>
+      </div>
+    `;
+    const tBtn = el.querySelector('#btnToggleBeginnerBar');
+    if (tBtn) tBtn.addEventListener('click', () => {
+      beginnerBarCollapsed = true;
+      try { localStorage.setItem(GUIDE_HIDDEN_KEY, '1'); } catch { /* ignore */ }
+      renderBeginnerMatchupBanner();
+    });
+  }
+
+  function openBeginnerGuideModal(initialTab) {
+    const body = document.getElementById('guideModalBody');
+    if (!body) return;
+    let activeTab = initialTab || 'dice';
+
+    const renderGuide = () => {
+      const tabs = [
+        ['dice', '🎲 4-Step Dice Sequence'],
+        ['modes', '⚔️ 6 Combat Modes'],
+        ['leaders', '👑 Leaders & Enhancements'],
+        ['army', '🛡️ Armies & Meta Stats']
+      ];
+      let content = '';
+      if (activeTab === 'dice') {
+        content = `
+          <div class="guide-lead">Every Warhammer 40,000 attack follows the exact same <strong>4-step dice funnel</strong> using standard 6-sided dice (D6). Roll equal to or higher than the target number to succeed!</div>
+          <div class="guide-flow-grid">
+            <div class="guide-step-card step-hit">
+              <div class="gsc-num">STEP 1</div>
+              <h4>🎯 Roll to Hit (BS / WS)</h4>
+              <p>Roll one D6 per Attack (<strong>A</strong>). Compare against <strong>BS</strong> (shooting) or <strong>WS</strong> (melee). A natural <strong>1</strong> always misses; a natural <strong>6</strong> is a <strong>Critical Hit</strong>.</p>
+              <div class="gsc-tip"><strong>11th Ed Cover:</strong> Benefit of Cover worsens enemy ranged <strong>BS by 1</strong> (e.g. 3+ → 4+), making shots miss more often!</div>
+            </div>
+            <div class="guide-step-card step-wound">
+              <div class="gsc-num">STEP 2</div>
+              <h4>💥 Roll to Wound (S vs T)</h4>
+              <p>Compare weapon <strong>Strength (S)</strong> against target <strong>Toughness (T)</strong> using the chart below. A natural <strong>6</strong> is a <strong>Critical Wound</strong> (triggers [DEVASTATING WOUNDS]).</p>
+              <div class="guide-wound-mini">
+                <span><strong>S ≥ 2×T</strong> → 2+</span>
+                <span><strong>S &gt; T</strong> → 3+</span>
+                <span><strong>S = T</strong> → 4+</span>
+                <span><strong>S &lt; T</strong> → 5+</span>
+                <span><strong>S ≤ ½T</strong> → 6+</span>
+              </div>
+            </div>
+            <div class="guide-step-card step-save">
+              <div class="gsc-num">STEP 3</div>
+              <h4>🛡️ Saving Throw (Sv / InSv)</h4>
+              <p>The defender rolls 1 D6 per wound. Weapon <strong>AP</strong> worsens Armor Save (e.g. 3+ vs AP -2 becomes 5+). <strong>Invulnerable Saves (InSv)</strong> ignore AP completely!</p>
+              <div class="gsc-tip"><strong>Example:</strong> A Terminator (2+ / 4++) hit by AP -3 rolls its <strong>4++ Invuln</strong> instead of 5+.</div>
+            </div>
+            <div class="guide-step-card step-dmg">
+              <div class="gsc-num">STEP 4</div>
+              <h4>❤️ Damage &amp; Feel No Pain</h4>
+              <p>Each failed save inflicts the weapon's <strong>Damage (D)</strong>. If the defender has <strong>Feel No Pain (e.g. 5+)</strong>, roll 1 D6 per point of damage to ignore it!</p>
+              <div class="gsc-tip"><strong>11th Ed Key Rule:</strong> Excess normal damage does NOT spill onto the next model — AND [DEVASTATING WOUNDS] are capped at 1 model per crit!</div>
+            </div>
+          </div>
+          <div class="guide-callout">
+            <strong>📖 Quick Statline Decoder:</strong>
+            <span><b>M</b> Move speed</span> · <span><b>T</b> Toughness</span> · <span><b>Sv</b> Armor Save</span> · <span><b>InSv</b> Invuln Save</span> · <span><b>W</b> Wounds (HP)</span> · <span><b>Ld</b> Morale</span> · <span><b>OC</b> Objective Control</span>
+          </div>
+        `;
+      } else if (activeTab === 'modes') {
+        content = `
+          <div class="guide-lead">Pick how you want Unit A and Unit B to clash using the <strong>6 mode pills</strong> in the command bar:</div>
+          <div class="guide-mode-grid">
+            <div class="guide-mode-card"><strong>⚔️ Full Duel</strong><p>Both units shoot and charge into melee round-by-round (up to 5 rounds) until one side is eliminated. Shows 10,000-duel win odds!</p></div>
+            <div class="guide-mode-card"><strong>🎯⚔️ Shoot Duel</strong><p>Pure ranged firefight! Both units stay at shooting distance and trade volleys round-by-round with zero melee (Cover &amp; [BLAST] stay active every round).</p></div>
+            <div class="guide-mode-card"><strong>🗡️⚔️ Fight Duel</strong><p>Pure melee brawl! Both units start locked in close combat and trade melee swings round-by-round (no shooting).</p></div>
+            <div class="guide-mode-card"><strong>🎯→🗡️ Shoot → Fight</strong><p>One-way full turn test: Unit A shoots Unit B, surviving target models carry over, then Unit A charges and fights in melee.</p></div>
+            <div class="guide-mode-card"><strong>🎯 Shooting</strong><p>One-way ranged mathhammer: How much damage does Unit A deal to Unit B in one Shooting phase?</p></div>
+            <div class="guide-mode-card"><strong>🗡️ Fighting</strong><p>One-way melee mathhammer: How much damage does Unit A deal to Unit B in one Fight phase?</p></div>
+          </div>
+          <div class="guide-callout">
+            <strong>⚡ Pro Tip:</strong> Use <strong>⇄ 1st</strong> in any Duel mode to test who wins when Unit B gets to shoot or swing first!
+          </div>
+        `;
+      } else if (activeTab === 'leaders') {
+        content = `
+          <div class="guide-lead">In <strong>11th Edition</strong>, Characters join Bodyguard squads to share powerful buffs AND stay protected until the Bodyguard falls:</div>
+          <div class="guide-flow-grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">
+            <div class="guide-step-card step-hit">
+              <div class="gsc-num">RULE 24.22 &amp; 24.34</div>
+              <h4>👑 1 Leader + ✚ 1 Support</h4>
+              <p>Each Bodyguard squad can attach <strong>1 Primary Leader</strong> (like a <em>Captain</em> or <em>Warboss</em>) <strong>PLUS 1 Support Character</strong> (like an <em>Apothecary</em>, <em>Lieutenant</em>, or <em>Painboy</em>) at the same time!</p>
+              <div class="gsc-tip">Look for the green <strong>Beginner Guide</strong> tips right under every Leader/Support card to see what their abilities do in plain English.</div>
+            </div>
+            <div class="guide-step-card step-wound">
+              <div class="gsc-num">WOUND ALLOCATION</div>
+              <h4>🛡️ Bodyguard Shield &amp; [PRECISION]</h4>
+              <p>Normal attacks ALWAYS hit the Bodyguard squad first — your attached Characters stay safe until the Bodyguard is wiped out! Only <strong>[PRECISION]</strong> weapons can snipe straight into a Leader.</p>
+            </div>
+            <div class="guide-step-card step-dmg">
+              <div class="gsc-num">ENHANCEMENTS</div>
+              <h4>★ Who Can Take Enhancements?</h4>
+              <p>Only <strong>non-Epic Hero Characters</strong> (or special 11th Ed <strong>Unit Upgrades</strong> like Custodes Dreadnoughts / Armigers) can take Enhancements — and each Enhancement enforces its exact official model/keyword rule (e.g. <em>Terminator model only</em>).</p>
+              <div class="gsc-tip">In the Arena, attach a non-Epic Hero Character to a squad first to unlock Character Enhancements!</div>
+            </div>
+          </div>
+        `;
+      } else {
+        content = `
+          <div class="guide-lead">Everything you need to build a legal <strong>11th Edition Army</strong> and explore live <strong>Tournament Meta Stats</strong>:</div>
+          <div class="guide-flow-grid" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr));">
+            <div class="guide-step-card step-hit">
+              <div class="gsc-num">BATTLE FORGE</div>
+              <h4>🛡️ Build an Army in 3 Steps</h4>
+              <p><strong>1. Pick any of 29 Armies</strong> and spend up to <strong>3 Detachment Points (DP)</strong> (you can mix 1-DP + 2-DP Detachments in 11th Edition!).<br/><strong>2. Add Units &amp; assign 1 Warlord (👑)</strong>.<br/><strong>3. Click ⚔️ Send to Arena</strong> on any squad (or Combined Leader + Bodyguard!) to test them live.</p>
+            </div>
+            <div class="guide-step-card step-save">
+              <div class="gsc-num">META STATS</div>
+              <h4>📊 Reading Competitive Stats</h4>
+              <p><strong>• Real Win %:</strong> Win rate with mirror matches removed.<br/><strong>• Goldilocks 45%–55%:</strong> Games Workshop's healthy balance zone.<br/><strong>• Over-Rep ×:</strong> Above 1.0× means an army makes Top 4 more often than its player share.<br/><strong>• 227 Playable GT Lists:</strong> Click <strong>🛡️ Play in Battle Forge</strong> on any tournament-winning list across 202 different detachments to import &amp; tweak it instantly!</p>
+            </div>
+          </div>
+        `;
+      }
+
+      body.innerHTML = `
+        <div class="guide-tabs" role="tablist">
+          ${tabs.map(([id, lbl]) => `
+            <button type="button" class="guide-tab-btn ${activeTab === id ? 'active' : ''}" data-guide-tab="${id}">${lbl}</button>
+          `).join('')}
+        </div>
+        <div class="guide-content">${content}</div>
+      `;
+      body.querySelectorAll('[data-guide-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeTab = btn.dataset.guideTab;
+          renderGuide();
+        });
+      });
+    };
+
+    renderGuide();
+    openModal('guideModal');
   }
 
   function syncPhaseButtons() {
@@ -4258,7 +4472,15 @@
     document.getElementById('btnEditorSave').addEventListener('click', saveEditorChanges);
     document.getElementById('btnEditorResetUnit').addEventListener('click', resetEditedUnitToOfficial);
     document.getElementById('btnManageDatasheets').addEventListener('click', openManagerModal);
-    document.getElementById('btnRulesGlossary').addEventListener('click', () => openRulesModal(null));
+    const btnRules = document.getElementById('btnRulesGlossary');
+    if (btnRules) btnRules.addEventListener('click', () => openRulesModal(null));
+
+    const btnGuide = document.getElementById('btnBeginnerGuide');
+    if (btnGuide) btnGuide.addEventListener('click', () => openBeginnerGuideModal('dice'));
+    document.addEventListener('click', (e) => {
+      const gBtn = e.target.closest('[data-open-guide]');
+      if (gBtn) openBeginnerGuideModal(gBtn.dataset.openGuide || 'dice');
+    });
 
     // Modal close buttons & backdrop click
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
@@ -4331,6 +4553,8 @@
     if (arenaWs) arenaWs.classList.toggle('active', isArena);
     if (armyWs) armyWs.classList.toggle('active', isArmy);
     if (metaWs) metaWs.classList.toggle('active', isMeta);
+    const cmdRow = document.getElementById('arenaCommandRow');
+    if (cmdRow) cmdRow.style.display = isArena ? '' : 'none';
     const phaseBar = document.getElementById('arenaPhaseSwitcher');
     if (phaseBar) phaseBar.style.display = isArena ? '' : 'none';
     if (!isArena && state.arena && state.arena.playing) {

@@ -23,90 +23,103 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&display=swap" media="print" onload="this.media='all'" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- ==================== TOP COMMAND BAR ==================== -->
+    <!-- ==================== TOP COMMAND BAR (CLEAN 2-TIER IMPERIAL COGITATOR) ==================== -->
     <header class="top-bar">
-      <div class="brand-group">
-        <div class="brand-emblem" aria-hidden="true" title="Imperium Tactical Cogitator">
-          <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
-            <path d="M16 7L12.5 9.5L4 7L6.5 11.5L2.5 12.5L7.5 15.5L4.5 17.5L11.5 18.5L13.5 23L16 25.5L18.5 23L20.5 18.5L27.5 17.5L24.5 15.5L29.5 12.5L25.5 11.5L28 7L19.5 9.5L16 7Z" fill="var(--primary)" fill-opacity="0.22" stroke="var(--primary)" stroke-width="1.5" stroke-linejoin="round"/>
-            <path d="M13 11L15 8.5L16 10.5L17 8.5L19 11" stroke="var(--primary)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="16" cy="15.5" r="2.3" fill="var(--primary)"/>
-            <path d="M13 21.5H19" stroke="var(--primary)" stroke-width="1.5" stroke-linecap="round"/>
-          </svg>
+      <div class="top-bar-primary">
+        <div class="brand-group">
+          <div class="brand-emblem" aria-hidden="true" title="Imperium Tactical Cogitator">
+            <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
+              <path d="M16 7L12.5 9.5L4 7L6.5 11.5L2.5 12.5L7.5 15.5L4.5 17.5L11.5 18.5L13.5 23L16 25.5L18.5 23L20.5 18.5L27.5 17.5L24.5 15.5L29.5 12.5L25.5 11.5L28 7L19.5 9.5L16 7Z" fill="var(--primary)" fill-opacity="0.22" stroke="var(--primary)" stroke-width="1.5" stroke-linejoin="round"/>
+              <path d="M13 11L15 8.5L16 10.5L17 8.5L19 11" stroke="var(--primary)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="16" cy="15.5" r="2.3" fill="var(--primary)"/>
+              <path d="M13 21.5H19" stroke="var(--primary)" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="brand-title">
+              <span class="brand-name-display">40K Visual Dice Arena</span>
+              <span class="edition-pill">11th Ed · Dec 2026</span>
+              <span id="catalogCountPill" class="edition-pill pill-cyan">1,010 Units · 29 Armies</span>
+            </h1>
+            <div class="brand-sub">HD-2D Dawn of War Battlefield · Step-by-Step Dice Rolls · Official 11th Edition Rules</div>
+          </div>
         </div>
-        <div>
-          <h1 class="brand-title">
-            40K Visual Dice Arena
-            <span class="edition-pill">11th Ed · Dec 2026</span>
-            <span id="catalogCountPill" class="edition-pill" style="background:var(--shoot-soft);color:var(--shoot);border-color:rgba(56,189,248,0.35);">1,010 Units · 29 Armies</span>
-          </h1>
-          <div class="brand-sub">HD-2D Dawn of War Battlefield · Live Step-by-Step Dice Rolls · Official 11th Edition Rules</div>
+
+        <!-- Primary App View Tabs (Visual Dice Arena · Battle Forge & Codex · Competitive Meta Stats) -->
+        <nav class="app-view-tabs" role="tablist" aria-label="Main Workspace">
+          <button type="button" class="app-view-tab active" data-app-view="arena" role="tab" aria-selected="true">
+            ⚔️ Dice Arena
+          </button>
+          <button type="button" class="app-view-tab" data-app-view="army" role="tab" aria-selected="false">
+            <span>🛡️ Army Builder<span class="tab-long-suffix"> &amp; Codex</span></span>
+            <span id="armyTabPtsBadge" class="view-tab-pts">0 / 2,000 pts</span>
+          </button>
+          <button type="button" class="app-view-tab" data-app-view="meta" role="tab" aria-selected="false">
+            <span>📊 Meta Stats</span>
+            <span id="metaTabBadge" class="view-tab-pts">GT Live</span>
+          </button>
+        </nav>
+
+        <div class="top-utility-actions">
+          <button id="btnBeginnerGuide" class="btn btn-guide" title="Plain-English Beginner's Guide to 11th Edition 40K Dice, Leaders &amp; Armies">
+            🎓 Guide
+          </button>
+          <button id="btnRulesGlossary" class="btn" title="View all 22 official 11th Edition weapon abilities &amp; rules">
+            📖 Rules
+          </button>
+          <button id="btnShareApp" class="btn" title="Share a live phone-ready link to this battle or army roster">
+            🔗 Share
+          </button>
+          <button id="btnInstallPwa" class="btn" style="display:none;" title="Install 40K Dice Arena onto your phone or PC home screen">
+            📲 Install
+          </button>
+          <button id="btnThemeToggle" class="btn btn-icon" title="Toggle Dark Obsidian / Light Parchment theme" aria-label="Toggle Theme">
+            ☀️
+          </button>
         </div>
       </div>
 
-      <!-- Primary App View Tabs (Visual Dice Arena · Battle Forge & Codex · Competitive Meta Stats) -->
-      <nav class="app-view-tabs" role="tablist" aria-label="Main Workspace">
-        <button type="button" class="app-view-tab active" data-app-view="arena" role="tab" aria-selected="true">
-          ⚔️ Dice Arena
-        </button>
-        <button type="button" class="app-view-tab" data-app-view="army" role="tab" aria-selected="false">
-          <span>🛡️ Army Builder<span class="tab-long-suffix"> &amp; Codex</span></span>
-          <span id="armyTabPtsBadge" class="view-tab-pts">0 / 2,000 pts</span>
-        </button>
-        <button type="button" class="app-view-tab" data-app-view="meta" role="tab" aria-selected="false">
-          <span>📊 Meta Stats</span>
-          <span id="metaTabBadge" class="view-tab-pts">GT Live</span>
-        </button>
-      </nav>
+      <!-- Arena Sub-Toolbar (Automatically hides in Army Builder & Meta Stats for a calmer layout!) -->
+      <div id="arenaCommandRow" class="top-bar-arena">
+        <div id="arenaPhaseSwitcher" class="phase-switcher" role="tablist" aria-label="Combat Sequence Mode">
+          <button class="phase-btn active" data-mode="duel" role="tab" aria-selected="true" title="Both units shoot &amp; fight round-by-round until elimination">
+            <span>⚔️</span> Full Duel
+          </button>
+          <button class="phase-btn" data-mode="shoot-duel" role="tab" aria-selected="false" title="Both units trade RANGED FIRE ONLY round-by-round until elimination (no melee)">
+            <span>🎯⚔️</span> Shoot Duel
+          </button>
+          <button class="phase-btn" data-mode="melee-duel" role="tab" aria-selected="false" title="Both units fight in MELEE ONLY round-by-round until elimination (no shooting)">
+            <span>🗡️⚔️</span> Fight Duel
+          </button>
+          <button class="phase-btn" data-mode="both" role="tab" aria-selected="false" title="Attacker shoots, then charges &amp; fights">
+            <span>🎯→🗡️</span> Shoot → Fight
+          </button>
+          <button class="phase-btn" data-mode="shooting" role="tab" aria-selected="false" title="Attacker shoots only">
+            <span>🎯</span> Shooting
+          </button>
+          <button class="phase-btn" data-mode="fighting" role="tab" aria-selected="false" title="Attacker fights in melee only (one-way)">
+            <span>🗡️</span> Fighting
+          </button>
+        </div>
 
-      <!-- 6-Way Combat Sequence Mode Switcher -->
-      <div id="arenaPhaseSwitcher" class="phase-switcher" role="tablist" aria-label="Combat Sequence Mode">
-        <button class="phase-btn active" data-mode="duel" role="tab" aria-selected="true" title="Both units shoot &amp; fight round-by-round until elimination">
-          <span>⚔️</span> Full Duel
-        </button>
-        <button class="phase-btn" data-mode="shoot-duel" role="tab" aria-selected="false" title="Both units trade RANGED FIRE ONLY round-by-round until elimination (no melee)">
-          <span>🎯⚔️</span> Shoot Duel
-        </button>
-        <button class="phase-btn" data-mode="melee-duel" role="tab" aria-selected="false" title="Both units fight in MELEE ONLY round-by-round until elimination (no shooting)">
-          <span>🗡️⚔️</span> Fight Duel
-        </button>
-        <button class="phase-btn" data-mode="both" role="tab" aria-selected="false" title="Attacker shoots, then charges &amp; fights">
-          <span>🎯→🗡️</span> Shoot → Fight
-        </button>
-        <button class="phase-btn" data-mode="shooting" role="tab" aria-selected="false" title="Attacker shoots only">
-          <span>🎯</span> Shooting
-        </button>
-        <button class="phase-btn" data-mode="fighting" role="tab" aria-selected="false" title="Attacker fights in melee only (one-way)">
-          <span>🗡️</span> Fighting
-        </button>
-      </div>
-
-      <div class="top-actions">
-        <button id="btnRollDice" class="btn btn-primary" title="Roll fresh dice and watch the HD-2D battle play out live">
-          ▶ Watch Battle
-        </button>
-        <button id="btnSwapUnits" class="btn" title="Swap Unit A and Unit B">
-          ⇄ Swap
-        </button>
-        <button id="btnShareApp" class="btn" title="Share a live phone-ready link to this battle or army roster">
-          🔗 Share
-        </button>
-        <button id="btnInstallPwa" class="btn" style="display:none;" title="Install 40K Dice Arena onto your phone or PC home screen">
-          📲 Install
-        </button>
-        <button id="btnManageDatasheets" class="btn" title="Import/Export JSON datasheets or create custom units">
-          📥 Datasheets
-        </button>
-        <button id="btnRulesGlossary" class="btn" title="View all 22 official 11th Edition weapon abilities &amp; rules">
-          📖 Rules
-        </button>
-        <button id="btnThemeToggle" class="btn btn-icon" title="Toggle Dark / Light theme" aria-label="Toggle Theme">
-          ☀️
-        </button>
+        <div class="top-actions">
+          <button id="btnRollDice" class="btn btn-primary btn-cta-glow" title="Roll fresh dice and watch the HD-2D battle play out live">
+            ▶ Watch Battle
+          </button>
+          <button id="btnSwapUnits" class="btn" title="Swap Unit A and Unit B">
+            ⇄ Swap
+          </button>
+          <button id="btnManageDatasheets" class="btn" title="Import/Export JSON datasheets or create custom units">
+            📥 Datasheets
+          </button>
+        </div>
       </div>
     </header>
 
@@ -155,6 +168,9 @@
       <!-- Hivemind-Style Synchronized Live Dice Roll Console & Simulated Duels Bar -->
       <div id="arenaDiceConsole" class="arena-dice-console"></div>
     </section>
+
+    <!-- ==================== BEGINNER-FRIENDLY LIVE TACTICAL TAKEAWAY & QUICK-LEARN BAR ==================== -->
+    <section id="beginnerMatchupBanner" class="beginner-insight-bar" aria-label="Plain-English Matchup Summary"></section>
 
     <!-- ==================== HEADLINE KPI STRIP ==================== -->
     <section id="kpiStrip" class="kpi-strip" aria-label="Expected Combat Summary"></section>
@@ -357,6 +373,20 @@
       <div class="modal-body" id="metaListModalBody"></div>
       <div class="modal-footer" id="metaListModalFooter">
         <button class="btn" data-close-modal="metaListModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: BEGINNER'S 40K GUIDE (PLAIN-ENGLISH 11TH ED WALKTHROUGH) ==================== -->
+  <div id="guideModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+    <div class="modal-panel guide-modal-panel">
+      <div class="modal-header">
+        <h3 id="guideModalTitle">🎓 Beginner's Guide to Warhammer 40,000 (11th Edition)</h3>
+        <button class="btn btn-sm" data-close-modal="guideModal">✕ Close</button>
+      </div>
+      <div class="modal-body" id="guideModalBody"></div>
+      <div class="modal-footer">
+        <button class="btn btn-primary" data-close-modal="guideModal">Got It — Back to Battle!</button>
       </div>
     </div>
   </div>

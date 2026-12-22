@@ -1513,6 +1513,17 @@
               </div>
             </div>
 
+            <!-- Plain-English Beginner Legend for Competitive 40K Metrics -->
+            <details class="meta-beginner-drawer">
+              <summary>💡 New to 40K Meta Stats? Click for a 30-second plain-English guide to every metric</summary>
+              <div class="meta-beginner-grid">
+                <div><strong>⚖️ Goldilocks Zone (45%–55%):</strong> Games Workshop's healthy balance target. Green = balanced, Red (&gt;55%) = dominating, Blue (&lt;45%) = struggling.</div>
+                <div><strong>🎯 Real Win % (Mirror-Free):</strong> Removes mirror matches (same faction vs same faction) so you see true strength against the rest of the field.</div>
+                <div><strong>⚡ Over-Rep Index (×):</strong> Top 4 Share ÷ Field Share. Above <code>1.00×</code> means players convert into Top 4 podiums better than average!</div>
+                <div><strong>🏆 Playable GT Lists:</strong> Click <strong>🛡️ Play in Battle Forge</strong> on any winning list (across 202+ distinct detachments!) to inspect, edit, or duel its units.</div>
+              </div>
+            </details>
+
             <!-- Meta Workspace Inner Sub-Tabs -->
             <div class="bf-subtabs meta-subtabs" role="tablist">
               <button type="button" class="bf-subtab ${this.subTab === 'overview' ? 'active' : ''}" data-meta-tab="overview" role="tab">
