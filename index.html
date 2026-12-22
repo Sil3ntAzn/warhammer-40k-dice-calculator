@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Warhammer 40,000 — 11th Edition Visual Dice Calculator</title>
+  <title>Warhammer 40,000 — 11th Edition HD-2D Visual Dice &amp; Duel Arena</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -23,38 +23,42 @@
         </div>
         <div>
           <h1 class="brand-title">
-            40K Visual Dice Calculator
-            <span class="edition-pill">11th Edition · Dec 2026</span>
+            40K Visual Dice Arena
+            <span class="edition-pill">11th Ed · Dec 2026</span>
+            <span class="edition-pill" style="background:var(--shoot-soft);color:var(--shoot);border-color:rgba(56,189,248,0.35);">58 Units · 20 Factions</span>
           </h1>
-          <div class="brand-sub">Official Core Rules, Bespoke Unit Models, Live Updating Datasheets &amp; Probability Engine</div>
+          <div class="brand-sub">HD-2D Dawn of War Battlefield · Live Step-by-Step Dice Rolls · Official 11th Edition Rules</div>
         </div>
       </div>
 
-      <!-- 3-Way Combat Sequence Mode Switcher -->
+      <!-- 4-Way Combat Sequence Mode Switcher -->
       <div class="phase-switcher" role="tablist" aria-label="Combat Sequence Mode">
-        <button class="phase-btn active" data-mode="shooting" role="tab" aria-selected="true">
+        <button class="phase-btn active" data-mode="duel" role="tab" aria-selected="true" title="Both units shoot &amp; fight round-by-round until elimination">
+          <span>⚔️</span> Full Duel
+        </button>
+        <button class="phase-btn" data-mode="both" role="tab" aria-selected="false" title="Attacker shoots, then charges &amp; fights">
+          <span>🎯→🗡️</span> Shoot → Fight
+        </button>
+        <button class="phase-btn" data-mode="shooting" role="tab" aria-selected="false">
           <span>🎯</span> Shooting
         </button>
         <button class="phase-btn" data-mode="fighting" role="tab" aria-selected="false">
-          <span>⚔️</span> Fighting
-        </button>
-        <button class="phase-btn" data-mode="both" role="tab" aria-selected="false">
-          <span>🎯→⚔️</span> Shoot → Fight
+          <span>🗡️</span> Fighting
         </button>
       </div>
 
       <div class="top-actions">
-        <button id="btnRollDice" class="btn btn-primary" title="Roll physical D6 dice through the selected combat sequence">
-          🎲 Roll Live Dice
+        <button id="btnRollDice" class="btn btn-primary" title="Roll fresh dice and watch the HD-2D battle play out live">
+          ▶ Watch Battle
         </button>
-        <button id="btnSwapUnits" class="btn" title="Swap Attacker and Defender units">
+        <button id="btnSwapUnits" class="btn" title="Swap Unit A and Unit B">
           ⇄ Swap
         </button>
         <button id="btnManageDatasheets" class="btn" title="Import/Export JSON datasheets or create custom units">
           📥 Datasheets
         </button>
-        <button id="btnRulesGlossary" class="btn" title="View all 22 official 11th Edition weapon abilities & rules">
-          📖 11th Ed Rules
+        <button id="btnRulesGlossary" class="btn" title="View all 22 official 11th Edition weapon abilities &amp; rules">
+          📖 Rules
         </button>
         <button id="btnThemeToggle" class="btn btn-icon" title="Toggle Dark / Light theme" aria-label="Toggle Theme">
           ☀️
@@ -62,107 +66,137 @@
       </div>
     </header>
 
+    <!-- ==================== HERO: HD-2D DAWN OF WAR BATTLEFIELD ARENA + HIVEMIND DICE CONSOLE ==================== -->
+    <section class="card arena-card">
+      <div class="arena-topbar">
+        <div class="preset-strip" aria-label="Quick Showcase Duels">
+          <span class="preset-lbl">Quick Duels:</span>
+          <button type="button" class="preset-pill" data-preset="ael-wraithlord|ik-armiger-warglaive|duel">⚔️ Wraithlord vs Warglaive</button>
+          <button type="button" class="preset-pill" data-preset="sm-intercessor-squad|ork-boyz|both">🛡️ Intercessors vs Boyz</button>
+          <button type="button" class="preset-pill" data-preset="ork-ghazghkull|sm-redemptor-dreadnought|duel">🔥 Ghazghkull vs Redemptor</button>
+          <button type="button" class="preset-pill" data-preset="we-angron|ik-knight-paladin|duel">💀 Angron vs Knight Paladin</button>
+          <button type="button" class="preset-pill" data-preset="ts-magnus|nec-nightbringer|duel">⚡ Magnus vs Nightbringer</button>
+        </div>
+
+        <div class="arena-controls">
+          <button type="button" id="btnArenaPlay" class="btn btn-primary btn-sm">▶ Play</button>
+          <button type="button" id="btnArenaStep" class="btn btn-sm" title="Advance one dice roll step at a time">⏭ Step</button>
+          <button type="button" id="btnArenaReplay" class="btn btn-sm" title="Replay current battle from Round 1">↺ Replay</button>
+          <button type="button" id="btnArenaSkip" class="btn btn-sm" title="Jump straight to final result">⏩ Result</button>
+          <div class="tab-strip" id="arenaSpeedTabs" title="Playback Speed">
+            <button type="button" class="tab-btn active" data-speed="1">1×</button>
+            <button type="button" class="tab-btn" data-speed="2">2×</button>
+            <button type="button" class="tab-btn" data-speed="4">4×</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 60 FPS HD-2D Battlefield Canvas -->
+      <div class="arena-canvas-wrap">
+        <canvas id="arenaCanvas"></canvas>
+      </div>
+
+      <!-- Hivemind-Style Live Segmented Wounds HUD for BOTH Units -->
+      <div id="arenaWoundsHud" class="arena-wounds-hud"></div>
+
+      <!-- Hivemind-Style Synchronized Live Dice Roll Console & Simulated Duels Bar -->
+      <div id="arenaDiceConsole" class="arena-dice-console"></div>
+    </section>
+
     <!-- ==================== HEADLINE KPI STRIP ==================== -->
     <section id="kpiStrip" class="kpi-strip" aria-label="Expected Combat Summary"></section>
 
-    <!-- ==================== ATTACKER & DEFENDER LIVE DATASHEETS ==================== -->
+    <!-- ==================== UNIT A & UNIT B LIVE DATASHEETS ==================== -->
     <section class="matchup-grid">
-      <!-- ATTACKER CARD -->
+      <!-- ATTACKER / LEFT UNIT CARD -->
       <article class="card">
         <div class="card-head">
           <h2 class="card-title">
-            <span style="color:var(--primary)">◆</span> Attacker Datasheet &amp; Live Weapons
+            <span style="color:var(--primary)">◆</span> Unit A · Attacker Datasheet &amp; Weapons
           </h2>
-          <div style="display:flex;gap:6px;align-items:center;">
-            <button id="btnEditAttacker" class="btn btn-sm">✏️ Edit Profile</button>
-          </div>
+          <button id="btnEditAttacker" class="btn btn-sm">✏️ Edit Profile / Photo</button>
         </div>
         <div class="card-body" id="attackerPanel"></div>
       </article>
 
-      <!-- DEFENDER CARD -->
+      <!-- DEFENDER / RIGHT UNIT CARD -->
       <article class="card">
         <div class="card-head">
           <h2 class="card-title">
-            <span style="color:var(--shoot)">◆</span> Defender Datasheet &amp; Target Conditions
+            <span style="color:var(--shoot)">◆</span> Unit B · Defender Datasheet &amp; Conditions
           </h2>
-          <div style="display:flex;gap:6px;align-items:center;">
-            <button id="btnEditDefender" class="btn btn-sm">✏️ Edit Profile</button>
-          </div>
+          <button id="btnEditDefender" class="btn btn-sm">✏️ Edit Profile / Photo</button>
         </div>
         <div class="card-body" id="defenderPanel"></div>
       </article>
     </section>
 
-    <!-- ==================== VISUAL D6 DIE-FACE PROBABILITY BREAKDOWN ==================== -->
+    <!-- ==================== CLEAN TABBED MATHHAMMER ANALYTICS DECK ==================== -->
     <section class="card">
       <div class="card-head">
         <h2 class="card-title">
-          <span>🎲</span> Visual D6 Face Probabilities (Exact Per-Stage Odds)
+          <span>📊</span> Deep-Dive Dice Probabilities &amp; Mathhammer
         </h2>
-        <span style="font-size:12px;color:var(--muted)">
-          Hover any weapon ability pill for official 11th Ed rule · Die faces show exact Hit, Wound, Save &amp; FNP outcomes
-        </span>
-      </div>
-      <div class="card-body">
-        <div id="d6ProbStrips" class="d6-strips-container"></div>
-      </div>
-    </section>
-
-    <!-- ==================== VISUAL SQUAD MODEL TRACKER & ATTACK FUNNEL ==================== -->
-    <section class="card">
-      <div class="card-head">
-        <h2 class="card-title">
-          <span>🛡️</span> Visual Target Unit Models &amp; Attack Sequence Funnel
-        </h2>
-        <div class="tab-strip" id="squadViewToggle">
-          <button class="tab-btn active" data-view="expected">📊 Expected Average</button>
-          <button class="tab-btn" data-view="rolled">🎲 Last Live Roll</button>
+        <div class="tab-strip" id="analyticsDeckTabs">
+          <button type="button" class="tab-btn active" data-deck="d6">🎲 Per-Weapon D6 Odds</button>
+          <button type="button" class="tab-btn" data-deck="chart">📈 Probability Chart &amp; Roll Luck</button>
+          <button type="button" class="tab-btn" data-deck="squad">🛡️ Squad Wound Tracker &amp; Funnel</button>
         </div>
       </div>
-      <div class="card-body">
-        <div id="attackFunnel"></div>
-        <div class="section-subhead" style="margin-top:14px;">
-          <span id="squadGridTitle">Target Squad Model Status</span>
-          <span id="squadStatusBadge" style="font-family:var(--font-mono);"></span>
-        </div>
-        <div id="targetSquadGrid" class="squad-grid"></div>
-      </div>
-    </section>
 
-    <!-- ==================== PROBABILITY CHART + LIVE PHYSICAL DICE TRAY ==================== -->
-    <section class="analytics-grid">
-      <!-- PROBABILITY DISTRIBUTION CHART -->
-      <article class="card">
-        <div class="card-head">
-          <h2 class="card-title">
-            <span>📈</span> Probability Distribution (20,000-Trial Engine)
-          </h2>
-          <div class="tab-strip" id="chartMetricTabs">
-            <button class="tab-btn active" data-metric="slain">Models Slain</button>
-            <button class="tab-btn" data-metric="damage">Total Damage</button>
-            <button class="tab-btn" data-metric="phases">Shoot vs Fight</button>
+      <div class="card-body">
+        <!-- TAB 1: Per-Weapon Visual D6 Face Strips -->
+        <div id="deck-d6" class="deck-pane active">
+          <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">
+            Each die face (1–6) shows its exact 11th Edition outcome: <strong style="color:var(--success)">Green</strong> = Success, <strong style="color:var(--primary)">Gold</strong> = Critical Hit, <strong style="color:var(--dev)">Purple</strong> = Devastating/Anti-Crit, <strong style="color:var(--info)">Blue</strong> = Saved, <strong style="color:var(--danger)">Red</strong> = Fail/Unsaved.
+          </div>
+          <div id="d6ProbStrips" class="d6-strips-container"></div>
+        </div>
+
+        <!-- TAB 2: 20,000-Trial Probability Chart + Live Roll Breakdown -->
+        <div id="deck-chart" class="deck-pane">
+          <div class="analytics-grid">
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+                <strong style="font-size:13px;">20,000-Trial Outcome Distribution</strong>
+                <div class="tab-strip" id="chartMetricTabs">
+                  <button class="tab-btn active" data-metric="slain">Models Slain</button>
+                  <button class="tab-btn" data-metric="damage">Total Damage</button>
+                  <button class="tab-btn" data-metric="phases">Shoot vs Fight</button>
+                </div>
+              </div>
+              <div class="chart-wrap">
+                <canvas id="probChartCanvas"></canvas>
+                <div id="chartTooltip" class="chart-tooltip"></div>
+              </div>
+              <div id="thresholdPills" class="threshold-pills"></div>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+                <strong style="font-size:13px;">Latest Volley Roll Luck Breakdown</strong>
+                <button id="btnRollDiceSecondary" class="btn btn-primary btn-sm">🎲 Roll Again</button>
+              </div>
+              <div id="liveDiceTray"></div>
+            </div>
           </div>
         </div>
-        <div class="card-body">
-          <div class="chart-wrap">
-            <canvas id="probChartCanvas"></canvas>
-            <div id="chartTooltip" class="chart-tooltip"></div>
-          </div>
-          <div id="thresholdPills" class="threshold-pills"></div>
-        </div>
-      </article>
 
-      <!-- LIVE PHYSICAL D6 DICE ROLLER & LUCK ANALYSIS -->
-      <article class="card">
-        <div class="card-head">
-          <h2 class="card-title">
-            <span>🎯</span> Live Rolled Dice &amp; Roll Probability Luck
-          </h2>
-          <button id="btnRollDiceSecondary" class="btn btn-primary btn-sm">🎲 Roll Again</button>
+        <!-- TAB 3: Target Squad Model Tracker & Funnel -->
+        <div id="deck-squad" class="deck-pane">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+            <span id="squadGridTitle" style="font-weight:800;font-size:13px;">Target Squad Model Status</span>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <span id="squadStatusBadge" style="font-family:var(--font-mono);font-size:12.5px;"></span>
+              <div class="tab-strip" id="squadViewToggle">
+                <button class="tab-btn active" data-view="expected">📊 Expected Average</button>
+                <button class="tab-btn" data-view="rolled">🎲 Last Live Roll</button>
+              </div>
+            </div>
+          </div>
+          <div id="attackFunnel"></div>
+          <div id="targetSquadGrid" class="squad-grid" style="margin-top:12px;"></div>
         </div>
-        <div class="card-body" id="liveDiceTray"></div>
-      </article>
+      </div>
     </section>
   </div>
 
@@ -227,12 +261,13 @@
   <!-- Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <!-- Scripts (Classic script loading — works directly on file://, localhost, and GitHub Pages!) -->
+  <!-- Scripts (Classic script loading — works directly on file://, .exe launcher, and GitHub Pages!) -->
   <script src="data/rules-11th.js"></script>
   <script src="data/datasheets-11th.js"></script>
   <script src="data/enhancements-11th.js"></script>
   <script src="data/unit-models.js"></script>
   <script src="engine/dice-engine.js"></script>
+  <script src="ui/arena.js"></script>
   <script src="ui/app.js"></script>
 </body>
 </html>

@@ -1,7 +1,8 @@
 /**
- * Warhammer 40,000 — Accurate Bespoke Miniature SVG Models (17 Iconic Units)
- * Every datasheet has its own distinct, faction-authentic vector silhouette mounted on an
- * authentic tabletop base with armor plates, iconic weapons, and live status indicators.
+ * Warhammer 40,000 — HD-2D Dawn of War Bespoke Miniature Model & Scale Engine
+ * Every unit maps to an accurate, richly shaded, metallic-gradient 3/4 combat-posed miniature
+ * facing RIGHT → (automatically mirrored on the Defender side), with real tabletop physical
+ * dimensions (`heightMm`, `widthRatio`) for accurate relative sizing on the Battlefield Arena.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -11,683 +12,994 @@
   }
 }(typeof self !== 'undefined' ? self : this, function () {
 
-  const MODEL_CATALOG = {
-    'intercessor': {
-      label: 'Primaris Intercessor (Mk X Tacticus)',
-      base: '32mm',
-      primary: '#2563eb',
-      secondary: '#1e3a8a',
-      trim: '#eab308',
-      glow: '#ef4444',
-      // Primaris Marine holding Cawl Bolt Rifle across chest with Mk X helm, wide pauldrons, backpack vents
-      artwork: (c) => `
-        <!-- Power pack + twin vents -->
-        <rect x="44" y="25" width="32" height="22" rx="4" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.2"/>
-        <circle cx="43" cy="27" r="5" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.2"/>
-        <circle cx="77" cy="27" r="5" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.2"/>
-        <!-- Heavy Mk X Greaves / Legs -->
-        <path d="M47 68 L41 96 L52 98 L56 76 L64 76 L68 98 L79 96 L73 68 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.5"/>
-        <rect x="41" y="92" width="12" height="6" rx="2" fill="${c.secondary}"/>
-        <rect x="67" y="92" width="12" height="6" rx="2" fill="${c.secondary}"/>
-        <!-- Knee rims -->
-        <ellipse cx="48" cy="81" rx="4.5" ry="3.5" fill="${c.primary}" stroke="${c.trim}" stroke-width="1"/>
-        <ellipse cx="72" cy="81" rx="4.5" ry="3.5" fill="${c.primary}" stroke="${c.trim}" stroke-width="1"/>
-        <!-- Torso & Belt -->
-        <path d="M44 38 L76 38 L72 68 L48 68 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.5"/>
-        <rect x="47" y="61" width="26" height="6" rx="1.5" fill="${c.secondary}"/>
-        <!-- Imperialis Chest Wings -->
-        <path d="M51 47 L60 51 L69 47 L66 53 L60 55 L54 53 Z" fill="${c.trim}"/>
-        <!-- Wide Mk X Pauldrons -->
-        <path d="M31 44 C31 32 45 31 48 41 L46 53 L32 51 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="2"/>
-        <path d="M89 44 C89 32 75 31 72 41 L74 53 L88 51 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="2"/>
-        <!-- Mk X Helmet + Visor -->
-        <path d="M52 24 C52 16 68 16 68 24 L69 34 C65 37 55 37 51 34 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.4"/>
-        <path d="M55 26 L59 27.5 L55 28.5 Z M65 26 L61 27.5 L65 28.5 Z" fill="${c.glow}"/>
-        <line x1="57" y1="31.5" x2="63" y2="31.5" stroke="#0f172a" stroke-width="1.3"/>
-        <line x1="58" y1="33.5" x2="62" y2="33.5" stroke="#0f172a" stroke-width="1.2"/>
-        <!-- Arms & Bolt Rifle -->
-        <path d="M36 50 L44 60 L54 57" fill="none" stroke="${c.primary}" stroke-width="6" stroke-linecap="round"/>
-        <path d="M84 50 L74 58 L64 56" fill="none" stroke="${c.primary}" stroke-width="6" stroke-linecap="round"/>
-        <!-- Cawl Pattern Bolt Rifle -->
-        <rect x="44" y="51" width="46" height="8" rx="1.5" fill="#1e293b" stroke="#94a3b8" stroke-width="1"/>
-        <rect x="61" y="47" width="13" height="4" rx="1" fill="#475569"/>
-        <path d="M62 59 L66 68 L71 67 L68 59 Z" fill="#334155"/>
-        <rect x="90" y="53" width="8" height="4" rx="0.8" fill="#64748b"/>
-        <rect x="46" y="53" width="6" height="4" fill="${c.trim}" opacity="0.8"/>
-      `
-    },
+  function escXml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
 
-    'assault-intercessor': {
-      label: 'Assault Intercessor (Chainsword & Pistol)',
-      base: '32mm',
-      primary: '#2563eb',
-      secondary: '#1e3a8a',
-      trim: '#eab308',
-      glow: '#ef4444',
-      artwork: (c) => `
-        <!-- Power Pack -->
-        <rect x="42" y="27" width="28" height="21" rx="4" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.2"/>
-        <circle cx="40" cy="29" r="4.5" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.2"/>
-        <circle cx="71" cy="28" r="4.5" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.2"/>
-        <!-- Dynamic Striding Legs -->
-        <path d="M48 67 L34 95 L45 97 L56 76 L66 77 L77 97 L87 93 L72 67 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.5"/>
-        <ellipse cx="44" cy="82" rx="4.5" ry="3.5" fill="${c.primary}" stroke="${c.trim}" stroke-width="1"/>
-        <ellipse cx="75" cy="82" rx="4.5" ry="3.5" fill="${c.primary}" stroke="${c.trim}" stroke-width="1"/>
-        <!-- Torso leaning forward -->
-        <path d="M44 40 L74 39 L71 68 L47 68 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.5"/>
-        <path d="M51 47 L60 51 L68 47 L65 53 L60 55 L54 53 Z" fill="${c.trim}"/>
-        <!-- Pauldrons -->
-        <path d="M30 46 C30 34 45 33 48 43 L45 54 L31 52 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="2"/>
-        <path d="M88 43 C88 31 73 31 70 41 L73 52 L87 50 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="2"/>
-        <!-- Helmet -->
-        <path d="M51 24 C51 16 67 16 67 24 L68 34 C64 37 54 37 50 34 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.4"/>
-        <path d="M54 26 L58 27.5 L54 28.5 Z M64 26 L60 27.5 L64 28.5 Z" fill="${c.glow}"/>
-        <!-- Raised Right Arm + Roaring Astartes Chainsword -->
-        <path d="M35 49 L25 41 L29 33" fill="none" stroke="${c.primary}" stroke-width="6" stroke-linecap="round"/>
-        <g transform="rotate(-24 28 34)">
-          <rect x="24" y="6" width="8" height="29" rx="1.5" fill="#1e293b" stroke="${c.trim}" stroke-width="1"/>
-          <path d="M32 8 L36 10 L32 13 L36 15 L32 18 L36 20 L32 23 L36 25 L32 28 L36 30 L32 33" fill="#cbd5e1" stroke="#475569" stroke-width="0.7"/>
-          <rect x="22" y="33" width="12" height="4" rx="1" fill="${c.trim}"/>
-        </g>
-        <!-- Left Arm + Heavy Bolt Pistol -->
-        <path d="M82 48 L93 52" fill="none" stroke="${c.primary}" stroke-width="6" stroke-linecap="round"/>
-        <rect x="90" y="46" width="19" height="8" rx="1.2" fill="#1e293b" stroke="#94a3b8" stroke-width="1"/>
-        <rect x="94" y="54" width="5" height="6" fill="#334155"/>
-        <rect x="108" y="48" width="4" height="4" fill="#64748b"/>
-      `
-    },
+  function clampByte(n) { return Math.max(0, Math.min(255, Math.round(n))); }
+  function hexToRgb(hex) {
+    const h = String(hex || '#64748b').replace('#', '');
+    const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+    const num = parseInt(full, 16) || 0x64748b;
+    return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+  }
+  function rgbToHex(r, g, b) {
+    return '#' + [r, g, b].map((v) => clampByte(v).toString(16).padStart(2, '0')).join('');
+  }
+  function lighten(hex, amt) { const [r, g, b] = hexToRgb(hex); return rgbToHex(r + amt, g + amt, b + amt); }
+  function darken(hex, amt) { const [r, g, b] = hexToRgb(hex); return rgbToHex(r - amt, g - amt, b - amt); }
 
-    'terminator': {
-      label: 'Indomitus Terminator (Power Fist & Storm Bolter)',
-      base: '40mm',
-      primary: '#1d4ed8',
-      secondary: '#172554',
-      trim: '#f59e0b',
-      glow: '#22c55e',
-      artwork: (c) => `
-        <!-- Towering Indomitus Hooded Cowl -->
-        <path d="M34 32 C34 15 86 15 86 32 L89 58 L31 58 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.8"/>
-        <path d="M40 24 L80 24 L76 34 L44 34 Z" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.2"/>
-        <!-- Massive Flat-Topped Terminator Pauldrons + Crux Terminatus -->
-        <path d="M21 36 L44 32 L45 58 L20 55 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="2.2"/>
-        <path d="M99 36 L76 32 L75 58 L100 55 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="2.2"/>
-        <path d="M29 41 L35 41 M32 38 L32 48" stroke="#e2e8f0" stroke-width="2.2"/>
-        <!-- Heavy Squatting Terminator Legs -->
-        <path d="M40 66 L33 98 L51 99 L55 76 L65 76 L69 99 L87 98 L80 66 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.8"/>
-        <rect x="33" y="92" width="18" height="7" rx="2" fill="${c.secondary}"/>
-        <rect x="69" y="92" width="18" height="7" rx="2" fill="${c.secondary}"/>
-        <!-- Bulky Torso -->
-        <rect x="43" y="42" width="34" height="27" rx="3" fill="${c.primary}" stroke="#0f172a" stroke-width="1.5"/>
-        <path d="M49 51 L60 55 L71 51 L67 57 L60 59 L53 57 Z" fill="${c.trim}"/>
-        <!-- Recessed Tusked Terminator Helmet -->
-        <path d="M51 32 C51 25 69 25 69 32 L70 43 L64 46 L56 46 L50 43 Z" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.4"/>
-        <rect x="53" y="34" width="5" height="2.6" rx="1" fill="${c.glow}"/>
-        <rect x="62" y="34" width="5" height="2.6" rx="1" fill="${c.glow}"/>
-        <path d="M55 41 L65 41 L63 45 L57 45 Z" fill="#475569"/>
-        <!-- Oversized Power Fist (Left side of image / model's right) -->
-        <path d="M22 54 L16 74 L33 78 L39 58 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="2"/>
-        <rect x="15" y="72" width="19" height="11" rx="3" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.6"/>
-        <line x1="20" y1="73" x2="20" y2="83" stroke="${c.trim}" stroke-width="1.3"/>
-        <line x1="25" y1="73" x2="25" y2="83" stroke="${c.trim}" stroke-width="1.3"/>
-        <line x1="30" y1="73" x2="30" y2="83" stroke="${c.trim}" stroke-width="1.3"/>
-        <!-- Twin-Barrel Storm Bolter (Right) -->
-        <rect x="78" y="54" width="29" height="12" rx="2" fill="#1e293b" stroke="#94a3b8" stroke-width="1.2"/>
-        <rect x="106" y="55.5" width="6" height="3.5" fill="#64748b"/>
-        <rect x="106" y="61" width="6" height="3.5" fill="#64748b"/>
-        <rect x="86" y="66" width="9" height="8" rx="1" fill="#334155"/>
-      `
-    },
+  function sharedDefs(uid, p, s, trim, glow) {
+    return `<defs>
+      <linearGradient id="${uid}-arm" x1="15%" y1="0%" x2="85%" y2="100%">
+        <stop offset="0%" stop-color="${lighten(p, 40)}"/>
+        <stop offset="32%" stop-color="${p}"/>
+        <stop offset="76%" stop-color="${darken(p, 38)}"/>
+        <stop offset="100%" stop-color="${darken(p, 64)}"/>
+      </linearGradient>
+      <linearGradient id="${uid}-sec" x1="10%" y1="0%" x2="90%" y2="100%">
+        <stop offset="0%" stop-color="${lighten(s, 28)}"/>
+        <stop offset="52%" stop-color="${s}"/>
+        <stop offset="100%" stop-color="${darken(s, 52)}"/>
+      </linearGradient>
+      <linearGradient id="${uid}-trim" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="${lighten(trim, 50)}"/>
+        <stop offset="45%" stop-color="${trim}"/>
+        <stop offset="100%" stop-color="${darken(trim, 50)}"/>
+      </linearGradient>
+      <linearGradient id="${uid}-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#e2e8f0"/>
+        <stop offset="38%" stop-color="#94a3b8"/>
+        <stop offset="72%" stop-color="#334155"/>
+        <stop offset="100%" stop-color="#0f172a"/>
+      </linearGradient>
+      <radialGradient id="${uid}-glow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#ffffff"/>
+        <stop offset="42%" stop-color="${glow}"/>
+        <stop offset="100%" stop-color="${glow}" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="${uid}-base" cx="50%" cy="40%" r="55%">
+        <stop offset="0%" stop-color="#475569"/>
+        <stop offset="65%" stop-color="#1e293b"/>
+        <stop offset="100%" stop-color="#090d16"/>
+      </radialGradient>
+    </defs>`;
+  }
 
-    'eradicator': {
-      label: 'Gravis Eradicator (Heavy Melta Rifle)',
-      base: '40mm',
-      primary: '#2563eb',
-      secondary: '#1e3a8a',
-      trim: '#f97316',
-      glow: '#38bdf8',
-      artwork: (c) => `
-        <!-- Gravis Rear Melta Canister Pack -->
-        <rect x="40" y="20" width="40" height="26" rx="5" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.4"/>
-        <rect x="44" y="16" width="9" height="10" rx="2" fill="#475569" stroke="${c.trim}" stroke-width="1"/>
-        <rect x="67" y="16" width="9" height="10" rx="2" fill="#475569" stroke="${c.trim}" stroke-width="1"/>
-        <!-- Gravis Armored Cowl & Thick Legs -->
-        <path d="M44 66 L37 97 L52 99 L56 76 L64 76 L68 99 L83 97 L76 66 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.7"/>
-        <rect x="37" y="92" width="15" height="7" rx="2" fill="${c.secondary}"/>
-        <rect x="68" y="92" width="15" height="7" rx="2" fill="${c.secondary}"/>
-        <!-- Gravis Hood & Torso -->
-        <path d="M41 36 L79 36 L75 68 L45 68 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.6"/>
-        <path d="M47 26 C47 17 73 17 73 26 L73 37 L47 37 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.4"/>
-        <!-- Heavy Rounded Gravis Pauldrons -->
-        <path d="M24 46 C24 30 43 29 47 41 L45 55 L26 53 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="2.2"/>
-        <path d="M96 46 C96 30 77 29 73 41 L75 55 L94 53 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="2.2"/>
-        <!-- Helmet -->
-        <path d="M52 27 C52 21 68 21 68 27 L68 35 L52 35 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.3"/>
-        <path d="M55 28 L59 29.5 L55 30.5 Z M65 28 L61 29.5 L65 30.5 Z" fill="${c.glow}"/>
-        <!-- Massive Melta Rifle with Perforated Heat Shroud & Thermal Cable -->
-        <path d="M41 44 C30 58 38 66 50 61" fill="none" stroke="#f97316" stroke-width="2.6" stroke-dasharray="3 1.5"/>
-        <rect x="46" y="49" width="44" height="12" rx="2" fill="#1e293b" stroke="#94a3b8" stroke-width="1.2"/>
-        <rect x="90" y="50" width="21" height="10" rx="1.5" fill="#92400e" stroke="${c.trim}" stroke-width="1.2"/>
-        <circle cx="95" cy="55" r="1.6" fill="#fef08a"/>
-        <circle cx="100" cy="55" r="1.6" fill="#fef08a"/>
-        <circle cx="105" cy="55" r="1.6" fill="#fef08a"/>
-        <rect x="58" y="61" width="12" height="6" rx="2" fill="#ea580c"/>
-      `
-    },
+  // =========================================================================
+  // BESPOKE HD-2D COMBAT-POSED MINIATURE ARTWORK (viewBox 0 0 180 180)
+  // =========================================================================
+  function drawPowerArmourMarine(u, cfg) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, st = `url(#${u}-steel)`, gl = `url(#${u}-glow)`;
+    const horns = cfg.horned ? `
+      <path d="M77 35 C65 26 62 12 71 8 C72 17 77 23 84 28 Z" fill="#e2e8f0" stroke="#090d16" stroke-width="1.3"/>
+      <path d="M97 33 C109 24 114 11 106 7 C104 16 99 22 92 27 Z" fill="#e2e8f0" stroke="#090d16" stroke-width="1.3"/>
+    ` : cfg.berzerker ? `
+      <path d="M73 36 L65 10 L79 25 Z" fill="${tr}" stroke="#090d16" stroke-width="1.3"/>
+      <path d="M101 35 L112 9 L96 24 Z" fill="${tr}" stroke="#090d16" stroke-width="1.3"/>
+    ` : cfg.rubric ? `
+      <path d="M75 33 L88 6 L101 33 Z" fill="${tr}" stroke="#090d16" stroke-width="1.3"/>
+      <path d="M79 26 L97 26 M82 19 L94 19" stroke="#1d4ed8" stroke-width="2.4"/>
+    ` : cfg.plague ? `
+      <path d="M84 26 L88 10 L93 26 Z" fill="#d9f99d" stroke="#090d16" stroke-width="1.2"/>
+      <circle cx="71" cy="70" r="6" fill="#84cc16" opacity="0.65"/>
+    ` : '';
 
-    'redemptor-dreadnought': {
-      label: 'Redemptor Dreadnought (Macro Plasma & Fist)',
-      base: '90mm',
-      primary: '#2563eb',
-      secondary: '#1e3a8a',
-      trim: '#eab308',
-      glow: '#38bdf8',
-      artwork: (c) => `
-        <!-- Top Exhaust Stacks -->
-        <rect x="38" y="10" width="8" height="17" rx="1.5" fill="#334155" stroke="#94a3b8" stroke-width="1"/>
-        <rect x="74" y="10" width="8" height="17" rx="1.5" fill="#334155" stroke="#94a3b8" stroke-width="1"/>
-        <!-- Heavy Articulated Walker Legs -->
-        <path d="M40 66 L32 82 L27 97 L46 99 L51 81 L54 68 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.8"/>
-        <path d="M80 66 L88 82 L93 97 L74 99 L69 81 L66 68 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.8"/>
-        <rect x="25" y="94" width="22" height="6" rx="1.5" fill="#334155"/>
-        <rect x="73" y="94" width="22" height="6" rx="1.5" fill="#334155"/>
-        <!-- Massive Boxy Sarcophagus Chassis -->
-        <path d="M31 24 L89 24 L85 68 L35 68 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="2"/>
-        <rect x="44" y="29" width="32" height="24" rx="2" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.5"/>
-        <!-- Viewing Slit -->
-        <rect x="50" y="36" width="20" height="4" rx="1" fill="#0f172a"/>
-        <rect x="54" y="37" width="12" height="2" fill="#ef4444"/>
-        <!-- Chest Storm Bolter Ports -->
-        <circle cx="38" cy="56" r="3.5" fill="#1e293b" stroke="#94a3b8" stroke-width="1"/>
-        <circle cx="82" cy="56" r="3.5" fill="#1e293b" stroke="#94a3b8" stroke-width="1"/>
-        <!-- Right Arm: Macro Plasma Incinerator (Glowing Blue Coils) -->
-        <rect x="8" y="32" width="23" height="20" rx="2.5" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.6"/>
-        <rect x="5" y="50" width="26" height="19" rx="2" fill="#1e293b" stroke="#94a3b8" stroke-width="1.2"/>
-        <rect x="9" y="53" width="18" height="10" rx="2" fill="${c.glow}" stroke="#e0f2fe" stroke-width="1"/>
-        <line x1="13" y1="53" x2="13" y2="63" stroke="#0284c7" stroke-width="1.5"/>
-        <line x1="18" y1="53" x2="18" y2="63" stroke="#0284c7" stroke-width="1.5"/>
-        <line x1="23" y1="53" x2="23" y2="63" stroke="#0284c7" stroke-width="1.5"/>
-        <!-- Left Arm: Redemptor Fist + Underslung Onslaught Gatling -->
-        <rect x="89" y="32" width="23" height="20" rx="2.5" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.6"/>
-        <path d="M91 52 L112 52 L114 74 L92 74 Z" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.5"/>
-        <path d="M94 74 L94 82 M100 74 L100 83 M106 74 L106 83 M111 74 L111 81" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round"/>
-        <rect x="86" y="62" width="10" height="14" rx="1" fill="#475569"/>
-      `
-    },
+    const chosenTrophy = cfg.chosen ? `
+      <line x1="56" y1="16" x2="62" y2="46" stroke="${tr}" stroke-width="3"/>
+      <circle cx="56" cy="18" r="5" fill="#e2e8f0" stroke="#090d16" stroke-width="1"/>
+      <line x1="74" y1="18" x2="74" y2="46" stroke="${tr}" stroke-width="3"/>
+      <circle cx="74" cy="20" r="4.5" fill="#e2e8f0" stroke="#090d16" stroke-width="1"/>
+    ` : '';
 
-    'ork-boyz': {
-      label: 'Ork Boy (Choppa & Shoota)',
-      base: '32mm',
-      primary: '#16a34a',
-      secondary: '#713f12',
-      trim: '#d97706',
-      glow: '#ef4444',
-      artwork: (c) => `
-        <!-- Hunched Ork Legs & Iron Boots -->
-        <path d="M46 68 L38 96 L51 98 L56 77 L64 77 L69 98 L82 96 L74 68 Z" fill="${c.secondary}" stroke="#0f172a" stroke-width="1.5"/>
-        <rect x="38" y="91" width="14" height="7" rx="2" fill="#334155"/>
-        <rect x="68" y="91" width="14" height="7" rx="2" fill="#334155"/>
-        <!-- Broad Hunched Muscular Torso & Leather Harness -->
-        <path d="M39 40 L81 40 L76 70 L44 70 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.6"/>
-        <path d="M44 42 L76 66 M76 42 L44 66" stroke="#78350f" stroke-width="5"/>
-        <rect x="44" y="63" width="32" height="6" fill="#451a03"/>
-        <polygon points="55,63 65,63 62,70 58,70" fill="#cbd5e1"/>
-        <!-- Ramshackle Iron Shoulder Pad -->
-        <path d="M27 46 L44 37 L44 54 L28 56 Z" fill="#475569" stroke="#cbd5e1" stroke-width="1.5"/>
-        <path d="M76 39 L92 46 L89 58 L76 54 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.4"/>
-        <!-- Forward-Jutting Ork Head, Horned Cap, Tusks -->
-        <path d="M48 31 C48 20 72 20 72 31 L73 45 L47 45 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.5"/>
-        <path d="M46 30 C48 18 72 18 74 30 Z" fill="#334155" stroke="#94a3b8" stroke-width="1.2"/>
-        <polygon points="48,25 40,16 52,22" fill="#e2e8f0"/>
-        <polygon points="72,25 80,16 68,22" fill="#e2e8f0"/>
-        <circle cx="55" cy="34" r="2" fill="${c.glow}"/>
-        <circle cx="65" cy="34" r="2" fill="${c.glow}"/>
-        <!-- Lower Jaw & Tusks -->
-        <rect x="50" y="40" width="20" height="6" rx="1.5" fill="#15803d"/>
-        <polygon points="52,41 55,36 57,41" fill="#f8fafc"/>
-        <polygon points="63,41 65,36 68,41" fill="#f8fafc"/>
-        <!-- Raised Notched Cleaver Choppa -->
-        <path d="M32 52 L21 44 L23 33" fill="none" stroke="${c.primary}" stroke-width="7" stroke-linecap="round"/>
-        <path d="M18 35 L15 9 L29 14 L26 21 L29 24 L25 35 Z" fill="#94a3b8" stroke="#1e293b" stroke-width="1.4"/>
-        <!-- Boxy Drum-Mag Shoota -->
-        <path d="M84 52 L94 58" fill="none" stroke="${c.primary}" stroke-width="7" stroke-linecap="round"/>
-        <rect x="85" y="51" width="26" height="10" rx="1.5" fill="#334155" stroke="#94a3b8" stroke-width="1.2"/>
-        <circle cx="97" cy="64" r="5" fill="#1e293b" stroke="#64748b" stroke-width="1.2"/>
-        <rect x="111" y="54" width="5" height="4" fill="#64748b"/>
-      `
-    },
+    const gravisCowl = cfg.gravis ? `
+      <rect x="46" y="34" width="38" height="46" rx="6" fill="${sec}" stroke="${tr}" stroke-width="1.6"/>
+      <rect x="52" y="24" width="12" height="14" rx="2" fill="${st}" stroke="#090d16" stroke-width="1.2"/>
+      <path d="M68 42 C68 24 114 24 114 42 L114 60 L68 60 Z" fill="${arm}" stroke="${tr}" stroke-width="1.6"/>
+    ` : `
+      <path d="M52 44 L78 44 L76 84 L54 84 Z" fill="${sec}" stroke="${tr}" stroke-width="1.5"/>
+      <circle cx="52" cy="48" r="8" fill="${sec}" stroke="${tr}" stroke-width="1.6"/>
+      <circle cx="77" cy="46" r="7" fill="${sec}" stroke="${tr}" stroke-width="1.4"/>
+    `;
 
-    'ork-warboss': {
-      label: 'Ork Warboss (Bosspole & Power Klaw)',
-      base: '40mm',
-      primary: '#15803d',
-      secondary: '#7f1d1d',
-      trim: '#f59e0b',
-      glow: '#ef4444',
-      artwork: (c) => `
-        <!-- Towering Trophy Bosspole -->
-        <line x1="60" y1="6" x2="60" y2="34" stroke="#94a3b8" stroke-width="3.2"/>
-        <line x1="42" y1="13" x2="78" y2="13" stroke="#94a3b8" stroke-width="2.5"/>
-        <circle cx="48" cy="14" r="4.5" fill="#e2e8f0" stroke="#0f172a" stroke-width="1"/>
-        <circle cx="72" cy="14" r="4.5" fill="#e2e8f0" stroke="#0f172a" stroke-width="1"/>
-        <polygon points="56,6 64,6 66,18 54,18" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.2"/>
-        <!-- Heavy Armoured Legs -->
-        <path d="M41 66 L33 98 L51 99 L56 76 L64 76 L69 99 L87 98 L79 66 Z" fill="#334155" stroke="#0f172a" stroke-width="1.8"/>
-        <!-- Hulking Boss Torso + Scrap Ironjaw Plates -->
-        <path d="M32 37 L88 37 L81 70 L39 70 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.8"/>
-        <path d="M36 42 L84 42 L80 62 L40 62 Z" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.8"/>
-        <!-- Giant Spiked Pauldrons -->
-        <path d="M18 46 L40 34 L42 56 L21 57 Z" fill="#475569" stroke="${c.trim}" stroke-width="2"/>
-        <path d="M102 46 L80 34 L78 56 L99 57 Z" fill="#475569" stroke="${c.trim}" stroke-width="2"/>
-        <polygon points="24,38 17,28 31,35" fill="#e2e8f0"/>
-        <polygon points="96,38 103,28 89,35" fill="#e2e8f0"/>
-        <!-- Snarling Warboss Head + Iron Jaw -->
-        <path d="M47 34 C47 22 73 22 73 34 L74 48 L46 48 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.6"/>
-        <rect x="46" y="42" width="28" height="8" rx="1.5" fill="#64748b" stroke="#0f172a" stroke-width="1.2"/>
-        <polygon points="50,43 53,36 56,43" fill="#f8fafc"/>
-        <polygon points="64,43 67,36 70,43" fill="#f8fafc"/>
-        <circle cx="54" cy="34" r="2.2" fill="${c.glow}"/>
-        <circle cx="66" cy="34" r="2.2" fill="${c.glow}"/>
-        <!-- Colossal Hydraulic Power Klaw (Left) -->
-        <rect x="10" y="54" width="22" height="16" rx="2" fill="#334155" stroke="${c.trim}" stroke-width="1.8"/>
-        <path d="M11 70 L4 86 L15 80 L17 70 Z" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.3"/>
-        <path d="M20 70 L20 90 L26 84 L25 70 Z" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.3"/>
-        <path d="M29 70 L36 86 L26 81 L26 70 Z" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.3"/>
-        <!-- Kustom Kombi-Weapon (Right) -->
-        <rect x="85" y="52" width="28" height="14" rx="2" fill="#1e293b" stroke="${c.trim}" stroke-width="1.4"/>
-        <rect x="112" y="54" width="5" height="4" fill="#94a3b8"/>
-        <rect x="112" y="60" width="5" height="4" fill="#f97316"/>
-      `
-    },
+    const weaponArt = cfg.weapon === 'chainsword' ? `
+      <path d="M68 72 L46 58 L38 42" fill="none" stroke="${arm}" stroke-width="11" stroke-linecap="round"/>
+      <g transform="rotate(-32 38 42)">
+        <rect x="30" y="-4" width="12" height="48" rx="2" fill="#1e293b" stroke="${tr}" stroke-width="1.6"/>
+        <path d="M42 0 L48 4 L42 9 L48 13 L42 18 L48 22 L42 27 L48 31 L42 36 L48 40 L42 44" fill="${st}" stroke="#090d16" stroke-width="0.8"/>
+        <rect x="27" y="42" width="18" height="6" rx="1.5" fill="${tr}"/>
+      </g>
+      <path d="M105 68 L128 73" fill="none" stroke="${arm}" stroke-width="10" stroke-linecap="round"/>
+      <rect x="124" y="63" width="32" height="14" rx="2" fill="#1e293b" stroke="${st}" stroke-width="1.3"/>
+      <rect x="155" y="66" width="8" height="6" fill="${st}"/>
+      <rect x="132" y="77" width="8" height="10" rx="1" fill="#334155"/>
+    ` : cfg.weapon === 'shield-sword' ? `
+      <path d="M72 68 L52 54 L44 38" fill="none" stroke="${arm}" stroke-width="10" stroke-linecap="round"/>
+      <path d="M44 40 L34 -2 L47 4 L52 40 Z" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.5"/>
+      <rect x="37" y="38" width="18" height="5" rx="1.5" fill="${tr}"/>
+      <path d="M108 52 L144 56 L142 108 L124 128 L106 106 Z" fill="${sec}" stroke="${tr}" stroke-width="2.6"/>
+      <path d="M125 65 L125 112 M113 84 L137 84" stroke="${tr}" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="125" cy="84" r="5.5" fill="#f8fafc" stroke="#090d16" stroke-width="1.2"/>
+    ` : cfg.weapon === 'plasma' ? `
+      <path d="M70 72 L90 88 L112 82" fill="none" stroke="${arm}" stroke-width="10" stroke-linecap="round"/>
+      <rect x="86" y="66" width="68" height="18" rx="3" fill="#1e293b" stroke="${st}" stroke-width="1.4"/>
+      <rect x="104" y="69" width="34" height="10" rx="3" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.3"/>
+      <ellipse cx="121" cy="74" rx="20" ry="8" fill="${gl}" opacity="0.65"/>
+      <line x1="112" y1="69" x2="112" y2="79" stroke="#0284c7" stroke-width="2"/>
+      <line x1="121" y1="69" x2="121" y2="79" stroke="#0284c7" stroke-width="2"/>
+      <line x1="130" y1="69" x2="130" y2="79" stroke="#0284c7" stroke-width="2"/>
+      <rect x="154" y="70" width="12" height="9" rx="1.5" fill="${st}"/>
+    ` : cfg.weapon === 'melta' ? `
+      <!-- Gravis Cable-Fed Melta Rifle with Perforated Thermal Shroud -->
+      <path d="M64 66 C48 86 64 98 88 86" fill="none" stroke="#f97316" stroke-width="3.2" stroke-dasharray="4 2"/>
+      <path d="M70 74 L92 86 L112 80" fill="none" stroke="${arm}" stroke-width="11" stroke-linecap="round"/>
+      <rect x="84" y="65" width="54" height="18" rx="2.5" fill="#1e293b" stroke="${st}" stroke-width="1.4"/>
+      <rect x="138" y="67" width="28" height="14" rx="2" fill="#9a3412" stroke="#fb923c" stroke-width="1.4"/>
+      <circle cx="145" cy="74" r="2.2" fill="#fef08a"/><circle cx="152" cy="74" r="2.2" fill="#fef08a"/><circle cx="159" cy="74" r="2.2" fill="#fef08a"/>
+      <ellipse cx="168" cy="74" rx="8" ry="6" fill="${gl}" opacity="0.7"/>
+      <rect x="106" y="83" width="18" height="10" rx="2" fill="#ea580c"/>
+    ` : cfg.weapon === 'flamer' ? `
+      <path d="M70 74 L92 86 L112 80" fill="none" stroke="${arm}" stroke-width="10" stroke-linecap="round"/>
+      <rect x="88" y="66" width="58" height="16" rx="2.5" fill="#1e293b" stroke="${tr}" stroke-width="1.3"/>
+      <rect x="146" y="68" width="18" height="11" rx="2" fill="#b45309" stroke="${tr}" stroke-width="1.2"/>
+      <ellipse cx="168" cy="73" rx="9" ry="6" fill="${gl}" opacity="0.8"/>
+      <rect x="114" y="82" width="16" height="11" rx="3" fill="#dc2626" stroke="#090d16" stroke-width="1.2"/>
+    ` : `
+      <path d="M70 72 L92 86 L110 80" fill="none" stroke="${arm}" stroke-width="10" stroke-linecap="round"/>
+      <rect x="86" y="67" width="66" height="15" rx="2.5" fill="#1e293b" stroke="${st}" stroke-width="1.3"/>
+      <rect x="108" y="61" width="22" height="6" rx="1.5" fill="#475569" stroke="#94a3b8" stroke-width="1"/>
+      <path d="M116 82 L122 97 L131 95 L126 82 Z" fill="#334155" stroke="#090d16" stroke-width="1.2"/>
+      <rect x="152" y="70" width="14" height="7" rx="1" fill="${st}"/>
+      <rect x="92" y="70" width="12" height="8" rx="1" fill="${tr}" opacity="0.85"/>
+    `;
 
-    'ghazghkull': {
-      label: 'Ghazghkull Thraka (Prophet of the Waaagh!)',
-      base: '80mm',
-      primary: '#1e293b',
-      secondary: '#15803d',
-      trim: '#eab308',
-      glow: '#ef4444',
-      artwork: (c) => `
-        <!-- Twin Smoking Mega-Exhaust Stacks -->
-        <rect x="33" y="8" width="9" height="22" rx="1.5" fill="#475569" stroke="#cbd5e1" stroke-width="1.2"/>
-        <rect x="78" y="8" width="9" height="22" rx="1.5" fill="#475569" stroke="#cbd5e1" stroke-width="1.2"/>
-        <!-- Colossal Stomping Mega-Armour Legs -->
-        <path d="M36 66 L26 98 L49 100 L55 76 L65 76 L71 100 L94 98 L84 66 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.8"/>
-        <rect x="25" y="92" width="24" height="8" rx="2" fill="#334155"/>
-        <rect x="71" y="92" width="24" height="8" rx="2" fill="#334155"/>
-        <!-- Towering Horned Bull-Skull Mega-Cowl & Torso -->
-        <path d="M26 24 L94 24 L90 70 L30 70 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="2.2"/>
-        <!-- Iconic Giant Horns -->
-        <path d="M34 26 C18 22 14 10 22 6 C25 14 31 18 42 22 Z" fill="#f1f5f9" stroke="#0f172a" stroke-width="1.4"/>
-        <path d="M86 26 C102 22 106 10 98 6 C95 14 89 18 78 22 Z" fill="#f1f5f9" stroke="#0f172a" stroke-width="1.4"/>
-        <!-- Recessed Ghazghkull Head + Adamantine Skull Plate -->
-        <path d="M47 30 C47 20 73 20 73 30 L74 47 L46 47 Z" fill="${c.secondary}" stroke="#0f172a" stroke-width="1.5"/>
-        <path d="M49 23 L71 23 L68 31 L52 31 Z" fill="#94a3b8"/>
-        <circle cx="54" cy="34" r="2.5" fill="${c.glow}"/>
-        <circle cx="66" cy="34" r="2.5" fill="${c.glow}"/>
-        <rect x="46" y="40" width="28" height="9" fill="#64748b" stroke="#0f172a" stroke-width="1.2"/>
-        <polygon points="50,41 54,35 57,41" fill="#fff"/>
-        <polygon points="63,41 66,35 70,41" fill="#fff"/>
-        <!-- Checkered Goff Shoulder Strip -->
-        <rect x="33" y="54" width="54" height="8" fill="#0f172a"/>
-        <rect x="36" y="55" width="7" height="6" fill="#f8fafc"/>
-        <rect x="50" y="55" width="7" height="6" fill="#f8fafc"/>
-        <rect x="64" y="55" width="7" height="6" fill="#f8fafc"/>
-        <rect x="78" y="55" width="7" height="6" fill="#f8fafc"/>
-        <!-- Gork's Klaw (Massive 4-Pronged Hydraulic Claw, Left) -->
-        <rect x="4" y="42" width="24" height="22" rx="3" fill="${c.primary}" stroke="${c.trim}" stroke-width="2"/>
-        <path d="M6 64 L2 84 L12 78 L13 64 Z" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
-        <path d="M13 64 L14 88 L21 82 L20 64 Z" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
-        <path d="M21 64 L29 84 L22 79 L24 64 Z" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
-        <!-- Mork's Roar (Quad-Barrel Dakka Rotary Cannon, Right) -->
-        <rect x="92" y="42" width="23" height="22" rx="2.5" fill="#334155" stroke="${c.trim}" stroke-width="1.8"/>
-        <rect x="108" y="45" width="10" height="3.5" fill="#94a3b8"/>
-        <rect x="108" y="50" width="10" height="3.5" fill="#94a3b8"/>
-        <rect x="108" y="55" width="10" height="3.5" fill="#94a3b8"/>
-        <rect x="108" y="60" width="10" height="3.5" fill="#94a3b8"/>
-      `
-    },
+    return `
+      ${chosenTrophy}
+      ${gravisCowl}
+      <path d="M70 100 L54 146 L72 149 L84 114 L96 114 L112 149 L130 144 L106 100 Z" fill="${arm}" stroke="#090d16" stroke-width="1.8"/>
+      <path d="M53 141 L74 143 L73 151 L51 149 Z" fill="${sec}" stroke="#090d16" stroke-width="1.4"/>
+      <path d="M110 142 L131 139 L133 148 L112 151 Z" fill="${sec}" stroke="#090d16" stroke-width="1.4"/>
+      <ellipse cx="70" cy="122" rx="8" ry="6" fill="${arm}" stroke="${tr}" stroke-width="1.4"/>
+      <ellipse cx="109" cy="121" rx="8" ry="6" fill="${arm}" stroke="${tr}" stroke-width="1.4"/>
+      <path d="M66 56 L112 56 L105 102 L72 102 Z" fill="${arm}" stroke="#090d16" stroke-width="1.8"/>
+      <rect x="70" y="92" width="38" height="9" rx="2" fill="${sec}" stroke="${tr}" stroke-width="1.1"/>
+      <path d="M76 68 L91 74 L106 68 L101 77 L91 81 L81 77 Z" fill="${tr}"/>
+      <path d="M98 62 C98 46 118 46 122 60 L118 76 L98 74 Z" fill="${arm}" stroke="${tr}" stroke-width="2.2"/>
+      <path d="M52 64 C52 46 76 44 82 60 L78 78 L54 76 Z" fill="${arm}" stroke="${tr}" stroke-width="2.4"/>
+      ${horns}
+      <path d="M78 36 C78 24 102 24 104 37 L106 52 C99 56 84 56 77 51 Z" fill="${arm}" stroke="#090d16" stroke-width="1.6"/>
+      <path d="M92 39 L103 40 L99 44 L91 42 Z" fill="${cfg.glowHex || '#ef4444'}"/>
+      <ellipse cx="97" cy="41" rx="8" ry="4" fill="${gl}" opacity="0.6"/>
+      <path d="M90 48 L103 47 L101 52 L90 52 Z" fill="#1e293b"/>
+      ${weaponArt}
+    `;
+  }
 
-    'csm-legionaries': {
-      label: 'Chaos Legionary (Horned Helm & Chainsword)',
-      base: '32mm',
-      primary: '#991b1b',
-      secondary: '#450a0a',
-      trim: '#d97706',
-      glow: '#22c55e',
-      artwork: (c) => `
-        <!-- Splayed Chaos Anvilus Backpack Thrusters -->
-        <path d="M35 20 L48 30 L72 30 L85 20 L82 40 L38 40 Z" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.4"/>
-        <circle cx="34" cy="21" r="4.5" fill="#1e293b" stroke="${c.trim}" stroke-width="1.4"/>
-        <circle cx="86" cy="21" r="4.5" fill="#1e293b" stroke="${c.trim}" stroke-width="1.4"/>
-        <!-- Greaves with Jagged Trim -->
-        <path d="M46 68 L39 97 L52 98 L56 76 L64 76 L68 98 L81 97 L74 68 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.5"/>
-        <!-- Torso + Chaos Star -->
-        <path d="M43 39 L77 39 L72 68 L48 68 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.6"/>
-        <circle cx="60" cy="52" r="5" fill="none" stroke="${c.trim}" stroke-width="1.6"/>
-        <path d="M60 44 L60 60 M52 52 L68 52 M55 47 L65 57 M65 47 L55 57" stroke="${c.trim}" stroke-width="1.2"/>
-        <!-- Spiked Chaos Pauldrons -->
-        <path d="M29 45 C29 33 44 32 48 42 L45 54 L31 52 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="2"/>
-        <path d="M91 45 C91 33 76 32 72 42 L75 54 L89 52 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="2"/>
-        <polygon points="33,35 26,27 38,33" fill="${c.trim}"/>
-        <polygon points="87,35 94,27 82,33" fill="${c.trim}"/>
-        <!-- Iconic Horned Chaos Helmet -->
-        <path d="M51 25 C51 17 69 17 69 25 L69 35 L51 35 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.4"/>
-        <path d="M51 23 C42 20 39 11 45 7 C46 14 49 17 55 20 Z" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.1"/>
-        <path d="M69 23 C78 20 81 11 75 7 C74 14 71 17 65 20 Z" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.1"/>
-        <path d="M54 27 L58 29 L54 30 Z M66 27 L62 29 L66 30 Z" fill="${c.glow}"/>
-        <!-- Chaos Chainsword (Left) & Boltgun (Right) -->
-        <g transform="rotate(-18 26 42)">
-          <rect x="22" y="14" width="7.5" height="32" rx="1.2" fill="#1e293b" stroke="${c.trim}" stroke-width="1.2"/>
-          <path d="M29.5 16 L33 19 L29.5 22 L33 25 L29.5 28 L33 31 L29.5 34 L33 37 L29.5 40" fill="#cbd5e1"/>
-        </g>
-        <rect x="82" y="50" width="26" height="9" rx="1.5" fill="#1e293b" stroke="${c.trim}" stroke-width="1.2"/>
-        <path d="M96 59 L99 67 L104 66 L101 59 Z" fill="#334155"/>
-      `
-    },
+  function drawTerminatorChassis(u, cfg) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, st = `url(#${u}-steel)`, gl = `url(#${u}-glow)`;
+    const meleeRight = cfg.weapon === 'halberd' ? `
+      <line x1="138" y1="22" x2="128" y2="152" stroke="${st}" stroke-width="4.2"/>
+      <path d="M138 6 L154 28 L142 46 L132 42 L130 22 Z" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.5"/>
+    ` : cfg.weapon === 'sword-claw' ? `
+      <path d="M136 62 L166 12 L154 22 L144 64 Z" fill="#ef4444" stroke="#fde047" stroke-width="1.6"/>
+      <path d="M40 84 L18 118 L34 110 L42 124 L52 104 Z" fill="${tr}" stroke="#090d16" stroke-width="1.5"/>
+    ` : cfg.weapon === 'axe' ? `
+      <!-- Allarus Custodian Castellan Axe + Wrist Balistus -->
+      <line x1="138" y1="20" x2="128" y2="152" stroke="${sec}" stroke-width="4.5"/>
+      <path d="M138 14 L164 20 L158 46 L134 40 Z" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.5"/>
+      <rect x="34" y="76" width="28" height="14" rx="2" fill="#1e293b" stroke="${tr}" stroke-width="1.4"/>
+    ` : `
+      <path d="M46 76 L32 106 L58 112 L68 82 Z" fill="${arm}" stroke="${tr}" stroke-width="2.2"/>
+      <rect x="28" y="102" width="30" height="17" rx="4" fill="${sec}" stroke="${tr}" stroke-width="1.6"/>
+      <line x1="36" y1="104" x2="36" y2="118" stroke="${tr}" stroke-width="1.6"/>
+      <line x1="44" y1="104" x2="44" y2="118" stroke="${tr}" stroke-width="1.6"/>
+      <line x1="52" y1="104" x2="52" y2="118" stroke="${tr}" stroke-width="1.6"/>
+      <rect x="112" y="72" width="46" height="20" rx="3" fill="#1e293b" stroke="${st}" stroke-width="1.5"/>
+      <rect x="157" y="74" width="10" height="5.5" fill="${st}"/>
+      <rect x="157" y="83" width="10" height="5.5" fill="${st}"/>
+      <rect x="128" y="92" width="14" height="13" rx="1.5" fill="#334155"/>
+    `;
+    const trophy = cfg.abaddon ? `
+      <line x1="56" y1="12" x2="66" y2="46" stroke="${tr}" stroke-width="3.2"/>
+      <line x1="118" y1="12" x2="108" y2="46" stroke="${tr}" stroke-width="3.2"/>
+      <path d="M88 26 C96 8 114 14 106 32" fill="none" stroke="#1e293b" stroke-width="5.5" stroke-linecap="round"/>
+    ` : cfg.allarus ? `
+      <path d="M88 30 C102 12 118 16 116 32 C108 26 98 26 90 28 Z" fill="#dc2626"/>
+    ` : '';
+    return `
+      ${trophy}
+      <path d="M52 46 C52 20 128 20 128 46 L132 88 L48 88 Z" fill="${arm}" stroke="#090d16" stroke-width="2"/>
+      <path d="M62 34 L118 34 L114 48 L66 48 Z" fill="${sec}" stroke="${tr}" stroke-width="1.4"/>
+      <path d="M62 100 L48 150 L74 152 L82 116 L98 116 L108 152 L134 148 L116 100 Z" fill="${arm}" stroke="#090d16" stroke-width="2"/>
+      <rect x="46" y="142" width="28" height="10" rx="2.5" fill="${sec}"/>
+      <rect x="108" y="141" width="28" height="10" rx="2.5" fill="${sec}"/>
+      <path d="M32 52 L68 46 L70 86 L30 82 Z" fill="${arm}" stroke="${tr}" stroke-width="2.4"/>
+      <path d="M148 52 L112 46 L110 86 L150 82 Z" fill="${arm}" stroke="${tr}" stroke-width="2.4"/>
+      <path d="M44 62 L56 62 M50 56 L50 74" stroke="#f8fafc" stroke-width="2.8"/>
+      <rect x="66" y="60" width="48" height="42" rx="4" fill="${arm}" stroke="#090d16" stroke-width="1.8"/>
+      <path d="M74 74 L90 80 L106 74 L100 83 L90 86 L80 83 Z" fill="${tr}"/>
+      <path d="M78 46 C78 35 104 35 106 46 L108 62 L98 67 L84 67 L76 62 Z" fill="${cfg.helm || '#e2e8f0'}" stroke="#090d16" stroke-width="1.6"/>
+      <rect x="86" y="49" width="7" height="3.5" rx="1" fill="${cfg.glowHex || '#22c55e'}"/>
+      <rect x="97" y="49" width="7" height="3.5" rx="1" fill="${cfg.glowHex || '#22c55e'}"/>
+      <ellipse cx="95" cy="51" rx="11" ry="4" fill="${gl}" opacity="0.5"/>
+      <path d="M84 59 L101 59 L98 65 L87 65 Z" fill="#475569"/>
+      ${meleeRight}
+    `;
+  }
 
-    'custodian-guard': {
-      label: 'Custodian Guard (Auramite & Guardian Spear)',
-      base: '40mm',
-      primary: '#d97706',
-      secondary: '#92400e',
-      trim: '#fef08a',
-      glow: '#38bdf8',
-      artwork: (c) => `
-        <!-- Flowing Crimson Cloak behind -->
-        <path d="M36 42 L26 95 L94 95 L84 42 Z" fill="#991b1b" stroke="#7f1d1d" stroke-width="1.5"/>
-        <!-- Auramite Greaves -->
-        <path d="M47 67 L40 97 L52 98 L56 76 L64 76 L68 98 L80 97 L73 67 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.5"/>
-        <!-- Sculpted Auramite Cuirass & Pteruges -->
-        <path d="M43 39 L77 39 L73 68 L47 68 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.8"/>
-        <path d="M47 66 L44 77 M53 66 L52 78 M60 66 L60 79 M67 66 L68 78 M73 66 L76 77" stroke="#991b1b" stroke-width="3.2"/>
-        <!-- Ornate Eagle-Wing Pauldrons -->
-        <path d="M26 45 C26 31 44 30 48 41 L46 56 L28 54 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="2.2"/>
-        <path d="M94 45 C94 31 76 30 72 41 L74 56 L92 54 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="2.2"/>
-        <!-- Tall Conical Plumed Custodian Helm -->
-        <path d="M52 24 L60 9 L68 24 L69 36 L51 36 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.5"/>
-        <path d="M60 9 C70 4 78 10 79 20 C73 16 67 16 61 15 Z" fill="#dc2626"/>
-        <rect x="54" y="27" width="4.5" height="2" fill="${c.glow}"/>
-        <rect x="61.5" y="27" width="4.5" height="2" fill="${c.glow}"/>
-        <!-- Towering Guardian Spear (Halberd Polearm + Energy Blade + Integrated Bolter) -->
-        <line x1="92" y1="22" x2="88" y2="98" stroke="#92400e" stroke-width="3.2"/>
-        <rect x="86" y="24" width="12" height="10" rx="1.5" fill="#1e293b" stroke="${c.trim}" stroke-width="1"/>
-        <path d="M92 4 L100 17 L94 25 L88 25 L87 14 Z" fill="${c.glow}" stroke="#e0f2fe" stroke-width="1.3"/>
-      `
-    },
+  function drawDreadnoughtChassis(u, cfg) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, st = `url(#${u}-steel)`, gl = `url(#${u}-glow)`;
+    const rightArm = cfg.ballistus ? `
+      <rect x="128" y="48" width="28" height="28" rx="3" fill="${arm}" stroke="${tr}" stroke-width="2"/>
+      <rect x="148" y="51" width="28" height="8" rx="1.5" fill="${st}"/>
+      <rect x="148" y="64" width="28" height="8" rx="1.5" fill="${st}"/>
+      <ellipse cx="174" cy="55" rx="4" ry="4" fill="${gl}"/><ellipse cx="174" cy="68" rx="4" ry="4" fill="${gl}"/>
+    ` : `
+      <rect x="126" y="48" width="30" height="28" rx="3" fill="${arm}" stroke="${tr}" stroke-width="2"/>
+      <rect x="132" y="72" width="42" height="24" rx="3" fill="#1e293b" stroke="${st}" stroke-width="1.5"/>
+      <rect x="138" y="76" width="28" height="14" rx="3" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.3"/>
+      <ellipse cx="152" cy="83" rx="18" ry="10" fill="${gl}" opacity="0.7"/>
+      <line x1="145" y1="76" x2="145" y2="90" stroke="#0284c7" stroke-width="2"/>
+      <line x1="152" y1="76" x2="152" y2="90" stroke="#0284c7" stroke-width="2"/>
+      <line x1="159" y1="76" x2="159" y2="90" stroke="#0284c7" stroke-width="2"/>
+    `;
+    const leftArm = cfg.ballistus ? `
+      <rect x="18" y="44" width="32" height="36" rx="3" fill="${arm}" stroke="${tr}" stroke-width="2"/>
+      <circle cx="28" cy="54" r="4" fill="#ef4444"/><circle cx="40" cy="54" r="4" fill="#ef4444"/>
+      <circle cx="28" cy="68" r="4" fill="#ef4444"/><circle cx="40" cy="68" r="4" fill="#ef4444"/>
+    ` : `
+      <rect x="18" y="48" width="30" height="28" rx="3" fill="${arm}" stroke="${tr}" stroke-width="2"/>
+      <path d="M18 76 L46 76 L44 106 L14 106 Z" fill="${sec}" stroke="${tr}" stroke-width="1.8"/>
+      <path d="M18 106 L16 120 M26 106 L25 122 M34 106 L34 122 M42 106 L43 118" stroke="${st}" stroke-width="4.2" stroke-linecap="round"/>
+      <rect x="44" y="88" width="16" height="22" rx="2" fill="#475569"/>
+    `;
+    return `
+      <rect x="58" y="14" width="12" height="26" rx="2" fill="${st}" stroke="#090d16" stroke-width="1.3"/>
+      <rect x="110" y="14" width="12" height="26" rx="2" fill="${st}" stroke="#090d16" stroke-width="1.3"/>
+      <path d="M62 102 L48 126 L40 152 L68 154 L76 126 L82 104 Z" fill="${arm}" stroke="#090d16" stroke-width="2"/>
+      <path d="M118 102 L132 126 L140 152 L112 154 L104 126 L98 104 Z" fill="${arm}" stroke="#090d16" stroke-width="2"/>
+      <rect x="36" y="146" width="34" height="10" rx="2" fill="${st}"/><rect x="110" y="146" width="34" height="10" rx="2" fill="${st}"/>
+      <path d="M46 36 L134 36 L128 104 L52 104 Z" fill="${arm}" stroke="${tr}" stroke-width="2.2"/>
+      <rect x="66" y="44" width="48" height="36" rx="3" fill="${sec}" stroke="${tr}" stroke-width="1.6"/>
+      <rect x="74" y="55" width="32" height="6" rx="1.5" fill="#090d16"/>
+      <rect x="80" y="56.5" width="20" height="3" fill="#ef4444"/>
+      <circle cx="56" cy="86" r="5" fill="#1e293b" stroke="${st}" stroke-width="1.4"/>
+      <circle cx="124" cy="86" r="5" fill="#1e293b" stroke="${st}" stroke-width="1.4"/>
+      ${leftArm}
+      ${rightArm}
+    `;
+  }
 
-    'leman-russ': {
-      label: 'Leman Russ Battle Tank (Turret & Sponsons)',
-      base: 'Hull',
-      primary: '#4d7c0f',
-      secondary: '#365314',
-      trim: '#bef264',
-      glow: '#f97316',
-      artwork: (c) => `
-        <!-- Iconic Rhomboid Side Track Units -->
-        <path d="M12 64 L24 48 L96 48 L108 64 L98 92 L22 92 Z" fill="#334155" stroke="#0f172a" stroke-width="2"/>
-        <path d="M18 65 L27 53 L93 53 L102 65 L94 87 L26 87 Z" fill="${c.secondary}" stroke="${c.primary}" stroke-width="2"/>
-        <!-- Track Road Wheels & Links -->
-        <circle cx="32" cy="80" r="5" fill="#1e293b" stroke="#94a3b8" stroke-width="1.2"/>
-        <circle cx="46" cy="80" r="5" fill="#1e293b" stroke="#94a3b8" stroke-width="1.2"/>
-        <circle cx="60" cy="80" r="5" fill="#1e293b" stroke="#94a3b8" stroke-width="1.2"/>
-        <circle cx="74" cy="80" r="5" fill="#1e293b" stroke="#94a3b8" stroke-width="1.2"/>
-        <circle cx="88" cy="80" r="5" fill="#1e293b" stroke="#94a3b8" stroke-width="1.2"/>
-        <!-- Armoured Hull Body & Side Sponson -->
-        <path d="M26 50 L94 50 L90 72 L30 72 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.8"/>
-        <rect x="46" y="58" width="22" height="14" rx="2" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.2"/>
-        <rect x="68" y="62" width="12" height="5" fill="#1e293b"/>
-        <!-- Hull Lascannon -->
-        <rect x="88" y="58" width="19" height="5" rx="1" fill="#1e293b" stroke="#94a3b8" stroke-width="1"/>
-        <!-- Angular Leman Russ Turret + Commander Cupola -->
-        <path d="M35 30 L76 30 L82 50 L30 50 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.8"/>
-        <rect x="40" y="23" width="16" height="7" rx="2" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.1"/>
-        <!-- Thick Battle Cannon Barrel + Muzzle Brake -->
-        <rect x="76" y="34" width="35" height="9" rx="1.5" fill="#1e293b" stroke="#94a3b8" stroke-width="1.3"/>
-        <rect x="107" y="32" width="8" height="13" rx="1.5" fill="#334155" stroke="#cbd5e1" stroke-width="1.2"/>
-        <rect x="33" y="42" width="14" height="3" fill="${c.trim}" opacity="0.7"/>
-      `
-    },
+  // Bespoke Ork Deff Dread (4-armed stompy scrap iron walker with jaw faceplate & saws!)
+  function drawDeffDread(u) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, st = `url(#${u}-steel)`, gl = `url(#${u}-glow)`;
+    return `
+      <!-- Belching Scrap Exhaust Chimneys + Horned Bosspole -->
+      <rect x="52" y="10" width="11" height="32" rx="2" fill="${st}" stroke="#090d16" stroke-width="1.5"/>
+      <rect x="117" y="10" width="11" height="32" rx="2" fill="${st}" stroke="#090d16" stroke-width="1.5"/>
+      <path d="M56 36 C38 26 36 12 48 10 M124 36 C142 26 144 12 132 10" fill="none" stroke="#f8fafc" stroke-width="5" stroke-linecap="round"/>
+      <!-- Stompy Piston Legs -->
+      <path d="M62 104 L46 130 L42 152 L68 152 L74 126 Z" fill="${st}" stroke="#090d16" stroke-width="2"/>
+      <path d="M118 104 L134 130 L138 152 L112 152 L106 126 Z" fill="${st}" stroke="#090d16" stroke-width="2"/>
+      <!-- Riveted Cylindrical Iron Barrel Hull -->
+      <path d="M46 42 C54 28 126 28 134 42 L138 106 L42 106 Z" fill="${arm}" stroke="#090d16" stroke-width="2.2"/>
+      <!-- Iconic Ork Skull-Jaw Faceplate -->
+      <rect x="58" y="48" width="64" height="34" rx="4" fill="${sec}" stroke="${tr}" stroke-width="2"/>
+      <circle cx="76" cy="60" r="4.5" fill="#ef4444"/><circle cx="104" cy="60" r="4.5" fill="#ef4444"/>
+      <path d="M64 76 L72 68 L80 76 L88 68 L96 76 L104 68 L112 76" fill="#f8fafc" stroke="#090d16" stroke-width="1.3"/>
+      <!-- 4 Brutal Articulated Arms: Buzzsaw, Dread Klaws, Skorcha -->
+      <path d="M44 58 L16 44 L8 62 L24 66 Z" fill="${st}" stroke="${tr}" stroke-width="1.6"/>
+      <circle cx="18" cy="96" r="14" fill="${st}" stroke="${tr}" stroke-width="2" stroke-dasharray="5 3"/>
+      <path d="M136 58 L166 48 L174 64 L156 66 Z" fill="${st}" stroke="${tr}" stroke-width="1.6"/>
+      <rect x="134" y="84" width="38" height="14" rx="2" fill="#1e293b" stroke="#f97316" stroke-width="1.5"/>
+      <ellipse cx="173" cy="91" rx="8" ry="6" fill="${gl}" opacity="0.8"/>
+    `;
+  }
 
-    'termagant': {
-      label: 'Tyranid Termagant (Fleshborer Bio-Form)',
-      base: '28.5mm',
-      primary: '#e2d9f3',
-      secondary: '#7e22ce',
-      trim: '#c084fc',
-      glow: '#facc15',
-      artwork: (c) => `
-        <!-- Whipping Barbed Tail -->
-        <path d="M35 66 C16 66 10 52 18 42 C22 37 26 43 22 48" fill="none" stroke="${c.primary}" stroke-width="5" stroke-linecap="round"/>
-        <!-- Digitigrade Hooved Hind Legs -->
-        <path d="M44 64 L33 78 L42 94 L35 96" fill="none" stroke="${c.primary}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M58 64 L54 78 L63 94 L57 96" fill="none" stroke="${c.primary}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-        <!-- Crouched Organic Ribbed Body -->
-        <ellipse cx="56" cy="60" rx="22" ry="12" fill="${c.primary}" stroke="#4c1d95" stroke-width="1.5"/>
-        <!-- Segmented Chitin Dorsal Carapace -->
-        <path d="M32 56 C38 42 66 40 78 52 C68 55 44 59 32 56 Z" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.6"/>
-        <path d="M44 46 L48 55 M56 44 L59 54 M68 46 L69 53" stroke="${c.trim}" stroke-width="1.3"/>
-        <!-- Crested Alien Head & Fanged Maw -->
-        <path d="M72 44 L98 46 L90 54 L100 58 L78 59 Z" fill="${c.secondary}" stroke="#0f172a" stroke-width="1.4"/>
-        <circle cx="86" cy="49" r="2" fill="${c.glow}"/>
-        <!-- Symbiotic Fleshborer Rifle -->
-        <path d="M62 64 L78 73 L96 71" fill="none" stroke="${c.primary}" stroke-width="5" stroke-linecap="round"/>
-        <path d="M72 67 L105 64 L108 72 L75 76 Z" fill="#9333ea" stroke="${c.trim}" stroke-width="1.3"/>
-        <circle cx="84" cy="71" r="2.2" fill="#f43f5e"/>
-        <circle cx="94" cy="70" r="2.2" fill="#f43f5e"/>
-      `
-    },
+  // Bespoke Grey Knights Nemesis Dreadknight (Exo-harness with Terminator pilot + Greathammer)
+  function drawDreadknight(u) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, st = `url(#${u}-steel)`, gl = `url(#${u}-glow)`;
+    return `
+      <!-- Tall Exo-Frame Struts + Shoulder Shields -->
+      <path d="M48 34 L132 34 L126 98 L54 98 Z" fill="${sec}" stroke="${tr}" stroke-width="2"/>
+      <path d="M36 44 L62 34 L62 72 L36 68 Z" fill="${arm}" stroke="${tr}" stroke-width="2.2"/>
+      <path d="M144 44 L118 34 L118 72 L144 68 Z" fill="${arm}" stroke="${tr}" stroke-width="2.2"/>
+      <!-- Long Hydraulic Exo-Walker Legs -->
+      <path d="M62 96 L48 128 L44 154 L70 154 L78 124 L84 98 Z" fill="${arm}" stroke="#090d16" stroke-width="2"/>
+      <path d="M118 96 L132 128 L136 154 L110 154 L102 124 L96 98 Z" fill="${arm}" stroke="#090d16" stroke-width="2"/>
+      <!-- Grey Knight Pilot Strapped Inside Chest Harness -->
+      <rect x="72" y="42" width="36" height="44" rx="4" fill="${arm}" stroke="${tr}" stroke-width="1.6"/>
+      <circle cx="90" cy="48" r="9" fill="#e2e8f0" stroke="#090d16" stroke-width="1.4"/>
+      <rect x="85" y="47" width="10" height="3" fill="#38bdf8"/>
+      <!-- Left Arm: Heavy Psycannon -->
+      <rect x="12" y="68" width="42" height="16" rx="2.5" fill="#1e293b" stroke="${tr}" stroke-width="1.5"/>
+      <!-- Right Arm: Colossal Nemesis Daemon Greathammer -->
+      <line x1="146" y1="24" x2="140" y2="144" stroke="${st}" stroke-width="5"/>
+      <rect x="128" y="10" width="38" height="22" rx="3" fill="${arm}" stroke="#38bdf8" stroke-width="2"/>
+      <ellipse cx="147" cy="21" rx="16" ry="12" fill="${gl}" opacity="0.5"/>
+    `;
+  }
 
-    'hive-tyrant': {
-      label: 'Tyranid Hive Tyrant (Bonesword & Talons)',
-      base: '60mm',
-      primary: '#e2d9f3',
-      secondary: '#6b21a8',
-      trim: '#d8b4fe',
-      glow: '#facc15',
-      artwork: (c) => `
-        <!-- Long Spiked Tail -->
-        <path d="M44 72 C20 76 14 92 28 96" fill="none" stroke="${c.primary}" stroke-width="6" stroke-linecap="round"/>
-        <!-- Massive Hooved Monstrous Legs -->
-        <path d="M48 64 L36 81 L44 97" fill="none" stroke="${c.primary}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M72 64 L84 81 L76 97" fill="none" stroke="${c.primary}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-        <!-- Dorsal Chimney Spore Vents & Ribbed Torso -->
-        <path d="M36 22 L44 38 M46 16 L52 35 M74 16 L68 35 M84 22 L76 38" stroke="${c.secondary}" stroke-width="5.5" stroke-linecap="round"/>
-        <path d="M42 36 L78 36 L74 70 L46 70 Z" fill="${c.primary}" stroke="#4c1d95" stroke-width="1.6"/>
-        <path d="M38 35 C45 27 75 27 82 35 L76 52 L44 52 Z" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.6"/>
-        <!-- Iconic Triple-Horned Crown Crest Head -->
-        <path d="M46 28 L60 7 L74 28 L68 42 L52 42 Z" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.8"/>
-        <path d="M51 22 L43 10 L56 20 M69 22 L77 10 L64 20" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.2"/>
-        <circle cx="55" cy="34" r="2.2" fill="${c.glow}"/>
-        <circle cx="65" cy="34" r="2.2" fill="${c.glow}"/>
-        <!-- Lower Pair: Curved Scything Talons -->
-        <path d="M45 55 L26 62 L18 79" fill="none" stroke="#dc2626" stroke-width="4.5" stroke-linecap="round"/>
-        <path d="M75 55 L94 62 L102 79" fill="none" stroke="#dc2626" stroke-width="4.5" stroke-linecap="round"/>
-        <!-- Upper Right Arm: Monstrous Bonesword -->
-        <path d="M42 42 L26 36 L14 14 L24 18 L30 34 Z" fill="#f8fafc" stroke="#dc2626" stroke-width="1.5"/>
-        <!-- Upper Left Arm: Barbed Lash Whip -->
-        <path d="M78 42 C96 36 108 26 104 14 C100 8 92 14 96 20" fill="none" stroke="#be123c" stroke-width="3.5" stroke-linecap="round"/>
-      `
-    },
+  // Bespoke Chaos Forgefiend Daemon Engine (4-legged brass beast with triple glowing Ectoplasma Cannons)
+  function drawForgefiend(u) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, st = `url(#${u}-steel)`, gl = `url(#${u}-glow)`;
+    return `
+      <!-- Four Clawed Mechanical Daemon Legs -->
+      <path d="M46 104 L28 130 L34 150 M72 104 L62 132 L68 152 M108 104 L118 132 L112 152 M132 104 L150 130 L144 150" fill="none" stroke="${sec}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Horned Brass-Trimmed Daemon Engine Carapace -->
+      <path d="M32 76 C44 46 124 44 142 74 L132 110 L40 110 Z" fill="${arm}" stroke="${tr}" stroke-width="2.6"/>
+      <path d="M56 54 L46 32 L68 48 M84 50 L80 26 L96 46 M112 54 L120 30 L124 52" fill="${tr}" stroke="#090d16" stroke-width="1.2"/>
+      <!-- Glowing Ectoplasma Cannon Maw + Twin Side Cannons -->
+      <path d="M126 68 L156 62 L166 76 L154 94 L126 92 Z" fill="${sec}" stroke="${tr}" stroke-width="2"/>
+      <ellipse cx="162" cy="78" rx="9" ry="7" fill="#22c55e" stroke="#bbf7d0" stroke-width="1.5"/>
+      <ellipse cx="162" cy="78" rx="14" ry="10" fill="${gl}" opacity="0.7"/>
+      <rect x="92" y="84" width="54" height="16" rx="3" fill="#1e293b" stroke="${tr}" stroke-width="1.8"/>
+      <rect x="118" y="88" width="24" height="8" rx="2" fill="#22c55e"/>
+    `;
+  }
 
-    'necron-warriors': {
-      label: 'Necron Warrior (Living Metal & Gauss Flayer)',
-      base: '32mm',
-      primary: '#94a3b8',
-      secondary: '#334155',
-      trim: '#cbd5e1',
-      glow: '#10b981',
-      artwork: (c) => `
-        <!-- Gaunt Skeletal Legs -->
-        <path d="M50 66 L44 82 L47 97 M70 66 L76 82 L73 97" fill="none" stroke="${c.primary}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-        <circle cx="44" cy="82" r="3" fill="${c.secondary}"/>
-        <circle cx="76" cy="82" r="3" fill="${c.secondary}"/>
-        <!-- Ribbed Spine & Pelvis -->
-        <path d="M48 62 L72 62 L66 70 L54 70 Z" fill="${c.secondary}" stroke="${c.primary}" stroke-width="1.2"/>
-        <line x1="60" y1="44" x2="60" y2="63" stroke="${c.primary}" stroke-width="4"/>
-        <!-- Hunched Angular Shoulders & Cartouche Chest -->
-        <path d="M35 38 L85 38 L76 55 L44 55 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.5"/>
-        <polygon points="60,41 66,47 60,54 54,47" fill="${c.secondary}" stroke="${c.glow}" stroke-width="1.3"/>
-        <circle cx="60" cy="47.5" r="2" fill="${c.glow}"/>
-        <!-- Necron Death-Mask Metallic Skull -->
-        <path d="M52 24 C52 16 68 16 68 24 L66 36 L54 36 Z" fill="${c.trim}" stroke="#0f172a" stroke-width="1.4"/>
-        <rect x="54.5" y="25" width="4" height="2.4" rx="0.8" fill="${c.glow}"/>
-        <rect x="61.5" y="25" width="4" height="2.4" rx="0.8" fill="${c.glow}"/>
-        <line x1="56" y1="32" x2="64" y2="32" stroke="#0f172a" stroke-width="1.3"/>
-        <!-- Gauss Flayer with Glowing Green Energy Rod & Axe Bayonet -->
-        <path d="M38 45 L47 58 M82 45 L72 58" stroke="${c.primary}" stroke-width="4.5" stroke-linecap="round"/>
-        <rect x="42" y="53" width="56" height="8" rx="1.5" fill="#1e293b" stroke="#64748b" stroke-width="1.1"/>
-        <rect x="52" y="55.5" width="38" height="3" rx="1" fill="${c.glow}"/>
-        <path d="M84 61 L99 61 L96 71 L86 67 Z" fill="${c.trim}" stroke="#0f172a" stroke-width="1.1"/>
-      `
-    },
+  // Bespoke Adeptus Mechanicus Kataphron Breacher (Heavy Tank-Tread Cyborg Servitor)
+  function drawKataphron(u) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, st = `url(#${u}-steel)`, gl = `url(#${u}-glow)`;
+    return `
+      <!-- Armored Mini-Tank Track Chassis -->
+      <path d="M32 112 L46 98 L134 98 L148 112 L138 148 L42 148 Z" fill="#1e293b" stroke="#090d16" stroke-width="2"/>
+      <path d="M40 114 L50 104 L130 104 L140 114 L132 142 L48 142 Z" fill="${sec}" stroke="${tr}" stroke-width="1.8"/>
+      <circle cx="58" cy="132" r="7" fill="#0f172a" stroke="${st}" stroke-width="1.5"/>
+      <circle cx="90" cy="132" r="7" fill="#0f172a" stroke="${st}" stroke-width="1.5"/>
+      <circle cx="122" cy="132" r="7" fill="#0f172a" stroke="${st}" stroke-width="1.5"/>
+      <!-- Cyborg Servitor Upper Torso + Hooded Mechanicus Head -->
+      <path d="M56 54 L118 54 L126 100 L48 100 Z" fill="${arm}" stroke="${tr}" stroke-width="2"/>
+      <circle cx="88" cy="40" r="14" fill="#cbd5e1" stroke="#090d16" stroke-width="1.6"/>
+      <path d="M72 38 C74 22 102 22 104 38 Z" fill="${arm}" stroke="${tr}" stroke-width="1.4"/>
+      <circle cx="94" cy="41" r="3.5" fill="#38bdf8"/>
+      <!-- Heavy Arc Rifle (Right) + Hydraulic Claw (Left) -->
+      <rect x="108" y="64" width="60" height="16" rx="2.5" fill="#1e293b" stroke="${st}" stroke-width="1.5"/>
+      <rect x="132" y="68" width="32" height="8" rx="1.5" fill="#38bdf8"/>
+      <ellipse cx="168" cy="72" rx="8" ry="7" fill="${gl}" opacity="0.75"/>
+      <path d="M52 72 L24 72 L16 88 L34 86 Z" fill="${st}" stroke="${tr}" stroke-width="1.6"/>
+    `;
+  }
 
-    'wraithguard': {
-      label: 'Aeldari Wraithguard (Spirit-Helm & Wraithcannon)',
-      base: '40mm',
-      primary: '#f8fafc',
-      secondary: '#0369a1',
-      trim: '#38bdf8',
-      glow: '#f43f5e',
-      artwork: (c) => `
-        <!-- Tall Elegant Wraith Legs -->
-        <path d="M51 64 L43 97 L51 98 L58 72 L62 72 L69 98 L77 97 L69 64 Z" fill="${c.secondary}" stroke="#0f172a" stroke-width="1.4"/>
-        <!-- Narrow Wasp-Waist & High-Collared Curved Shoulder Vanes -->
-        <path d="M32 34 L46 42 L74 42 L88 34 L82 52 L67 65 L53 65 L38 52 Z" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.5"/>
-        <path d="M30 28 C30 20 40 24 44 38 M90 28 C90 20 80 24 76 38" fill="none" stroke="${c.primary}" stroke-width="5" stroke-linecap="round"/>
-        <!-- Spirit Stone Chest Gem -->
-        <ellipse cx="60" cy="50" rx="3.5" ry="5" fill="${c.glow}" stroke="${c.trim}" stroke-width="1.2"/>
-        <!-- Unmistakable Elongated Smooth Domed Spirit-Helm -->
-        <path d="M52 38 C50 18 55 7 60 7 C65 7 70 18 68 38 C64 42 56 42 52 38 Z" fill="${c.primary}" stroke="#0f172a" stroke-width="1.5"/>
-        <ellipse cx="60" cy="18" rx="2.5" ry="4" fill="${c.trim}" opacity="0.7"/>
-        <!-- Oversized Sweeping Wraithcannon -->
-        <path d="M40 48 L50 57 M80 48 L68 57" stroke="${c.secondary}" stroke-width="5" stroke-linecap="round"/>
-        <path d="M46 54 L96 47 L106 54 L96 62 L46 60 Z" fill="${c.primary}" stroke="${c.secondary}" stroke-width="1.5"/>
-        <line x1="60" y1="55" x2="98" y2="54" stroke="${c.trim}" stroke-width="2.5"/>
-        <circle cx="64" cy="55" r="2.6" fill="${c.glow}"/>
-      `
-    },
+  // Bespoke Aeldari Wraithguard (Sleek 40mm Spirit-Helm Infantry holding Wraithcannon — NO Bright Lances!)
+  function drawWraithguard(u) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, gl = `url(#${u}-glow)`;
+    return `
+      <path d="M74 96 L62 148 L76 150 L86 110 L94 110 L106 150 L120 146 L104 96 Z" fill="${arm}" stroke="#090d16" stroke-width="1.8"/>
+      <path d="M54 58 L76 66 L104 66 L124 58 L114 82 L102 98 L78 98 L64 82 Z" fill="${arm}" stroke="${tr}" stroke-width="1.8"/>
+      <path d="M50 48 C50 38 64 42 70 60 M128 48 C128 38 114 42 108 60" fill="none" stroke="#f8fafc" stroke-width="6" stroke-linecap="round"/>
+      <ellipse cx="90" cy="78" rx="4.5" ry="6.5" fill="#f43f5e" stroke="#f8fafc" stroke-width="1.2"/>
+      <!-- Elongated Smooth Spirit-Helm -->
+      <path d="M78 58 C76 28 84 12 91 12 C99 12 106 28 103 58 C97 64 84 64 78 58 Z" fill="#f8fafc" stroke="#090d16" stroke-width="1.8"/>
+      <!-- Two-Handed Oversized Wraithcannon -->
+      <path d="M68 74 L84 86 L102 82" fill="none" stroke="${arm}" stroke-width="8" stroke-linecap="round"/>
+      <path d="M84 74 L158 64 L172 76 L156 88 L84 86 Z" fill="#f8fafc" stroke="${arm}" stroke-width="1.8"/>
+      <line x1="104" y1="76" x2="162" y2="75" stroke="#38bdf8" stroke-width="3.5"/>
+      <ellipse cx="168" cy="76" rx="8" ry="7" fill="${gl}" opacity="0.7"/>
+    `;
+  }
 
-    'crisis-battlesuit': {
-      label: 'T\'au XV8 Crisis Battlesuit (Jetpack & Twin Cannons)',
-      base: '50mm',
-      primary: '#f8fafc',
-      secondary: '#ea580c',
-      trim: '#334155',
-      glow: '#38bdf8',
-      artwork: (c) => `
-        <!-- Twin Dorsal Jetpack Thrusters + Sweeping Antenna Fins -->
-        <rect x="33" y="16" width="12" height="24" rx="2" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.4"/>
-        <rect x="75" y="16" width="12" height="24" rx="2" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.4"/>
-        <line x1="45" y1="18" x2="41" y2="6" stroke="${c.trim}" stroke-width="2"/>
-        <line x1="75" y1="18" x2="79" y2="6" stroke="${c.trim}" stroke-width="2"/>
-        <!-- Angular Mecha Reverse-Knee Legs -->
-        <path d="M46 64 L36 80 L45 96 L36 98 L53 98 L56 76 L64 76 L67 98 L84 98 L75 96 L84 80 L74 64 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.5"/>
-        <!-- Geometric Boxy XV8 Torso -->
-        <path d="M39 34 L81 34 L76 66 L44 66 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.8"/>
-        <rect x="46" y="40" width="28" height="16" rx="2" fill="${c.secondary}"/>
-        <circle cx="60" cy="48" r="4.5" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.2"/>
-        <!-- Rectangular T'au Sensor Head -->
-        <rect x="52" y="21" width="16" height="12" rx="2" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.4"/>
-        <circle cx="60" cy="27" r="3.2" fill="${c.glow}" stroke="#0f172a" stroke-width="1"/>
-        <!-- Twin Arm-Mounted Burst Cannons -->
-        <rect x="16" y="40" width="22" height="14" rx="2" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.5"/>
-        <rect x="6" y="43" width="14" height="3" fill="#475569"/>
-        <rect x="6" y="48" width="14" height="3" fill="#475569"/>
-        <rect x="82" y="40" width="22" height="14" rx="2" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.5"/>
-        <rect x="100" y="43" width="14" height="3" fill="#475569"/>
-        <rect x="100" y="48" width="14" height="3" fill="#475569"/>
-      `
-    },
+  // Bespoke Adepta Sororitas Paragon Warsuit (Open exo-suit with Battle Sister pilot + Multi-Melta & Mace)
+  function drawParagonWarsuit(u) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, st = `url(#${u}-steel)`, gl = `url(#${u}-glow)`;
+    return `
+      <!-- Gothic Shoulder Grenade Pods + Fleur-de-Lis Crest -->
+      <rect x="46" y="24" width="20" height="22" rx="2" fill="${sec}" stroke="${tr}" stroke-width="1.6"/>
+      <rect x="114" y="24" width="20" height="22" rx="2" fill="${sec}" stroke="${tr}" stroke-width="1.6"/>
+      <!-- Sleek Armored Walker Legs -->
+      <path d="M68 96 L52 126 L56 152 L74 152 L82 124 L86 98 Z" fill="${arm}" stroke="${tr}" stroke-width="1.8"/>
+      <path d="M112 96 L128 126 L124 152 L106 152 L98 124 L94 98 Z" fill="${arm}" stroke="${tr}" stroke-width="1.8"/>
+      <!-- Exo-Suit Chest + Battle Sister Pilot -->
+      <path d="M56 48 L124 48 L116 98 L64 98 Z" fill="${arm}" stroke="${tr}" stroke-width="2"/>
+      <circle cx="90" cy="40" r="11" fill="#f8fafc" stroke="#090d16" stroke-width="1.5"/>
+      <path d="M78 36 C82 26 98 26 102 36" fill="none" stroke="#e2e8f0" stroke-width="4"/>
+      <!-- Right Arm: Multi-Melta -->
+      <rect x="122" y="64" width="44" height="16" rx="2" fill="#1e293b" stroke="${tr}" stroke-width="1.5"/>
+      <ellipse cx="168" cy="72" rx="7" ry="6" fill="${gl}" opacity="0.75"/>
+      <!-- Left Arm: Heavy Paragon War Mace -->
+      <line x1="46" y1="68" x2="22" y2="24" stroke="${st}" stroke-width="4.5"/>
+      <circle cx="20" cy="22" r="10" fill="${tr}" stroke="#090d16" stroke-width="1.5"/>
+    `;
+  }
 
-    'knight-paladin': {
-      label: 'Imperial Knight Paladin (Battle Cannon & Chainsword)',
-      base: '170×105mm',
-      primary: '#6d28d9',
-      secondary: '#1e1b4b',
-      trim: '#eab308',
-      glow: '#38bdf8',
-      artwork: (c) => `
-        <!-- Top Exhaust Chimneys & Carapace Mount -->
-        <rect x="40" y="7" width="7" height="14" rx="1" fill="#475569" stroke="${c.trim}" stroke-width="1"/>
-        <rect x="73" y="7" width="7" height="14" rx="1" fill="#475569" stroke="${c.trim}" stroke-width="1"/>
-        <!-- Towering Armoured Walker Legs -->
-        <path d="M40 62 L29 82 L26 98 L45 99 L49 81 L54 66 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.7"/>
-        <path d="M80 62 L91 82 L94 98 L75 99 L71 81 L66 66 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.7"/>
-        <!-- Hanging Heraldic Banner Tabard -->
-        <path d="M53 63 L67 63 L65 86 L60 92 L55 86 Z" fill="#dc2626" stroke="${c.trim}" stroke-width="1.4"/>
-        <!-- Massive Arched Cathedral Carapace -->
-        <path d="M23 36 C25 14 95 14 97 36 L92 54 L28 54 Z" fill="${c.primary}" stroke="${c.trim}" stroke-width="2.2"/>
-        <path d="M35 34 L85 34 L79 64 L41 64 Z" fill="${c.secondary}" stroke="${c.trim}" stroke-width="1.6"/>
-        <!-- Recessed Knightly Faceplate Mask + Tilting Shield -->
-        <path d="M52 33 L68 33 L66 47 L60 51 L54 47 Z" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.4"/>
-        <rect x="54.5" y="38" width="4" height="2.4" fill="${c.glow}"/>
-        <rect x="61.5" y="38" width="4" height="2.4" fill="${c.glow}"/>
-        <path d="M34 38 L44 38 L44 49 L39 53 L34 49 Z" fill="#dc2626" stroke="${c.trim}" stroke-width="1.3"/>
-        <!-- Right Arm: Rapid-Fire Battle Cannon -->
-        <rect x="6" y="40" width="22" height="14" rx="2" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.6"/>
-        <rect x="2" y="54" width="12" height="28" rx="1.5" fill="#1e293b" stroke="#94a3b8" stroke-width="1.2"/>
-        <rect x="4" y="79" width="8" height="6" fill="#475569"/>
-        <!-- Left Arm: Colossal Reaper Chainsword -->
-        <rect x="92" y="40" width="22" height="14" rx="2" fill="${c.primary}" stroke="${c.trim}" stroke-width="1.6"/>
-        <rect x="99" y="54" width="11" height="36" rx="1.5" fill="#1e293b" stroke="${c.trim}" stroke-width="1.4"/>
-        <path d="M110 56 L115 60 L110 64 L115 68 L110 72 L115 76 L110 80 L115 84 L110 88" fill="#e2e8f0"/>
-      `
+  // Bespoke Genestealer Cults Aberrant (Hunched purple mutant wielding giant industrial Power Hammer)
+  function drawAberrant(u) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, st = `url(#${u}-steel)`;
+    return `
+      <path d="M66 100 L54 148 L74 150 L84 116 L96 116 L108 150 L126 146 L112 100 Z" fill="${sec}" stroke="#090d16" stroke-width="1.8"/>
+      <!-- Hunched Asymmetric Muscular Mutant Torso -->
+      <path d="M50 56 C56 38 118 40 124 62 L116 104 L60 104 Z" fill="${arm}" stroke="#090d16" stroke-width="2"/>
+      <!-- Ribbed Genestealer Hybrid Cranium -->
+      <ellipse cx="94" cy="46" rx="15" ry="13" fill="${arm}" stroke="#090d16" stroke-width="1.6"/>
+      <path d="M84 36 C92 34 100 36 106 40" fill="none" stroke="${sec}" stroke-width="2.5"/>
+      <circle cx="99" cy="47" r="2.5" fill="#facc15"/>
+      <!-- Colossal Industrial Power Hammer held overhead -->
+      <path d="M60 72 L118 76 L136 56" fill="none" stroke="${arm}" stroke-width="12" stroke-linecap="round"/>
+      <line x1="126" y1="74" x2="148" y2="22" stroke="${st}" stroke-width="5"/>
+      <rect x="130" y="10" width="38" height="20" rx="3" fill="${st}" stroke="${tr}" stroke-width="2"/>
+    `;
+  }
+
+  // Bespoke Primaris Gladiator Lancer Hover Grav-Tank (Antigrav plates + long sleek Laser Destroyer!)
+  function drawGladiatorHoverTank(u) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, st = `url(#${u}-steel)`, gl = `url(#${u}-glow)`;
+    return `
+      <!-- Floating Antigrav Hover Glow Shadow + Repulsor Plates -->
+      <ellipse cx="90" cy="144" rx="68" ry="10" fill="#38bdf8" opacity="0.22"/>
+      <path d="M22 104 L42 74 L144 74 L164 102 L152 128 L28 128 Z" fill="${arm}" stroke="#090d16" stroke-width="2.2"/>
+      <path d="M30 124 L150 124 L144 134 L36 134 Z" fill="${st}" stroke="#38bdf8" stroke-width="1.4"/>
+      <rect x="52" y="88" width="76" height="16" rx="2" fill="${sec}" stroke="${tr}" stroke-width="1.4"/>
+      <!-- Sleek Angular Gladiator Turret + Long Lancer Laser Destroyer -->
+      <path d="M46 48 L108 48 L118 74 L38 74 Z" fill="${arm}" stroke="${tr}" stroke-width="2"/>
+      <rect x="108" y="54" width="64" height="10" rx="2" fill="${st}" stroke="#090d16" stroke-width="1.4"/>
+      <rect x="128" y="57" width="38" height="4" fill="#38bdf8"/>
+      <ellipse cx="173" cy="59" rx="7" ry="6" fill="${gl}" opacity="0.85"/>
+    `;
+  }
+
+  function drawWraithlord(u) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, st = `url(#${u}-steel)`, gl = `url(#${u}-glow)`;
+    return `
+      <line x1="60" y1="54" x2="48" y2="10" stroke="${sec}" stroke-width="5.5" stroke-linecap="round"/>
+      <line x1="116" y1="54" x2="132" y2="12" stroke="${sec}" stroke-width="5.5" stroke-linecap="round"/>
+      <rect x="44" y="6" width="8" height="18" rx="2" fill="${st}"/>
+      <rect x="128" y="8" width="8" height="18" rx="2" fill="${st}"/>
+      <ellipse cx="132" cy="8" rx="8" ry="8" fill="${gl}" opacity="0.8"/>
+      <path d="M76 92 L62 152 L74 154 L86 106 L94 106 L108 154 L120 151 L104 92 Z" fill="${arm}" stroke="#090d16" stroke-width="1.8"/>
+      <path d="M84 94 L98 94 L100 138 L91 146 L82 138 Z" fill="#f8fafc" stroke="${tr}" stroke-width="1.6"/>
+      <path d="M91 106 L91 132 M86 116 L96 116" stroke="#dc2626" stroke-width="2.4"/>
+      <path d="M52 54 L76 62 L106 62 L128 54 L118 78 L102 96 L78 96 L62 78 Z" fill="${arm}" stroke="${tr}" stroke-width="2"/>
+      <ellipse cx="90" cy="76" rx="5" ry="7.5" fill="#38bdf8" stroke="#f8fafc" stroke-width="1.3"/>
+      <path d="M78 58 C75 26 83 8 92 8 C101 8 108 26 104 58 C97 64 84 64 78 58 Z" fill="#f8fafc" stroke="#090d16" stroke-width="1.8"/>
+      <ellipse cx="92" cy="24" rx="4" ry="8" fill="#38bdf8" opacity="0.55"/>
+      <path d="M58 68 L44 92 L58 98" fill="none" stroke="${arm}" stroke-width="7.5" stroke-linecap="round"/>
+      <rect x="44" y="92" width="22" height="9" rx="2" fill="#1e293b" stroke="${st}" stroke-width="1.2"/>
+      <path d="M122 68 L138 92 L148 86" fill="none" stroke="${arm}" stroke-width="7.5" stroke-linecap="round"/>
+      <line x1="146" y1="88" x2="132" y2="152" stroke="${st}" stroke-width="3.5"/>
+      <path d="M146 86 L166 18 L174 34 L154 90 Z" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.6"/>
+      <ellipse cx="162" cy="46" rx="12" ry="26" fill="${gl}" opacity="0.45"/>
+    `;
+  }
+
+  function drawArmigerWalker(u, cfg) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, st = `url(#${u}-steel)`, gl = `url(#${u}-glow)`;
+    const rightWeapon = cfg.brigand ? `
+      <rect x="128" y="64" width="44" height="22" rx="3" fill="#1e293b" stroke="${tr}" stroke-width="1.6"/>
+      <line x1="142" y1="69" x2="176" y2="69" stroke="${st}" stroke-width="3"/>
+      <line x1="142" y1="75" x2="176" y2="75" stroke="${st}" stroke-width="3"/>
+      <line x1="142" y1="81" x2="176" y2="81" stroke="${st}" stroke-width="3"/>
+    ` : `
+      <rect x="124" y="64" width="48" height="18" rx="2.5" fill="#1e293b" stroke="${tr}" stroke-width="1.6"/>
+      <rect x="150" y="67" width="24" height="12" rx="2" fill="#b45309" stroke="#fbbf24" stroke-width="1.3"/>
+      <circle cx="157" cy="73" r="2.2" fill="#fef08a"/><circle cx="164" cy="73" r="2.2" fill="#fef08a"/>
+      <ellipse cx="174" cy="73" rx="6" ry="6" fill="${gl}" opacity="0.75"/>
+    `;
+    const leftWeapon = cfg.brigand ? `
+      <rect x="10" y="68" width="42" height="16" rx="2" fill="#1e293b" stroke="${tr}" stroke-width="1.5"/>
+    ` : `
+      <g transform="rotate(14 36 88)">
+        <rect x="22" y="54" width="18" height="62" rx="2.5" fill="${sec}" stroke="${tr}" stroke-width="1.8"/>
+        <path d="M40 58 L48 64 L40 70 L48 76 L40 82 L48 88 L40 94 L48 100 L40 106 L48 112" fill="${st}" stroke="#090d16" stroke-width="1"/>
+      </g>
+    `;
+    return `
+      <rect x="78" y="18" width="24" height="14" rx="2" fill="${st}" stroke="${tr}" stroke-width="1.3"/>
+      <rect x="102" y="21" width="16" height="6" fill="#334155"/>
+      <path d="M68 96 L48 124 L56 150 L42 154 L70 154 L76 126 L84 100 Z" fill="${st}" stroke="#090d16" stroke-width="1.8"/>
+      <path d="M108 96 L128 124 L120 150 L136 154 L106 154 L100 126 L94 100 Z" fill="${st}" stroke="#090d16" stroke-width="1.8"/>
+      <path d="M52 122 L72 122 L68 148 L48 148 Z" fill="${arm}" stroke="${tr}" stroke-width="1.8"/>
+      <path d="M108 122 L128 122 L132 148 L112 148 Z" fill="${arm}" stroke="${tr}" stroke-width="1.8"/>
+      <path d="M44 48 C50 26 130 26 138 48 L130 88 L50 88 Z" fill="${arm}" stroke="${tr}" stroke-width="2.4"/>
+      <path d="M64 46 L116 46 L112 96 L68 96 Z" fill="${sec}" stroke="${tr}" stroke-width="1.8"/>
+      <path d="M84 52 L110 52 L106 74 L97 80 L86 74 Z" fill="${st}" stroke="#090d16" stroke-width="1.6"/>
+      <rect x="92" y="60" width="14" height="4" rx="1" fill="${cfg.glowHex || '#38bdf8'}"/>
+      <ellipse cx="99" cy="62" rx="10" ry="5" fill="${gl}" opacity="0.65"/>
+      ${leftWeapon}
+      ${rightWeapon}
+    `;
+  }
+
+  function drawKnightPaladin(u) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, st = `url(#${u}-steel)`, gl = `url(#${u}-glow)`;
+    return `
+      <rect x="60" y="8" width="11" height="22" rx="2" fill="${st}" stroke="${tr}" stroke-width="1.3"/>
+      <rect x="109" y="8" width="11" height="22" rx="2" fill="${st}" stroke="${tr}" stroke-width="1.3"/>
+      <path d="M62 96 L44 126 L38 152 L68 154 L76 126 L84 100 Z" fill="${arm}" stroke="${tr}" stroke-width="2"/>
+      <path d="M118 96 L136 126 L142 152 L112 154 L104 126 L96 100 Z" fill="${arm}" stroke="${tr}" stroke-width="2"/>
+      <path d="M80 96 L100 96 L97 134 L90 144 L83 134 Z" fill="#dc2626" stroke="${tr}" stroke-width="1.8"/>
+      <path d="M32 52 C38 20 142 20 148 52 L140 86 L40 86 Z" fill="${arm}" stroke="${tr}" stroke-width="2.6"/>
+      <path d="M54 50 L126 50 L118 98 L62 98 Z" fill="${sec}" stroke="${tr}" stroke-width="1.8"/>
+      <path d="M78 52 L106 52 L102 74 L92 80 L82 74 Z" fill="#e2e8f0" stroke="#090d16" stroke-width="1.6"/>
+      <rect x="85" y="60" width="14" height="4" fill="#38bdf8"/>
+      <ellipse cx="92" cy="62" rx="10" ry="4" fill="${gl}" opacity="0.65"/>
+      <path d="M52 58 L68 58 L68 74 L60 80 L52 74 Z" fill="#dc2626" stroke="${tr}" stroke-width="1.6"/>
+      <rect x="134" y="58" width="38" height="20" rx="3" fill="${arm}" stroke="${tr}" stroke-width="2"/>
+      <rect x="148" y="64" width="30" height="11" rx="1.5" fill="${st}"/>
+      <rect x="10" y="58" width="30" height="22" rx="3" fill="${arm}" stroke="${tr}" stroke-width="2"/>
+      <rect x="14" y="78" width="18" height="58" rx="2" fill="#1e293b" stroke="${tr}" stroke-width="1.8"/>
+      <path d="M32 82 L39 88 L32 94 L39 100 L32 106 L39 112 L32 118 L39 124 L32 130" fill="${st}"/>
+    `;
+  }
+
+  function drawOrkModel(u, cfg) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, st = `url(#${u}-steel)`, gl = `url(#${u}-glow)`;
+    const scale = cfg.ghaz ? 1.12 : (cfg.boss ? 1.05 : 1);
+    const bosspole = (cfg.boss || cfg.ghaz) ? `
+      <line x1="74" y1="6" x2="78" y2="50" stroke="${st}" stroke-width="4.2"/>
+      <line x1="50" y1="18" x2="104" y2="18" stroke="${st}" stroke-width="3.2"/>
+      <circle cx="58" cy="20" r="7" fill="#e2e8f0" stroke="#090d16" stroke-width="1.3"/>
+      <circle cx="96" cy="20" r="7" fill="#e2e8f0" stroke="#090d16" stroke-width="1.3"/>
+      <polygon points="71,6 85,6 88,26 68,26" fill="#991b1b" stroke="${tr}" stroke-width="1.5"/>
+    ` : '';
+    const horns = cfg.ghaz ? `
+      <path d="M62 40 C38 34 32 14 44 8 C48 20 56 28 74 34 Z" fill="#f8fafc" stroke="#090d16" stroke-width="1.6"/>
+      <path d="M114 40 C138 34 144 14 132 8 C128 20 120 28 102 34 Z" fill="#f8fafc" stroke="#090d16" stroke-width="1.6"/>
+    ` : `
+      <polygon points="74,40 62,24 80,34" fill="#f8fafc" stroke="#090d16" stroke-width="1.1"/>
+      <polygon points="108,38 122,22 102,33" fill="#f8fafc" stroke="#090d16" stroke-width="1.1"/>
+    `;
+    const klawRight = (cfg.klaw || cfg.ghaz || cfg.boss) ? `
+      <rect x="116" y="76" width="32" height="24" rx="3" fill="${st}" stroke="${tr}" stroke-width="2"/>
+      <path d="M148 76 L174 66 L164 82 L148 84 Z" fill="#e2e8f0" stroke="#090d16" stroke-width="1.4"/>
+      <path d="M148 88 L178 90 L168 98 L148 96 Z" fill="#e2e8f0" stroke="#090d16" stroke-width="1.4"/>
+      <path d="M148 96 L172 112 L158 106 L146 100 Z" fill="#e2e8f0" stroke="#090d16" stroke-width="1.4"/>
+    ` : `
+      <path d="M114 78 L138 66 L142 46" fill="none" stroke="${arm}" stroke-width="11" stroke-linecap="round"/>
+      <path d="M138 52 L134 12 L158 20 L152 30 L158 36 L148 54 Z" fill="${st}" stroke="#090d16" stroke-width="1.6"/>
+    `;
+    const gunLeft = cfg.ghaz ? `
+      <rect x="10" y="64" width="38" height="32" rx="3" fill="#334155" stroke="${tr}" stroke-width="2"/>
+      <rect x="2" y="68" width="14" height="5" fill="${st}"/><rect x="2" y="76" width="14" height="5" fill="${st}"/><rect x="2" y="84" width="14" height="5" fill="${st}"/>
+    ` : cfg.snazz ? `
+      <!-- Flash Git Giant Kustom Snazzgun -->
+      <rect x="8" y="66" width="58" height="22" rx="3" fill="#1e293b" stroke="${tr}" stroke-width="1.8"/>
+      <circle cx="34" cy="92" r="9" fill="#b45309" stroke="${tr}" stroke-width="1.5"/>
+    ` : `
+      <rect x="16" y="72" width="44" height="16" rx="2.5" fill="#334155" stroke="${st}" stroke-width="1.5"/>
+      <circle cx="34" cy="92" r="8" fill="#1e293b" stroke="${tr}" stroke-width="1.4"/>
+    `;
+    return `<g transform="translate(90,90) scale(${scale}) translate(-90,-90)">
+      ${bosspole}
+      <path d="M64 102 L48 148 L72 150 L82 116 L98 116 L110 150 L132 146 L114 102 Z" fill="${sec}" stroke="#090d16" stroke-width="2"/>
+      <rect x="46" y="140" width="26" height="10" rx="2.5" fill="${st}"/><rect x="108" y="138" width="26" height="10" rx="2.5" fill="${st}"/>
+      <path d="M50 56 L130 56 L120 106 L60 106 Z" fill="${cfg.mega || cfg.ghaz ? sec : arm}" stroke="${tr}" stroke-width="2.2"/>
+      <path d="M62 62 L118 96 M118 62 L62 96" stroke="#451a03" stroke-width="5.5" opacity="0.7"/>
+      <rect x="64" y="84" width="52" height="11" fill="#090d16"/>
+      <rect x="68" y="86" width="8" height="7" fill="#f8fafc"/><rect x="84" y="86" width="8" height="7" fill="#f8fafc"/><rect x="100" y="86" width="8" height="7" fill="#f8fafc"/>
+      <path d="M36 70 L64 52 L66 84 L38 86 Z" fill="${st}" stroke="${tr}" stroke-width="2"/>
+      <path d="M144 70 L116 52 L114 84 L142 86 Z" fill="${st}" stroke="${tr}" stroke-width="2"/>
+      ${horns}
+      <path d="M72 48 C72 32 112 32 112 48 L114 70 L70 70 Z" fill="${arm}" stroke="#090d16" stroke-width="1.8"/>
+      <path d="M70 46 C74 30 110 30 114 46 Z" fill="#334155" stroke="${st}" stroke-width="1.4"/>
+      <circle cx="85" cy="52" r="3" fill="#ef4444"/><circle cx="101" cy="52" r="3" fill="#ef4444"/>
+      <ellipse cx="93" cy="52" rx="14" ry="5" fill="${gl}" opacity="0.5"/>
+      <rect x="72" y="61" width="40" height="11" rx="2" fill="${st}" stroke="#090d16" stroke-width="1.4"/>
+      <polygon points="78,62 82,53 86,62" fill="#fff"/><polygon points="98,62 102,53 106,62" fill="#fff"/>
+      ${gunLeft}
+      ${klawRight}
+    </g>`;
+  }
+
+  function drawDaemonPrimarch(u, cfg) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, st = `url(#${u}-steel)`, gl = `url(#${u}-glow)`;
+    return `
+      <path d="M84 58 C56 18 22 10 8 34 C14 42 20 44 12 56 C24 56 30 58 22 70 C38 66 52 70 64 82 Z" fill="${sec}" stroke="#090d16" stroke-width="1.6"/>
+      <path d="M82 54 C54 24 28 22 16 38 M78 60 C54 40 34 40 24 54 M74 66 C56 54 42 56 34 66" fill="none" stroke="${tr}" stroke-width="1.5" opacity="0.65"/>
+      <path d="M96 58 C124 18 158 10 172 34 C166 42 160 44 168 56 C156 56 150 58 158 70 C142 66 128 70 116 82 Z" fill="${sec}" stroke="#090d16" stroke-width="1.6"/>
+      <path d="M98 54 C126 24 152 22 164 38 M102 60 C126 40 146 40 156 54 M106 66 C124 54 138 56 146 66" fill="none" stroke="${tr}" stroke-width="1.5" opacity="0.65"/>
+      <path d="M80 98 L100 98 L104 142 L90 152 L76 142 Z" fill="#f8fafc" opacity="0.88" stroke="${tr}" stroke-width="1.2"/>
+      <path d="M74 96 L58 122 L52 150 L70 152 L78 126 L86 106 L94 106 L104 126 L112 152 L130 148 L120 120 L106 96 Z" fill="${arm}" stroke="#090d16" stroke-width="1.8"/>
+      <ellipse cx="64" cy="124" rx="7" ry="5" fill="${tr}" stroke="#090d16" stroke-width="1.2"/>
+      <ellipse cx="116" cy="124" rx="7" ry="5" fill="${tr}" stroke="#090d16" stroke-width="1.2"/>
+      <path d="M68 52 L112 52 L106 100 L74 100 Z" fill="${arm}" stroke="#090d16" stroke-width="1.8"/>
+      <path d="M72 60 C82 70 98 70 108 60 L104 86 L76 86 Z" fill="${tr}" opacity="0.82" stroke="#090d16" stroke-width="1.2"/>
+      <rect x="74" y="90" width="32" height="8" rx="2" fill="#1e293b" stroke="${tr}" stroke-width="1.2"/>
+      <path d="M48 64 C48 46 70 45 74 60 L70 80 L50 78 Z" fill="${sec}" stroke="${tr}" stroke-width="2"/>
+      <path d="M132 64 C132 46 110 45 106 60 L110 80 L130 78 Z" fill="${sec}" stroke="${tr}" stroke-width="2"/>
+      <path d="M79 36 C79 25 101 25 101 36 L102 52 L78 52 Z" fill="${arm}" stroke="#090d16" stroke-width="1.6"/>
+      <path d="M79 34 C66 24 62 12 72 8 C74 16 78 22 86 28 Z" fill="${tr}" stroke="#090d16" stroke-width="1.1"/>
+      <path d="M101 34 C114 24 118 12 108 8 C106 16 102 22 94 28 Z" fill="${tr}" stroke="#090d16" stroke-width="1.1"/>
+      <circle cx="86" cy="40" r="2.6" fill="${cfg.glowHex}"/><circle cx="95" cy="40" r="2.6" fill="${cfg.glowHex}"/>
+      <ellipse cx="90" cy="40" rx="11" ry="4.5" fill="${gl}" opacity="0.7"/>
+      <path d="M114 74 L132 82 L144 68" fill="none" stroke="${arm}" stroke-width="9" stroke-linecap="round"/>
+      <line x1="138" y1="78" x2="156" y2="26" stroke="${st}" stroke-width="3.5" stroke-linecap="round"/>
+      <path d="M152 34 C166 16 174 28 164 48 C158 58 148 56 144 48 Z" fill="${cfg.blade || '#ef4444'}" stroke="#f8fafc" stroke-width="1.4"/>
+      <ellipse cx="160" cy="36" rx="14" ry="16" fill="${gl}" opacity="0.4"/>
+      <path d="M64 74 L42 88 L30 78" fill="none" stroke="${arm}" stroke-width="9" stroke-linecap="round"/>
+      <ellipse cx="28" cy="76" rx="12" ry="12" fill="${gl}" opacity="0.75"/>
+    `;
+  }
+
+  function drawTankChassis(u, cfg) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, st = `url(#${u}-steel)`;
+    if (cfg.dorn) {
+      // Wider, rounder cast-steel Rogal Dorn Heavy Battle Tank (Oppressor Cannon + Hull Pulveriser)
+      return `
+        <path d="M10 104 L26 78 L154 78 L170 104 L158 144 L22 144 Z" fill="#1e293b" stroke="#090d16" stroke-width="2.2"/>
+        <path d="M18 104 L32 84 L148 84 L162 104 L152 138 L28 138 Z" fill="${sec}" stroke="${arm}" stroke-width="2.2"/>
+        <circle cx="42" cy="126" r="7.5" fill="#0f172a" stroke="${st}" stroke-width="1.6"/>
+        <circle cx="66" cy="126" r="7.5" fill="#0f172a" stroke="${st}" stroke-width="1.6"/>
+        <circle cx="90" cy="126" r="7.5" fill="#0f172a" stroke="${st}" stroke-width="1.6"/>
+        <circle cx="114" cy="126" r="7.5" fill="#0f172a" stroke="${st}" stroke-width="1.6"/>
+        <circle cx="138" cy="126" r="7.5" fill="#0f172a" stroke="${st}" stroke-width="1.6"/>
+        <path d="M28 78 L150 78 L146 112 L32 112 Z" fill="${arm}" stroke="#090d16" stroke-width="2"/>
+        <!-- Hull Pulveriser Cannon -->
+        <rect x="142" y="88" width="26" height="12" rx="2" fill="${st}" stroke="#090d16" stroke-width="1.4"/>
+        <!-- Rounded Cast-Steel Rogal Dorn Turret + Oppressor Cannon + Coax Autocannon -->
+        <path d="M40 50 C46 34 114 34 124 50 L128 78 L36 78 Z" fill="${arm}" stroke="#090d16" stroke-width="2.2"/>
+        <rect x="116" y="50" width="58" height="12" rx="2" fill="${st}" stroke="#090d16" stroke-width="1.4"/>
+        <rect x="118" y="64" width="38" height="6" rx="1" fill="#334155"/>
+      `;
     }
+    return `
+      <path d="M16 98 L34 72 L144 72 L162 98 L148 142 L30 142 Z" fill="#1e293b" stroke="#090d16" stroke-width="2.2"/>
+      <path d="M24 98 L38 78 L140 78 L154 98 L142 135 L36 135 Z" fill="${sec}" stroke="${arm}" stroke-width="2"/>
+      <circle cx="48" cy="124" r="7" fill="#0f172a" stroke="${st}" stroke-width="1.6"/>
+      <circle cx="69" cy="124" r="7" fill="#0f172a" stroke="${st}" stroke-width="1.6"/>
+      <circle cx="90" cy="124" r="7" fill="#0f172a" stroke="${st}" stroke-width="1.6"/>
+      <circle cx="111" cy="124" r="7" fill="#0f172a" stroke="${st}" stroke-width="1.6"/>
+      <circle cx="132" cy="124" r="7" fill="#0f172a" stroke="${st}" stroke-width="1.6"/>
+      <path d="M36 74 L142 74 L136 108 L42 108 Z" fill="${arm}" stroke="#090d16" stroke-width="2"/>
+      <rect x="68" y="86" width="36" height="20" rx="3" fill="${sec}" stroke="${tr}" stroke-width="1.4"/>
+      <rect x="104" y="92" width="18" height="7" fill="#1e293b"/>
+      <rect x="134" y="88" width="26" height="7" rx="1.5" fill="${st}"/>
+      <path d="M48 44 L112 44 L120 74 L42 74 Z" fill="${arm}" stroke="#090d16" stroke-width="2"/>
+      <rect x="56" y="34" width="26" height="10" rx="2.5" fill="${sec}" stroke="${tr}" stroke-width="1.4"/>
+      <rect x="112" y="51" width="54" height="13" rx="2" fill="${st}" stroke="#090d16" stroke-width="1.5"/>
+      <rect x="161" y="48" width="12" height="19" rx="2" fill="#334155" stroke="${tr}" stroke-width="1.4"/>
+    `;
+  }
+
+  function drawTyranidMonster(u, cfg) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, gl = `url(#${u}-glow)`;
+    if (cfg.exocrine) {
+      return `
+        <path d="M34 114 C16 118 10 134 26 142" fill="none" stroke="${arm}" stroke-width="9" stroke-linecap="round"/>
+        <path d="M56 104 L42 130 L50 152 M88 104 L76 130 L86 152 M120 104 L132 130 L124 152" fill="none" stroke="${arm}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+        <ellipse cx="86" cy="96" rx="46" ry="26" fill="${arm}" stroke="#3b0764" stroke-width="2"/>
+        <path d="M38 86 C52 54 112 52 134 80 C112 88 64 94 38 86 Z" fill="${sec}" stroke="${tr}" stroke-width="2"/>
+        <!-- Iconic Giant Dorsal Bio-Plasmic Cannon -->
+        <path d="M56 58 L156 42 L170 58 L156 72 L64 78 Z" fill="${sec}" stroke="${tr}" stroke-width="2"/>
+        <ellipse cx="166" cy="58" rx="10" ry="10" fill="${gl}" opacity="0.85"/>
+        <path d="M122 86 L154 92 L144 106 L122 104 Z" fill="${sec}" stroke="#090d16" stroke-width="1.6"/>
+        <circle cx="140" cy="94" r="3" fill="#facc15"/>
+      `;
+    }
+    if (cfg.tyrannofex) {
+      return `
+        <!-- Towering Armored Tyrannofex with Underslung Rupture Cannon -->
+        <path d="M30 112 C12 118 8 136 24 146" fill="none" stroke="${arm}" stroke-width="10" stroke-linecap="round"/>
+        <path d="M56 100 L40 130 L48 154 M96 102 L116 130 L108 154" fill="none" stroke="${arm}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M40 52 C60 28 114 34 128 66 L116 108 L46 108 Z" fill="${sec}" stroke="${tr}" stroke-width="2.2"/>
+        <path d="M108 46 L144 52 L134 68 L110 66 Z" fill="${sec}" stroke="#090d16" stroke-width="1.6"/>
+        <circle cx="128" cy="54" r="3" fill="#facc15"/>
+        <!-- Colossal Long Two-Handed Rupture Cannon -->
+        <path d="M74 84 L174 80 L176 96 L78 102 Z" fill="#4c1d95" stroke="${tr}" stroke-width="2"/>
+        <ellipse cx="174" cy="88" rx="7" ry="7" fill="${gl}" opacity="0.85"/>
+      `;
+    }
+    return `
+      <path d="M62 110 C28 118 22 142 42 148" fill="none" stroke="${arm}" stroke-width="9" stroke-linecap="round"/>
+      <path d="M72 98 L54 124 L66 150 M108 98 L126 124 L114 150" fill="none" stroke="${arm}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M54 34 L66 58 M68 24 L78 54 M112 24 L102 54 M126 34 L114 58" stroke="${sec}" stroke-width="7.5" stroke-linecap="round"/>
+      <path d="M64 56 L116 56 L110 106 L70 106 Z" fill="${arm}" stroke="#3b0764" stroke-width="2"/>
+      <path d="M56 54 C68 42 112 42 124 54 L114 78 L66 78 Z" fill="${sec}" stroke="${tr}" stroke-width="2"/>
+      <path d="M68 44 L90 10 L112 44 L102 64 L78 64 Z" fill="${sec}" stroke="${tr}" stroke-width="2.2"/>
+      <circle cx="84" cy="52" r="3" fill="#facc15"/><circle cx="98" cy="52" r="3" fill="#facc15"/>
+      <path d="M68 84 L38 96 L24 122 M112 84 L142 96 L156 122" fill="none" stroke="#dc2626" stroke-width="6.5" stroke-linecap="round"/>
+      <path d="M118 62 L148 48 L170 16 L154 24 L140 48 Z" fill="#f8fafc" stroke="#dc2626" stroke-width="2"/>
+      <path d="M64 62 C36 52 18 36 26 18 C32 10 42 18 36 28" fill="none" stroke="#be123c" stroke-width="4.5" stroke-linecap="round"/>
+    `;
+  }
+
+  function drawTauMecha(u, cfg) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, st = `url(#${u}-steel)`, gl = `url(#${u}-glow)`;
+    const gunArt = cfg.railgun ? `
+      <rect x="86" y="70" width="88" height="16" rx="2.5" fill="${arm}" stroke="${tr}" stroke-width="1.8"/>
+      <rect x="116" y="74" width="54" height="6" fill="#38bdf8"/>
+      <ellipse cx="172" cy="77" rx="7" ry="6" fill="${gl}" opacity="0.8"/>
+    ` : cfg.riptide ? `
+      <!-- Riptide Ion Accelerator + Nova Shield -->
+      <rect x="114" y="58" width="60" height="24" rx="3" fill="${arm}" stroke="${tr}" stroke-width="2"/>
+      <rect x="132" y="64" width="38" height="10" rx="2" fill="#38bdf8"/>
+      <ellipse cx="172" cy="69" rx="9" ry="7" fill="${gl}" opacity="0.85"/>
+      <path d="M18 52 L54 58 L50 112 L20 106 Z" fill="${sec}" stroke="${tr}" stroke-width="2"/>
+    ` : `
+      <rect x="116" y="64" width="46" height="22" rx="3" fill="${arm}" stroke="${tr}" stroke-width="1.8"/>
+      <rect x="158" y="68" width="16" height="5.5" fill="${st}"/><rect x="158" y="77" width="16" height="5.5" fill="${st}"/>
+      <ellipse cx="174" cy="75" rx="6" ry="6" fill="${gl}" opacity="0.7"/>
+      <rect x="26" y="66" width="32" height="20" rx="3" fill="${sec}" stroke="${tr}" stroke-width="1.8"/>
+    `;
+    return `
+      <rect x="52" y="24" width="18" height="36" rx="3" fill="${sec}" stroke="${tr}" stroke-width="1.8"/>
+      <rect x="110" y="24" width="18" height="36" rx="3" fill="${sec}" stroke="${tr}" stroke-width="1.8"/>
+      <line x1="68" y1="26" x2="62" y2="8" stroke="${tr}" stroke-width="2.8"/>
+      <line x1="112" y1="26" x2="118" y2="8" stroke="${tr}" stroke-width="2.8"/>
+      <path d="M68 98 L54 122 L68 148 L54 152 L80 152 L84 116 L96 116 L100 152 L126 152 L112 148 L126 122 L112 98 Z" fill="${arm}" stroke="${tr}" stroke-width="2"/>
+      <path d="M58 52 L122 52 L114 100 L66 100 Z" fill="${arm}" stroke="${tr}" stroke-width="2"/>
+      <rect x="68" y="62" width="44" height="24" rx="3" fill="${sec}"/>
+      <circle cx="90" cy="74" r="7" fill="${arm}" stroke="${tr}" stroke-width="1.6"/>
+      <rect x="78" y="32" width="24" height="18" rx="3" fill="${arm}" stroke="${tr}" stroke-width="1.8"/>
+      <circle cx="93" cy="41" r="5" fill="#38bdf8" stroke="#090d16" stroke-width="1.2"/>
+      <ellipse cx="93" cy="41" rx="9" ry="6" fill="${gl}" opacity="0.65"/>
+      ${gunArt}
+    `;
+  }
+
+  function drawNecronChassis(u, cfg) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, gl = `url(#${u}-glow)`;
+    if (cfg.ctan) {
+      return `
+        <path d="M56 152 C52 110 66 72 78 44 L104 44 C118 76 130 112 124 152 L106 142 L90 152 L74 142 Z" fill="${sec}" stroke="${tr}" stroke-width="1.8"/>
+        <path d="M74 34 C74 18 106 18 106 34 L104 52 L76 52 Z" fill="#0f172a" stroke="${tr}" stroke-width="1.6"/>
+        <circle cx="86" cy="38" r="2.6" fill="#34d399"/><circle cx="96" cy="38" r="2.6" fill="#34d399"/>
+        <ellipse cx="91" cy="38" rx="12" ry="6" fill="${gl}" opacity="0.7"/>
+        <line x1="118" y1="68" x2="148" y2="18" stroke="#cbd5e1" stroke-width="4"/>
+        <path d="M148 18 C174 20 176 52 152 64 C162 46 158 32 142 26 Z" fill="#10b981" stroke="#d1fae5" stroke-width="1.6"/>
+      `;
+    }
+    if (cfg.ark) {
+      return `
+        <path d="M16 96 L46 66 L154 66 L172 90 L150 118 L34 118 Z" fill="${sec}" stroke="${tr}" stroke-width="2"/>
+        <path d="M48 66 C56 44 74 44 82 66 M84 66 C92 44 110 44 118 66 M120 66 C128 44 144 44 150 66" fill="none" stroke="${arm}" stroke-width="5.5"/>
+        <rect x="44" y="84" width="124" height="16" rx="4" fill="#0f172a" stroke="#10b981" stroke-width="1.8"/>
+        <rect x="52" y="89" width="112" height="6" rx="2" fill="#10b981"/>
+        <ellipse cx="168" cy="92" rx="12" ry="10" fill="${gl}" opacity="0.85"/>
+      `;
+    }
+    return `
+      <path d="${cfg.skorpekh ? 'M74 102 L48 134 L54 152 M90 102 L90 152 M106 102 L132 134 L126 152' : 'M74 102 L64 128 L68 150 M106 102 L116 128 L112 150'}" fill="none" stroke="${arm}" stroke-width="7" stroke-linecap="round"/>
+      <line x1="90" y1="66" x2="90" y2="98" stroke="${arm}" stroke-width="5.5"/>
+      <path d="M52 56 L128 56 L114 84 L66 84 Z" fill="${arm}" stroke="#090d16" stroke-width="1.8"/>
+      <polygon points="90,60 100,70 90,82 80,70" fill="${sec}" stroke="#10b981" stroke-width="1.8"/>
+      <path d="M78 36 C78 24 104 24 104 36 L101 54 L81 54 Z" fill="${tr}" stroke="#090d16" stroke-width="1.6"/>
+      <rect x="84" y="38" width="5.5" height="3.2" fill="#10b981"/><rect x="94" y="38" width="5.5" height="3.2" fill="#10b981"/>
+      <ellipse cx="92" cy="40" rx="11" ry="5" fill="${gl}" opacity="0.65"/>
+      ${cfg.skorpekh ? `
+        <path d="M120 66 L168 38 L160 66 L124 80 Z" fill="#10b981" stroke="#d1fae5" stroke-width="1.6"/>
+        <path d="M58 66 L14 44 L22 72 L56 80 Z" fill="#10b981" stroke="#d1fae5" stroke-width="1.6"/>
+      ` : `
+        <rect x="66" y="78" width="90" height="13" rx="2" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
+        <rect x="82" y="82" width="60" height="5" rx="1.5" fill="#10b981"/>
+        <path d="M132 91 L156 91 L150 108 L135 102 Z" fill="${tr}" stroke="#090d16" stroke-width="1.3"/>
+      `}
+    `;
+  }
+
+  function drawCustodian(u) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, gl = `url(#${u}-glow)`;
+    return `
+      <path d="M54 64 L36 146 L144 146 L126 64 Z" fill="#991b1b" stroke="#7f1d1d" stroke-width="1.8"/>
+      <path d="M70 100 L58 148 L76 150 L84 116 L96 116 L104 150 L122 148 L110 100 Z" fill="${arm}" stroke="${tr}" stroke-width="1.8"/>
+      <path d="M64 58 L116 58 L110 102 L70 102 Z" fill="${arm}" stroke="${tr}" stroke-width="2"/>
+      <path d="M40 66 C40 44 66 44 72 60 L68 84 L42 80 Z" fill="${arm}" stroke="${tr}" stroke-width="2.4"/>
+      <path d="M140 66 C140 44 114 44 108 60 L112 84 L138 80 Z" fill="${arm}" stroke="${tr}" stroke-width="2.4"/>
+      <path d="M78 36 L90 12 L102 36 L104 54 L76 54 Z" fill="${arm}" stroke="${tr}" stroke-width="1.8"/>
+      <path d="M90 12 C106 4 120 14 120 30 C110 24 100 24 92 22 Z" fill="#dc2626"/>
+      <rect x="84" y="40" width="6" height="3" fill="#38bdf8"/><rect x="94" y="40" width="6" height="3" fill="#38bdf8"/>
+      <line x1="138" y1="30" x2="132" y2="152" stroke="${sec}" stroke-width="4.2"/>
+      <rect x="130" y="34" width="18" height="15" rx="2" fill="#1e293b" stroke="${tr}" stroke-width="1.3"/>
+      <path d="M138 4 L152 24 L142 36 L132 36 L130 18 Z" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.6"/>
+      <ellipse cx="141" cy="20" rx="10" ry="14" fill="${gl}" opacity="0.5"/>
+    `;
+  }
+
+  function drawAvatarKhaine(u) {
+    const arm = `url(#${u}-arm)`, tr = `url(#${u}-trim)`, gl = `url(#${u}-glow)`;
+    return `
+      <path d="M70 36 C56 12 72 4 90 14 C108 4 124 12 110 36 Z" fill="#f97316"/>
+      <ellipse cx="90" cy="24" rx="24" ry="18" fill="${gl}" opacity="0.5"/>
+      <path d="M70 100 L56 150 L74 152 L85 114 L95 114 L106 152 L124 150 L110 100 Z" fill="${arm}" stroke="#fef08a" stroke-width="1.8"/>
+      <path d="M60 54 L120 54 L112 104 L68 104 Z" fill="${arm}" stroke="${tr}" stroke-width="2"/>
+      <path d="M76 34 L90 16 L104 34 L102 52 L78 52 Z" fill="#dc2626" stroke="${tr}" stroke-width="1.8"/>
+      <rect x="83" y="40" width="5" height="3" fill="#fef08a"/><rect x="93" y="40" width="5" height="3" fill="#fef08a"/>
+      <path d="M122 72 L168 12 L174 28 L134 80 Z" fill="#fb923c" stroke="#fef08a" stroke-width="1.8"/>
+      <ellipse cx="152" cy="40" rx="14" ry="26" fill="${gl}" opacity="0.55"/>
+    `;
+  }
+
+  function drawLightInfantry(u, cfg) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`, st = `url(#${u}-steel)`, gl = `url(#${u}-glow)`;
+    const hood = cfg.skitarii ? `
+      <path d="M74 36 C74 22 106 22 106 36 L108 56 L72 56 Z" fill="${arm}" stroke="${tr}" stroke-width="1.6"/>
+      <circle cx="94" cy="42" r="3.5" fill="#38bdf8"/>
+    ` : cfg.eldar ? `
+      <path d="M78 50 L90 12 L102 50 Z" fill="${arm}" stroke="${tr}" stroke-width="1.6"/>
+      <rect x="88" y="38" width="12" height="3.5" fill="#38bdf8"/>
+    ` : `
+      <path d="M76 38 C76 26 104 26 104 38 L104 52 L76 52 Z" fill="${arm}" stroke="#090d16" stroke-width="1.5"/>
+      <rect x="88" y="40" width="12" height="3.5" fill="${cfg.glowHex || '#ef4444'}"/>
+    `;
+    return `
+      ${cfg.cloak ? `<path d="M62 56 L48 140 L118 140 L108 56 Z" fill="${arm}" opacity="0.9"/>` : ''}
+      <path d="M74 98 L62 148 L76 150 L86 114 L94 114 L106 150 L120 146 L106 98 Z" fill="${sec}" stroke="#090d16" stroke-width="1.6"/>
+      <path d="M68 56 L112 56 L106 100 L74 100 Z" fill="${arm}" stroke="${tr}" stroke-width="1.6"/>
+      ${hood}
+      ${cfg.meleeOnly ? `
+        <path d="M114 72 L162 20 L166 36 L124 80 Z" fill="#c084fc" stroke="#f5d0fe" stroke-width="1.5"/>
+      ` : `
+        <rect x="84" y="72" width="76" height="10" rx="2" fill="#1e293b" stroke="${st}" stroke-width="1.3"/>
+        <ellipse cx="162" cy="77" rx="5" ry="5" fill="${gl}" opacity="0.6"/>
+      `}
+    `;
+  }
+
+  function drawTermagant(u) {
+    const arm = `url(#${u}-arm)`, sec = `url(#${u}-sec)`, tr = `url(#${u}-trim)`;
+    return `
+      <path d="M48 102 C22 102 12 80 24 64 C32 56 38 64 32 74" fill="none" stroke="${arm}" stroke-width="7" stroke-linecap="round"/>
+      <path d="M64 100 L48 122 L62 146 L52 149 M86 100 L80 122 L94 146 L84 149" fill="none" stroke="${arm}" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <ellipse cx="86" cy="92" rx="34" ry="18" fill="${arm}" stroke="#3b0764" stroke-width="1.8"/>
+      <path d="M48 86 C58 64 100 62 120 80 C104 84 68 90 48 86 Z" fill="${sec}" stroke="${tr}" stroke-width="2"/>
+      <path d="M110 68 L152 72 L138 84 L154 90 L118 92 Z" fill="${sec}" stroke="#090d16" stroke-width="1.6"/>
+      <circle cx="132" cy="76" r="3" fill="#facc15"/>
+      <path d="M108 102 L162 98 L166 110 L114 116 Z" fill="#9333ea" stroke="${tr}" stroke-width="1.6"/>
+    `;
+  }
+
+  // =========================================================================
+  // 42 DEDICATED BESPOKE MODEL SPRITES WITH REAL TABLETOP HEIGHTS (`heightMm`)
+  // =========================================================================
+  const MODEL_CATALOG = {
+    // Space Marines
+    'intercessor':          { label: 'Primaris Intercessor (Bolt Rifle)',       heightMm: 39,  proj: 'bolter',      p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#ef4444', draw: (u) => drawPowerArmourMarine(u, { weapon: 'bolter', glowHex: '#ef4444' }) },
+    'assault-intercessor':  { label: 'Assault Intercessor (Chainsword)',        heightMm: 39,  proj: 'bolter',      p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#ef4444', draw: (u) => drawPowerArmourMarine(u, { weapon: 'chainsword', glowHex: '#ef4444' }) },
+    'hellblaster':          { label: 'Hellblaster (Supercharged Plasma)',       heightMm: 39,  proj: 'plasma',      p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawPowerArmourMarine(u, { weapon: 'plasma', glowHex: '#38bdf8' }) },
+    'bladeguard':           { label: 'Bladeguard Veteran (Shield & Blade)',     heightMm: 44,  proj: 'bolter',      p: '#1d4ed8', s: '#f8fafc', t: '#eab308', g: '#38bdf8', draw: (u) => drawPowerArmourMarine(u, { weapon: 'shield-sword', glowHex: '#38bdf8' }) },
+    'terminator':           { label: 'Indomitus Terminator',                    heightMm: 47,  proj: 'bolter',      p: '#1d4ed8', s: '#172554', t: '#f59e0b', g: '#22c55e', draw: (u) => drawTerminatorChassis(u, { glowHex: '#22c55e' }) },
+    'eradicator':           { label: 'Gravis Eradicator (Melta Rifle)',         heightMm: 45,  proj: 'melta',       p: '#2563eb', s: '#1e3a8a', t: '#f97316', g: '#f97316', draw: (u) => drawPowerArmourMarine(u, { gravis: true, weapon: 'melta', glowHex: '#38bdf8' }) },
+    'redemptor-dreadnought':{ label: 'Redemptor Dreadnought',                   heightMm: 96,  proj: 'plasma',      p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawDreadnoughtChassis(u, {}) },
+    'ballistus-dreadnought':{ label: 'Ballistus Dreadnought',                   heightMm: 96,  proj: 'lascannon',   p: '#1d4ed8', s: '#172554', t: '#eab308', g: '#ef4444', draw: (u) => drawDreadnoughtChassis(u, { ballistus: true }) },
+    'gladiator-tank':       { label: 'Gladiator Lancer Hover Tank',             heightMm: 88,  proj: 'lascannon',   p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawGladiatorHoverTank(u) },
+
+    // Orks
+    'ork-boyz':             { label: 'Ork Boy (Choppa & Shoota)',               heightMm: 35,  proj: 'dakka',       p: '#16a34a', s: '#713f12', t: '#d97706', g: '#ef4444', draw: (u) => drawOrkModel(u, {}) },
+    'ork-nob':              { label: 'Ork Nob (Power Klaw)',                    heightMm: 42,  proj: 'dakka',       p: '#15803d', s: '#7f1d1d', t: '#f59e0b', g: '#ef4444', draw: (u) => drawOrkModel(u, { klaw: true }) },
+    'flash-git':            { label: 'Ork Flash Git (Kustom Snazzgun)',         heightMm: 42,  proj: 'dakka',       p: '#15803d', s: '#92400e', t: '#fbbf24', g: '#f97316', draw: (u) => drawOrkModel(u, { snazz: true }) },
+    'meganob':              { label: 'Ork Meganob (Mega Armour)',               heightMm: 48,  proj: 'dakka',       p: '#15803d', s: '#334155', t: '#eab308', g: '#ef4444', draw: (u) => drawOrkModel(u, { mega: true, klaw: true }) },
+    'deff-dread':           { label: 'Ork Deff Dread (4-Armed Walker)',         heightMm: 84,  proj: 'flamer',      p: '#b91c1c', s: '#1e293b', t: '#eab308', g: '#f97316', draw: (u) => drawDeffDread(u) },
+    'ork-warboss':          { label: 'Ork Warboss (Bosspole & Power Klaw)',     heightMm: 56,  proj: 'dakka',       p: '#15803d', s: '#7f1d1d', t: '#f59e0b', g: '#ef4444', draw: (u) => drawOrkModel(u, { boss: true, klaw: true }) },
+    'ghazghkull':           { label: 'Ghazghkull Thraka',                       heightMm: 85,  proj: 'dakka',       p: '#15803d', s: '#1e293b', t: '#eab308', g: '#ef4444', draw: (u) => drawOrkModel(u, { ghaz: true, mega: true }) },
+
+    // Chaos Legions & Primarchs
+    'csm-legionaries':      { label: 'Chaos Space Marine Legionary',            heightMm: 39,  proj: 'bolter',      p: '#991b1b', s: '#450a0a', t: '#d97706', g: '#22c55e', draw: (u) => drawPowerArmourMarine(u, { horned: true, weapon: 'chainsword', glowHex: '#22c55e' }) },
+    'csm-chosen':           { label: 'Chaos Chosen (Trophy Rack & Accursed)',   heightMm: 42,  proj: 'bolter',      p: '#7f1d1d', s: '#18181b', t: '#f59e0b', g: '#ef4444', draw: (u) => drawPowerArmourMarine(u, { horned: true, chosen: true, weapon: 'chainsword', glowHex: '#ef4444' }) },
+    'forgefiend':           { label: 'Chaos Forgefiend Daemon Engine',          heightMm: 95,  proj: 'plasma',      p: '#7f1d1d', s: '#1e293b', t: '#d97706', g: '#22c55e', draw: (u) => drawForgefiend(u) },
+    'abaddon':              { label: 'Abaddon the Despoiler',                   heightMm: 62,  proj: 'bolter',      p: '#1e293b', s: '#7f1d1d', t: '#eab308', g: '#ef4444', draw: (u) => drawTerminatorChassis(u, { abaddon: true, weapon: 'sword-claw', helm: '#cbd5e1', glowHex: '#ef4444' }) },
+    'berzerker':            { label: 'Khorne Berzerker',                        heightMm: 40,  proj: 'bolter',      p: '#b91c1c', s: '#450a0a', t: '#f59e0b', g: '#22c55e', draw: (u) => drawPowerArmourMarine(u, { berzerker: true, weapon: 'chainsword', glowHex: '#22c55e' }) },
+    'daemon-primarch-red':  { label: 'Angron (Daemon Primarch of Khorne)',      heightMm: 142, proj: 'melta',       p: '#b91c1c', s: '#450a0a', t: '#f59e0b', g: '#facc15', draw: (u) => drawDaemonPrimarch(u, { glowHex: '#facc15', blade: '#ef4444' }) },
+    'plague-marine':        { label: 'Death Guard Plague Marine',               heightMm: 40,  proj: 'plasma',      p: '#4d7c0f', s: '#365314', t: '#b45309', g: '#a3e635', draw: (u) => drawPowerArmourMarine(u, { plague: true, weapon: 'bolter', glowHex: '#a3e635' }) },
+    'daemon-primarch-green':{ label: 'Mortarion (Daemon Primarch of Nurgle)',   heightMm: 148, proj: 'psychic',     p: '#4d7c0f', s: '#1e293b', t: '#b45309', g: '#a3e635', draw: (u) => drawDaemonPrimarch(u, { glowHex: '#a3e635', blade: '#84cc16' }) },
+    'rubric-marine':        { label: 'Thousand Sons Rubric Marine',             heightMm: 40,  proj: 'psychic',     p: '#0284c7', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawPowerArmourMarine(u, { rubric: true, weapon: 'flamer', glowHex: '#38bdf8' }) },
+    'daemon-primarch-blue': { label: 'Magnus the Red (Daemon Primarch)',        heightMm: 158, proj: 'psychic',     p: '#be123c', s: '#1d4ed8', t: '#f59e0b', g: '#38bdf8', draw: (u) => drawDaemonPrimarch(u, { glowHex: '#38bdf8', blade: '#38bdf8' }) },
+
+    // Imperium Elite & Forces
+    'custodian-guard':      { label: 'Adeptus Custodes Guardian',               heightMm: 49,  proj: 'bolter',      p: '#d97706', s: '#92400e', t: '#fef08a', g: '#38bdf8', draw: (u) => drawCustodian(u) },
+    'allarus-custodian':    { label: 'Allarus Terminator Custodian',            heightMm: 52,  proj: 'bolter',      p: '#d97706', s: '#92400e', t: '#fef08a', g: '#38bdf8', draw: (u) => drawTerminatorChassis(u, { allarus: true, weapon: 'axe', helm: '#d97706', glowHex: '#38bdf8' }) },
+    'grey-knight-term':     { label: 'Grey Knights Terminator',                 heightMm: 47,  proj: 'psychic',     p: '#94a3b8', s: '#334155', t: '#eab308', g: '#38bdf8', draw: (u) => drawTerminatorChassis(u, { weapon: 'halberd', helm: '#cbd5e1', glowHex: '#38bdf8' }) },
+    'dreadknight':          { label: 'Grey Knights Nemesis Dreadknight',        heightMm: 114, proj: 'psychic',     p: '#94a3b8', s: '#334155', t: '#eab308', g: '#38bdf8', draw: (u) => drawDreadknight(u) },
+    'guardsman':            { label: 'Cadian Shock Trooper',                    heightMm: 30,  proj: 'lascannon',   p: '#4d7c0f', s: '#78716c', t: '#a3e635', g: '#ef4444', draw: (u) => drawLightInfantry(u, {}) },
+    'leman-russ':           { label: 'Leman Russ Battle Tank',                  heightMm: 86,  proj: 'artillery',   p: '#4d7c0f', s: '#365314', t: '#bef264', g: '#f97316', draw: (u) => drawTankChassis(u, {}) },
+    'rogal-dorn':           { label: 'Rogal Dorn Heavy Battle Tank',            heightMm: 100, proj: 'artillery',   p: '#3f6212', s: '#1e293b', t: '#d9f99d', g: '#f97316', draw: (u) => drawTankChassis(u, { dorn: true }) },
+    'sister-of-battle':     { label: 'Battle Sister (Adepta Sororitas)',        heightMm: 32,  proj: 'bolter',      p: '#1e293b', s: '#9f1239', t: '#f8fafc', g: '#fb7185', draw: (u) => drawLightInfantry(u, { cloak: true }) },
+    'paragon-warsuit':      { label: 'Paragon Warsuit (Multi-Melta & Mace)',    heightMm: 68,  proj: 'melta',       p: '#9f1239', s: '#1e293b', t: '#eab308', g: '#f97316', draw: (u) => drawParagonWarsuit(u) },
+    'skitarii':             { label: 'Skitarii Ranger (AdMech)',                heightMm: 31,  proj: 'plasma',      p: '#c2410c', s: '#475569', t: '#cbd5e1', g: '#38bdf8', draw: (u) => drawLightInfantry(u, { skitarii: true, cloak: true }) },
+    'kataphron':            { label: 'Kataphron Breacher (Tracked Cyborg)',     heightMm: 54,  proj: 'plasma',      p: '#c2410c', s: '#334155', t: '#f59e0b', g: '#38bdf8', draw: (u) => drawKataphron(u) },
+
+    // Knights
+    'armiger-warglaive':    { label: 'Armiger Warglaive (Thermal & Cleaver)',   heightMm: 112, proj: 'melta',       p: '#dc2626', s: '#1e293b', t: '#eab308', g: '#f97316', draw: (u) => drawArmigerWalker(u, { glowHex: '#38bdf8' }) },
+    'knight-paladin':       { label: 'Imperial Knight Paladin (Titanic)',       heightMm: 175, proj: 'artillery',   p: '#6d28d9', s: '#1e1b4b', t: '#eab308', g: '#38bdf8', draw: (u) => drawKnightPaladin(u) },
+    'war-dog':              { label: 'Chaos Knights War Dog Brigand',           heightMm: 112, proj: 'melta',       p: '#7f1d1d', s: '#18181b', t: '#d97706', g: '#ef4444', draw: (u) => drawArmigerWalker(u, { brigand: true, glowHex: '#ef4444' }) },
+
+    // Aeldari & Drukhari
+    'wraithlord':           { label: 'Aeldari Wraithlord (Bright Lances)',      heightMm: 106, proj: 'brightlance', p: '#dc2626', s: '#1e293b', t: '#f8fafc', g: '#38bdf8', draw: (u) => drawWraithlord(u) },
+    'wraithguard':          { label: 'Aeldari Wraithguard (Wraithcannon)',      heightMm: 47,  proj: 'brightlance', p: '#0284c7', s: '#0f172a', t: '#f8fafc', g: '#f43f5e', draw: (u) => drawWraithguard(u) },
+    'aeldari-guardian':     { label: 'Aeldari Guardian Defender',               heightMm: 33,  proj: 'brightlance', p: '#e11d48', s: '#0f172a', t: '#f8fafc', g: '#38bdf8', draw: (u) => drawLightInfantry(u, { eldar: true }) },
+    'avatar-khaine':        { label: 'Avatar of Khaine',                        heightMm: 118, proj: 'melta',       p: '#b91c1c', s: '#450a0a', t: '#f59e0b', g: '#fb923c', draw: (u) => drawAvatarKhaine(u) },
+    'incubi':               { label: 'Drukhari Incubi (Klaive)',                heightMm: 34,  proj: 'brightlance', p: '#4c1d95', s: '#0f172a', t: '#c084fc', g: '#a855f7', draw: (u) => drawLightInfantry(u, { eldar: true, meleeOnly: true }) },
+
+    // Tyranids
+    'termagant':            { label: 'Tyranid Termagant',                       heightMm: 28,  proj: 'psychic',     p: '#e2d9f3', s: '#7e22ce', t: '#c084fc', g: '#facc15', draw: (u) => drawTermagant(u) },
+    'hive-tyrant':          { label: 'Tyranid Hive Tyrant',                     heightMm: 94,  proj: 'psychic',     p: '#e2d9f3', s: '#6b21a8', t: '#d8b4fe', g: '#facc15', draw: (u) => drawTyranidMonster(u, {}) },
+    'exocrine':             { label: 'Tyranid Exocrine (Bio-Plasmic Cannon)',   heightMm: 98,  proj: 'plasma',      p: '#e2d9f3', s: '#6b21a8', t: '#d8b4fe', g: '#38bdf8', draw: (u) => drawTyranidMonster(u, { exocrine: true }) },
+    'tyrannofex':           { label: 'Tyranid Tyrannofex (Rupture Cannon)',     heightMm: 115, proj: 'lascannon',   p: '#e2d9f3', s: '#6b21a8', t: '#d8b4fe', g: '#f97316', draw: (u) => drawTyranidMonster(u, { tyrannofex: true }) },
+
+    // Necrons
+    'necron-warriors':      { label: 'Necron Warrior (Gauss Flayer)',           heightMm: 36,  proj: 'gauss',       p: '#94a3b8', s: '#334155', t: '#cbd5e1', g: '#10b981', draw: (u) => drawNecronChassis(u, {}) },
+    'skorpekh':             { label: 'Necron Skorpekh Destroyer',               heightMm: 52,  proj: 'gauss',       p: '#94a3b8', s: '#1e293b', t: '#cbd5e1', g: '#10b981', draw: (u) => drawNecronChassis(u, { skorpekh: true }) },
+    'doomsday-ark':         { label: 'Necron Doomsday Ark',                     heightMm: 102, proj: 'gauss',       p: '#64748b', s: '#1e293b', t: '#cbd5e1', g: '#10b981', draw: (u) => drawNecronChassis(u, { ark: true }) },
+    'ctan-nightbringer':    { label: 'C\'tan Shard of the Nightbringer',        heightMm: 90,  proj: 'gauss',       p: '#475569', s: '#0f172a', t: '#34d399', g: '#10b981', draw: (u) => drawNecronChassis(u, { ctan: true }) },
+
+    // T'au, Votann, GSC
+    'crisis-battlesuit':    { label: 'T\'au XV8 Crisis Battlesuit',             heightMm: 64,  proj: 'plasma',      p: '#f8fafc', s: '#ea580c', t: '#334155', g: '#38bdf8', draw: (u) => drawTauMecha(u, {}) },
+    'broadside-battlesuit': { label: 'T\'au Broadside Railgun Suit',            heightMm: 72,  proj: 'lascannon',   p: '#f8fafc', s: '#ea580c', t: '#334155', g: '#38bdf8', draw: (u) => drawTauMecha(u, { railgun: true }) },
+    'riptide-battlesuit':   { label: 'T\'au XV104 Riptide Battlesuit',          heightMm: 124, proj: 'plasma',      p: '#f8fafc', s: '#ea580c', t: '#334155', g: '#38bdf8', draw: (u) => drawTauMecha(u, { riptide: true }) },
+    'votann-hearthguard':   { label: 'Leagues of Votann Einhyr Hearthguard',    heightMm: 42,  proj: 'plasma',      p: '#0f766e', s: '#1e293b', t: '#f59e0b', g: '#38bdf8', draw: (u) => drawTerminatorChassis(u, { helm: '#0f766e', glowHex: '#fbbf24' }) },
+    'aberrant':             { label: 'Genestealer Cults Aberrant',              heightMm: 42,  proj: 'dakka',       p: '#9333ea', s: '#3b0764', t: '#94a3b8', g: '#facc15', draw: (u) => drawAberrant(u) }
   };
 
-  /**
-   * Renders a crisp inline SVG for any Warhammer 40K unit model.
-   * @param {string} modelKey - key in MODEL_CATALOG
-   * @param {object} opts - { width, height, status: 'intact'|'wounded'|'slain-shooting'|'slain-fighting', showBase: true, accentOverride }
-   */
+  let svgCounter = 0;
+
   function renderUnitModelSVG(modelKey, opts) {
     const o = opts || {};
     const m = MODEL_CATALOG[modelKey] || MODEL_CATALOG['intercessor'];
+    if (o.customPhotoUrl) {
+      const isSlain = o.status === 'slain-shooting' || o.status === 'slain-fighting';
+      const style = `width:100%;height:100%;object-fit:contain;${o.facing === 'left' ? 'transform:scaleX(-1);' : ''}${isSlain ? 'filter:grayscale(1);opacity:0.45;' : ''}`;
+      return `<img src="${o.customPhotoUrl}" alt="${escXml(m.label)}" style="${style}" />`;
+    }
+
+    const uid = 'm' + (++svgCounter);
     const status = o.status || 'intact';
     const showBase = o.showBase !== false;
     const cls = o.className || '';
-    const c = {
-      primary: o.accentOverride || m.primary,
-      secondary: m.secondary,
-      trim: m.trim,
-      glow: m.glow
-    };
+    const flip = o.facing === 'left' ? 'transform="translate(180,0) scale(-1,1)"' : '';
 
     const isSlain = status === 'slain-shooting' || status === 'slain-fighting';
     const isWounded = status === 'wounded';
     const filterStyle = isSlain
-      ? 'opacity: 0.34; filter: grayscale(0.85);'
+      ? 'opacity: 0.36; filter: grayscale(0.92);'
       : isWounded
-        ? 'filter: drop-shadow(0 0 4px rgba(245,158,11,0.55));'
-        : 'filter: drop-shadow(0 2px 4px rgba(0,0,0,0.28));';
+        ? 'filter: drop-shadow(0 0 6px rgba(245,158,11,0.65));'
+        : 'filter: drop-shadow(0 5px 7px rgba(0,0,0,0.45));';
 
     const baseSvg = showBase ? `
-      <ellipse cx="60" cy="102" rx="44" ry="11" fill="#0f172a" opacity="0.45"/>
-      <ellipse cx="60" cy="100" rx="42" ry="9.5" fill="#1e293b" stroke="${isWounded ? '#f59e0b' : isSlain ? '#ef4444' : '#475569'}" stroke-width="2"/>
-      <ellipse cx="60" cy="99" rx="35" ry="6.5" fill="#334155" opacity="0.65"/>
+      <ellipse cx="90" cy="156" rx="64" ry="15" fill="#020617" opacity="0.58"/>
+      <ellipse cx="90" cy="153" rx="60" ry="13.5" fill="url(#${uid}-base)" stroke="${isWounded ? '#f59e0b' : isSlain ? '#ef4444' : m.g}" stroke-opacity="${isSlain || isWounded ? '0.9' : '0.45'}" stroke-width="2.5"/>
+      <ellipse cx="90" cy="151" rx="50" ry="9" fill="#334155" opacity="0.5"/>
     ` : '';
 
     const statusOverlay = isSlain ? `
-      <g opacity="0.92">
-        <line x1="24" y1="22" x2="96" y2="94" stroke="${status === 'slain-shooting' ? '#ef4444' : '#f97316'}" stroke-width="7" stroke-linecap="round"/>
-        <line x1="96" y1="22" x2="24" y2="94" stroke="${status === 'slain-shooting' ? '#ef4444' : '#f97316'}" stroke-width="7" stroke-linecap="round"/>
-      </g>
-    ` : isWounded ? `
-      <g opacity="0.88">
-        <circle cx="96" cy="24" r="11" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
-        <text x="96" y="29" text-anchor="middle" font-size="14" font-weight="800" fill="#0f172a">!</text>
+      <g opacity="0.9">
+        <line x1="36" y1="32" x2="144" y2="140" stroke="${status === 'slain-shooting' ? '#ef4444' : '#fb7185'}" stroke-width="9" stroke-linecap="round"/>
+        <line x1="144" y1="32" x2="36" y2="140" stroke="${status === 'slain-shooting' ? '#ef4444' : '#fb7185'}" stroke-width="9" stroke-linecap="round"/>
       </g>
     ` : '';
 
-    return `<svg viewBox="0 0 120 116" class="${cls}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${m.label}">
+    return `<svg viewBox="0 0 180 174" class="${cls}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${escXml(m.label)}">
+      ${sharedDefs(uid, m.p, m.s, m.t, m.g)}
       ${baseSvg}
-      <g style="${filterStyle}">${m.artwork(c)}</g>
+      <g ${flip} style="${filterStyle}">${m.draw(uid)}</g>
       ${statusOverlay}
     </svg>`;
   }
 
+  const spriteCache = new Map();
+
+  function getModelSprite(modelKey, customPhotoUrl, onReady) {
+    const cacheKey = customPhotoUrl ? 'photo:' + customPhotoUrl.slice(0, 64) + ':' + customPhotoUrl.length : 'svg:' + modelKey;
+    const cached = spriteCache.get(cacheKey);
+    if (cached && cached.loaded) return cached.img;
+    if (cached) {
+      if (onReady) cached.waiters.push(onReady);
+      return null;
+    }
+
+    const entry = { img: new Image(), loaded: false, waiters: onReady ? [onReady] : [] };
+    spriteCache.set(cacheKey, entry);
+
+    entry.img.onload = () => {
+      entry.loaded = true;
+      entry.waiters.forEach((fn) => fn(entry.img));
+      entry.waiters = [];
+    };
+
+    if (customPhotoUrl) {
+      entry.img.src = customPhotoUrl;
+    } else {
+      const svgStr = renderUnitModelSVG(modelKey, { showBase: false });
+      entry.img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgStr);
+    }
+    return null;
+  }
+
   return {
     MODEL_CATALOG,
-    renderUnitModelSVG
+    renderUnitModelSVG,
+    getModelSprite
   };
 }));

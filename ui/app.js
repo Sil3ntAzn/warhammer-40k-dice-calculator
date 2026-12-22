@@ -82,12 +82,15 @@
   const state = {
     catalog: loadDatasheetCatalog(),
     enhancementCatalog: loadEnhancementCatalog(),
-    mode: 'both', // 'shooting' | 'fighting' | 'both'
-    attackerId: 'sm-intercessor-squad',
-    defenderId: 'ork-boyz',
+    mode: 'duel', // 'duel' | 'both' | 'shooting' | 'fighting'
+    attackerId: 'ael-wraithlord',
+    defenderId: 'ik-armiger-warglaive',
+    attackerFilter: { faction: 'ALL', query: '' },
+    defenderFilter: { faction: 'ALL', query: '' },
     attacker: null, // live working copy synced from catalog
     defender: null,
     options: {
+      battleFrenzy: true,
       attacker: {
         withinHalfRange: true,
         movedLe3: false,
@@ -107,7 +110,7 @@
         enhancements: []
       },
       defender: {
-        models: 10,
+        models: 1,
         woundedFirstModelHp: null,
         inCover: false,
         stealth: false,
@@ -126,10 +129,14 @@
         reroll: false
       }
     },
+    activeDeck: 'd6', // 'd6' | 'chart' | 'squad'
     chartMetric: 'slain', // 'slain' | 'damage' | 'phases'
     squadView: 'expected', // 'expected' | 'rolled'
     simResults: null,
+    duelSim: null,
+    timeline: null,
     lastRoll: null,
+    arena: null,
     chartMeta: null,
     editingSide: null, // 'attacker' | 'defender'
     editorDraft: null
@@ -253,54 +260,93 @@
   // =========================================================================
   // 3. CORE RECOMPUTE + RENDER ORCHESTRATOR
   // =========================================================================
-  function recomputeAndRender(autoRollIfMissing) {
+  function recomputeAndRender(autoPlayArena) {
+    const volleyMode = state.mode === 'duel' ? 'both' : state.mode;
     state.simResults = ENGINE.simulateCombat({
       attacker: state.attacker,
       defender: state.defender,
-      mode: state.mode,
+      mode: volleyMode,
       options: state.options,
-      trials: 20000
+      trials: 16000
     });
 
-    if (autoRollIfMissing || !state.lastRoll) {
-      state.lastRoll = ENGINE.rollLiveCombat({
-        attacker: state.attacker,
-        defender: state.defender,
+    state.duelSim = state.mode === 'duel'
+      ? ENGINE.simulateDuel({
+          attacker: state.attacker,
+          defender: state.defender,
+          options: state.options,
+          trials: 10000
+        })
+      : null;
+
+    state.lastRoll = ENGINE.rollLiveCombat({
+      attacker: state.attacker,
+      defender: state.defender,
+      mode: volleyMode,
+      options: state.options
+    }, state.simResults);
+
+    state.timeline = ENGINE.rollLiveTimeline({
+      attacker: state.attacker,
+      defender: state.defender,
+      mode: state.mode,
+      options: state.options
+    });
+
+    if (state.arena) {
+      state.arena.setMatchup({
+        unitA: state.attacker,
+        unitB: state.defender,
+        options: state.options,
         mode: state.mode,
-        options: state.options
-      }, state.simResults);
-    } else {
-      // Refresh luck percentile of existing roll against new distribution if still compatible, else re-roll
-      state.lastRoll = ENGINE.rollLiveCombat({
-        attacker: state.attacker,
-        defender: state.defender,
-        mode: state.mode,
-        options: state.options
-      }, state.simResults);
+        timeline: state.timeline,
+        duelSim: state.duelSim,
+        autoPlay: Boolean(autoPlayArena)
+      });
     }
 
     renderAll();
   }
 
-  function triggerLiveRoll(switchToRolledView) {
+  function triggerLiveRoll(playArenaAnimation) {
     if (!state.simResults) {
       recomputeAndRender(true);
       return;
     }
+    const volleyMode = state.mode === 'duel' ? 'both' : state.mode;
     state.lastRoll = ENGINE.rollLiveCombat({
+      attacker: state.attacker,
+      defender: state.defender,
+      mode: volleyMode,
+      options: state.options
+    }, state.simResults);
+
+    state.timeline = ENGINE.rollLiveTimeline({
       attacker: state.attacker,
       defender: state.defender,
       mode: state.mode,
       options: state.options
-    }, state.simResults);
+    });
 
-    if (switchToRolledView) {
-      state.squadView = 'rolled';
+    if (state.arena) {
+      state.arena.setMatchup({
+        unitA: state.attacker,
+        unitB: state.defender,
+        options: state.options,
+        mode: state.mode,
+        timeline: state.timeline,
+        duelSim: state.duelSim,
+        autoPlay: playArenaAnimation !== false
+      });
     }
+
+    state.squadView = 'rolled';
     renderTargetSquadAndFunnel();
     renderLiveDiceTray();
     renderChart();
-    showToast(`🎲 Rolled: ${state.lastRoll.totalSlain} slain (${state.lastRoll.totalDmg} W) — ${state.lastRoll.luck.luckTier}`);
+    showToast(state.mode === 'duel'
+      ? `⚔️ Rolling live duel: ${state.attacker.name} vs ${state.defender.name}!`
+      : `🎲 Rolled: ${state.lastRoll.totalSlain} slain (${state.lastRoll.totalDmg} W) — ${state.lastRoll.luck.luckTier}`);
   }
 
   function renderAll() {
@@ -385,21 +431,43 @@
   }
 
   // =========================================================================
-  // 5. UNIT SELECTOR OPTIONS HELPER (GROUPED BY FACTION)
+  // 5. UNIT SELECTOR OPTIONS HELPER (SEARCHABLE + FACTION FILTERED)
   // =========================================================================
-  function buildUnitOptionsHTML(selectedId) {
+  function buildFactionFilterOptions(selectedFaction) {
+    const factions = Array.from(new Set(state.catalog.map((u) => u.faction || 'Custom'))).sort();
+    return `<option value="ALL" ${selectedFaction === 'ALL' ? 'selected' : ''}>All 20 Factions (${state.catalog.length})</option>` +
+      factions.map((f) => {
+        const cnt = state.catalog.filter((u) => u.faction === f).length;
+        return `<option value="${esc(f)}" ${selectedFaction === f ? 'selected' : ''}>${esc(f)} (${cnt})</option>`;
+      }).join('');
+  }
+
+  function buildUnitOptionsHTML(selectedId, filterObj) {
+    const f = filterObj || { faction: 'ALL', query: '' };
+    const q = (f.query || '').trim().toLowerCase();
+    const filtered = state.catalog.filter((u) => {
+      if (u.id === selectedId) return true; // always keep current selected unit visible
+      if (f.faction && f.faction !== 'ALL' && u.faction !== f.faction) return false;
+      if (q) {
+        return u.name.toLowerCase().includes(q) || (u.faction || '').toLowerCase().includes(q) ||
+          (u.keywords || []).some((k) => k.toLowerCase().includes(q));
+      }
+      return true;
+    });
+
     const groups = new Map();
-    for (const u of state.catalog) {
-      const f = u.faction || 'Custom';
-      if (!groups.has(f)) groups.set(f, []);
-      groups.get(f).push(u);
+    for (const u of filtered) {
+      const fac = u.faction || 'Custom';
+      if (!groups.has(fac)) groups.set(fac, []);
+      groups.get(fac).push(u);
     }
     let html = '';
     for (const [faction, units] of groups.entries()) {
       html += `<optgroup label="${esc(faction)}">`;
       for (const u of units) {
         const mark = u.isCustomUpdated ? ' ★' : '';
-        html += `<option value="${esc(u.id)}" ${u.id === selectedId ? 'selected' : ''}>${esc(u.name)}${mark}</option>`;
+        const ptsTxt = u.pts ? ` (${u.pts} pts)` : '';
+        html += `<option value="${esc(u.id)}" ${u.id === selectedId ? 'selected' : ''}>${esc(u.name)}${ptsTxt}${mark}</option>`;
       }
       html += `</optgroup>`;
     }
@@ -433,32 +501,39 @@
     const atkAbilities = (u.abilities || []).filter((ab) => ab.role === 'attacker' || ab.role === 'both');
     const chargeProb = charge2D6Prob(state.options.charge.distance, state.options.charge.reroll);
 
+    const advAtkOpen = o.hitMod !== 0 || o.woundMod !== 0 || o.hitReroll !== 'none' || o.woundReroll !== 'none' || o.critHitOn !== 6 || o.indirectFire || o.lethalMode !== 'optimal';
+
     const html = `
-      <!-- Hero Model + Unit Selector -->
+      <!-- Hero Model + Searchable Unit Selector -->
       <div class="unit-hero">
         <div class="model-stage" style="border-color:${fCol}55">
-          ${MODELS.renderUnitModelSVG(u.modelKey, { status: 'intact' })}
-          <span class="model-base-tag">${esc(u.baseSize || '32mm')}</span>
+          ${MODELS.renderUnitModelSVG(u.modelKey, { status: 'intact', facing: 'right', customPhotoUrl: u.customPhotoUrl })}
+          <span class="model-base-tag">${esc(u.baseSize || '32mm')} · ~${(MODELS.MODEL_CATALOG[u.modelKey] && MODELS.MODEL_CATALOG[u.modelKey].heightMm) || 39}mm</span>
         </div>
         <div class="unit-meta">
+          <div class="picker-search-row">
+            <select id="selAtkFaction" aria-label="Filter Attacker Faction">${buildFactionFilterOptions(state.attackerFilter.faction)}</select>
+            <input type="text" id="inpAtkSearch" value="${esc(state.attackerFilter.query)}" placeholder="Search 58 units…" aria-label="Search Attacker Units" />
+          </div>
           <div class="selector-row">
             <select id="selAttacker" class="unit-select" aria-label="Select Attacker Unit">
-              ${buildUnitOptionsHTML(u.id)}
+              ${buildUnitOptionsHTML(u.id, state.attackerFilter)}
             </select>
           </div>
           <div class="faction-strip">
             <span class="faction-badge" style="background:${fCol}">${esc(u.faction)}</span>
+            ${u.pts ? `<span class="edition-pill" style="font-size:10.5px;">${u.pts} PTS</span>` : ''}
             <span class="source-tag">${esc(u.editionTag || '11th Ed')}</span>
             ${u.isCustomUpdated ? `<span class="updated-badge">Updated ${esc(u.lastUpdated || '')}</span>` : ''}
           </div>
           <div class="statline-grid">
-            <div class="stat-cell"><div class="stat-label">M</div><div class="stat-val">${esc(u.stats.M)}</div></div>
-            <div class="stat-cell"><div class="stat-label">T</div><div class="stat-val">${u.stats.T}</div></div>
-            <div class="stat-cell"><div class="stat-label">Sv</div><div class="stat-val">${u.stats.Sv}+</div></div>
-            <div class="stat-cell"><div class="stat-label">InSv</div><div class="stat-val">${u.stats.Inv ? u.stats.Inv + '+' : '—'}</div></div>
-            <div class="stat-cell"><div class="stat-label">W</div><div class="stat-val">${u.stats.W}</div></div>
-            <div class="stat-cell"><div class="stat-label">Ld</div><div class="stat-val">${esc(u.stats.Ld)}</div></div>
-            <div class="stat-cell"><div class="stat-label">OC</div><div class="stat-val">${u.stats.OC}</div></div>
+            <div class="stat-cell" title="Movement — inches moved per turn"><div class="stat-label">M</div><div class="stat-val">${esc(u.stats.M)}</div></div>
+            <div class="stat-cell" title="Toughness — compared against attacker Strength to wound"><div class="stat-label">T</div><div class="stat-val">${u.stats.T}</div></div>
+            <div class="stat-cell" title="Armor Save — modified by weapon AP"><div class="stat-label">Sv</div><div class="stat-val">${u.stats.Sv}+</div></div>
+            <div class="stat-cell" title="Invulnerable Save — ignores AP"><div class="stat-label">InSv</div><div class="stat-val">${u.stats.Inv ? u.stats.Inv + '+' : '—'}</div></div>
+            <div class="stat-cell" title="Wounds per model"><div class="stat-label">W</div><div class="stat-val">${u.stats.W}</div></div>
+            <div class="stat-cell" title="Leadership (Battle-Shock test)"><div class="stat-label">Ld</div><div class="stat-val">${esc(u.stats.Ld)}</div></div>
+            <div class="stat-cell" title="Objective Control per model"><div class="stat-label">OC</div><div class="stat-val">${u.stats.OC}</div></div>
           </div>
         </div>
       </div>
@@ -502,74 +577,83 @@
         `).join('') : `<span style="font-size:12px;color:var(--dim);">No enhancements equipped — click <strong>＋ Add Enhancement</strong> to attach detachment or custom upgrades.</span>`}
       </div>
 
-      <!-- Tactical Conditions Bar -->
-      <div class="section-subhead"><span>11th Ed Tactical Conditions &amp; Modifiers</span></div>
+      <!-- Tactical Conditions Bar (Clean Beginner-Friendly Essentials + Collapsible Advanced) -->
+      <div class="section-subhead"><span>Battlefield Conditions</span></div>
       <div class="toggle-group">
-        <button class="toggle-chip ${o.withinHalfRange ? 'on' : ''}" data-atk-toggle="withinHalfRange" title="Triggers [RAPID FIRE X] and [MELTA X]">
+        <button class="toggle-chip ${o.withinHalfRange ? 'on' : ''}" data-atk-toggle="withinHalfRange" title="Triggers [RAPID FIRE X] (+Attacks) and [MELTA X] (+Damage)">
           <span class="dot"></span> Within ½ Range (Rapid Fire / Melta)
         </button>
-        <button class="toggle-chip ${o.movedLe3 ? 'on' : ''}" data-atk-toggle="movedLe3" title="11th Ed [HEAVY]: +1 to Hit if unengaged, not set up this turn, and moved ≤ 3&quot;">
+        <button class="toggle-chip ${o.movedLe3 ? 'on' : ''}" data-atk-toggle="movedLe3" title="11th Ed [HEAVY]: +1 to Hit if moved ≤ 3&quot;">
           <span class="dot"></span> Moved ≤ 3" (Heavy +1 Hit)
         </button>
         <button class="toggle-chip ${o.charged ? 'on' : ''}" data-atk-toggle="charged" title="Triggers [LANCE] (+1 Wound) and Charge abilities">
           <span class="dot"></span> Charged This Turn (Lance)
         </button>
-        <button class="toggle-chip ${o.indirectFire ? 'on' : ''}" data-atk-toggle="indirectFire" title="11th Ed Sec 10.07: Non-visible target gets Cover, no Hit rerolls, hits only on 6+ (4+ if Spotted & Stationary)">
-          <span class="dot"></span> Indirect Fire
-        </button>
-        ${o.indirectFire ? `
-          <button class="toggle-chip ${o.indirectSpotted ? 'on' : ''}" data-atk-toggle="indirectSpotted" title="Stationary + Friendly Spotter improves Indirect fail band from 1–5 to 1–3">
-            <span class="dot"></span> Spotted &amp; Stationary (4+)
-          </button>
-        ` : ''}
       </div>
 
-      <!-- Compact Modifier Controls -->
-      <div class="control-bar">
-        <label class="field-inline">Hit Mod
-          <select data-atk-select="hitMod">
-            <option value="-1" ${o.hitMod === -1 ? 'selected' : ''}>-1</option>
-            <option value="0" ${o.hitMod === 0 ? 'selected' : ''}>0</option>
-            <option value="1" ${o.hitMod === 1 ? 'selected' : ''}>+1</option>
-          </select>
-        </label>
-        <label class="field-inline">Wound Mod
-          <select data-atk-select="woundMod">
-            <option value="-1" ${o.woundMod === -1 ? 'selected' : ''}>-1</option>
-            <option value="0" ${o.woundMod === 0 ? 'selected' : ''}>0</option>
-            <option value="1" ${o.woundMod === 1 ? 'selected' : ''}>+1</option>
-          </select>
-        </label>
-        <label class="field-inline">Hit RR
-          <select data-atk-select="hitReroll">
-            <option value="none" ${o.hitReroll === 'none' ? 'selected' : ''}>None</option>
-            <option value="ones" ${o.hitReroll === 'ones' ? 'selected' : ''}>RR 1s</option>
-            <option value="failed" ${o.hitReroll === 'failed' ? 'selected' : ''}>RR Failed</option>
-            <option value="fish" ${o.hitReroll === 'fish' ? 'selected' : ''}>Fish Crits</option>
-          </select>
-        </label>
-        <label class="field-inline">Wound RR
-          <select data-atk-select="woundReroll">
-            <option value="none" ${o.woundReroll === 'none' ? 'selected' : ''}>None</option>
-            <option value="ones" ${o.woundReroll === 'ones' ? 'selected' : ''}>RR 1s</option>
-            <option value="failed" ${o.woundReroll === 'failed' ? 'selected' : ''}>RR Failed</option>
-            <option value="fish" ${o.woundReroll === 'fish' ? 'selected' : ''}>Fish Crits</option>
-          </select>
-        </label>
-        <label class="field-inline">Crit Hit
-          <select data-atk-select="critHitOn">
-            <option value="6" ${o.critHitOn === 6 ? 'selected' : ''}>6+</option>
-            <option value="5" ${o.critHitOn === 5 ? 'selected' : ''}>5+</option>
-          </select>
-        </label>
-        <label class="field-inline" title="11th Edition makes [LETHAL HITS] optional — Auto-Optimal declines Lethal if rolling for Devastating Wounds deals more damage!">Lethal Hits
-          <select data-atk-select="lethalMode">
-            <option value="optimal" ${o.lethalMode === 'optimal' ? 'selected' : ''}>Auto-Optimal</option>
-            <option value="always" ${o.lethalMode === 'always' ? 'selected' : ''}>Always Use</option>
-            <option value="off" ${o.lethalMode === 'off' ? 'selected' : ''}>Decline (Off)</option>
-          </select>
-        </label>
-      </div>
+      <details class="adv-drawer" ${advAtkOpen ? 'open' : ''}>
+        <summary>
+          <span>⚙ Advanced Hit / Wound Modifiers, Re-rolls &amp; Indirect Fire</span>
+          <span style="font-size:11px;">${advAtkOpen ? 'Active overrides' : 'Optional'}</span>
+        </summary>
+        <div class="adv-inner">
+          <div class="toggle-group" style="margin-bottom:8px;">
+            <button class="toggle-chip ${o.indirectFire ? 'on' : ''}" data-atk-toggle="indirectFire" title="11th Ed Sec 10.07: Non-visible target gets Cover, no Hit rerolls, hits only on 6+ (4+ if Spotted & Stationary)">
+              <span class="dot"></span> Indirect Fire
+            </button>
+            ${o.indirectFire ? `
+              <button class="toggle-chip ${o.indirectSpotted ? 'on' : ''}" data-atk-toggle="indirectSpotted">
+                <span class="dot"></span> Spotted &amp; Stationary (4+)
+              </button>
+            ` : ''}
+          </div>
+          <div class="control-bar" style="margin-bottom:0;">
+            <label class="field-inline">Hit Mod
+              <select data-atk-select="hitMod">
+                <option value="-1" ${o.hitMod === -1 ? 'selected' : ''}>-1</option>
+                <option value="0" ${o.hitMod === 0 ? 'selected' : ''}>0</option>
+                <option value="1" ${o.hitMod === 1 ? 'selected' : ''}>+1</option>
+              </select>
+            </label>
+            <label class="field-inline">Wound Mod
+              <select data-atk-select="woundMod">
+                <option value="-1" ${o.woundMod === -1 ? 'selected' : ''}>-1</option>
+                <option value="0" ${o.woundMod === 0 ? 'selected' : ''}>0</option>
+                <option value="1" ${o.woundMod === 1 ? 'selected' : ''}>+1</option>
+              </select>
+            </label>
+            <label class="field-inline">Hit RR
+              <select data-atk-select="hitReroll">
+                <option value="none" ${o.hitReroll === 'none' ? 'selected' : ''}>None</option>
+                <option value="ones" ${o.hitReroll === 'ones' ? 'selected' : ''}>RR 1s</option>
+                <option value="failed" ${o.hitReroll === 'failed' ? 'selected' : ''}>RR Failed</option>
+                <option value="fish" ${o.hitReroll === 'fish' ? 'selected' : ''}>Fish Crits</option>
+              </select>
+            </label>
+            <label class="field-inline">Wound RR
+              <select data-atk-select="woundReroll">
+                <option value="none" ${o.woundReroll === 'none' ? 'selected' : ''}>None</option>
+                <option value="ones" ${o.woundReroll === 'ones' ? 'selected' : ''}>RR 1s</option>
+                <option value="failed" ${o.woundReroll === 'failed' ? 'selected' : ''}>RR Failed</option>
+                <option value="fish" ${o.woundReroll === 'fish' ? 'selected' : ''}>Fish Crits</option>
+              </select>
+            </label>
+            <label class="field-inline">Crit Hit
+              <select data-atk-select="critHitOn">
+                <option value="6" ${o.critHitOn === 6 ? 'selected' : ''}>6+</option>
+                <option value="5" ${o.critHitOn === 5 ? 'selected' : ''}>5+</option>
+              </select>
+            </label>
+            <label class="field-inline" title="11th Ed Optional Lethal Hits">Lethal Hits
+              <select data-atk-select="lethalMode">
+                <option value="optimal" ${o.lethalMode === 'optimal' ? 'selected' : ''}>Auto-Optimal</option>
+                <option value="always" ${o.lethalMode === 'always' ? 'selected' : ''}>Always Use</option>
+                <option value="off" ${o.lethalMode === 'off' ? 'selected' : ''}>Decline (Off)</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </details>
 
       <!-- Optional Charge Check Bar (only in Shoot → Fight mode) -->
       ${state.mode === 'both' ? `
@@ -613,7 +697,7 @@
           <tbody>
             ${u.weapons.map((w) => {
               const eff = effMap.get(w.id);
-              const phaseActive = state.mode === 'both' || state.mode === w.phase;
+              const phaseActive = state.mode === 'both' || state.mode === 'duel' || state.mode === w.phase;
               const rowCls = `${!w.active ? 'inactive-row' : ''} ${!phaseActive ? 'phase-muted' : ''}`;
 
               const renderStatCell = (baseStr, effStr, dirClass, tip) => {
@@ -684,9 +768,17 @@
     panel.innerHTML = html;
 
     // Bind Attacker panel events
+    panel.querySelector('#selAtkFaction').addEventListener('change', (e) => {
+      state.attackerFilter.faction = e.target.value;
+      panel.querySelector('#selAttacker').innerHTML = buildUnitOptionsHTML(u.id, state.attackerFilter);
+    });
+    panel.querySelector('#inpAtkSearch').addEventListener('input', (e) => {
+      state.attackerFilter.query = e.target.value;
+      panel.querySelector('#selAttacker').innerHTML = buildUnitOptionsHTML(u.id, state.attackerFilter);
+    });
     panel.querySelector('#selAttacker').addEventListener('change', (e) => {
       loadAttacker(e.target.value, false);
-      recomputeAndRender(true);
+      recomputeAndRender(false);
     });
 
     panel.querySelectorAll('[data-atk-ab]').forEach((btn) => {
@@ -809,21 +901,28 @@
 
     const quickKeywords = ['INFANTRY', 'VEHICLE', 'MONSTER', 'CHARACTER', 'PSYKER'];
 
+    const advDefOpen = o.armorOfContempt || o.damageMod !== 'none' || o.invOverride || o.saveReroll !== 'none' || o.toughnessMod !== 0;
+
     const html = `
-      <!-- Hero Model + Unit Selector -->
+      <!-- Hero Model + Searchable Unit Selector -->
       <div class="unit-hero">
         <div class="model-stage" style="border-color:${fCol}55">
-          ${MODELS.renderUnitModelSVG(u.modelKey, { status: 'intact' })}
-          <span class="model-base-tag">${esc(u.baseSize || '32mm')}</span>
+          ${MODELS.renderUnitModelSVG(u.modelKey, { status: 'intact', facing: 'left', customPhotoUrl: u.customPhotoUrl })}
+          <span class="model-base-tag">${esc(u.baseSize || '32mm')} · ~${(MODELS.MODEL_CATALOG[u.modelKey] && MODELS.MODEL_CATALOG[u.modelKey].heightMm) || 39}mm</span>
         </div>
         <div class="unit-meta">
+          <div class="picker-search-row">
+            <select id="selDefFaction" aria-label="Filter Defender Faction">${buildFactionFilterOptions(state.defenderFilter.faction)}</select>
+            <input type="text" id="inpDefSearch" value="${esc(state.defenderFilter.query)}" placeholder="Search 58 units…" aria-label="Search Defender Units" />
+          </div>
           <div class="selector-row">
             <select id="selDefender" class="unit-select" aria-label="Select Defender Unit">
-              ${buildUnitOptionsHTML(u.id)}
+              ${buildUnitOptionsHTML(u.id, state.defenderFilter)}
             </select>
           </div>
           <div class="faction-strip">
             <span class="faction-badge" style="background:${fCol}">${esc(u.faction)}</span>
+            ${u.pts ? `<span class="edition-pill" style="font-size:10.5px;">${u.pts} PTS</span>` : ''}
             <span class="source-tag">${esc(u.editionTag || '11th Ed')}</span>
             ${u.isCustomUpdated ? `<span class="updated-badge">Updated ${esc(u.lastUpdated || '')}</span>` : ''}
           </div>
@@ -931,53 +1030,63 @@
         <button class="toggle-chip ${o.stealth ? 'def-on' : ''}" data-def-toggle="stealth" title="11th Ed Sec 24.18 & Dec 2026 Errata: Grants Benefit of Cover AND blocks [IGNORES COVER]!">
           <span class="dot"></span> Stealth (Blocks Ignores Cover)
         </button>
-        <button class="toggle-chip ${o.armorOfContempt ? 'def-on' : ''}" data-def-toggle="armorOfContempt" title="Worsens incoming Attack AP characteristic by 1 (e.g. AP -2 → AP -1)">
-          <span class="dot"></span> Armour of Contempt (Worsen AP 1)
-        </button>
-      </div>
-
-      <div class="control-bar">
-        <label class="field-inline">Feel No Pain
+        <label class="field-inline" style="margin-left:4px;">FNP
           <select data-def-select="fnp">
             <option value="" ${!o.fnp ? 'selected' : ''}>None</option>
-            <option value="6" ${o.fnp === 6 ? 'selected' : ''}>6+ FNP</option>
-            <option value="5" ${o.fnp === 5 ? 'selected' : ''}>5+ FNP</option>
-            <option value="4" ${o.fnp === 4 ? 'selected' : ''}>4+ FNP</option>
-          </select>
-        </label>
-        <label class="field-inline">Damage Mod
-          <select data-def-select="damageMod">
-            <option value="none" ${o.damageMod === 'none' ? 'selected' : ''}>None</option>
-            <option value="minus1" ${o.damageMod === 'minus1' ? 'selected' : ''}>-1 Dmg (min 1)</option>
-            <option value="half" ${o.damageMod === 'half' ? 'selected' : ''}>Half Dmg (round up)</option>
-          </select>
-        </label>
-        <label class="field-inline">Inv Override
-          <select data-def-select="invOverride">
-            <option value="" ${!o.invOverride ? 'selected' : ''}>Datasheet (${effDef.baseInv ? effDef.baseInv + '+' : 'None'})</option>
-            <option value="6" ${o.invOverride === 6 ? 'selected' : ''}>6++</option>
-            <option value="5" ${o.invOverride === 5 ? 'selected' : ''}>5++</option>
-            <option value="4" ${o.invOverride === 4 ? 'selected' : ''}>4++</option>
-            <option value="3" ${o.invOverride === 3 ? 'selected' : ''}>3++</option>
-          </select>
-        </label>
-        <label class="field-inline">Save RR
-          <select data-def-select="saveReroll">
-            <option value="none" ${o.saveReroll === 'none' ? 'selected' : ''}>None</option>
-            <option value="ones" ${o.saveReroll === 'ones' ? 'selected' : ''}>RR 1s</option>
-            <option value="failed" ${o.saveReroll === 'failed' ? 'selected' : ''}>RR Failed</option>
-          </select>
-        </label>
-        <label class="field-inline">T Mod
-          <select data-def-select="toughnessMod">
-            <option value="-2" ${o.toughnessMod === -2 ? 'selected' : ''}>-2</option>
-            <option value="-1" ${o.toughnessMod === -1 ? 'selected' : ''}>-1</option>
-            <option value="0" ${o.toughnessMod === 0 ? 'selected' : ''}>0</option>
-            <option value="1" ${o.toughnessMod === 1 ? 'selected' : ''}>+1</option>
-            <option value="2" ${o.toughnessMod === 2 ? 'selected' : ''}>+2</option>
+            <option value="6" ${o.fnp === 6 ? 'selected' : ''}>6+</option>
+            <option value="5" ${o.fnp === 5 ? 'selected' : ''}>5+</option>
+            <option value="4" ${o.fnp === 4 ? 'selected' : ''}>4+</option>
           </select>
         </label>
       </div>
+
+      <details class="adv-drawer" ${advDefOpen ? 'open' : ''}>
+        <summary>
+          <span>⚙ Advanced Defensive Rules (AoC, Half/-1 Dmg, Invuln, T Mod)</span>
+          <span style="font-size:11px;">${advDefOpen ? 'Active overrides' : 'Optional'}</span>
+        </summary>
+        <div class="adv-inner">
+          <div class="toggle-group" style="margin-bottom:8px;">
+            <button class="toggle-chip ${o.armorOfContempt ? 'def-on' : ''}" data-def-toggle="armorOfContempt" title="Worsens incoming Attack AP characteristic by 1">
+              <span class="dot"></span> Armour of Contempt (Worsen AP 1)
+            </button>
+          </div>
+          <div class="control-bar" style="margin-bottom:0;">
+            <label class="field-inline">Damage Mod
+              <select data-def-select="damageMod">
+                <option value="none" ${o.damageMod === 'none' ? 'selected' : ''}>None</option>
+                <option value="minus1" ${o.damageMod === 'minus1' ? 'selected' : ''}>-1 Dmg (min 1)</option>
+                <option value="half" ${o.damageMod === 'half' ? 'selected' : ''}>Half Dmg (round up)</option>
+              </select>
+            </label>
+            <label class="field-inline">Inv Override
+              <select data-def-select="invOverride">
+                <option value="" ${!o.invOverride ? 'selected' : ''}>Datasheet (${effDef.baseInv ? effDef.baseInv + '+' : 'None'})</option>
+                <option value="6" ${o.invOverride === 6 ? 'selected' : ''}>6++</option>
+                <option value="5" ${o.invOverride === 5 ? 'selected' : ''}>5++</option>
+                <option value="4" ${o.invOverride === 4 ? 'selected' : ''}>4++</option>
+                <option value="3" ${o.invOverride === 3 ? 'selected' : ''}>3++</option>
+              </select>
+            </label>
+            <label class="field-inline">Save RR
+              <select data-def-select="saveReroll">
+                <option value="none" ${o.saveReroll === 'none' ? 'selected' : ''}>None</option>
+                <option value="ones" ${o.saveReroll === 'ones' ? 'selected' : ''}>RR 1s</option>
+                <option value="failed" ${o.saveReroll === 'failed' ? 'selected' : ''}>RR Failed</option>
+              </select>
+            </label>
+            <label class="field-inline">T Mod
+              <select data-def-select="toughnessMod">
+                <option value="-2" ${o.toughnessMod === -2 ? 'selected' : ''}>-2</option>
+                <option value="-1" ${o.toughnessMod === -1 ? 'selected' : ''}>-1</option>
+                <option value="0" ${o.toughnessMod === 0 ? 'selected' : ''}>0</option>
+                <option value="1" ${o.toughnessMod === 1 ? 'selected' : ''}>+1</option>
+                <option value="2" ${o.toughnessMod === 2 ? 'selected' : ''}>+2</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </details>
 
       <!-- Quick Defender Wargear & Profile Note -->
       <div style="font-size:12px;color:var(--muted);padding:8px 10px;border-radius:8px;background:var(--card-subtle);border:1px solid var(--border);line-height:1.45;">
@@ -1025,9 +1134,17 @@
     panel.innerHTML = html;
 
     // Bind Defender events
+    panel.querySelector('#selDefFaction').addEventListener('change', (e) => {
+      state.defenderFilter.faction = e.target.value;
+      panel.querySelector('#selDefender').innerHTML = buildUnitOptionsHTML(u.id, state.defenderFilter);
+    });
+    panel.querySelector('#inpDefSearch').addEventListener('input', (e) => {
+      state.defenderFilter.query = e.target.value;
+      panel.querySelector('#selDefender').innerHTML = buildUnitOptionsHTML(u.id, state.defenderFilter);
+    });
     panel.querySelector('#selDefender').addEventListener('change', (e) => {
       loadDefender(e.target.value, false);
-      recomputeAndRender(true);
+      recomputeAndRender(false);
     });
 
     panel.querySelector('#btnDefModDec').addEventListener('click', () => {
@@ -1399,7 +1516,7 @@
       else if (m.status === 'wounded') { lbl = `#${m.index} · ${m.hp}/${m.maxHp}W`; lblCls = 'wounded'; }
 
       return `<div class="model-token tok-${m.status}">
-        ${MODELS.renderUnitModelSVG(state.defender.modelKey, { status: m.status })}
+        ${MODELS.renderUnitModelSVG(state.defender.modelKey, { status: m.status, facing: 'left', customPhotoUrl: state.defender.customPhotoUrl })}
         <div class="hp-pips">${pipsHtml}</div>
         <div class="tok-label ${lblCls}">${lbl}</div>
       </div>`;
@@ -1868,7 +1985,7 @@
     const html = `
       <div style="display:flex;gap:14px;align-items:center;margin-bottom:14px;flex-wrap:wrap;">
         <div class="model-stage" id="editorModelPreview">
-          ${MODELS.renderUnitModelSVG(d.modelKey)}
+          ${MODELS.renderUnitModelSVG(d.modelKey, { customPhotoUrl: d.customPhotoUrl })}
           <span class="model-base-tag">${esc(d.baseSize || '32mm')}</span>
         </div>
         <div style="flex:1;min-width:240px;">
@@ -1893,6 +2010,13 @@
               <label>Base Size</label>
               <input type="text" id="edBaseSize" value="${esc(d.baseSize || '32mm')}" />
             </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px;">
+            <label class="btn btn-sm" style="cursor:pointer;">
+              📷 Upload Painted Model Photo (PNG/WebP)
+              <input type="file" id="fileModelPhoto" accept="image/*" style="display:none;" />
+            </label>
+            ${d.customPhotoUrl ? `<button type="button" class="btn btn-sm" id="btnClearPhoto" style="color:var(--danger);">✕ Use HD-2D Vector Model</button>` : `<span style="font-size:11.5px;color:var(--muted);">Optional: drop your own miniature photo for the Arena</span>`}
           </div>
         </div>
       </div>
@@ -1981,8 +2105,29 @@
     body.querySelector('#edModelKey').addEventListener('change', (e) => {
       d.modelKey = e.target.value;
       body.querySelector('#editorModelPreview').innerHTML =
-        `${MODELS.renderUnitModelSVG(d.modelKey)}<span class="model-base-tag">${esc(d.baseSize)}</span>`;
+        `${MODELS.renderUnitModelSVG(d.modelKey, { customPhotoUrl: d.customPhotoUrl })}<span class="model-base-tag">${esc(d.baseSize)}</span>`;
     });
+
+    const filePhoto = body.querySelector('#fileModelPhoto');
+    if (filePhoto) {
+      filePhoto.addEventListener('change', (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          d.customPhotoUrl = reader.result;
+          renderEditorBody();
+        };
+        reader.readAsDataURL(f);
+      });
+    }
+    const btnClearPhoto = body.querySelector('#btnClearPhoto');
+    if (btnClearPhoto) {
+      btnClearPhoto.addEventListener('click', () => {
+        delete d.customPhotoUrl;
+        renderEditorBody();
+      });
+    }
 
     const syncWeaponCards = () => {
       body.querySelectorAll('.weapon-edit-card').forEach((card) => {
@@ -2681,6 +2826,53 @@
       });
     });
 
+    // Quick Duel Showcase Pills
+    document.querySelectorAll('.preset-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [idA, idB, mode] = btn.dataset.preset.split('|');
+        state.mode = mode || 'duel';
+        state.attackerFilter = { faction: 'ALL', query: '' };
+        state.defenderFilter = { faction: 'ALL', query: '' };
+        loadAttacker(idA, false);
+        loadDefender(idB, false);
+        recomputeAndRender(true);
+        showToast(`⚔️ Loaded ${state.attacker.name} vs ${state.defender.name}`);
+      });
+    });
+
+    // Arena Playback Controls
+    document.getElementById('btnArenaPlay').addEventListener('click', () => {
+      if (!state.arena) return;
+      if (state.arena.finished) triggerLiveRoll(true);
+      else state.arena.play();
+    });
+    document.getElementById('btnArenaStep').addEventListener('click', () => {
+      if (state.arena) state.arena.stepOnce();
+    });
+    document.getElementById('btnArenaReplay').addEventListener('click', () => {
+      if (state.arena) { state.arena.resetToStart(); state.arena.play(); }
+    });
+    document.getElementById('btnArenaSkip').addEventListener('click', () => {
+      if (state.arena) state.arena.skipToEnd();
+    });
+    document.querySelectorAll('#arenaSpeedTabs .tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sp = Number(btn.dataset.speed) || 1;
+        document.querySelectorAll('#arenaSpeedTabs .tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        if (state.arena) state.arena.setSpeed(sp);
+      });
+    });
+
+    // Analytics Deck Tabs
+    document.querySelectorAll('#analyticsDeckTabs .tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeDeck = btn.dataset.deck;
+        document.querySelectorAll('#analyticsDeckTabs .tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.deck-pane').forEach((p) => p.classList.toggle('active', p.id === `deck-${state.activeDeck}`));
+        if (state.activeDeck === 'chart') renderChart();
+      });
+    });
+
     // Roll buttons
     document.getElementById('btnRollDice').addEventListener('click', () => triggerLiveRoll(true));
     document.getElementById('btnRollDiceSecondary').addEventListener('click', () => triggerLiveRoll(true));
@@ -2744,7 +2936,12 @@
     bindChartTooltip();
   }
 
-  // Boot!
+  // Boot HD-2D Dawn of War Arena + App!
+  state.arena = new window.W40K_ARENA.BattlefieldArena({
+    canvas: document.getElementById('arenaCanvas'),
+    hudEl: document.getElementById('arenaWoundsHud'),
+    consoleEl: document.getElementById('arenaDiceConsole')
+  });
   loadAttacker(state.attackerId, false);
   loadDefender(state.defenderId, false);
   initTheme();

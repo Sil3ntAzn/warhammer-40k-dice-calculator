@@ -11,22 +11,13 @@ An interactive, visually rich **Warhammer 40,000 (11th Edition)** combat probabi
   - **Conditional Weapon Abilities**: Live evaluation against Defender keywords (e.g. `[LETHAL HITS (non-MONSTER/VEHICLE)]`, `[DEVASTATING WOUNDS (non-MONSTER/VEHICLE)]`).
   - **`[DEVASTATING WOUNDS]` (1-Model Cap)**: Mortal wounds equal to `D` bypassing saves (Feel No Pain still applies), strictly capped at 1 model per Critical Wound with no spillover.
   - **All 22 Official 11th Edition Weapon Abilities**: `[CLEAVE X]`, `[BLAST X]`, `[CLOSE-QUARTERS]`, `[HEAVY]` (`≤ 3"` movement), `[INDIRECT FIRE]` (`1–5` fail or `1–3` if Spotted & Stationary, no Hit re-rolls), `[HAZARDOUS]` (`1–2` fail in 11th Ed), `[MELTA X]` (added after Half/-1 Damage per official modifier order), `[RAPID FIRE X]`, `[SUSTAINED HITS X]`, `[TWIN-LINKED]`, `[ANTI-KEYWORD Y+]`, `[EXTRA ATTACKS]`, `[LANCE]`, `[TORRENT]`, `[PRECISION]`, `[ASSAULT]`, `[CONVERSION]`, `[ONE SHOT]`, `[PSYCHIC]`, and more.
-- **3 Combat Sequence Modes**:
-  - **Shooting** — Full Ranged phase resolution.
-  - **Fighting** — Full Melee phase resolution (with `[CLEAVE X]`, `[LANCE]`, `[EXTRA ATTACKS]`, and Charge abilities).
-  - **Shooting → Fighting** — Two-phase assault carry-over! Surviving target models and remaining HP carry over trial-by-trial from Shooting into Melee, dynamically recalculating `[CLEAVE X]` on surviving models, with an optional **2D6 Charge Roll** (and CP Re-roll) bridge.
-- **17 Verified 11th Edition Datasheets & Accurate Bespoke Unit Models**:
-  - **Space Marines**: Intercessor Squad, Assault Intercessor Squad, Terminator Squad, Eradicator Squad, Redemptor Dreadnought
-  - **Orks** *(11th Ed Codex)*: Ork Boyz, Warboss, Ghazghkull Thraka
-  - **Chaos Space Marines**: Legionaries
-  - **Adeptus Custodes**: Custodian Guard
-  - **Astra Militarum**: Leman Russ Battle Tank
-  - **Tyranids**: Termagants, Hive Tyrant
-  - **Necrons**: Necron Warriors
-  - **Aeldari**: Wraithguard
-  - **T'au Empire**: Crisis Battlesuits
-  - **Imperial Knights**: Knight Paladin
-  - Every datasheet features its own bespoke faction-styled SVG miniature illustration mounted on its authentic base size, shown on both the Datasheet Card and every individual model token in the Visual Target Squad Wound Grid.
+- **HD-2D Dawn of War Battlefield Arena & Live Step-by-Step Dice Console**:
+  - Watch animated 60 FPS HD-2D fighting squads face off across a gothic cratered warzone with glowing bolter tracers, bright lances, plasma bolts, melta beams, flamer cones, charge rushes, melee slash arcs, targeting reticles, and floating damage popups.
+  - Synchronized **step-by-step dice roll console** showing chronological rows (`ATTACKS` → `HIT` → `HIT RR` → `WOUND` → `WND RR` → `SAVE` → `DAMAGE` → `FNP`) with color-coded rounded-square D6 dice and live segmented **Wounds bars on BOTH units**.
+  - **4 Combat Modes**: **Full Duel to Elimination** (round-by-round fightback with **10,000+ Simulated Duels** Win/Loss/Draw bar chart), **Shoot → Fight** (with surviving-model carry-over, dynamic `[CLEAVE X]`, and optional `2D6` Charge), **Shooting**, and **Fighting**.
+- **58 Verified 11th Edition Datasheets across 20 Factions + HD-2D Fighting Models**:
+  - Covers Space Marines, Orks *(11th Ed Codex)*, Chaos Space Marines, World Eaters, Death Guard, Thousand Sons, Adeptus Custodes, Grey Knights, Astra Militarum, Adepta Sororitas, Adeptus Mechanicus, Imperial Knights *(incl. Armiger Warglaive & Knight Paladin)*, Chaos Knights, Aeldari *(incl. Wraithlord & Avatar of Khaine)*, Drukhari, Tyranids, Necrons, T'au Empire, Leagues of Votann, and Genestealer Cults.
+  - 33 richly shaded metallic-gradient HD-2D combat-posed SVG models (plus optional **Custom Painted Model Photo upload** in `Edit Profile`) with instant Faction Filter & Search across all 58 units.
 - **Visual Dice Probabilities & Live Physical D6 Roller**:
   - **Per-Stage D6 Face Probability Strips**: See the exact 1–6 die faces colored by outcome (Fail, Normal Hit/Wound, Critical, Devastating, Saved, Unsaved, Re-rolled `↻`) alongside exact stage percentages.
   - **20,000-Trial Probability Distribution Chart**: Interactive PMF bars (`P = k`) + cumulative `P(≥ k)` curve + Mean marker + live green pin showing where your latest physical roll landed.

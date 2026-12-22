@@ -32,12 +32,16 @@ console.log('Running Warhammer 40,000 — 11th Edition Official Rules Engine Tes
 
 const byId = (id) => DATA.OFFICIAL_DATASHEETS.find((d) => d.id === id);
 
-test('All 17 official datasheets have valid SVG models and known weapon abilities', () => {
-  assert.equal(DATA.OFFICIAL_DATASHEETS.length, 17);
+test('All 58 official datasheets across 20 factions have valid HD-2D SVG models and known weapon abilities', () => {
+  assert.equal(DATA.OFFICIAL_DATASHEETS.length, 58);
+  const factions = new Set(DATA.OFFICIAL_DATASHEETS.map((d) => d.faction));
+  assert.equal(factions.size, 20);
   for (const ds of DATA.OFFICIAL_DATASHEETS) {
     assert.ok(MODELS.MODEL_CATALOG[ds.modelKey], `Missing modelKey ${ds.modelKey} for ${ds.id}`);
     const svg = MODELS.renderUnitModelSVG(ds.modelKey);
     assert.ok(svg.includes('<svg') && svg.includes('</svg>'), `Invalid SVG for ${ds.id}`);
+    // Strict XML check: no unescaped ampersands allowed (breaks Image src data:image/svg+xml!)
+    assert.ok(!/&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/.test(svg), `Unescaped '&' in SVG for ${ds.id}`);
     for (const w of ds.weapons) {
       for (const ab of (w.abilities || [])) {
         assert.ok(RULES.WEAPON_ABILITIES[ab.id], `Unknown ability ${ab.id} on ${ds.id} -> ${w.name}`);
@@ -297,6 +301,33 @@ test('Enhancements: Defensive (Artificer Armour Sv2+/FNP5+, Auric Mantle +2W, Ne
   assert.equal(cleanDef.fnp, null);
   assert.equal(cleanDef.W, 1);
   assert.equal(cleanDef.stealth, false);
+});
+
+test('Full Duel Engine & Live Timeline: Wraithlord vs Armiger Warglaive (Hivemind-style multi-round duel)', () => {
+  const wraithlord = byId('ael-wraithlord');
+  const warglaive = byId('ik-armiger-warglaive');
+  assert.ok(wraithlord && warglaive, 'Wraithlord and Armiger Warglaive must exist');
+
+  const duelSim = ENGINE.simulateDuel({
+    attacker: wraithlord,
+    defender: warglaive,
+    options: { battleFrenzy: true, attacker: { withinHalfRange: true, charged: true } },
+    trials: 4000,
+    seed: 2026
+  });
+  approx(duelSim.winAProb + duelSim.winBProb + duelSim.drawProb, 1.0, 1e-6, 'Win/Loss/Draw must sum to 1');
+  assert.ok(duelSim.winAProb > 0.05 && duelSim.winBProb > 0.05, 'Both Wraithlord and Warglaive should have realistic win odds');
+
+  const tl = ENGINE.rollLiveTimeline({
+    attacker: wraithlord,
+    defender: warglaive,
+    mode: 'duel',
+    options: { battleFrenzy: true, attacker: { withinHalfRange: true, charged: true } }
+  });
+  assert.ok(tl.events.length > 0, 'Live duel timeline must emit chronological weapon events');
+  assert.equal(tl.maxHpA, 10, 'Wraithlord starts with 10 Wounds');
+  assert.equal(tl.maxHpB, 14, 'Armiger Warglaive starts with 14 Wounds');
+  assert.ok(tl.events[0].steps.length > 0, 'Weapon event must contain step-by-step dice rows');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

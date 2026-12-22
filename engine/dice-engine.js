@@ -1452,6 +1452,432 @@
     };
   }
 
+  // =========================================================================
+  // 8. MULTI-ROUND FULL DUEL ENGINE (HIVEMIND DICE 20,000-DUEL SIMULATOR)
+  //    & SYNCHRONIZED TIMELINE GENERATOR FOR HD-2D DAWN OF WAR ARENA PLAYBACK
+  // =========================================================================
+  function scaleWeaponCountForSurvivors(weapon, startModels, survivingModels) {
+    const baseCount = Math.max(0, Number(weapon.count) || 0);
+    if (startModels <= 1 || survivingModels >= startModels) return baseCount;
+    if (survivingModels <= 0) return 0;
+    return Math.max(1, Math.round(baseCount * (survivingModels / startModels)));
+  }
+
+  function makeLiveWeaponEvent(round, phase, side, attackerUnit, defenderUnit, eff, res, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB) {
+    const d = res.dice;
+    const steps = [];
+
+    // Attacks step (if random dice expression like D6 or D3+3)
+    const baseAParsed = parseDiceExpr(eff.weapon.A);
+    if (baseAParsed.isRandom || eff.bonusDiceExprs.length > 0) {
+      steps.push({
+        label: `ATTACKS ${eff.effectiveA}`,
+        kind: 'attacks',
+        dice: res.attackRolls.map((val) => ({ face: Math.min(6, Math.max(1, val)), displayVal: val, outcome: 'neutral' })),
+        summary: `${res.attacks} attacks`
+      });
+    }
+
+    // Hit step (+ separate Hit RR step if any rerolls occurred!)
+    if (eff.isTorrent) {
+      steps.push({
+        label: 'TORRENT AUTO-HIT',
+        kind: 'hit',
+        dice: d.hitDice.slice(0, 24).map(() => ({ face: null, torrent: true, outcome: 'success', badges: ['AUTO'] })),
+        totalDice: res.attacks,
+        passed: res.totalHits
+      });
+    } else if (d.hitDice.length > 0) {
+      const hitThreshold = eff.effSkill >= 7 ? '6+' : `${Math.max(2, Math.min(6, eff.effSkill - eff.netHitMod))}+`;
+      steps.push({
+        label: `HIT ${hitThreshold}`,
+        kind: 'hit',
+        dice: d.hitDice.slice(0, 24).map((x) => ({
+          face: x.orig !== null ? x.orig : x.face,
+          outcome: x.orig !== null ? 'fail' : x.outcome,
+          badges: x.orig !== null ? [] : x.badges
+        })),
+        totalDice: d.hitDice.length,
+        passed: res.totalHits
+      });
+      const rerolledHits = d.hitDice.filter((x) => x.orig !== null);
+      if (rerolledHits.length > 0) {
+        steps.push({
+          label: `HIT RR ${hitThreshold}`,
+          kind: 'hit-rr',
+          dice: rerolledHits.slice(0, 24).map((x) => ({ face: x.face, outcome: x.outcome, badges: x.badges.filter((b) => b !== 'REROLL') })),
+          totalDice: rerolledHits.length
+        });
+      }
+    }
+
+    // Wound step (+ separate Wound RR step if Twin-Linked / Reroll occurred!)
+    if (d.woundDice.length > 0) {
+      const wThresh = `${Math.max(2, Math.min(6, eff.baseWoundNeeded - eff.netWoundMod))}+`;
+      steps.push({
+        label: `WOUND ${wThresh}`,
+        kind: 'wound',
+        dice: d.woundDice.slice(0, 24).map((x) => ({
+          face: x.orig !== null ? x.orig : x.face,
+          outcome: x.orig !== null ? 'fail' : x.outcome,
+          badges: x.orig !== null ? [] : x.badges
+        })),
+        totalDice: d.woundDice.length,
+        passed: res.normalWounds + res.devWounds
+      });
+      const rerolledWounds = d.woundDice.filter((x) => x.orig !== null);
+      if (rerolledWounds.length > 0) {
+        steps.push({
+          label: `WND RR ${wThresh}`,
+          kind: 'wound-rr',
+          dice: rerolledWounds.slice(0, 24).map((x) => ({ face: x.face, outcome: x.outcome, badges: x.badges.filter((b) => b !== 'REROLL') })),
+          totalDice: rerolledWounds.length
+        });
+      }
+    }
+
+    // Save step
+    if (d.saveDice.length > 0) {
+      const svLbl = eff.bestSaveNeeded >= 7 ? 'NO SAVE' : `SAVE ${eff.bestSaveNeeded}+${eff.usingInvuln ? ' INV' : ''}`;
+      steps.push({
+        label: svLbl,
+        kind: 'save',
+        dice: d.saveDice.slice(0, 24).map((x) => ({
+          face: x.face,
+          noSave: x.noSave,
+          outcome: x.outcome,
+          badges: x.badges
+        })),
+        totalDice: d.saveDice.length,
+        failed: res.unsavedNormal
+      });
+    }
+
+    // Damage step
+    if (d.damageDice.length > 0) {
+      const baseDParsed = parseDiceExpr(eff.weapon.D);
+      steps.push({
+        label: `DAMAGE ${eff.effectiveD}`,
+        kind: 'damage',
+        dice: d.damageDice.slice(0, 24).map((dm) => ({
+          face: baseDParsed.isRandom ? Math.min(6, Math.max(1, dm.raw)) : null,
+          displayVal: dm.resolved,
+          outcome: dm.isDev ? 'dev' : 'unsaved',
+          badges: dm.isDev ? ['DEV'] : (dm.melta ? ['MELTA'] : [])
+        })),
+        totalDamage: res.damageDealt
+      });
+    }
+
+    // FNP step
+    if (d.fnpLog.length > 0) {
+      steps.push({
+        label: `FNP ${eff.effDef.fnp}+`,
+        kind: 'fnp',
+        dice: d.fnpLog.slice(0, 24).map((f) => ({
+          face: f.face,
+          outcome: f.ignored ? 'saved' : 'fail',
+          badges: []
+        })),
+        ignored: d.fnpLog.filter((x) => x.ignored).length
+      });
+    }
+
+    // Hazard step
+    if (d.hazardDice.length > 0) {
+      steps.push({
+        label: 'HAZARD 1–2 FAIL',
+        kind: 'hazard',
+        dice: d.hazardDice.map((h) => ({ face: h.face, outcome: h.fail ? 'fail' : 'success', badges: h.fail ? ['FAIL'] : [] }))
+      });
+    }
+
+    const modifiers = [];
+    if (eff.coverApplies) modifiers.push('COVER BS-1');
+    if (eff.meltaBonus) modifiers.push(`MELTA +${eff.meltaBonus}`);
+    if (eff.hasDevastating && res.devWounds > 0) modifiers.push(`${res.devWounds} DEV MW`);
+    if (eff.useLethalHits && res.autoWounds > 0) modifiers.push(`${res.autoWounds} LETHAL`);
+    if (res.sustainedBonus > 0) modifiers.push(`+${res.sustainedBonus} SUST`);
+    if (eff.netHitMod < 0) modifiers.push('HIT -1');
+    if (eff.netHitMod > 0) modifiers.push('HIT +1');
+
+    const totalHpA = stateA.survivingModels > 0 ? (stateA.survivingModels - 1) * stateA.maxW + stateA.woundedModelHp : 0;
+    const totalHpB = stateB.survivingModels > 0 ? (stateB.survivingModels - 1) * stateB.maxW + stateB.woundedModelHp : 0;
+
+    return {
+      round,
+      phase,
+      side, // 'A' (left attacking right) or 'B' (right attacking left)
+      attackerName: attackerUnit.name,
+      defenderName: defenderUnit.name,
+      weaponName: `${eff.weaponCount > 1 ? eff.weaponCount + '× ' : ''}${eff.weapon.name}`,
+      rawWeaponName: eff.weapon.name,
+      weaponCount: eff.weaponCount,
+      isTorrent: eff.isTorrent,
+      modifiers,
+      steps,
+      attacks: res.attacks,
+      totalHits: res.totalHits,
+      normalWounds: res.normalWounds,
+      devWounds: res.devWounds,
+      unsavedTotal: res.unsavedTotal,
+      damageDealt: res.damageDealt,
+      modelsSlain: res.modelsSlain,
+      hazardFails: res.hazardFails,
+      snapshotA: { hp: totalHpA, maxHp: maxHpA, models: stateA.survivingModels, maxModels: startModelsA, woundedHp: stateA.woundedModelHp, unitW: stateA.maxW },
+      snapshotB: { hp: totalHpB, maxHp: maxHpB, models: stateB.survivingModels, maxModels: startModelsB, woundedHp: stateB.woundedModelHp, unitW: stateB.maxW }
+    };
+  }
+
+  function buildSideOptions(unit, baseOpts, isDamaged, isFirstRound) {
+    const atk = {
+      withinHalfRange: baseOpts.withinHalfRange !== undefined ? baseOpts.withinHalfRange : true,
+      movedLe3: Boolean(baseOpts.movedLe3),
+      charged: isFirstRound ? (baseOpts.charged !== undefined ? baseOpts.charged : true) : false,
+      indirectFire: Boolean(baseOpts.indirectFire),
+      indirectSpotted: baseOpts.indirectSpotted !== undefined ? baseOpts.indirectSpotted : true,
+      lethalMode: baseOpts.lethalMode || 'optimal',
+      hitMod: (Number(baseOpts.hitMod) || 0) + (isDamaged ? -1 : 0),
+      woundMod: Number(baseOpts.woundMod) || 0,
+      strengthMod: Number(baseOpts.strengthMod) || 0,
+      apMod: Number(baseOpts.apMod) || 0,
+      hitReroll: baseOpts.hitReroll || 'none',
+      woundReroll: baseOpts.woundReroll || 'none',
+      critHitOn: Number(baseOpts.critHitOn) || 6,
+      critWoundOn: Number(baseOpts.critWoundOn) || 6,
+      activeAbilities: baseOpts.activeAbilities || {},
+      enhancements: baseOpts.enhancements || []
+    };
+    return atk;
+  }
+
+  function runSingleDuel(unitA, unitB, options, rng, recordTimeline) {
+    const defOptsB = options.defender || {};
+    const atkOptsA = options.attacker || {};
+
+    // Compute starting pools for both units (A = Attacker on Left, B = Defender on Right)
+    const effDefA = computeEffectiveDefender(unitA, 'shooting', {
+      models: unitA.models,
+      enhancements: (atkOptsA.enhancements || []).filter((e) => e.role === 'defender' || e.role === 'both')
+    });
+    const effDefB = computeEffectiveDefender(unitB, 'shooting', defOptsB);
+
+    const startModelsA = effDefA.models;
+    const startModelsB = effDefB.models;
+    const maxHpA = startModelsA * effDefA.W;
+    const maxHpB = (startModelsB - 1) * effDefB.W + effDefB.woundedFirstModelHp;
+
+    const stateA = { survivingModels: startModelsA, woundedModelHp: effDefA.W, maxW: effDefA.W };
+    const stateB = { survivingModels: startModelsB, woundedModelHp: effDefB.woundedFirstModelHp, maxW: effDefB.W };
+
+    const events = [];
+    let rounds = 0;
+    const maxRounds = 5;
+
+    const shootA = getActiveWeaponsForPhase(unitA, 'shooting');
+    const fightA = getActiveWeaponsForPhase(unitA, 'fighting');
+    const shootB = getActiveWeaponsForPhase(unitB, 'shooting');
+    const fightB = getActiveWeaponsForPhase(unitB, 'fighting');
+
+    const fireSide = (round, phase, side, atkUnit, defUnit, atkState, defState, weaponList, startAtkModels, atkBaseOpts, defBaseOpts) => {
+      if (atkState.survivingModels <= 0 || defState.survivingModels <= 0) return;
+      const isDamaged = Boolean(atkUnit.damagedAt && startAtkModels === 1 && atkState.woundedModelHp <= atkUnit.damagedAt);
+      const localOpts = {
+        attacker: buildSideOptions(atkUnit, atkBaseOpts, isDamaged, round === 1),
+        defender: defBaseOpts
+      };
+      for (const w of weaponList) {
+        if (defState.survivingModels <= 0) break;
+        const scaledCount = scaleWeaponCountForSurvivors(w, startAtkModels, atkState.survivingModels);
+        if (scaledCount <= 0) continue;
+        const scaledW = scaledCount === w.count ? w : { ...w, count: scaledCount };
+        const eff = computeEffectiveWeapon(scaledW, atkUnit, defUnit, phase, defState.survivingModels, localOpts);
+        const res = resolveWeaponInstance(eff, defState, rng, recordTimeline);
+        if (recordTimeline) {
+          const ev = makeLiveWeaponEvent(round, phase, side, atkUnit, defUnit, eff, res, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB);
+          if (isDamaged) ev.modifiers.unshift('DAMAGED -1 HIT');
+          events.push(ev);
+        }
+      }
+    };
+
+    const defOptsForA = {
+      models: startModelsA,
+      enhancements: (atkOptsA.enhancements || []).filter((e) => e.role === 'defender' || e.role === 'both')
+    };
+    const atkOptsForB = {
+      withinHalfRange: true,
+      charged: true,
+      lethalMode: 'optimal',
+      enhancements: (defOptsB.enhancements || []).filter((e) => e.role === 'attacker' || e.role === 'both')
+    };
+
+    while (rounds < maxRounds && stateA.survivingModels > 0 && stateB.survivingModels > 0) {
+      rounds++;
+      // Shooting Phase: A fires, then B fires (if alive or in opening volley)
+      fireSide(rounds, 'shooting', 'A', unitA, unitB, stateA, stateB, shootA, startModelsA, atkOptsA, defOptsB);
+      if (stateB.survivingModels <= 0) break;
+      fireSide(rounds, 'shooting', 'B', unitB, unitA, stateB, stateA, shootB, startModelsB, atkOptsForB, defOptsForA);
+      if (stateA.survivingModels <= 0) break;
+
+      // Fight Phase: A strikes, then B fights back! (With optional Battle Frenzy fight-on-death if B dropped in Melee, creating exciting realistic draws like Hivemind Dice!)
+      const bAliveBeforeMelee = stateB.survivingModels > 0;
+      fireSide(rounds, 'fighting', 'A', unitA, unitB, stateA, stateB, fightA, startModelsA, atkOptsA, defOptsB);
+      if (stateB.survivingModels > 0) {
+        fireSide(rounds, 'fighting', 'B', unitB, unitA, stateB, stateA, fightB, startModelsB, atkOptsForB, defOptsForA);
+      } else if (bAliveBeforeMelee && options.battleFrenzy) {
+        // Fight-on-death strike before removal!
+        const tempB = { survivingModels: 1, woundedModelHp: 1, maxW: effDefB.W };
+        const beforeLen = events.length;
+        fireSide(rounds, 'fighting', 'B', unitB, unitA, tempB, stateA, fightB, startModelsB, atkOptsForB, defOptsForA);
+        if (recordTimeline) {
+          for (let k = beforeLen; k < events.length; k++) events[k].modifiers.unshift('BATTLE FRENZY');
+        }
+      }
+    }
+
+    const remHpA = stateA.survivingModels > 0 ? (stateA.survivingModels - 1) * effDefA.W + stateA.woundedModelHp : 0;
+    const remHpB = stateB.survivingModels > 0 ? (stateB.survivingModels - 1) * effDefB.W + stateB.woundedModelHp : 0;
+
+    let winner = 'draw';
+    if (remHpA > 0 && remHpB === 0) winner = 'A';
+    else if (remHpB > 0 && remHpA === 0) winner = 'B';
+    else if (remHpA > 0 && remHpB > 0) {
+      const pctA = remHpA / maxHpA, pctB = remHpB / maxHpB;
+      if (Math.abs(pctA - pctB) < 0.001) winner = 'draw';
+      else winner = pctA > pctB ? 'A' : 'B';
+    }
+
+    return {
+      winner,
+      rounds,
+      remHpA,
+      maxHpA,
+      remModelsA: stateA.survivingModels,
+      startModelsA,
+      unitWA: effDefA.W,
+      remHpB,
+      maxHpB,
+      remModelsB: stateB.survivingModels,
+      startModelsB,
+      unitWB: effDefB.W,
+      events
+    };
+  }
+
+  function simulateDuel(config) {
+    const { attacker, defender, options = {}, trials = 12000, seed = null } = config;
+    const rng = createRng(seed);
+    let winA = 0, winB = 0, draw = 0, sumRounds = 0, sumRemA = 0, sumRemB = 0;
+
+    for (let t = 0; t < trials; t++) {
+      const res = runSingleDuel(attacker, defender, options, rng, false);
+      if (res.winner === 'A') winA++;
+      else if (res.winner === 'B') winB++;
+      else draw++;
+      sumRounds += res.rounds;
+      sumRemA += res.remHpA;
+      sumRemB += res.remHpB;
+    }
+
+    return {
+      trials,
+      winAProb: winA / trials,
+      winBProb: winB / trials,
+      drawProb: draw / trials,
+      avgRounds: sumRounds / trials,
+      avgRemHpA: sumRemA / trials,
+      avgRemHpB: sumRemB / trials
+    };
+  }
+
+  function rollLiveTimeline(config) {
+    const { attacker, defender, mode = 'both', options = {} } = config;
+    const rng = Math.random;
+
+    if (mode === 'duel') {
+      return runSingleDuel(attacker, defender, options, rng, true);
+    }
+
+    // One-way volley timeline (Shooting, Fighting, or Shoot -> Fight) with identical event schema!
+    const defOpts = options.defender || {};
+    const effDefA = computeEffectiveDefender(attacker, 'shooting', { models: attacker.models });
+    const effDefB = computeEffectiveDefender(defender, 'shooting', defOpts);
+
+    const startModelsA = effDefA.models;
+    const startModelsB = effDefB.models;
+    const maxHpA = startModelsA * effDefA.W;
+    const maxHpB = (startModelsB - 1) * effDefB.W + effDefB.woundedFirstModelHp;
+
+    const stateA = { survivingModels: startModelsA, woundedModelHp: effDefA.W, maxW: effDefA.W };
+    const stateB = { survivingModels: startModelsB, woundedModelHp: effDefB.woundedFirstModelHp, maxW: effDefB.W };
+    const events = [];
+
+    const shootWeapons = (mode === 'shooting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'shooting') : [];
+    const fightWeapons = (mode === 'fighting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'fighting') : [];
+
+    for (const w of shootWeapons) {
+      if (stateB.survivingModels <= 0) break;
+      const eff = computeEffectiveWeapon(w, attacker, defender, 'shooting', startModelsB, options);
+      const res = resolveWeaponInstance(eff, stateB, rng, true);
+      events.push(makeLiveWeaponEvent(1, 'shooting', 'A', attacker, defender, eff, res, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB));
+    }
+
+    // Optional Charge event in Shoot -> Fight
+    let chargeSucceeded = true;
+    const chargeOpts = options.charge || { enabled: false, distance: 7, reroll: false };
+    if (mode === 'both' && chargeOpts.enabled && stateB.survivingModels > 0) {
+      const d1 = rollD(6, rng), d2 = rollD(6, rng);
+      let finalTotal = d1 + d2;
+      const target = Math.max(2, Math.min(12, Number(chargeOpts.distance) || 7));
+      let rerolled = null;
+      if (finalTotal < target && chargeOpts.reroll) {
+        const r1 = rollD(6, rng), r2 = rollD(6, rng);
+        rerolled = { d1: r1, d2: r2, total: r1 + r2 };
+        finalTotal = r1 + r2;
+      }
+      chargeSucceeded = finalTotal >= target;
+      const totalHpB = (stateB.survivingModels - 1) * stateB.maxW + stateB.woundedModelHp;
+      events.push({
+        round: 1, phase: 'charge', side: 'A',
+        attackerName: attacker.name, defenderName: defender.name,
+        weaponName: `Charge Roll (Need ${target}")`,
+        modifiers: chargeSucceeded ? ['CHARGE SUCCEEDED'] : ['CHARGE FAILED'],
+        steps: [{
+          label: `CHARGE ${target}+`,
+          kind: 'hit',
+          dice: [
+            { face: d1, outcome: chargeSucceeded ? 'success' : 'fail', badges: [] },
+            { face: d2, outcome: chargeSucceeded ? 'success' : 'fail', badges: [] }
+          ]
+        }],
+        chargeSucceeded,
+        damageDealt: 0, modelsSlain: 0, hazardFails: 0,
+        snapshotA: { hp: maxHpA, maxHp: maxHpA, models: startModelsA, maxModels: startModelsA, woundedHp: effDefA.W, unitW: effDefA.W },
+        snapshotB: { hp: totalHpB, maxHp: maxHpB, models: stateB.survivingModels, maxModels: startModelsB, woundedHp: stateB.woundedModelHp, unitW: stateB.maxW }
+      });
+    }
+
+    if (fightWeapons.length > 0 && stateB.survivingModels > 0 && chargeSucceeded) {
+      const survivingAtFight = stateB.survivingModels;
+      for (const w of fightWeapons) {
+        if (stateB.survivingModels <= 0) break;
+        const eff = computeEffectiveWeapon(w, attacker, defender, 'fighting', survivingAtFight, options);
+        const res = resolveWeaponInstance(eff, stateB, rng, true);
+        events.push(makeLiveWeaponEvent(1, 'fighting', 'A', attacker, defender, eff, res, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB));
+      }
+    }
+
+    const remHpB = stateB.survivingModels > 0 ? (stateB.survivingModels - 1) * effDefB.W + stateB.woundedModelHp : 0;
+    return {
+      winner: remHpB === 0 ? 'A' : 'ongoing',
+      rounds: 1,
+      remHpA: maxHpA, maxHpA, remModelsA: startModelsA, startModelsA, unitWA: effDefA.W,
+      remHpB, maxHpB, remModelsB: stateB.survivingModels, startModelsB, unitWB: effDefB.W,
+      events
+    };
+  }
+
   return {
     parseDiceExpr,
     avgDiceExpr,
@@ -1464,6 +1890,8 @@
     computeEffectiveDefender,
     computeEffectiveWeapon,
     simulateCombat,
-    rollLiveCombat
+    rollLiveCombat,
+    simulateDuel,
+    rollLiveTimeline
   };
 }));

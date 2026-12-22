@@ -210,6 +210,398 @@ html, body {
   color: var(--both);
   border-color: rgba(167, 139, 250, 0.45);
 }
+.phase-btn.active[data-mode="duel"] {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+/* ---------- HD-2D Dawn of War Battlefield Arena & Hivemind Live Dice Console ---------- */
+.arena-card {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.arena-topbar {
+  padding: 10px 14px;
+  background: var(--card-subtle);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.preset-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.preset-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.preset-pill {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.preset-pill:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.arena-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.arena-canvas-wrap {
+  position: relative;
+  width: 100%;
+  height: 300px;
+  background: #070b14;
+  overflow: hidden;
+}
+@media (max-width: 680px) {
+  .arena-canvas-wrap { height: 240px; }
+}
+.arena-canvas-wrap canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Side-by-Side Hivemind Segmented Wounds HUD */
+.arena-wounds-hud {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+@media (max-width: 720px) {
+  .arena-wounds-hud { grid-template-columns: 1fr; }
+}
+
+.arena-unit-hud {
+  background: var(--card);
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition: border-color 0.2s ease, opacity 0.2s ease;
+}
+.arena-unit-hud.dead { opacity: 0.72; }
+
+.arena-hud-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.arena-hud-faction {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.arena-hud-name {
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+}
+.arena-hud-def {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 7px;
+  white-space: nowrap;
+}
+
+.arena-wp-bar {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+}
+.arena-wp-seg {
+  flex: 1;
+  height: 11px;
+  border-radius: 3px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  transition: background 0.22s ease, box-shadow 0.22s ease;
+}
+.arena-wp-seg.on { border-color: rgba(255, 255, 255, 0.25); }
+
+.arena-hud-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.arena-wp-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.arena-wp-num {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 900;
+}
+
+/* Hivemind Step-by-Step Dice Console */
+.arena-dice-console {
+  padding: 12px 14px;
+  background: var(--card-subtle);
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.arena-dice-console:has(> :only-child) {
+  grid-template-columns: 1fr;
+}
+@media (max-width: 960px) {
+  .arena-dice-console { grid-template-columns: 1fr; }
+}
+
+.hm-card {
+  background: #0d1424;
+  color: #f1f5f9;
+  border: 1px solid #26344d;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+[data-theme="light"] .hm-card {
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+.hm-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 9px;
+  margin-bottom: 9px;
+  border-bottom: 1px solid #24324a;
+}
+.hm-round-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  padding: 2px 7px;
+  border-radius: 5px;
+  margin-right: 8px;
+}
+.hm-weapon-title { font-size: 13.5px; font-weight: 800; }
+.hm-mods { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.hm-mod-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+}
+.hm-step-counter { font-family: var(--font-mono); font-size: 11px; color: #94a3b8; }
+
+.hm-rows { display: flex; flex-direction: column; gap: 7px; }
+.hm-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+}
+.hm-row-label {
+  width: 112px;
+  min-width: 112px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #94a3b8;
+  text-transform: uppercase;
+}
+.hm-dice-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  flex: 1;
+}
+
+.hm-die {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 900;
+  color: #fff;
+  padding: 2px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+}
+.hm-die svg { width: 22px; height: 22px; }
+.hm-die.hm-neutral { background: #334155; border: 1.5px solid #64748b; }
+.hm-die.hm-success { background: #15803d; border: 1.5px solid #4ade80; }
+.hm-die.hm-crit    { background: #b45309; border: 1.5px solid #fde047; box-shadow: 0 0 8px rgba(251, 191, 36, 0.45); }
+.hm-die.hm-dev     { background: #7e22ce; border: 1.5px solid #e879f9; box-shadow: 0 0 8px rgba(192, 132, 252, 0.5); }
+.hm-die.hm-fail    { background: #7f1d1d; border: 1.5px solid #f87171; opacity: 0.76; }
+.hm-die.hm-damage  { background: #991b1b; border: 1.5px solid #fb7185; }
+
+.hm-die.hm-spin { animation: hmDieRoll 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes hmDieRoll {
+  0% { transform: scale(0.6) rotate(-22deg); opacity: 0.35; }
+  65% { transform: scale(1.1) rotate(6deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+.hm-die-tag {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 8px;
+  font-weight: 900;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: #090d16;
+  color: #fde047;
+  border: 1px solid rgba(253, 224, 71, 0.5);
+  white-space: nowrap;
+}
+.hm-more { font-size: 11px; color: #94a3b8; font-family: var(--font-mono); }
+
+.hm-damage-banner {
+  margin-top: 10px;
+  padding: 7px 12px;
+  border-radius: 7px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 900;
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+.hm-damage-banner.hit {
+  background: rgba(220, 38, 38, 0.22);
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+}
+.hm-damage-banner.miss {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #bae6fd;
+}
+
+/* Hivemind 12,000 Simulated Duels Card */
+.hm-duel-summary {
+  background: #0d1424;
+  color: #f1f5f9;
+  border: 1px solid #26344d;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.hm-duel-title {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.07em;
+  color: #fbbf24;
+  text-align: center;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #24324a;
+}
+.hm-bar-row { display: flex; flex-direction: column; gap: 4px; }
+.hm-bar-head {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 800;
+}
+.hm-bar-track {
+  height: 10px;
+  border-radius: 999px;
+  background: #1e293b;
+  overflow: hidden;
+}
+.hm-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+/* Beginner-Friendly Searchable Picker & Collapsible Advanced Controls */
+.picker-search-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.picker-search-row input { flex: 1; min-width: 110px; font-size: 12px; }
+.picker-search-row select { max-width: 155px; font-size: 12px; }
+
+details.adv-drawer {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  margin-bottom: 10px;
+}
+details.adv-drawer summary {
+  cursor: pointer;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--muted);
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+details.adv-drawer summary:hover { color: var(--fg); }
+details.adv-drawer[open] summary { border-bottom: 1px solid var(--border); color: var(--fg); }
+details.adv-drawer .adv-inner { padding: 8px 10px; }
+
+.deck-pane { display: none; }
+.deck-pane.active { display: block; }
 
 .top-actions {
   display: flex;
