@@ -16,9 +16,13 @@ An interactive, visually rich **Warhammer 40,000 (11th Edition)** combat probabi
   - **All 22 Official 11th Edition Weapon Abilities**: `[CLEAVE X]`, `[BLAST X]`, `[CLOSE-QUARTERS]`, `[HEAVY]` (`≤ 3"` movement, unengaged), `[INDIRECT FIRE]` (`1–5` fail or `1–3` if Spotted & Stationary, no Hit re-rolls), `[HAZARDOUS]`, `[MELTA X]` (added after Half/-1 Damage per official modifier order), `[RAPID FIRE X]`, `[SUSTAINED HITS X]`, `[TWIN-LINKED]`, `[ANTI-KEYWORD Y+]`, `[EXTRA ATTACKS]`, `[LANCE]`, `[TORRENT]`, `[PRECISION]`, `[ASSAULT]`, `[CONVERSION]`, `[ONE SHOT]`, `[PSYCHIC]`, and more.
 - **Battle Forge Army Builder, Official 11th Ed Detachments & Stratagems Tab (`🛡️ Army Builder & Codex`)**:
   - Built directly in the style of the official **Warhammer 40,000 App** with three dedicated views:
-    - **📋 Battle Forge Roster**: Muster and save multiple named armies across all 29 factions (`Incursion 1,000` / `Strike Force 2,000` / `Onslaught 3,000 pts`), with exact Munitorum Field Manual multi-size points tiers, Warlord assignment, official Detachment Enhancement slots, live muster validation (Warlord, Rule of 3, Epic Hero uniqueness, 3-Enhancement cap, Battle Size limit), one-click **40K App text list export**, and **`⚔️ Send to Unit A / 🛡️ Send to Unit B`** buttons that load any unit + its equipped Enhancement straight into the HD-2D Dice Arena!
+    - **📋 Battle Forge Roster**: Muster and save multiple named armies across all 29 factions (`Incursion 1,000` / `Strike Force 2,000` / `Onslaught 3,000 pts`), with exact Munitorum Field Manual multi-size points tiers, Warlord assignment, official Detachment Enhancement slots, live muster validation (Warlord, Rule of 3, Epic Hero uniqueness, 3-Enhancement cap, Battle Size limit), **full Army Import & Export** (`.json` single army, multi-army `.json` backup bundle, official 40K App plain-text army list import/export, and direct shareable phone links), and **`⚔️ Send to Unit A / 🛡️ Send to Unit B`** buttons that load any unit + its attached Leader & Enhancement straight into the HD-2D Dice Arena!
     - **📜 Detachments & Army Rules**: Browse and switch across all **309 official 11th Edition Detachments** and read every Faction's official Army Rules, full Detachment Rule mechanics, and Detachment Enhancements.
     - **⚡ Stratagems Command Hub**: Inspect all **1,417 official 11th Edition Stratagems** (10 Core Stratagems + every Detachment's official Stratagems) with Warhammer 40K App turn color-coding (Blue `Your Turn` / Crimson `Opponent's Turn` / Teal `Either Turn`), CP cost badges, structured `WHEN / TARGET / EFFECT / RESTRICTIONS` cards, and instant Phase, Turn, Source & keyword filters.
+- **Runs Directly on iPhone & Android + Live Shareable Links (Offline PWA)**:
+  - **Live Shareable Web App**: Open or share **`https://sil3ntazn.github.io/warhammer-40k-dice-calculator/`** directly in Safari or Chrome on any phone — zero installation required!
+  - **Share Exact Battles & Army Lists (`🔗 Share`)**: Tap `🔗 Share` in the Dice Arena to share a direct phone link encoding Unit A, Unit B, Attached Leaders, model counts, mode, Cover/Stealth, and First Striker — or tap `🔗 Share` in Battle Forge to share your entire army roster (including Detachment, Warlord, Enhancements & Attached Leaders). Opening the shared link on any phone loads that exact duel or imports that exact army immediately!
+  - **Installable Offline Phone App (PWA)**: Powered by `manifest.webmanifest` + offline-first Service Worker (`sw.js`) — tap **Install** on Android Chrome or **Share → Add to Home Screen** on iPhone Safari to run full-screen and 100% offline at your local game store!
 - **Warhammer 40K Imperial Cogitator Theme & QoL Toolkit**:
   - Styled with an **Imperial Aquila Crest**, forged-brass cogitator accents, sweeping battlefield bastion searchlights, Dark Grimdark mode (default), and **Imperial Parchment / Administratum Codex Light Mode**.
   - **One-Click QoL Tools**: `🎲 Random Duel` (picks a balanced matchup from all 1,010 official units), `📋 Copy` (copies a formatted Warhammer 40K matchup & win-odds summary to clipboard), Play/Pause toggle, and full keyboard shortcuts (`Space` Play/Pause, `→` Step Roll, `R` Fresh Battle, `S` Reverse 1st Striker, `M` Mute SFX).
@@ -47,16 +51,22 @@ An interactive, visually rich **Warhammer 40,000 (11th Edition)** combat probabi
 
 ## Quick Start
 
-### Option A — One-Click Program (Windows)
-Double-click **`40K Dice Calculator.exe`** (or **`Start-40K-Calculator.bat`**) in the project folder to launch the calculator immediately in a dedicated desktop app window.
+### Option A — Phone & Instant Sharing (Live HTTPS PWA)
+Open or send this link to any iPhone or Android phone:
+- **Live App:** `https://sil3ntazn.github.io/warhammer-40k-dice-calculator/`
+- **Install on Phone:** Tap **`📲 Install`** (Android) or Safari **Share → Add to Home Screen** (iPhone) for full-screen offline play.
+- **Share a Duel or Army:** Click **`🔗 Share`** inside the app (even from the Windows `.exe`!) to generate a clickable phone link that loads that exact battle or imports that exact army list.
+
+### Option B — One-Click Program (Windows)
+Double-click **`40K Dice Calculator.exe`** (or **`Start-40K-Calculator.bat`**) in the project folder to launch the calculator immediately in a dedicated desktop app window. To test local PC edits over home Wi-Fi on your phone, double-click **`Start-40K-Phone-Server.bat`**.
 
 To rebuild the `.exe` from source (`launcher/Program.cs`):
 ```powershell
 powershell -ExecutionPolicy Bypass -File launcher\build-exe.ps1
 ```
 
-### Option B — Browser / GitHub Pages
-1. Open `index.html` directly in any modern web browser (or serve via GitHub Pages / local HTTP server).
+### Option C — Local Browser & Automated Tests
+1. Open `index.html` directly in any modern web browser.
 2. Run the automated 11th Edition rules verification suite with Node.js:
 
 ```bash
@@ -67,11 +77,15 @@ node tests/engine.test.mjs
 
 ```text
 warhammer-40k-dice-calculator/
-├── 40K Dice Calculator.exe  # One-click Windows desktop app launcher (built from launcher/Program.cs)
-├── Start-40K-Calculator.bat # Double-clickable script launcher fallback
-├── index.html               # Main application page
-├── styles.css               # Dark & Light tactical cogitator theme
+├── 40K Dice Calculator.exe     # One-click Windows desktop app launcher (built from launcher/Program.cs)
+├── Start-40K-Calculator.bat    # Double-clickable script launcher fallback
+├── Start-40K-Phone-Server.bat  # Local Wi-Fi server for testing PC edits directly on a phone
+├── index.html                  # Main application page (PWA + Open Graph mobile share tags)
+├── manifest.webmanifest        # Installable Progressive Web App manifest (iOS & Android)
+├── sw.js                       # Offline-first Service Worker (precaches core app & caches sprites)
+├── styles.css                  # Dark & Light tactical cogitator theme + Mobile responsive UI
 ├── assets/
+│   ├── icons/                      # PWA Home Screen icons (192/512/Apple Touch) & 1200x630 Share Preview Card
 │   └── sprites/                    # 121 dedicated HD-2D painted transparent PNG miniature sprites
 ├── data/
 │   ├── rules-11th.js               # 22 official 11th Edition weapon abilities & core rules
@@ -95,5 +109,5 @@ warhammer-40k-dice-calculator/
 │   ├── Program.cs                  # Zero-dependency C# Windows desktop launcher source
 │   └── build-exe.ps1               # Reproducible .exe & icon build script
 └── tests/
-    └── engine.test.mjs             # Automated Node.js test suite (23 suites: rules, 1,010 units, 121 sprites, Army Builder & Attached Units)
+    └── engine.test.mjs             # Automated Node.js test suite (24 suites: rules, 1,010 units, 121 sprites, Army Builder, Attached Units, PWA & Import/Export)
 ```

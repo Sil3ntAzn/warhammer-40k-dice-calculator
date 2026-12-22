@@ -307,6 +307,477 @@
   }
 
   // =========================================================================
+  // ARMY IMPORT / EXPORT (JSON, MULTI-ARMY BACKUP, 40K APP TEXT & SHARE LINKS)
+  // =========================================================================
+  const DEFAULT_PUBLIC_SHARE_URL = 'https://sil3ntazn.github.io/warhammer-40k-dice-calculator/';
+
+  function utf8ToBase64Url(str) {
+    let b64 = '';
+    if (typeof Buffer !== 'undefined') {
+      b64 = Buffer.from(String(str), 'utf8').toString('base64');
+    } else if (typeof TextEncoder !== 'undefined' && typeof btoa === 'function') {
+      const bytes = new TextEncoder().encode(String(str));
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      b64 = btoa(bin);
+    } else {
+      b64 = btoa(unescape(encodeURIComponent(String(str))));
+    }
+    return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function base64UrlToUtf8(token) {
+    let b64 = String(token || '').trim().replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    if (typeof Buffer !== 'undefined') {
+      return Buffer.from(b64, 'base64').toString('utf8');
+    }
+    const bin = atob(b64);
+    if (typeof TextDecoder !== 'undefined') {
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder().decode(bytes);
+    }
+    return decodeURIComponent(escape(bin));
+  }
+
+  function slugifyFilename(name) {
+    return String(name || 'warhammer-army')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'warhammer-army';
+  }
+
+  function exportArmyToJson(army, catalogById, codex) {
+    const dets = getDetachmentsForFaction(codex, army.faction);
+    const det = dets.find((d) => d.id === army.detachmentId) || dets[0] || null;
+    const entries = army.entries || [];
+    const idxById = new Map(entries.map((e, i) => [e.entryId, i]));
+    return {
+      format: 'w40k-11th-army',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      army: {
+        name: army.name || 'Untitled Army',
+        faction: army.faction || 'Space Marines',
+        battleSize: army.battleSize || 'strike-force',
+        detachmentId: det ? det.id : (army.detachmentId || null),
+        detachmentName: det ? det.name : '',
+        entries: entries.map((e) => {
+          const u = catalogById ? catalogById.get(e.unitId) : null;
+          const enh = (e.enhancementId && det)
+            ? (det.enhancements || []).find((x) => x.id === e.enhancementId)
+            : null;
+          const attIdx = e.attachedToEntryId && idxById.has(e.attachedToEntryId)
+            ? idxById.get(e.attachedToEntryId)
+            : null;
+          return {
+            unitId: e.unitId,
+            unitName: u ? u.name : '',
+            models: Math.max(1, Number(e.models) || 1),
+            isWarlord: Boolean(e.isWarlord),
+            enhancementId: e.enhancementId || null,
+            enhancementName: enh ? enh.name : null,
+            attachedToIndex: attIdx
+          };
+        })
+      }
+    };
+  }
+
+  function exportAllArmiesToJson(armies, catalogById, codex) {
+    return {
+      format: 'w40k-11th-armies-bundle',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      armies: (armies || []).map((a) => exportArmyToJson(a, catalogById, codex).army)
+    };
+  }
+
+  function encodeArmyForShare(army) {
+    const entries = army.entries || [];
+    const idxById = new Map(entries.map((e, i) => [e.entryId, i]));
+    const compact = {
+      n: String(army.name || 'Shared Army').slice(0, 80),
+      f: String(army.faction || 'Space Marines'),
+      s: String(army.battleSize || 'strike-force'),
+      d: String(army.detachmentId || ''),
+      e: entries.map((e) => {
+        const attIdx = e.attachedToEntryId && idxById.has(e.attachedToEntryId)
+          ? idxById.get(e.attachedToEntryId)
+          : -1;
+        return [
+          e.unitId,
+          Math.max(1, Number(e.models) || 1),
+          e.isWarlord ? 1 : 0,
+          e.enhancementId || '',
+          attIdx
+        ];
+      })
+    };
+    return utf8ToBase64Url(JSON.stringify(compact));
+  }
+
+  function normalizeLooseName(s) {
+    return String(s || '')
+      .toLowerCase()
+      .replace(/[’'`]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }
+
+  function findUnitByIdOrName(catalog, preferredFaction, unitId, unitName) {
+    if (unitId) {
+      const exact = catalog.find((u) => u.id === unitId);
+      if (exact) return exact;
+    }
+    const target = normalizeLooseName(unitName);
+    if (!target) return null;
+    const isSameOrSm = (u) => {
+      if (!preferredFaction) return true;
+      if (u.faction === preferredFaction) return true;
+      if (SM_CHAPTERS.has(preferredFaction) && u.faction === 'Space Marines') return true;
+      return false;
+    };
+    const inFac = catalog.filter(isSameOrSm);
+    return inFac.find((u) => normalizeLooseName(u.name) === target)
+      || catalog.find((u) => normalizeLooseName(u.name) === target)
+      || inFac.find((u) => normalizeLooseName(u.name).includes(target) || target.includes(normalizeLooseName(u.name)))
+      || null;
+  }
+
+  function hydrateNormalizedArmy(raw, catalog, codex, warnings) {
+    const factions = Array.from(new Set((catalog || []).map((u) => u.faction).filter(Boolean)));
+    const rawFac = String(raw.faction || raw.f || '').trim();
+    let faction = factions.find((f) => normalizeLooseName(f) === normalizeLooseName(rawFac))
+      || factions.find((f) => normalizeLooseName(f).includes(normalizeLooseName(rawFac)) && rawFac.length >= 3)
+      || 'Space Marines';
+
+    const rawSize = String(raw.battleSize || raw.s || 'strike-force').toLowerCase();
+    const battleSize = BATTLE_SIZES.some((b) => b.id === rawSize)
+      ? rawSize
+      : (rawSize.includes('incursion') || rawSize.includes('1000') || rawSize.includes('1,000')
+        ? 'incursion'
+        : (rawSize.includes('onslaught') || rawSize.includes('3000') || rawSize.includes('3,000')
+          ? 'onslaught'
+          : 'strike-force'));
+
+    const dets = getDetachmentsForFaction(codex, faction);
+    const rawDetId = raw.detachmentId || raw.d || '';
+    const rawDetName = raw.detachmentName || '';
+    const det = dets.find((d) => d.id === rawDetId)
+      || (rawDetName ? dets.find((d) => normalizeLooseName(d.name) === normalizeLooseName(rawDetName)) : null)
+      || dets[0]
+      || null;
+
+    const rawEntries = Array.isArray(raw.entries) ? raw.entries : (Array.isArray(raw.e) ? raw.e : []);
+    const built = [];
+    const oldIdToNew = new Map();
+    const pendingIndexLinks = [];
+    const pendingOldIdLinks = [];
+
+    for (let i = 0; i < rawEntries.length; i++) {
+      const item = rawEntries[i];
+      let unitId, unitName, models, isWarlord, enhId, enhName, attIdx, attOldId, oldEntryId;
+      if (Array.isArray(item)) {
+        [unitId, models, isWarlord, enhId, attIdx] = item;
+        unitName = '';
+        enhName = '';
+        attOldId = null;
+        oldEntryId = null;
+      } else if (item && typeof item === 'object') {
+        unitId = item.unitId;
+        unitName = item.unitName || item.name || '';
+        models = item.models;
+        isWarlord = item.isWarlord;
+        enhId = item.enhancementId;
+        enhName = item.enhancementName || '';
+        attIdx = typeof item.attachedToIndex === 'number' ? item.attachedToIndex : -1;
+        attOldId = item.attachedToEntryId || null;
+        oldEntryId = item.entryId || null;
+      } else {
+        continue;
+      }
+
+      const unit = findUnitByIdOrName(catalog, faction, unitId, unitName);
+      if (!unit) {
+        if (warnings) warnings.push(`Skipped unknown unit "${unitName || unitId || 'entry ' + (i + 1)}"`);
+        built.push(null);
+        continue;
+      }
+
+      let resolvedEnhId = null;
+      if (det && (enhId || enhName)) {
+        const enhObj = (det.enhancements || []).find((x) => x.id === enhId)
+          || (enhName ? (det.enhancements || []).find((x) => normalizeLooseName(x.name) === normalizeLooseName(enhName)) : null);
+        if (enhObj) resolvedEnhId = enhObj.id;
+      }
+
+      const newEntry = {
+        entryId: 'e-' + Date.now().toString(36) + '-' + i.toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+        unitId: unit.id,
+        models: Math.max(1, Math.min(30, Number(models) || unit.models || 1)),
+        isWarlord: Boolean(isWarlord),
+        enhancementId: resolvedEnhId,
+        attachedToEntryId: null
+      };
+      if (oldEntryId) oldIdToNew.set(oldEntryId, newEntry.entryId);
+      built.push(newEntry);
+      if (typeof attIdx === 'number' && attIdx >= 0) pendingIndexLinks.push({ entry: newEntry, targetIdx: attIdx });
+      if (attOldId) pendingOldIdLinks.push({ entry: newEntry, targetOldId: attOldId });
+    }
+
+    for (const lnk of pendingIndexLinks) {
+      const target = built[lnk.targetIdx];
+      if (target && target.entryId !== lnk.entry.entryId) {
+        lnk.entry.attachedToEntryId = target.entryId;
+      }
+    }
+    for (const lnk of pendingOldIdLinks) {
+      const newId = oldIdToNew.get(lnk.targetOldId);
+      if (newId && newId !== lnk.entry.entryId) {
+        lnk.entry.attachedToEntryId = newId;
+      }
+    }
+
+    const cleanEntries = built.filter(Boolean);
+    // If imported list had no explicit faction matched, infer from first unit!
+    if (!rawFac && cleanEntries.length) {
+      const firstU = catalog.find((u) => u.id === cleanEntries[0].unitId);
+      if (firstU) faction = firstU.faction;
+    }
+
+    return {
+      id: 'army-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+      name: String(raw.name || raw.n || `Imported ${faction} Army`).trim() || `Imported ${faction} Army`,
+      faction,
+      battleSize,
+      detachmentId: det ? det.id : null,
+      entries: cleanEntries
+    };
+  }
+
+  function decodeSharedArmy(token, catalog, codex) {
+    const warnings = [];
+    const jsonText = base64UrlToUtf8(token);
+    const parsed = JSON.parse(jsonText);
+    if (!parsed || typeof parsed !== 'object') throw new Error('Invalid shared army payload.');
+    const army = hydrateNormalizedArmy(parsed, catalog, codex, warnings);
+    return { army, warnings };
+  }
+
+  function parseArmyFromText(text, catalog, codex) {
+    const warnings = [];
+    const lines = String(text || '').replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) throw new Error('Army text is empty.');
+
+    const factions = Array.from(new Set((catalog || []).map((u) => u.faction).filter(Boolean)));
+    const SECTION_HEADERS = new Set([
+      'CHARACTERS', 'CHARACTER', 'BATTLELINE', 'DEDICATED TRANSPORTS', 'DEDICATED TRANSPORT',
+      'OTHER DATASHEETS', 'ALLIED UNITS', 'FORTIFICATIONS', 'EPIC HEROES'
+    ]);
+
+    let name = '';
+    let faction = '';
+    let detachmentName = '';
+    let battleSize = 'strike-force';
+
+    // Scan header lines before first section header
+    let bodyStart = 0;
+    for (let i = 0; i < Math.min(lines.length, 8); i++) {
+      const ln = lines[i];
+      const upper = ln.toUpperCase().replace(/:$/, '').trim();
+      if (SECTION_HEADERS.has(upper)) {
+        bodyStart = i;
+        break;
+      }
+      if (i === 0) {
+        const mTitle = ln.match(/^(.+?)\s*\(\s*[\d,]+\s*(?:points|pts)\s*\)$/i);
+        if (mTitle) {
+          name = mTitle[1].trim();
+          bodyStart = i + 1;
+          continue;
+        }
+      }
+      const matchedFac = factions.find((f) => normalizeLooseName(f) === normalizeLooseName(ln));
+      if (matchedFac && !faction) {
+        faction = matchedFac;
+        bodyStart = i + 1;
+        continue;
+      }
+      if (/(incursion|strike\s*force|onslaught)/i.test(ln)) {
+        if (/incursion/i.test(ln)) battleSize = 'incursion';
+        else if (/onslaught/i.test(ln)) battleSize = 'onslaught';
+        else battleSize = 'strike-force';
+        bodyStart = i + 1;
+        continue;
+      }
+      // Check if line matches an official detachment name
+      const detPool = faction ? getDetachmentsForFaction(codex, faction) : ((codex && codex.DETACHMENTS) || []);
+      const matchedDet = detPool.find((d) => normalizeLooseName(d.name) === normalizeLooseName(ln));
+      if (matchedDet && !detachmentName) {
+        detachmentName = matchedDet.name;
+        if (!faction) faction = matchedDet.faction;
+        bodyStart = i + 1;
+        continue;
+      }
+      // If first line didn't have "(X Points)" and wasn't a unit name, treat as Army Name
+      if (i === 0 && !name && !findUnitByIdOrName(catalog, faction, null, ln)) {
+        name = ln;
+        bodyStart = i + 1;
+      }
+    }
+
+    const entries = [];
+    const leaderAttachments = []; // { leaderIdx, bgName }
+    let current = null;
+
+    for (let i = bodyStart; i < lines.length; i++) {
+      const ln = lines[i];
+      const upper = ln.toUpperCase().replace(/:$/, '').trim();
+      if (SECTION_HEADERS.has(upper)) {
+        current = null;
+        continue;
+      }
+      if (/^exported\s+with\b/i.test(ln) || /^created\s+with\b/i.test(ln)) continue;
+
+      const isBullet = /^[•\-\*◦]/.test(ln);
+      if (isBullet && current) {
+        const sub = ln.replace(/^[•\-\*◦]\s*/, '').trim();
+        const mMod = sub.match(/^(\d+)\s*models?\b/i);
+        if (mMod) {
+          current.models = Math.max(1, Math.min(30, parseInt(mMod[1], 10)));
+          continue;
+        }
+        if (/^warlord\b/i.test(sub)) {
+          current.isWarlord = true;
+          continue;
+        }
+        const mEnh = sub.match(/^enhancements?\s*:\s*(.+?)(?:\s*\(\+?\d+\s*pts?\))?$/i);
+        if (mEnh) {
+          current.enhancementName = mEnh[1].trim();
+          continue;
+        }
+        const mAtt = sub.match(/^(?:attached\s+leader\s*[→\-:>]+\s*)?leading\s*:?\s*(.+)$/i);
+        if (mAtt) {
+          leaderAttachments.push({ leaderIdx: entries.length - 1, bgName: mAtt[1].trim() });
+          continue;
+        }
+        continue;
+      }
+
+      // Parse potential unit header line: "Intercessor Squad (80 Points)" or "5x Intercessor Squad (80 pts)"
+      let qtyOverride = null;
+      let candidate = ln.replace(/\s*\(\s*[\d,]+\s*(?:points|pts)\s*\)\s*$/i, '').trim();
+      const mQty = candidate.match(/^(\d+)\s*[x×]\s+(.+)$/i);
+      if (mQty) {
+        qtyOverride = parseInt(mQty[1], 10);
+        candidate = mQty[2].trim();
+      }
+      const unit = findUnitByIdOrName(catalog, faction, null, candidate);
+      if (unit) {
+        if (!faction) faction = unit.faction;
+        const tiers = getCostTiersForUnit(codex, unit);
+        const defaultM = qtyOverride || (tiers[0] ? tiers[0].models : (unit.models || 1));
+        current = {
+          unitId: unit.id,
+          unitName: unit.name,
+          models: defaultM,
+          isWarlord: false,
+          enhancementName: null,
+          attachedToIndex: -1
+        };
+        entries.push(current);
+      } else if (!isBullet && /\(\s*[\d,]+\s*(?:points|pts)\s*\)/i.test(ln)) {
+        warnings.push(`Could not match unit "${candidate}" in catalog.`);
+        current = null;
+      }
+    }
+
+    // Resolve text-based "Attached Leader -> Leading <Unit>" links
+    const usedBgIndices = new Set();
+    for (const att of leaderAttachments) {
+      const targetNorm = normalizeLooseName(att.bgName);
+      const bgIdx = entries.findIndex((e, idx) => idx !== att.leaderIdx && !usedBgIndices.has(idx) && normalizeLooseName(e.unitName) === targetNorm);
+      const fallbackIdx = bgIdx >= 0 ? bgIdx : entries.findIndex((e, idx) => idx !== att.leaderIdx && normalizeLooseName(e.unitName) === targetNorm);
+      if (fallbackIdx >= 0 && entries[att.leaderIdx]) {
+        entries[att.leaderIdx].attachedToIndex = fallbackIdx;
+        usedBgIndices.add(fallbackIdx);
+      }
+    }
+
+    if (!entries.length) {
+      throw new Error('No recognizable Warhammer 40,000 units found. Paste an exported JSON, shared link, or 40K App army list.');
+    }
+
+    const army = hydrateNormalizedArmy({
+      name: name || `Imported ${faction || '40K'} Roster`,
+      faction: faction || 'Space Marines',
+      battleSize,
+      detachmentName,
+      entries
+    }, catalog, codex, warnings);
+    return { armies: [army], warnings, formatDetected: 'text' };
+  }
+
+  function parseArmyImport(rawInput, catalog, codex) {
+    const raw = String(rawInput || '').trim();
+    if (!raw) throw new Error('Nothing to import — paste an army JSON, shared link, or 40K App text list.');
+
+    // 1. Check for Share URL containing ?...army=<token> or #...army=<token>
+    const urlMatch = raw.match(/[?&#]army=([A-Za-z0-9\-_]+)/);
+    if (urlMatch) {
+      const res = decodeSharedArmy(urlMatch[1], catalog, codex);
+      return { armies: [res.army], warnings: res.warnings, formatDetected: 'share-link' };
+    }
+
+    // 2. Check for JSON (single army export, multi-army bundle, or raw army object)
+    if (raw.startsWith('{') || raw.startsWith('[')) {
+      const parsed = JSON.parse(raw);
+      const warnings = [];
+      if (Array.isArray(parsed)) {
+        const list = parsed.map((item) => hydrateNormalizedArmy(item.army || item, catalog, codex, warnings));
+        if (!list.length) throw new Error('JSON array did not contain any armies.');
+        return { armies: list, warnings, formatDetected: 'bundle' };
+      }
+      if (parsed && Array.isArray(parsed.armies)) {
+        const list = parsed.armies.map((item) => hydrateNormalizedArmy(item.army || item, catalog, codex, warnings));
+        if (!list.length) throw new Error('Army backup bundle is empty.');
+        return { armies: list, warnings, formatDetected: 'bundle' };
+      }
+      if (parsed && parsed.army && typeof parsed.army === 'object') {
+        return {
+          armies: [hydrateNormalizedArmy(parsed.army, catalog, codex, warnings)],
+          warnings,
+          formatDetected: 'json'
+        };
+      }
+      if (parsed && (Array.isArray(parsed.entries) || Array.isArray(parsed.e))) {
+        return {
+          armies: [hydrateNormalizedArmy(parsed, catalog, codex, warnings)],
+          warnings,
+          formatDetected: 'json'
+        };
+      }
+      throw new Error('Unrecognized JSON army structure.');
+    }
+
+    // 3. Bare share token (single base64url line that decodes to compact share JSON)
+    if (/^[A-Za-z0-9\-_]{24,}$/.test(raw)) {
+      try {
+        const res = decodeSharedArmy(raw, catalog, codex);
+        return { armies: [res.army], warnings: res.warnings, formatDetected: 'share-link' };
+      } catch {
+        // Fall through to text parser
+      }
+    }
+
+    // 4. Official Warhammer 40K App / Battle Forge Text List
+    return parseArmyFromText(raw, catalog, codex);
+  }
+
+  // =========================================================================
   // INTERACTIVE BATTLE FORGE UI CONTROLLER
   // =========================================================================
   class ArmyBuilderController {
@@ -316,6 +787,8 @@
       this.getCatalog = opts.getCatalog;
       this.getEnhancementCatalog = opts.getEnhancementCatalog;
       this.onSendToArena = opts.onSendToArena;
+      this.onShareArmy = opts.onShareArmy || null;
+      this.onOpenImportExport = opts.onOpenImportExport || null;
       this.onToast = opts.onToast || (() => {});
       this.CODEX = opts.codex || (typeof window !== 'undefined' ? window.W40K_CODEX : null);
       this.DATA = opts.data || (typeof window !== 'undefined' ? window.W40K_DATASHEETS : null);
@@ -412,6 +885,59 @@
 
     getActiveArmy() {
       return this.armies.find((a) => a.id === this.activeArmyId) || this.armies[0];
+    }
+
+    getShareUrl(baseUrl) {
+      const army = this.getActiveArmy();
+      const token = encodeArmyForShare(army);
+      let base = baseUrl;
+      if (!base) {
+        if (typeof window !== 'undefined' && window.location && /^https?:$/i.test(window.location.protocol)) {
+          base = `${window.location.origin}${window.location.pathname}`;
+        } else {
+          base = DEFAULT_PUBLIC_SHARE_URL;
+        }
+      }
+      return `${base}?v=army&army=${token}`;
+    }
+
+    importArmiesFromInput(rawText) {
+      const cat = this.getCatalog() || [];
+      const res = parseArmyImport(rawText, cat, this.CODEX);
+      for (let i = res.armies.length - 1; i >= 0; i--) {
+        this.armies.unshift(res.armies[i]);
+      }
+      this.activeArmyId = res.armies[0].id;
+      this.subTab = 'roster';
+      this._saveArmies();
+      this.render();
+      return res;
+    }
+
+    importSharedToken(token) {
+      const cat = this.getCatalog() || [];
+      const res = decodeSharedArmy(token, cat, this.CODEX);
+      // Avoid creating duplicate copies if the exact same shared army is already in Saved Armies
+      const sig = (a) => JSON.stringify({
+        n: a.name,
+        f: a.faction,
+        d: a.detachmentId,
+        e: (a.entries || []).map((x) => [x.unitId, x.models, x.isWarlord ? 1 : 0, x.enhancementId || ''])
+      });
+      const targetSig = sig(res.army);
+      const existing = this.armies.find((a) => sig(a) === targetSig);
+      if (existing) {
+        this.activeArmyId = existing.id;
+        this.subTab = 'roster';
+        this.render();
+        return { army: existing, deduplicated: true, warnings: res.warnings };
+      }
+      this.armies.unshift(res.army);
+      this.activeArmyId = res.army.id;
+      this.subTab = 'roster';
+      this._saveArmies();
+      this.render();
+      return { army: res.army, deduplicated: false, warnings: res.warnings };
     }
 
     _syncTopBadge(validation) {
@@ -526,6 +1052,23 @@
             this._saveArmies();
             this.render();
             this.onToast(`Deleted roster "${removed}".`);
+          }
+          return;
+        }
+        if (e.target.closest('#btnBfImportExport')) {
+          if (typeof this.onOpenImportExport === 'function') {
+            this.onOpenImportExport(army, this.armies);
+          }
+          return;
+        }
+        if (e.target.closest('#btnBfShareArmy')) {
+          const url = this.getShareUrl();
+          if (typeof this.onShareArmy === 'function') {
+            this.onShareArmy(army, url);
+          } else if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(url)
+              .then(() => this.onToast(`🔗 Copied shareable phone link for "${army.name}"!`))
+              .catch(() => this.onToast('Share URL ready.'));
           }
           return;
         }
@@ -1401,8 +1944,10 @@
                     ${this.armies.map((a) => `<option value="${esc(a.id)}" ${a.id === army.id ? 'selected' : ''}>${esc(a.name || 'Untitled Army')} (${esc(a.faction)})</option>`).join('')}
                   </select>
                 </label>
-                <button type="button" id="btnBfNewArmy" class="btn btn-sm btn-primary">＋ New Army</button>
-                <button type="button" id="btnBfExportList" class="btn btn-sm" title="Copy official Warhammer 40K App formatted army list">📋 Export List</button>
+                <button type="button" id="btnBfNewArmy" class="btn btn-sm btn-primary">＋ New</button>
+                <button type="button" id="btnBfImportExport" class="btn btn-sm" title="Import or Export armies as JSON, Backup Bundle, Share Link, or 40K App Text">⇅ Import / Export</button>
+                <button type="button" id="btnBfShareArmy" class="btn btn-sm" title="Share a direct phone-ready link to this army roster">🔗 Share</button>
+                <button type="button" id="btnBfExportList" class="btn btn-sm" title="Quick-copy official Warhammer 40K App formatted text list">📋 Copy List</button>
                 <button type="button" id="btnBfDeleteArmy" class="btn btn-sm bf-rm-btn" title="${this.armies.length > 1 ? 'Delete current army' : 'Clear all units'}">🗑</button>
               </div>
 
@@ -1468,11 +2013,19 @@
   return {
     ArmyBuilderController,
     BATTLE_SIZES,
+    DEFAULT_PUBLIC_SHARE_URL,
     classifyUnitRole,
     getDetachmentsForFaction,
     getCostTiersForUnit,
     computeEntryPoints,
     validateArmy,
-    formatArmyExportText
+    formatArmyExportText,
+    exportArmyToJson,
+    exportAllArmiesToJson,
+    encodeArmyForShare,
+    decodeSharedArmy,
+    parseArmyFromText,
+    parseArmyImport,
+    slugifyFilename
   };
 }));

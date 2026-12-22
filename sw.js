@@ -1,0 +1,110 @@
+/**
+ * Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge
+ * Offline-First Progressive Web App Service Worker
+ * - Core app shell (HTML/CSS/JS/data): Network-First with cache fallback so updates apply immediately when online AND run 100% offline on phones!
+ * - HD-2D PNG sprites & icons: Cache-First so 121 sprites load instantaneously on mobile after first view.
+ */
+const CACHE_NAME = 'w40k-arena-v1';
+
+const CORE_ASSETS = [
+  './',
+  './index.html',
+  './styles.css',
+  './manifest.webmanifest',
+  './assets/icons/icon-192.png',
+  './assets/icons/icon-512.png',
+  './assets/icons/apple-touch-icon.png',
+  './data/rules-11th.js',
+  './data/datasheets-11th.js',
+  './data/datasheets-roster-11th.js',
+  './data/enhancements-11th.js',
+  './data/enhancements-roster-11th.js',
+  './data/codex-11th.js',
+  './data/unit-models.js',
+  './engine/dice-engine.js',
+  './ui/sfx.js',
+  './ui/arena.js',
+  './ui/army-builder.js',
+  './ui/app.js'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(CORE_ASSETS))
+      .then(() => self.skipWaiting())
+      .catch(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(
+        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+      ))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  let url;
+  try {
+    url = new URL(req.url);
+  } catch {
+    return;
+  }
+
+  // Only handle same-origin HTTP(S) requests
+  if (url.origin !== self.location.origin) return;
+
+  // Cache-first for sprites & icon images (fast repeat loads on phones)
+  if (url.pathname.includes('/assets/sprites/') || url.pathname.includes('/assets/icons/')) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((resp) => {
+          if (resp && resp.ok) {
+            const copy = resp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+          }
+          return resp;
+        });
+      })
+    );
+    return;
+  }
+
+  // Navigation requests (including shared query URLs like ?v=arena&... or ?v=army&...):
+  // Network-first, falling back to cached ./index.html when offline!
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req)
+        .then((resp) => {
+          if (resp && resp.ok) {
+            const copy = resp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy)).catch(() => {});
+          }
+          return resp;
+        })
+        .catch(() => caches.match('./index.html').then((r) => r || caches.match('./')))
+    );
+    return;
+  }
+
+  // Core scripts & CSS: Network-first with cache fallback
+  event.respondWith(
+    fetch(req)
+      .then((resp) => {
+        if (resp && resp.ok) {
+          const copy = resp.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+        }
+        return resp;
+      })
+      .catch(() => caches.match(req))
+  );
+});

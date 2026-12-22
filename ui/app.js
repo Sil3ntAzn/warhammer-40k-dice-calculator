@@ -2087,15 +2087,15 @@
     `;
   }
 
-  // Interactive chart tooltip hover
+  // Interactive chart tooltip hover & mobile touch scrubbing
   function bindChartTooltip() {
     const canvas = document.getElementById('probChartCanvas');
     const tip = document.getElementById('chartTooltip');
-    canvas.addEventListener('mousemove', (e) => {
+    const showAtClientX = (clientX) => {
       const m = state.chartMeta;
       if (!m) return;
       const rect = canvas.getBoundingClientRect();
-      const x = e.clientX - rect.left;
+      const x = clientX - rect.left;
       const idx = Math.floor((x - m.pad.left) / m.stepX);
       if (idx < 0 || idx >= m.nBins) {
         tip.style.display = 'none';
@@ -2112,10 +2112,18 @@
       const left = Math.min(rect.width - 170, Math.max(8, x + 12));
       tip.style.left = `${left}px`;
       tip.style.top = '12px';
-    });
-    canvas.addEventListener('mouseleave', () => {
-      tip.style.display = 'none';
-    });
+    };
+    canvas.addEventListener('mousemove', (e) => showAtClientX(e.clientX));
+    canvas.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.touches && e.touches[0]) showAtClientX(e.touches[0].clientX);
+    }, { passive: true });
+    canvas.addEventListener('touchmove', (e) => {
+      if (e.touches && e.touches[0]) showAtClientX(e.touches[0].clientX);
+    }, { passive: true });
+    canvas.addEventListener('touchend', () => {
+      setTimeout(() => { tip.style.display = 'none'; }, 1800);
+    }, { passive: true });
   }
 
   // =========================================================================
@@ -3152,6 +3160,351 @@
   }
 
   // =========================================================================
+  // 14B. MOBILE PHONE SHARING, SHAREABLE URLS, ARMY IMPORT/EXPORT & PWA
+  // =========================================================================
+  const PUBLIC_SHARE_BASE_URL = 'https://sil3ntazn.github.io/warhammer-40k-dice-calculator/';
+
+  function getShareBaseUrl() {
+    if (window.location && /^https?:$/i.test(window.location.protocol)) {
+      return `${window.location.origin}${window.location.pathname}`;
+    }
+    return PUBLIC_SHARE_BASE_URL;
+  }
+
+  function copyTextToClipboard(text, successMsg) {
+    const fallback = () => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch { /* ignore */ }
+      document.body.removeChild(ta);
+      if (successMsg) showToast(successMsg);
+    };
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text)
+        .then(() => { if (successMsg) showToast(successMsg); })
+        .catch(fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  function shareUrlOrCopy(url, title, text, fallbackToast) {
+    // Use native mobile Share Sheet on iOS/Android phones; desktop falls back cleanly to clipboard copy!
+    const isCoarsePointer = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    if (isCoarsePointer && typeof navigator.share === 'function') {
+      navigator.share({ title, text, url })
+        .then(() => showToast('🔗 Shared successfully!'))
+        .catch((err) => {
+          if (err && err.name === 'AbortError') return;
+          copyTextToClipboard(url, fallbackToast);
+        });
+      return;
+    }
+    copyTextToClipboard(url, fallbackToast);
+  }
+
+  function downloadJsonFile(filename, dataObj) {
+    const blob = new Blob([JSON.stringify(dataObj, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function buildArenaShareUrl() {
+    const params = new URLSearchParams();
+    params.set('v', 'arena');
+    params.set('a', state.attackerId);
+    params.set('b', state.defenderId);
+    params.set('ma', String(state.attacker ? state.attacker.models : 1));
+    params.set('mb', String(state.options.defender.models || 1));
+    params.set('m', state.mode || 'duel');
+    if (state.options.firstSide === 'B') params.set('fs', 'B');
+    if (state.attackerLeaderId) params.set('la', state.attackerLeaderId);
+    if (state.defenderLeaderId) params.set('lb', state.defenderLeaderId);
+    if (state.options.attacker.inCover) params.set('ca', '1');
+    if (state.options.defender.inCover) params.set('cb', '1');
+    if (state.options.attacker.stealth) params.set('sa', '1');
+    if (state.options.defender.stealth) params.set('sb', '1');
+    return `${getShareBaseUrl()}?${params.toString()}`;
+  }
+
+  function applyIncomingShareUrl() {
+    if (!window.location || !window.location.search) return false;
+    const params = new URLSearchParams(window.location.search);
+
+    // 1. Incoming Shared Army Roster (?v=army&army=<token>)
+    const armyToken = params.get('army');
+    if (armyToken && state.armyBuilder) {
+      try {
+        const res = state.armyBuilder.importSharedToken(armyToken);
+        switchAppView('army');
+        const msg = res.deduplicated
+          ? `🛡️ Opened shared army "${res.army.name}" (${res.army.entries.length} units)!`
+          : `📥 Imported shared army "${res.army.name}" (${res.army.entries.length} units)!`;
+        showToast(msg);
+        return true;
+      } catch (err) {
+        showToast(`Could not load shared army link: ${err.message}`);
+      }
+    }
+
+    // 2. Incoming Shared Arena Matchup (?v=arena&a=...&b=...)
+    const unitAId = params.get('a');
+    const unitBId = params.get('b');
+    if (unitAId || unitBId) {
+      const validModes = new Set(['duel', 'melee-duel', 'both', 'shooting', 'fighting']);
+      const modeParam = params.get('m');
+      if (modeParam && validModes.has(modeParam)) state.mode = modeParam;
+      if (params.get('fs') === 'B') state.options.firstSide = 'B';
+      else if (params.get('fs') === 'A') state.options.firstSide = 'A';
+
+      if (unitAId && state.catalog.some((u) => u.id === unitAId)) {
+        state.attackerFilter = { faction: 'ALL', query: '' };
+        loadAttacker(unitAId, false);
+        const ma = parseInt(params.get('ma'), 10);
+        if (ma >= 1 && ma <= 30) setAttackerModelCount(ma);
+        const la = params.get('la');
+        if (la && state.catalog.some((u) => u.id === la)) attachAttackerLeader(la);
+      }
+      if (unitBId && state.catalog.some((u) => u.id === unitBId)) {
+        state.defenderFilter = { faction: 'ALL', query: '' };
+        loadDefender(unitBId, false);
+        const mb = parseInt(params.get('mb'), 10);
+        if (mb >= 1 && mb <= 30) state.options.defender.models = mb;
+        const lb = params.get('lb');
+        if (lb && state.catalog.some((u) => u.id === lb)) attachDefenderLeader(lb);
+      }
+
+      if (params.get('ca') === '1') state.options.attacker.inCover = true;
+      if (params.get('cb') === '1') state.options.defender.inCover = true;
+      if (params.get('sa') === '1') state.options.attacker.stealth = true;
+      if (params.get('sb') === '1') state.options.defender.stealth = true;
+
+      switchAppView('arena');
+      recomputeAndRender(true);
+      showToast(`🔗 Loaded shared duel: ${state.attacker.name} vs ${state.defender.name}!`);
+      return true;
+    }
+
+    if (params.get('v') === 'army') {
+      switchAppView('army');
+      return true;
+    }
+    return false;
+  }
+
+  function openArmyImportExportModal(activeArmy, allArmies) {
+    const AB = window.W40K_ARMY_BUILDER;
+    if (!AB || !state.armyBuilder) return;
+    const catMap = new Map(state.catalog.map((u) => [u.id, u]));
+    const validation = AB.validateArmy(activeArmy, catMap, CODEX);
+    const shareUrl = state.armyBuilder.getShareUrl();
+    const body = document.getElementById('armyIoModalBody');
+    const title = document.getElementById('armyIoModalTitle');
+    if (title) title.textContent = `Import, Export & Share Armies — ${activeArmy.name || 'Untitled Army'}`;
+
+    body.innerHTML = `
+      <div class="army-io-grid">
+        <section class="army-io-card">
+          <div class="army-io-head">
+            <strong>📤 Export &amp; Share Active Army</strong>
+            <span class="bf-pts-badge">${validation.totalPts.toLocaleString()} / ${validation.limit.toLocaleString()} PTS</span>
+          </div>
+          <p class="army-io-desc">
+            Move your army rosters between PC and phone, share a live phone-ready link with friends, or export in official Warhammer 40,000 App format.
+          </p>
+          <div class="army-io-actions">
+            <button type="button" id="btnIoShareLink" class="btn btn-primary">🔗 Share Phone Link</button>
+            <button type="button" id="btnIoDownloadJson" class="btn">💾 Download Army (.json)</button>
+            <button type="button" id="btnIoCopyText" class="btn">📋 Copy 40K App Text</button>
+            <button type="button" id="btnIoDownloadAll" class="btn">📦 Backup All ${allArmies.length} Armies (.json)</button>
+          </div>
+          <label class="bf-field-lbl" style="margin-top:10px;">Direct Shareable Phone URL
+            <div class="army-io-url-row">
+              <input type="text" id="inpIoShareUrl" readonly value="${esc(shareUrl)}" aria-label="Direct shareable army URL" />
+              <button type="button" id="btnIoCopyUrl" class="btn btn-sm">Copy URL</button>
+            </div>
+          </label>
+        </section>
+
+        <section class="army-io-card">
+          <div class="army-io-head">
+            <strong>📥 Import Army Roster</strong>
+            <span style="font-size:11px;color:var(--muted);">JSON · Backup Bundle · Share Link · 40K App Text</span>
+          </div>
+          <p class="army-io-desc">
+            Upload a previously exported <code>.json</code> or <code>.txt</code> army file, OR paste exported JSON, a shared URL, or a Warhammer 40K App army list below.
+          </p>
+          <div class="army-io-file-row">
+            <label class="btn btn-sm" style="cursor:pointer;">
+              📂 Choose .json / .txt File
+              <input type="file" id="inpIoFile" accept=".json,.txt,application/json,text/plain" style="display:none;" />
+            </label>
+            <span id="ioFileStatus" style="font-size:12px;color:var(--muted);">Supports single armies &amp; full multi-army backups</span>
+          </div>
+          <textarea id="txtIoPaste" class="army-io-textarea" rows="7" placeholder="Paste exported Army JSON, multi-army backup JSON, a Shared Army URL (?v=army&army=...), or official Warhammer 40K App army list text here..."></textarea>
+          <div id="ioImportFeedback" class="army-io-feedback" style="display:none;"></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
+            <button type="button" id="btnIoClearPaste" class="btn btn-sm">Clear</button>
+            <button type="button" id="btnIoRunImport" class="btn btn-primary">📥 Import Army Now</button>
+          </div>
+        </section>
+      </div>
+    `;
+
+    const feedbackEl = body.querySelector('#ioImportFeedback');
+    const showFeedback = (msg, isError) => {
+      feedbackEl.style.display = 'block';
+      feedbackEl.className = `army-io-feedback ${isError ? 'err' : 'ok'}`;
+      feedbackEl.innerHTML = msg;
+    };
+
+    const runImport = (rawText) => {
+      try {
+        const res = state.armyBuilder.importArmiesFromInput(rawText);
+        const names = res.armies.map((a) => `${esc(a.name)} (${a.entries.length} units)`).join(', ');
+        const warnHtml = res.warnings && res.warnings.length
+          ? `<div style="margin-top:4px;font-size:11.5px;opacity:0.9;">Notes: ${res.warnings.slice(0, 4).map(esc).join(' · ')}</div>`
+          : '';
+        showFeedback(`✓ Imported ${res.armies.length} ${res.armies.length === 1 ? 'army' : 'armies'} (${esc(res.formatDetected)}): <strong>${names}</strong>${warnHtml}`, false);
+        showToast(`📥 Imported ${res.armies[0].name} (${res.armies[0].entries.length} units)!`);
+        setTimeout(() => closeModal('armyIoModal'), 850);
+      } catch (err) {
+        showFeedback(`⚠ ${esc(err.message || 'Could not import army data.')}`, true);
+      }
+    };
+
+    body.querySelector('#btnIoShareLink').addEventListener('click', () => {
+      shareUrlOrCopy(
+        shareUrl,
+        `${activeArmy.name} — Warhammer 40K (11th Ed) Army Roster`,
+        `Check out my ${activeArmy.faction} (${validation.totalPts} pts) army in 40K Dice Arena:`,
+        `🔗 Copied phone-ready link for "${activeArmy.name}"!`
+      );
+    });
+    body.querySelector('#btnIoCopyUrl').addEventListener('click', () => {
+      copyTextToClipboard(shareUrl, `🔗 Copied shareable URL for "${activeArmy.name}"!`);
+    });
+    body.querySelector('#inpIoShareUrl').addEventListener('focus', (e) => e.target.select());
+
+    body.querySelector('#btnIoDownloadJson').addEventListener('click', () => {
+      const payload = AB.exportArmyToJson(activeArmy, catMap, CODEX);
+      const fname = `${AB.slugifyFilename(activeArmy.name)}.w40k.json`;
+      downloadJsonFile(fname, payload);
+      showToast(`💾 Downloaded ${fname}`);
+    });
+
+    body.querySelector('#btnIoDownloadAll').addEventListener('click', () => {
+      const payload = AB.exportAllArmiesToJson(allArmies, catMap, CODEX);
+      const fname = `w40k-armies-backup-${new Date().toISOString().slice(0, 10)}.w40k.json`;
+      downloadJsonFile(fname, payload);
+      showToast(`📦 Backed up all ${allArmies.length} armies to ${fname}`);
+    });
+
+    body.querySelector('#btnIoCopyText').addEventListener('click', () => {
+      const txt = AB.formatArmyExportText(activeArmy, catMap, CODEX);
+      copyTextToClipboard(txt, `📋 Copied "${activeArmy.name}" in Warhammer 40K App text format!`);
+    });
+
+    body.querySelector('#inpIoFile').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const statusEl = body.querySelector('#ioFileStatus');
+      statusEl.textContent = `Loaded: ${file.name}`;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = String(reader.result || '');
+        body.querySelector('#txtIoPaste').value = text;
+        runImport(text);
+      };
+      reader.readAsText(file);
+    });
+
+    body.querySelector('#btnIoClearPaste').addEventListener('click', () => {
+      body.querySelector('#txtIoPaste').value = '';
+      feedbackEl.style.display = 'none';
+    });
+
+    body.querySelector('#btnIoRunImport').addEventListener('click', () => {
+      runImport(body.querySelector('#txtIoPaste').value);
+    });
+
+    openModal('armyIoModal');
+  }
+
+  function initPwaAndMobileSupport() {
+    // 1. Register Offline-First Service Worker on HTTPS / localhost (never throws on file://)
+    if (
+      'serviceWorker' in navigator &&
+      window.location &&
+      (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+    ) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => { /* ignore */ });
+      });
+    }
+
+    // 2. First-tap Web Audio unlock for iPhone Safari & Android Chrome
+    const unlockOnce = () => {
+      if (window.W40K_SFX) window.W40K_SFX.unlock();
+      document.removeEventListener('touchstart', unlockOnce);
+      document.removeEventListener('pointerdown', unlockOnce);
+    };
+    document.addEventListener('touchstart', unlockOnce, { passive: true, once: true });
+    document.addEventListener('pointerdown', unlockOnce, { passive: true, once: true });
+
+    // 3. Install to Phone / Home Screen Prompt (Android/Chrome native + iOS Safari helper)
+    const btnInstall = document.getElementById('btnInstallPwa');
+    let deferredInstallPrompt = null;
+    const isStandalone = Boolean(
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true
+    );
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (btnInstall && !isStandalone) btnInstall.style.display = '';
+    });
+
+    if (isIos && !isStandalone && btnInstall) {
+      btnInstall.style.display = '';
+      btnInstall.textContent = '📲 Add to Phone';
+    }
+
+    if (btnInstall) {
+      btnInstall.addEventListener('click', () => {
+        if (deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+          deferredInstallPrompt.userChoice.then((choice) => {
+            if (choice && choice.outcome === 'accepted') {
+              btnInstall.style.display = 'none';
+              showToast('📲 Installed 40K Dice Arena to your home screen!');
+            }
+            deferredInstallPrompt = null;
+          }).catch(() => {});
+        } else if (isIos) {
+          showToast('📲 On iPhone: tap Safari Share (□↑) → "Add to Home Screen" for full-screen offline play!');
+        }
+      });
+    }
+
+    window.addEventListener('appinstalled', () => {
+      if (btnInstall) btnInstall.style.display = 'none';
+    });
+  }
+
+  // =========================================================================
   // 15. INITIALIZATION & GLOBAL EVENT BINDINGS
   // =========================================================================
   function initTheme() {
@@ -3164,6 +3517,8 @@
     const syncIcon = () => {
       const isLight = document.documentElement.getAttribute('data-theme') === 'light';
       document.getElementById('btnThemeToggle').textContent = isLight ? '🌙' : '☀️';
+      const metaTheme = document.getElementById('metaThemeColor');
+      if (metaTheme) metaTheme.setAttribute('content', isLight ? '#f3ede0' : '#080b12');
     };
     syncIcon();
     document.getElementById('btnThemeToggle').addEventListener('click', () => {
@@ -3451,6 +3806,31 @@
       });
     });
 
+    // Top-bar Share button (shares live Arena matchup OR active Army Builder roster!)
+    const btnShareApp = document.getElementById('btnShareApp');
+    if (btnShareApp) {
+      btnShareApp.addEventListener('click', () => {
+        if (state.appView === 'army' && state.armyBuilder) {
+          const army = state.armyBuilder.getActiveArmy();
+          const url = state.armyBuilder.getShareUrl();
+          shareUrlOrCopy(
+            url,
+            `${army.name} — 40K Battle Forge Army`,
+            `Open my ${army.faction} army in 40K Dice Arena (works right on your phone):`,
+            `🔗 Copied phone-ready link for "${army.name}"!`
+          );
+        } else {
+          const url = buildArenaShareUrl();
+          shareUrlOrCopy(
+            url,
+            `${state.attacker.name} vs ${state.defender.name} — 40K Visual Dice Arena`,
+            `Watch ${state.attacker.models}× ${state.attacker.name} vs ${state.options.defender.models}× ${state.defender.name} in 40K Dice Arena:`,
+            `🔗 Copied phone-ready battle link (${state.attacker.name} vs ${state.defender.name})!`
+          );
+        }
+      });
+    }
+
     // Modal launchers
     document.getElementById('btnEditAttacker').addEventListener('click', () => openDatasheetEditor('attacker'));
     document.getElementById('btnEditDefender').addEventListener('click', () => openDatasheetEditor('defender'));
@@ -3560,6 +3940,15 @@
       getCatalog: () => state.catalog,
       getEnhancementCatalog: () => state.enhancementCatalog,
       onToast: showToast,
+      onOpenImportExport: (army, allArmies) => openArmyImportExportModal(army, allArmies),
+      onShareArmy: (army, url) => {
+        shareUrlOrCopy(
+          url,
+          `${army.name} — 40K Battle Forge Army`,
+          `Open my ${army.faction} army in 40K Dice Arena (works right on your phone):`,
+          `🔗 Copied phone-ready link for "${army.name}"!`
+        );
+      },
       onSendToArena: (side, unit, models, enhObj, activeDet, attachedLeaderObj) => {
         if (side === 'B') {
           state.defenderFilter = { faction: 'ALL', query: '' };
@@ -3583,4 +3972,8 @@
       }
     });
   }
+
+  initPwaAndMobileSupport();
+  applyIncomingShareUrl();
+  window.W40K_APP_SHARE = { buildArenaShareUrl, applyIncomingShareUrl };
 })();

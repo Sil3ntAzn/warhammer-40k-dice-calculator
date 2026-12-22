@@ -1270,4 +1270,143 @@ test('Official 11th Ed Attached Units (Leader + Bodyguard): 311 Official Leaders
   }
 });
 
+test('Mobile Phone PWA Assets, Offline Service Worker, Shareable Army/Matchup Links & Army JSON/Bundle/40K-Text Import-Export Round-Trips', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const byIdMap = new Map(fullRoster.map((u) => [u.id, u]));
+  const byNameFac = (fac, nm) => fullRoster.find((u) => u.faction === fac && u.name.toLowerCase() === nm.toLowerCase());
+
+  // 1. PWA Manifest, PNG Icons, Share Preview Card & Service Worker on disk
+  const manifestPath = path.join(PROJECT_ROOT, 'manifest.webmanifest');
+  assert.ok(fs.existsSync(manifestPath), 'manifest.webmanifest must exist');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  assert.equal(manifest.display, 'standalone', 'PWA manifest must specify standalone phone display mode');
+  assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 2, 'PWA manifest must list 192 & 512 icons');
+
+  const pngSig = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+  for (const rel of ['assets/icons/icon-192.png', 'assets/icons/icon-512.png', 'assets/icons/apple-touch-icon.png', 'assets/icons/share-preview.png']) {
+    const abs = path.join(PROJECT_ROOT, rel);
+    assert.ok(fs.existsSync(abs), `Missing PWA asset: ${rel}`);
+    const buf = fs.readFileSync(abs);
+    assert.ok(buf.length > 4000 && buf.subarray(0, 4).equals(pngSig), `Invalid PNG file: ${rel}`);
+  }
+  const swText = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  assert.ok(swText.includes('w40k-arena-v1') && swText.includes('assets/sprites/'), 'Service Worker must precache core shell and cache HD-2D sprites');
+  const indexHtml = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  assert.ok(indexHtml.includes('manifest.webmanifest') && indexHtml.includes('apple-touch-icon.png') && indexHtml.includes('og:image'), 'index.html must include PWA manifest, iOS icon & Open Graph share meta tags');
+
+  // 2. Build a rich Space Marines army with Warlord, Enhancement & Attached Leader + a T'au Empire Unicode army
+  const gladius = CODEX.DETACHMENTS.find((d) => d.name === 'Gladius Task Force');
+  const fireDisc = gladius.enhancements.find((e) => e.name.toLowerCase().includes('fire discipline')) || gladius.enhancements[0];
+  const captain = byNameFac('Space Marines', 'Captain');
+  const intercessors = byId('sm-intercessor-squad');
+  const redemptor = byId('sm-redemptor-dreadnought');
+  assert.ok(captain && intercessors && redemptor && fireDisc);
+
+  const smArmy = {
+    id: 'a-sm-io',
+    name: '2nd Company Spearhead',
+    faction: 'Space Marines',
+    battleSize: 'strike-force',
+    detachmentId: gladius.id,
+    entries: [
+      { entryId: 'eCap', unitId: captain.id, models: 1, isWarlord: true, enhancementId: fireDisc.id, attachedToEntryId: 'eInt' },
+      { entryId: 'eInt', unitId: intercessors.id, models: 10, isWarlord: false, enhancementId: null, attachedToEntryId: null },
+      { entryId: 'eRed', unitId: redemptor.id, models: 1, isWarlord: false, enhancementId: null, attachedToEntryId: null }
+    ]
+  };
+
+  const tauDets = ARMY_BUILDER.getDetachmentsForFaction(CODEX, "T'au Empire");
+  const tauStrike = fullRoster.find((u) => u.faction === "T'au Empire" && u.name.toLowerCase().includes('strike team')) || fullRoster.find((u) => u.faction === "T'au Empire");
+  const tauArmy = {
+    id: 'a-tau-io',
+    name: "Farsight Cadre — T'au Sept",
+    faction: "T'au Empire",
+    battleSize: 'incursion',
+    detachmentId: tauDets[0].id,
+    entries: [{ entryId: 'eTau1', unitId: tauStrike.id, models: tauStrike.models || 10, isWarlord: false, enhancementId: null, attachedToEntryId: null }]
+  };
+
+  // 3. Single Army JSON Export -> Import round-trip (preserves Warlord, Enhancement & Attached Leader link!)
+  const jsonObj = ARMY_BUILDER.exportArmyToJson(smArmy, byIdMap, CODEX);
+  const resJson = ARMY_BUILDER.parseArmyImport(JSON.stringify(jsonObj), fullRoster, CODEX);
+  assert.equal(resJson.formatDetected, 'json');
+  assert.equal(resJson.armies.length, 1);
+  const impJson = resJson.armies[0];
+  assert.equal(impJson.name, smArmy.name);
+  assert.equal(impJson.faction, 'Space Marines');
+  assert.equal(impJson.detachmentId, gladius.id);
+  assert.equal(impJson.entries.length, 3);
+  assert.equal(impJson.entries[0].isWarlord, true);
+  assert.equal(impJson.entries[0].enhancementId, fireDisc.id);
+  assert.equal(impJson.entries[1].models, 10);
+  assert.equal(impJson.entries[0].attachedToEntryId, impJson.entries[1].entryId, 'JSON import must preserve Leader -> Bodyguard attachment!');
+
+  // 4. Multi-Army Backup Bundle Export -> Import round-trip (including Unicode T'au Empire!)
+  const bundleObj = ARMY_BUILDER.exportAllArmiesToJson([smArmy, tauArmy], byIdMap, CODEX);
+  const resBundle = ARMY_BUILDER.parseArmyImport(JSON.stringify(bundleObj), fullRoster, CODEX);
+  assert.equal(resBundle.formatDetected, 'bundle');
+  assert.equal(resBundle.armies.length, 2);
+  assert.equal(resBundle.armies[1].faction, "T'au Empire");
+  assert.equal(resBundle.armies[1].name, "Farsight Cadre — T'au Sept");
+
+  // 5. Compact Phone Shareable URL Export -> Import round-trip!
+  const token = ARMY_BUILDER.encodeArmyForShare(smArmy);
+  assert.ok(token.length < 400, `Compact share token should stay mobile-URL friendly, got ${token.length} chars`);
+  const shareUrl = `${ARMY_BUILDER.DEFAULT_PUBLIC_SHARE_URL}?v=army&army=${token}`;
+  const resShare = ARMY_BUILDER.parseArmyImport(`Check out my list: ${shareUrl}`, fullRoster, CODEX);
+  assert.equal(resShare.formatDetected, 'share-link');
+  assert.equal(resShare.armies[0].entries.length, 3);
+  assert.equal(resShare.armies[0].entries[0].enhancementId, fireDisc.id);
+  assert.equal(resShare.armies[0].entries[0].attachedToEntryId, resShare.armies[0].entries[1].entryId, 'Shareable URL must preserve Leader -> Bodyguard attachment!');
+
+  // Unicode share link round-trip (T'au Empire + em-dash)
+  const tauToken = ARMY_BUILDER.encodeArmyForShare(tauArmy);
+  const resTauShare = ARMY_BUILDER.decodeSharedArmy(tauToken, fullRoster, CODEX);
+  assert.equal(resTauShare.army.name, "Farsight Cadre — T'au Sept");
+  assert.equal(resTauShare.army.faction, "T'au Empire");
+
+  // 6. Official Warhammer 40K App Text Format Export -> Import round-trip!
+  const appText = ARMY_BUILDER.formatArmyExportText(smArmy, byIdMap, CODEX);
+  const resText = ARMY_BUILDER.parseArmyImport(appText, fullRoster, CODEX);
+  assert.equal(resText.formatDetected, 'text');
+  const impText = resText.armies[0];
+  assert.equal(impText.name, '2nd Company Spearhead');
+  assert.equal(impText.faction, 'Space Marines');
+  assert.equal(impText.detachmentId, gladius.id);
+  assert.equal(impText.entries.length, 3);
+  assert.equal(impText.entries[0].isWarlord, true);
+  assert.equal(impText.entries[0].enhancementId, fireDisc.id);
+  assert.equal(impText.entries[1].models, 10);
+  assert.equal(impText.entries[0].attachedToEntryId, impText.entries[1].entryId, '40K App text import must preserve Attached Leader pairing!');
+
+  // 7. Narrow Phone Viewport Arena Canvas Render Check (360x204 portrait)
+  const noop = () => {};
+  const mockGrad = () => ({ addColorStop: noop });
+  const mockCtx = new Proxy(
+    { measureText: () => ({ width: 220 }), createLinearGradient: mockGrad, createRadialGradient: mockGrad },
+    { get: (t, p) => (p in t ? t[p] : noop), set: (t, p, v) => { t[p] = v; return true; } }
+  );
+  global.window = { W40K_MODELS: MODELS, W40K_DATASHEETS: DATA, devicePixelRatio: 2 };
+  global.requestAnimationFrame = () => 1;
+  const origGetSprite = MODELS.getModelSprite;
+  MODELS.getModelSprite = () => null;
+  try {
+    const arena = new ARENA.BattlefieldArena({
+      canvas: { width: 360, height: 204, getContext: () => mockCtx, parentElement: { getBoundingClientRect: () => ({ width: 360, height: 204 }) } },
+      hudEl: { innerHTML: '' },
+      consoleEl: { innerHTML: '' }
+    });
+    const tlMob = ENGINE.rollLiveTimeline({ attacker: intercessors, defender: redemptor, mode: 'duel', options: { attacker: { inCover: true } } });
+    arena.setMatchup({ unitA: intercessors, unitB: redemptor, options: { attacker: { inCover: true } }, mode: 'duel', timeline: tlMob, duelSim: null, autoPlay: false });
+    arena.drawArena(0.5);
+    assert.equal(arena.lastCanvasW, 360);
+    assert.equal(arena.lastCanvasH, 204);
+    arena.stopPlayback();
+  } finally {
+    MODELS.getModelSprite = origGetSprite;
+    delete global.window;
+    delete global.requestAnimationFrame;
+  }
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

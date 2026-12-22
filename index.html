@@ -2,8 +2,27 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#080b12" id="metaThemeColor" />
+  <meta name="description" content="Warhammer 40,000 11th Edition HD-2D Visual Dice Arena, 20,000-Trial Mathhammer Calculator, Battle Forge Army Builder, 309 Detachments &amp; 1,417 Stratagems." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="40K Arena" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena &amp; Battle Forge" />
+  <meta property="og:description" content="Watch HD-2D Dawn of War duels with live step-by-step D6 rolls, build &amp; share 11th Ed armies across 1,010 units, 309 detachments &amp; 1,417 stratagems. Runs offline on phone &amp; desktop!" />
+  <meta property="og:image" content="https://sil3ntazn.github.io/warhammer-40k-dice-calculator/assets/icons/share-preview.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Warhammer 40,000 — 11th Edition HD-2D Dice Arena &amp; Battle Forge" />
+  <meta name="twitter:description" content="Live HD-2D Warhammer 40K combat simulator, 20,000-trial dice odds, Battle Forge army builder &amp; shareable phone links." />
+  <meta name="twitter:image" content="https://sil3ntazn.github.io/warhammer-40k-dice-calculator/assets/icons/share-preview.png" />
   <title>Warhammer 40,000 — 11th Edition HD-2D Visual Dice &amp; Duel Arena</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -65,6 +84,12 @@
         </button>
         <button id="btnSwapUnits" class="btn" title="Swap Unit A and Unit B">
           ⇄ Swap
+        </button>
+        <button id="btnShareApp" class="btn" title="Share a live phone-ready link to this battle or army roster">
+          🔗 Share
+        </button>
+        <button id="btnInstallPwa" class="btn" style="display:none;" title="Install 40K Dice Arena onto your phone or PC home screen">
+          📲 Install
         </button>
         <button id="btnManageDatasheets" class="btn" title="Import/Export JSON datasheets or create custom units">
           📥 Datasheets
@@ -292,6 +317,20 @@
       <div class="modal-body" id="enhancementsModalBody"></div>
       <div class="modal-footer">
         <button class="btn btn-primary" data-close-modal="enhancementsModal">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: BATTLE FORGE ARMY IMPORT / EXPORT / SHARE ==================== -->
+  <div id="armyIoModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="armyIoModalTitle">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h3 id="armyIoModalTitle">Import, Export &amp; Share Armies</h3>
+        <button class="btn btn-sm" data-close-modal="armyIoModal">✕ Close</button>
+      </div>
+      <div class="modal-body" id="armyIoModalBody"></div>
+      <div class="modal-footer">
+        <button class="btn" data-close-modal="armyIoModal">Close</button>
       </div>
     </div>
   </div>

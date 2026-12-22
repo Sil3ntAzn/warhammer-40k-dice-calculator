@@ -1047,8 +1047,8 @@
       if (!this.canvas || !this.unitA || !this.unitB) return;
       const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
       const rect = this.canvas.parentElement.getBoundingClientRect();
-      const W = Math.max(320, Math.floor(rect.width));
-      const H = Math.max(250, Math.floor(rect.height));
+      const W = Math.max(280, Math.floor(rect.width));
+      const H = Math.max(200, Math.floor(rect.height));
       this.lastCanvasW = W;
       this.lastCanvasH = H;
       if (this.canvas.width !== W * dpr || this.canvas.height !== H * dpr) {
@@ -1186,9 +1186,10 @@
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = isStealth ? '#c4b5fd' : '#38bdf8';
-        ctx.font = '800 9.5px ui-monospace, monospace';
+        ctx.font = W < 460 ? '800 8px ui-monospace, monospace' : '800 9.5px ui-monospace, monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(isStealth ? 'STEALTH COVER' : 'COVER (BS -1)', xBase + W * 0.033, H * 0.84);
+        const coverLblY = W < 460 ? H * 0.565 : H * 0.84;
+        ctx.fillText(isStealth ? 'STEALTH COVER' : 'COVER (BS -1)', xBase + W * 0.033, coverLblY, W * 0.24);
         ctx.restore();
       };
       const atkHasCover = this.options && this.options.attacker && (this.options.attacker.inCover || this.options.attacker.stealth);
@@ -1275,9 +1276,10 @@
           : `${this.unitA.name.toUpperCase()}  vs  ${this.unitB.name.toUpperCase()}`;
 
       ctx.save();
-      ctx.font = '800 12px ui-monospace, SFMono-Regular, monospace';
-      const tw = ctx.measureText(bannerTxt).width + 26;
-      ctx.fillStyle = 'rgba(11, 15, 23, 0.82)';
+      ctx.font = W < 460 ? '800 10.5px ui-monospace, SFMono-Regular, monospace' : '800 12px ui-monospace, SFMono-Regular, monospace';
+      const maxBannerW = Math.max(180, W - 16);
+      const tw = Math.min(maxBannerW, ctx.measureText(bannerTxt).width + 24);
+      ctx.fillStyle = 'rgba(11, 15, 23, 0.84)';
       ctx.strokeStyle = 'rgba(245, 158, 11, 0.5)';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
@@ -1286,7 +1288,7 @@
       ctx.stroke();
       ctx.fillStyle = '#f8fafc';
       ctx.textAlign = 'center';
-      ctx.fillText(bannerTxt, W / 2, 26);
+      ctx.fillText(bannerTxt, W / 2, 26, tw - 16);
 
       // Corner Exact Model-Count Pills (instant confirmation of unit size!)
       const drawCountPill = (xLeft, alignRight, disp, col) => {
