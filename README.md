@@ -14,7 +14,7 @@ An interactive, visually rich **Warhammer 40,000 (11th Edition)** combat probabi
 - **HD-2D Dawn of War Battlefield Arena, Procedural Combat SFX & Live Step-by-Step Dice Console**:
   - Watch animated 60 FPS HD-2D squads rendered at their **exact 1-to-1 model counts** (1 to 30+ models in centered staggered formations) with weapon-accurate animations for all 183 ranged & melee weapons, smooth Charge Rush sprints, and dynamic melee clashes.
   - Built-in zero-dependency **Web Audio Procedural Sound Effects** (`🔊 SFX` mute toggle + volume slider) tailored to each weapon firing, charging warhorn & footsteps, chainsword revs / thunder hammer slams / power blade clashes, D6 dice rattle, deflected armor ricochets, faction-specific unit deaths (vehicle explosions, monster shrieks, Necron phase-out, Ork groans, infantry falls), and unit elimination fanfare.
-  - Synchronized **step-by-step dice roll console** showing chronological rows (`ATTACKS` → `HIT` → `HIT RR` → `WOUND` → `WND RR` → `SAVE` → `DAMAGE` → `FNP`) with color-coded rounded-square D6 dice and live segmented **Wounds bars on BOTH units**.
+  - Synchronized **step-by-step dice roll console** showing chronological rows (`ATTACKS` → `HIT` → `HIT RR` → `WOUND` → `WND RR` → `SAVE` → `DAMAGE` → `FNP`) with color-coded rounded-square D6 dice, live segmented **Wounds bars on BOTH units**, a full **Battle Dice Log & Past Battles Roll History** (inspect every die or replay any past roll), and a one-click **`⇄ 1st` Reverse First Shooter** button that flips who shoots and charges first (updating both the live duel and 10,000 simulated duels).
   - **4 Combat Modes**: **Full Duel to Elimination** (round-by-round fightback with **10,000+ Simulated Duels** Win/Loss/Draw bar chart), **Shoot → Fight** (with surviving-model carry-over, dynamic `[CLEAVE X]`, and optional `2D6` Charge), **Shooting**, and **Fighting**.
 - **58 Verified 11th Edition Datasheets across 20 Factions + HD-2D Fighting Models**:
   - Covers Space Marines, Orks *(11th Ed Codex)*, Chaos Space Marines, World Eaters, Death Guard, Thousand Sons, Adeptus Custodes, Grey Knights, Astra Militarum, Adepta Sororitas, Adeptus Mechanicus, Imperial Knights *(incl. Armiger Warglaive & Knight Paladin)*, Chaos Knights, Aeldari *(incl. Wraithlord & Avatar of Khaine)*, Drukhari, Tyranids, Necrons, T'au Empire, Leagues of Votann, and Genestealer Cults.
@@ -78,5 +78,5 @@ warhammer-40k-dice-calculator/
 │   ├── Program.cs           # Zero-dependency C# Windows desktop launcher source
 │   └── build-exe.ps1        # Reproducible .exe & icon build script
 └── tests/
-    └── engine.test.mjs      # Automated Node.js test suite (15 suites: 11th Ed rules, 58 sprites, SFX)
+    └── engine.test.mjs      # Automated Node.js test suite (16 suites: 11th Ed rules, 58 sprites, SFX, history & first-strike)
 ```

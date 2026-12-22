@@ -295,6 +295,169 @@ html, body {
   cursor: pointer;
 }
 
+.first-strike-btn {
+  border-color: rgba(245, 158, 11, 0.45);
+  color: var(--primary);
+  font-weight: 800;
+}
+.first-strike-btn.reversed {
+  background: rgba(168, 85, 247, 0.16);
+  border-color: rgba(168, 85, 247, 0.65);
+  color: #c084fc;
+}
+
+.first-strike-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 9.5px;
+  font-weight: 900;
+  font-family: var(--font-mono);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fbbf24;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+/* Chronological Battle Dice Log & Session Roll History */
+.hm-history-panel {
+  grid-column: 1 / -1;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hm-history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hm-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 235px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.hm-log-entry {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: border-color 0.14s ease;
+}
+.hm-log-entry.is-current {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.28);
+}
+
+.hm-log-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+}
+
+.hm-log-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.hm-log-outcome {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+.hm-log-outcome.hit { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
+.hm-log-outcome.miss { background: rgba(56, 189, 248, 0.12); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
+.hm-log-outcome.charge-ok { background: rgba(34, 197, 94, 0.14); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.35); }
+
+.hm-log-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+
+.hm-mini-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+  color: var(--muted);
+}
+
+.hm-mini-die {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 900;
+  font-family: var(--font-mono);
+  color: #fff;
+}
+.hm-mini-die.hm-success { background: #16a34a; }
+.hm-mini-die.hm-crit { background: #d97706; }
+.hm-mini-die.hm-dev { background: #9333ea; }
+.hm-mini-die.hm-fail { background: #991b1b; opacity: 0.85; }
+.hm-mini-die.hm-damage { background: #dc2626; }
+.hm-mini-die.hm-neutral { background: #475569; }
+
+.hm-past-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hm-past-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.hm-past-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.hm-past-details {
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
 .arena-canvas-wrap {
   position: relative;
   width: 100%;

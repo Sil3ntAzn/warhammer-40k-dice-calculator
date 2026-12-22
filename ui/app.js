@@ -91,6 +91,7 @@
     defender: null,
     options: {
       battleFrenzy: true,
+      firstSide: 'A',
       attacker: {
         withinHalfRange: true,
         movedLe3: false,
@@ -367,8 +368,19 @@
       : `🎲 Rolled: ${state.lastRoll.totalSlain} slain (${state.lastRoll.totalDmg} W) — ${state.lastRoll.luck.luckTier}`);
   }
 
+  function syncFirstStrikeButton() {
+    const btn = document.getElementById('btnReverseFirst');
+    if (!btn || !state.attacker || !state.defender) return;
+    const isRev = state.mode === 'duel' && state.options.firstSide === 'B';
+    const firstUnit = isRev ? state.defender : state.attacker;
+    const shortName = firstUnit.name.length > 18 ? firstUnit.name.slice(0, 17) + '…' : firstUnit.name;
+    btn.textContent = `⇄ 1st: ${shortName}`;
+    btn.classList.toggle('reversed', isRev);
+  }
+
   function renderAll() {
     syncPhaseButtons();
+    syncFirstStrikeButton();
     renderKPIStrip();
     renderAttackerPanel();
     renderDefenderPanel();
@@ -2926,6 +2938,27 @@
     document.getElementById('btnArenaSkip').addEventListener('click', () => {
       if (state.arena) state.arena.skipToEnd();
     });
+    document.getElementById('btnReverseFirst').addEventListener('click', () => {
+      if (window.W40K_SFX) window.W40K_SFX.unlock();
+      if (state.mode === 'duel') {
+        state.options.firstSide = state.options.firstSide === 'B' ? 'A' : 'B';
+        const firstUnit = state.options.firstSide === 'B' ? state.defender : state.attacker;
+        recomputeAndRender(true);
+        showToast(`⚡ First Strike Reversed: ${firstUnit.name} shoots & strikes first!`);
+      } else {
+        // In one-way volley modes (Shooting / Fighting / Shoot -> Fight), swap sides while preserving exact unit sizes!
+        const prevA = state.attackerId;
+        const prevD = state.defenderId;
+        const prevAModels = state.attacker.models;
+        const prevDModels = state.options.defender.models;
+        loadAttacker(prevD, false);
+        setAttackerModelCount(prevDModels);
+        loadDefender(prevA, false);
+        state.options.defender.models = prevAModels;
+        recomputeAndRender(true);
+        showToast(`⚡ Reversed First Shooter: ${state.attacker.name} (${prevDModels}) now attacks ${state.defender.name} (${prevAModels})!`);
+      }
+    });
     document.querySelectorAll('#arenaSpeedTabs .tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const sp = Number(btn.dataset.speed) || 1;
@@ -2984,12 +3017,16 @@
     document.getElementById('btnRollDice').addEventListener('click', rollWithAudio);
     document.getElementById('btnRollDiceSecondary').addEventListener('click', rollWithAudio);
 
-    // Swap units
+    // Swap units (preserves exact model counts on both sides!)
     document.getElementById('btnSwapUnits').addEventListener('click', () => {
       const prevA = state.attackerId;
       const prevD = state.defenderId;
+      const prevAModels = state.attacker.models;
+      const prevDModels = state.options.defender.models;
       loadAttacker(prevD, false);
+      setAttackerModelCount(prevDModels);
       loadDefender(prevA, false);
+      state.options.defender.models = prevAModels;
       recomputeAndRender(true);
       showToast(`⇄ Swapped: ${state.attacker.name} now attacking ${state.defender.name}`);
     });

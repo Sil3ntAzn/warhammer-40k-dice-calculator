@@ -1726,24 +1726,32 @@
       enhancements: (defOptsB.enhancements || []).filter((e) => e.role === 'attacker' || e.role === 'both')
     };
 
+    const firstSide = options.firstSide === 'B' ? 'B' : 'A';
+    const sideConfigs = {
+      A: { side: 'A', unit: unitA, state: stateA, shoot: shootA, fight: fightA, startModels: startModelsA, atkOpts: atkOptsA, defOpts: defOptsForA, maxW: effDefA.W },
+      B: { side: 'B', unit: unitB, state: stateB, shoot: shootB, fight: fightB, startModels: startModelsB, atkOpts: atkOptsForB, defOpts: defOptsB, maxW: effDefB.W }
+    };
+    const first = sideConfigs[firstSide];
+    const second = sideConfigs[firstSide === 'A' ? 'B' : 'A'];
+
     while (rounds < maxRounds && stateA.survivingModels > 0 && stateB.survivingModels > 0) {
       rounds++;
-      // Shooting Phase: A fires, then B fires (if alive or in opening volley)
-      fireSide(rounds, 'shooting', 'A', unitA, unitB, stateA, stateB, shootA, startModelsA, atkOptsA, defOptsB);
-      if (stateB.survivingModels <= 0) break;
-      fireSide(rounds, 'shooting', 'B', unitB, unitA, stateB, stateA, shootB, startModelsB, atkOptsForB, defOptsForA);
-      if (stateA.survivingModels <= 0) break;
+      // Shooting Phase: First Striker fires, then Second Striker returns fire if alive
+      fireSide(rounds, 'shooting', first.side, first.unit, second.unit, first.state, second.state, first.shoot, first.startModels, first.atkOpts, second.defOpts);
+      if (second.state.survivingModels <= 0) break;
+      fireSide(rounds, 'shooting', second.side, second.unit, first.unit, second.state, first.state, second.shoot, second.startModels, second.atkOpts, first.defOpts);
+      if (first.state.survivingModels <= 0) break;
 
-      // Fight Phase: A strikes, then B fights back! (With optional Battle Frenzy fight-on-death if B dropped in Melee, creating exciting realistic draws like Hivemind Dice!)
-      const bAliveBeforeMelee = stateB.survivingModels > 0;
-      fireSide(rounds, 'fighting', 'A', unitA, unitB, stateA, stateB, fightA, startModelsA, atkOptsA, defOptsB);
-      if (stateB.survivingModels > 0) {
-        fireSide(rounds, 'fighting', 'B', unitB, unitA, stateB, stateA, fightB, startModelsB, atkOptsForB, defOptsForA);
-      } else if (bAliveBeforeMelee && options.battleFrenzy) {
+      // Fight Phase: First Striker charges/strikes first, then Second Striker fights back (with optional Battle Frenzy fight-on-death!)
+      const secondAliveBeforeMelee = second.state.survivingModels > 0;
+      fireSide(rounds, 'fighting', first.side, first.unit, second.unit, first.state, second.state, first.fight, first.startModels, first.atkOpts, second.defOpts);
+      if (second.state.survivingModels > 0) {
+        fireSide(rounds, 'fighting', second.side, second.unit, first.unit, second.state, first.state, second.fight, second.startModels, second.atkOpts, first.defOpts);
+      } else if (secondAliveBeforeMelee && options.battleFrenzy) {
         // Fight-on-death strike before removal!
-        const tempB = { survivingModels: 1, woundedModelHp: 1, maxW: effDefB.W };
+        const tempSecond = { survivingModels: 1, woundedModelHp: 1, maxW: second.maxW };
         const beforeLen = events.length;
-        fireSide(rounds, 'fighting', 'B', unitB, unitA, tempB, stateA, fightB, startModelsB, atkOptsForB, defOptsForA);
+        fireSide(rounds, 'fighting', second.side, second.unit, first.unit, tempSecond, first.state, second.fight, second.startModels, second.atkOpts, first.defOpts);
         if (recordTimeline) {
           for (let k = beforeLen; k < events.length; k++) events[k].modifiers.unshift('BATTLE FRENZY');
         }
@@ -1764,6 +1772,7 @@
 
     return {
       winner,
+      firstSide,
       rounds,
       remHpA,
       maxHpA,
@@ -1796,6 +1805,7 @@
 
     return {
       trials,
+      firstSide: options.firstSide === 'B' ? 'B' : 'A',
       winAProb: winA / trials,
       winBProb: winB / trials,
       drawProb: draw / trials,
@@ -1888,6 +1898,7 @@
     const remHpB = stateB.survivingModels > 0 ? (stateB.survivingModels - 1) * effDefB.W + stateB.woundedModelHp : 0;
     return {
       winner: remHpB === 0 ? 'A' : 'ongoing',
+      firstSide: 'A',
       rounds: 1,
       remHpA: maxHpA, maxHpA, remModelsA: startModelsA, startModelsA, unitWA: effDefA.W,
       remHpB, maxHpB, remModelsB: stateB.survivingModels, startModelsB, unitWB: effDefB.W,

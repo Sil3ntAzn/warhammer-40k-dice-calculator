@@ -258,6 +258,12 @@
       this.embers = [];
       this.pendingMeleeStrike = null;
 
+      // Chronological Battle Dice Log & Persistent Session Roll History
+      this.history = [];
+      this.historySeq = 0;
+      this.historyTab = 'battle'; // 'battle' | 'sessions'
+      this.expandedHistoryIds = new Set();
+
       this.shakeTime = 0;
       this.shakeIntensity = 7;
       this.recoilA = 0;
@@ -280,12 +286,121 @@
         });
       }
 
+      this._bindConsoleEvents();
+
       this._raf = null;
       this._lastTs = 0;
       this.startRenderLoop();
     }
 
-    setMatchup({ unitA, unitB, options, mode, timeline, duelSim, autoPlay }) {
+    _bindConsoleEvents() {
+      if (!this.consoleEl || typeof this.consoleEl.addEventListener !== 'function') return;
+      this.consoleEl.addEventListener('click', (e) => {
+        const tabBtn = e.target.closest('[data-hist-tab]');
+        if (tabBtn) {
+          this.historyTab = tabBtn.dataset.histTab;
+          this.renderDiceConsole();
+          return;
+        }
+        const jumpBtn = e.target.closest('[data-jump-ev]');
+        if (jumpBtn && this.timeline && this.timeline.events) {
+          const idx = parseInt(jumpBtn.dataset.jumpEv, 10);
+          if (!Number.isNaN(idx) && idx >= 0 && idx < this.timeline.events.length) {
+            this.jumpToEvent(idx);
+          }
+          return;
+        }
+        const toggleHist = e.target.closest('[data-toggle-hist]');
+        if (toggleHist) {
+          const id = Number(toggleHist.dataset.toggleHist);
+          if (this.expandedHistoryIds.has(id)) this.expandedHistoryIds.delete(id);
+          else this.expandedHistoryIds.add(id);
+          this.renderDiceConsole();
+          return;
+        }
+        const replayBtn = e.target.closest('[data-replay-hist]');
+        if (replayBtn) {
+          const id = Number(replayBtn.dataset.replayHist);
+          this.replayHistoryEntry(id);
+          return;
+        }
+        const clearBtn = e.target.closest('[data-clear-hist]');
+        if (clearBtn) {
+          this.history = [];
+          this.expandedHistoryIds.clear();
+          this.renderDiceConsole();
+        }
+      });
+    }
+
+    jumpToEvent(idx) {
+      if (!this.timeline || !this.timeline.events.length) return;
+      this.stopPlayback();
+      const clamped = Math.max(0, Math.min(this.timeline.events.length - 1, idx));
+      this.eventIndex = clamped;
+      const ev = this.timeline.events[clamped];
+      this.stepIndex = ev.steps.length;
+      this.finished = clamped === this.timeline.events.length - 1;
+      const hadFight = this.timeline.events.slice(0, clamped + 1).some((x) => x.phase === 'fighting');
+      this.engageTarget = (this.mode === 'fighting' || hadFight) ? 1 : 0;
+      this.engageLerp = this.engageTarget;
+      if (ev.snapshotA) this.dispA = { ...ev.snapshotA };
+      if (ev.snapshotB) this.dispB = { ...ev.snapshotB };
+      this.renderWoundsHUD();
+      this.renderDiceConsole();
+    }
+
+    replayHistoryEntry(id) {
+      const entry = this.history.find((h) => h.id === id);
+      if (!entry) return;
+      if (this.SFX) this.SFX.unlock();
+      this.historyTab = 'battle';
+      this.setMatchup({
+        unitA: entry.unitA,
+        unitB: entry.unitB,
+        options: entry.options,
+        mode: entry.mode,
+        timeline: entry.timeline,
+        duelSim: entry.duelSim,
+        autoPlay: true,
+        recordHistory: false
+      });
+    }
+
+    _recordHistoryEntry() {
+      if (!this.timeline || !this.timeline.events.length || !this.unitA || !this.unitB) return;
+      const firstSide = this.timeline.firstSide === 'B' ? 'B' : 'A';
+      const firstName = firstSide === 'B' ? this.unitB.name : this.unitA.name;
+      let outcomeText = '';
+      if (this.mode === 'duel') {
+        if (this.timeline.winner === 'A') outcomeText = `🏆 ${this.unitA.name} Wins (R${this.timeline.rounds})`;
+        else if (this.timeline.winner === 'B') outcomeText = `🏆 ${this.unitB.name} Wins (R${this.timeline.rounds})`;
+        else outcomeText = `⚔️ Draw (R${this.timeline.rounds})`;
+      } else {
+        const dmg = this.timeline.maxHpB - this.timeline.remHpB;
+        const slain = this.timeline.startModelsB - this.timeline.remModelsB;
+        outcomeText = `${dmg} DMG${this.timeline.startModelsB > 1 ? ` · ${slain}/${this.timeline.startModelsB} Slain` : ''}`;
+      }
+      const now = new Date();
+      const ts = [now.getHours(), now.getMinutes(), now.getSeconds()].map((v) => String(v).padStart(2, '0')).join(':');
+      const entry = {
+        id: ++this.historySeq,
+        timestamp: ts,
+        unitA: JSON.parse(JSON.stringify(this.unitA)),
+        unitB: JSON.parse(JSON.stringify(this.unitB)),
+        options: JSON.parse(JSON.stringify(this.options || {})),
+        mode: this.mode,
+        firstSide,
+        firstName,
+        outcomeText,
+        timeline: this.timeline,
+        duelSim: this.duelSim
+      };
+      this.history.unshift(entry);
+      if (this.history.length > 25) this.history.length = 25;
+    }
+
+    setMatchup({ unitA, unitB, options, mode, timeline, duelSim, autoPlay, recordHistory = true }) {
       this.stopPlayback();
       this.unitA = unitA;
       this.unitB = unitB;
@@ -293,6 +408,10 @@
       this.mode = mode || 'duel';
       this.timeline = timeline;
       this.duelSim = duelSim || null;
+
+      if (recordHistory) {
+        this._recordHistoryEntry();
+      }
 
       // Preload HD-2D sprite bitmaps
       this.MODELS.getModelSprite(unitA.modelKey, unitA.customPhotoUrl);
@@ -1716,8 +1835,9 @@
     // ---------- HIVEMIND-STYLE SEGMENTED WOUNDS HUD ON BOTH UNITS ----------
     renderWoundsHUD() {
       if (!this.hudEl || !this.unitA || !this.unitB) return;
+      const firstSide = (this.timeline && this.timeline.firstSide) || (this.options && this.options.firstSide) || 'A';
 
-      const buildUnitHud = (unit, disp) => {
+      const buildUnitHud = (unit, disp, side) => {
         const fCol = (this.DATA.FACTION_META[unit.faction] && this.DATA.FACTION_META[unit.faction].accent) || '#38bdf8';
         const isDead = disp.hp <= 0;
         const maxSegs = Math.min(disp.maxHp, 22);
@@ -1733,13 +1853,16 @@
         const modelSummary = disp.maxModels > 1
           ? `MODELS ${disp.models}/${disp.maxModels}`
           : `${disp.models > 0 ? '1' : '0'}/1 MODEL`;
+        const firstBadge = side === firstSide
+          ? `<span class="first-strike-pill" title="Shoots &amp; strikes first">⚡ 1ST</span>`
+          : '';
 
         return `
           <div class="arena-unit-hud ${isDead ? 'dead' : ''}" style="border-color:${isDead ? 'var(--danger)' : fCol + '55'}">
             <div class="arena-hud-top">
               <div>
                 <div class="arena-hud-faction" style="color:${fCol}">${esc(unit.faction)} · ${unit.pts ? unit.pts + ' PTS' : '11TH ED'}</div>
-                <div class="arena-hud-name">${esc(unit.name)}</div>
+                <div class="arena-hud-name">${esc(unit.name)}${firstBadge}</div>
               </div>
               <div class="arena-hud-def">${esc(defLine)}</div>
             </div>
@@ -1752,10 +1875,55 @@
         `;
       };
 
-      this.hudEl.innerHTML = buildUnitHud(this.unitA, this.dispA) + buildUnitHud(this.unitB, this.dispB);
+      this.hudEl.innerHTML = buildUnitHud(this.unitA, this.dispA, 'A') + buildUnitHud(this.unitB, this.dispB, 'B');
     }
 
-    // ---------- HIVEMIND-STYLE STEP-BY-STEP DICE CONSOLE ----------
+    _renderCompactEventRow(ev, idx, isCurrent, clickable) {
+      const outcomeCls = ev.phase === 'charge'
+        ? (ev.chargeSucceeded ? 'charge-ok' : 'hit')
+        : (ev.damageDealt > 0 ? 'hit' : 'miss');
+      const outcomeTxt = ev.phase === 'charge'
+        ? (ev.chargeSucceeded ? '⚡ CHARGED' : '✕ FAILED')
+        : (ev.damageDealt > 0
+          ? `💥 ${ev.damageDealt} DMG${ev.modelsSlain > 0 ? ` · ${ev.modelsSlain} SLAIN` : ''}`
+          : '🛡️ 0 DMG');
+
+      const stepsHtml = (ev.steps || []).map((st) => {
+        const diceChips = (st.dice || []).slice(0, 14).map((d) => {
+          if (d.torrent) return `<span class="hm-mini-die hm-success">AUTO</span>`;
+          if (d.noSave) return `<span class="hm-mini-die hm-fail">NO SV</span>`;
+          let cls = 'hm-neutral';
+          if (st.kind === 'save' || st.kind === 'fnp') cls = d.outcome === 'saved' ? 'hm-success' : 'hm-fail';
+          else if (st.kind === 'damage') cls = d.outcome === 'dev' ? 'hm-dev' : 'hm-damage';
+          else if (st.kind !== 'attacks') {
+            if (d.outcome === 'dev') cls = 'hm-dev';
+            else if (d.outcome === 'crit') cls = 'hm-crit';
+            else if (d.outcome === 'success') cls = 'hm-success';
+            else cls = 'hm-fail';
+          }
+          const txt = d.displayVal !== undefined && d.displayVal !== null ? String(d.displayVal) : String(d.face || '?');
+          return `<span class="hm-mini-die ${cls}">${esc(txt)}</span>`;
+        }).join('');
+        const extra = st.totalDice && st.totalDice > 14 ? `<span>+${st.totalDice - 14}</span>` : '';
+        return `<span class="hm-mini-step"><span>${esc(st.label)}:</span>${diceChips}${extra}</span>`;
+      }).join('');
+
+      return `
+        <div class="hm-log-entry ${isCurrent ? 'is-current' : ''}" ${clickable ? `data-jump-ev="${idx}" style="cursor:pointer;" title="Click to inspect this roll"` : ''}>
+          <div class="hm-log-top">
+            <div class="hm-log-meta">
+              <span class="hm-round-tag">R${ev.round} ${ev.phase.toUpperCase()}</span>
+              <strong>${esc(ev.attackerName)}</strong>
+              <span style="color:var(--muted);">— ${esc(ev.weaponName)}</span>
+            </div>
+            <span class="hm-log-outcome ${outcomeCls}">${outcomeTxt}</span>
+          </div>
+          <div class="hm-log-steps">${stepsHtml}</div>
+        </div>
+      `;
+    }
+
+    // ---------- HIVEMIND-STYLE STEP-BY-STEP DICE CONSOLE + FULL ROLL HISTORY ----------
     renderDiceConsole() {
       if (!this.consoleEl) return;
       if (!this.timeline || !this.timeline.events.length) {
@@ -1837,7 +2005,7 @@
           <div class="hm-card" style="text-align:center;padding:18px;">
             <div style="font-size:13.5px;font-weight:800;margin-bottom:4px;">Ready in the Battlefield Arena</div>
             <div style="font-size:12.5px;color:var(--muted);">
-              Click <strong>▶ Watch Battle</strong> to watch the HD-2D units shoot, charge &amp; clash while every D6 dice roll resolves step-by-step.
+              Click <strong>▶ Play</strong> to watch the HD-2D units shoot, charge &amp; clash while every D6 dice roll resolves step-by-step.
             </div>
           </div>
         `;
@@ -1848,9 +2016,10 @@
         const ds = this.duelSim;
         const fColA = (this.DATA.FACTION_META[this.unitA.faction] && this.DATA.FACTION_META[this.unitA.faction].accent) || '#fb7185';
         const fColB = (this.DATA.FACTION_META[this.unitB.faction] && this.DATA.FACTION_META[this.unitB.faction].accent) || '#fbbf24';
+        const firstUnitLabel = ds.firstSide === 'B' ? this.unitB.name.toUpperCase() : this.unitA.name.toUpperCase();
         consoleHtml += `
           <div class="hm-duel-summary">
-            <div class="hm-duel-title">${ds.trials.toLocaleString()} SIMULATED DUELS (AVG ${ds.avgRounds.toFixed(1)} ROUNDS)</div>
+            <div class="hm-duel-title">${ds.trials.toLocaleString()} SIMULATED DUELS (AVG ${ds.avgRounds.toFixed(1)} ROUNDS · FIRST: ${esc(firstUnitLabel)})</div>
             <div class="hm-bar-row">
               <div class="hm-bar-head"><span>${esc(this.unitA.name.toUpperCase())}</span><strong style="color:${fColA}">${(ds.winAProb * 100).toFixed(2)}%</strong></div>
               <div class="hm-bar-track"><div class="hm-bar-fill" style="width:${(ds.winAProb * 100).toFixed(1)}%;background:${fColA};"></div></div>
@@ -1866,6 +2035,69 @@
           </div>
         `;
       }
+
+      // Chronological Battle Dice Log + Persistent Session Roll History
+      const resolvedCount = this.finished
+        ? this.timeline.events.length
+        : Math.max(0, this.eventIndex + 1);
+      const battleLogEvents = this.timeline.events.slice(0, resolvedCount);
+
+      let historyBodyHtml = '';
+      if (this.historyTab === 'battle') {
+        if (!battleLogEvents.length) {
+          historyBodyHtml = `<div style="font-size:12px;color:var(--dim);padding:6px 2px;">Dice roll history for this battle will log here step-by-step as weapons fire and clash.</div>`;
+        } else {
+          // Show newest resolved roll at the top for immediate visibility, with original index clickable!
+          historyBodyHtml = `<div class="hm-log-list">${battleLogEvents
+            .map((eObj, idx) => ({ eObj, idx }))
+            .reverse()
+            .map(({ eObj, idx }) => this._renderCompactEventRow(eObj, idx, idx === this.eventIndex, true))
+            .join('')}</div>`;
+        }
+      } else {
+        if (!this.history.length) {
+          historyBodyHtml = `<div style="font-size:12px;color:var(--dim);padding:6px 2px;">No past battles recorded yet.</div>`;
+        } else {
+          historyBodyHtml = `<div class="hm-log-list">${this.history.map((h) => {
+            const isOpen = this.expandedHistoryIds.has(h.id);
+            const evCount = (h.timeline && h.timeline.events) ? h.timeline.events.length : 0;
+            return `
+              <div class="hm-past-card">
+                <div class="hm-past-head">
+                  <div class="hm-log-meta">
+                    <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--dim);">${esc(h.timestamp)}</span>
+                    <strong>${esc(h.unitA.name)} vs ${esc(h.unitB.name)}</strong>
+                    <span class="hm-mod-pill">⚡ 1st: ${esc(h.firstName)}</span>
+                    <span class="hm-log-outcome hit">${esc(h.outcomeText)}</span>
+                  </div>
+                  <div class="hm-past-actions">
+                    <button type="button" class="btn btn-sm" data-toggle-hist="${h.id}">${isOpen ? 'Hide Dice' : `Show Dice (${evCount})`}</button>
+                    <button type="button" class="btn btn-sm" data-replay-hist="${h.id}" title="Replay this exact historical roll in the Arena">↺ Replay</button>
+                  </div>
+                </div>
+                ${isOpen ? `
+                  <div class="hm-past-details">
+                    ${(h.timeline.events || []).map((pe, pIdx) => this._renderCompactEventRow(pe, pIdx, false, false)).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}</div>`;
+        }
+      }
+
+      consoleHtml += `
+        <div class="hm-history-panel">
+          <div class="hm-history-head">
+            <div class="tab-strip">
+              <button type="button" class="tab-btn ${this.historyTab === 'battle' ? 'active' : ''}" data-hist-tab="battle">📜 Battle Dice Log (${battleLogEvents.length}/${this.timeline.events.length})</button>
+              <button type="button" class="tab-btn ${this.historyTab === 'sessions' ? 'active' : ''}" data-hist-tab="sessions">🗂️ Past Battles (${this.history.length})</button>
+            </div>
+            ${this.historyTab === 'sessions' && this.history.length ? `<button type="button" class="btn btn-sm" data-clear-hist="1" style="color:var(--danger);">🗑 Clear History</button>` : `<span style="font-size:11px;color:var(--muted);">Click any roll to inspect its dice &amp; board state</span>`}
+          </div>
+          ${historyBodyHtml}
+        </div>
+      `;
 
       this.consoleEl.innerHTML = consoleHtml;
     }

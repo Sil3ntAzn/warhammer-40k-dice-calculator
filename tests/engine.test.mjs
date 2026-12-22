@@ -477,4 +477,89 @@ test('Web Audio SFX Engine synthesizes all shooting, charge, melee, dice, deflec
   delete global.window;
 });
 
+test('Reverse First Shooter (firstSide A vs B) & Battle Dice Roll History / Replay', () => {
+  const wraithlord = byId('ael-wraithlord');
+  const warglaive = byId('ik-armiger-warglaive');
+
+  // 1. Reversing firstSide changes who fires Event #1 AND meaningfully shifts Full Duel win rates!
+  const tlAFirst = ENGINE.rollLiveTimeline({
+    attacker: wraithlord,
+    defender: warglaive,
+    mode: 'duel',
+    options: { firstSide: 'A', battleFrenzy: true }
+  });
+  const tlBFirst = ENGINE.rollLiveTimeline({
+    attacker: wraithlord,
+    defender: warglaive,
+    mode: 'duel',
+    options: { firstSide: 'B', battleFrenzy: true }
+  });
+  assert.equal(tlAFirst.firstSide, 'A');
+  assert.equal(tlBFirst.firstSide, 'B');
+  assert.equal(tlAFirst.events[0].side, 'A', 'When firstSide=A, Unit A must fire first');
+  assert.equal(tlBFirst.events[0].side, 'B', 'When firstSide=B, Unit B must fire first');
+
+  const simAFirst = ENGINE.simulateDuel({
+    attacker: wraithlord,
+    defender: warglaive,
+    options: { firstSide: 'A', battleFrenzy: true },
+    trials: 4000,
+    seed: 101
+  });
+  const simBFirst = ENGINE.simulateDuel({
+    attacker: wraithlord,
+    defender: warglaive,
+    options: { firstSide: 'B', battleFrenzy: true },
+    trials: 4000,
+    seed: 101
+  });
+  assert.equal(simAFirst.firstSide, 'A');
+  assert.equal(simBFirst.firstSide, 'B');
+  assert.ok(
+    simBFirst.winBProb > simAFirst.winBProb + 0.05,
+    `Expected Armiger Warglaive shooting first (${simBFirst.winBProb.toFixed(3)}) to boost its win rate over shooting second (${simAFirst.winBProb.toFixed(3)})`
+  );
+
+  // 2. BattlefieldArena records battle history, supports jumping to past events, and replays without duplicating
+  const noop = () => {};
+  const mockGrad = () => ({ addColorStop: noop });
+  const mockCtx = new Proxy(
+    { measureText: () => ({ width: 40 }), createLinearGradient: mockGrad, createRadialGradient: mockGrad },
+    { get: (t, p) => (p in t ? t[p] : noop), set: (t, p, v) => { t[p] = v; return true; } }
+  );
+  global.window = { W40K_MODELS: MODELS, W40K_DATASHEETS: DATA, devicePixelRatio: 1 };
+  global.requestAnimationFrame = () => 1;
+  const origGetSprite = MODELS.getModelSprite;
+  MODELS.getModelSprite = () => null;
+  try {
+    const consoleEl = { innerHTML: '' };
+    const hudEl = { innerHTML: '' };
+    const arena = new ARENA.BattlefieldArena({
+      canvas: { width: 900, height: 300, getContext: () => mockCtx, parentElement: { getBoundingClientRect: () => ({ width: 900, height: 300 }) } },
+      hudEl,
+      consoleEl
+    });
+
+    arena.setMatchup({ unitA: wraithlord, unitB: warglaive, options: { firstSide: 'A' }, mode: 'duel', timeline: tlAFirst, duelSim: simAFirst, autoPlay: false });
+    arena.setMatchup({ unitA: wraithlord, unitB: warglaive, options: { firstSide: 'B' }, mode: 'duel', timeline: tlBFirst, duelSim: simBFirst, autoPlay: false });
+    assert.equal(arena.history.length, 2, 'Arena should record both battles in session roll history');
+    assert.equal(arena.history[0].firstSide, 'B', 'Most recent history entry should record reversed firstSide=B');
+    assert.ok(hudEl.innerHTML.includes('⚡ 1ST'), 'Wounds HUD should show ⚡ 1ST initiative badge');
+
+    arena.jumpToEvent(0);
+    assert.ok(consoleEl.innerHTML.includes('Battle Dice Log (1/'), 'Battle Dice Log should list resolved dice rolls');
+
+    // Replaying an earlier history entry restores its timeline without duplicating history count
+    const firstId = arena.history[1].id;
+    arena.replayHistoryEntry(firstId);
+    assert.equal(arena.history.length, 2, 'Replaying a past battle must not create a duplicate history entry');
+    assert.equal(arena.timeline.firstSide, 'A', 'Replayed battle must restore original firstSide=A');
+    arena.stopPlayback();
+  } finally {
+    MODELS.getModelSprite = origGetSprite;
+    delete global.window;
+    delete global.requestAnimationFrame;
+  }
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);
