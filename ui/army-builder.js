@@ -76,8 +76,8 @@
     'Blood Angels': 'ba-sanguinary-guard',
     'Dark Angels': 'da-deathwing-knight',
     'Space Wolves': 'sw-thunderwolf',
-    'Black Templars': 'sm-chaplain',
-    'Deathwatch': 'bladeguard',
+    'Black Templars': 'bt-crusader',
+    'Deathwatch': 'dw-veteran',
     'Adeptus Custodes': 'custodian-guard',
     'Adepta Sororitas': 'sister-of-battle',
     'Adeptus Mechanicus': 'skitarii',
@@ -2209,6 +2209,23 @@
         const catLdrRule = role === 'character' ? findLeaderRule(this.CODEX, u) : null;
         const catIsSup = Boolean(catLdrRule && (catLdrRule.isSupport || catLdrRule.canCoLead || catLdrRule.role === 'support'));
         const catCanLead = (catLdrRule && catLdrRule.canLead) || [];
+        const unitWords = String(u.name || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !/^(squad|team|tank|knight|leman|russ|space|marine|chaos|battle|guard|with|heavy|storm|land|raider)$/.test(w));
+        const sigWeapons = (u.weapons || [])
+          .filter((w) => w && w.name && !/close combat weapon|armoured tracks|armoured hull|armoured feet|knives and fists/i.test(w.name))
+          .slice()
+          .sort((a, b) => {
+            const na = a.name.toLowerCase();
+            const nb = b.name.toLowerCase();
+            const mA = unitWords.some((tok) => na.includes(tok)) ? 1 : 0;
+            const mB = unitWords.some((tok) => nb.includes(tok)) ? 1 : 0;
+            if (mA !== mB) return mB - mA;
+            const actA = a.active ? 1 : 0;
+            const actB = b.active ? 1 : 0;
+            if (actA !== actB) return actB - actA;
+            return (Number(b.S) || 0) - (Number(a.S) || 0);
+          })
+          .map((w) => w.name.replace(/\s*[—–-]\s*(standard|supercharge|strike|sweep|aimed|point blank|saturation|focused fire)$/i, ''));
+        const uniqueSigWeapons = Array.from(new Set(sigWeapons)).slice(0, 2);
 
         return `
           <div class="bf-cat-row">
@@ -2227,6 +2244,11 @@
                 <span>${startM}m · <strong>${startPts} pts</strong></span>
                 <span class="bf-mini-stats">T${u.stats.T} · ${u.stats.Sv}+${u.stats.Inv ? `/${u.stats.Inv}++` : ''} · ${u.stats.W}W</span>
               </div>
+              ${uniqueSigWeapons.length ? `
+                <div class="bf-cat-weapons" title="Signature Weapons: ${esc(uniqueSigWeapons.join(' · '))}" style="font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                  ⚔️ ${esc(uniqueSigWeapons.join(' · '))}
+                </div>
+              ` : ''}
               ${catCanLead.length ? `
                 <div class="bf-cat-attach-hint" title="Official Bodyguard units ${esc(u.name)} can attach to: ${esc(catCanLead.join(', '))}">
                   🔗 Joins: ${esc(catCanLead.slice(0, 3).join(', '))}${catCanLead.length > 3 ? ` +${catCanLead.length - 3} more` : ''}${catIsSup ? ' · <strong style="color:#34d399;">Can join alongside a 👑 Leader</strong>' : ''}
@@ -2236,7 +2258,7 @@
             <button type="button" class="btn btn-sm btn-primary bf-add-btn" data-bf-add-unit="${esc(u.id)}">＋ Add</button>
           </div>
         `;
-      }).join('') + (filtered.length > cap ? `<div class="empty-note">Showing first ${cap} of ${filtered.length} units — type in the search box above to filter all 1,010 units instantly.</div>` : '');
+      }).join('') + (filtered.length > cap ? `<div class="empty-note">Showing first ${cap} of ${filtered.length} units — type in the search box above to filter all ${(this.getCatalog() || []).length.toLocaleString()} units instantly.</div>` : '');
     }
 
     _renderRosterPaneHTML(army, validation) {

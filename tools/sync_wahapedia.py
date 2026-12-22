@@ -555,7 +555,11 @@ def assign_model_key(name, faction, keywords, role, wounds):
         if "sisters of battle" in n:
             return "sister-of-battle"
         if "deathwatch" in n:
-            return "bladeguard"
+            return "dw-veteran"
+        if "chimera" in n:
+            return "am-chimera"
+        if "rhino" in n:
+            return "sm-rhino"
         return "ia-inquisitor"
 
     # Adeptus Custodes
@@ -597,6 +601,12 @@ def assign_model_key(name, faction, keywords, role, wounds):
         if is_walk or "dreadknight" in n:
             return "dreadknight"
         if is_veh or any(x in n for x in ("land raider", "rhino", "razorback")):
+            if "crusader" in n:
+                return "sm-lr-crusader"
+            if "redeemer" in n:
+                return "sm-lr-redeemer"
+            if "rhino" in n or "razorback" in n:
+                return "sm-rhino"
             return "sm-land-raider"
         if is_term or any(x in n for x in ("terminator", "paladin", "grand master", "draigo", "voldus", "brother-captain", "chaplain", "librarian")):
             return "grey-knight-term"
@@ -620,11 +630,63 @@ def assign_model_key(name, faction, keywords, role, wounds):
             if "ballistus" in n or "deredeo" in n:
                 return "ballistus-dreadnought"
             return "redemptor-dreadnought"
-        if any(x in n for x in ("land raider", "repulsor", "vindicator", "predator", "whirlwind", "rhino", "razorback", "spartan", "kratos", "sicaran", "fellblade", "falchion", "mastodon")):
+        if "land raider crusader" in n:
+            return "bt-tank" if faction == "Black Templars" else "sm-lr-crusader"
+        if "land raider redeemer" in n:
+            return "sm-lr-redeemer"
+        if "land raider" in n:
+            return "bt-tank" if faction == "Black Templars" else "sm-land-raider"
+        if "repulsor executioner" in n:
+            if faction == "Dark Angels":
+                return "da-tank"
+            if faction == "Black Templars":
+                return "bt-tank"
+            return "sm-repulsor-exec"
+        if "repulsor" in n:
+            if faction == "Black Templars":
+                return "bt-tank"
+            return "sm-repulsor"
+        if "vindicator" in n:
+            return "sm-vindicator"
+        if "whirlwind" in n:
+            return "sm-whirlwind"
+        if "predator" in n:
+            if faction == "Blood Angels":
+                return "ba-tank"
+            return "sm-predator"
+        if "rhino" in n or "razorback" in n:
+            return "sm-rhino"
+        if "gladiator reaper" in n:
+            return "sw-tank" if faction == "Space Wolves" else ("ba-tank" if faction == "Blood Angels" else "sm-gladiator-reaper")
+        if "gladiator valiant" in n:
+            return "ba-tank" if faction == "Blood Angels" else ("bt-tank" if faction == "Black Templars" else "sm-gladiator-valiant")
+        if "gladiator" in n:
+            if faction == "Blood Angels":
+                return "ba-tank"
+            if faction == "Dark Angels":
+                return "da-tank"
+            if faction == "Space Wolves":
+                return "sw-tank"
+            if faction == "Black Templars":
+                return "bt-tank"
+            return "gladiator-tank"
+        if "impulsor" in n:
+            return "bt-tank" if faction == "Black Templars" else "sm-impulsor"
+        if "storm speeder" in n or "land speeder" in n or "darkshroud" in n or "vengeance" in n:
+            return "sm-storm-speeder"
+        if any(x in n for x in ("spartan", "kratos", "sicaran", "fellblade", "falchion", "mastodon", "astraeus")):
             return "sm-land-raider"
         if "invader atv" in n:
             return "sm-outrider-bike"
         if is_veh:
+            if faction == "Blood Angels":
+                return "ba-tank"
+            if faction == "Dark Angels":
+                return "da-tank"
+            if faction == "Space Wolves":
+                return "sw-tank"
+            if faction == "Black Templars":
+                return "bt-tank"
             return "gladiator-tank"
         if is_mounted:
             return "sw-thunderwolf" if "thunderwolf" in n else "sm-outrider-bike"
@@ -653,12 +715,24 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "sm-scout"
         if any(x in n for x in ("captain", "helbrecht", "calgar", "azrael", "lazarus", "ventris", "sicarius", "he'stan", "adrax", "kantor", "kaius", "ancient", "ragnar", "marshal", "execrator")):
             return "sm-captain"
+        if faction == "Deathwatch" and not is_term:
+            return "dw-veteran"
+        if faction == "Black Templars" and any(x in n for x in ("crusader", "sword brethren", "emperor's champion", "champion")):
+            return "bt-crusader"
         if any(x in n for x in ("bladeguard", "sword brethren", "crusader", "champion", "wolf guard", "headtaker")):
             return "bladeguard"
         if "CHARACTER" in kw and is_inf:
             return "sm-captain"
         if any(x in n for x in ("hellblaster", "desolation", "devastator", "sternguard", "infernus")):
             return "hellblaster"
+        if faction == "Space Wolves":
+            return "sw-marine"
+        if faction == "Blood Angels":
+            return "ba-marine"
+        if faction == "Dark Angels":
+            return "da-marine"
+        if faction == "Black Templars":
+            return "bt-crusader"
         if any(x in n for x in ("assault", "vanguard", "blood claw", "wulfen")):
             return "assault-intercessor"
         return "intercessor"
@@ -789,22 +863,79 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "daemon-pink-horror"
         return "rubric-marine"
 
-    # Astra Militarum
+    # Astra Militarum — Exact Gun-Variant & Regiment Sprite Mapping!
     if faction == "Astra Militarum":
         if is_air:
             return "am-valkyrie"
         if is_walk or "sentinel" in n:
             return "am-sentinel"
-        if any(x in n for x in ("rogal dorn", "baneblade", "banehammer", "banesword", "doomhammer", "hellhammer", "shadowsword", "stormlord", "stormsword", "macharius", "malcador")):
+        # All 8 Baneblade Super-Heavy Chassis Variants + Rogal Dorn
+        if "shadowsword" in n:
+            return "am-shadowsword"
+        if "stormlord" in n:
+            return "am-stormlord"
+        if "hellhammer" in n:
+            return "am-hellhammer"
+        if "stormsword" in n:
+            return "am-stormsword"
+        if "banesword" in n:
+            return "am-banesword"
+        if "doomhammer" in n:
+            return "am-doomhammer"
+        if "banehammer" in n:
+            return "am-banehammer"
+        if "baneblade" in n or "macharius" in n or "malcador" in n:
+            return "am-baneblade"
+        if "rogal dorn" in n:
             return "rogal-dorn"
-        if any(x in n for x in ("basilisk", "manticore", "wyvern", "deathstrike", "hydra", "artillery", "field ordnance", "chimera", "taurox", "hellhound")):
+        # All 8 Distinct Leman Russ Turret Gun Variants!
+        if "leman russ" in n:
+            if "demolisher" in n:
+                return "am-lr-demolisher"
+            if "executioner" in n:
+                return "am-lr-executioner"
+            if "punisher" in n:
+                return "am-lr-punisher"
+            if "vanquisher" in n:
+                return "am-lr-vanquisher"
+            if "exterminator" in n:
+                return "am-lr-exterminator"
+            if "eradicator" in n:
+                return "am-lr-eradicator"
+            if "commander" in n:
+                return "am-lr-commander"
+            return "leman-russ"
+        # Distinct Tracked Artillery, Flame Tanks & Transports
+        if "hellhound" in n:
+            return "am-hellhound"
+        if "manticore" in n:
+            return "am-manticore"
+        if "deathstrike" in n:
+            return "am-deathstrike"
+        if "wyvern" in n:
+            return "am-wyvern"
+        if "hydra" in n:
+            return "am-hydra"
+        if "taurox" in n:
+            return "am-taurox"
+        if "chimera" in n or "centaur" in n or "hippogriff" in n:
+            return "am-chimera"
+        if any(x in n for x in ("basilisk", "artillery", "field ordnance")):
             return "am-artillery"
         if is_veh:
-            return "leman-russ"
-        if is_mounted or any(x in n for x in ("rough rider", "death rider", "leontus", "dreir")):
+            return "am-lr-commander" if "graves" in n else "leman-russ"
+        # Mounted & Supreme Commander
+        if "leontus" in n or "lord solar" in n:
+            return "am-lord-solar"
+        if is_mounted or any(x in n for x in ("rough rider", "death rider", "dreir")):
             return "am-cavalry"
         if "ogryn" in n or "bullgryn" in n or "nork" in n:
             return "am-ogryn"
+        # Distinct Regiments (Death Korps of Krieg, Catachan Jungle Fighters, Officers, Cadians)
+        if "krieg" in n and "command" not in n:
+            return "am-krieg"
+        if "catachan" in n and "command" not in n:
+            return "am-catachan"
         if "CHARACTER" in kw or any(x in n for x in ("commissar", "castellan", "command", "creed", "gaunt", "straken", "marbo", "tempestor", "preacher", "psyker")):
             return "am-commissar"
         return "guardsman"
@@ -837,18 +968,32 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "kataphron"
         return "skitarii"
 
-    # Imperial Knights
+    # Imperial Knights — Distinct Chassis & Weapon Loadout Variants!
     if faction == "Imperial Knights":
         if is_inf and not is_veh:
             return "ia-inquisitor"
-        if "armiger" in n or "moirax" in n or wounds <= 14:
+        if "helverin" in n or "moirax" in n:
+            return "ik-helverin"
+        if "armiger" in n or wounds <= 14:
             return "armiger-warglaive"
+        if "canis rex" in n or "preceptor" in n:
+            return "ik-canis-rex"
+        if any(x in n for x in ("castellan", "crusader", "porphyrion", "asterius", "castigator", "atrapos")):
+            return "ik-castellan"
+        if any(x in n for x in ("valiant", "errant", "acheron", "gallant", "lancer")):
+            return "ik-valiant"
         return "knight-paladin"
 
-    # Chaos Knights
+    # Chaos Knights — Distinct Chassis & Weapon Loadout Variants!
     if faction == "Chaos Knights":
+        if any(x in n for x in ("karnivore", "huntsman")):
+            return "ck-karnivore"
         if "war dog" in n or wounds <= 14:
             return "war-dog"
+        if any(x in n for x in ("abominant", "tyrant", "porphyrion", "asterius", "magaera", "styrix")):
+            return "ck-abominant"
+        if any(x in n for x in ("rampager", "lancer", "acheron", "desecrator")):
+            return "ck-rampager"
         return "chaos-knight"
 
     # Aeldari
@@ -935,9 +1080,13 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "skorpekh"
         return "necron-warriors"
 
-    # T'au Empire
+    # T'au Empire — Distinct Gunships, Crisis Variants & Commanders!
     if faction == "T'au Empire":
-        if any(x in n for x in ("hammerhead", "sky ray", "devilfish", "piranha", "tetra")):
+        if "sky ray" in n:
+            return "tau-sky-ray"
+        if "devilfish" in n or "piranha" in n or "tetra" in n:
+            return "tau-devilfish"
+        if "hammerhead" in n:
             return "tau-hammerhead"
         if is_air:
             return "tau-aircraft"
@@ -946,9 +1095,15 @@ def assign_model_key(name, faction, keywords, role, wounds):
         if "broadside" in n:
             return "broadside-battlesuit"
         if is_veh and "BATTLESUIT" not in kw and not is_walk:
-            return "tau-hammerhead"
-        if any(x in n for x in ("commander", "farsight", "shadowsun")):
+            return "tau-devilfish"
+        if "farsight" in n:
+            return "tau-farsight"
+        if any(x in n for x in ("commander", "shadowsun")):
             return "tau-commander"
+        if "sunforge" in n:
+            return "tau-crisis-sunforge"
+        if "fireknife" in n:
+            return "tau-crisis-fireknife"
         if "BATTLESUIT" in kw or any(x in n for x in ("crisis", "stealth")):
             return "crisis-battlesuit"
         if "kroot" in n:

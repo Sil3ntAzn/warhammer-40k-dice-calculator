@@ -188,6 +188,33 @@ SHEETS = [
             "tyr-zoanthrope", "ork-trukk", "tau-commander",
         ],
     ),
+    (
+        "astra_militarum_tanks_3x3_1797980632345.jpg",
+        3, 3, "white",
+        [
+            "am-lr-demolisher", "am-lr-executioner", "am-lr-punisher",
+            "am-lr-vanquisher", "am-lr-exterminator", "am-lr-eradicator",
+            "am-baneblade", "am-shadowsword", "am-stormlord",
+        ],
+    ),
+    (
+        "astra_militarum_spritesheet_3x3_1797980636287.jpg",
+        3, 3, "white",
+        [
+            "am-chimera", "am-hellhound", "am-manticore",
+            "am-deathstrike", "am-hydra", "am-taurox",
+            "am-lord-solar", "am-krieg", "am-catachan",
+        ],
+    ),
+    (
+        "ultramarines_vehicles_3x3_sheet_v2_1797980681463.jpg",
+        3, 3, "white",
+        [
+            "sm-gladiator-reaper", "sm-gladiator-valiant", "sm-impulsor",
+            "sm-storm-speeder", "sm-lr-crusader", "sm-lr-redeemer",
+            "sm-repulsor-exec", "sm-vindicator", "sm-whirlwind",
+        ],
+    ),
 ]
 
 
@@ -514,12 +541,13 @@ def normalize_sprite(rgba, mask, bbox, target_h=256):
     return canvas
 
 
-def build_contact_sheet(saved_sprites):
-    """Build a dark-background labeled contact sheet of all 58 sprites for rapid visual QA."""
-    os.makedirs(os.path.dirname(CONTACT_PATH), exist_ok=True)
-    cols = 8
+def build_contact_sheet(saved_sprites, out_path=None):
+    """Build a dark-background labeled contact sheet of sliced sprites for rapid visual QA."""
+    target_path = out_path or CONTACT_PATH
+    os.makedirs(os.path.dirname(target_path), exist_ok=True)
+    cols = min(9, max(6, int(round(len(saved_sprites) ** 0.5))))
     rows = (len(saved_sprites) + cols - 1) // cols
-    cell_w, cell_h = 168, 178
+    cell_w, cell_h = 186, 186
     sheet = Image.new("RGBA", (cols * cell_w, rows * cell_h), (15, 23, 42, 255))
     draw = ImageDraw.Draw(sheet)
 
@@ -529,25 +557,30 @@ def build_contact_sheet(saved_sprites):
         ox, oy = c * cell_w, r * cell_h
         bg_col = (24, 33, 52, 255) if (r + c) % 2 == 0 else (30, 41, 59, 255)
         draw.rectangle([ox + 2, oy + 2, ox + cell_w - 3, oy + cell_h - 3], fill=bg_col, outline=(71, 85, 105, 255))
-        draw.line([(ox + 14, oy + 148), (ox + cell_w - 14, oy + 148)], fill=(245, 158, 11, 140), width=1)
+        draw.line([(ox + 14, oy + 154), (ox + cell_w - 14, oy + 154)], fill=(245, 158, 11, 140), width=1)
 
         spr = Image.open(path).convert("RGBA")
         sw, sh = spr.size
-        fit = min(152 / sw, 140 / sh)
+        fit = min(168 / sw, 146 / sh)
         tw, th = max(1, int(round(sw * fit))), max(1, int(round(sh * fit)))
         spr_fit = spr.resize((tw, th), Image.Resampling.LANCZOS)
-        sheet.paste(spr_fit, (ox + (cell_w - tw) // 2, oy + 150 - th), spr_fit)
-        draw.text((ox + 8, oy + 158), f"{idx+1:02d}. {uid}", fill=(226, 232, 240, 255))
+        sheet.paste(spr_fit, (ox + (cell_w - tw) // 2, oy + 156 - th), spr_fit)
+        draw.text((ox + 8, oy + 164), f"{idx+1:02d}. {uid}", fill=(226, 232, 240, 255))
 
-    sheet.convert("RGB").save(CONTACT_PATH, "PNG")
-    print(f"\nSaved QA contact sheet ({len(saved_sprites)} sprites): {CONTACT_PATH}")
+    sheet.convert("RGB").save(target_path, "PNG")
+    print(f"\nSaved QA contact sheet ({len(saved_sprites)} sprites): {target_path}")
 
 
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
+    only_last = 0
+    if "--only-last" in sys.argv:
+        i = sys.argv.index("--only-last")
+        only_last = int(sys.argv[i + 1])
+    sheets_to_run = SHEETS[-only_last:] if only_last > 0 else SHEETS
     saved = []
 
-    for pattern, rows, cols, key_color, slot_ids in SHEETS:
+    for pattern, rows, cols, key_color, slot_ids in sheets_to_run:
         matches = sorted(glob.glob(os.path.join(ARTIFACT_DIR, pattern)))
         if not matches:
             print(f"ERROR: No sheet matched pattern '{pattern}' in {ARTIFACT_DIR}", file=sys.stderr)
@@ -568,7 +601,8 @@ def main():
             saved.append((unit_id, out_path))
             print(f"  [{len(saved):02d}] {unit_id}.png  size={sprite.size}")
 
-    build_contact_sheet(saved)
+    qa_path = os.path.join(ARTIFACT_DIR, "scratch", "sprites_20_22_check.png") if only_last > 0 else CONTACT_PATH
+    build_contact_sheet(saved, qa_path)
     print(f"\nSUCCESS: Generated {len(saved)} HD-2D transparent PNG sprites in {OUT_DIR}")
 
 

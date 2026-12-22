@@ -612,9 +612,9 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 166 
     assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
   }
 
-  // Verify ALL 166 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  // Verify ALL 224 HD-2D PNG sprite files exist on disk with valid PNG signatures
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 166, `Expected 166 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 224, `Expected 224 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const key of catalogKeys) {
     const m = MODELS.MODEL_CATALOG[key];
     const p = path.join(PROJECT_ROOT, m.sprite);
@@ -1024,7 +1024,7 @@ test('Strict Sprite Archetype & Scale Integrity Across All 1,010 Units (Zero Air
     'Witchseeker Squad': 'custodes-sister-silence',
     'Stormraven Gunship': 'sm-gunship',
     'Valkyrie': 'am-valkyrie',
-    'Catachan Jungle Fighters': 'guardsman',
+    'Catachan Jungle Fighters': 'am-catachan',
     'Dakkajet': 'ork-dakkajet',
     'Battlewagon': 'ork-battlewagon',
     'Stompa': 'ork-stompa',
@@ -1032,7 +1032,7 @@ test('Strict Sprite Archetype & Scale Integrity Across All 1,010 Units (Zero Air
     'Chaos Land Raider': 'chaos-tank',
     'Plagueburst Crawler': 'dg-plagueburst',
     'Hammerhead Gunship': 'tau-hammerhead',
-    'Sky Ray Gunship': 'tau-hammerhead',
+    'Sky Ray Gunship': 'tau-sky-ray',
     'Razorshark Strike Fighter': 'tau-aircraft',
     'Strike Team': 'tau-fire-warrior',
     'Fire Prism': 'aeldari-grav-tank',
@@ -1926,7 +1926,7 @@ test('Suite 28: Official 11th Ed Enhancement Eligibility, 166 Accurate Army Buil
   assert.equal(new Set(facIconVals).size, facIconVals.length, 'All 29 armies in Battle Forge must have distinct faction icon sprites');
 
   // Spot-check key Army Builder unit sprite accuracy fixes
-  assert.equal(byNameFac('Space Wolves', 'Blood Claws').modelKey, 'assault-intercessor', 'Space Wolves on-foot Blood Claws must NOT use Thunderwolf Cavalry sprite');
+  assert.equal(byNameFac('Space Wolves', 'Blood Claws').modelKey, 'sw-marine', 'Space Wolves on-foot Blood Claws must use Space Wolves Fenrisian marine sprite (not Thunderwolf Cavalry)');
   assert.equal(byNameFac('Adeptus Custodes', 'Blade Champion').modelKey, 'custodes-blade-champion', 'Blade Champion must use bespoke Blade Champion sprite');
   assert.equal(byNameFac('Grey Knights', 'Strike Squad').modelKey, 'gk-strike-marine', 'Grey Knights Strike Squad must use Strike Marine sprite (not Terminator)');
   assert.equal(byNameFac('Death Guard', 'Blightlord Terminators').modelKey, 'dg-blightlord', 'Blightlord Terminators must use bespoke Blightlord Terminator sprite');
@@ -1986,9 +1986,10 @@ test('Suite 29: Zero Duplicate Unit Names, Zero Duplicate Sprites, Zero Enhancem
   assert.ok(ROSTER.FLAGSHIP_SYNC['custodes-guard'] && ROSTER.FLAGSHIP_SYNC['custodes-guard'].pts === 230, 'Flagship custodes-guard must sync live 230 pts');
   assert.ok(ROSTER.FLAGSHIP_SYNC['sm-eradicator-squad'] && ROSTER.FLAGSHIP_SYNC['sm-eradicator-squad'].pts === 110, 'Flagship sm-eradicator-squad must sync live 110 pts');
 
-  // 2. Zero duplicate sprites (MD5 byte hash across all 166 PNGs, 1-to-1 MODEL_CATALOG <-> disk PNGs, unique faction icons in Battle Forge & Meta Stats!)
+  // 2. Zero duplicate sprites (MD5 byte hash across all 224 PNGs, 1-to-1 MODEL_CATALOG <-> disk PNGs, unique faction icons in Battle Forge & Meta Stats!)
   const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
   const diskPngs = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
+  assert.ok(diskPngs.length >= 224, `Expected >=224 unique HD-2D PNG sprites, found ${diskPngs.length}`);
   const md5Map = new Map();
   for (const fn of diskPngs) {
     const hash = crypto.createHash('md5').update(fs.readFileSync(path.join(spriteDir, fn))).digest('hex');
@@ -1999,6 +2000,48 @@ test('Suite 29: Zero Duplicate Unit Names, Zero Duplicate Sprites, Zero Enhancem
   assert.equal(diskPngs.length, catalogPngs.size, `Every disk PNG (${diskPngs.length}) must map 1-to-1 to MODEL_CATALOG (${catalogPngs.size})`);
   const metaSprites = Object.values(META_STATS.WINDOWS['90d'].factions).map((f) => f.sprite);
   assert.equal(new Set(metaSprites).size, metaSprites.length, 'Every competitive faction in Meta Stats must have a distinct faction sprite');
+
+  // 2b. Weapon-accurate distinct sprites for ALL 8 Leman Russ variants, ALL 8 Baneblade variants, Gladiators, Land Raiders, Knights & T'au!
+  const byFacNm = (fac, nm) => fullRoster.find((u) => u.faction === fac && u.name.toLowerCase() === nm.toLowerCase());
+  const lrNames = [
+    'Leman Russ Battle Tank', 'Leman Russ Demolisher', 'Leman Russ Eradicator', 'Leman Russ Executioner',
+    'Leman Russ Exterminator', 'Leman Russ Punisher', 'Leman Russ Vanquisher', 'Leman Russ Commander'
+  ];
+  const lrKeys = lrNames.map((nm) => byFacNm('Astra Militarum', nm).modelKey);
+  assert.equal(new Set(lrKeys).size, 8, `All 8 Leman Russ variants must have 8 distinct gun sprites, got: ${lrKeys.join(', ')}`);
+
+  const bbNames = ['Baneblade', 'Banehammer', 'Banesword', 'Doomhammer', 'Hellhammer', 'Shadowsword', 'Stormlord', 'Stormsword'];
+  const bbKeys = bbNames.map((nm) => byFacNm('Astra Militarum', nm).modelKey);
+  assert.equal(new Set(bbKeys).size, 8, `All 8 Baneblade chassis variants must have 8 distinct gun sprites, got: ${bbKeys.join(', ')}`);
+
+  const smTankKeys = [
+    byFacNm('Space Marines', 'Gladiator Lancer').modelKey,
+    byFacNm('Space Marines', 'Gladiator Reaper').modelKey,
+    byFacNm('Space Marines', 'Gladiator Valiant').modelKey,
+    byFacNm('Space Marines', 'Impulsor').modelKey,
+    byFacNm('Space Marines', 'Land Raider').modelKey,
+    byFacNm('Space Marines', 'Land Raider Crusader').modelKey,
+    byFacNm('Space Marines', 'Land Raider Redeemer').modelKey,
+    byFacNm('Space Marines', 'Repulsor').modelKey,
+    byFacNm('Space Marines', 'Repulsor Executioner').modelKey,
+    byFacNm('Space Marines', 'Rhino').modelKey,
+    byFacNm('Space Marines', 'Storm Speeder Thunderstrike').modelKey
+  ];
+  assert.equal(new Set(smTankKeys).size, smTankKeys.length, `All 11 Space Marine tank/APC variants must have distinct weapon sprites, got: ${smTankKeys.join(', ')}`);
+
+  assert.notEqual(byFacNm('Imperial Knights', 'Armiger Warglaive').modelKey, byFacNm('Imperial Knights', 'Armiger Helverin').modelKey, 'Armiger Warglaive & Helverin must use distinct sprites');
+  assert.notEqual(byFacNm('Imperial Knights', 'Canis Rex').modelKey, byFacNm('Imperial Knights', 'Knight Castellan').modelKey, 'Canis Rex & Knight Castellan must use distinct sprites');
+  assert.notEqual(byFacNm('Chaos Knights', 'War Dog Brigand').modelKey, byFacNm('Chaos Knights', 'War Dog Karnivore').modelKey, 'War Dog Brigand & Karnivore must use distinct sprites');
+  assert.equal(new Set([
+    byFacNm("T'au Empire", 'Hammerhead Gunship').modelKey,
+    byFacNm("T'au Empire", 'Sky Ray Gunship').modelKey,
+    byFacNm("T'au Empire", 'Devilfish').modelKey
+  ]).size, 3, 'Hammerhead, Sky Ray & Devilfish must use 3 distinct sprites');
+  assert.equal(new Set([
+    byFacNm("T'au Empire", 'Crisis Starscythe Battlesuits').modelKey,
+    byFacNm("T'au Empire", 'Crisis Sunforge Battlesuits').modelKey,
+    byFacNm("T'au Empire", 'Crisis Fireknife Battlesuits').modelKey
+  ]).size, 3, 'All 3 T\'au Crisis Battlesuit variants must use 3 distinct sprites');
 
   // 3. Zero duplicate enhancements (IDs or normalized faction+name) & zero Boarding Actions 0-pt leakage
   const enhSeenIds = new Set();
