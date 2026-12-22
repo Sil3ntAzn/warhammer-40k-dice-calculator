@@ -21,9 +21,9 @@ An interactive, visually rich **Warhammer 40,000 (11th Edition)** combat probabi
   - Built-in zero-dependency **Web Audio Procedural Sound Effects** (`🔊 SFX` mute toggle + volume slider) tailored to each weapon firing, charging warhorn & footsteps, chainsword revs / thunder hammer slams / power blade clashes, D6 dice rattle, deflected armor ricochets, faction-specific unit deaths (vehicle explosions, monster shrieks, Necron phase-out, Ork groans, infantry falls), and unit elimination fanfare.
   - Synchronized **step-by-step dice roll console** showing chronological rows (`ATTACKS` → `HIT` → `HIT RR` → `WOUND` → `WND RR` → `SAVE` → `DAMAGE` → `FNP`) with color-coded rounded-square D6 dice, live segmented **Wounds bars on BOTH units**, a full **Battle Dice Log & Past Battles Roll History** (inspect every die or replay any past roll), and a one-click **`⇄ 1st` Reverse First Shooter** button that flips who shoots and charges first (updating both the live duel and 10,000 simulated duels).
   - **5 Combat Modes**: **Full Duel** (both sides shoot & fight round-by-round until elimination), **Fight Duel** (both sides fight in **melee only** round-by-round until elimination, with **10,000 Simulated Melee Duels** & `⇄ 1st` strike-order reversal), **Shoot → Fight** (surviving-model carry-over, dynamic `[CLEAVE X]`, optional `2D6` Charge), **Shooting**, and **Fighting**.
-- **Complete 11th Edition Roster — 1,010 Official Datasheets across All 29 Armies & Chapters + 76 HD-2D Sprites**:
+- **Complete 11th Edition Roster — 1,010 Official Datasheets across All 29 Armies & Chapters + 121 HD-2D Sprites**:
   - Compiled directly from official **Wahapedia 11th Edition CSV exports (Dec 2026)** covering every non-Legends unit in **Space Marines** (plus dedicated **Blood Angels, Dark Angels, Space Wolves, Black Templars, Deathwatch** chapter rosters), **Orks**, **Chaos Space Marines**, **World Eaters**, **Death Guard**, **Thousand Sons**, **Emperor's Children**, **Chaos Daemons**, **Adeptus Custodes**, **Grey Knights**, **Astra Militarum**, **Adepta Sororitas**, **Adeptus Mechanicus**, **Imperial Agents**, **Imperial Knights**, **Chaos Knights**, **Adeptus Titanicus**, **Aeldari**, **Drukhari**, **Tyranids**, **Necrons**, **T'au Empire**, **Leagues of Votann**, and **Genestealer Cults**.
-  - **76 dedicated HD-2D painted pixel-art miniature PNG sprites** (`assets/sprites/*.png`, Dawn of War × Octopath Traveler aesthetic) mapped across all 1,010 units with authentic per-unit physical tabletop heights (`heightMm`: 25mm swarms up to 340mm Titans), bespoke vector SVG fallbacks, optional **Custom Painted Model Photo upload** in `Edit Profile`, and instant Army Filter & Search.
+  - **121 dedicated HD-2D painted pixel-art miniature PNG sprites** (`assets/sprites/*.png`, Dawn of War × Octopath Traveler aesthetic) mapped by strict archetype accuracy across all 1,010 units — including faction-accurate Aircraft/Gunships (Orion Assault Dropship, Stormraven, Valkyrie, Heldrake, Dakkajet, Crimson Hunter, Razorshark, Doom Scythe, Archaeopter, Harpy), Tanks/Grav-Tanks/Transports (Caladius, Land Raider, Exorcist, Chaos Tank, Plagueburst Crawler, Dunecrawler, Battlewagon, Fire Prism, Hammerhead, Monolith, Hekaton, Goliath), Walkers/Titans, Jetbikes/Cavalry/Outriders, and authentic per-unit physical tabletop heights (`heightMm`: 25mm swarms up to 340mm Titans), with bespoke vector SVG fallbacks and optional **Custom Painted Model Photo upload** in `Edit Profile`.
   - Refresh the entire roster anytime with `python tools/sync_wahapedia.py --download`.
 - **Visual Dice Probabilities & Live Physical D6 Roller**:
   - **Per-Stage D6 Face Probability Strips**: See the exact 1–6 die faces colored by outcome (Fail, Normal Hit/Wound, Critical, Devastating, Saved, Unsaved, Re-rolled `↻`) alongside exact stage percentages.
@@ -66,14 +66,14 @@ warhammer-40k-dice-calculator/
 ├── index.html               # Main application page
 ├── styles.css               # Dark & Light tactical cogitator theme
 ├── assets/
-│   └── sprites/                    # 76 dedicated HD-2D painted transparent PNG miniature sprites
+│   └── sprites/                    # 121 dedicated HD-2D painted transparent PNG miniature sprites
 ├── data/
 │   ├── rules-11th.js               # 22 official 11th Edition weapon abilities & core rules
 │   ├── datasheets-11th.js          # 58 hand-tuned flagship profiles + 29-army FACTION_META
 │   ├── datasheets-roster-11th.js   # 952 additional official Wahapedia 11th Ed datasheets (1,010 total)
 │   ├── enhancements-11th.js        # 26 curated interactive faction & universal enhancements
 │   ├── enhancements-roster-11th.js # 925 official Wahapedia 11th Ed detachment enhancements
-│   └── unit-models.js              # 76 HD-2D sprite mappings, tabletop heights (mm), & SVG fallbacks
+│   └── unit-models.js              # 121 HD-2D sprite mappings, tabletop heights (mm), & SVG fallbacks
 ├── engine/
 │   └── dice-engine.js              # Pure 11th Edition analytical + 20,000-trial & full/melee duel engine
 ├── ui/
@@ -87,5 +87,5 @@ warhammer-40k-dice-calculator/
 │   ├── Program.cs                  # Zero-dependency C# Windows desktop launcher source
 │   └── build-exe.ps1               # Reproducible .exe & icon build script
 └── tests/
-    └── engine.test.mjs             # Automated Node.js test suite (20 suites: verbatim 11th Ed rules, 1,010 units, 76 sprites, SFX)
+    └── engine.test.mjs             # Automated Node.js test suite (21 suites: verbatim 11th Ed rules, 1,010 units, 121 sprites, archetype audit)
 ```

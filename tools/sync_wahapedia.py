@@ -254,7 +254,7 @@ def estimate_height_mm(name, faction, keywords, base_size, wounds):
     # Titans
     if "warlord titan" in n:
         return 340
-    if "warbringer" in n or "reaver" in n:
+    if "warbringer" in n or "reaver titan" in n:
         return 260
     if "warhound" in n or faction == "Adeptus Titanicus":
         return 215
@@ -278,7 +278,7 @@ def estimate_height_mm(name, faction, keywords, base_size, wounds):
         return 112
 
     # Walkers / Dreadnoughts / Monsters
-    if "WALKER" in kw or "dreadnought" in n or "sentinel" in n or "deff dread" in n or "killa kan" in n or "helbrute" in n or "invictor" in n:
+    if "WALKER" in kw or ("INFANTRY" not in kw and any(x in n for x in ("dreadnought", "sentinel", "deff dread", "killa kan", "helbrute", "invictor"))):
         return 92
     if "MONSTER" in kw:
         if wounds >= 14:
@@ -288,14 +288,16 @@ def estimate_height_mm(name, faction, keywords, base_size, wounds):
         return 76
 
     # Vehicles / Tanks / Flyers
-    if "VEHICLE" in kw:
-        if "AIRCRAFT" in kw:
-            return 115
+    if "VEHICLE" in kw or "AIRCRAFT" in kw:
+        if any(x in n for x in ("thunderhawk", "manta", "orion", "ares gunship", "vampire", "harridan")):
+            return 145
+        if "AIRCRAFT" in kw or any(x in n for x in ("valkyrie", "stormraven", "corvus blackstar", "heldrake", "night scythe", "archaeopter")):
+            return 118
         if wounds >= 14:
             return 102
         if wounds >= 10:
-            return 86
-        return 66
+            return 88
+        return 68
 
     # Mounted / Bikes / Cavalry
     if "MOUNTED" in kw or "bike" in n or "outri" in n or "thunderwolf" in n or "squighog" in n or "cavalry" in n or "rough rider" in n:
@@ -326,12 +328,31 @@ def estimate_height_mm(name, faction, keywords, base_size, wounds):
 
 
 def assign_model_key(name, faction, keywords, role, wounds):
-    """Map every official 11th Ed datasheet to its closest matching HD-2D painted miniature sprite."""
+    """Map every official 11th Ed datasheet to its exact matching HD-2D painted miniature sprite by strict archetype priority."""
     n = name.lower()
     kw = set(k.upper() for k in keywords)
     is_veh = "VEHICLE" in kw
     is_mon = "MONSTER" in kw
+    is_inf = "INFANTRY" in kw
     is_walk = "WALKER" in kw
+    # Strict aircraft detection: must be AIRCRAFT keyword OR a non-infantry VEHICLE/MONSTER with an aircraft chassis name
+    is_air = "AIRCRAFT" in kw or ((is_veh or is_mon) and not is_inf and any(x in n for x in (
+        "dropship", "bomber", "bommer", "jetfighter", "strike fighter", "wraithfighter",
+        "valkyrie", "vendetta", "vulture", "stormraven", "stormtalon", "stormhawk",
+        "corvus blackstar", "thunderhawk", "fire raptor", "storm eagle", "xiphon",
+        "nephilim", "dark talon", "razorwing", "voidraven", "hemlock", "crimson hunter",
+        "nightwing", "night scythe", "doom scythe", "heldrake", "hell blade", "hell talon",
+        "sun shark", "razorshark", "tiger shark", "barracuda", "manta", "dakkajet",
+        "wazbom", "harpy", "hive crone", "harridan", "archaeopter", "marauder", "ares gunship"
+    )))
+    # Strict mounted detection: official MOUNTED keyword, or explicit bike/jetbike/cavalry non-infantry unit
+    is_mounted = "MOUNTED" in kw or (not is_inf and any(x in n for x in (
+        "jetbike", "dawneagle", "gyrfalcon", "outrider", "on bike", "biker",
+        "windrider", "skyrunner", "shining spear", "skyweaver", "shroud runner",
+        "warbiker", "wartrike", "deffkopta", "squighog", "wartrakk", "squigmobile",
+        "rough rider", "death rider", "serberys", "jackal", "pioneer",
+        "bloodcrusher", "juggernaut", "lokhust", "tomb blade"
+    )))
     is_term = "TERMINATOR" in kw or "GRAVIS" in kw or "CENTURION" in kw
     is_jump = "JUMP PACK" in kw or ("FLY" in kw and "INFANTRY" in kw)
 
@@ -341,160 +362,258 @@ def assign_model_key(name, faction, keywords, role, wounds):
 
     # Chaos Daemons
     if faction == "Chaos Daemons":
-        if "bloodthirster" in n or "skarbrand" in n or ("khorne" in kw and is_mon):
+        if "soul grinder" in n:
+            return "forgefiend"
+        if "bloodthirster" in n or "skarbrand" in n or ("KHORNE" in kw and is_mon and wounds >= 12):
             return "daemon-bloodthirster"
-        if "great unclean" in n or "rotigus" in n or ("nurgle" in kw and is_mon):
+        if "great unclean" in n or "rotigus" in n or ("NURGLE" in kw and is_mon and wounds >= 12):
             return "daemon-great-unclean"
-        if "lord of change" in n or "kairos" in n or ("tzeentch" in kw and is_mon):
+        if "lord of change" in n or "kairos" in n or ("TZEENTCH" in kw and is_mon and wounds >= 12):
             return "daemon-lord-of-change"
-        if "keeper of secrets" in n or "shalaxi" in n or "be'lakor" in n or ("slaanesh" in kw and is_mon):
+        if "keeper of secrets" in n or "shalaxi" in n or "be'lakor" in n or ("SLAANESH" in kw and is_mon and wounds >= 12):
             return "daemon-keeper-of-secrets"
-        if "TZEENTCH" in kw or "horror" in n or "flamer" in n or "screamer" in n or "chariot" in n:
+        if "bloodcrusher" in n or "skullmaster" in n or "rendmaster" in n or "skull cannon" in n or "blood throne" in n:
+            return "chaos-juggernaut"
+        if "TZEENTCH" in kw or any(x in n for x in ("horror", "flamer", "screamer", "chariot", "fateskimmer", "fluxmaster", "scribes")):
             return "daemon-pink-horror"
-        if "NURGLE" in kw or "plaguebearer" in n or "nurgling" in n or "beast of nurgle" in n:
-            return "daemon-great-unclean" if is_mon else "plague-marine"
-        if "SLAANESH" in kw or "daemonette" in n or "seeker" in n or "fiend" in n:
-            return "daemon-keeper-of-secrets"
+        if "NURGLE" in kw or any(x in n for x in ("plaguebearer", "nurgling", "beast of nurgle", "plague drone", "poxbringer", "epidemius", "horticulous")):
+            return "daemon-plaguebearer"
+        if "SLAANESH" in kw or any(x in n for x in ("daemonette", "seeker", "fiend", "hellflayer", "epitome", "enrapturess", "tormentbringer", "tranceweaver", "masque", "syll")):
+            return "daemon-daemonette"
         return "daemon-bloodletter"
 
     # Emperor's Children
     if faction == "Emperor's Children":
-        if "fulgrim" in n or is_mon:
+        if is_air or "heldrake" in n:
+            return "chaos-heldrake"
+        if "keeper of secrets" in n or "shalaxi" in n:
+            return "daemon-keeper-of-secrets"
+        if "fulgrim" in n or "daemon prince" in n or is_mon:
             return "ec-fulgrim"
-        if is_veh:
+        if any(x in n for x in ("rhino", "land raider", "predator", "vindicator")):
+            return "chaos-tank"
+        if is_veh or is_walk:
             return "forgefiend"
-        if "noise" in n or "kakophonist" in n or "tormentor" in n:
+        if any(x in n for x in ("daemonette", "seeker", "fiend")):
+            return "daemon-daemonette"
+        if any(x in n for x in ("noise", "kakophonist", "tormentor")):
             return "ec-noise-marine"
         return "ec-flawless-blade"
 
     # Imperial Agents
     if faction == "Imperial Agents":
+        if is_air:
+            return "am-valkyrie" if "valkyrie" in n else "sm-gunship"
+        if any(x in n for x in ("immolator", "sororitas rhino")):
+            return "sororitas-tank"
+        if is_veh:
+            return "gladiator-tank"
         if any(x in n for x in ("assassin", "vindicare", "eversor", "callidus", "culexus")):
             return "ia-assassin"
         if "grey knight" in n:
             return "grey-knight-term"
-        if "sisters of battle" in n or "immolator" in n:
+        if "sisters of battle" in n:
             return "sister-of-battle"
         if "deathwatch" in n:
             return "bladeguard"
-        if is_veh:
-            return "gladiator-tank"
         return "ia-inquisitor"
-
-    # Space Marine Chapters & Core Space Marines
-    if faction in ("Space Marines", "Blood Angels", "Dark Angels", "Space Wolves", "Black Templars", "Deathwatch"):
-        if "land raider" in n or "repulsor" in n or "vindicator" in n or "predator" in n or "whirlwind" in n or "rhino" in n or "razorback" in n or "drop pod" in n:
-            return "sm-land-raider"
-        if is_walk or "dreadnought" in n or "invictor" in n:
-            return "ballistus-dreadnought" if ("ballistus" in n or "deredeo" in n) else "redemptor-dreadnought"
-        if is_veh:
-            return "gladiator-tank"
-        if faction == "Blood Angels" and (is_jump or "sanguin" in n or "dante" in n or "astorath" in n or "lemartes" in n or "death company" in n):
-            return "ba-sanguinary-guard"
-        if faction == "Dark Angels" and (is_term or "deathwing" in n or "lion" in n or "belial" in n or "inner circle" in n):
-            return "da-deathwing-knight"
-        if faction == "Space Wolves" and not is_veh:
-            return "sw-thunderwolf"
-        if is_jump:
-            return "ba-sanguinary-guard"
-        if is_term:
-            return "eradicator" if ("eradicator" in n or "aggressor" in n or "heavy intercessor" in n or "gravis" in n) else "terminator"
-        if any(x in n for x in ("bladeguard", "sword brethren", "crusader", "champion", "judiciar", "chaplain", "helbrecht", "grimaldus", "calgar", "guilliman")):
-            return "bladeguard"
-        if any(x in n for x in ("hellblaster", "desolation", "devastator", "eliminator", "inceptor", "suppressor")):
-            return "hellblaster"
-        if any(x in n for x in ("assault", "reiver", "vanguard", "outrider", "incursor")):
-            return "assault-intercessor"
-        return "intercessor"
-
-    # Orks
-    if faction == "Orks":
-        if "ghazghkull" in n:
-            return "ghazghkull"
-        if is_veh or is_walk or "dread" in n or "kan" in n or "naut" in n or "stompa" in n or "trukk" in n or "wagon" in n or "rig" in n or "jet" in n or "buggy" in n or "snazzwagon" in n or "dragsta" in n or "scrapjet" in n:
-            return "deff-dread"
-        if "meganob" in n or "mega armour" in n:
-            return "meganob"
-        if "flash git" in n or "loota" in n or "burna" in n or "tankbusta" in n or "mek" in n:
-            return "flash-git"
-        if "warboss" in n or "boss" in n or "mozrog" in n or "zodgrod" in n or "snikrot" in n:
-            return "ork-warboss"
-        if "nob" in n or "squighog" in n or "warbiker" in n or "breakaboy" in n:
-            return "ork-nob"
-        return "ork-boyz"
-
-    # Chaos Space Marines
-    if faction == "Chaos Space Marines":
-        if "abaddon" in n or "chaos lord in terminator" in n or "terminator" in n or "obliterator" in n:
-            return "abaddon" if ("abaddon" in n or "CHARACTER" in kw) else "csm-chosen"
-        if is_veh or is_mon or is_walk or "fiend" in n or "venomcrawler" in n or "defiler" in n or "helbrute" in n or "heldrake" in n or "daemon prince" in n:
-            return "forgefiend"
-        if any(x in n for x in ("chosen", "possessed", "warp talon", "raptor", "lord", "master", "sorcerer", "haarken", "huron", "fabius", "cypher")):
-            return "csm-chosen"
-        return "csm-legionaries"
-
-    # World Eaters
-    if faction == "World Eaters":
-        if "angron" in n or "daemon prince" in n or is_mon:
-            return "daemon-primarch-red"
-        if is_veh or is_walk:
-            return "forgefiend"
-        return "berzerker"
-
-    # Death Guard
-    if faction == "Death Guard":
-        if "mortarion" in n or "daemon prince" in n or is_mon:
-            return "daemon-primarch-green"
-        if is_veh or is_walk:
-            return "forgefiend"
-        return "plague-marine"
-
-    # Thousand Sons
-    if faction == "Thousand Sons":
-        if "magnus" in n or "daemon prince" in n or "mutalith" in n or is_mon:
-            return "daemon-primarch-blue"
-        if is_veh or is_walk:
-            return "forgefiend"
-        return "rubric-marine"
 
     # Adeptus Custodes
     if faction == "Adeptus Custodes":
-        if is_veh or is_walk:
-            return "redemptor-dreadnought"
-        if is_term or "allarus" in n or "aquilon" in n or "trajann" in n or "valerian" in n or "warden" in n:
+        if is_air:
+            return "custodes-dropship"
+        if is_walk or any(x in n for x in ("dreadnought", "contemptor", "telemon", "achillus", "galatus")):
+            return "custodes-dreadnought"
+        if "land raider" in n:
+            return "sm-land-raider"
+        if is_veh or any(x in n for x in ("caladius", "coronus", "pallas", "grav-tank", "grav-carrier", "rhino")):
+            return "custodes-grav-tank"
+        if is_mounted or any(x in n for x in ("jetbike", "vertus", "dawneagle", "gyrfalcon")):
+            return "custodes-jetbike"
+        if is_term or any(x in n for x in ("allarus", "aquilon", "trajann", "valerian", "warden")):
             return "allarus-custodian"
         return "custodian-guard"
 
     # Grey Knights
     if faction == "Grey Knights":
-        if is_walk or is_veh or "dreadknight" in n:
-            return "dreadknight"
+        if is_air:
+            return "sm-gunship"
+        if is_walk or "dreadknight" in n or "dreadnought" in n:
+            return "redemptor-dreadnought" if "dreadnought" in n else "dreadknight"
+        if is_veh or any(x in n for x in ("land raider", "rhino", "razorback")):
+            return "sm-land-raider"
         return "grey-knight-term"
+
+    # Space Marine Chapters & Core Space Marines
+    if faction in ("Space Marines", "Blood Angels", "Dark Angels", "Space Wolves", "Black Templars", "Deathwatch"):
+        if is_air:
+            return "sm-gunship"
+        if "drop pod" in n:
+            return "sm-drop-pod"
+        if "guilliman" in n:
+            return "sm-guilliman"
+        if is_walk or "dreadnought" in n or "invictor" in n:
+            return "ballistus-dreadnought" if ("ballistus" in n or "deredeo" in n) else "redemptor-dreadnought"
+        if any(x in n for x in ("land raider", "repulsor", "vindicator", "predator", "whirlwind", "rhino", "razorback", "spartan", "kratos", "sicaran", "fellblade", "falchion", "mastodon")):
+            return "sm-land-raider"
+        if "invader atv" in n:
+            return "sm-outrider-bike"
+        if is_veh:
+            return "gladiator-tank"
+        if is_mounted:
+            return "sw-thunderwolf" if "thunderwolf" in n else "sm-outrider-bike"
+        if faction == "Blood Angels" and (is_jump or any(x in n for x in ("sanguin", "dante", "astorath", "lemartes", "death company"))):
+            return "ba-sanguinary-guard"
+        if faction == "Dark Angels" and (is_term or any(x in n for x in ("deathwing", "lion", "belial", "inner circle"))):
+            return "da-deathwing-knight"
+        if faction == "Space Wolves" and not is_jump and not is_term:
+            return "sw-thunderwolf"
+        if is_jump or "inceptor" in n or "suppressor" in n or "shrike" in n:
+            return "sm-jump-marine"
+        if is_term:
+            return "eradicator" if any(x in n for x in ("eradicator", "aggressor", "heavy intercessor", "gravis", "centurion")) else "terminator"
+        if any(x in n for x in ("bladeguard", "sword brethren", "crusader", "champion", "judiciar", "chaplain", "helbrecht", "grimaldus", "calgar")):
+            return "bladeguard"
+        if any(x in n for x in ("hellblaster", "desolation", "devastator", "eliminator")):
+            return "hellblaster"
+        if any(x in n for x in ("assault", "reiver", "vanguard", "incursor")):
+            return "assault-intercessor"
+        return "intercessor"
+
+    # Orks
+    if faction == "Orks":
+        if is_air:
+            return "ork-dakkajet"
+        if any(x in n for x in ("stompa", "gorkanaut", "morkanaut", "gargantuan")):
+            return "ork-stompa"
+        if is_walk or any(x in n for x in ("deff dread", "killa kan", "mega dread", "meka-dread")):
+            return "deff-dread"
+        if is_mounted or any(x in n for x in ("warbiker", "wartrike", "deffkopta", "squighog", "wartrakk", "squigmobile", "wazdakka")):
+            return "ork-warbiker"
+        if is_veh or any(x in n for x in ("battlewagon", "trukk", "gunwagon", "rig", "buggy", "squigbugg", "snazzwagon", "dragsta", "scrapjet", "boosta-blasta", "mek gun", "bossbunka")):
+            return "ork-battlewagon"
+        if "ghazghkull" in n:
+            return "ghazghkull"
+        if ("gretchin" in n or "grot" in n) and "zodgrod" not in n:
+            return "ork-gretchin"
+        if "meganob" in n or "mega armour" in n:
+            return "meganob"
+        if any(x in n for x in ("flash git", "loota", "burna", "tankbusta", "mek")):
+            return "flash-git"
+        if any(x in n for x in ("warboss", "boss", "mozrog", "zodgrod", "snikrot")):
+            return "ork-warboss"
+        if "nob" in n or "breaka" in n:
+            return "ork-nob"
+        return "ork-boyz"
+
+    # Chaos Space Marines
+    if faction == "Chaos Space Marines":
+        if is_air or "heldrake" in n:
+            return "chaos-heldrake"
+        if "abaddon" in n or ("CHARACTER" in kw and "terminator" in n):
+            return "abaddon"
+        if any(x in n for x in ("rhino", "land raider", "predator", "vindicator", "spartan", "kratos", "sicaran")):
+            return "chaos-tank"
+        if "daemon prince" in n:
+            return "daemon-primarch-red"
+        if is_mounted or "biker" in n or "discordant" in n:
+            return "chaos-juggernaut"
+        if is_veh or is_mon or is_walk or any(x in n for x in ("fiend", "venomcrawler", "defiler", "helbrute", "lord of skulls")):
+            return "forgefiend"
+        if any(x in n for x in ("chosen", "possessed", "warp talon", "raptor", "terminator", "obliterator", "lord", "master", "sorcerer", "haarken", "huron", "fabius", "cypher")):
+            return "csm-chosen"
+        return "csm-legionaries"
+
+    # World Eaters
+    if faction == "World Eaters":
+        if is_air or "heldrake" in n:
+            return "chaos-heldrake"
+        if "bloodthirster" in n or "skarbrand" in n:
+            return "daemon-bloodthirster"
+        if "angron" in n or "daemon prince" in n or (is_mon and "spawn" not in n):
+            return "daemon-primarch-red"
+        if any(x in n for x in ("rhino", "land raider", "predator", "vindicator")):
+            return "chaos-tank"
+        if is_mounted or any(x in n for x in ("bloodcrusher", "invocatus", "juggernaut")):
+            return "chaos-juggernaut"
+        if is_veh or is_walk:
+            return "forgefiend"
+        if "bloodletter" in n or "flesh hound" in n:
+            return "daemon-bloodletter"
+        return "berzerker"
+
+    # Death Guard
+    if faction == "Death Guard":
+        if "great unclean" in n or "rotigus" in n:
+            return "daemon-great-unclean"
+        if "mortarion" in n or "daemon prince" in n or (is_mon and "spawn" not in n):
+            return "daemon-primarch-green"
+        if is_walk or "defiler" in n or "helbrute" in n:
+            return "forgefiend"
+        if is_veh or any(x in n for x in ("plagueburst", "rhino", "land raider", "predator", "blight-hauler", "bloat-drone")):
+            return "dg-plagueburst"
+        if any(x in n for x in ("plaguebearer", "nurgling", "beast of nurgle", "plague drone", "poxwalker")):
+            return "daemon-plaguebearer"
+        return "plague-marine"
+
+    # Thousand Sons
+    if faction == "Thousand Sons":
+        if is_air or "heldrake" in n:
+            return "chaos-heldrake"
+        if "lord of change" in n or "kairos" in n:
+            return "daemon-lord-of-change"
+        if "magnus" in n or "daemon prince" in n or "mutalith" in n or (is_mon and "spawn" not in n):
+            return "daemon-primarch-blue"
+        if any(x in n for x in ("rhino", "land raider", "predator", "vindicator")):
+            return "chaos-tank"
+        if is_veh or is_walk:
+            return "forgefiend"
+        if any(x in n for x in ("horror", "flamer", "screamer")):
+            return "daemon-pink-horror"
+        return "rubric-marine"
 
     # Astra Militarum
     if faction == "Astra Militarum":
-        if "sentinel" in n or is_walk:
+        if is_air:
+            return "am-valkyrie"
+        if is_walk or "sentinel" in n:
             return "am-sentinel"
-        if any(x in n for x in ("rogal dorn", "baneblade", "banehammer", "banesword", "doomhammer", "hellhammer", "shadowsword", "stormlord", "stormsword")):
+        if any(x in n for x in ("rogal dorn", "baneblade", "banehammer", "banesword", "doomhammer", "hellhammer", "shadowsword", "stormlord", "stormsword", "macharius", "malcador")):
             return "rogal-dorn"
         if is_veh:
             return "leman-russ"
+        if is_mounted or any(x in n for x in ("rough rider", "death rider", "leontus", "dreir")):
+            return "am-cavalry"
+        if "ogryn" in n or "bullgryn" in n or "nork" in n:
+            return "am-ogryn"
         return "guardsman"
 
     # Adepta Sororitas
     if faction == "Adepta Sororitas":
-        if is_walk or is_veh or "paragon" in n or "morvenn" in n or "penitent" in n or "mortifier" in n:
+        if is_walk or any(x in n for x in ("paragon", "morvenn", "penitent", "mortifier")):
             return "paragon-warsuit"
+        if is_veh or any(x in n for x in ("immolator", "castigator", "exorcist", "rhino")):
+            return "sororitas-tank"
         return "sister-of-battle"
 
     # Adeptus Mechanicus
     if faction == "Adeptus Mechanicus":
-        if is_veh or is_walk or "kataphron" in n or "kastelan" in n or "onager" in n or "skorpius" in n or "ironstrider" in n or "dragoon" in n or "cawl" in n:
+        if is_air or "archaeopter" in n:
+            return "admech-archaeopter"
+        if is_walk or (not is_inf and any(x in n for x in ("onager", "dunecrawler", "ironstrider", "sydonian dragoon", "dragoon"))):
+            return "admech-dunecrawler"
+        if is_veh or (not is_inf and any(x in n for x in ("skorpius", "disintegrator", "dunerider"))):
+            return "admech-dunecrawler"
+        if is_mounted or "serberys" in n:
+            return "am-cavalry"
+        if any(x in n for x in ("kataphron", "kastelan", "cawl")):
             return "kataphron"
         return "skitarii"
 
     # Imperial Knights
     if faction == "Imperial Knights":
+        if is_inf and not is_veh:
+            return "ia-inquisitor"
         if "armiger" in n or "moirax" in n or wounds <= 14:
             return "armiger-warglaive"
         return "knight-paladin"
@@ -503,62 +622,102 @@ def assign_model_key(name, faction, keywords, role, wounds):
     if faction == "Chaos Knights":
         if "war dog" in n or wounds <= 14:
             return "war-dog"
-        return "knight-paladin"
+        return "chaos-knight"
 
     # Aeldari
     if faction == "Aeldari":
+        if is_air:
+            return "aeldari-jetfighter"
         if "avatar" in n or "yncarne" in n:
             return "avatar-khaine"
-        if is_mon or is_walk or is_veh or "wraithlord" in n or "wraithknight" in n or "wraithseer" in n:
+        if is_walk or any(x in n for x in ("wraithlord", "wraithknight", "wraithseer", "phantom titan", "revenant titan")):
             return "wraithlord"
-        if "wraith" in n or "warlock" in n or "farseer" in n or "spiritseer" in n or "eldraad" in n or "eldrad" in n:
+        if is_mounted:
+            return "aeldari-jetbike"
+        if is_veh or (not is_inf and any(x in n for x in ("falcon", "fire prism", "night spinner", "wave serpent", "starweaver", "voidweaver", "vyper", "hornet", "lynx", "scorpion", "cobra", "starfang"))):
+            return "aeldari-grav-tank"
+        if any(x in n for x in ("banshee", "jain zar", "scorpion", "karandras", "harlequin", "troupe", "solitaire", "death jester", "shadowseer", "warp spider", "swooping hawk", "baharroth", "lhykhis", "fuegan", "maugan", "asurmen")):
+            return "aeldari-banshee"
+        if any(x in n for x in ("wraith", "warlock", "farseer", "spiritseer", "eldrad")):
             return "wraithguard"
         return "aeldari-guardian"
 
     # Drukhari
     if faction == "Drukhari":
-        if is_veh or is_mon or "raider" in n or "ravager" in n or "venom" in n or "talos" in n or "cronos" in n or "razorwing" in n or "voidraven" in n:
+        if is_air:
+            return "aeldari-jetfighter"
+        if is_mounted:
+            return "aeldari-jetbike"
+        if is_veh or is_mon or any(x in n for x in ("raider", "ravager", "venom", "talos", "cronos", "tantalus")):
             return "dru-raider"
         return "incubi"
 
     # Tyranids
     if faction == "Tyranids":
-        if "tyrannofex" in n or "tervigon" in n or "norn " in n or "hierophant" in n or "harridan" in n:
+        if is_air or "gargoyle" in n:
+            return "tyr-harpy"
+        if any(x in n for x in ("tyrannofex", "tervigon", "norn ", "hierophant")):
             return "tyrannofex"
-        if "exocrine" in n or "haruspex" in n or "maleceptor" in n or "psychophage" in n or "biovore" in n or "pyrovore" in n or "toxicrene" in n:
+        if any(x in n for x in ("exocrine", "haruspex", "maleceptor", "psychophage", "biovore", "pyrovore", "toxicrene", "sporocyst", "tyrannocyte")):
             return "exocrine"
-        if is_mon or wounds >= 6:
+        if any(x in n for x in ("carnifex", "screamer-killer", "old one eye", "trygon", "mawloc", "hive guard", "tyrant guard")):
+            return "tyr-carnifex"
+        if is_mon or wounds >= 8:
             return "hive-tyrant"
+        if any(x in n for x in ("genestealer", "broodlord", "lictor", "deathleaper", "leaper", "hormagaunt", "ravener", "tyranid warrior")):
+            return "tyr-genestealer"
         return "termagant"
 
     # Necrons
     if faction == "Necrons":
+        if is_air or "scythe" in n or "night shroud" in n:
+            return "necron-scythe"
+        if any(x in n for x in ("monolith", "obelisk", "tesseract", "convergence")):
+            return "necron-monolith"
         if "c'tan" in n or "silent king" in n:
             return "ctan-nightbringer"
-        if is_veh or "ark" in n or "monolith" in n or "barge" in n or "doomstalker" in n or "reanimator" in n or "stalker" in n or "scythe" in n or "obelisk" in n or "tesseract" in n:
+        if is_walk or any(x in n for x in ("doomstalker", "reanimator", "triarch stalker", "spyder", "seraptek")):
+            return "necron-doomstalker"
+        if is_mounted or "lokhust" in n or "tomb blade" in n:
+            return "necron-lokhust"
+        if is_veh or (not is_inf and any(x in n for x in ("doomsday ark", "ghost ark", "barge"))):
             return "doomsday-ark"
-        if any(x in n for x in ("skorpekh", "ophydian", "lokhust", "wraith", "lychguard", "praetorian", "overlord", "lord", "imotekh", "trazyn", "orikan", "flayed")):
+        if any(x in n for x in ("skorpekh", "hexmark", "ophydian", "wraith", "lychguard", "praetorian", "overlord", "lord", "imotekh", "trazyn", "orikan", "flayed")):
             return "skorpekh"
         return "necron-warriors"
 
     # T'au Empire
     if faction == "T'au Empire":
-        if "riptide" in n or "stormsurge" in n or "ta'unar" in n or "ghostkeel" in n or "hammerhead" in n or "sky ray" in n or "devilfish" in n or "sun shark" in n or "razorshark" in n or "manta" in n or "tiger shark" in n:
+        if any(x in n for x in ("hammerhead", "sky ray", "devilfish", "piranha", "tetra")):
+            return "tau-hammerhead"
+        if is_air:
+            return "tau-aircraft"
+        if any(x in n for x in ("riptide", "stormsurge", "ta'unar", "ghostkeel", "r'varna", "y'vahra")):
             return "riptide-battlesuit"
-        if "broadside" in n or "pathfinder" in n or "breacher" in n or "strike team" in n or "kroot" in n or "vespid" in n:
+        if "broadside" in n:
             return "broadside-battlesuit"
-        return "crisis-battlesuit"
+        if is_veh and "BATTLESUIT" not in kw and not is_walk:
+            return "tau-hammerhead"
+        if "BATTLESUIT" in kw or any(x in n for x in ("crisis", "commander", "farsight", "shadowsun", "stealth")):
+            return "crisis-battlesuit"
+        if "kroot" in n:
+            return "tau-kroot"
+        return "tau-fire-warrior"
 
     # Leagues of Votann
     if faction == "Leagues of Votann":
-        if is_veh:
-            return "gladiator-tank"
+        if is_mounted or "pioneer" in n:
+            return "outlaw-bike"
+        if is_veh or any(x in n for x in ("hekaton", "sagitaur", "kapricus")):
+            return "votann-hekaton"
         return "votann-hearthguard"
 
     # Genestealer Cults
     if faction == "Genestealer Cults":
-        if is_veh:
-            return "leman-russ"
+        if is_mounted or "jackal" in n:
+            return "outlaw-bike"
+        if is_veh or any(x in n for x in ("goliath", "ridgerunner")):
+            return "gsc-goliath"
         return "aberrant"
 
     return "intercessor"

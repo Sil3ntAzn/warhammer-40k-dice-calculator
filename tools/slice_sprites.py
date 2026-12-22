@@ -98,6 +98,51 @@ SHEETS = [
             "sm-land-raider", "dru-raider", "am-sentinel",
         ],
     ),
+    (
+        "warhammer_3x3_spritesheet_1797958677726.jpg",
+        3, 3, "magenta",
+        [
+            "custodes-dropship", "custodes-grav-tank", "custodes-dreadnought",
+            "custodes-jetbike", "sm-gunship", "sm-outrider-bike",
+            "sm-jump-marine", "am-valkyrie", "sororitas-tank",
+        ],
+    ),
+    (
+        "warhammer_3x3_spritesheet_1797958676468.jpg",
+        3, 3, "magenta",
+        [
+            "chaos-heldrake", "chaos-tank", "dg-plagueburst",
+            "chaos-knight", "chaos-juggernaut", "daemon-plaguebearer",
+            "daemon-daemonette", "admech-archaeopter", "admech-dunecrawler",
+        ],
+    ),
+    (
+        "warhammer_vehicles_3x3_spritesheet_1797958678862.jpg",
+        3, 3, "magenta",
+        [
+            "ork-dakkajet", "ork-battlewagon", "ork-stompa",
+            "ork-warbiker", "aeldari-jetfighter", "aeldari-grav-tank",
+            "aeldari-jetbike", "tau-hammerhead", "tau-aircraft",
+        ],
+    ),
+    (
+        "warhammer_3x3_spritesheet_1797958679517.jpg",
+        3, 3, "magenta",
+        [
+            "tau-fire-warrior", "tau-kroot", "necron-monolith",
+            "necron-scythe", "necron-doomstalker", "necron-lokhust",
+            "tyr-harpy", "tyr-carnifex", "votann-hekaton",
+        ],
+    ),
+    (
+        "wh40k_units_3x3_spritesheet_1797958676486.jpg",
+        3, 3, "magenta",
+        [
+            "am-cavalry", "gsc-goliath", "outlaw-bike",
+            "tyr-genestealer", "aeldari-banshee", "sm-drop-pod",
+            "sm-guilliman", "am-ogryn", "ork-gretchin",
+        ],
+    ),
 ]
 
 

@@ -600,7 +600,7 @@ test('Melee-Only Both-Sides Fight Duel (melee-duel): Zero shooting, both sides f
   approx(simMelee.winAProb + simMelee.winBProb + simMelee.drawProb, 1.0, 1e-6);
 });
 
-test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 76 HD-2D sprites, 925+ enhancements)', () => {
+test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 121 HD-2D sprites, 925+ enhancements)', () => {
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   assert.ok(fullRoster.length >= 1000, `Expected >= 1,000 official units, got ${fullRoster.length}`);
 
@@ -610,9 +610,9 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 76 H
     assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
   }
 
-  // Verify ALL 76 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  // Verify ALL 121 HD-2D PNG sprite files exist on disk with valid PNG signatures
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 76, `Expected 76 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 121, `Expected 121 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const key of catalogKeys) {
     const m = MODELS.MODEL_CATALOG[key];
     const p = path.join(PROJECT_ROOT, m.sprite);
@@ -974,6 +974,79 @@ test('Verbatim 11th Ed Core Rules: Dual-Unit Cover/Stealth, Anti-Monster/Vehicle
     MODELS.getModelSprite = origGetSprite;
     delete global.window;
     delete global.requestAnimationFrame;
+  }
+});
+
+test('Strict Sprite Archetype & Scale Integrity Across All 1,010 Units (Zero Aircraft-as-Dreadnought / Tank-as-Walker / Infantry-as-Vehicle Mismatches)', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const airKeys = new Set(['custodes-dropship', 'sm-gunship', 'am-valkyrie', 'chaos-heldrake', 'admech-archaeopter', 'ork-dakkajet', 'aeldari-jetfighter', 'tau-aircraft', 'necron-scythe', 'tyr-harpy']);
+  const tankKeys = new Set(['custodes-grav-tank', 'sm-land-raider', 'gladiator-tank', 'sororitas-tank', 'chaos-tank', 'dg-plagueburst', 'admech-dunecrawler', 'ork-battlewagon', 'aeldari-grav-tank', 'dru-raider', 'tau-hammerhead', 'necron-monolith', 'doomsday-ark', 'votann-hekaton', 'gsc-goliath', 'leman-russ', 'rogal-dorn', 'sm-drop-pod']);
+  const walkerKeys = new Set(['redemptor-dreadnought', 'ballistus-dreadnought', 'custodes-dreadnought', 'dreadknight', 'paragon-warsuit', 'am-sentinel', 'armiger-warglaive', 'knight-paladin', 'war-dog', 'chaos-knight', 'deff-dread', 'ork-stompa', 'wraithlord', 'necron-doomstalker', 'warhound-titan', 'forgefiend']);
+  const mountedKeys = new Set(['custodes-jetbike', 'sm-outrider-bike', 'chaos-juggernaut', 'ork-warbiker', 'aeldari-jetbike', 'necron-lokhust', 'am-cavalry', 'outlaw-bike']);
+
+  for (const u of fullRoster) {
+    const kw = new Set((u.keywords || []).map((k) => k.toUpperCase()));
+    const n = u.name.toLowerCase();
+    assert.ok(MODELS.MODEL_CATALOG[u.modelKey], `Unknown modelKey ${u.modelKey} on ${u.name}`);
+
+    if (kw.has('AIRCRAFT')) {
+      assert.ok(airKeys.has(u.modelKey), `AIRCRAFT "${u.name}" (${u.faction}) mapped to non-aircraft sprite "${u.modelKey}"`);
+    }
+    if (kw.has('INFANTRY') && !kw.has('VEHICLE') && !kw.has('MONSTER') && !kw.has('MOUNTED') && !n.includes('gargoyle') && !n.includes('morvenn') && !n.includes('paragon')) {
+      assert.ok(
+        !airKeys.has(u.modelKey) && !tankKeys.has(u.modelKey) && !walkerKeys.has(u.modelKey) && !mountedKeys.has(u.modelKey),
+        `INFANTRY "${u.name}" (${u.faction}) mapped to vehicle/mounted sprite "${u.modelKey}"`
+      );
+      if (!kw.has('PRIMARCH')) {
+        assert.ok((u.heightMm || 40) <= 85, `INFANTRY "${u.name}" (${u.faction}) has oversized heightMm=${u.heightMm}`);
+      }
+    }
+    if (
+      kw.has('VEHICLE') && !kw.has('WALKER') && !kw.has('AIRCRAFT') && !kw.has('TITANIC') &&
+      !/dread|defiler|fiend|venomcrawler|helbrute|soul grinder|paragon|penitent|mortifier|doomstalker|reanimator|spyder|stalker|sentinel|armiger|war dog|knight|wraith|kan|naut|stompa|skulls/.test(n)
+    ) {
+      assert.ok(!walkerKeys.has(u.modelKey), `Non-walker VEHICLE "${u.name}" (${u.faction}) mapped to walker sprite "${u.modelKey}"`);
+    }
+  }
+
+  // Spot-check iconic units & previously reported mismatches
+  const byName = (nm) => fullRoster.find((u) => u.name.toLowerCase() === nm.toLowerCase());
+  const expected = {
+    'Orion Assault Dropship': 'custodes-dropship',
+    'Ares Gunship': 'custodes-dropship',
+    'Caladius Grav-Tank': 'custodes-grav-tank',
+    'Contemptor-Achillus Dreadnought': 'custodes-dreadnought',
+    'Vertus Praetors': 'custodes-jetbike',
+    'Witchseeker Squad': 'custodian-guard',
+    'Stormraven Gunship': 'sm-gunship',
+    'Valkyrie': 'am-valkyrie',
+    'Catachan Jungle Fighters': 'guardsman',
+    'Dakkajet': 'ork-dakkajet',
+    'Battlewagon': 'ork-battlewagon',
+    'Stompa': 'ork-stompa',
+    'Heldrake': 'chaos-heldrake',
+    'Chaos Land Raider': 'chaos-tank',
+    'Plagueburst Crawler': 'dg-plagueburst',
+    'Hammerhead Gunship': 'tau-hammerhead',
+    'Sky Ray Gunship': 'tau-hammerhead',
+    'Razorshark Strike Fighter': 'tau-aircraft',
+    'Strike Team': 'tau-fire-warrior',
+    'Fire Prism': 'aeldari-grav-tank',
+    'Crimson Hunter': 'aeldari-jetfighter',
+    'Monolith': 'necron-monolith',
+    'Doom Scythe': 'necron-scythe',
+    'Canoptek Doomstalker': 'necron-doomstalker',
+    'Deathmarks': 'necron-warriors',
+    'Harpy': 'tyr-harpy',
+    'Carnifexes': 'tyr-carnifex',
+    'Hekaton Land Fortress': 'votann-hekaton',
+    'Goliath Rockgrinder': 'gsc-goliath',
+    'Roboute Guilliman': 'sm-guilliman'
+  };
+  for (const [unitName, wantKey] of Object.entries(expected)) {
+    const u = byName(unitName);
+    assert.ok(u, `Missing expected unit "${unitName}"`);
+    assert.equal(u.modelKey, wantKey, `Expected "${unitName}" to use sprite "${wantKey}", got "${u.modelKey}"`);
   }
 });
 
