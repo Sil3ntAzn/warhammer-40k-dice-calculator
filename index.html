@@ -29,8 +29,19 @@
         </div>
       </div>
 
+      <!-- Primary App View Tabs (Visual Dice Arena vs Battle Forge Army Builder & Codex) -->
+      <nav class="app-view-tabs" role="tablist" aria-label="Main Workspace">
+        <button type="button" class="app-view-tab active" data-app-view="arena" role="tab" aria-selected="true">
+          ⚔️ Dice Arena
+        </button>
+        <button type="button" class="app-view-tab" data-app-view="army" role="tab" aria-selected="false">
+          🛡️ Army Builder &amp; Codex
+          <span id="armyTabPtsBadge" class="view-tab-pts">0 / 2,000 pts</span>
+        </button>
+      </nav>
+
       <!-- 5-Way Combat Sequence Mode Switcher -->
-      <div class="phase-switcher" role="tablist" aria-label="Combat Sequence Mode">
+      <div id="arenaPhaseSwitcher" class="phase-switcher" role="tablist" aria-label="Combat Sequence Mode">
         <button class="phase-btn active" data-mode="duel" role="tab" aria-selected="true" title="Both units shoot &amp; fight round-by-round until elimination">
           <span>⚔️</span> Full Duel
         </button>
@@ -67,6 +78,8 @@
       </div>
     </header>
 
+    <!-- ==================== WORKSPACE 1: HD-2D VISUAL DICE ARENA ==================== -->
+    <div id="arenaWorkspace" class="workspace-pane active">
     <!-- ==================== HERO: HD-2D DAWN OF WAR BATTLEFIELD ARENA + HIVEMIND DICE CONSOLE ==================== -->
     <section class="card arena-card">
       <div class="arena-topbar">
@@ -217,6 +230,12 @@
       </div>
       <div class="cogitator-stamp">IMPERIAL TACTICAL COGITATOR · 11TH EDITION CORE RULES VERIFIED</div>
     </footer>
+    </div><!-- /#arenaWorkspace -->
+
+    <!-- ==================== WORKSPACE 2: BATTLE FORGE ARMY BUILDER, DETACHMENTS & STRATAGEMS ==================== -->
+    <div id="armyWorkspace" class="workspace-pane">
+      <div id="armyBuilderRoot"></div>
+    </div>
   </div>
 
   <!-- ==================== MODAL: INLINE DATASHEET EDITOR ==================== -->
@@ -286,10 +305,12 @@
   <script src="data/datasheets-roster-11th.js"></script>
   <script src="data/enhancements-11th.js"></script>
   <script src="data/enhancements-roster-11th.js"></script>
+  <script src="data/codex-11th.js"></script>
   <script src="data/unit-models.js"></script>
   <script src="engine/dice-engine.js"></script>
   <script src="ui/sfx.js"></script>
   <script src="ui/arena.js"></script>
+  <script src="ui/army-builder.js"></script>
   <script src="ui/app.js"></script>
 </body>
 </html>

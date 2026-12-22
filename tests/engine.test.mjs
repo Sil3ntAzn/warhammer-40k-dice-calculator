@@ -14,9 +14,11 @@ const ROSTER = require('../data/datasheets-roster-11th.js');
 const ENH = require('../data/enhancements-11th.js');
 const ENH_ROSTER = require('../data/enhancements-roster-11th.js');
 const MODELS = require('../data/unit-models.js');
+const CODEX = require('../data/codex-11th.js');
 const ENGINE = require('../engine/dice-engine.js');
 const SFX = require('../ui/sfx.js');
 const ARENA = require('../ui/arena.js');
+const ARMY_BUILDER = require('../ui/army-builder.js');
 
 let passed = 0;
 function test(name, fn) {
@@ -1048,6 +1050,81 @@ test('Strict Sprite Archetype & Scale Integrity Across All 1,010 Units (Zero Air
     assert.ok(u, `Missing expected unit "${unitName}"`);
     assert.equal(u.modelKey, wantKey, `Expected "${unitName}" to use sprite "${wantKey}", got "${u.modelKey}"`);
   }
+});
+
+test('Battle Forge Army Builder, Official 11th Ed Detachments (309), Army Rules (29 Armies) & Stratagems (1,417)', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const byIdMap = new Map(fullRoster.map((u) => [u.id, u]));
+
+  // 1. Official Codex data integrity
+  assert.equal(CODEX.CORE_STRATAGEMS.length, 10, 'Expected all 10 official 11th Edition Core Stratagems');
+  assert.ok(CODEX.DETACHMENTS.length >= 300, `Expected >= 300 official Matched Play detachments, got ${CODEX.DETACHMENTS.length}`);
+  assert.ok(CODEX.TOTAL_STRATAGEMS >= 1400, `Expected >= 1,400 official stratagems, got ${CODEX.TOTAL_STRATAGEMS}`);
+  assert.equal(Object.keys(CODEX.ARMY_RULES).length, 29, 'All 29 armies & chapters must have official Army Rules');
+
+  // Verify iconic detachments exist with real rules, stratagems, and enhancements
+  const gladius = CODEX.DETACHMENTS.find((d) => d.name === 'Gladius Task Force');
+  assert.ok(gladius && gladius.rules.length >= 1 && gladius.stratagems.length === 6 && gladius.enhancements.length === 4, 'Gladius Task Force must have rules, 6 stratagems, and 4 enhancements');
+  assert.ok(gladius.stratagems.every((s) => s.name && s.effect && s.cp >= 0), 'Every Gladius stratagem must have parsed effect & CP cost');
+
+  // Blood Angels gets both its own Chapter detachments AND Codex Space Marines detachments
+  const baDets = ARMY_BUILDER.getDetachmentsForFaction(CODEX, 'Blood Angels');
+  assert.ok(baDets.some((d) => d.name === 'Angelic Inheritors'), 'Blood Angels must include Angelic Inheritors');
+  assert.ok(baDets.some((d) => d.name === 'Gladius Task Force'), 'Blood Angels must also access Codex Space Marines detachments');
+
+  // Adeptus Custodes detachments & official multi-tier points
+  const acDets = ARMY_BUILDER.getDetachmentsForFaction(CODEX, 'Adeptus Custodes');
+  assert.ok(acDets.length >= 10, `Expected >= 10 Custodes detachments, got ${acDets.length}`);
+  const intercessors = fullRoster.find((u) => u.id === 'sm-intercessor-squad');
+  const interTiers = ARMY_BUILDER.getCostTiersForUnit(CODEX, intercessors);
+  assert.ok(interTiers.length >= 2, 'Intercessor Squad must have multi-size official points tiers (5 & 10 models)');
+  assert.ok(interTiers[1].pts > interTiers[0].pts, '10-model Intercessor tier must cost more than 5-model tier');
+
+  // 2. Army Muster Validation: Warlord, Rule of 3, Epic Hero uniqueness, Max 3 Enhancements, Points limit, Export format
+  const captain = fullRoster.find((u) => u.faction === 'Space Marines' && u.name === 'Captain');
+  const guilliman = fullRoster.find((u) => u.name === 'Roboute Guilliman');
+  assert.ok(captain && guilliman, 'Captain & Roboute Guilliman must exist');
+
+  const validArmy = {
+    id: 'test-army',
+    name: '2nd Company Strike Force',
+    faction: 'Space Marines',
+    battleSize: 'strike-force',
+    detachmentId: gladius.id,
+    entries: [
+      { entryId: 'e1', unitId: captain.id, models: 1, isWarlord: true, enhancementId: gladius.enhancements[0].id },
+      { entryId: 'e2', unitId: intercessors.id, models: interTiers[1].models, isWarlord: false, enhancementId: null }
+    ]
+  };
+  const vOk = ARMY_BUILDER.validateArmy(validArmy, byIdMap, CODEX);
+  assert.equal(vOk.valid, true, `Expected valid muster, got issues: ${vOk.issues.join('; ')}`);
+  assert.equal(vOk.totalPts, (captain.pts || 0) + gladius.enhancements[0].pts + interTiers[1].pts, 'Total army points must sum unit tier + enhancement accurately');
+
+  const exported = ARMY_BUILDER.formatArmyExportText(validArmy, byIdMap, CODEX);
+  assert.ok(exported.includes('2nd Company Strike Force') && exported.includes('Gladius Task Force') && exported.includes('Warlord') && exported.includes(gladius.enhancements[0].name), 'Exported army list must match Warhammer 40K App format');
+
+  // Duplicate Epic Hero + missing Warlord + over 1,000pt Incursion limit must trigger clear validation alerts
+  const badArmy = {
+    id: 'test-bad',
+    name: 'Invalid List',
+    faction: 'Space Marines',
+    battleSize: 'incursion',
+    detachmentId: gladius.id,
+    entries: [
+      { entryId: 'b1', unitId: guilliman.id, models: 1, isWarlord: false, enhancementId: gladius.enhancements[0].id },
+      { entryId: 'b2', unitId: guilliman.id, models: 1, isWarlord: false, enhancementId: null },
+      { entryId: 'b3', unitId: 'sm-redemptor-dreadnought', models: 1, isWarlord: false, enhancementId: null },
+      { entryId: 'b4', unitId: 'sm-redemptor-dreadnought', models: 1, isWarlord: false, enhancementId: null },
+      { entryId: 'b5', unitId: 'sm-redemptor-dreadnought', models: 1, isWarlord: false, enhancementId: null },
+      { entryId: 'b6', unitId: 'sm-redemptor-dreadnought', models: 1, isWarlord: false, enhancementId: null }
+    ]
+  };
+  const vBad = ARMY_BUILDER.validateArmy(badArmy, byIdMap, CODEX);
+  assert.equal(vBad.valid, false);
+  assert.ok(vBad.issues.some((x) => x.includes('Epic Hero')), 'Must flag duplicate Epic Hero & enhancement on Epic Hero');
+  assert.ok(vBad.issues.some((x) => x.includes('Rule of 3')), 'Must flag >3 Redemptor Dreadnoughts (Rule of 3)');
+  assert.ok(vBad.issues.some((x) => x.includes('No Warlord')), 'Must flag missing Warlord');
+  assert.ok(vBad.issues.some((x) => x.includes('Over Battle Size')), 'Must flag exceeding 1,000pt Incursion limit');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

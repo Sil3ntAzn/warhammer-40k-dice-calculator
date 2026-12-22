@@ -2038,3 +2038,812 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
   color: var(--brass);
   opacity: 0.88;
 }
+
+/* ==========================================================================
+   PRIMARY APP WORKSPACE TABS & WARHAMMER 40K APP BATTLE FORGE / CODEX HUB
+   ========================================================================== */
+.app-view-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--bg);
+  border: 1px solid var(--brass-dim);
+  border-radius: 10px;
+  padding: 3px;
+}
+
+.app-view-tab {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 7px 13px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+.app-view-tab:hover { color: var(--fg); background: var(--card-subtle); }
+.app-view-tab.active {
+  background: linear-gradient(135deg, var(--primary-soft), rgba(212, 166, 74, 0.22));
+  color: var(--primary);
+  border-color: var(--brass);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.view-tab-pts {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--fg);
+}
+.view-tab-pts.over-limit {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.workspace-pane { display: none; }
+.workspace-pane.active {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Battle Forge Shell */
+.bf-shell {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.bf-header {
+  padding: 14px 16px 0;
+  background: linear-gradient(180deg, var(--card-subtle) 0%, var(--card) 100%);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bf-header-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bf-roster-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.bf-field-lbl {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  min-width: 0;
+}
+.bf-field-lbl input,
+.bf-field-lbl select {
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  padding: 6px 9px;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  min-width: 0;
+}
+
+.bf-points-box {
+  min-width: 240px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bf-points-box.over {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.bf-points-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.bf-points-num {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--fg);
+}
+.bf-points-num span { font-size: 11px; color: var(--muted); }
+.bf-valid-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--card-subtle);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+.bf-valid-pill.ok { background: var(--success-soft); color: var(--success); border-color: rgba(34, 197, 94, 0.45); }
+.bf-valid-pill.warn { background: var(--warning-soft); color: var(--warning); border-color: rgba(245, 158, 11, 0.45); }
+
+.bf-points-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--card-subtle);
+  overflow: hidden;
+}
+.bf-points-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.22s ease;
+}
+
+.bf-config-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 960px) {
+  .bf-config-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .bf-config-grid { grid-template-columns: 1fr; }
+}
+
+/* Inner Battle Forge / Detachments / Stratagems Sub-Tabs */
+.bf-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+.bf-subtab {
+  appearance: none;
+  border: 1px solid transparent;
+  border-bottom: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 9px 14px;
+  border-radius: 9px 9px 0 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: all 0.14s ease;
+}
+.bf-subtab:hover { color: var(--fg); background: var(--card-subtle); }
+.bf-subtab.active {
+  background: var(--bg);
+  color: var(--primary);
+  border-color: var(--border);
+  box-shadow: inset 0 2px 0 var(--primary);
+}
+.bf-tab-cnt {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--card-subtle);
+  color: var(--muted);
+}
+.bf-subtab.active .bf-tab-cnt { background: var(--primary-soft); color: var(--primary); }
+
+.bf-body {
+  padding: 16px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Active Detachment Quick Strip inside Battle Forge */
+.bf-active-det-banner {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+  border-radius: 9px;
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.bf-adb-text { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.bf-adb-lbl { font-family: var(--font-mono); font-size: 10.5px; font-weight: 900; color: var(--brass); letter-spacing: 0.06em; }
+.bf-adb-rule { color: var(--muted); font-size: 12.5px; }
+.bf-adb-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Two-column Battle Forge Grid */
+.bf-forge-grid {
+  display: grid;
+  grid-template-columns: minmax(340px, 0.95fr) minmax(0, 1.35fr);
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 980px) {
+  .bf-forge-grid { grid-template-columns: 1fr; }
+}
+
+.bf-pane {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bf-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+}
+.bf-enh-counter { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); }
+
+.bf-cat-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bf-search-input {
+  width: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 12.5px;
+  font-family: inherit;
+}
+.bf-pill-group { display: flex; flex-wrap: wrap; gap: 5px; }
+.preset-pill.active-pill {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.preset-pill.active-pill.turn-yours { background: var(--shoot-soft); border-color: var(--shoot); color: var(--shoot); }
+.preset-pill.active-pill.turn-opponent { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+.preset-pill.active-pill.turn-either { background: var(--success-soft); border-color: var(--success); color: var(--success); }
+
+.bf-catalog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 680px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.bf-cat-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  transition: border-color 0.14s ease;
+}
+.bf-cat-row:hover { border-color: var(--border-strong); }
+
+.bf-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 7px;
+  background: radial-gradient(circle at 50% 65%, var(--card-subtle), var(--bg));
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.bf-thumb.lg { width: 52px; height: 52px; }
+.bf-thumb img { width: 92%; height: 92%; object-fit: contain; }
+
+.bf-cat-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.bf-cat-name {
+  font-size: 12.5px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.bf-qty-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  border: 1px solid var(--brass-dim);
+}
+.bf-cat-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--muted);
+}
+.bf-mini-stats { font-family: var(--font-mono); color: var(--dim); }
+.bf-role-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--card-subtle);
+  color: var(--muted);
+}
+.bf-role-tag.role-character { background: var(--primary-soft); color: var(--primary); }
+.bf-role-tag.role-battleline { background: var(--shoot-soft); color: var(--shoot); }
+.bf-role-tag.role-transport { background: var(--both-soft); color: var(--both); }
+
+/* Validation Banner */
+.bf-validation-box {
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.bf-validation-box.ok {
+  background: var(--success-soft);
+  border: 1px solid rgba(34, 197, 94, 0.4);
+  color: var(--success);
+}
+.bf-validation-box.warn {
+  background: var(--warning-soft);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: var(--fg);
+}
+.bf-validation-box ul { margin: 4px 0 0 18px; padding: 0; font-weight: 600; color: var(--muted); }
+
+/* Roster Groups & Unit Cards */
+.bf-roster-scroll { display: flex; flex-direction: column; gap: 14px; }
+.bf-roster-group { display: flex; flex-direction: column; gap: 8px; }
+.bf-group-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--brass);
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.bf-group-pts { font-family: var(--font-mono); color: var(--muted); }
+.bf-group-cards { display: flex; flex-direction: column; gap: 8px; }
+
+.bf-roster-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bf-roster-card.is-warlord {
+  border-color: var(--brass);
+  box-shadow: inset 0 0 0 1px rgba(212, 166, 74, 0.22);
+}
+
+.bf-rc-top { display: flex; align-items: flex-start; gap: 10px; }
+.bf-rc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.bf-rc-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bf-rc-name { font-size: 13.5px; }
+.bf-warlord-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  border: 1px solid var(--brass);
+}
+.bf-enh-tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--both-soft);
+  color: var(--both);
+  border: 1px solid rgba(167, 139, 250, 0.45);
+}
+
+.bf-rc-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bf-inline-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.bf-inline-lbl select {
+  background: var(--card);
+  color: var(--fg);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 3px 7px;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: inherit;
+  max-width: 240px;
+}
+.bf-size-static { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); }
+
+.bf-rc-pts-col { text-align: right; flex-shrink: 0; }
+.bf-rc-pts { font-family: var(--font-mono); font-size: 15px; font-weight: 900; color: var(--primary); }
+.bf-rc-pts span { font-size: 10px; color: var(--muted); }
+
+.bf-rc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+.bf-rc-act-left, .bf-rc-act-right { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.bf-arena-btn { border-color: rgba(234, 179, 8, 0.45); color: var(--primary); }
+.bf-arena-btn.def { border-color: rgba(56, 189, 248, 0.45); color: var(--shoot); }
+.bf-rm-btn { color: var(--danger); }
+
+.bf-rc-details {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.bf-stat-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.bf-stat-strip strong { color: var(--muted); margin-right: 2px; }
+.bf-mini-weapons { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; }
+.bf-mw-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.bf-mw-nums { font-family: var(--font-mono); color: var(--muted); font-size: 11px; }
+.bf-enh-detail-box {
+  font-size: 11.5px;
+  color: var(--muted);
+  background: var(--both-soft);
+  border: 1px solid rgba(167, 139, 250, 0.35);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
+/* Detachments & Army Rules Codex Layout */
+.bf-codex-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(290px, 0.75fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .bf-codex-layout { grid-template-columns: 1fr; }
+}
+.bf-codex-main { display: flex; flex-direction: column; gap: 14px; }
+.bf-codex-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--brass);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+.bf-codex-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.bf-codex-kicker {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+.bf-codex-title { margin: 2px 0 0; font-size: 18px; font-weight: 900; }
+
+.bf-det-rules-stack { display: flex; flex-direction: column; gap: 12px; }
+.bf-rule-block {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--brass);
+  border-radius: 8px;
+  padding: 11px 13px;
+}
+.bf-rule-name { font-size: 14px; font-weight: 900; color: var(--fg); margin-bottom: 4px; }
+.bf-rule-lore { font-size: 12px; font-style: italic; color: var(--muted); margin-bottom: 8px; }
+.bf-rule-body { font-size: 13px; color: var(--fg); line-height: 1.52; }
+.bf-rule-body.sm { font-size: 12px; color: var(--muted); }
+.bf-rule-body p { margin: 0 0 8px; }
+.bf-rule-body p:last-child { margin-bottom: 0; }
+.bf-rule-list { margin: 4px 0 8px 18px; padding: 0; }
+.bf-rule-list li { margin-bottom: 4px; }
+
+.bf-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--brass);
+  margin: 10px 0 8px;
+}
+
+.bf-enh-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+}
+.bf-enh-codex-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bf-enh-codex-card.equipped {
+  border-color: var(--both);
+  background: var(--both-soft);
+}
+.bf-enh-codex-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+.bf-pts-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  white-space: nowrap;
+}
+.bf-enh-holder { font-size: 11px; color: var(--both); }
+
+/* Right Detachment Picker Rail */
+.bf-det-picker-rail {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+}
+.bf-det-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 760px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.bf-det-pick-card {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 11px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: all 0.14s ease;
+}
+.bf-det-pick-card:hover { border-color: var(--primary); }
+.bf-det-pick-card.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+.bf-dp-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 13px; }
+.bf-dp-rule { font-size: 11.5px; color: var(--muted); }
+.bf-dp-counts { font-family: var(--font-mono); font-size: 10.5px; color: var(--dim); margin-top: 2px; }
+.bf-active-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-fg);
+}
+.bf-chap-pill {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--card-subtle);
+  color: var(--muted);
+}
+.bf-chap-pill.own { background: var(--shoot-soft); color: var(--shoot); }
+
+/* Warhammer 40K App Color-Coded Stratagem Cards */
+.bf-strat-toolbar {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.bf-strat-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bf-strat-row .bf-search-input { flex: 1; min-width: 220px; }
+
+.bf-strat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 900px) {
+  .bf-strat-grid { grid-template-columns: 1fr; }
+}
+
+.bf-strat-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-sm);
+}
+.bf-strat-card.turn-yours { border-top: 4px solid #0284c7; }
+.bf-strat-card.turn-opponent { border-top: 4px solid #dc2626; }
+.bf-strat-card.turn-either { border-top: 4px solid #0d9488; }
+
+.bf-strat-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 13px 9px;
+  background: var(--card-subtle);
+  border-bottom: 1px solid var(--border);
+}
+.bf-cp-diamond {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 2px solid var(--brass);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.bf-strat-card.turn-yours .bf-cp-diamond { border-color: #38bdf8; color: #38bdf8; }
+.bf-strat-card.turn-opponent .bf-cp-diamond { border-color: #f87171; color: #f87171; }
+.bf-strat-card.turn-either .bf-cp-diamond { border-color: #2dd4bf; color: #2dd4bf; }
+
+.bf-strat-title-wrap { min-width: 0; flex: 1; }
+.bf-strat-name {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--fg);
+}
+.bf-strat-sub { font-size: 11.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.bf-strat-src { font-weight: 800; color: var(--brass); }
+.bf-strat-src.core { color: var(--info); }
+
+.bf-strat-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 13px 0;
+}
+.bf-turn-pill, .bf-phase-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.bf-turn-pill.turn-yours { background: rgba(2, 132, 199, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); }
+.bf-turn-pill.turn-opponent { background: rgba(220, 38, 38, 0.16); color: #f87171; border: 1px solid rgba(248, 113, 113, 0.45); }
+.bf-turn-pill.turn-either { background: rgba(13, 148, 136, 0.16); color: #2dd4bf; border: 1px solid rgba(45, 212, 191, 0.45); }
+[data-theme="light"] .bf-turn-pill.turn-yours { color: #0369a1; }
+[data-theme="light"] .bf-turn-pill.turn-opponent { color: #b91c1c; }
+[data-theme="light"] .bf-turn-pill.turn-either { color: #0f766e; }
+.bf-phase-pill { background: var(--bg); color: var(--muted); border: 1px solid var(--border); }
+
+.bf-strat-body {
+  padding: 9px 13px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12.5px;
+  line-height: 1.48;
+}
+.bf-st-sec p { margin: 0 0 4px; }
+.bf-st-sec p:last-child { margin-bottom: 0; }
+.bf-st-lbl {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  margin-right: 4px;
+}
+.bf-st-lbl.when { color: var(--info); }
+.bf-st-lbl.target { color: var(--primary); }
+.bf-st-lbl.effect { color: var(--success); }
+.bf-st-lbl.restrict { color: var(--danger); }
+.bf-strat-lore {
+  font-size: 11.5px;
+  font-style: italic;
+  color: var(--dim);
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}

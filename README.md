@@ -13,6 +13,11 @@ An interactive, visually rich **Warhammer 40,000 (11th Edition)** combat probabi
   - **Conditional Weapon Abilities & Compound Anti-Keywords**: Live evaluation against Defender keywords including compound `ANTI-MONSTER/VEHICLE` and `[LETHAL HITS (non-MONSTER/VEHICLE)]`.
   - **`[DEVASTATING WOUNDS]` (1-Model Cap)**: Mortal wounds equal to `D` bypassing saves (Feel No Pain still applies), strictly capped at 1 model per Critical Wound with no spillover.
   - **All 22 Official 11th Edition Weapon Abilities**: `[CLEAVE X]`, `[BLAST X]`, `[CLOSE-QUARTERS]`, `[HEAVY]` (`≤ 3"` movement, unengaged), `[INDIRECT FIRE]` (`1–5` fail or `1–3` if Spotted & Stationary, no Hit re-rolls), `[HAZARDOUS]`, `[MELTA X]` (added after Half/-1 Damage per official modifier order), `[RAPID FIRE X]`, `[SUSTAINED HITS X]`, `[TWIN-LINKED]`, `[ANTI-KEYWORD Y+]`, `[EXTRA ATTACKS]`, `[LANCE]`, `[TORRENT]`, `[PRECISION]`, `[ASSAULT]`, `[CONVERSION]`, `[ONE SHOT]`, `[PSYCHIC]`, and more.
+- **Battle Forge Army Builder, Official 11th Ed Detachments & Stratagems Tab (`🛡️ Army Builder & Codex`)**:
+  - Built directly in the style of the official **Warhammer 40,000 App** with three dedicated views:
+    - **📋 Battle Forge Roster**: Muster and save multiple named armies across all 29 factions (`Incursion 1,000` / `Strike Force 2,000` / `Onslaught 3,000 pts`), with exact Munitorum Field Manual multi-size points tiers, Warlord assignment, official Detachment Enhancement slots, live muster validation (Warlord, Rule of 3, Epic Hero uniqueness, 3-Enhancement cap, Battle Size limit), one-click **40K App text list export**, and **`⚔️ Send to Unit A / 🛡️ Send to Unit B`** buttons that load any unit + its equipped Enhancement straight into the HD-2D Dice Arena!
+    - **📜 Detachments & Army Rules**: Browse and switch across all **309 official 11th Edition Detachments** and read every Faction's official Army Rules, full Detachment Rule mechanics, and Detachment Enhancements.
+    - **⚡ Stratagems Command Hub**: Inspect all **1,417 official 11th Edition Stratagems** (10 Core Stratagems + every Detachment's official Stratagems) with Warhammer 40K App turn color-coding (Blue `Your Turn` / Crimson `Opponent's Turn` / Teal `Either Turn`), CP cost badges, structured `WHEN / TARGET / EFFECT / RESTRICTIONS` cards, and instant Phase, Turn, Source & keyword filters.
 - **Warhammer 40K Imperial Cogitator Theme & QoL Toolkit**:
   - Styled with an **Imperial Aquila Crest**, forged-brass cogitator accents, sweeping battlefield bastion searchlights, Dark Grimdark mode (default), and **Imperial Parchment / Administratum Codex Light Mode**.
   - **One-Click QoL Tools**: `🎲 Random Duel` (picks a balanced matchup from all 1,010 official units), `📋 Copy` (copies a formatted Warhammer 40K matchup & win-odds summary to clipboard), Play/Pause toggle, and full keyboard shortcuts (`Space` Play/Pause, `→` Step Roll, `R` Fresh Battle, `S` Reverse 1st Striker, `M` Mute SFX).
@@ -73,12 +78,14 @@ warhammer-40k-dice-calculator/
 │   ├── datasheets-roster-11th.js   # 952 additional official Wahapedia 11th Ed datasheets (1,010 total)
 │   ├── enhancements-11th.js        # 26 curated interactive faction & universal enhancements
 │   ├── enhancements-roster-11th.js # 925 official Wahapedia 11th Ed detachment enhancements
+│   ├── codex-11th.js               # 309 official 11th Ed Detachments, 1,417 Stratagems, 29 Army Rules & cost tiers
 │   └── unit-models.js              # 121 HD-2D sprite mappings, tabletop heights (mm), & SVG fallbacks
 ├── engine/
 │   └── dice-engine.js              # Pure 11th Edition analytical + 20,000-trial & full/melee duel engine
 ├── ui/
 │   ├── sfx.js                      # Zero-dependency Web Audio procedural weapon, charge, melee & death SFX
 │   ├── arena.js                    # 60 FPS HD-2D Dawn of War Battlefield Canvas, Wounds HUD & Dice Console
+│   ├── army-builder.js             # Warhammer 40K App-style Battle Forge Roster, Detachments & Stratagems UI
 │   └── app.js                      # Interactive UI, canvas charts, live dice tray, Enhancements & JSON updater
 ├── tools/
 │   ├── slice_sprites.py            # Chroma-key defringer & aspect-preserving sprite sheet slicer
@@ -87,5 +94,5 @@ warhammer-40k-dice-calculator/
 │   ├── Program.cs                  # Zero-dependency C# Windows desktop launcher source
 │   └── build-exe.ps1               # Reproducible .exe & icon build script
 └── tests/
-    └── engine.test.mjs             # Automated Node.js test suite (21 suites: verbatim 11th Ed rules, 1,010 units, 121 sprites, archetype audit)
+    └── engine.test.mjs             # Automated Node.js test suite (22 suites: rules, 1,010 units, 121 sprites, Army Builder & Codex)
 ```

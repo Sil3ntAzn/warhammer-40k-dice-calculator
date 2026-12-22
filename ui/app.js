@@ -3279,11 +3279,12 @@
         document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
         return;
       }
-      // Guard keyboard shortcuts while typing or while a modal dialog is open
+      // Guard keyboard shortcuts while typing, inside a modal, or while on the Army Builder tab
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const tag = e.target && e.target.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
       if (document.querySelector('.modal-backdrop.open')) return;
+      if (state.appView !== 'arena') return;
 
       if (e.code === 'Space') {
         e.preventDefault();
@@ -3313,6 +3314,38 @@
     bindChartTooltip();
   }
 
+  // Primary Workspace View Switcher (Dice Arena vs Battle Forge Army Builder & Codex)
+  state.appView = 'arena';
+  function switchAppView(view) {
+    state.appView = view === 'army' ? 'army' : 'arena';
+    const isArmy = state.appView === 'army';
+    document.querySelectorAll('.app-view-tab').forEach((btn) => {
+      const on = btn.dataset.appView === state.appView;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+    const arenaWs = document.getElementById('arenaWorkspace');
+    const armyWs = document.getElementById('armyWorkspace');
+    if (arenaWs) arenaWs.classList.toggle('active', !isArmy);
+    if (armyWs) armyWs.classList.toggle('active', isArmy);
+    const phaseBar = document.getElementById('arenaPhaseSwitcher');
+    if (phaseBar) phaseBar.style.display = isArmy ? 'none' : '';
+    if (!isArmy) {
+      setTimeout(() => renderChart(), 40);
+    } else if (state.armyBuilder) {
+      state.armyBuilder.render();
+    }
+  }
+
+  document.querySelectorAll('.app-view-tab').forEach((btn) => {
+    btn.addEventListener('click', () => switchAppView(btn.dataset.appView));
+  });
+
+  // Clicking "Watch Battle" while in Army Builder switches smoothly back to the Arena!
+  document.getElementById('btnRollDice').addEventListener('click', () => {
+    if (state.appView !== 'arena') switchAppView('arena');
+  });
+
   // Boot HD-2D Dawn of War Arena + App!
   state.arena = new window.W40K_ARENA.BattlefieldArena({
     canvas: document.getElementById('arenaCanvas'),
@@ -3324,4 +3357,33 @@
   initTheme();
   bindGlobalEvents();
   recomputeAndRender(true);
+
+  // Boot Warhammer 40K App-Style Battle Forge Army Builder & Codex Command Hub!
+  if (window.W40K_ARMY_BUILDER) {
+    state.armyBuilder = new window.W40K_ARMY_BUILDER.ArmyBuilderController({
+      container: document.getElementById('armyBuilderRoot'),
+      badgeEl: document.getElementById('armyTabPtsBadge'),
+      getCatalog: () => state.catalog,
+      getEnhancementCatalog: () => state.enhancementCatalog,
+      onToast: showToast,
+      onSendToArena: (side, unit, models, enhObj, activeDet) => {
+        if (side === 'B') {
+          state.defenderFilter = { faction: 'ALL', query: '' };
+          loadDefender(unit.id, false);
+          state.options.defender.models = Math.max(1, Math.min(30, Number(models) || unit.models || 1));
+          if (enhObj) state.options.defender.enhancements = [deepClone(enhObj)];
+        } else {
+          state.attackerFilter = { faction: 'ALL', query: '' };
+          loadAttacker(unit.id, false);
+          setAttackerModelCount(Math.max(1, Math.min(30, Number(models) || unit.models || 1)));
+          if (enhObj) state.options.attacker.enhancements = [deepClone(enhObj)];
+        }
+        switchAppView('arena');
+        recomputeAndRender(true);
+        const enhMsg = enhObj ? ` + ★ ${enhObj.name}` : '';
+        const detMsg = activeDet ? ` (${activeDet.name})` : '';
+        showToast(`⚔️ Loaded ${models}× ${unit.name}${enhMsg}${detMsg} as Unit ${side} in the Arena!`);
+      }
+    });
+  }
 })();

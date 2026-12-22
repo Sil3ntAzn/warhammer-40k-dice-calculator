@@ -25,6 +25,7 @@ PROJECT_DIR = r"d:\warhammer-40k-dice-calculator"
 DEFAULT_CACHE = r"C:\Users\hermb\.gemini\antigravity\brain\e14a529d-8cf1-4903-90bb-0dbe4f0ff97a\scratch\waha11"
 OUT_ROSTER_JS = os.path.join(PROJECT_DIR, "data", "datasheets-roster-11th.js")
 OUT_ENH_JS = os.path.join(PROJECT_DIR, "data", "enhancements-roster-11th.js")
+OUT_CODEX_JS = os.path.join(PROJECT_DIR, "data", "codex-11th.js")
 
 CSV_FILES = [
     "Last_update.csv",
@@ -39,6 +40,8 @@ CSV_FILES = [
     "Datasheets_abilities.csv",
     "Abilities.csv",
     "Enhancements.csv",
+    "Detachment_abilities.csv",
+    "Stratagems.csv",
 ]
 
 SM_CHAPTER_SOURCES = {
@@ -213,22 +216,33 @@ def parse_int(val, default):
 
 
 def parse_starting_models_and_pts(cost_rows, comp_rows):
-    """Extract smallest legal starting unit size & points from Wahapedia cost/composition tables."""
+    """Extract smallest legal starting unit size & base points from Wahapedia cost/composition tables (skipping Wargear Option add-ons!)."""
     tiers = []
+    in_wargear = False
     for r in cost_rows:
-        desc = (r.get("description") or "").strip()
+        desc = strip_html(r.get("description") or "")
         cost_s = (r.get("cost") or "").strip()
+        dlow = desc.lower()
         if not cost_s or not re.search(r"\d", cost_s):
+            if "wargear" in dlow:
+                in_wargear = True
+            elif "unit" in dlow or "cost" in dlow:
+                in_wargear = False
+            continue
+        if in_wargear or dlow.startswith("per ") or dlow.startswith("+"):
             continue
         pts = parse_int(cost_s, 0)
+        if pts <= 0:
+            continue
         # Parse model count from e.g. "5 models", "1 model", "3-6 models", "10 models"
         m = re.search(r"(\d+)\s*model", desc, re.I)
-        cnt = int(m.group(1)) if m else 1
-        if not m:
-            # Check leading number e.g. "10 Necron Warriors" or sum "1 Boss Nob, 9 Boyz"
+        cnt = int(m.group(1)) if m else None
+        if cnt is None:
             nums = [int(x) for x in re.findall(r"\b(\d+)\b", desc)]
             if nums:
                 cnt = sum(nums) if len(nums) <= 3 and sum(nums) <= 30 else nums[0]
+            else:
+                continue
         tiers.append((max(1, min(30, cnt)), pts))
 
     if tiers:
@@ -1034,6 +1048,308 @@ def compile_enhancements(enh_rows, factions_map):
     return out
 
 
+SM_CHAPTER_DETACHMENTS = {
+    "Angelic Inheritors": "Blood Angels",
+    "Encarmine Speartip": "Blood Angels",
+    "Wrath of the Doomed": "Blood Angels",
+    "Inner Circle Task Force": "Dark Angels",
+    "Wrath of the Rock": "Dark Angels",
+    "Darkflight Pursuit": "Dark Angels",
+    "Champions of Fenris": "Space Wolves",
+    "Saga of the Beastslayer": "Space Wolves",
+    "Vow-sworn Crusaders": "Black Templars",
+    "Marshal's Household": "Black Templars",
+    "Deathwatch Support": "Deathwatch",
+}
+
+
+def format_rich_text(text):
+    """Convert Wahapedia HTML into crisp readable paragraphs and bullet points."""
+    if not text:
+        return ""
+    s = text
+    s = re.sub(r"<\s*li[^>]*>", "\n• ", s, flags=re.I)
+    s = re.sub(r"</\s*(li|p|div|tr|ul|ol)\s*>", "\n", s, flags=re.I)
+    s = re.sub(r"<\s*br\s*/?\s*>\s*<\s*br\s*/?\s*>", "\n\n", s, flags=re.I)
+    s = re.sub(r"<\s*br\s*/?\s*>", "\n", s, flags=re.I)
+    s = re.sub(r"<[^>]+>", "", s)
+    s = html.unescape(s)
+    s = s.replace("’", "'").replace("–", "—").replace("“", '"').replace("”", '"')
+    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in s.splitlines()]
+    out = []
+    blank = False
+    for ln in lines:
+        if not ln:
+            if not blank and out:
+                out.append("")
+            blank = True
+        else:
+            out.append(ln)
+            blank = False
+    return "\n".join(out).strip()
+
+
+def parse_stratagem_sections(raw_html):
+    """Split official Warhammer 40K Stratagem HTML into WHEN / TARGET / EFFECT / RESTRICTIONS."""
+    txt = format_rich_text(raw_html)
+    sections = {"when": "", "target": "", "effect": "", "restrictions": ""}
+    pattern = re.compile(r"\b(WHEN|TARGET|EFFECT|RESTRICTIONS?)\s*:\s*", re.I)
+    matches = list(pattern.finditer(txt))
+    if not matches:
+        sections["effect"] = txt
+        return sections
+    for i, m in enumerate(matches):
+        key = m.group(1).lower()
+        if key.startswith("restriction"):
+            key = "restrictions"
+        start = m.end()
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(txt)
+        val = txt[start:end].strip()
+        if key in sections and val:
+            sections[key] = (sections[key] + "\n" + val).strip() if sections[key] else val
+    return sections
+
+
+def parse_cost_tiers(cost_rows):
+    """Extract all official Munitorum Field Manual model-count points tiers for a unit (strictly ignoring Wargear Option add-ons)."""
+    tiers = {}
+    in_wargear = False
+    for r in cost_rows:
+        desc = strip_html(r.get("description") or "")
+        cost_s = (r.get("cost") or "").strip()
+        dlow = desc.lower()
+        if not cost_s or not re.search(r"\d", cost_s):
+            if "wargear" in dlow:
+                in_wargear = True
+            elif "unit" in dlow or "cost" in dlow:
+                in_wargear = False
+            continue
+        if in_wargear or dlow.startswith("per ") or dlow.startswith("+"):
+            continue
+        pts = parse_int(cost_s, 0)
+        if pts <= 0:
+            continue
+        m = re.search(r"(\d+)\s*model", desc, re.I)
+        cnt = int(m.group(1)) if m else None
+        if cnt is None:
+            nums = [int(x) for x in re.findall(r"\b(\d+)\b", desc)]
+            if nums:
+                cnt = sum(nums) if len(nums) <= 3 and sum(nums) <= 30 else nums[0]
+            else:
+                continue
+        cnt = max(1, min(30, cnt))
+        if cnt not in tiers or pts < tiers[cnt]:
+            tiers[cnt] = pts
+    return [{"models": k, "pts": v} for k, v in sorted(tiers.items())]
+
+
+def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, last_updated):
+    """Compile all 11th Ed Core Stratagems, Army Rules, Detachments, Detachment Stratagems, Enhancements & Unit Cost Tiers."""
+    # 1. Core Stratagems (10 official 11th Edition Core Stratagems)
+    raw_strats = load_csv(cache_dir, "Stratagems.csv")
+    core_strats = []
+    seen_core = set()
+    for r in raw_strats:
+        if r.get("faction_id"):
+            continue
+        stype = strip_html(r.get("type") or "")
+        if stype != "Core Stratagem":
+            continue
+        name = strip_html(r.get("name") or "")
+        if not name or name.lower() in seen_core:
+            continue
+        seen_core.add(name.lower())
+        sec = parse_stratagem_sections(r.get("description") or "")
+        core_strats.append({
+            "id": "core-st-" + slugify(name),
+            "name": name,
+            "cp": max(0, parse_int(r.get("cp_cost"), 1)),
+            "type": "Core Stratagem",
+            "turn": strip_html(r.get("turn") or "Either player's turn"),
+            "phase": strip_html(r.get("phase") or "Any phase"),
+            "legend": strip_html(r.get("legend") or ""),
+            **sec,
+        })
+    core_strats.sort(key=lambda x: (x["cp"], x["name"]))
+
+    # 2. Stratagems & Enhancements indexed by detachment_id
+    st_by_det = defaultdict(list)
+    ba_det_ids = set()
+    for r in raw_strats:
+        did = (r.get("detachment_id") or "").strip()
+        if not did:
+            continue
+        stype = strip_html(r.get("type") or "")
+        if "boarding action" in stype.lower() or "challenger" in stype.lower():
+            ba_det_ids.add(did)
+            continue
+        name = strip_html(r.get("name") or "")
+        if not name:
+            continue
+        sec = parse_stratagem_sections(r.get("description") or "")
+        st_by_det[did].append({
+            "id": "st-" + slugify(did[-5:] + "-" + name)[:48],
+            "name": name,
+            "cp": max(0, parse_int(r.get("cp_cost"), 1)),
+            "type": re.sub(r"^.*?[—–-]\s*", "", stype).strip() or "Stratagem",
+            "turn": strip_html(r.get("turn") or "Either player's turn"),
+            "phase": strip_html(r.get("phase") or "Any phase"),
+            "legend": strip_html(r.get("legend") or ""),
+            **sec,
+        })
+
+    en_by_det = defaultdict(list)
+    for r in load_csv(cache_dir, "Enhancements.csv"):
+        did = (r.get("detachment_id") or "").strip()
+        fid = (r.get("faction_id") or "").strip()
+        if not did:
+            continue
+        name = strip_html(r.get("name") or "")
+        if not name:
+            continue
+        en_by_det[did].append({
+            "id": "waha-enh-" + slugify(fid + "-" + name)[:48],
+            "name": name,
+            "pts": max(0, parse_int(r.get("cost"), 0)),
+            "legend": strip_html(r.get("legend") or ""),
+            "description": format_rich_text(r.get("description") or ""),
+        })
+
+    # 3. Detachments & Detachment Rules from Detachment_abilities.csv
+    da_by_det = defaultdict(list)
+    det_meta = {}
+    for r in load_csv(cache_dir, "Detachment_abilities.csv"):
+        did = (r.get("detachment_id") or "").strip()
+        fid = (r.get("faction_id") or "").strip()
+        dname = strip_html(r.get("detachment") or "")
+        if not did or not fid or not dname:
+            continue
+        if did in ba_det_ids or dname.lower().startswith("boarding "):
+            continue
+        fname = factions_map.get(fid, "")
+        if not fname or fname == "Unbound Adversaries":
+            continue
+        det_meta[did] = (fid, fname, dname)
+        rname = strip_html(r.get("name") or "")
+        rdesc = format_rich_text(r.get("description") or "")
+        rleg = strip_html(r.get("legend") or "")
+        if rname and rdesc:
+            da_by_det[did].append({"name": rname, "legend": rleg, "description": rdesc})
+
+    detachments = []
+    seen_det_key = set()
+    total_strats = len(core_strats)
+    for did, (fid, fname, dname) in det_meta.items():
+        sts = st_by_det.get(did, [])
+        ens = en_by_det.get(did, [])
+        rules = da_by_det.get(did, [])
+        if not rules and not sts:
+            continue
+        # Deduplicate duplicate Wahapedia detachment rows keeping the richest entry
+        dkey = (fname, dname.lower())
+        if dkey in seen_det_key:
+            continue
+        seen_det_key.add(dkey)
+
+        chapter = SM_CHAPTER_DETACHMENTS.get(dname) if fname == "Space Marines" else None
+        out_faction = chapter if chapter else fname
+        sts.sort(key=lambda x: (x["cp"], x["name"]))
+        ens.sort(key=lambda x: (x["pts"], x["name"]))
+        total_strats += len(sts)
+
+        detachments.append({
+            "id": "det-" + slugify(out_faction[:6] + "-" + dname)[:50],
+            "wahaId": did,
+            "name": dname,
+            "faction": out_faction,
+            "isSpaceMarineCodex": bool(fname == "Space Marines" and not chapter),
+            "rules": rules,
+            "stratagems": sts,
+            "enhancements": ens,
+        })
+
+    detachments.sort(key=lambda x: (x["faction"], -len(x["stratagems"]), x["name"]))
+
+    # 4. Official Army Rules per Faction from Abilities.csv
+    skip_ab = {
+        "strategic commander", "special move types", "designer's note",
+        "assigned agents", "transhuman strategist", "veteran recruits",
+        "space marine chapters", "aquila commander",
+    }
+    raw_ab = load_csv(cache_dir, "Abilities.csv")
+    ab_by_fid = defaultdict(list)
+    seen_ab = set()
+    for r in raw_ab:
+        fid = (r.get("faction_id") or "").strip()
+        if not fid:
+            continue
+        name = strip_html(r.get("name") or "")
+        desc = format_rich_text(r.get("description") or "")
+        leg = strip_html(r.get("legend") or "")
+        if not name or not desc or name.lower() in skip_ab:
+            continue
+        key = (fid, name.lower())
+        if key in seen_ab:
+            continue
+        seen_ab.add(key)
+        ab_by_fid[fid].append({"name": name, "legend": leg, "description": desc})
+
+    army_rules = {}
+    for fid, fname in factions_map.items():
+        if fname == "Unbound Adversaries":
+            continue
+        items = ab_by_fid.get(fid, [])
+        if fid == "SM":
+            # Core Space Marines rules (Combat Doctrines & doctrines)
+            core_sm = [a for a in items if a["name"].lower() in ("combat doctrines", "assault doctrine", "devastator doctrine", "tactical doctrine")]
+            army_rules["Space Marines"] = core_sm or items[:4]
+            # Chapter-specific signature rules + Combat Doctrines
+            chap_map = {
+                "Dark Angels": ["the deathwing", "the ravenwing"],
+                "Space Wolves": ["sons of russ", "curse of the wulfen"],
+                "Black Templars": ["heirs of sigismund"],
+                "Deathwatch": ["kill team"],
+                "Blood Angels": [],
+            }
+            for cname, extra_names in chap_map.items():
+                extras = [a for a in items if a["name"].lower() in extra_names]
+                army_rules[cname] = extras + army_rules["Space Marines"]
+        else:
+            army_rules[fname] = items[:6]
+
+    # 5. Exact official multi-size Cost Tiers for ALL datasheets (including the 58 flagships!)
+    cost_tiers = {}
+    for row in load_csv(cache_dir, "Datasheets.csv"):
+        if row.get("virtual") == "true":
+            continue
+        src = sources_map.get(row.get("source_id"), {})
+        sname = norm_faction(src.get("name") or "")
+        if "legend" in sname.lower() or "legend" in (src.get("type") or "").lower():
+            continue
+        fid = row.get("faction_id") or ""
+        fname = factions_map.get(fid, "")
+        if not fname or fname == "Unbound Adversaries":
+            continue
+        display_faction = sname if (fid == "SM" and sname in SM_CHAPTER_SOURCES) else fname
+        name = strip_html(row.get("name") or "")
+        if not name:
+            continue
+        tiers = parse_cost_tiers(costs_by_ds.get(row["id"], []))
+        if tiers:
+            key = f"{display_faction.lower()}|{re.sub(r'[^a-z0-9]+', '', name.lower())}"
+            if key not in cost_tiers or len(tiers) > len(cost_tiers[key]):
+                cost_tiers[key] = tiers
+
+    return {
+        "LAST_UPDATED": last_updated,
+        "TOTAL_STRATAGEMS": total_strats,
+        "CORE_STRATAGEMS": core_strats,
+        "ARMY_RULES": army_rules,
+        "DETACHMENTS": detachments,
+        "COST_TIERS": cost_tiers,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--download", action="store_true", help="Fetch latest 11th Ed CSV exports from Wahapedia")
@@ -1254,12 +1570,33 @@ def main():
     with open(OUT_ENH_JS, "w", encoding="utf-8") as f:
         f.write(enh_js)
 
+    # Compile official 11th Edition Codex Data: Detachments, Detachment Rules, Stratagems, Army Rules & Exact Cost Tiers!
+    codex_data = compile_codex_data(args.cache, factions_map, sources_map, costs_by_ds, last_updated)
+    codex_js = (
+        "/**\n"
+        f" * Warhammer 40,000 — Official 11th Edition Codex Data ({len(codex_data['DETACHMENTS'])} Detachments, {codex_data['TOTAL_STRATAGEMS']} Stratagems)\n"
+        f" * Compiled from Wahapedia 11th Edition CSV exports (Last Updated: {last_updated}).\n"
+        " */\n"
+        "(function (root, factory) {\n"
+        "  if (typeof module === 'object' && module.exports) {\n"
+        "    module.exports = factory();\n"
+        "  } else {\n"
+        "    root.W40K_CODEX = factory();\n"
+        "  }\n"
+        "}(typeof self !== 'undefined' ? self : this, function () {\n"
+        "  return " + json.dumps(codex_data, separators=(",", ":"), ensure_ascii=False) + ";\n"
+        "}));\n"
+    )
+    with open(OUT_CODEX_JS, "w", encoding="utf-8") as f:
+        f.write(codex_js)
+
     # Print summary per faction
     by_f = defaultdict(int)
     for u in compiled:
         by_f[u["faction"]] += 1
     print(f"Compiled {len(compiled)} additional datasheets (+ {len(flagship_ids)} flagship = {len(compiled) + len(flagship_ids)} TOTAL) -> {OUT_ROSTER_JS} ({os.path.getsize(OUT_ROSTER_JS)/1024:.1f} KB)")
     print(f"Compiled {len(enh_compiled)} official enhancements -> {OUT_ENH_JS} ({os.path.getsize(OUT_ENH_JS)/1024:.1f} KB)")
+    print(f"Compiled {len(codex_data['DETACHMENTS'])} detachments, {codex_data['TOTAL_STRATAGEMS']} stratagems, {len(codex_data['COST_TIERS'])} cost-tier tables -> {OUT_CODEX_JS} ({os.path.getsize(OUT_CODEX_JS)/1024:.1f} KB)")
     for f_name, cnt in sorted(by_f.items()):
         print(f"  {f_name:24s}: +{cnt}")
 
