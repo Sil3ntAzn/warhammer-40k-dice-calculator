@@ -193,8 +193,10 @@
 
   function filterBundledLists(listsMap, opts) {
     const faction = (opts && opts.faction) || 'ALL';
+    const detachment = (opts && opts.detachment) || 'ALL';
     const alliance = (opts && opts.alliance) || 'ALL';
     const placement = (opts && opts.placement) || 'all'; // 'all' | '1st'
+    const diverseOnly = Boolean(opts && opts.diverseOnly);
     const query = String((opts && opts.query) || '').trim().toLowerCase();
     const factionAlliance = (opts && opts.factionAlliance) || {};
 
@@ -202,6 +204,7 @@
     for (const [listId, item] of Object.entries(listsMap || {})) {
       if (!item || !item.text) continue;
       if (faction !== 'ALL' && item.faction !== faction) continue;
+      if (detachment !== 'ALL' && (item.detachment || '') !== detachment) continue;
       if (alliance !== 'ALL' && (factionAlliance[item.faction] || 'Imperium') !== alliance) continue;
       if (placement === '1st' && Number(item.ranking) !== 1) continue;
       if (query) {
@@ -215,7 +218,28 @@
       if (dc !== 0) return dc;
       return (Number(a.ranking) || 4) - (Number(b.ranking) || 4);
     });
-    return out;
+    if (!diverseOnly) return out;
+    // Diverse mode: keep the most recent 1st-place win (or newest Top 4) per distinct (faction + detachment)
+    const seen = new Set();
+    const diverse = [];
+    const byPriority = out.slice().sort((a, b) => {
+      const wA = Number(a.ranking) === 1 ? 0 : 1;
+      const wB = Number(b.ranking) === 1 ? 0 : 1;
+      if (wA !== wB) return wA - wB;
+      return String(b.date || '').localeCompare(String(a.date || ''));
+    });
+    for (const item of byPriority) {
+      const key = `${item.faction}|${(item.detachment || '').toLowerCase().trim() || item.listId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      diverse.push(item);
+    }
+    diverse.sort((a, b) => {
+      const dc = String(b.date || '').localeCompare(String(a.date || ''));
+      if (dc !== 0) return dc;
+      return (Number(a.ranking) || 4) - (Number(b.ranking) || 4);
+    });
+    return diverse;
   }
 
   class MetaStatsController {
@@ -245,7 +269,9 @@
       this.searchQuery = '';
       this.selectedFaction = null;
       this.listFactionFilter = 'ALL';
+      this.listDetachmentFilter = 'ALL';
       this.listPlacementFilter = 'all';
+      this.listDiverseOnly = false;
       this.listSearchQuery = '';
       this.activeModalListId = null;
       this.matrixPoints = [];
@@ -517,6 +543,23 @@
           this.render();
           return;
         }
+        const divBtn = e.target.closest('[data-meta-diverse]');
+        if (divBtn) {
+          this.listDiverseOnly = !this.listDiverseOnly;
+          this.render();
+          return;
+        }
+        const detJump = e.target.closest('[data-det-jump]');
+        if (detJump) {
+          e.stopPropagation();
+          this.listFactionFilter = detJump.dataset.detFaction || 'ALL';
+          this.listDetachmentFilter = detJump.dataset.detJump || 'ALL';
+          this.listPlacementFilter = 'all';
+          this.listDiverseOnly = false;
+          this.subTab = 'lists';
+          this.render();
+          return;
+        }
         const syncBtn = e.target.closest('#btnMetaCheckSync');
         if (syncBtn) {
           this.checkLiveSync(true);
@@ -550,6 +593,7 @@
             this.onSendFactionToArena(fac);
           } else if (act === 'lists') {
             this.listFactionFilter = fac;
+            this.listDetachmentFilter = 'ALL';
             this.subTab = 'lists';
             this.render();
           }
@@ -574,6 +618,10 @@
           this.render();
         } else if (e.target.id === 'selMetaListFaction') {
           this.listFactionFilter = e.target.value;
+          this.listDetachmentFilter = 'ALL';
+          this.render();
+        } else if (e.target.id === 'selMetaListDetachment') {
+          this.listDetachmentFilter = e.target.value;
           this.render();
         }
       });
@@ -638,8 +686,10 @@
       if (!grid) return;
       const items = filterBundledLists(this.LISTS_BUNDLE.LISTS, {
         faction: this.listFactionFilter,
+        detachment: this.listDetachmentFilter,
         alliance: this.alliance,
         placement: this.listPlacementFilter,
+        diverseOnly: this.listDiverseOnly,
         query: this.listSearchQuery,
         factionAlliance: this._factionAllianceMap()
       });
@@ -747,6 +797,18 @@
       const fCol = this._factionColor(row.faction);
       const maxDet = Math.max(1, ...row.topDetachments.map((d) => d.top4s));
       const bundledForFac = this._getBundledListsForFaction(row.faction);
+      const diversePreview = filterBundledLists(this.LISTS_BUNDLE.LISTS, {
+        faction: row.faction,
+        diverseOnly: true,
+        factionAlliance: this._factionAllianceMap()
+      });
+      const previewLists = diversePreview.length >= 4 ? diversePreview.slice(0, 6) : bundledForFac.slice(0, 6);
+      const distinctDetCount = new Set(bundledForFac.map((x) => (x.detachment || '').trim()).filter(Boolean)).size;
+      const distinctWinDetCount = new Set(bundledForFac.filter((x) => Number(x.ranking) === 1).map((x) => (x.detachment || '').trim()).filter(Boolean)).size;
+      const bundledCountByDet = new Map();
+      for (const it of bundledForFac) {
+        if (it.detachment) bundledCountByDet.set(it.detachment, (bundledCountByDet.get(it.detachment) || 0) + 1);
+      }
 
       return `
         <div class="meta-detail-head" style="border-left: 3px solid ${fCol};">
@@ -797,29 +859,32 @@
 
         <div class="meta-detail-grid">
           <div class="meta-detail-col">
-            <h4 class="meta-sec-title">📜 Top Winning 11th Ed Detachment Combos</h4>
+            <h4 class="meta-sec-title">📜 Top Winning 11th Ed Detachment Combos (${row.topDetachments.length})</h4>
             ${row.topDetachments.length ? `
               <div class="meta-det-bars">
-                ${row.topDetachments.slice(0, 6).map((d) => `
-                  <div class="meta-det-row">
+                ${row.topDetachments.slice(0, 10).map((d) => {
+                  const cntForDet = bundledCountByDet.get(d.name) || 0;
+                  return `
+                  <div class="meta-det-row ${cntForDet ? 'clickable' : ''}" ${cntForDet ? `data-det-jump="${esc(d.name)}" data-det-faction="${esc(row.faction)}" role="button" tabindex="0" title="Click to browse ${cntForDet} playable ${esc(d.name)} list${cntForDet === 1 ? '' : 's'}"` : ''}>
                     <div class="meta-det-row-top">
-                      <span class="meta-det-name">${esc(d.name)}</span>
+                      <span class="meta-det-name">${esc(d.name)}${cntForDet ? ` <span class="meta-det-list-tag">📜 ${cntForDet}</span>` : ''}</span>
                       <span class="meta-det-cnt">${d.wins1st ? `🏆 ${d.wins1st} · ` : ''}<strong>${d.top4s}</strong> Top 4${d.top4s === 1 ? '' : 's'}</span>
                     </div>
                     <div class="meta-det-track">
                       <div class="meta-det-fill" style="width:${Math.max(6, Math.round((d.top4s / maxDet) * 100))}%;background:${fCol};"></div>
                     </div>
                   </div>
-                `).join('')}
+                `;
+                }).join('')}
               </div>
             ` : `<div class="meta-empty sm">No detachment breakdown recorded in this date window.</div>`}
           </div>
 
           <div class="meta-detail-col">
-            <h4 class="meta-sec-title">🏆 Top-Finish Tournament Army Lists (${bundledForFac.length} Playable)</h4>
-            ${bundledForFac.length ? `
+            <h4 class="meta-sec-title">🏆 Recent Winning Lists Across ${distinctDetCount} Different Detachments ${distinctWinDetCount ? `(🏆 ${distinctWinDetCount} 1st-Place)` : ''}</h4>
+            ${previewLists.length ? `
               <div class="meta-compact-lists">
-                ${bundledForFac.slice(0, 4).map((item) => {
+                ${previewLists.map((item) => {
                   const rk = formatRankBadge(item.ranking);
                   return `
                     <div class="meta-compact-list-card">
@@ -1201,17 +1266,27 @@
       const filteredLists = this.subTab === 'lists'
         ? filterBundledLists(this.LISTS_BUNDLE.LISTS, {
             faction: this.listFactionFilter,
+            detachment: this.listDetachmentFilter,
             alliance: this.alliance,
             placement: this.listPlacementFilter,
+            diverseOnly: this.listDiverseOnly,
             query: this.listSearchQuery,
             factionAlliance: this._factionAllianceMap()
           })
         : [];
 
       const listCountsByFac = {};
+      const detMetaByName = new Map();
       for (const item of Object.values((this.LISTS_BUNDLE && this.LISTS_BUNDLE.LISTS) || {})) {
         if (item && item.faction) listCountsByFac[item.faction] = (listCountsByFac[item.faction] || 0) + 1;
+        if (item && item.detachment && (this.listFactionFilter === 'ALL' || item.faction === this.listFactionFilter)) {
+          const cur = detMetaByName.get(item.detachment) || { count: 0, wins1: 0 };
+          cur.count++;
+          if (Number(item.ranking) === 1) cur.wins1++;
+          detMetaByName.set(item.detachment, cur);
+        }
       }
+      const detFilterOpts = Array.from(detMetaByName.entries()).sort((a, b) => (b[1].wins1 - a[1].wins1) || (b[1].count - a[1].count) || a[0].localeCompare(b[0]));
 
       const subBody = this.subTab === 'lists'
         ? `
@@ -1222,9 +1297,16 @@
                 ${(this.META.FACTIONS || []).map((f) => `<option value="${esc(f)}" ${this.listFactionFilter === f ? 'selected' : ''}>${esc(f)} (${listCountsByFac[f] || 0})</option>`).join('')}
               </select>
             </label>
+            <label class="meta-ctrl-lbl">Detachment
+              <select id="selMetaListDetachment" style="max-width:260px;">
+                <option value="ALL" ${this.listDetachmentFilter === 'ALL' ? 'selected' : ''}>All Detachments (${detFilterOpts.length} distinct)</option>
+                ${detFilterOpts.map(([dn, info]) => `<option value="${esc(dn)}" ${this.listDetachmentFilter === dn ? 'selected' : ''}>${info.wins1 ? '🏆 ' : ''}${esc(dn)} (${info.count})</option>`).join('')}
+              </select>
+            </label>
             <div class="meta-pill-group">
               <button type="button" class="meta-pill ${this.listPlacementFilter === 'all' ? 'active' : ''}" data-meta-placement="all">All Top 4s</button>
               <button type="button" class="meta-pill ${this.listPlacementFilter === '1st' ? 'active' : ''}" data-meta-placement="1st">🏆 1st Place Only</button>
+              <button type="button" class="meta-pill ${this.listDiverseOnly ? 'active' : ''}" data-meta-diverse="1" title="Show 1 most recent winning list per distinct detachment for maximum variety">✨ 1 Per Detachment</button>
             </div>
             <div class="meta-pill-group">
               ${['ALL', 'Imperium', 'Chaos', 'Xenos'].map((al) => `

@@ -51,6 +51,7 @@ CSV_FILES = [
     "Detachment_abilities.csv",
     "Stratagems.csv",
     "Datasheets_leader.csv",
+    "Datasheets_enhancements.csv",
 ]
 
 SM_CHAPTER_SOURCES = {
@@ -515,7 +516,13 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "custodes-grav-tank"
         if is_mounted or any(x in n for x in ("jetbike", "vertus", "dawneagle", "gyrfalcon")):
             return "custodes-jetbike"
-        if any(x in n for x in ("trajann", "valerian", "shield-captain", "blade champion")):
+        if "ANATHEMA PSYKANA" in kw or any(x in n for x in ("prosecutor", "witchseeker", "vigilator", "knight-centura", "aleya")):
+            return "custodes-sister-silence"
+        if "blade champion" in n:
+            return "custodes-blade-champion"
+        if "venatari" in n or is_jump:
+            return "ba-sanguinary-guard"
+        if any(x in n for x in ("trajann", "valerian", "shield-captain")):
             return "custodes-trajann"
         if is_term or any(x in n for x in ("allarus", "aquilon", "warden")):
             return "allarus-custodian"
@@ -531,7 +538,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "dreadknight"
         if is_veh or any(x in n for x in ("land raider", "rhino", "razorback")):
             return "sm-land-raider"
-        return "grey-knight-term"
+        if is_term or any(x in n for x in ("terminator", "paladin", "grand master", "draigo", "voldus", "brother-captain", "chaplain", "librarian")):
+            return "grey-knight-term"
+        return "gk-strike-marine"
 
     # Space Marine Chapters & Core Space Marines
     if faction in ("Space Marines", "Blood Angels", "Dark Angels", "Space Wolves", "Black Templars", "Deathwatch"):
@@ -560,6 +569,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
         if is_mounted:
             return "sw-thunderwolf" if "thunderwolf" in n else "sm-outrider-bike"
         # Iconic Space Marine Leader & Support Character sprites (never clone plain Intercessors!)
+        if "techmarine" in n or "iron father" in n or "iron priest" in n:
+            return "sm-techmarine"
         if "apothecary" in n or "sanguinary priest" in n:
             return "sm-apothecary"
         if "chaplain" in n or "judiciar" in n or "asmodai" in n or "grimaldus" in n or "astorath" in n or "lemartes" in n:
@@ -572,21 +583,23 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "ba-sanguinary-guard"
         if faction == "Dark Angels" and (is_term or any(x in n for x in ("deathwing", "lion", "belial", "inner circle"))):
             return "da-deathwing-knight"
-        if faction == "Space Wolves" and not is_jump and not is_term:
-            return "sw-thunderwolf"
         if is_jump or "inceptor" in n or "suppressor" in n or "shrike" in n:
             return "sm-jump-marine"
+        if any(x in n for x in ("aggressor", "centurion", "heavy intercessor", "indomitor")):
+            return "sm-aggressor"
         if is_term:
-            return "eradicator" if any(x in n for x in ("eradicator", "aggressor", "heavy intercessor", "gravis", "centurion")) else "terminator"
-        if any(x in n for x in ("captain", "helbrecht", "calgar", "azrael", "lazarus", "ventris", "sicarius", "he'stan", "adrax", "kantor", "kaius", "ancient", "techmarine")):
+            return "eradicator" if any(x in n for x in ("eradicator", "gravis")) else "terminator"
+        if any(x in n for x in ("scout", "infiltrator", "incursor", "eliminator", "reiver", "phobos", "spectrus")):
+            return "sm-scout"
+        if any(x in n for x in ("captain", "helbrecht", "calgar", "azrael", "lazarus", "ventris", "sicarius", "he'stan", "adrax", "kantor", "kaius", "ancient", "ragnar", "marshal", "execrator")):
             return "sm-captain"
-        if any(x in n for x in ("bladeguard", "sword brethren", "crusader", "champion")):
+        if any(x in n for x in ("bladeguard", "sword brethren", "crusader", "champion", "wolf guard", "headtaker")):
             return "bladeguard"
         if "CHARACTER" in kw and is_inf:
             return "sm-captain"
-        if any(x in n for x in ("hellblaster", "desolation", "devastator", "eliminator")):
+        if any(x in n for x in ("hellblaster", "desolation", "devastator", "sternguard", "infernus")):
             return "hellblaster"
-        if any(x in n for x in ("assault", "reiver", "vanguard", "incursor")):
+        if any(x in n for x in ("assault", "vanguard", "blood claw", "wulfen")):
             return "assault-intercessor"
         return "intercessor"
 
@@ -600,7 +613,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "deff-dread"
         if is_mounted or any(x in n for x in ("warbiker", "wartrike", "deffkopta", "squighog", "wartrakk", "squigmobile", "wazdakka")):
             return "ork-warbiker"
-        if is_veh or any(x in n for x in ("battlewagon", "trukk", "gunwagon", "rig", "buggy", "squigbugg", "snazzwagon", "dragsta", "scrapjet", "boosta-blasta", "mek gun", "bossbunka")):
+        if any(x in n for x in ("trukk", "buggy", "squigbugg", "snazzwagon", "dragsta", "scrapjet", "boosta-blasta")):
+            return "ork-trukk"
+        if is_veh or any(x in n for x in ("battlewagon", "gunwagon", "rig", "mek gun", "bossbunka")):
             return "ork-battlewagon"
         if "ghazghkull" in n:
             return "ghazghkull"
@@ -624,17 +639,25 @@ def assign_model_key(name, faction, keywords, role, wounds):
     if faction == "Chaos Space Marines":
         if is_air or "heldrake" in n:
             return "chaos-heldrake"
-        if "abaddon" in n or ("CHARACTER" in kw and "terminator" in n):
+        if "abaddon" in n:
             return "abaddon"
+        if "helbrute" in n or "defiler" in n:
+            return "csm-helbrute"
         if any(x in n for x in ("rhino", "land raider", "predator", "vindicator", "spartan", "kratos", "sicaran")):
             return "chaos-tank"
         if "daemon prince" in n:
             return "daemon-primarch-red"
         if is_mounted or "biker" in n or "discordant" in n:
             return "chaos-juggernaut"
-        if is_veh or is_mon or is_walk or any(x in n for x in ("fiend", "venomcrawler", "defiler", "helbrute", "lord of skulls")):
+        if is_veh or is_mon or is_walk or any(x in n for x in ("fiend", "venomcrawler", "lord of skulls")):
             return "forgefiend"
-        if any(x in n for x in ("chosen", "possessed", "warp talon", "raptor", "terminator", "obliterator", "lord", "master", "sorcerer", "haarken", "huron", "fabius", "cypher")):
+        if is_jump or any(x in n for x in ("raptor", "warp talon", "haarken")):
+            return "csm-raptor"
+        if is_term or "terminator" in n or "obliterator" in n:
+            return "csm-terminator"
+        if any(x in n for x in ("cultist", "traitor", "fellgor", "commune", "spawn")):
+            return "csm-cultist"
+        if any(x in n for x in ("chosen", "possessed", "lord", "master", "sorcerer", "huron", "fabius", "cypher")):
             return "csm-chosen"
         return "csm-legionaries"
 
@@ -646,12 +669,20 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "daemon-bloodthirster"
         if "angron" in n or "daemon prince" in n or (is_mon and "spawn" not in n):
             return "daemon-primarch-red"
+        if "helbrute" in n or "defiler" in n:
+            return "csm-helbrute"
         if any(x in n for x in ("rhino", "land raider", "predator", "vindicator")):
             return "chaos-tank"
         if is_mounted or any(x in n for x in ("bloodcrusher", "invocatus", "juggernaut")):
             return "chaos-juggernaut"
         if is_veh or is_walk:
             return "forgefiend"
+        if is_term or "terminator" in n:
+            return "csm-terminator"
+        if any(x in n for x in ("eightbound", "slaughterbound", "master of executions", "kharn", "khârn")):
+            return "we-eightbound"
+        if any(x in n for x in ("jakhal", "goremonger", "spawn")):
+            return "csm-cultist"
         if "bloodletter" in n or "flesh hound" in n:
             return "daemon-bloodletter"
         return "berzerker"
@@ -662,11 +693,17 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "daemon-great-unclean"
         if "mortarion" in n or "daemon prince" in n or (is_mon and "spawn" not in n):
             return "daemon-primarch-green"
-        if is_walk or "defiler" in n or "helbrute" in n:
+        if "helbrute" in n or "defiler" in n:
+            return "csm-helbrute"
+        if any(x in n for x in ("bloat-drone", "blight-hauler")):
+            return "dg-bloat-drone"
+        if is_walk:
             return "forgefiend"
-        if is_veh or any(x in n for x in ("plagueburst", "rhino", "land raider", "predator", "blight-hauler", "bloat-drone")):
+        if is_veh or any(x in n for x in ("plagueburst", "rhino", "land raider", "predator")):
             return "dg-plagueburst"
-        if any(x in n for x in ("plaguebearer", "nurgling", "beast of nurgle", "plague drone", "poxwalker")):
+        if is_term or any(x in n for x in ("blightlord", "deathshroud", "typhus", "lord of contagion", "lord of virulence")):
+            return "dg-blightlord"
+        if any(x in n for x in ("plaguebearer", "nurgling", "beast of nurgle", "plague drone", "poxwalker", "spawn")):
             return "daemon-plaguebearer"
         return "plague-marine"
 
@@ -678,10 +715,16 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "daemon-lord-of-change"
         if "magnus" in n or "daemon prince" in n or "mutalith" in n or (is_mon and "spawn" not in n):
             return "daemon-primarch-blue"
+        if "helbrute" in n or "defiler" in n:
+            return "csm-helbrute"
         if any(x in n for x in ("rhino", "land raider", "predator", "vindicator")):
             return "chaos-tank"
         if is_veh or is_walk:
             return "forgefiend"
+        if any(x in n for x in ("ahriman", "sorcerer", "infernal master")):
+            return "ts-sorcerer"
+        if any(x in n for x in ("cultist", "tzaangor", "spawn")):
+            return "csm-cultist"
         if any(x in n for x in ("horror", "flamer", "screamer")):
             return "daemon-pink-horror"
         return "rubric-marine"
@@ -694,12 +737,16 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "am-sentinel"
         if any(x in n for x in ("rogal dorn", "baneblade", "banehammer", "banesword", "doomhammer", "hellhammer", "shadowsword", "stormlord", "stormsword", "macharius", "malcador")):
             return "rogal-dorn"
+        if any(x in n for x in ("basilisk", "manticore", "wyvern", "deathstrike", "hydra", "artillery", "field ordnance", "chimera", "taurox", "hellhound")):
+            return "am-artillery"
         if is_veh:
             return "leman-russ"
         if is_mounted or any(x in n for x in ("rough rider", "death rider", "leontus", "dreir")):
             return "am-cavalry"
         if "ogryn" in n or "bullgryn" in n or "nork" in n:
             return "am-ogryn"
+        if "CHARACTER" in kw or any(x in n for x in ("commissar", "castellan", "command", "creed", "gaunt", "straken", "marbo", "tempestor", "preacher", "psyker")):
+            return "am-commissar"
         return "guardsman"
 
     # Adepta Sororitas
@@ -708,7 +755,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "paragon-warsuit"
         if is_veh or any(x in n for x in ("immolator", "castigator", "exorcist", "rhino")):
             return "sororitas-tank"
-        if any(x in n for x in ("hospitaller", "dialogus", "imagifier", "dogmata", "canoness", "palatine", "junith", "celestine", "aestred")):
+        if is_jump or any(x in n for x in ("seraphim", "zephyrim", "celestine")):
+            return "as-seraphim"
+        if any(x in n for x in ("hospitaller", "dialogus", "imagifier", "dogmata")):
             return "as-hospitaller"
         return "sister-of-battle"
 
@@ -716,15 +765,15 @@ def assign_model_key(name, faction, keywords, role, wounds):
     if faction == "Adeptus Mechanicus":
         if is_air or "archaeopter" in n:
             return "admech-archaeopter"
-        if "datasmith" in n or ("CHARACTER" in kw and is_inf and "cawl" not in n):
-            return "skitarii"
+        if any(x in n for x in ("tech-priest", "dominus", "manipulus", "enginseer", "technoarcheologist", "datasmith", "cawl")):
+            return "admech-tech-priest"
         if is_walk or (not is_inf and any(x in n for x in ("onager", "dunecrawler", "ironstrider", "sydonian dragoon", "dragoon"))):
             return "admech-dunecrawler"
         if is_veh or (not is_inf and any(x in n for x in ("skorpius", "disintegrator", "dunerider"))):
             return "admech-dunecrawler"
         if is_mounted or "serberys" in n:
             return "am-cavalry"
-        if any(x in n for x in ("kataphron", "kastelan", "cawl")):
+        if any(x in n for x in ("kataphron", "kastelan")):
             return "kataphron"
         return "skitarii"
 
@@ -754,9 +803,15 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "aeldari-jetbike"
         if is_veh or (not is_inf and any(x in n for x in ("falcon", "fire prism", "night spinner", "wave serpent", "starweaver", "voidweaver", "vyper", "hornet", "lynx", "scorpion", "cobra", "starfang"))):
             return "aeldari-grav-tank"
-        if any(x in n for x in ("banshee", "jain zar", "scorpion", "karandras", "harlequin", "troupe", "solitaire", "death jester", "shadowseer", "warp spider", "swooping hawk", "baharroth", "lhykhis", "fuegan", "maugan", "asurmen")):
+        if any(x in n for x in ("harlequin", "troupe", "solitaire", "death jester", "shadowseer")):
+            return "aeldari-harlequin"
+        if any(x in n for x in ("farseer", "warlock", "spiritseer", "eldrad")):
+            return "aeldari-farseer"
+        if is_jump or any(x in n for x in ("autarch", "swooping hawk", "baharroth", "warp spider", "lhykhis", "skyreaver")):
+            return "aeldari-autarch"
+        if any(x in n for x in ("banshee", "jain zar", "scorpion", "karandras", "fuegan", "maugan", "asurmen")):
             return "aeldari-banshee"
-        if any(x in n for x in ("wraith", "warlock", "farseer", "spiritseer", "eldrad")):
+        if "wraith" in n:
             return "wraithguard"
         return "aeldari-guardian"
 
@@ -768,23 +823,31 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "aeldari-jetbike"
         if is_veh or is_mon or any(x in n for x in ("raider", "ravager", "venom", "talos", "cronos", "tantalus")):
             return "dru-raider"
+        if is_jump or "scourge" in n:
+            return "aeldari-autarch"
+        if any(x in n for x in ("wych", "lelith", "succubus", "hellion")):
+            return "aeldari-harlequin"
         return "incubi"
 
     # Tyranids
     if faction == "Tyranids":
         if is_air or "gargoyle" in n:
             return "tyr-harpy"
+        if any(x in n for x in ("zoanthrope", "neurotyrant", "venomthrope", "neurothrope", "maleceptor")):
+            return "tyr-zoanthrope"
+        if any(x in n for x in ("lictor", "deathleaper", "leaper", "parasite")):
+            return "tyr-lictor"
         if any(x in n for x in ("tyrannofex", "tervigon", "norn ", "hierophant")):
             return "tyrannofex"
-        if any(x in n for x in ("exocrine", "haruspex", "maleceptor", "psychophage", "biovore", "pyrovore", "toxicrene", "sporocyst", "tyrannocyte")):
+        if any(x in n for x in ("exocrine", "haruspex", "psychophage", "biovore", "pyrovore", "toxicrene", "sporocyst", "tyrannocyte")):
             return "exocrine"
         if any(x in n for x in ("carnifex", "screamer-killer", "old one eye", "trygon", "mawloc", "hive guard", "tyrant guard")):
             return "tyr-carnifex"
-        if is_mon or wounds >= 8:
-            return "hive-tyrant"
         if "winged tyranid prime" in n or "tyranid prime" in n:
             return "tyr-winged-prime"
-        if any(x in n for x in ("genestealer", "broodlord", "lictor", "deathleaper", "leaper", "hormagaunt", "ravener", "tyranid warrior")):
+        if is_mon or wounds >= 8:
+            return "hive-tyrant"
+        if any(x in n for x in ("genestealer", "broodlord", "hormagaunt", "ravener", "tyranid warrior")):
             return "tyr-genestealer"
         return "termagant"
 
@@ -796,7 +859,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "necron-monolith"
         if "c'tan" in n or "silent king" in n:
             return "ctan-nightbringer"
-        if is_walk or any(x in n for x in ("doomstalker", "reanimator", "triarch stalker", "spyder", "seraptek")):
+        if any(x in n for x in ("canoptek wraith", "canoptek spyder", "scarab", "ophydian")):
+            return "necron-wraith"
+        if is_walk or any(x in n for x in ("doomstalker", "reanimator", "triarch stalker", "seraptek")):
             return "necron-doomstalker"
         if is_mounted or "lokhust" in n or "tomb blade" in n:
             return "necron-lokhust"
@@ -804,7 +869,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "doomsday-ark"
         if any(x in n for x in ("plasmancer", "technomancer", "chronomancer", "psychomancer", "geomancer", "orikan", "illuminor", "cryptek")):
             return "necron-cryptek"
-        if any(x in n for x in ("skorpekh", "hexmark", "ophydian", "wraith", "lychguard", "praetorian", "overlord", "lord", "imotekh", "trazyn", "flayed")):
+        if any(x in n for x in ("overlord", "imotekh", "trazyn", "royal warden", "lychguard", "praetorian")) or ("lord" in n and "destroyer" not in n):
+            return "necron-overlord"
+        if any(x in n for x in ("skorpekh", "hexmark", "flayed")):
             return "skorpekh"
         return "necron-warriors"
 
@@ -820,7 +887,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "broadside-battlesuit"
         if is_veh and "BATTLESUIT" not in kw and not is_walk:
             return "tau-hammerhead"
-        if "BATTLESUIT" in kw or any(x in n for x in ("crisis", "commander", "farsight", "shadowsun", "stealth")):
+        if any(x in n for x in ("commander", "farsight", "shadowsun")):
+            return "tau-commander"
+        if "BATTLESUIT" in kw or any(x in n for x in ("crisis", "stealth")):
             return "crisis-battlesuit"
         if "kroot" in n:
             return "tau-kroot"
@@ -1057,10 +1126,120 @@ def parse_unit_abilities(ds_ab_rows, abils_ref):
     return abilities, damaged_at
 
 
-def compile_enhancements(enh_rows, factions_map):
+def extract_enhancement_restriction(desc):
+    """Extract official bearer/unit eligibility restriction from the start of an enhancement description."""
+    if not desc:
+        return ""
+    s = desc.strip()
+    if "cannot be given enhancements" in s.lower():
+        return "Cannot be given Enhancements"
+    m = re.match(r"^([^.]{3,160}?\b(?:models?|units?)\s+only(?:\s*\([^)]*\))?)\.", s, re.I)
+    if m:
+        return re.sub(r"\s+", " ", m.group(1)).strip()
+    return ""
+
+
+def compile_enhancement_eligibility(cache_dir, factions_map, sources_map):
+    """Build exact official 11th Edition enhancement -> eligible unit names map from Datasheets_enhancements.csv."""
+    # Index datasheet metadata + Epic Hero detection
+    kw_by_ds = defaultdict(set)
+    for kr in load_csv(cache_dir, "Datasheets_keywords.csv"):
+        did = (kr.get("datasheet_id") or "").strip()
+        k = strip_html(kr.get("keyword") or "").upper()
+        if did and k:
+            kw_by_ds[did].add(k)
+
+    ds_info = {}
+    for row in load_csv(cache_dir, "Datasheets.csv"):
+        if row.get("virtual") == "true":
+            continue
+        src = sources_map.get(row.get("source_id"), {})
+        sname = norm_faction(src.get("name") or "")
+        if "legend" in sname.lower() or "legend" in (src.get("type") or "").lower():
+            continue
+        did = (row.get("id") or "").strip()
+        name = strip_html(row.get("name") or "")
+        if not did or not name:
+            continue
+        role_low = (row.get("role") or "").lower()
+        is_epic = ("EPIC HERO" in kw_by_ds[did]) or ("epic hero" in role_low)
+        is_char = ("CHARACTER" in kw_by_ds[did]) or ("character" in role_low)
+        ds_info[did] = {"name": name, "isEpic": is_epic, "isChar": is_char}
+
+    # Index raw Wahapedia enhancement_id -> eligible datasheet_ids
+    ds_ids_by_waha_enh = defaultdict(set)
+    de_path = os.path.join(cache_dir, "Datasheets_enhancements.csv")
+    if os.path.exists(de_path):
+        for r in load_csv(cache_dir, "Datasheets_enhancements.csv"):
+            did = (r.get("datasheet_id") or "").strip()
+            eid = (r.get("enhancement_id") or "").strip()
+            if did and eid and did in ds_info:
+                ds_ids_by_waha_enh[eid].add(did)
+
+    # Map each enhancement's app ID -> { isUpgrade, restriction, units }
+    elig_map = {}
+    meta_by_waha_id = {}
+    for r in load_csv(cache_dir, "Enhancements.csv"):
+        waha_eid = (r.get("id") or "").strip()
+        fid = (r.get("faction_id") or "").strip()
+        name = strip_html(r.get("name") or "")
+        if not name or not fid:
+            continue
+        desc = strip_html(r.get("description") or "")
+        dlow = desc.lower()
+        app_id = "waha-enh-" + slugify(fid + "-" + name)[:48]
+        is_upgrade = str(r.get("upgrade") or "").strip().lower() == "true"
+        restriction = extract_enhancement_restriction(desc)
+        blocked = "cannot be given enhancements" in dlow
+
+        allowed_names = set()
+        if not blocked:
+            for did in ds_ids_by_waha_enh.get(waha_eid, ()):
+                info = ds_info[did]
+                # Official 11th Ed Core Rules: Epic Heroes CANNOT take Enhancements
+                # EXCEPT when the Enhancement explicitly names that specific Epic Hero!
+                if info["isEpic"]:
+                    n_low = info["name"].lower()
+                    if n_low not in dlow:
+                        continue
+                allowed_names.add(info["name"])
+
+        entry = {
+            "isUpgrade": is_upgrade,
+            "restriction": restriction,
+            "blocked": blocked,
+            "units": sorted(allowed_names),
+        }
+        meta_by_waha_id[waha_eid] = entry
+        if app_id in elig_map:
+            prev = elig_map[app_id]
+            prev["isUpgrade"] = prev["isUpgrade"] or is_upgrade
+            if restriction and not prev["restriction"]:
+                prev["restriction"] = restriction
+            prev["blocked"] = prev["blocked"] and blocked
+            prev["units"] = sorted(set(prev["units"]) | allowed_names)
+        else:
+            elig_map[app_id] = entry
+
+    # Compact output (omit blocked=False to keep JSON tiny)
+    out_map = {}
+    for eid, info in elig_map.items():
+        obj = {"u": info["units"]}
+        if info["isUpgrade"]:
+            obj["up"] = True
+        if info["restriction"]:
+            obj["r"] = info["restriction"]
+        if info["blocked"]:
+            obj["blocked"] = True
+        out_map[eid] = obj
+    return out_map, meta_by_waha_id
+
+
+def compile_enhancements(enh_rows, factions_map, elig_by_waha=None):
     """Compile official 11th Ed Detachment Enhancements across all factions."""
     out = []
     seen = set()
+    elig_by_waha = elig_by_waha or {}
     for r in enh_rows:
         name = strip_html(r.get("name") or "")
         fid = (r.get("faction_id") or "").strip()
@@ -1069,11 +1248,17 @@ def compile_enhancements(enh_rows, factions_map):
         fname = norm_faction(factions_map.get(fid, fid))
         det = strip_html(r.get("detachment") or "")
         desc = strip_html(r.get("description") or "")
+        if "cannot be given enhancements" in desc.lower():
+            continue
         pts = parse_int(r.get("cost"), 15)
         sig = (fname.lower(), name.lower())
         if sig in seen:
             continue
         seen.add(sig)
+        waha_eid = (r.get("id") or "").strip()
+        emeta = elig_by_waha.get(waha_eid, {})
+        is_upgrade = bool(emeta.get("isUpgrade")) or str(r.get("upgrade") or "").strip().lower() == "true"
+        restriction = emeta.get("restriction") or extract_enhancement_restriction(desc)
 
         dlow = desc.lower()
         eff = {}
@@ -1141,7 +1326,7 @@ def compile_enhancements(enh_rows, factions_map):
 
         # Only include enhancements that either have a parsed combat effect OR belong to an active detachment
         summary = ", ".join(summary_parts) if summary_parts else (det or "Detachment Ability")
-        out.append({
+        item = {
             "id": "waha-enh-" + slugify(fid + "-" + name)[:48],
             "name": name,
             "faction": fname,
@@ -1152,7 +1337,12 @@ def compile_enhancements(enh_rows, factions_map):
             "summary": summary,
             "description": desc[:260] + ("…" if len(desc) > 260 else ""),
             "effect": eff,
-        })
+        }
+        if is_upgrade:
+            item["isUpgrade"] = True
+        if restriction:
+            item["restriction"] = restriction
+        out.append(item)
     return out
 
 
@@ -1254,8 +1444,10 @@ def parse_cost_tiers(cost_rows):
     return [{"models": k, "pts": v} for k, v in sorted(tiers.items())]
 
 
-def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, last_updated):
+def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, last_updated, enh_elig_map=None, enh_elig_by_waha=None):
     """Compile all 11th Ed Core Stratagems, Army Rules, Detachments, Detachment Stratagems, Enhancements & Unit Cost Tiers."""
+    enh_elig_map = enh_elig_map or {}
+    enh_elig_by_waha = enh_elig_by_waha or {}
     # 1. Core Stratagems (10 official 11th Edition Core Stratagems)
     raw_strats = load_csv(cache_dir, "Stratagems.csv")
     core_strats = []
@@ -1313,18 +1505,30 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, last_u
     for r in load_csv(cache_dir, "Enhancements.csv"):
         did = (r.get("detachment_id") or "").strip()
         fid = (r.get("faction_id") or "").strip()
+        waha_eid = (r.get("id") or "").strip()
         if not did:
             continue
         name = strip_html(r.get("name") or "")
         if not name:
             continue
-        en_by_det[did].append({
+        raw_desc = format_rich_text(r.get("description") or "")
+        if "cannot be given enhancements" in raw_desc.lower():
+            continue
+        emeta = enh_elig_by_waha.get(waha_eid, {})
+        is_upgrade = bool(emeta.get("isUpgrade")) or str(r.get("upgrade") or "").strip().lower() == "true"
+        restriction = emeta.get("restriction") or extract_enhancement_restriction(strip_html(r.get("description") or ""))
+        eobj = {
             "id": "waha-enh-" + slugify(fid + "-" + name)[:48],
             "name": name,
             "pts": max(0, parse_int(r.get("cost"), 0)),
             "legend": strip_html(r.get("legend") or ""),
-            "description": format_rich_text(r.get("description") or ""),
-        })
+            "description": raw_desc,
+        }
+        if is_upgrade:
+            eobj["isUpgrade"] = True
+        if restriction:
+            eobj["restriction"] = restriction
+        en_by_det[did].append(eobj)
 
     # 3. Official Detachment Points (1-3 DP), Force Disposition & Type from Detachments.csv
     det_csv_info = {}
@@ -1498,6 +1702,7 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, last_u
         "DETACHMENTS": detachments,
         "COST_TIERS": cost_tiers,
         "LEADERS": leaders_map,
+        "ENHANCEMENT_ELIGIBILITY": enh_elig_map,
     }
 
 
@@ -2007,8 +2212,11 @@ def main():
     with open(OUT_ROSTER_JS, "w", encoding="utf-8", newline="\n") as f:
         f.write(roster_js)
 
+    # Compile official Wahapedia Enhancement -> Eligible Units table from Datasheets_enhancements.csv
+    enh_elig_map, enh_elig_by_waha = compile_enhancement_eligibility(args.cache, factions_map, sources_map)
+
     # Compile official Wahapedia detachment enhancements
-    enh_compiled = compile_enhancements(load_csv(args.cache, "Enhancements.csv"), factions_map)
+    enh_compiled = compile_enhancements(load_csv(args.cache, "Enhancements.csv"), factions_map, enh_elig_by_waha)
     enh_js = (
         "/**\n"
         f" * Warhammer 40,000 — Official 11th Edition Detachment Enhancements ({len(enh_compiled)} entries)\n"
@@ -2035,7 +2243,7 @@ def main():
         f.write(enh_js)
 
     # Compile official 11th Edition Codex Data: Detachments, Detachment Rules, Stratagems, Army Rules & Exact Cost Tiers!
-    codex_data = compile_codex_data(args.cache, factions_map, sources_map, costs_by_ds, last_updated)
+    codex_data = compile_codex_data(args.cache, factions_map, sources_map, costs_by_ds, last_updated, enh_elig_map, enh_elig_by_waha)
     codex_js = (
         "/**\n"
         f" * Warhammer 40,000 — Official 11th Edition Codex Data ({len(codex_data['DETACHMENTS'])} Detachments, {codex_data['TOTAL_STRATAGEMS']} Stratagems)\n"

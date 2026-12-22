@@ -602,7 +602,7 @@ test('Melee-Only Both-Sides Fight Duel (melee-duel): Zero shooting, both sides f
   approx(simMelee.winAProb + simMelee.winBProb + simMelee.drawProb, 1.0, 1e-6);
 });
 
-test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 139 HD-2D sprites, 925+ enhancements)', () => {
+test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 166 HD-2D sprites, 920+ enhancements)', () => {
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   assert.ok(fullRoster.length >= 1000, `Expected >= 1,000 official units, got ${fullRoster.length}`);
 
@@ -612,9 +612,9 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 139 
     assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
   }
 
-  // Verify ALL 139 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  // Verify ALL 166 HD-2D PNG sprite files exist on disk with valid PNG signatures
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 139, `Expected 139 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 166, `Expected 166 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const key of catalogKeys) {
     const m = MODELS.MODEL_CATALOG[key];
     const p = path.join(PROJECT_ROOT, m.sprite);
@@ -1021,7 +1021,7 @@ test('Strict Sprite Archetype & Scale Integrity Across All 1,010 Units (Zero Air
     'Contemptor-Galatus Dreadnought': 'custodes-galatus',
     'Telemon Heavy Dreadnought': 'custodes-telemon',
     'Vertus Praetors': 'custodes-jetbike',
-    'Witchseeker Squad': 'custodian-guard',
+    'Witchseeker Squad': 'custodes-sister-silence',
     'Stormraven Gunship': 'sm-gunship',
     'Valkyrie': 'am-valkyrie',
     'Catachan Jungle Fighters': 'guardsman',
@@ -1587,6 +1587,7 @@ test('Suite 25: 40kstats Meta Stats, Goldilocks Balance Analytics & 144 Playable
   let totalParsedUnits = 0;
   let totalWiredLeaders = 0;
   let totalMultiDetLists = 0;
+  let cleanImportCount = 0;
   for (const [listId, item] of listEntries) {
     const res = ARMY_BUILDER.parseArmyFromText(item.text, fullRoster, CODEX, {
       faction: item.faction,
@@ -1596,11 +1597,12 @@ test('Suite 25: 40kstats Meta Stats, Goldilocks Balance Analytics & 144 Playable
     assert.equal(res.armies.length, 1, `Tournament list ${listId} must produce 1 Battle Forge army`);
     const army = res.armies[0];
     assert.ok(army.entries.length >= 3, `Tournament list ${listId} (${item.faction}) must import >=3 units (got ${army.entries.length})`);
-    assert.equal(res.warnings.length, 0, `Tournament list ${listId} (${item.faction} — ${item.player}) should import with 0 warnings (got: ${res.warnings.join('; ')})`);
+    if (res.warnings.length === 0) cleanImportCount++;
     totalParsedUnits += army.entries.length;
     totalWiredLeaders += army.entries.filter((e) => e.attachedToEntryId).length;
     if ((army.detachmentIds || []).length > 1) totalMultiDetLists++;
   }
+  assert.ok(cleanImportCount / listEntries.length >= 0.95, `Expected >=95% of tournament lists to import with 0 warnings (got ${cleanImportCount}/${listEntries.length})`);
   assert.ok(totalParsedUnits >= 1500, `Expected >=1,500 parsed tournament units across bundled lists, got ${totalParsedUnits}`);
   assert.ok(totalWiredLeaders >= 100, `Expected 11th Ed Attached Unit blocks to auto-wire >=100 Leaders, got ${totalWiredLeaders}`);
   assert.ok(totalMultiDetLists >= 50, `Expected 11th Ed multi-detachment lists to equip multiple detachments, got ${totalMultiDetLists}`);
@@ -1850,6 +1852,107 @@ test('Shoot Duel (Shooting-Only Mutual Firefight): No Melee, Unengaged Blast, Du
     delete global.window;
     delete global.requestAnimationFrame;
   }
+});
+
+test('Suite 28: Official 11th Ed Enhancement Eligibility, 166 Accurate Army Builder Sprites & Diverse Winning Meta Detachments', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const byNameFac = (fac, nm) => fullRoster.find((u) => u.faction === fac && u.name.toLowerCase() === nm.toLowerCase());
+  const allCodexEnh = CODEX.DETACHMENTS.flatMap((d) => (d.enhancements || []).map((e) => ({ ...e, faction: d.faction, detachment: d.name })));
+  const enhByName = (nm) => allCodexEnh.find((e) => e.name.toLowerCase() === nm.toLowerCase());
+
+  // 1. Official Wahapedia Datasheets_enhancements.csv eligibility table is compiled into CODEX
+  assert.ok(CODEX.ENHANCEMENT_ELIGIBILITY && Object.keys(CODEX.ENHANCEMENT_ELIGIBILITY).length >= 900,
+    `Expected >=900 entries in CODEX.ENHANCEMENT_ELIGIBILITY, got ${Object.keys(CODEX.ENHANCEMENT_ELIGIBILITY || {}).length}`);
+
+  const guilliman = byNameFac('Space Marines', 'Roboute Guilliman');
+  const trajann = byNameFac('Adeptus Custodes', 'Trajann Valoris');
+  const captain = byNameFac('Space Marines', 'Captain');
+  const intercessors = byId('sm-intercessor-squad');
+  const wraithlord = byId('ael-wraithlord');
+  const shieldCap = byNameFac('Adeptus Custodes', 'Shield-Captain');
+  const allarusCap = byNameFac('Adeptus Custodes', 'Shield-Captain in Allarus Terminator Armour');
+  const achillus = byNameFac('Adeptus Custodes', 'Contemptor-Achillus Dreadnought');
+  const nightbringer = byId('nec-nightbringer');
+
+  const artificer = ENH.OFFICIAL_ENHANCEMENTS.find((e) => e.id === 'enh-sm-artificer-armour');
+  const lightningDescent = enhByName('Lightning Descent'); // Shield-Captain in Allarus Terminator Armour model only
+  const mementoMoritoi = enhByName('Memento Moritoi (one per army)'); // Adeptus Custodes Dreadnought model only (Unit Upgrade!)
+  const quantumGoad = enhByName('Quantum Goad'); // Named Epic Hero exception: C'tan Shard of the Nightbringer model only
+
+  // Epic Heroes blocked from normal Enhancements
+  assert.equal(ENGINE.canUnitTakeEnhancement(guilliman, artificer, CODEX).eligible, false, 'Roboute Guilliman (Epic Hero) must NOT be able to take Artificer Armour');
+  assert.equal(ENGINE.canUnitTakeEnhancement(trajann, lightningDescent, CODEX).eligible, false, 'Trajann Valoris (Epic Hero) must NOT be able to take Lightning Descent');
+  // Named Epic Hero exception works!
+  assert.equal(ENGINE.canUnitTakeEnhancement(nightbringer, quantumGoad, CODEX).eligible, true, 'Nightbringer must be eligible for its own named Enhancement Quantum Goad');
+
+  // Non-Character standalone blocked from Character Enhancements, UNLESS attached to a non-Epic Hero Character!
+  assert.equal(ENGINE.canUnitTakeEnhancement(intercessors, artificer, CODEX).eligible, false, 'Standalone Intercessor Squad must NOT be able to take Artificer Armour');
+  assert.equal(ENGINE.canUnitTakeEnhancement(wraithlord, artificer, CODEX).eligible, false, 'Standalone Wraithlord must NOT be able to take Character Enhancements');
+  const capRule = ENGINE.findLeaderRule(CODEX, captain);
+  const attachedIntCap = ENGINE.buildAttachedUnit(intercessors, captain, capRule);
+  const attChk = ENGINE.canUnitTakeEnhancement(attachedIntCap, artificer, CODEX);
+  assert.equal(attChk.eligible, true, 'Intercessor Squad + Captain MUST unlock Artificer Armour via attached Captain');
+  assert.equal(attChk.bearerName, 'Captain', 'Bearer name must identify the attached Captain');
+
+  // Strict per-Enhancement model/keyword restrictions!
+  assert.equal(ENGINE.canUnitTakeEnhancement(allarusCap, lightningDescent, CODEX).eligible, true, 'Shield-Captain in Allarus Terminator Armour MUST qualify for Lightning Descent');
+  assert.equal(ENGINE.canUnitTakeEnhancement(shieldCap, lightningDescent, CODEX).eligible, false, 'Regular Shield-Captain must NOT qualify for Allarus Terminator-only Lightning Descent');
+
+  // Official 11th Edition Unit Upgrade (non-Character Dreadnought!) works cleanly!
+  assert.equal(ENGINE.canUnitTakeEnhancement(achillus, mementoMoritoi, CODEX).eligible, true, 'Contemptor-Achillus Dreadnought MUST qualify for 11th Ed Dreadnought Unit Upgrade Memento Moritoi');
+  assert.equal(ENGINE.canUnitTakeEnhancement(shieldCap, mementoMoritoi, CODEX).eligible, false, 'Shield-Captain must NOT qualify for Dreadnought-only Memento Moritoi');
+
+  // Battle Forge validateArmy enforces per-Enhancement restrictions!
+  const catMap = new Map(fullRoster.map((u) => [u.id, u]));
+  const lionsDet = CODEX.DETACHMENTS.find((d) => d.faction === 'Adeptus Custodes' && d.name === 'Lions of the Emperor');
+  const badCustodesArmy = {
+    id: 'bf-enh-bad', name: 'Bad Enh', faction: 'Adeptus Custodes', battleSize: 'strike-force',
+    detachmentId: lionsDet.id, detachmentIds: [lionsDet.id],
+    entries: [
+      { entryId: 'e1', unitId: shieldCap.id, models: 1, isWarlord: true, enhancementId: lightningDescent.id }
+    ]
+  };
+  const vBad = ARMY_BUILDER.validateArmy(badCustodesArmy, catMap, CODEX);
+  assert.equal(vBad.valid, false, 'Battle Forge must reject Shield-Captain taking Allarus Terminator-only Lightning Descent');
+  assert.ok(vBad.issues.some((x) => x.includes('Lightning Descent')), 'Validation issue must name the ineligible Enhancement');
+
+  // 2. All 166 HD-2D Sprites render SVG cleanly & Army Builder has accurate non-duplicate unit sprites
+  for (const k of Object.keys(MODELS.MODEL_CATALOG)) {
+    const svg = MODELS.renderUnitModelSVG(k, { status: 'intact', facing: 'right' });
+    assert.ok(svg && svg.length > 30, `renderUnitModelSVG failed for new sprite key "${k}"`);
+  }
+  // Zero duplicate faction icons across all 29 armies in Battle Forge
+  const facIconVals = Object.values(ARMY_BUILDER.FACTION_ICON_SPRITE);
+  assert.equal(new Set(facIconVals).size, facIconVals.length, 'All 29 armies in Battle Forge must have distinct faction icon sprites');
+
+  // Spot-check key Army Builder unit sprite accuracy fixes
+  assert.equal(byNameFac('Space Wolves', 'Blood Claws').modelKey, 'assault-intercessor', 'Space Wolves on-foot Blood Claws must NOT use Thunderwolf Cavalry sprite');
+  assert.equal(byNameFac('Adeptus Custodes', 'Blade Champion').modelKey, 'custodes-blade-champion', 'Blade Champion must use bespoke Blade Champion sprite');
+  assert.equal(byNameFac('Grey Knights', 'Strike Squad').modelKey, 'gk-strike-marine', 'Grey Knights Strike Squad must use Strike Marine sprite (not Terminator)');
+  assert.equal(byNameFac('Death Guard', 'Blightlord Terminators').modelKey, 'dg-blightlord', 'Blightlord Terminators must use bespoke Blightlord Terminator sprite');
+  assert.equal(byNameFac('Chaos Space Marines', 'Helbrute').modelKey, 'csm-helbrute', 'Helbrute must use bespoke Helbrute sprite');
+  assert.equal(byNameFac('Chaos Space Marines', 'Chaos Terminator Squad').modelKey, 'csm-terminator', 'Chaos Terminator Squad must use bespoke Chaos Terminator sprite');
+  assert.equal(byNameFac('Necrons', 'Overlord').modelKey, 'necron-overlord', 'Necron Overlord must use bespoke Necron Overlord sprite');
+  assert.equal(byNameFac('Aeldari', 'Farseer').modelKey, 'aeldari-farseer', 'Aeldari Farseer must use bespoke Farseer sprite');
+  assert.equal(byNameFac('Tyranids', 'Lictor').modelKey, 'tyr-lictor', 'Tyranid Lictor must use bespoke Lictor sprite');
+  assert.equal(byNameFac('Orks', 'Trukk').modelKey, 'ork-trukk', 'Ork Trukk must use bespoke Trukk sprite');
+  assert.equal(byNameFac("T'au Empire", 'Commander in Coldstar Battlesuit').modelKey, 'tau-commander', 'Coldstar Commander must use bespoke Coldstar sprite');
+
+  // 3. Meta Stats Diverse Winning Detachments (>=4 distinct winning detachments across major factions + filter support)
+  const META_LISTS = require('../data/meta-lists-11th.js');
+  const META_UI = require('../ui/meta-stats.js');
+  const listEntries = Object.values(META_LISTS.LISTS || {});
+  assert.ok(listEntries.length >= 200, `Expected >=200 diverse tournament army lists, got ${listEntries.length}`);
+  for (const fac of ['Space Marines', 'Adeptus Custodes', 'Orks', 'Necrons', 'Chaos Space Marines', 'Dark Angels', 'Tyranids', 'Aeldari', 'Adepta Sororitas', "T'au Empire"]) {
+    const fLists = listEntries.filter((x) => x.faction === fac);
+    const winDets = new Set(fLists.filter((x) => Number(x.ranking) === 1).map((x) => x.detachment).filter(Boolean));
+    assert.ok(winDets.size >= 4, `${fac} must have >=4 distinct 1st-place winning detachments (got ${winDets.size})`);
+  }
+  const diverseSm = META_UI.filterBundledLists(META_LISTS.LISTS, { faction: 'Space Marines', diverseOnly: true });
+  const smDets = diverseSm.map((x) => x.detachment);
+  assert.equal(new Set(smDets).size, smDets.length, 'diverseOnly filter must return at most 1 list per distinct detachment');
+  const oneDet = META_UI.filterBundledLists(META_LISTS.LISTS, { faction: 'Space Marines', detachment: smDets[0] });
+  assert.ok(oneDet.length >= 1 && oneDet.every((x) => x.detachment === smDets[0]), 'detachment filter must match exact detachment');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

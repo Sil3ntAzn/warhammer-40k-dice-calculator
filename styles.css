@@ -4706,6 +4706,120 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   gap: 4px;
 }
 
+/* Official 11th Edition Enhancement Eligibility & Clickable Meta Detachments */
+.enh-elig-pill {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #a78bfa;
+  background: rgba(139, 92, 246, 0.14);
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  border-radius: 999px;
+  padding: 1px 7px;
+  vertical-align: middle;
+}
+.enh-inelig-note {
+  font-size: 11.5px;
+  color: #f87171;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.enh-elig-banner {
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 12px;
+  margin-bottom: 11px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.enh-elig-banner.ok {
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.38);
+  color: #6ee7b7;
+}
+.enh-elig-banner.blocked {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.38);
+  color: #fca5a5;
+}
+[data-theme="light"] .enh-elig-banner.ok { color: #065f46; }
+[data-theme="light"] .enh-elig-banner.blocked { color: #991b1b; }
+.enh-card.ineligible {
+  opacity: 0.62;
+  border-style: dashed;
+}
+.enh-card-restr {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 5px;
+  margin-bottom: 5px;
+  display: inline-block;
+}
+.enh-card-restr.ok {
+  background: rgba(16, 185, 129, 0.12);
+  color: #34d399;
+}
+.enh-card-restr.no {
+  background: rgba(239, 68, 68, 0.14);
+  color: #f87171;
+}
+.bf-enh-locked {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px dashed rgba(239, 68, 68, 0.32);
+  border-radius: 6px;
+  padding: 3px 8px;
+}
+.bf-select-invalid {
+  border-color: var(--danger) !important;
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.45);
+}
+.bf-enh-restr {
+  font-size: 11px;
+  color: var(--primary);
+  font-weight: 650;
+  margin: 3px 0 4px;
+}
+.bf-upg-pill {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.16);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  vertical-align: middle;
+}
+.meta-det-row.clickable {
+  cursor: pointer;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  border-radius: 6px;
+  transition: background 0.14s ease;
+}
+.meta-det-row.clickable:hover {
+  background: rgba(212, 166, 74, 0.11);
+}
+.meta-det-list-tag {
+  display: inline-block;
+  margin-left: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-radius: 999px;
+  padding: 0 6px;
+}
+
 /* Mobile Phone Polish for Meta Stats Tab (Zero Horizontal Overflow!) */
 @media (max-width: 768px) {
   .meta-header { padding: 11px 10px 0; gap: 10px; }

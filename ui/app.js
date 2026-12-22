@@ -187,6 +187,24 @@
     }
   }
 
+  function pruneIllegalArenaEnhancements(side, silent) {
+    const unit = side === 'attacker' ? state.attacker : state.defender;
+    const opts = side === 'attacker' ? state.options.attacker : state.options.defender;
+    if (!unit || !opts || !Array.isArray(opts.enhancements) || !opts.enhancements.length) return;
+    const removed = [];
+    opts.enhancements = opts.enhancements.filter((en) => {
+      const chk = ENGINE.canUnitTakeEnhancement(unit, en, CODEX);
+      if (!chk.eligible) {
+        removed.push(en.name);
+        return false;
+      }
+      return true;
+    });
+    if (removed.length && !silent) {
+      showToast(`🚫 Removed ineligible enhancement${removed.length > 1 ? 's' : ''}: ${removed.join(', ')}`);
+    }
+  }
+
   function attachAttackerLeader(leaderId, supportId) {
     const curModels = state.attacker ? state.attacker.models : 1;
     const base = deepClone(getCatalogUnit(state.attackerId));
@@ -205,6 +223,7 @@
       state.attacker = base;
       setAttackerModelCount(curModels);
       state.options.attacker.activeAbilities = initAbilityMap(state.attacker, 'attacker');
+      pruneIllegalArenaEnhancements('attacker');
       return;
     }
     const leaders = chosenIds.map((id) => getCatalogUnit(id)).filter(Boolean);
@@ -221,6 +240,7 @@
     for (const ab of (merged.abilities || [])) {
       if (ab.fromLeader) state.options.attacker.activeAbilities[ab.id] = true;
     }
+    pruneIllegalArenaEnhancements('attacker');
   }
 
   function setAttackerModelCount(newCount) {
@@ -291,6 +311,7 @@
       state.defender = base;
       state.options.defender.models = curModels;
       state.options.defender.activeAbilities = initAbilityMap(base, 'defender');
+      pruneIllegalArenaEnhancements('defender');
       return;
     }
     const leaders = chosenIds.map((id) => getCatalogUnit(id)).filter(Boolean);
@@ -303,6 +324,7 @@
     for (const ab of (merged.abilities || [])) {
       if (ab.fromLeader) state.options.defender.activeAbilities[ab.id] = true;
     }
+    pruneIllegalArenaEnhancements('defender');
   }
 
   function buildLeaderOptionsHTML(bodyguardUnit, selectedLeaderId, slotRole) {
@@ -834,6 +856,8 @@
     }
 
     const atkAbilities = (u.abilities || []).filter((ab) => ab.role === 'attacker' || ab.role === 'both');
+    const atkSideCatalog = state.enhancementCatalog.filter((e) => e.role === 'attacker' || e.role === 'both');
+    const atkEnhElig = ENGINE.getUnitEnhancementEligibility(u, CODEX, atkSideCatalog);
     const chargeProb = charge2D6Prob(state.options.charge.distance, state.options.charge.reroll);
 
     const advAtkOpen = o.hitMod !== 0 || o.woundMod !== 0 || o.hitReroll !== 'none' || o.woundReroll !== 'none' || o.critHitOn !== 6 || o.indirectFire || o.lethalMode !== 'optimal' || Boolean(o.fightOnDeathOn) || Boolean(o.fnp) || Boolean(o.armorOfContempt);
@@ -917,12 +941,12 @@
         </div>
       ` : ''}
 
-      <!-- Enhancements (Add / Remove Official & Custom) -->
+      <!-- Enhancements (Official 11th Ed Eligibility Enforced!) -->
       <div class="section-subhead">
-        <span>Detachment Enhancements (${o.enhancements.length})</span>
+        <span>Detachment Enhancements (${o.enhancements.length})${atkEnhElig.canTakeAny && atkEnhElig.charBearerNames.length ? ` <span class="enh-elig-pill">★ ${esc(atkEnhElig.charBearerNames.join(' / '))}</span>` : (atkEnhElig.canTakeAny && atkEnhElig.upgradeCount > 0 ? ` <span class="enh-elig-pill">★ ${atkEnhElig.upgradeCount} Unit Upgrade${atkEnhElig.upgradeCount === 1 ? '' : 's'}</span>` : '')}</span>
         <div style="display:flex;gap:6px;align-items:center;">
           ${o.enhancements.length ? `<button type="button" class="btn btn-sm" id="btnClearAtkEnh" style="color:var(--danger);padding:2px 7px;">Clear</button>` : ''}
-          <button type="button" class="btn btn-sm" id="btnAddAtkEnh" style="border-color:var(--both);color:var(--both);">＋ Add Enhancement</button>
+          <button type="button" class="btn btn-sm" id="btnAddAtkEnh" ${atkEnhElig.canTakeAny ? 'style="border-color:var(--both);color:var(--both);"' : 'disabled title="' + esc(atkEnhElig.reason) + '" style="opacity:0.55;cursor:not-allowed;"'}>${atkEnhElig.canTakeAny ? '＋ Add Enhancement' : '🚫 Ineligible'}</button>
         </div>
       </div>
       <div class="enh-bar">
@@ -933,7 +957,9 @@
             ${en.pts ? `<span class="enh-pts">${en.pts}pts</span>` : ''}
             <button type="button" class="enh-rm" data-rm-atk-enh="${esc(en.id)}" title="Remove ${esc(en.name)}" aria-label="Remove ${esc(en.name)}">×</button>
           </span>
-        `).join('') : `<span style="font-size:12px;color:var(--dim);">No enhancements equipped — click <strong>＋ Add Enhancement</strong> to attach detachment or custom upgrades.</span>`}
+        `).join('') : (atkEnhElig.canTakeAny
+          ? `<span style="font-size:12px;color:var(--dim);">No enhancements equipped — click <strong>＋ Add Enhancement</strong> (${atkEnhElig.eligibleCount} official 11th Ed eligible).</span>`
+          : `<span class="enh-inelig-note">🚫 ${esc(atkEnhElig.reason)}</span>`)}
       </div>
 
       <!-- Tactical Conditions Bar (Clean Beginner-Friendly Essentials + Dual-Unit 11th Ed Cover!) -->
@@ -1472,12 +1498,16 @@
         </div>
       ` : ''}
 
-      <!-- Defender Enhancements (Add / Remove Official & Custom) -->
+      <!-- Defender Enhancements (Official 11th Ed Eligibility Enforced!) -->
+      ${(() => {
+        const defSideCatalog = state.enhancementCatalog.filter((e) => e.role === 'defender' || e.role === 'both');
+        const defEnhElig = ENGINE.getUnitEnhancementEligibility(u, CODEX, defSideCatalog);
+        return `
       <div class="section-subhead">
-        <span>Defender Enhancements (${o.enhancements.length})</span>
+        <span>Defender Enhancements (${o.enhancements.length})${defEnhElig.canTakeAny && defEnhElig.charBearerNames.length ? ` <span class="enh-elig-pill">★ ${esc(defEnhElig.charBearerNames.join(' / '))}</span>` : (defEnhElig.canTakeAny && defEnhElig.upgradeCount > 0 ? ` <span class="enh-elig-pill">★ ${defEnhElig.upgradeCount} Unit Upgrade${defEnhElig.upgradeCount === 1 ? '' : 's'}</span>` : '')}</span>
         <div style="display:flex;gap:6px;align-items:center;">
           ${o.enhancements.length ? `<button type="button" class="btn btn-sm" id="btnClearDefEnh" style="color:var(--danger);padding:2px 7px;">Clear</button>` : ''}
-          <button type="button" class="btn btn-sm" id="btnAddDefEnh" style="border-color:var(--both);color:var(--both);">＋ Add Enhancement</button>
+          <button type="button" class="btn btn-sm" id="btnAddDefEnh" ${defEnhElig.canTakeAny ? 'style="border-color:var(--both);color:var(--both);"' : 'disabled title="' + esc(defEnhElig.reason) + '" style="opacity:0.55;cursor:not-allowed;"'}>${defEnhElig.canTakeAny ? '＋ Add Enhancement' : '🚫 Ineligible'}</button>
         </div>
       </div>
       <div class="enh-bar">
@@ -1488,8 +1518,11 @@
             ${en.pts ? `<span class="enh-pts">${en.pts}pts</span>` : ''}
             <button type="button" class="enh-rm" data-rm-def-enh="${esc(en.id)}" title="Remove ${esc(en.name)}" aria-label="Remove ${esc(en.name)}">×</button>
           </span>
-        `).join('') : `<span style="font-size:12px;color:var(--dim);">No defensive enhancements equipped — click <strong>＋ Add Enhancement</strong> to attach (e.g. Artificer Armour, Supa-Cybork, Auric Mantle).</span>`}
-      </div>
+        `).join('') : (defEnhElig.canTakeAny
+          ? `<span style="font-size:12px;color:var(--dim);">No defensive enhancements equipped — click <strong>＋ Add Enhancement</strong> (${defEnhElig.eligibleCount} official 11th Ed eligible).</span>`
+          : `<span class="enh-inelig-note">🚫 ${esc(defEnhElig.reason)}</span>`)}
+      </div>`;
+      })()}
 
       <!-- 11th Edition Defensive Rules & Modifiers -->
       <div class="section-subhead">
@@ -3097,9 +3130,11 @@
 
     const body = document.getElementById('enhancementsModalBody');
     let activeTab = 'library'; // 'library' | 'custom'
-    let filterMode = 'faction'; // 'faction' | 'all' | 'universal' | 'custom'
+    let filterMode = 'eligible'; // 'eligible' | 'faction' | 'all' | 'custom'
     let searchText = '';
 
+    const sideEligibleBase = state.enhancementCatalog.filter((e) => e.role === side || e.role === 'both');
+    const unitEnhStatus = ENGINE.getUnitEnhancementEligibility(unit, CODEX, sideEligibleBase);
     const isEquipped = (id) => equippedList.some((e) => e.id === id);
 
     const toggleEquip = (enhObj) => {
@@ -3108,8 +3143,13 @@
         equippedList.splice(idx, 1);
         showToast(`Removed ${enhObj.name}`);
       } else {
+        const chk = ENGINE.canUnitTakeEnhancement(unit, enhObj, CODEX);
+        if (!chk.eligible) {
+          showToast(`🚫 ${unit.name} cannot take ${enhObj.name}: ${chk.reason}`);
+          return;
+        }
         equippedList.push(deepClone(enhObj));
-        showToast(`Equipped ★ ${enhObj.name}`);
+        showToast(`Equipped ★ ${enhObj.name}${chk.bearerName ? ` on ${chk.bearerName}` : ''}`);
       }
       if (side === 'defender') state.options.defender.woundedFirstModelHp = null;
       recomputeAndRender(false);
@@ -3121,6 +3161,8 @@
       const matchingCatalog = state.enhancementCatalog.filter((en) => {
         const roleOk = en.role === side || en.role === 'both';
         if (!roleOk) return false;
+        const chk = ENGINE.canUnitTakeEnhancement(unit, en, CODEX);
+        if (filterMode === 'eligible' && !chk.eligible) return false;
         if (filterMode === 'faction') {
           const sameFac = en.faction === unit.faction || en.faction === 'Universal'
             || (smChapters.has(unit.faction) && en.faction === 'Space Marines');
@@ -3138,15 +3180,27 @@
         }
         return true;
       });
+      // Sort eligible enhancements first when browsing faction/all
+      matchingCatalog.sort((a, b) => {
+        const ea = ENGINE.canUnitTakeEnhancement(unit, a, CODEX).eligible ? 0 : 1;
+        const eb = ENGINE.canUnitTakeEnhancement(unit, b, CODEX).eligible ? 0 : 1;
+        if (ea !== eb) return ea - eb;
+        return a.name.localeCompare(b.name);
+      });
       const shownCatalog = matchingCatalog.slice(0, 90);
 
       body.innerHTML = `
+        <div class="enh-elig-banner ${unitEnhStatus.canTakeAny ? 'ok' : 'blocked'}">
+          <strong>${unitEnhStatus.canTakeAny ? '✓ Official 11th Ed Enhancement Eligible:' : '🚫 Not Eligible for Standard Enhancements:'}</strong>
+          <span>${esc(unitEnhStatus.reason)}</span>
+        </div>
+
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
           <div class="tab-strip">
             <button type="button" class="tab-btn ${activeTab === 'library' ? 'active' : ''}" data-enh-tab="library">
-              ★ Official &amp; Saved (${state.enhancementCatalog.filter((e) => e.role === side || e.role === 'both').length})
+              ★ Official &amp; Saved (${unitEnhStatus.eligibleCount} Eligible)
             </button>
-            <button type="button" class="tab-btn ${activeTab === 'custom' ? 'active' : ''}" data-enh-tab="custom">
+            <button type="button" class="tab-btn ${activeTab === 'custom' ? 'active' : ''}" data-enh-tab="custom" ${unitEnhStatus.charBearerNames.length ? '' : 'disabled title="Only non-Epic Hero Characters can take custom Enhancements"'}>
               ＋ Create Custom Enhancement
             </button>
           </div>
@@ -3171,19 +3225,20 @@
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">
             <input type="text" id="inpEnhSearch" value="${esc(searchText)}" placeholder="Search enhancements (e.g. Fire Discipline, Artificer, FNP, Stealth)…" style="flex:1;min-width:200px;" />
             <div class="tab-strip">
-              <button type="button" class="tab-btn ${filterMode === 'faction' ? 'active' : ''}" data-enh-filter="faction">${esc(unit.faction)} + Univ</button>
-              <button type="button" class="tab-btn ${filterMode === 'all' ? 'active' : ''}" data-enh-filter="all">All Factions</button>
+              <button type="button" class="tab-btn ${filterMode === 'eligible' ? 'active' : ''}" data-enh-filter="eligible">✓ Eligible (${unitEnhStatus.eligibleCount})</button>
+              <button type="button" class="tab-btn ${filterMode === 'faction' ? 'active' : ''}" data-enh-filter="faction">${esc(unit.faction)} (All)</button>
               <button type="button" class="tab-btn ${filterMode === 'custom' ? 'active' : ''}" data-enh-filter="custom">Custom</button>
             </div>
           </div>
 
           ${matchingCatalog.length ? `
-            ${matchingCatalog.length > shownCatalog.length ? `<div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;">Showing first ${shownCatalog.length} of ${matchingCatalog.length} enhancements — type in search or pick a faction to narrow down.</div>` : ''}
+            ${matchingCatalog.length > shownCatalog.length ? `<div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;">Showing first ${shownCatalog.length} of ${matchingCatalog.length} enhancements — type in search to narrow down.</div>` : ''}
             <div class="rules-grid">
               ${shownCatalog.map((en) => {
                 const eq = isEquipped(en.id);
+                const chk = ENGINE.canUnitTakeEnhancement(unit, en, CODEX);
                 return `
-                  <div class="enh-card ${eq ? 'equipped' : ''}">
+                  <div class="enh-card ${eq ? 'equipped' : ''} ${!chk.eligible && !eq ? 'ineligible' : ''}">
                     <div>
                       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:4px;">
                         <strong style="font-size:13px;">${esc(en.name)}</strong>
@@ -3191,13 +3246,15 @@
                       </div>
                       <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">
                         ${esc(en.faction)} · ${esc(en.detachment || 'Detachment')} · ${esc(en.phase.toUpperCase())}
+                        ${chk.isUpgrade ? ' · <strong style="color:#38bdf8;">11TH ED UPGRADE</strong>' : ''}
                       </div>
+                      ${chk.restriction ? `<div class="enh-card-restr ${chk.eligible ? 'ok' : 'no'}">${chk.eligible ? '✓' : '🚫'} ${esc(chk.restriction)}</div>` : ''}
                       <div style="font-size:12px;font-weight:750;color:var(--primary);margin-bottom:4px;">${esc(en.summary)}</div>
                       <div style="font-size:12px;color:var(--muted);">${esc(en.description)}</div>
                     </div>
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px;">
-                      <button type="button" class="btn btn-sm ${eq ? '' : 'btn-primary'}" data-toggle-enh="${esc(en.id)}" style="${eq ? 'border-color:var(--danger);color:var(--danger);' : ''}">
-                        ${eq ? '✕ Remove' : '＋ Add to Unit'}
+                      <button type="button" class="btn btn-sm ${eq ? '' : (chk.eligible ? 'btn-primary' : '')}" data-toggle-enh="${esc(en.id)}" ${!chk.eligible && !eq ? 'disabled title="' + esc(chk.reason) + '"' : ''} style="${eq ? 'border-color:var(--danger);color:var(--danger);' : (!chk.eligible ? 'opacity:0.55;cursor:not-allowed;' : '')}">
+                        ${eq ? '✕ Remove' : (chk.eligible ? `＋ Equip${chk.bearerName && chk.bearerName !== (unit.baseName || unit.name) ? ' (' + esc(chk.bearerName) + ')' : ''}` : '🚫 Ineligible')}
                       </button>
                       ${en.isCustom ? `<button type="button" class="btn btn-sm" data-del-custom-enh="${esc(en.id)}" style="color:var(--danger);">🗑</button>` : ''}
                     </div>
@@ -3205,7 +3262,7 @@
                 `;
               }).join('')}
             </div>
-          ` : `<div class="empty-note">No matching enhancements found. Switch to <strong>All Factions</strong> or click <strong>＋ Create Custom Enhancement</strong>.</div>`}
+          ` : `<div class="empty-note">No eligible enhancements match for <strong>${esc(unit.name)}</strong>. ${!unitEnhStatus.canTakeAny ? esc(unitEnhStatus.reason) : 'Clear search or switch to ' + esc(unit.faction) + ' (All) to preview detachment restrictions.'}</div>`}
         ` : `
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px;">
             <div class="editor-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">

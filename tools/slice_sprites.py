@@ -161,6 +161,33 @@ SHEETS = [
             "ork-weirdboy", "necron-cryptek", "as-hospitaller",
         ],
     ),
+    (
+        "wh40k_imperium_3x3_spritesheet_1797977463769.jpg",
+        3, 3, "white",
+        [
+            "sm-techmarine", "sm-scout", "sm-aggressor",
+            "custodes-sister-silence", "custodes-blade-champion", "as-seraphim",
+            "am-commissar", "am-artillery", "admech-tech-priest",
+        ],
+    ),
+    (
+        "wh40k_chaos_gk_sprites_3x3_1797977472350.jpg",
+        3, 3, "white",
+        [
+            "csm-helbrute", "csm-terminator", "csm-raptor",
+            "csm-cultist", "dg-blightlord", "dg-bloat-drone",
+            "ts-sorcerer", "we-eightbound", "gk-strike-marine",
+        ],
+    ),
+    (
+        "wh40k_3x3_spritesheet_1797977486740.jpg",
+        3, 3, "white",
+        [
+            "necron-overlord", "necron-wraith", "aeldari-farseer",
+            "aeldari-autarch", "aeldari-harlequin", "tyr-lictor",
+            "tyr-zoanthrope", "ork-trukk", "tau-commander",
+        ],
+    ),
 ]
 
 
@@ -284,18 +311,38 @@ def chroma_key_sheet(img_rgb, key_color):
     elif key_color == "magenta":
         score = np.minimum(R, B) - G
         pure_bg = (score > 82.0) & (R > 145.0) & (B > 145.0)
+    elif key_color == "white":
+        min_c = np.minimum(np.minimum(R, G), B)
+        max_c = np.maximum(np.maximum(R, G), B)
+        sat = max_c - min_c
+        # Score high near pure #FFFFFF, low on shaded white armor or colored pixels
+        score = np.maximum(0.0, min_c - 180.0 - sat * 2.5)
+        pure_bg = (min_c > 240.0) & (sat < 14.0)
     else:
         raise ValueError(f"Unknown key_color: {key_color}")
 
-    # Keep only border-connected background AND interior chroma holes >= 16 pixels
-    # (this protects tiny glowing eyes/gems while cleanly removing gaps between legs/arms).
+    # Keep only border-connected background AND large interior pure-background holes
     bg_comps = label_runs(pure_bg)
     h, w = pure_bg.shape
     bg_mask = np.zeros((h, w), dtype=bool)
+    min_hole_area = 28 if key_color == "white" else 16
     for c in bg_comps:
-        if c["touches_border"] or c["area"] >= 16:
+        if c["touches_border"]:
             for y, s, e in c["runs"]:
                 bg_mask[y, s:e] = True
+        elif c["area"] >= min_hole_area:
+            if key_color == "white":
+                # Punch out enclosed pure-#FFFFFF background gaps (between arms/tails/railings)
+                # using 70th-percentile brightness so JPEG edge pixels don't block real holes,
+                # while keeping shaded white armor panels (220-238) 100% opaque!
+                vals_min = np.concatenate([min_c[y, s:e] for y, s, e in c["runs"]])
+                vals_sat = np.concatenate([sat[y, s:e] for y, s, e in c["runs"]])
+                if float(np.percentile(vals_min, 70)) >= 248.0 and float(np.median(vals_sat)) <= 6.0:
+                    for y, s, e in c["runs"]:
+                        bg_mask[y, s:e] = True
+            else:
+                for y, s, e in c["runs"]:
+                    bg_mask[y, s:e] = True
 
     # Soft halo ring (2px outside hard background) for clean anti-aliased edges + defringe
     ring1 = dilate_bool(bg_mask, 1) & (~bg_mask)
@@ -306,12 +353,19 @@ def chroma_key_sheet(img_rgb, key_color):
     alpha[bg_mask] = 0.0
 
     # Immediate fringe pixels with strong key spill -> transparent or feathered
-    feathered_hard = ring1 & (score > 52.0)
-    alpha[feathered_hard] = 0.0
-    bg_mask |= feathered_hard
+    if key_color == "white":
+        feathered_hard = ring1 & (score > 46.0)
+        alpha[feathered_hard] = 0.0
+        bg_mask |= feathered_hard
+        feathered_soft = ring2 & (~bg_mask) & (score > 20.0)
+        alpha[feathered_soft] = np.clip(255.0 * (1.0 - (score[feathered_soft] - 20.0) / 36.0), 0.0, 255.0)
+    else:
+        feathered_hard = ring1 & (score > 52.0)
+        alpha[feathered_hard] = 0.0
+        bg_mask |= feathered_hard
 
-    feathered_soft = ring2 & (~bg_mask) & (score > 16.0)
-    alpha[feathered_soft] = np.clip(255.0 * (1.0 - (score[feathered_soft] - 16.0) / 42.0), 0.0, 255.0)
+        feathered_soft = ring2 & (~bg_mask) & (score > 16.0)
+        alpha[feathered_soft] = np.clip(255.0 * (1.0 - (score[feathered_soft] - 16.0) / 42.0), 0.0, 255.0)
 
     # Despill (remove neon green / magenta tint from edge pixels so dark outlines stay pure)
     out_r = R.copy()
@@ -321,9 +375,8 @@ def chroma_key_sheet(img_rgb, key_color):
     if key_color == "green":
         cap = np.maximum(R, B) + 4.0
         out_g[despill_zone] = np.minimum(out_g[despill_zone], cap[despill_zone])
-    else:
+    elif key_color == "magenta":
         cap = G + 4.0
-        # Pull excess R & B down equally toward neutral luminance
         excess = np.maximum(0.0, np.minimum(R, B) - cap)
         out_r[despill_zone] = np.maximum(0.0, out_r[despill_zone] - excess[despill_zone])
         out_b[despill_zone] = np.maximum(0.0, out_b[despill_zone] - excess[despill_zone])

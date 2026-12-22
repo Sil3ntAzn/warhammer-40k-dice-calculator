@@ -76,7 +76,7 @@
     'Blood Angels': 'ba-sanguinary-guard',
     'Dark Angels': 'da-deathwing-knight',
     'Space Wolves': 'sw-thunderwolf',
-    'Black Templars': 'bladeguard',
+    'Black Templars': 'sm-chaplain',
     'Deathwatch': 'bladeguard',
     'Adeptus Custodes': 'custodian-guard',
     'Adepta Sororitas': 'sister-of-battle',
@@ -310,18 +310,27 @@
 
       if (entry.enhancementId) {
         enhCount++;
-        if (isEpicHero(unit)) {
-          issues.push(`${unit.name} is an Epic Hero and cannot take Enhancements.`);
-        }
-        if (classifyUnitRole(unit) !== 'character') {
-          issues.push(`${unit.name} is not a Character and cannot take Enhancements.`);
-        }
+        const enhObj = allEnhancements.find((x) => x.id === entry.enhancementId) || null;
         if (seenEnh.has(entry.enhancementId)) {
           issues.push('Duplicate Enhancement equipped (each Enhancement can only be taken once).');
         }
         seenEnh.add(entry.enhancementId);
         if (selectedDets.length && !validEnhIds.has(entry.enhancementId)) {
           issues.push(`${unit.name} has an Enhancement not belonging to your active Detachment(s).`);
+        } else if (enhObj) {
+          const eng = getEngine();
+          if (eng && eng.canUnitTakeEnhancement) {
+            const check = eng.canUnitTakeEnhancement(unit, enhObj, codex);
+            if (!check.eligible) {
+              issues.push(`${unit.name} cannot take "${enhObj.name}": ${check.reason}`);
+            }
+          } else {
+            if (isEpicHero(unit)) issues.push(`${unit.name} is an Epic Hero and cannot take Enhancements.`);
+            if (classifyUnitRole(unit) !== 'character') issues.push(`${unit.name} is not a Character and cannot take Enhancements.`);
+          }
+        } else {
+          if (isEpicHero(unit)) issues.push(`${unit.name} is an Epic Hero and cannot take Enhancements.`);
+          if (classifyUnitRole(unit) !== 'character') issues.push(`${unit.name} is not a Character and cannot take Enhancements.`);
         }
       }
     }
@@ -1426,10 +1435,21 @@
 
     _pruneInvalidEnhancements(army) {
       const selected = getSelectedDetachments(army, this.CODEX);
-      const validEnhIds = new Set(getAllSelectedEnhancements(selected).map((e) => e.id));
+      const allSelEnh = getAllSelectedEnhancements(selected);
+      const enhById = new Map(allSelEnh.map((e) => [e.id, e]));
+      const catMap = this._getCatalogMap();
+      const eng = getEngine();
       for (const en of (army.entries || [])) {
-        if (en.enhancementId && !validEnhIds.has(en.enhancementId)) {
+        if (!en.enhancementId) continue;
+        const enhObj = enhById.get(en.enhancementId);
+        if (!enhObj) {
           en.enhancementId = null;
+          continue;
+        }
+        const u = catMap.get(en.unitId);
+        if (u && eng && eng.canUnitTakeEnhancement) {
+          const check = eng.canUnitTakeEnhancement(u, enhObj, this.CODEX);
+          if (!check.eligible) en.enhancementId = null;
         }
       }
     }
@@ -1873,7 +1893,23 @@
         if (e.target.dataset && e.target.dataset.bfEnh) {
           const entry = army.entries.find((x) => x.entryId === e.target.dataset.bfEnh);
           if (entry) {
-            entry.enhancementId = e.target.value || null;
+            const nextId = e.target.value || null;
+            if (nextId) {
+              const catMap = this._getCatalogMap();
+              const u = catMap.get(entry.unitId);
+              const selectedDets = getSelectedDetachments(army, this.CODEX);
+              const enhObj = getAllSelectedEnhancements(selectedDets).find((x) => x.id === nextId);
+              const eng = getEngine();
+              if (u && enhObj && eng && eng.canUnitTakeEnhancement) {
+                const check = eng.canUnitTakeEnhancement(u, enhObj, this.CODEX);
+                if (!check.eligible) {
+                  this.onToast(`🚫 ${u.name} cannot take ${enhObj.name}: ${check.reason}`);
+                  this.render();
+                  return;
+                }
+              }
+            }
+            entry.enhancementId = nextId;
             this._saveArmies();
             this.render();
           }
@@ -2193,9 +2229,15 @@
                 const totalPts = computeEntryPoints(e, u, this.CODEX, selectedDets);
                 const spriteUrl = this.MODELS ? this.MODELS.getSpriteUrl(u.modelKey, u.customPhotoUrl) : null;
                 const isChar = g.key === 'character';
-                const canTakeEnh = isChar && !isEpicHero(u) && allEnh.length > 0;
+                const eng = getEngine();
+                const enhCheckFor = (enObj) => (eng && eng.canUnitTakeEnhancement)
+                  ? eng.canUnitTakeEnhancement(u, enObj, this.CODEX)
+                  : { eligible: isChar && !isEpicHero(u), reason: isEpicHero(u) ? 'Epic Hero cannot take Enhancements' : 'Non-Character', restriction: enObj.restriction || '', isUpgrade: Boolean(enObj.isUpgrade) };
+                const eligibleEnhForUnit = allEnh.filter((en) => enhCheckFor(en).eligible);
+                const canTakeEnh = eligibleEnhForUnit.length > 0 || Boolean(e.enhancementId);
                 const expanded = this.expandedEntryIds.has(e.entryId);
                 const activeEnh = e.enhancementId ? allEnh.find((x) => x.id === e.enhancementId) : null;
+                const activeEnhCheck = activeEnh ? enhCheckFor(activeEnh) : null;
 
                 const ldrRule = isChar ? findLeaderRule(this.CODEX, u) : null;
                 const isSupportChar = Boolean(ldrRule && (ldrRule.isSupport || ldrRule.canCoLead || ldrRule.role === 'support'));
@@ -2217,7 +2259,6 @@
                       return false;
                     })
                   : [];
-                const eng = getEngine();
                 const bgEligibleChars = (!isChar && eng && eng.getEligibleAttachmentsForBodyguard)
                   ? eng.getEligibleAttachmentsForBodyguard(this.CODEX, this.getCatalog() || [], u)
                   : { leaders: [], supports: [] };
@@ -2227,26 +2268,28 @@
                 const combinedPts = totalPts + myAttachedLeaders.reduce((acc, le) => acc + computeEntryPoints(le, catMap.get(le.unitId), this.CODEX, selectedDets), 0);
                 const isCombined = myAttachedLeaders.length > 0 || Boolean(attachedToBgUnit);
 
-                // Group enhancements by Detachment if multiple Detachments are equipped!
+                // Group enhancements by Detachment if multiple Detachments are equipped, disabling any Enhancement this unit CANNOT legally take!
+                const renderEnhOption = (en) => {
+                  const chk = enhCheckFor(en);
+                  const takenElsewhere = usedEnhIds.has(en.id) && e.enhancementId !== en.id;
+                  const capReached = validation.enhCount >= validation.maxEnh && !e.enhancementId;
+                  const dis = !chk.eligible || takenElsewhere || capReached;
+                  const tag = !chk.eligible
+                    ? ` [Ineligible${chk.restriction ? ': ' + chk.restriction : ''}]`
+                    : (takenElsewhere ? ' [Used]' : (chk.isUpgrade ? ' [Upgrade]' : ''));
+                  return `<option value="${esc(en.id)}" ${e.enhancementId === en.id ? 'selected' : ''} ${dis ? 'disabled' : ''}>${esc(en.name)} (+${en.pts} pts)${esc(tag)}</option>`;
+                };
                 let enhOptionsHtml = '<option value="">None</option>';
                 if (canTakeEnh) {
                   if (selectedDets.length > 1) {
                     enhOptionsHtml += selectedDets.map((d) => {
                       if (!(d.enhancements || []).length) return '';
                       return `<optgroup label="${esc(d.name)} (${getDetachmentDp(d)} DP)">` +
-                        d.enhancements.map((en) => {
-                          const takenElsewhere = usedEnhIds.has(en.id) && e.enhancementId !== en.id;
-                          const capReached = validation.enhCount >= validation.maxEnh && !e.enhancementId;
-                          return `<option value="${esc(en.id)}" ${e.enhancementId === en.id ? 'selected' : ''} ${(takenElsewhere || capReached) ? 'disabled' : ''}>${esc(en.name)} (+${en.pts} pts)${takenElsewhere ? ' [Used]' : ''}</option>`;
-                        }).join('') +
+                        d.enhancements.map(renderEnhOption).join('') +
                         `</optgroup>`;
                     }).join('');
                   } else {
-                    enhOptionsHtml += allEnh.map((en) => {
-                      const takenElsewhere = usedEnhIds.has(en.id) && e.enhancementId !== en.id;
-                      const capReached = validation.enhCount >= validation.maxEnh && !e.enhancementId;
-                      return `<option value="${esc(en.id)}" ${e.enhancementId === en.id ? 'selected' : ''} ${(takenElsewhere || capReached) ? 'disabled' : ''}>${esc(en.name)} (+${en.pts} pts)${takenElsewhere ? ' [Used]' : ''}</option>`;
-                    }).join('');
+                    enhOptionsHtml += allEnh.map(renderEnhOption).join('');
                   }
                 }
 
@@ -2276,10 +2319,10 @@
                           ` : `<span class="bf-size-static">${e.models} model${e.models > 1 ? 's' : ''}</span>`}
 
                           ${canTakeEnh ? `
-                            <label class="bf-inline-lbl">Enhancement
-                              <select data-bf-enh="${esc(e.entryId)}">${enhOptionsHtml}</select>
+                            <label class="bf-inline-lbl">${eligibleEnhForUnit.some((x) => x.isUpgrade) && !isChar ? 'Unit Upgrade' : 'Enhancement'}
+                              <select data-bf-enh="${esc(e.entryId)}" class="${activeEnhCheck && !activeEnhCheck.eligible ? 'bf-select-invalid' : ''}">${enhOptionsHtml}</select>
                             </label>
-                          ` : ''}
+                          ` : (isChar && isEpicHero(u) ? `<span class="bf-enh-locked" title="11th Ed Core Rules: Epic Heroes cannot take Enhancements unless a Detachment has an Enhancement specifically naming them.">🚫 Epic Hero (No Enhancements)</span>` : (isChar && allEnh.length > 0 ? `<span class="bf-enh-locked" title="None of your active Detachment Enhancements match ${esc(u.name)}'s model/keyword restrictions.">🚫 No Eligible Detachment Enhancements</span>` : ''))}
 
                           ${ldrRule ? (eligibleBodies.length || attachedToBgEntry ? `
                             <label class="bf-inline-lbl">${isSupportChar ? '✚ Support Unit' : '👑 Lead Unit'}
@@ -2498,6 +2541,7 @@
                     <strong>${esc(en.name)}</strong>
                     <span class="bf-pts-badge">${en.pts} PTS</span>
                   </div>
+                  ${en.restriction || en.isUpgrade ? `<div class="bf-enh-restr">${en.isUpgrade ? '<span class="bf-upg-pill">11TH ED UNIT UPGRADE</span> ' : ''}${esc(en.restriction || 'Eligible Character only')}</div>` : ''}
                   ${holder ? `<div class="bf-enh-holder">Equipped on: <strong>${esc(holder)}</strong></div>` : ''}
                   <div class="bf-rule-body sm">${formatRichHtml(en.description)}</div>
                 </div>

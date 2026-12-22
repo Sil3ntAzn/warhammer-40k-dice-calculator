@@ -1801,7 +1801,8 @@
     const rulesList = Array.isArray(ruleOrList) ? ruleOrList : [ruleOrList];
 
     const bgClone = JSON.parse(JSON.stringify(bodyguard));
-    const kwSet = new Set((bgClone.keywords || []).map((k) => String(k).toUpperCase()));
+    const origBgKeywords = [...(bgClone.keywords || [])];
+    const kwSet = new Set(origBgKeywords.map((k) => String(k).toUpperCase()));
     const bodyWeapons = (bgClone.weapons || []).map((w) => ({ ...w, isLeaderWeapon: false }));
     const extraWeapons = [];
     const existingIds = new Set((bgClone.abilities || []).map((a) => a.id));
@@ -1885,6 +1886,7 @@
       });
     });
 
+    bgClone.baseKeywords = origBgKeywords;
     bgClone.keywords = Array.from(kwSet);
     bgClone.weapons = [...bodyWeapons, ...extraWeapons];
     bgClone.abilities = mergedAbilities;
@@ -2651,6 +2653,213 @@
     };
   }
 
+  // =========================================================================
+  // OFFICIAL 11TH EDITION ENHANCEMENT ELIGIBILITY CHECKER
+  // =========================================================================
+  const ENH_SM_CHAPTERS = new Set(['Blood Angels', 'Dark Angels', 'Space Wolves', 'Black Templars', 'Deathwatch']);
+
+  function normEnhUnitName(name) {
+    return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  }
+
+  function lookupEnhancementRecord(enh, codex) {
+    if (!enh || !codex || !codex.ENHANCEMENT_ELIGIBILITY) return null;
+    const map = codex.ENHANCEMENT_ELIGIBILITY;
+    if (enh.id && map[enh.id]) return map[enh.id];
+    // Fallback: match curated enhancement by faction + name against codex detachments
+    if (enh.name && Array.isArray(codex.DETACHMENTS)) {
+      const targetName = String(enh.name).toLowerCase().trim();
+      const targetFac = String(enh.faction || '').toLowerCase();
+      for (const det of codex.DETACHMENTS) {
+        if (targetFac && targetFac !== 'universal' && det.faction.toLowerCase() !== targetFac) {
+          if (!(targetFac === 'space marines' && ENH_SM_CHAPTERS.has(det.faction))) continue;
+        }
+        for (const de of (det.enhancements || [])) {
+          if (String(de.name || '').toLowerCase().trim() === targetName && map[de.id]) {
+            return map[de.id];
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function checkSingleBearerEnhancement(singleUnit, enh, codex) {
+    if (!singleUnit || !enh) {
+      return { eligible: false, reason: 'Invalid unit or enhancement.', restriction: '', isUpgrade: false };
+    }
+    const kws = normalizeKeywords(singleUnit.baseKeywords || singleUnit.keywords);
+    const isEpic = kws.includes('EPIC HERO');
+    const isChar = kws.includes('CHARACTER');
+    const rawName = singleUnit.baseName || singleUnit.name || '';
+    const normName = normEnhUnitName(rawName);
+    const aliasName = FLAGSHIP_NAME_ALIASES[normName] || null;
+
+    const rec = lookupEnhancementRecord(enh, codex);
+    const isUpgrade = Boolean((rec && rec.up) || enh.isUpgrade);
+    const restriction = (rec && rec.r) || enh.restriction || '';
+
+    // Path A: Authoritative Wahapedia 11th Edition Datasheets_enhancements.csv table
+    if (rec) {
+      if (rec.blocked) {
+        return { eligible: false, reason: 'This Detachment forbids Enhancements.', restriction: restriction || 'Cannot be given Enhancements', isUpgrade };
+      }
+      const allowedList = Array.isArray(rec.u) ? rec.u : [];
+      if (allowedList.length > 0) {
+        const matched = allowedList.some((nm) => {
+          const n = normEnhUnitName(nm);
+          return n === normName || (aliasName && n === aliasName);
+        });
+        if (matched) {
+          return {
+            eligible: true,
+            reason: isUpgrade ? (restriction || 'Eligible 11th Ed Unit Upgrade') : (restriction || 'Eligible Character'),
+            restriction,
+            isUpgrade
+          };
+        }
+        let why = restriction ? `Requires: ${restriction}` : 'Unit is not eligible for this Enhancement.';
+        if (isEpic) why = `Epic Heroes cannot take this Enhancement${restriction ? ` (${restriction})` : ''}.`;
+        else if (!isChar && !isUpgrade) why = `Requires a non-Epic Hero CHARACTER${restriction ? ` (${restriction})` : ''}.`;
+        return { eligible: false, reason: why, restriction, isUpgrade };
+      }
+    }
+
+    // Path B: Curated / Universal / Custom Enhancements (Official 11th Ed Core Rules)
+    if (isEpic) {
+      return { eligible: false, reason: 'Epic Heroes cannot be given Enhancements (11th Ed Core Rules).', restriction: restriction || 'Non-Epic Hero CHARACTER only', isUpgrade };
+    }
+    if (!isChar) {
+      return { eligible: false, reason: 'Only non-Epic Hero CHARACTER units can take Enhancements.', restriction: restriction || 'Non-Epic Hero CHARACTER only', isUpgrade };
+    }
+    const enhFac = String(enh.faction || '');
+    if (enhFac && enhFac !== 'Universal' && !enh.isCustom) {
+      const uFac = String(singleUnit.faction || '');
+      const facMatch = enhFac === uFac
+        || (ENH_SM_CHAPTERS.has(uFac) && enhFac === 'Space Marines')
+        || (ENH_SM_CHAPTERS.has(enhFac) && uFac === 'Space Marines');
+      if (!facMatch) {
+        return { eligible: false, reason: `Requires a ${enhFac} Character.`, restriction: restriction || `${enhFac} CHARACTER only`, isUpgrade };
+      }
+    }
+    return { eligible: true, reason: restriction || 'Eligible Character', restriction, isUpgrade };
+  }
+
+  /**
+   * Checks whether `unit` (standalone OR an Attached Unit with Leader/Support) can legally equip `enh`
+   * per official Warhammer 40,000 11th Edition rules & Wahapedia Datasheets_enhancements.csv.
+   */
+  function canUnitTakeEnhancement(unit, enh, codex) {
+    if (!unit || !enh) {
+      return { eligible: false, bearerName: null, reason: 'Missing unit or enhancement.', restriction: '', isUpgrade: false };
+    }
+    const attached = (Array.isArray(unit.attachedLeaders) && unit.attachedLeaders.length)
+      ? unit.attachedLeaders
+      : (unit.attachedLeader ? [unit.attachedLeader] : []);
+
+    // Bodyguard view (using native pre-merge keywords so an attached Leader doesn't spoof the Bodyguard!)
+    const baseView = {
+      ...unit,
+      name: unit.baseName || unit.name,
+      keywords: unit.baseKeywords || unit.keywords
+    };
+    const baseRes = checkSingleBearerEnhancement(baseView, enh, codex);
+
+    // If this is a Unit Upgrade for the Bodyguard itself (e.g. Assault Brethren / Dreadnought / Armiger), Bodyguard bears it!
+    if (baseRes.eligible && baseRes.isUpgrade) {
+      return { ...baseRes, bearerName: baseView.name };
+    }
+
+    // Check attached Characters (Leader & Support) — non-Epic-Hero attached Characters can bear Detachment Enhancements!
+    for (const ch of attached) {
+      const chRes = checkSingleBearerEnhancement(ch, enh, codex);
+      if (chRes.eligible) {
+        return { ...chRes, bearerName: ch.name };
+      }
+    }
+
+    if (baseRes.eligible) {
+      return { ...baseRes, bearerName: baseView.name };
+    }
+
+    // Build the clearest explanation for why neither Bodyguard nor any attached Character qualifies
+    const baseKws = normalizeKeywords(baseView.keywords);
+    const baseIsEpic = baseKws.includes('EPIC HERO');
+    const baseIsChar = baseKws.includes('CHARACTER');
+    let reason = baseRes.reason;
+    if (!baseIsChar && !attached.length && !baseRes.isUpgrade) {
+      reason = `Only non-Epic Hero CHARACTER units can take Enhancements${baseRes.restriction ? ` (${baseRes.restriction})` : ''} — attach a Character Leader/Support first.`;
+    } else if (baseIsEpic && !attached.length) {
+      reason = 'Epic Heroes cannot be given Enhancements (11th Ed Core Rules).';
+    } else if (attached.length) {
+      const charReasons = attached.map((c) => `${c.name}: ${checkSingleBearerEnhancement(c, enh, codex).reason}`);
+      reason = baseRes.restriction ? `Requires: ${baseRes.restriction}` : charReasons[0];
+    }
+    return { eligible: false, bearerName: null, reason, restriction: baseRes.restriction, isUpgrade: baseRes.isUpgrade };
+  }
+
+  /**
+   * Summarizes whether `unit` can legally take ANY enhancement from `availableEnhancements`
+   * (plus its eligible bearers & human-readable status message for Battle Forge / Arena UI).
+   */
+  function getUnitEnhancementEligibility(unit, codex, availableEnhancements) {
+    const empty = { canTakeAny: false, eligibleCount: 0, upgradeCount: 0, charBearerNames: [], isEpicHero: false, isCharacter: false, reason: 'No unit selected.' };
+    if (!unit) return empty;
+
+    const attached = (Array.isArray(unit.attachedLeaders) && unit.attachedLeaders.length)
+      ? unit.attachedLeaders
+      : (unit.attachedLeader ? [unit.attachedLeader] : []);
+    const baseKws = normalizeKeywords(unit.baseKeywords || unit.keywords);
+    const isEpicHero = baseKws.includes('EPIC HERO');
+    const isCharacter = baseKws.includes('CHARACTER');
+
+    const charBearerNames = [];
+    if (isCharacter && !isEpicHero) charBearerNames.push(unit.baseName || unit.name);
+    for (const ch of attached) {
+      const ck = normalizeKeywords(ch.keywords);
+      if (ck.includes('CHARACTER') && !ck.includes('EPIC HERO')) {
+        charBearerNames.push(ch.name);
+      }
+    }
+
+    const list = Array.isArray(availableEnhancements) ? availableEnhancements : [];
+    let eligibleCount = 0;
+    let upgradeCount = 0;
+    for (const en of list) {
+      const res = canUnitTakeEnhancement(unit, en, codex);
+      if (res.eligible) {
+        eligibleCount++;
+        if (res.isUpgrade) upgradeCount++;
+      }
+    }
+
+    const canTakeAny = eligibleCount > 0 || (list.length === 0 && charBearerNames.length > 0);
+    let reason = '';
+    if (charBearerNames.length > 0) {
+      reason = `Eligible bearer: ${charBearerNames.join(' / ')}`;
+    } else if (upgradeCount > 0) {
+      reason = `11th Ed Unit Upgrade eligible (${upgradeCount} official upgrade${upgradeCount === 1 ? '' : 's'})`;
+    } else if (eligibleCount > 0) {
+      reason = `Eligible for ${eligibleCount} special Detachment Enhancement${eligibleCount === 1 ? '' : 's'}`;
+    } else if (isEpicHero) {
+      reason = 'Epic Heroes cannot take Enhancements (11th Ed Core Rules).';
+    } else if (attached.length > 0) {
+      reason = 'Attached Epic Hero cannot take Enhancements — attach a non-Epic Hero Character instead.';
+    } else {
+      reason = 'Non-Character unit — attach a non-Epic Hero Leader or Support Character to equip Enhancements.';
+    }
+
+    return {
+      canTakeAny,
+      eligibleCount,
+      upgradeCount,
+      charBearerNames,
+      isEpicHero,
+      isCharacter,
+      reason
+    };
+  }
+
   return {
     parseDiceExpr,
     avgDiceExpr,
@@ -2672,6 +2881,8 @@
     findLeaderRule,
     canLeaderLeadUnit,
     getEligibleAttachmentsForBodyguard,
-    buildAttachedUnit
+    buildAttachedUnit,
+    canUnitTakeEnhancement,
+    getUnitEnhancementEligibility
   };
 }));

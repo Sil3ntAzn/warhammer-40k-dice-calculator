@@ -375,7 +375,8 @@ def main():
     parser.add_argument("--if-changed", action="store_true", help="Skip full rebuild if 40kstats data is unchanged")
     parser.add_argument("--force", action="store_true", help="Force re-fetch of all stats & list files")
     parser.add_argument("--bump-sw", action="store_true", help="Bump sw.js CACHE_NAME after updating")
-    parser.add_argument("--max-lists-per-faction", type=int, default=5, help="Max bundled top-finish army lists per faction")
+    parser.add_argument("--max-lists-per-faction", type=int, default=8, help="Target bundled top-finish army lists across distinct detachments per faction")
+    parser.add_argument("--min-distinct-winning-dets", type=int, default=6, help="Prioritize at least this many most-recent distinct 1st-place winning detachments per faction (guarantees >=4)")
     args = parser.parse_args()
 
     print("Checking https://40kstats.tabletopbattles.com/data/reports/lastGame.json ...")
@@ -534,69 +535,112 @@ def main():
                     "detachment": p["detachment"],
                 }
 
-    # 2) For EVERY competitive faction, select up to `max_lists_per_faction` top finishes:
-    #    Prioritize 1st-place event wins & most recent Top 4s across distinct detachments!
-    finishes_by_fac = defaultdict(list)
+    # 2) Merge topfour.json + factiontopfour.json so EVERY distinct winning & Top-4 detachment per faction is covered!
+    finishes_by_id = {}
     for f in all_finishes:
-        if f["listId"]:
-            finishes_by_fac[f["faction"]].append(f)
+        lid = f["listId"]
+        if lid:
+            finishes_by_id[lid] = f
+    for r in ft4_records:
+        lid = r["listId"]
+        if not lid:
+            continue
+        if lid in finishes_by_id:
+            if not finishes_by_id[lid].get("detachment") and r.get("detachment"):
+                finishes_by_id[lid]["detachment"] = r["detachment"]
+        else:
+            finishes_by_id[lid] = {
+                "faction": r["faction"],
+                "player": r["player"],
+                "ranking": r["ranking"],
+                "record": "",
+                "date": r["date"],
+                "event": r["event"],
+                "eventUrl": "",
+                "eventRounds": 5,
+                "eventPlayers": 0,
+                "detachment": r["detachment"],
+                "listId": lid,
+            }
+
+    finishes_by_fac = defaultdict(list)
+    for f in finishes_by_id.values():
+        finishes_by_fac[f["faction"]].append(f)
+
+    def _norm_det_key(det_str):
+        s = re.sub(r"\s+", " ", str(det_str or "").strip()).lower()
+        return "" if s in ("", "unknown detachment", "unspecified detachment") else s
+
+    def _add_candidate(cand):
+        lid = cand["listId"]
+        if not lid or lid in selected_finish_by_id:
+            return False
+        selected_finish_by_id[lid] = {
+            "faction": cand["faction"],
+            "player": cand["player"],
+            "ranking": cand["ranking"],
+            "record": cand["record"],
+            "date": cand["date"],
+            "event": cand["event"],
+            "eventUrl": cand["eventUrl"],
+            "eventPlayers": cand["eventPlayers"],
+            "eventRounds": cand["eventRounds"],
+            "detachment": cand["detachment"],
+        }
+        return True
 
     for fac, flist in finishes_by_fac.items():
-        # Rank candidates: recent 1st places first, then other recent podiums, preferring detachment variety
-        first_places = [x for x in flist if x["ranking"] == 1]
-        other_podiums = [x for x in flist if x["ranking"] > 1]
-        ordered = first_places[:3] + other_podiums[:4] + first_places[3:] + other_podiums[4:]
+        # Sort newest first (tie-break by best placement, then event size)
+        flist_recent = sorted(flist, key=lambda x: (x["date"], -x["ranking"], x["eventPlayers"]), reverse=True)
+        first_places = [x for x in flist_recent if x["ranking"] == 1]
 
         chosen_for_fac = [
             lid for lid, meta in selected_finish_by_id.items() if meta["faction"] == fac
         ]
-        seen_dets = {selected_finish_by_id[lid]["detachment"] for lid in chosen_for_fac if selected_finish_by_id[lid]["detachment"]}
+        seen_dets = {
+            _norm_det_key(selected_finish_by_id[lid]["detachment"])
+            for lid in chosen_for_fac
+            if _norm_det_key(selected_finish_by_id[lid]["detachment"])
+        }
+        seen_win_dets = {
+            _norm_det_key(selected_finish_by_id[lid]["detachment"])
+            for lid in chosen_for_fac
+            if selected_finish_by_id[lid]["ranking"] == 1 and _norm_det_key(selected_finish_by_id[lid]["detachment"])
+        }
 
-        # Pass A: prefer new detachments first
-        for cand in ordered:
-            if len(chosen_for_fac) >= args.max_lists_per_faction:
+        # Pass 1: Guarantee at least the 4..6 MOST RECENT 1st-place event wins across DIFFERENT detachments!
+        target_win_dets = max(4, args.min_distinct_winning_dets)
+        for cand in first_places:
+            if len(seen_win_dets) >= target_win_dets:
                 break
-            lid = cand["listId"]
-            if lid in selected_finish_by_id:
+            dkey = _norm_det_key(cand["detachment"])
+            if dkey and dkey in seen_win_dets:
                 continue
-            if cand["detachment"] and cand["detachment"] in seen_dets:
-                continue
-            selected_finish_by_id[lid] = {
-                "faction": cand["faction"],
-                "player": cand["player"],
-                "ranking": cand["ranking"],
-                "record": cand["record"],
-                "date": cand["date"],
-                "event": cand["event"],
-                "eventUrl": cand["eventUrl"],
-                "eventPlayers": cand["eventPlayers"],
-                "eventRounds": cand["eventRounds"],
-                "detachment": cand["detachment"],
-            }
-            chosen_for_fac.append(lid)
-            if cand["detachment"]:
-                seen_dets.add(cand["detachment"])
+            if _add_candidate(cand):
+                chosen_for_fac.append(cand["listId"])
+                if dkey:
+                    seen_win_dets.add(dkey)
+                    seen_dets.add(dkey)
 
-        # Pass B: fill remaining slots up to max_lists_per_faction regardless of detachment repeat
-        for cand in ordered:
-            if len(chosen_for_fac) >= args.max_lists_per_faction:
+        # Pass 2: Add MOST RECENT Top-4 finishes across additional DIFFERENT detachments up to max_lists_per_faction
+        # (ensures rich variety of at least 4-8 different detachments even for factions with fewer 1st-place wins!)
+        target_total_dets = max(args.max_lists_per_faction, len(seen_dets))
+        for cand in flist_recent:
+            if len(seen_dets) >= target_total_dets:
                 break
-            lid = cand["listId"]
-            if lid in selected_finish_by_id:
+            dkey = _norm_det_key(cand["detachment"])
+            if not dkey or dkey in seen_dets:
                 continue
-            selected_finish_by_id[lid] = {
-                "faction": cand["faction"],
-                "player": cand["player"],
-                "ranking": cand["ranking"],
-                "record": cand["record"],
-                "date": cand["date"],
-                "event": cand["event"],
-                "eventUrl": cand["eventUrl"],
-                "eventPlayers": cand["eventPlayers"],
-                "eventRounds": cand["eventRounds"],
-                "detachment": cand["detachment"],
-            }
-            chosen_for_fac.append(lid)
+            if _add_candidate(cand):
+                chosen_for_fac.append(cand["listId"])
+                seen_dets.add(dkey)
+
+        # Pass 3: If a faction has fewer distinct detachments than 5, fill up to 5 with most recent podiums
+        for cand in flist_recent:
+            if len(chosen_for_fac) >= min(5, args.max_lists_per_faction):
+                break
+            if _add_candidate(cand):
+                chosen_for_fac.append(cand["listId"])
 
     # Fetch any missing list texts politely in parallel
     bundled_lists = {}
