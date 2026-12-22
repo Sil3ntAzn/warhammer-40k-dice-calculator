@@ -2132,7 +2132,156 @@ def compile_wargear_rules(cache_dir, factions_map, sources_map, costs_by_ds, com
     return wargear_rules
 
 
-def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_by_ds, last_updated, enh_elig_map=None, enh_elig_by_waha=None):
+def parse_transport_rule(transport_html, firing_deck_val):
+    """Parse official 11th Edition Wahapedia Transport Capacity & Firing Deck X rules into structured enforcement data."""
+    txt = strip_html(transport_html or "")
+    fd = max(0, parse_int(firing_deck_val, 0)) if firing_deck_val else 0
+    if not txt and fd <= 0:
+        return None
+
+    m_cap = re.search(r"transport capacity of (\d+)\s+([^.]+)", txt, flags=re.I)
+    cap = int(m_cap.group(1)) if m_cap else (fd if fd > 0 else 0)
+    if cap <= 0 and fd <= 0:
+        return None
+    cap_phrase = (m_cap.group(2) if m_cap else "").strip()
+    cap_low = cap_phrase.lower()
+
+    # Allowed explicit unit list (e.g. "models from the following units: The Visarch, Ynnari Archon, ...")
+    allowed_units = []
+    m_wl = re.search(r"models from the following units\s*:\s*([^.]+)", txt, flags=re.I)
+    if m_wl:
+        for seg in re.split(r"\s*,\s*|\s+and\s+", m_wl.group(1)):
+            s = seg.strip().rstrip(".")
+            if s:
+                allowed_units.append(s)
+
+    # Required keywords
+    req_kws = []
+    req_any_kws = []
+    if not allowed_units:
+        if "infantry" in cap_low:
+            req_kws.append("INFANTRY")
+        for sub_kw in ("BEAST SNAGGAS", "HARLEQUINS", "ANATHEMA PSYKANA", "HERNKYN YAEGIR", "TACTICUS", "PHOBOS"):
+            if sub_kw.lower() in cap_low:
+                req_kws.append(sub_kw)
+        if "inquisitor" in cap_low and "inquisitorial agent" in cap_low:
+            req_any_kws = ["INQUISITOR", "INQUISITORIAL AGENT"]
+
+    # Excluded keywords / unit names
+    excluded = []
+    def _add_excl(raw_seg):
+        s = re.sub(r"\bmodels?\b", "", raw_seg, flags=re.I)
+        s = re.sub(r"^\s*the\s+", "", s, flags=re.I).strip(" .;:()")
+        if not s:
+            return
+        for part in re.split(r"\s*/\s*|\s*,\s*|\s+or\s+|\s+and\s+", s, flags=re.I):
+            p = re.sub(r"^\s*the\s+", "", part.strip(" .;:()"), flags=re.I).upper()
+            if p and len(p) >= 3 and p not in excluded:
+                excluded.append(p)
+
+    for m_ex in re.finditer(r"cannot transport\s+([^.]+)", txt, flags=re.I):
+        _add_excl(m_ex.group(1))
+    for m_ex2 in re.finditer(r"\(\s*excluding\s+([^)]+)\)", txt, flags=re.I):
+        _add_excl(m_ex2.group(1))
+
+    # Multi-space models: "Each Mega Armour/Jump Pack model takes up the space of 2 models."
+    space_costs = []
+    seen_sc = set()
+    for m_sc in re.finditer(r"each\s+([^.]+?)\s+models?\s+takes?\s+up\s+the\s+space\s+of\s+(\d+)\s+models?", txt, flags=re.I):
+        raw_who = m_sc.group(1).strip()
+        sp = int(m_sc.group(2))
+        for part in re.split(r"\s*/\s*|\s*,\s*|\s+or\s+|\s+and\s+", raw_who, flags=re.I):
+            kw = re.sub(r"\bmodels?\b", "", part, flags=re.I).strip(" .;:()").upper()
+            if kw and len(kw) >= 3 and kw not in seen_sc:
+                seen_sc.add(kw)
+                space_costs.append({"kw": kw, "sp": sp})
+
+    obj = {"fd": fd, "cap": cap, "t": txt}
+    if req_kws:
+        obj["req"] = req_kws
+    if req_any_kws:
+        obj["reqAny"] = req_any_kws
+    if allowed_units:
+        obj["allow"] = allowed_units
+    if excluded:
+        obj["excl"] = excluded
+    if space_costs:
+        obj["sc"] = space_costs
+    return obj
+
+
+def compile_transports(cache_dir, factions_map, sources_map):
+    """Compile ALL official 11th Ed Transports, Firing Deck X capacities, restrictions & heavy-embark squads."""
+    # Find Firing Deck ability IDs dynamically + heavy-embark (2 spaces & 2 Firing Deck slots) datasheets
+    fd_ab_ids = set()
+    for ar in load_csv(cache_dir, "Abilities.csv"):
+        if "firing deck" in strip_html(ar.get("name") or "").lower():
+            fd_ab_ids.add((ar.get("id") or "").strip())
+
+    fd_by_ds = {}
+    heavy_embark_ds = set()
+    hunta_rig_ds = set()
+    for r in load_csv(cache_dir, "Datasheets_abilities.csv"):
+        did = (r.get("datasheet_id") or "").strip()
+        aid = (r.get("ability_id") or "").strip()
+        aname = strip_html(r.get("name") or "").lower()
+        desc = strip_html(r.get("description") or "").lower()
+        if aid in fd_ab_ids or aname == "firing deck":
+            val = parse_int(r.get("parameter"), 0)
+            if val > fd_by_ds.get(did, 0):
+                fd_by_ds[did] = val
+        if "firing deck" in desc and "2 models" in desc and "space of 2" in desc:
+            heavy_embark_ds.add(did)
+        if "fully loaded butchery" in aname:
+            hunta_rig_ds.add(did)
+
+    transports = {}
+    heavy_embark_names = set()
+    for row in load_csv(cache_dir, "Datasheets.csv"):
+        if row.get("virtual") == "true":
+            continue
+        src = sources_map.get(row.get("source_id"), {})
+        sname = norm_faction(src.get("name") or "")
+        if "legend" in sname.lower() or "legend" in (src.get("type") or "").lower():
+            continue
+        fid = row.get("faction_id") or ""
+        fname = factions_map.get(fid, "")
+        if not fname or fname == "Unbound Adversaries":
+            continue
+        if fid == "SM" and sname in SM_CHAPTER_SOURCES:
+            display_faction = sname
+        else:
+            display_faction = fname
+            if sname:
+                base_src = re.sub(r"\s*\(Forge World\)$", "", sname, flags=re.I).strip()
+                if base_src.lower() != fname.lower() and base_src not in {"Death Korps of Krieg", "Games Workshop: Da Red Gobbo"}:
+                    continue
+
+        did = row["id"]
+        name = polish_unit_name(strip_html(row.get("name") or ""))
+        if not name:
+            continue
+
+        if did in heavy_embark_ds:
+            heavy_embark_names.add(f"{display_faction.lower()}|{re.sub(r'[^a-z0-9]+', '', name.lower())}")
+
+        fd_val = fd_by_ds.get(did, 0)
+        tr_html = row.get("transport") or ""
+        parsed = parse_transport_rule(tr_html, fd_val)
+        if not parsed:
+            continue
+        if did in hunta_rig_ds:
+            parsed["embarkAtkBonus"] = {"weapon": "Butcha Boyz", "perModel": 2, "max": 22}
+        key = f"{display_faction.lower()}|{re.sub(r'[^a-z0-9]+', '', name.lower())}"
+        if key not in transports or parsed["fd"] > transports[key].get("fd", 0):
+            transports[key] = parsed
+
+    if heavy_embark_names:
+        transports["_heavyEmbark"] = sorted(heavy_embark_names)
+    return transports, fd_by_ds
+
+
+def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_by_ds, last_updated, enh_elig_map=None, enh_elig_by_waha=None, transports_map=None):
     """Compile all 11th Ed Core Stratagems, Army Rules, Detachments, Detachment Stratagems, Enhancements & Unit Cost Tiers."""
     enh_elig_map = enh_elig_map or {}
     enh_elig_by_waha = enh_elig_by_waha or {}
@@ -2406,6 +2555,7 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_b
         "LEADERS": leaders_map,
         "ENHANCEMENT_ELIGIBILITY": enh_elig_map,
         "WARGEAR_RULES": wargear_rules,
+        "TRANSPORTS": transports_map or {},
     }
 
 
@@ -2758,6 +2908,9 @@ def main():
         if did and ("boarding action" in stype.lower() or "challenger" in stype.lower()):
             ba_det_ids.add(did)
 
+    # Pre-compile official 11th Ed Transports & Firing Deck X capacities so roster datasheets also carry firingDeck / transportCap!
+    transports_map, fd_by_ds = compile_transports(args.cache, factions_map, sources_map)
+
     compiled = []
     seen_ids = set(flagship_ids)
     seen_fn = set(flagship_fn_map.keys())
@@ -2894,6 +3047,12 @@ def main():
             entry["stats"]["invRangedOnly"] = True
         if damaged_at:
             entry["damagedAt"] = damaged_at
+        fd_v = fd_by_ds.get(ds_id, 0)
+        if fd_v > 0:
+            entry["firingDeck"] = fd_v
+        tr_key = f"{display_faction.lower()}|{re.sub(r'[^a-z0-9]+', '', name.lower())}"
+        if tr_key in transports_map and transports_map[tr_key].get("cap", 0) > 0:
+            entry["transportCap"] = transports_map[tr_key]["cap"]
         compiled.append(entry)
 
     # Sort cleanly by faction then name
@@ -2970,8 +3129,8 @@ def main():
     with open(OUT_ENH_JS, "w", encoding="utf-8", newline="\n") as f:
         f.write(enh_js)
 
-    # Compile official 11th Edition Codex Data: Detachments, Detachment Rules, Stratagems, Army Rules, Exact Cost Tiers & Wargear Rules!
-    codex_data = compile_codex_data(args.cache, factions_map, sources_map, costs_by_ds, comp_by_ds, last_updated, enh_elig_map, enh_elig_by_waha)
+    # Compile official 11th Edition Codex Data: Detachments, Detachment Rules, Stratagems, Army Rules, Exact Cost Tiers, Wargear Rules & Transports!
+    codex_data = compile_codex_data(args.cache, factions_map, sources_map, costs_by_ds, comp_by_ds, last_updated, enh_elig_map, enh_elig_by_waha, transports_map)
     codex_js = (
         "/**\n"
         f" * Warhammer 40,000 — Official 11th Edition Codex Data ({len(codex_data['DETACHMENTS'])} Detachments, {codex_data['TOTAL_STRATAGEMS']} Stratagems)\n"
@@ -3003,6 +3162,7 @@ def main():
         "totalEnhancements": len(enh_compiled),
         "totalLeaders": len(codex_data["LEADERS"]),
         "totalWargearRules": len(codex_data["WARGEAR_RULES"]),
+        "totalFiringDeckUnits": sum(1 for k, v in (codex_data.get("TRANSPORTS") or {}).items() if not k.startswith("_") and (v.get("fd") or 0) > 0),
         "flagshipPointsSynced": len(flagship_sync),
         "sourceUrl": WAHA_BASE_URL,
     }

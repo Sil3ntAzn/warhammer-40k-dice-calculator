@@ -3275,15 +3275,15 @@
   }
 
   function findMatchingUnitWeapons(unit, itemName) {
-    return (unit && unit.weapons || []).filter((w) => !w.isLeaderWeapon && wargearNamesMatch(w.name, itemName));
+    return (unit && unit.weapons || []).filter((w) => !w.isLeaderWeapon && !w.isFiringDeckWeapon && wargearNamesMatch(w.name, itemName));
   }
 
   /**
-   * Computes physical weapon groups & counts for a unit (ignoring attached Leader weapons).
+   * Computes physical weapon groups & counts for a unit (ignoring attached Leader & Firing Deck passenger weapons).
    * Dual-profile weapons (e.g. Standard/Supercharge, Frag/Krak) count once; dual-phase weapons (e.g. Guardian Spear) take max(shoot, fight).
    */
   function summarizePhysicalWeapons(unit) {
-    const bodyWeapons = (unit && unit.weapons || []).filter((w) => !w.isLeaderWeapon);
+    const bodyWeapons = (unit && unit.weapons || []).filter((w) => !w.isLeaderWeapon && !w.isFiringDeckWeapon);
     const byPhaseGroup = new Map();
     const profileConflicts = [];
 
@@ -3362,8 +3362,8 @@
       }
     }
 
-    // Apply computed legal itemCounts onto unit.weapons (leaving attached Leader weapons untouched!)
-    const bodyWeapons = (unit.weapons || []).filter((w) => !w.isLeaderWeapon);
+    // Apply computed legal itemCounts onto unit.weapons (leaving attached Leader & Firing Deck weapons untouched!)
+    const bodyWeapons = (unit.weapons || []).filter((w) => !w.isLeaderWeapon && !w.isFiringDeckWeapon);
     const seenGroups = new Set();
     const matchedItemKeys = new Set();
 
@@ -3911,7 +3911,7 @@
 
     // 2. Clamp every active weapon to its official maxLegal for this squad size
     for (const w of (unit.weapons || [])) {
-      if (w.isLeaderWeapon || !w.active) continue;
+      if (w.isLeaderWeapon || w.isFiringDeckWeapon || !w.active) continue;
       const info = getWeaponLegalInfo(unit, w, codex, m);
       if (info.maxLegal <= 0 && info.defaultQty === 0) {
         w.active = false;
@@ -3983,6 +3983,342 @@
     return { fixed: changes.length > 0, changes };
   }
 
+  // =========================================================================
+  // OFFICIAL 11TH EDITION TRANSPORT CAPACITY & FIRING DECK X (RULE 24.14)
+  // =========================================================================
+  function getTransportProfile(codex, unit) {
+    if (!codex || !codex.TRANSPORTS || !unit) return null;
+    const map = codex.TRANSPORTS;
+    const fac = String(unit.faction || '').toLowerCase();
+    const rawName = unit.baseName || unit.name || '';
+    const normU = normEnhUnitName(rawName);
+    const aliasU = FLAGSHIP_NAME_ALIASES[normU] || null;
+    const tryKeys = [`${fac}|${normU}`];
+    if (aliasU) tryKeys.push(`${fac}|${aliasU}`);
+    if (ENH_SM_CHAPTERS.has(unit.faction)) {
+      tryKeys.push(`space marines|${normU}`);
+      if (aliasU) tryKeys.push(`space marines|${aliasU}`);
+    }
+    for (const k of tryKeys) {
+      if (map[k]) return map[k];
+    }
+    return null;
+  }
+
+  function isHeavyEmbarkUnit(codex, passengerUnit) {
+    if (!codex || !codex.TRANSPORTS || !Array.isArray(codex.TRANSPORTS._heavyEmbark) || !passengerUnit) return false;
+    const k = `${String(passengerUnit.faction || '').toLowerCase()}|${normEnhUnitName(passengerUnit.baseName || passengerUnit.name || '')}`;
+    return codex.TRANSPORTS._heavyEmbark.includes(k);
+  }
+
+  function unitMatchesTransportToken(unit, tokenUpper) {
+    const t = String(tokenUpper || '').toUpperCase().trim();
+    if (!t || !unit) return false;
+    const kws = normalizeKeywords(unit.baseKeywords || unit.keywords);
+    const nameUp = String(unit.baseName || unit.name || '').toUpperCase();
+    const tSing = t.endsWith('S') && t.length > 4 ? t.slice(0, -1) : t;
+    if (kws.includes(t) || kws.includes(tSing)) return true;
+    if (kws.some((k) => k === t || k === tSing || k.includes(t) || (tSing.length >= 5 && k.includes(tSing)))) return true;
+    if (nameUp.includes(t) || (tSing.length >= 5 && nameUp.includes(tSing))) return true;
+    return false;
+  }
+
+  /**
+   * Checks whether `passengerUnit` can legally embark inside `transportUnit` per official 11th Edition Transport rules.
+   * Returns { eligible, reason, spacesPerModel, fdSlotsPerWeapon }.
+   */
+  function canUnitEmbarkInTransport(transportUnit, passengerUnit, codex) {
+    const prof = getTransportProfile(codex, transportUnit);
+    if (!prof || !passengerUnit) {
+      return { eligible: false, reason: 'Not a Transport.', spacesPerModel: 1, fdSlotsPerWeapon: 1 };
+    }
+    if (passengerUnit.id === transportUnit.id) {
+      return { eligible: false, reason: 'A Transport cannot embark inside itself.', spacesPerModel: 1, fdSlotsPerWeapon: 1 };
+    }
+    const pKws = normalizeKeywords(passengerUnit.baseKeywords || passengerUnit.keywords);
+    if (pKws.includes('VEHICLE') || pKws.includes('MONSTER') || pKws.includes('TRANSPORT') || pKws.includes('AIRCRAFT') || pKws.includes('FORTIFICATION')) {
+      return { eligible: false, reason: 'Vehicles, Monsters & Transports cannot embark.', spacesPerModel: 1, fdSlotsPerWeapon: 1 };
+    }
+
+    // Faction compatibility (Space Marine Chapters share Codex Space Marines infantry; Imperial Agents match keyword rules)
+    const tFac = String(transportUnit.faction || '');
+    const pFac = String(passengerUnit.faction || '');
+    const facOk = tFac === pFac
+      || (ENH_SM_CHAPTERS.has(tFac) && pFac === 'Space Marines')
+      || (tFac === 'Space Marines' && ENH_SM_CHAPTERS.has(pFac))
+      || (tFac === 'Drukhari' && pFac === 'Aeldari' && unitMatchesTransportToken(passengerUnit, 'HARLEQUINS'));
+    if (!facOk) {
+      return { eligible: false, reason: `Requires a ${tFac} unit.`, spacesPerModel: 1, fdSlotsPerWeapon: 1 };
+    }
+
+    // Explicit whitelist (e.g. Ynnari Raider / Ynnari Venom)
+    if (Array.isArray(prof.allow) && prof.allow.length) {
+      const pNorm = normEnhUnitName(passengerUnit.baseName || passengerUnit.name || '');
+      const ok = prof.allow.some((nm) => normEnhUnitName(nm) === pNorm || pNorm.includes(normEnhUnitName(nm)));
+      if (!ok) {
+        return { eligible: false, reason: `Only allowed units: ${prof.allow.join(', ')}.`, spacesPerModel: 1, fdSlotsPerWeapon: 1 };
+      }
+    }
+
+    // Required keywords (e.g. INFANTRY, BEAST SNAGGAS, HARLEQUINS, HERNKYN YAEGIR)
+    if (Array.isArray(prof.req)) {
+      for (const rk of prof.req) {
+        if (!unitMatchesTransportToken(passengerUnit, rk)) {
+          return { eligible: false, reason: `Requires ${rk} keyword.`, spacesPerModel: 1, fdSlotsPerWeapon: 1 };
+        }
+      }
+    }
+    if (Array.isArray(prof.reqAny) && prof.reqAny.length) {
+      if (!prof.reqAny.some((rk) => unitMatchesTransportToken(passengerUnit, rk))) {
+        return { eligible: false, reason: `Requires ${prof.reqAny.join(' or ')} keyword.`, spacesPerModel: 1, fdSlotsPerWeapon: 1 };
+      }
+    }
+
+    // Excluded keywords / unit names (e.g. JUMP PACK, TERMINATOR, GHAZGHKULL THRAKA, ARTILLERY, BATTLESUIT)
+    if (Array.isArray(prof.excl)) {
+      for (const ex of prof.excl) {
+        if (unitMatchesTransportToken(passengerUnit, ex)) {
+          return { eligible: false, reason: `Cannot transport ${ex} models.`, spacesPerModel: 1, fdSlotsPerWeapon: 1 };
+        }
+      }
+    }
+
+    // Multi-space model costs (e.g. Mega Armour = 2, Gravis = 2, Ogryn = 3, Ghazghkull = 4, Heavy Weapons Squad = 2)
+    let spacesPerModel = 1;
+    if (Array.isArray(prof.sc)) {
+      for (const sc of prof.sc) {
+        if (unitMatchesTransportToken(passengerUnit, sc.kw)) {
+          spacesPerModel = Math.max(spacesPerModel, Number(sc.sp) || 1);
+        }
+      }
+    }
+    const heavyEmbark = isHeavyEmbarkUnit(codex, passengerUnit);
+    if (heavyEmbark) spacesPerModel = Math.max(spacesPerModel, 2);
+    const fdSlotsPerWeapon = heavyEmbark ? 2 : 1;
+
+    return {
+      eligible: true,
+      reason: spacesPerModel > 1
+        ? `Eligible (${spacesPerModel} spaces/model${fdSlotsPerWeapon > 1 ? `, ${fdSlotsPerWeapon} Firing Deck slots/gun` : ''})`
+        : 'Eligible passenger',
+      spacesPerModel,
+      fdSlotsPerWeapon
+    };
+  }
+
+  /**
+   * Official 11th Ed Rule 24.14: Returns all ranged weapons on `passengerUnit` eligible to fire through Firing Deck
+   * (strictly excluding melee weapons AND [ONE SHOT] weapons).
+   */
+  function getEligibleFiringDeckWeapons(passengerUnit) {
+    if (!passengerUnit || !Array.isArray(passengerUnit.weapons)) return [];
+    return passengerUnit.weapons.filter((w) => {
+      if (!w || w.phase !== 'shooting') return false;
+      const isOneShot = (w.abilities || []).some((a) => String(a.id || '').toUpperCase() === 'ONE SHOT');
+      return !isOneShot;
+    });
+  }
+
+  /**
+   * Lists all units from `catalog` eligible to embark in `transportUnit`, prioritizing strong ranged shooters for Firing Deck!
+   */
+  function getEligiblePassengersForTransport(codex, catalog, transportUnit) {
+    const prof = getTransportProfile(codex, transportUnit);
+    if (!prof || !Array.isArray(catalog)) return [];
+    const out = [];
+    for (const u of catalog) {
+      const chk = canUnitEmbarkInTransport(transportUnit, u, codex);
+      if (!chk.eligible) continue;
+      const fdWeapons = getEligibleFiringDeckWeapons(u);
+      out.push({
+        unit: u,
+        spacesPerModel: chk.spacesPerModel,
+        fdSlotsPerWeapon: chk.fdSlotsPerWeapon,
+        fdWeapons,
+        hasRanged: fdWeapons.length > 0
+      });
+    }
+    // Sort ranged shooters first (alphabetical within each group)
+    out.sort((a, b) => {
+      if (a.hasRanged !== b.hasRanged) return a.hasRanged ? -1 : 1;
+      return a.unit.name.localeCompare(b.unit.name);
+    });
+    return out;
+  }
+
+  /**
+   * Picks the best default Firing Deck ranged weapon for a passenger unit (preferring active non-pistol heavy/primary guns!).
+   */
+  function pickDefaultFiringDeckWeapon(passengerUnit) {
+    const list = getEligibleFiringDeckWeapons(passengerUnit);
+    if (!list.length) return null;
+    const score = (w) => {
+      let sc = 0;
+      if (w.active) sc += 100;
+      const isPistol = (w.abilities || []).some((a) => a.id === 'CLOSE-QUARTERS' || a.id === 'PISTOL');
+      if (!isPistol) sc += 30;
+      sc += (Number(w.S) || 0) * 3 + Math.abs(Number(w.AP) || 0) * 4 + avgDiceExpr(w.A) * 2 * avgDiceExpr(w.D);
+      return sc;
+    };
+    return list.slice().sort((a, b) => score(b) - score(a))[0];
+  }
+
+  /**
+   * Builds a live simulation-ready Transport unit with MIX-AND-MATCH embarked passenger units shooting via Official Rule 24.14 Firing Deck X!
+   * `embarkedList`: [{ unit, models?, weaponId?, fdModels? }, ...]
+   */
+  function buildFiringDeckUnit(baseTransport, embarkedList, codex) {
+    if (!baseTransport) return null;
+    const clone = JSON.parse(JSON.stringify(baseTransport));
+    // Strip any previously appended Firing Deck weapons first
+    clone.weapons = (clone.weapons || []).filter((w) => !w.isFiringDeckWeapon);
+    clone.baseName = clone.baseName || clone.name;
+
+    const prof = getTransportProfile(codex, clone);
+    const list = Array.isArray(embarkedList) ? embarkedList.filter((x) => x && x.unit) : [];
+    const transportPts = Number(clone.pts) || 0;
+
+    if (!prof || !list.length) {
+      clone.embarkedPassengers = [];
+      clone.firingDeckSummary = prof ? {
+        fd: prof.fd || 0,
+        cap: prof.cap || 0,
+        usedSpaces: 0,
+        usedFdSlots: 0,
+        totalEmbarkedModels: 0,
+        transportPts,
+        passengersPts: 0,
+        combinedPts: transportPts,
+        valid: true,
+        issues: [],
+        passengers: []
+      } : null;
+      return clone;
+    }
+
+    const cap = Number(prof.cap) || 0;
+    const fdMax = Number(prof.fd) || 0;
+    let usedSpaces = 0;
+    let usedFdSlots = 0;
+    let totalEmbarkedModels = 0;
+    let passengersPts = 0;
+    const issues = [];
+    const passengersOut = [];
+
+    for (let idx = 0; idx < list.length; idx++) {
+      const item = list[idx];
+      const pUnit = item.unit;
+      const chk = canUnitEmbarkInTransport(clone, pUnit, codex);
+      const pModels = Math.max(1, Math.min(30, Math.round(Number(item.models) || pUnit.models || 1)));
+      const spacesUsed = pModels * chk.spacesPerModel;
+      usedSpaces += spacesUsed;
+      totalEmbarkedModels += pModels;
+
+      // Estimate passenger unit points proportionally if scaled from base size (or lookup cost tier!)
+      let pPts = Number(pUnit.pts) || 0;
+      if (codex && codex.COST_TIERS) {
+        const tk = `${String(pUnit.faction || '').toLowerCase()}|${normEnhUnitName(pUnit.name)}`;
+        const tiers = codex.COST_TIERS[tk] || (ENH_SM_CHAPTERS.has(pUnit.faction) ? codex.COST_TIERS[`space marines|${normEnhUnitName(pUnit.name)}`] : null);
+        if (tiers && tiers.length) {
+          const exactT = tiers.find((t) => t.models === pModels);
+          if (exactT) pPts = exactT.pts;
+          else pPts = Math.round((tiers[0].pts / Math.max(1, tiers[0].models)) * pModels);
+        } else if (pUnit.models && pModels !== pUnit.models) {
+          pPts = Math.round((pPts / Math.max(1, pUnit.models)) * pModels);
+        }
+      }
+      passengersPts += pPts;
+
+      if (!chk.eligible) {
+        issues.push(`${pUnit.name} cannot legally embark in ${clone.baseName}: ${chk.reason}`);
+      }
+
+      const fdWeapons = getEligibleFiringDeckWeapons(pUnit);
+      const chosenWeapon = (item.weaponId && fdWeapons.find((w) => w.id === item.weaponId))
+        || pickDefaultFiringDeckWeapon(pUnit);
+
+      // Compute how many models from this embarked unit fire through Firing Deck (1 ranged weapon per selected model!)
+      const remPorts = Math.max(0, fdMax - usedFdSlots);
+      const maxModelsByPorts = Math.floor(remPorts / chk.fdSlotsPerWeapon);
+      const desiredModels = item.fdModels !== undefined && item.fdModels !== null
+        ? Math.max(0, Math.min(pModels, Math.round(Number(item.fdModels))))
+        : Math.min(pModels, maxModelsByPorts);
+      const actualFiringModels = (fdMax > 0 && chosenWeapon)
+        ? Math.min(desiredModels, maxModelsByPorts)
+        : 0;
+      const slotsConsumed = actualFiringModels * chk.fdSlotsPerWeapon;
+      usedFdSlots += slotsConsumed;
+
+      if (fdMax > 0 && chosenWeapon && desiredModels > maxModelsByPorts) {
+        issues.push(`${pUnit.name}: Requested ${desiredModels} firing models, but only ${maxModelsByPorts} Firing Deck ${fdMax} slot(s) remain.`);
+      }
+
+      if (actualFiringModels > 0 && chosenWeapon) {
+        const wCopy = JSON.parse(JSON.stringify(chosenWeapon));
+        wCopy.id = `fd-${idx}-${pUnit.id}-${chosenWeapon.id}`;
+        wCopy.name = `${chosenWeapon.name} [FD: ${pUnit.name}]`;
+        wCopy.count = actualFiringModels;
+        wCopy._baseCount = actualFiringModels;
+        wCopy.active = true;
+        wCopy.isFiringDeckWeapon = true;
+        wCopy.fromPassengerId = pUnit.id;
+        wCopy.fromPassengerName = pUnit.name;
+        wCopy.fdSlotCost = chk.fdSlotsPerWeapon;
+        delete wCopy.profileGroup; // Firing Deck selects one chosen weapon profile cleanly
+        clone.weapons.push(wCopy);
+      }
+
+      passengersOut.push({
+        slotKey: item.slotKey || `emb-${idx}`,
+        unit: pUnit,
+        models: pModels,
+        spacesPerModel: chk.spacesPerModel,
+        spacesUsed,
+        fdSlotsPerWeapon: chk.fdSlotsPerWeapon,
+        weaponId: chosenWeapon ? chosenWeapon.id : null,
+        weaponName: chosenWeapon ? chosenWeapon.name : null,
+        firingModels: actualFiringModels,
+        slotsConsumed,
+        pts: pPts,
+        eligible: chk.eligible,
+        reason: chk.reason
+      });
+    }
+
+    if (cap > 0 && usedSpaces > cap) {
+      issues.push(`Transport Capacity exceeded (${usedSpaces} / ${cap} spaces used) — reduce models or disembark a unit.`);
+    }
+
+    // Special Official 11th Ed Rule: Hunta Rig "Fully Loaded Butchery" (+2 A per embarked model, max +22 A, on Butcha Boyz!)
+    if (prof.embarkAtkBonus && totalEmbarkedModels > 0) {
+      const bonusA = Math.min(prof.embarkAtkBonus.max || 22, totalEmbarkedModels * (prof.embarkAtkBonus.perModel || 2));
+      const targetW = clone.weapons.find((w) => !w.isFiringDeckWeapon && wargearNamesMatch(w.name, prof.embarkAtkBonus.weapon));
+      if (targetW && bonusA > 0) {
+        const baseA = parseInt(String(targetW.A), 10);
+        if (Number.isFinite(baseA)) {
+          targetW.A = String(baseA + bonusA);
+          targetW.name = `${targetW.name} (+${bonusA}A Embarked)`;
+        }
+      }
+    }
+
+    clone.embarkedPassengers = passengersOut;
+    clone.firingDeckSummary = {
+      fd: fdMax,
+      cap,
+      usedSpaces,
+      usedFdSlots,
+      totalEmbarkedModels,
+      transportPts,
+      passengersPts,
+      combinedPts: transportPts + passengersPts,
+      valid: issues.length === 0,
+      issues,
+      passengers: passengersOut
+    };
+    return clone;
+  }
+
   return {
     parseDiceExpr,
     avgDiceExpr,
@@ -4017,6 +4353,12 @@
     applyWargearChoicesToUnit,
     validateUnitLoadout,
     applySmartWeaponEdit,
-    autoFixUnitLoadout
+    autoFixUnitLoadout,
+    getTransportProfile,
+    canUnitEmbarkInTransport,
+    getEligibleFiringDeckWeapons,
+    getEligiblePassengersForTransport,
+    pickDefaultFiringDeckWeapon,
+    buildFiringDeckUnit
   };
 }));

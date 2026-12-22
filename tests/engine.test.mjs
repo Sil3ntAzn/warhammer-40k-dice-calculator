@@ -2195,4 +2195,127 @@ test('30. Official 11th Ed Wargear Options, Take/Replace Legality, MFM Wargear P
   assert.ok(whoAllarus.eligibleUnits.some((n) => /allarus/i.test(n)), 'getEnhancementWhoCanTake must list Shield-Captain in Allarus Terminator Armour');
 });
 
+test('31. Official 11th Ed Firing Deck X (Rule 24.14), Mix-and-Match Embarked Units, Transport Capacity & Duels', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const byIdMap = new Map(fullRoster.map((u) => [u.id, u]));
+  const findU = (fac, re) => fullRoster.find((u) => u.faction === fac && re.test(u.name));
+
+  // 1. Official Wahapedia Transports & Firing Deck coverage
+  assert.ok(CODEX.TRANSPORTS && Object.keys(CODEX.TRANSPORTS).length >= 75, 'CODEX.TRANSPORTS must ship all official 11th Ed Transports');
+  const trukk = findU('Orks', /^Trukk$/i);
+  const squiggoth = findU('Orks', /^Gargantuan Squiggoth$/i);
+  const huntaRig = findU('Orks', /^Hunta Rig$/i);
+  const impulsor = findU('Space Marines', /^Impulsor$/i);
+  const chimera = findU('Astra Militarum', /^Chimera$/i);
+  assert.ok(trukk && squiggoth && impulsor && chimera, 'Iconic Firing Deck transports must exist');
+
+  assert.equal(ENGINE.getTransportProfile(CODEX, trukk).fd, 12);
+  assert.equal(ENGINE.getTransportProfile(CODEX, trukk).cap, 12);
+  assert.equal(ENGINE.getTransportProfile(CODEX, squiggoth).fd, 11);
+  assert.equal(ENGINE.getTransportProfile(CODEX, squiggoth).cap, 22);
+  assert.equal(ENGINE.getTransportProfile(CODEX, impulsor).fd, 7);
+  assert.equal(ENGINE.getTransportProfile(CODEX, chimera).fd, 2);
+
+  // 2. Official keyword exclusions & multi-space rules
+  const flashGitz = findU('Orks', /^Flash Gitz$/i);
+  const tankbustas = findU('Orks', /Tankbustas/i);
+  const meganobz = findU('Orks', /^Meganobz$/i);
+  const ghaz = findU('Orks', /Ghazghkull/i);
+  const stormboyz = findU('Orks', /Stormboyz/i);
+  assert.equal(ENGINE.canUnitEmbarkInTransport(trukk, flashGitz, CODEX).eligible, true);
+  assert.equal(ENGINE.canUnitEmbarkInTransport(trukk, meganobz, CODEX).spacesPerModel, 2, 'Mega Armour takes 2 spaces in Trukk');
+  assert.equal(ENGINE.canUnitEmbarkInTransport(trukk, ghaz, CODEX).eligible, false, 'Trukk cannot transport Ghazghkull Thraka');
+  assert.equal(ENGINE.canUnitEmbarkInTransport(trukk, stormboyz, CODEX).eligible, false, 'Trukk cannot transport Jump Pack models');
+  assert.equal(ENGINE.canUnitEmbarkInTransport(squiggoth, ghaz, CODEX).spacesPerModel, 4, 'Gargantuan Squiggoth transports Ghazghkull at 4 spaces');
+
+  const hb = byIdMap.get('sm-hellblasters');
+  const erad = byIdMap.get('sm-eradicator-squad');
+  const term = byIdMap.get('sm-terminator-squad');
+  assert.equal(ENGINE.canUnitEmbarkInTransport(impulsor, hb, CODEX).eligible, true);
+  assert.equal(ENGINE.canUnitEmbarkInTransport(impulsor, erad, CODEX).spacesPerModel, 2, 'Gravis takes 2 spaces in Impulsor');
+  assert.equal(ENGINE.canUnitEmbarkInTransport(impulsor, term, CODEX).eligible, false, 'Impulsor cannot transport Terminator models');
+
+  // 3. Rule 24.14 [ONE SHOT] exclusion & Heavy Weapons Squad 2-space / 2-FD-slot rule
+  const fakeOneShotUnit = {
+    id: 'test-os', name: 'Test OS', faction: 'Astra Militarum', models: 1, keywords: ['INFANTRY'],
+    weapons: [
+      { id: 'w-ok', name: 'Lasgun', phase: 'shooting', range: '24"', A: '1', skill: 4, S: 3, AP: 0, D: '1', count: 1, active: true, abilities: [] },
+      { id: 'w-os', name: 'Hunter-killer', phase: 'shooting', range: '48"', A: '1', skill: 4, S: 14, AP: -3, D: 'D6', count: 1, active: true, abilities: [{ id: 'ONE SHOT' }] }
+    ]
+  };
+  const eligFdGuns = ENGINE.getEligibleFiringDeckWeapons(fakeOneShotUnit);
+  assert.equal(eligFdGuns.length, 1, 'Firing Deck must strictly exclude [ONE SHOT] weapons per Rule 24.14');
+  assert.equal(eligFdGuns[0].id, 'w-ok');
+
+  const hws = findU('Astra Militarum', /Cadian Heavy Weapons Squad/i);
+  const hwsChk = ENGINE.canUnitEmbarkInTransport(chimera, hws, CODEX);
+  assert.equal(hwsChk.spacesPerModel, 2, 'Cadian Heavy Weapons Squad takes 2 spaces per model');
+  assert.equal(hwsChk.fdSlotsPerWeapon, 2, 'Cadian Heavy Weapons Squad takes 2 Firing Deck slots per weapon');
+  const loadedChim = ENGINE.buildFiringDeckUnit(chimera, [{ unit: hws, models: 3 }], CODEX);
+  assert.equal(loadedChim.firingDeckSummary.usedSpaces, 6);
+  assert.equal(loadedChim.firingDeckSummary.usedFdSlots, 2, 'Chimera Firing Deck 2 fits 1 HWS weapon (2 FD slots)');
+
+  // 4. Mix & Match multiple different units in Trukk & Gargantuan Squiggoth -> real damage boost in simulation & duel!
+  const loadedTrukk = ENGINE.buildFiringDeckUnit(trukk, [
+    { unit: flashGitz, models: 5 },
+    { unit: tankbustas, models: 6 }
+  ], CODEX);
+  assert.equal(loadedTrukk.firingDeckSummary.valid, true);
+  assert.equal(loadedTrukk.firingDeckSummary.usedSpaces, 11);
+  assert.equal(loadedTrukk.firingDeckSummary.usedFdSlots, 11);
+  assert.equal(ENGINE.validateUnitLoadout(loadedTrukk, 1, CODEX).valid, true, 'Firing Deck guns must not trigger false wargear errors on hull');
+
+  const inter = byIdMap.get('sm-intercessor-squad');
+  const simEmpty = ENGINE.simulateCombat({ attacker: trukk, defender: inter, mode: 'shooting', options: { defender: { models: 10 } } });
+  const simLoaded = ENGINE.simulateCombat({ attacker: loadedTrukk, defender: inter, mode: 'shooting', options: { defender: { models: 10 } } });
+  assert.ok(simLoaded.summary.meanDmg > simEmpty.summary.meanDmg * 5, `Loaded Trukk (${simLoaded.summary.meanDmg.toFixed(1)} W) must massively out-shoot empty Trukk (${simEmpty.summary.meanDmg.toFixed(1)} W)`);
+
+  // Firing Deck weapons must NOT fire in Melee-Only mode!
+  const simMeleeEmpty = ENGINE.simulateCombat({ attacker: trukk, defender: inter, mode: 'fighting', options: { defender: { models: 10 } } });
+  const simMeleeLoaded = ENGINE.simulateCombat({ attacker: loadedTrukk, defender: inter, mode: 'fighting', options: { defender: { models: 10 } } });
+  assert.ok(Math.abs(simMeleeLoaded.summary.meanDmg - simMeleeEmpty.summary.meanDmg) < 0.01, 'Firing Deck passenger guns must NEVER fire in melee');
+
+  // Gargantuan Squiggoth mix & match (10 Flash Gitz + 6 Tankbustas + 1 Ghazghkull = 20/22 spaces, 11/11 Firing Deck!)
+  const loadedSquig = ENGINE.buildFiringDeckUnit(squiggoth, [
+    { unit: flashGitz, models: 10 },
+    { unit: tankbustas, models: 6 },
+    { unit: ghaz, models: 1 }
+  ], CODEX);
+  assert.equal(loadedSquig.firingDeckSummary.valid, true, 'Gargantuan Squiggoth mix-and-match within 22 spaces & FD 11 must be legal');
+  assert.equal(loadedSquig.firingDeckSummary.usedSpaces, 20);
+  assert.equal(loadedSquig.firingDeckSummary.usedFdSlots, 11);
+
+  // Over-capacity transport must be flagged!
+  const overTrukk = ENGINE.buildFiringDeckUnit(trukk, [
+    { unit: flashGitz, models: 10 },
+    { unit: tankbustas, models: 6 }
+  ], CODEX);
+  assert.equal(overTrukk.firingDeckSummary.valid, false, '16 spaces in a 12-space Trukk must be flagged over capacity');
+
+  // Hunta Rig Fully Loaded Butchery (+2 A per embarked Beast Snagga model!)
+  const bsBoyz = findU('Orks', /Beast Snagga Boyz/i);
+  if (huntaRig && bsBoyz) {
+    const loadedRig = ENGINE.buildFiringDeckUnit(huntaRig, [{ unit: bsBoyz, models: 10 }], CODEX);
+    const butcha = loadedRig.weapons.find((w) => /butcha boyz/i.test(w.name));
+    assert.ok(butcha && /20A Embarked/.test(butcha.name), 'Hunta Rig must apply +2A per embarked model (+20A for 10 models)');
+  }
+
+  // 5. Battle Forge Transport Embarkation Validation!
+  const orkDet = CODEX.DETACHMENTS.find((d) => d.faction === 'Orks');
+  const warboss = byIdMap.get('ork-warboss');
+  const bfTrukkArmy = {
+    id: 'bf-trukk', name: 'Trukk Dakka', faction: 'Orks', battleSize: 'strike-force',
+    detachmentId: orkDet.id, detachmentIds: [orkDet.id],
+    entries: [
+      { entryId: 'wb1', unitId: warboss.id, models: 1, isWarlord: true, enhancementId: null },
+      { entryId: 'tr1', unitId: trukk.id, models: 1, isWarlord: false, enhancementId: null },
+      { entryId: 'fg1', unitId: flashGitz.id, models: 5, isWarlord: false, enhancementId: null, embarkedInEntryId: 'tr1' },
+      { entryId: 'tb1', unitId: tankbustas.id, models: 6, isWarlord: false, enhancementId: null, embarkedInEntryId: 'tr1' }
+    ]
+  };
+  assert.equal(ARMY_BUILDER.validateArmy(bfTrukkArmy, byIdMap, CODEX).valid, true, 'Legal Trukk + 5 Flash Gitz + 6 Tankbustas must validate in Battle Forge');
+  bfTrukkArmy.entries[2].models = 10; // 10 + 6 = 16 > 12 cap!
+  assert.equal(ARMY_BUILDER.validateArmy(bfTrukkArmy, byIdMap, CODEX).valid, false, 'Over-capacity Trukk in Battle Forge must be flagged invalid');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

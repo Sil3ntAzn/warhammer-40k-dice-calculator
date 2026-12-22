@@ -175,6 +175,8 @@
     lastRoll: null,
     arena: null,
     chartMeta: null,
+    attackerEmbarked: [], // [{ slotKey, unitId, models, weaponId, fdModels }]
+    defenderEmbarked: [],
     editingSide: null, // 'attacker' | 'defender'
     editorDraft: null,
     strictWargear: true,
@@ -210,6 +212,7 @@
     state.attackerSupportId = null;
     state.attacker = unit;
     state.atkWargearChoices = {};
+    state.attackerEmbarked = [];
     state.options.attacker.models = unit._baseModels;
     if (!preserveOptions) {
       state.options.attacker.activeAbilities = initAbilityMap(unit, 'attacker');
@@ -324,6 +327,7 @@
     state.defenderTempKeywords = [];
     state.defender = unit;
     state.defWargearChoices = {};
+    state.defenderEmbarked = [];
     if (!preserveOptions) {
       state.options.defender.models = unit.models;
       state.options.defender.woundedFirstModelHp = unit.stats.W;
@@ -980,6 +984,267 @@
   // =========================================================================
   // 4. KPI SUMMARY STRIP
   // =========================================================================
+  function rebuildSideWithFiringDeck(side) {
+    const isAtk = side === 'attacker';
+    const curUnit = isAtk ? state.attacker : state.defender;
+    const embarkedCfg = isAtk ? state.attackerEmbarked : state.defenderEmbarked;
+    if (!curUnit || !ENGINE || !ENGINE.buildFiringDeckUnit) return;
+    const resolved = (embarkedCfg || []).map((it) => {
+      const pu = getCatalogUnit(it.unitId);
+      if (!pu) return null;
+      return {
+        slotKey: it.slotKey,
+        unit: pu,
+        models: it.models,
+        weaponId: it.weaponId || null,
+        fdModels: it.fdModels
+      };
+    }).filter(Boolean);
+    const merged = ENGINE.buildFiringDeckUnit(curUnit, resolved, CODEX);
+    if (merged) {
+      merged._baseModels = curUnit._baseModels || curUnit.models || 1;
+      if (isAtk) state.attacker = merged;
+      else state.defender = merged;
+    }
+  }
+
+  function renderFiringDeckPanelHTML(side, unit) {
+    if (!unit || !ENGINE || !ENGINE.getTransportProfile) return '';
+    const prof = ENGINE.getTransportProfile(CODEX, unit);
+    if (!prof || !(prof.fd > 0)) return '';
+    const embarkedCfg = side === 'attacker' ? state.attackerEmbarked : state.defenderEmbarked;
+    const summary = unit.firingDeckSummary || {
+      fd: prof.fd, cap: prof.cap, usedSpaces: 0, usedFdSlots: 0,
+      totalEmbarkedModels: 0, transportPts: Number(unit.pts) || 0,
+      passengersPts: 0, combinedPts: Number(unit.pts) || 0,
+      valid: true, issues: [], passengers: []
+    };
+    const eligible = ENGINE.getEligiblePassengersForTransport(CODEX, state.catalog, unit);
+    const capPct = prof.cap > 0 ? Math.min(100, Math.round((summary.usedSpaces / prof.cap) * 100)) : 0;
+    const fdPct = prof.fd > 0 ? Math.min(100, Math.round((summary.usedFdSlots / prof.fd) * 100)) : 0;
+    const remCap = Math.max(0, prof.cap - summary.usedSpaces);
+    const remFd = Math.max(0, prof.fd - summary.usedFdSlots);
+    const simDmg = (side === 'attacker' && state.simResults && state.simResults.summary) ? state.simResults.summary.meanDmg : null;
+    const dmgPer100 = (simDmg != null && summary.combinedPts > 0) ? (simDmg / (summary.combinedPts / 100)) : null;
+
+    return `
+      <div class="fd-panel ${!summary.valid ? 'is-invalid' : ''}">
+        <div class="fd-head">
+          <div class="fd-title-row">
+            <span class="fd-badge">🔥 FIRING DECK ${prof.fd}</span>
+            <span class="fd-cap-badge">🚛 CAP ${prof.cap}</span>
+            <strong style="font-size:12.5px;">Mix &amp; Match Embarked Shooters (Rule 24.14)</strong>
+          </div>
+          <div class="fd-combo-pts">
+            ${summary.passengers.length
+              ? `<span>💰 Combo: <strong>${summary.combinedPts} pts</strong> (${summary.transportPts} + ${summary.passengersPts})</span>${dmgPer100 != null ? ` · <span class="fd-eff">⚡ ${dmgPer100.toFixed(1)} W / 100 pts</span>` : ''}`
+              : `<span style="color:var(--muted);">Add 1 or more units below to shoot through Firing Deck ${prof.fd}</span>`}
+          </div>
+        </div>
+
+        <div class="fd-rule-text">
+          ${esc(prof.t || `Transport capacity ${prof.cap} models. Up to ${prof.fd} embarked models shoot 1 ranged weapon each.`)}
+          <span class="fd-rule-hint"> · Rule 24.14: Excludes [ONE SHOT]; Hazardous hits the Transport; mixes multiple units freely unless specified.</span>
+        </div>
+
+        <div class="fd-meters">
+          <div class="fd-meter">
+            <div class="fd-meter-lbl"><span>📦 Capacity</span><strong class="${summary.usedSpaces > prof.cap ? 'over' : ''}">${summary.usedSpaces} / ${prof.cap} spaces</strong></div>
+            <div class="fd-bar-track"><div class="fd-bar-fill cap ${summary.usedSpaces > prof.cap ? 'over' : ''}" style="width:${capPct}%;"></div></div>
+          </div>
+          <div class="fd-meter">
+            <div class="fd-meter-lbl"><span>🔥 Firing Ports</span><strong class="${summary.usedFdSlots > prof.fd ? 'over' : ''}">${summary.usedFdSlots} / ${prof.fd} used</strong></div>
+            <div class="fd-bar-track"><div class="fd-bar-fill fd ${summary.usedFdSlots > prof.fd ? 'over' : ''}" style="width:${fdPct}%;"></div></div>
+          </div>
+        </div>
+
+        ${!summary.valid ? `
+          <div class="bf-wg-issues">
+            ${summary.issues.map((m) => `<div>⚠️ ${esc(m)}</div>`).join('')}
+          </div>
+        ` : ''}
+
+        <div class="fd-add-row">
+          <select class="fd-add-select" data-fd-add-select="${side}" aria-label="Choose eligible unit to embark">
+            <option value="">＋ Pick eligible unit to embark (${eligible.length} available · ${remCap} space${remCap === 1 ? '' : 's'} left)…</option>
+            ${eligible.map((item) => {
+              const pu = item.unit;
+              const spTag = item.spacesPerModel > 1 ? ` · ${item.spacesPerModel}sp/m` : '';
+              const fdTag = item.fdSlotsPerWeapon > 1 ? ` · ${item.fdSlotsPerWeapon} FD/gun` : '';
+              const gunTag = item.hasRanged ? '' : ' [No Ranged]';
+              return `<option value="${esc(pu.id)}">${esc(pu.name)} (${pu.models || 1}m · ${pu.pts || 0}pts${spTag}${fdTag})${gunTag}</option>`;
+            }).join('')}
+          </select>
+          <button type="button" class="btn btn-sm btn-primary" data-fd-add-btn="${side}" ${remCap <= 0 ? 'disabled title="Transport Capacity full"' : ''}>＋ Embark</button>
+          ${embarkedCfg.length ? `<button type="button" class="btn btn-sm" data-fd-clear="${side}" style="color:var(--danger);">✕ Clear All</button>` : ''}
+        </div>
+
+        ${summary.passengers.length ? `
+          <div class="fd-passenger-list">
+            ${summary.passengers.map((p, idx) => {
+              const spr = MODELS ? MODELS.getSpriteUrl(p.unit.modelKey, p.unit.customPhotoUrl) : null;
+              const fdGuns = ENGINE.getEligibleFiringDeckWeapons(p.unit);
+              const cfgItem = embarkedCfg[idx] || {};
+              const maxMoreModels = Math.floor(remCap / Math.max(1, p.spacesPerModel));
+              const maxFireForThis = Math.min(p.models, p.firingModels + Math.floor(remFd / Math.max(1, p.fdSlotsPerWeapon)));
+              return `
+                <div class="fd-passenger-row ${!p.eligible ? 'is-invalid' : ''}">
+                  <div class="fd-p-top">
+                    <div class="bf-thumb" style="width:34px;height:34px;">${spr ? `<img src="${esc(spr)}" alt="${esc(p.unit.name)}" />` : ''}</div>
+                    <div class="fd-p-info">
+                      <div class="fd-p-name">
+                        <strong>${esc(p.unit.name)}</strong>
+                        <span class="fd-p-meta">${p.pts} pts · ${p.spacesUsed} space${p.spacesUsed === 1 ? '' : 's'}${p.spacesPerModel > 1 ? ` (${p.spacesPerModel}/m)` : ''}</span>
+                      </div>
+                      ${fdGuns.length ? `
+                        <select class="fd-gun-select" data-fd-gun="${side}" data-fd-idx="${idx}" aria-label="Firing Deck weapon for ${esc(p.unit.name)}">
+                          ${fdGuns.map((w) => `<option value="${esc(w.id)}" ${p.weaponId === w.id ? 'selected' : ''}>${esc(w.name)} (${esc(w.range)} · A${esc(w.A)} · ${w.skill ? w.skill + '+' : 'Auto'} · S${w.S} AP${w.AP} D${esc(w.D)})</option>`).join('')}
+                        </select>
+                      ` : `<div style="font-size:11px;color:var(--muted);font-style:italic;">No eligible non-[ONE SHOT] ranged weapons (rides along without using Firing Deck ports)</div>`}
+                    </div>
+                    <button type="button" class="btn btn-xs" data-fd-rm="${side}" data-fd-idx="${idx}" style="color:var(--danger);" title="Disembark ${esc(p.unit.name)}">✕</button>
+                  </div>
+                  <div class="fd-p-controls">
+                    <span class="fd-ctrl-grp">Models:
+                      <span class="stepper" style="transform:scale(0.88);">
+                        <button type="button" data-fd-mstep="-1" data-fd-side="${side}" data-fd-idx="${idx}" ${p.models <= 1 ? 'disabled' : ''}>−</button>
+                        <span>${p.models}</span>
+                        <button type="button" data-fd-mstep="1" data-fd-side="${side}" data-fd-idx="${idx}" ${maxMoreModels <= 0 ? 'disabled' : ''}>+</button>
+                      </span>
+                    </span>
+                    ${fdGuns.length ? `
+                      <span class="fd-ctrl-grp">🔥 Firing Ports (${p.slotsConsumed} used):
+                        <span class="stepper" style="transform:scale(0.88);">
+                          <button type="button" data-fd-fstep="-1" data-fd-side="${side}" data-fd-idx="${idx}" ${p.firingModels <= 0 ? 'disabled' : ''}>−</button>
+                          <span>${p.firingModels}</span>
+                          <button type="button" data-fd-fstep="1" data-fd-side="${side}" data-fd-idx="${idx}" ${p.firingModels >= maxFireForThis ? 'disabled' : ''}>+</button>
+                        </span>
+                      </span>
+                    ` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function bindFiringDeckEvents(panel, side) {
+    const isAtk = side === 'attacker';
+    const unit = isAtk ? state.attacker : state.defender;
+    const prof = unit && ENGINE.getTransportProfile ? ENGINE.getTransportProfile(CODEX, unit) : null;
+    if (!prof || !(prof.fd > 0)) return;
+    const getList = () => (isAtk ? state.attackerEmbarked : state.defenderEmbarked);
+
+    const addBtn = panel.querySelector(`[data-fd-add-btn="${side}"]`);
+    const addSel = panel.querySelector(`[data-fd-add-select="${side}"]`);
+    const doEmbark = () => {
+      const uid = addSel && addSel.value;
+      if (!uid) {
+        showToast('Pick an eligible unit from the dropdown to embark!');
+        return;
+      }
+      const pUnit = getCatalogUnit(uid);
+      if (!pUnit) return;
+      const chk = ENGINE.canUnitEmbarkInTransport(unit, pUnit, CODEX);
+      if (!chk.eligible) {
+        showToast(`🚫 ${pUnit.name} cannot embark: ${chk.reason}`);
+        return;
+      }
+      const curSum = unit.firingDeckSummary || { usedSpaces: 0, usedFdSlots: 0 };
+      const remCap = Math.max(0, prof.cap - (curSum.usedSpaces || 0));
+      const maxFit = Math.floor(remCap / Math.max(1, chk.spacesPerModel));
+      if (maxFit <= 0) {
+        showToast(`🚫 Not enough Transport Capacity left (${remCap} space${remCap === 1 ? '' : 's'} remaining, needs ${chk.spacesPerModel}/model).`);
+        return;
+      }
+      const addModels = Math.min(Math.max(1, Number(pUnit.models) || 1), maxFit);
+      const defW = ENGINE.pickDefaultFiringDeckWeapon(pUnit);
+      const remPorts = Math.max(0, prof.fd - (curSum.usedFdSlots || 0));
+      const autoFire = defW ? Math.min(addModels, Math.floor(remPorts / Math.max(1, chk.fdSlotsPerWeapon))) : 0;
+      getList().push({
+        slotKey: 'emb-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5),
+        unitId: pUnit.id,
+        models: addModels,
+        weaponId: defW ? defW.id : null,
+        fdModels: autoFire
+      });
+      rebuildSideWithFiringDeck(side);
+      recomputeAndRender(false);
+      showToast(`🚛 Embarked ${addModels}× ${pUnit.name} into ${unit.baseName || unit.name} (${autoFire} firing via Firing Deck ${prof.fd})!`);
+    };
+    if (addBtn) addBtn.addEventListener('click', doEmbark);
+
+    const clearBtn = panel.querySelector(`[data-fd-clear="${side}"]`);
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        if (isAtk) state.attackerEmbarked = [];
+        else state.defenderEmbarked = [];
+        rebuildSideWithFiringDeck(side);
+        recomputeAndRender(false);
+        showToast(`Disembarked all passengers from ${unit.baseName || unit.name}.`);
+      });
+    }
+
+    panel.querySelectorAll(`[data-fd-rm="${side}"]`).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.fdIdx, 10);
+        const list = getList();
+        const removed = list.splice(idx, 1)[0];
+        rebuildSideWithFiringDeck(side);
+        recomputeAndRender(false);
+        if (removed) {
+          const pu = getCatalogUnit(removed.unitId);
+          showToast(`Disembarked ${pu ? pu.name : 'unit'}.`);
+        }
+      });
+    });
+
+    panel.querySelectorAll(`[data-fd-gun="${side}"]`).forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const idx = parseInt(sel.dataset.fdIdx, 10);
+        const item = getList()[idx];
+        if (!item) return;
+        item.weaponId = sel.value || null;
+        rebuildSideWithFiringDeck(side);
+        recomputeAndRender(false);
+      });
+    });
+
+    panel.querySelectorAll(`[data-fd-mstep][data-fd-side="${side}"]`).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.fdIdx, 10);
+        const delta = parseInt(btn.dataset.fdMstep, 10) || 0;
+        const item = getList()[idx];
+        if (!item) return;
+        const nextM = Math.max(1, Math.min(30, (Number(item.models) || 1) + delta));
+        item.models = nextM;
+        if (delta > 0 && item.fdModels !== undefined) {
+          item.fdModels = Math.min(nextM, (Number(item.fdModels) || 0) + delta);
+        } else if (item.fdModels !== undefined && item.fdModels > nextM) {
+          item.fdModels = nextM;
+        }
+        rebuildSideWithFiringDeck(side);
+        recomputeAndRender(false);
+      });
+    });
+
+    panel.querySelectorAll(`[data-fd-fstep][data-fd-side="${side}"]`).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.fdIdx, 10);
+        const delta = parseInt(btn.dataset.fdFstep, 10) || 0;
+        const item = getList()[idx];
+        if (!item) return;
+        const curF = Number(item.fdModels) || 0;
+        item.fdModels = Math.max(0, Math.min(Number(item.models) || 1, curF + delta));
+        rebuildSideWithFiringDeck(side);
+        recomputeAndRender(false);
+      });
+    });
+  }
+
   function renderKPIStrip() {
     const sim = state.simResults;
     const s = sim.summary;
@@ -1001,11 +1266,17 @@
       </div>
     `);
 
+    const atkFdSum = state.attacker && state.attacker.firingDeckSummary && state.attacker.firingDeckSummary.passengers.length
+      ? state.attacker.firingDeckSummary
+      : null;
+    const fdEffSub = atkFdSum && atkFdSum.combinedPts > 0
+      ? ` · 🔥 FD Combo: <strong>${(s.meanDmg / (atkFdSum.combinedPts / 100)).toFixed(1)} W / 100 pts</strong> (${atkFdSum.combinedPts} pts)`
+      : '';
     cards.push(`
       <div class="kpi-box accent-shoot">
         <div class="kpi-label">Expected Wounds Inflicted</div>
         <div class="kpi-value">${fmt(s.meanDmg)} <span style="font-size:14px;color:var(--muted)">/ ${sim.maxTotalHp} W</span></div>
-        <div class="kpi-sub">Median: <strong>${s.medianDmg} W</strong> · After Saves &amp; FNP</div>
+        <div class="kpi-sub">Median: <strong>${s.medianDmg} W</strong> · After Saves &amp; FNP${fdEffSub}</div>
       </div>
     `);
 
@@ -1075,7 +1346,8 @@
       html += `<optgroup label="${esc(faction)}">`;
       for (const u of units) {
         const mark = u.isCustomUpdated ? ' ★' : '';
-        const ptsTxt = u.pts ? ` (${u.pts} pts)` : '';
+        const fdTxt = u.firingDeck ? ` · FD ${u.firingDeck}` : '';
+        const ptsTxt = u.pts ? ` (${u.pts} pts${fdTxt})` : (fdTxt ? ` (FD ${u.firingDeck})` : '');
         html += `<option value="${esc(u.id)}" ${u.id === selectedId ? 'selected' : ''}>${esc(u.name)}${ptsTxt}${mark}</option>`;
       }
       html += `</optgroup>`;
@@ -1383,6 +1655,9 @@
       <!-- Optional Attached Character Leader & 2nd Support Character (Combines Weapons, Keywords, Buffs & Wound Pool!) -->
       ${renderAttachedLeaderBoxHTML('A', u, state.attackerLeaderId, state.attackerSupportId)}
 
+      <!-- Official 11th Ed Firing Deck X Mix-and-Match Embarked Passengers (Rule 24.14) -->
+      ${renderFiringDeckPanelHTML('attacker', u)}
+
       <!-- Unit & Faction Abilities Toggles -->
       ${atkAbilities.length ? `
         <div class="section-subhead"><span>Unit &amp; Faction Abilities</span></div>
@@ -1577,9 +1852,9 @@
                 || (state.mode === 'melee-duel' && w.phase === 'fighting')
                 || (state.mode === 'shoot-duel' && w.phase === 'shooting')
                 || state.mode === w.phase;
-              const isRowBad = w.active && badNames.has(ENGINE.normWargearName(w.name));
-              const wLegalInfo = (!w.isLeaderWeapon && ENGINE.getWeaponLegalInfo) ? ENGINE.getWeaponLegalInfo(u, w, CODEX, u.models) : null;
-              const rowCls = `${!w.active ? 'inactive-row' : ''} ${!phaseActive ? 'phase-muted' : ''} ${isRowBad ? 'weapon-illegal-row' : ''}`;
+              const isRowBad = w.active && !w.isFiringDeckWeapon && badNames.has(ENGINE.normWargearName(w.name));
+              const wLegalInfo = (!w.isLeaderWeapon && !w.isFiringDeckWeapon && ENGINE.getWeaponLegalInfo) ? ENGINE.getWeaponLegalInfo(u, w, CODEX, u.models) : null;
+              const rowCls = `${!w.active ? 'inactive-row' : ''} ${!phaseActive ? 'phase-muted' : ''} ${isRowBad ? 'weapon-illegal-row' : ''} ${w.isFiringDeckWeapon ? 'weapon-fd-row' : ''}`;
 
               const renderStatCell = (baseStr, effStr, dirClass, tip) => {
                 if (String(baseStr) === String(effStr)) {
@@ -1606,12 +1881,12 @@
                 <td>
                   <div class="weapon-name-cell">
                     <div class="weapon-title-line">
-                      <span class="phase-tag ${w.phase === 'shooting' ? 'shoot' : 'fight'}">${w.phase === 'shooting' ? 'SHOOT' : 'MELEE'}</span>
+                      <span class="phase-tag ${w.isFiringDeckWeapon ? 'fd' : (w.phase === 'shooting' ? 'shoot' : 'fight')}">${w.isFiringDeckWeapon ? '🔥 FD' : (w.phase === 'shooting' ? 'SHOOT' : 'MELEE')}</span>
                       <span>${esc(w.name)}</span>
                       <span style="font-size:11px;color:var(--dim);font-family:var(--font-mono)">${esc(w.range)}</span>
                       ${wLegalInfo && wLegalInfo.ptsEach > 0 ? `<span class="wg-pts-mini">+${wLegalInfo.ptsEach}pts</span>` : ''}
                     </div>
-                    ${wLegalInfo && wLegalInfo.badge ? `<div class="weapon-rule-tag tag-${wLegalInfo.status}" title="${esc(wLegalInfo.rulesText)}">${wLegalInfo.status === 'replace' ? '🔄 ' : (wLegalInfo.status === 'addon' ? '＋ ' : '')}${esc(wLegalInfo.badge)}</div>` : ''}
+                    ${w.isFiringDeckWeapon ? `<div class="weapon-rule-tag tag-fd">🔥 Embarked via Firing Deck (Rule 24.14 · Shooting Only · Hazardous hits Transport)</div>` : (wLegalInfo && wLegalInfo.badge ? `<div class="weapon-rule-tag tag-${wLegalInfo.status}" title="${esc(wLegalInfo.rulesText)}">${wLegalInfo.status === 'replace' ? '🔄 ' : (wLegalInfo.status === 'addon' ? '＋ ' : '')}${esc(wLegalInfo.badge)}</div>` : '')}
                     ${eff.abilityStatus.length ? `
                       <div class="ability-pills">
                         ${eff.abilityStatus.map((ab) => {
@@ -1783,6 +2058,7 @@
     }
 
     bindArenaWargearEvents(panel, 'attacker');
+    bindFiringDeckEvents(panel, 'attacker');
 
     panel.querySelectorAll('[data-w-toggle]').forEach((cb) => {
       cb.addEventListener('change', () => {
@@ -1960,6 +2236,9 @@
 
       <!-- Optional Attached Character Leader & 2nd Support Character (Bodyguard absorbs wounds first; [PRECISION] targets Characters!) -->
       ${renderAttachedLeaderBoxHTML('B', u, state.defenderLeaderId, state.defenderSupportId)}
+
+      <!-- Official 11th Ed Firing Deck X Mix-and-Match Embarked Passengers (Rule 24.14) -->
+      ${renderFiringDeckPanelHTML('defender', u)}
 
       <!-- Defender Datasheet Abilities -->
       ${defAbilities.length ? `
@@ -2179,6 +2458,7 @@
     const panel = document.getElementById('defenderPanel');
     panel.innerHTML = html;
 
+    bindFiringDeckEvents(panel, 'defender');
     if (isDuelMode(state.mode) && (u.weapons || []).length) {
       bindArenaWargearEvents(panel, 'defender');
       panel.querySelectorAll('[data-def-w-toggle]').forEach((cb) => {
@@ -4991,10 +5271,11 @@
           `🔗 Copied phone-ready link for "${army.name}"!`
         );
       },
-      onSendToArena: (side, unit, models, enhObj, activeDet, attachedLeaderOrList) => {
+      onSendToArena: (side, unit, models, enhObj, activeDet, attachedLeaderOrList, embarkedPassengersList) => {
         const ldrList = Array.isArray(attachedLeaderOrList)
           ? attachedLeaderOrList.filter(Boolean)
           : (attachedLeaderOrList ? [attachedLeaderOrList] : []);
+        const embList = Array.isArray(embarkedPassengersList) ? embarkedPassengersList.filter((x) => x && x.unit) : [];
         const primaryLdr = ldrList.find((c) => {
           const r = ENGINE.findLeaderRule(CODEX, c);
           return !(r && (r.isSupport || r.canCoLead || r.role === 'support'));
@@ -5009,6 +5290,13 @@
             ENGINE.applyWargearChoicesToUnit(state.defender, state.options.defender.models, CODEX, state.defWargearChoices);
           }
           if (primaryLdr || supLdr) attachDefenderLeader(primaryLdr ? primaryLdr.id : null, supLdr ? supLdr.id : null);
+          if (embList.length) {
+            state.defenderEmbarked = embList.map((p, i) => {
+              const defW = ENGINE.pickDefaultFiringDeckWeapon(p.unit);
+              return { slotKey: `bf-emb-${i}`, unitId: p.unit.id, models: p.models || p.unit.models || 1, weaponId: defW ? defW.id : null };
+            });
+            rebuildSideWithFiringDeck('defender');
+          }
           if (enhObj) state.options.defender.enhancements = [deepClone(enhObj)];
         } else {
           state.attackerFilter = { faction: 'ALL', query: '' };
@@ -5019,6 +5307,13 @@
             ENGINE.applyWargearChoicesToUnit(state.attacker, state.attacker.models, CODEX, state.atkWargearChoices);
           }
           if (primaryLdr || supLdr) attachAttackerLeader(primaryLdr ? primaryLdr.id : null, supLdr ? supLdr.id : null);
+          if (embList.length) {
+            state.attackerEmbarked = embList.map((p, i) => {
+              const defW = ENGINE.pickDefaultFiringDeckWeapon(p.unit);
+              return { slotKey: `bf-emb-${i}`, unitId: p.unit.id, models: p.models || p.unit.models || 1, weaponId: defW ? defW.id : null };
+            });
+            rebuildSideWithFiringDeck('attacker');
+          }
           if (enhObj) state.options.attacker.enhancements = [deepClone(enhObj)];
         }
         switchAppView('arena');
@@ -5028,9 +5323,10 @@
           const isSup = Boolean(r && (r.isSupport || r.canCoLead || r.role === 'support'));
           return `${isSup ? '✚' : '👑'} ${c.name}`;
         }).join(' + ')}` : '';
+        const embMsg = embList.length ? ` [🔥 Firing Deck: ${embList.map((p) => `${p.models}× ${p.unit.name}`).join(' + ')}]` : '';
         const enhMsg = enhObj ? ` + ★ ${enhObj.name}` : '';
         const detMsg = activeDet ? ` (${activeDet.name})` : '';
-        showToast(`⚔️ Loaded ${models}× ${unit.name}${ldrMsg}${enhMsg}${detMsg} as Unit ${side} in the Arena!`);
+        showToast(`⚔️ Loaded ${models}× ${unit.name}${ldrMsg}${embMsg}${enhMsg}${detMsg} as Unit ${side} in the Arena!`);
       }
     });
   }

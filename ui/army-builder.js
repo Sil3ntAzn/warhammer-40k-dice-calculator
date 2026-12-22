@@ -579,6 +579,36 @@
       }
     }
 
+    // Validate Embarked Transport Passengers & Firing Deck Capacity!
+    const engTr = getEngine();
+    if (engTr && engTr.getTransportProfile && engTr.canUnitEmbarkInTransport) {
+      const embarkedByTr = new Map();
+      for (const e of (army.entries || [])) {
+        if (!e.embarkedInEntryId) continue;
+        const trE = entryById.get(e.embarkedInEntryId);
+        const uPass = catalogById.get(e.unitId);
+        const uTr = trE && catalogById.get(trE.unitId);
+        if (!trE || !uTr || !uPass) {
+          issues.push(`${uPass ? uPass.name : 'Unit'} is embarked in a missing Transport.`);
+          continue;
+        }
+        const chk = engTr.canUnitEmbarkInTransport(uTr, uPass, codex);
+        if (!chk.eligible) {
+          issues.push(`${uPass.name} cannot embark inside ${uTr.name}: ${chk.reason}`);
+        }
+        const sp = (Number(e.models) || 1) * chk.spacesPerModel;
+        embarkedByTr.set(trE.entryId, (embarkedByTr.get(trE.entryId) || 0) + sp);
+      }
+      for (const [trId, usedSp] of embarkedByTr.entries()) {
+        const trE = entryById.get(trId);
+        const uTr = trE && catalogById.get(trE.unitId);
+        const prof = uTr && engTr.getTransportProfile(codex, uTr);
+        if (prof && prof.cap > 0 && usedSp > prof.cap) {
+          issues.push(`${uTr.name} Transport Capacity exceeded (${usedSp} / ${prof.cap} spaces) — disembark a unit or reduce squad size.`);
+        }
+      }
+    }
+
     return {
       totalPts,
       limit: sizeObj.limit,
@@ -666,6 +696,11 @@
           const bgE = (army.entries || []).find((x) => x.entryId === e.attachedToEntryId);
           const bgU = bgE && catalogById.get(bgE.unitId);
           if (bgU) lines.push(`  • Attached Leader → Leading ${bgU.name}`);
+        }
+        if (e.embarkedInEntryId) {
+          const trE = (army.entries || []).find((x) => x.entryId === e.embarkedInEntryId);
+          const trU = trE && catalogById.get(trE.unitId);
+          if (trU) lines.push(`  • Embarked inside → ${trU.name}`);
         }
         lines.push('');
       }
@@ -2030,9 +2065,22 @@
           army.entries = army.entries.filter((x) => x.entryId !== rmId);
           for (const en of army.entries) {
             if (en.attachedToEntryId === rmId) en.attachedToEntryId = null;
+            if (en.embarkedInEntryId === rmId) en.embarkedInEntryId = null;
           }
           this._saveArmies();
           this.render();
+          return;
+        }
+        const disembarkBtn = e.target.closest('[data-bf-disembark]');
+        if (disembarkBtn) {
+          const pid = disembarkBtn.dataset.bfDisembark;
+          const pE = army.entries.find((x) => x.entryId === pid);
+          if (pE) {
+            pE.embarkedInEntryId = null;
+            this._saveArmies();
+            this.render();
+            this.onToast('🚛 Disembarked unit from Transport.');
+          }
           return;
         }
         const detachBtn = e.target.closest('[data-bf-detach-leader]');
@@ -2076,12 +2124,18 @@
               return au ? buildConfiguredUnitForEntry(x, au, this.CODEX).unit : null;
             }).filter(Boolean);
             const configuredBg = buildConfiguredUnitForEntry(bgEntry, bgUnit, this.CODEX).unit;
+            const embarkedEntries = army.entries.filter((x) => x.embarkedInEntryId === bgEntry.entryId);
+            const embarkedPassengers = embarkedEntries.map((x) => {
+              const pu = catMap.get(x.unitId);
+              if (!pu) return null;
+              return { unit: buildConfiguredUnitForEntry(x, pu, this.CODEX).unit, models: x.models };
+            }).filter(Boolean);
             const enhOwner = attachedEntries.find((x) => x.enhancementId) || bgEntry;
             const detEnh = enhOwner.enhancementId
               ? allSelectedEnh.find((x) => x.id === enhOwner.enhancementId)
               : null;
             const resolvedEnh = this._resolveEnhancementForArena(detEnh, army.faction);
-            this.onSendToArena(side, configuredBg, bgEntry.models, resolvedEnh, selectedDets[0] || null, attachedUnits);
+            this.onSendToArena(side, configuredBg, bgEntry.models, resolvedEnh, selectedDets[0] || null, attachedUnits, embarkedPassengers);
           }
           return;
         }
@@ -2234,6 +2288,22 @@
               const bgE = army.entries.find((x) => x.entryId === entry.attachedToEntryId);
               const uB = bgE && catMap.get(bgE.unitId);
               if (uL && uB) this.onToast(`🔗 Combined ${uL.name} to lead ${uB.name}!`);
+            }
+          }
+          return;
+        }
+        if (e.target.dataset && e.target.dataset.bfEmbark) {
+          const entry = army.entries.find((x) => x.entryId === e.target.dataset.bfEmbark);
+          if (entry) {
+            entry.embarkedInEntryId = e.target.value || null;
+            this._saveArmies();
+            this.render();
+            if (entry.embarkedInEntryId) {
+              const catMap = this._getCatalogMap();
+              const uP = catMap.get(entry.unitId);
+              const trE = army.entries.find((x) => x.entryId === entry.embarkedInEntryId);
+              const uT = trE && catMap.get(trE.unitId);
+              if (uP && uT) this.onToast(`🚛 Embarked ${entry.models}× ${uP.name} inside ${uT.name}!`);
             }
           }
         }
@@ -2482,6 +2552,7 @@
               <div class="bf-cat-name">
                 <span>${esc(u.name)}</span>
                 ${inArmy ? `<span class="bf-qty-pill">×${inArmy}</span>` : ''}
+                ${u.firingDeck ? `<span class="fd-badge" style="font-size:9.5px;padding:1px 6px;" title="Official 11th Ed Firing Deck ${u.firingDeck} (Cap ${u.transportCap || u.firingDeck})">🔥 FD ${u.firingDeck}</span>` : ''}
                 ${catLdrRule ? `<span class="bf-attach-role-tag ${catIsSup ? 'support' : 'leader'}" title="${esc(catLdrRule.coLeadNote || '')}">${catIsSup ? '✚ SUPPORT' : '👑 LEADER'}</span>` : ''}
                 ${isExternalFac ? `<span class="bf-chap-pill">${esc(u.faction)}</span>` : ''}
               </div>
@@ -2513,12 +2584,22 @@
       const allEnh = getAllSelectedEnhancements(selectedDets);
       const usedEnhIds = new Set((army.entries || []).map((e) => e.enhancementId).filter(Boolean));
       const attachedLeadersByBg = new Map();
+      const embarkedByTransport = new Map();
       for (const en of (army.entries || [])) {
         if (en.attachedToEntryId) {
           if (!attachedLeadersByBg.has(en.attachedToEntryId)) attachedLeadersByBg.set(en.attachedToEntryId, []);
           attachedLeadersByBg.get(en.attachedToEntryId).push(en);
         }
+        if (en.embarkedInEntryId) {
+          if (!embarkedByTransport.has(en.embarkedInEntryId)) embarkedByTransport.set(en.embarkedInEntryId, []);
+          embarkedByTransport.get(en.embarkedInEntryId).push(en);
+        }
       }
+      const engForTr = getEngine();
+      const armyTransports = (army.entries || []).filter((en) => {
+        const uu = catMap.get(en.unitId);
+        return uu && engForTr && engForTr.getTransportProfile && engForTr.getTransportProfile(this.CODEX, uu);
+      });
 
       if (!army.entries.length) {
         return `
@@ -2598,8 +2679,26 @@
                 const attachedToBgEntry = e.attachedToEntryId ? army.entries.find((x) => x.entryId === e.attachedToEntryId) : null;
                 const attachedToBgUnit = attachedToBgEntry ? catMap.get(attachedToBgEntry.unitId) : null;
                 const myAttachedLeaders = attachedLeadersByBg.get(e.entryId) || [];
+                const myTrProf = (eng && eng.getTransportProfile) ? eng.getTransportProfile(this.CODEX, u) : null;
+                const myEmbarked = embarkedByTransport.get(e.entryId) || [];
+                const myEmbarkedSpaces = myEmbarked.reduce((acc, pe) => {
+                  const pu = catMap.get(pe.unitId);
+                  const sp = (pu && eng && eng.canUnitEmbarkInTransport) ? eng.canUnitEmbarkInTransport(u, pu, this.CODEX).spacesPerModel : 1;
+                  return acc + (Number(pe.models) || 1) * sp;
+                }, 0);
+                const myEmbarkedPts = myEmbarked.reduce((acc, pe) => acc + computeEntryPoints(pe, catMap.get(pe.unitId), this.CODEX, selectedDets), 0);
+                const eligibleTransportsForUnit = (!myTrProf && armyTransports.length && eng && eng.canUnitEmbarkInTransport)
+                  ? armyTransports.filter((trE) => {
+                      if (trE.entryId === e.entryId) return false;
+                      const trU = catMap.get(trE.unitId);
+                      return trU && eng.canUnitEmbarkInTransport(trU, u, this.CODEX).eligible;
+                    })
+                  : [];
+                const embarkedInTrEntry = e.embarkedInEntryId ? army.entries.find((x) => x.entryId === e.embarkedInEntryId) : null;
+                const embarkedInTrUnit = embarkedInTrEntry ? catMap.get(embarkedInTrEntry.unitId) : null;
                 const combinedPts = totalPts + myAttachedLeaders.reduce((acc, le) => acc + computeEntryPoints(le, catMap.get(le.unitId), this.CODEX, selectedDets), 0);
                 const isCombined = myAttachedLeaders.length > 0 || Boolean(attachedToBgUnit);
+                const isLoadedTransport = myEmbarked.length > 0;
 
                 // Group enhancements by Detachment if multiple Detachments are equipped, disabling any Enhancement this unit CANNOT legally take!
                 const renderEnhOption = (en) => {
@@ -2640,6 +2739,8 @@
                           ${ldrRule ? `<span class="bf-attach-role-tag ${isSupportChar ? 'support' : 'leader'}" title="${esc(ldrRule.coLeadNote || '')}">${isSupportChar ? '✚ SUPPORT' : '👑 LEADER'}</span>` : ''}
                           ${activeEnh ? `<span class="bf-enh-tag">★ ${esc(activeEnh.name)} (+${activeEnh.pts}pts)</span>` : ''}
                           ${!cfg.validation.valid ? `<span class="bf-wg-pill invalid" title="${esc(cfg.validation.issues.map((x) => x.message).join(' | '))}">⚠️ Illegal Wargear (${cfg.validation.issues.length})</span>` : (cfg.hasCustomWargear ? `<span class="bf-wg-pill ok">⚙️ Custom Wargear${cfg.wargearPts ? ` (+${cfg.wargearPts}pts)` : ''}</span>` : '')}
+                          ${myTrProf && myTrProf.fd > 0 ? `<span class="fd-badge" style="font-size:10px;padding:1px 7px;">🔥 FD ${myTrProf.fd} · Cap ${myTrProf.cap}</span>` : (myTrProf ? `<span class="fd-cap-badge" style="font-size:10px;padding:1px 7px;">🚛 Cap ${myTrProf.cap}</span>` : '')}
+                          ${embarkedInTrUnit ? `<span class="bf-attached-pill">🚛 Embarked in ${esc(embarkedInTrUnit.name)}</span>` : ''}
                           ${attachedToBgUnit ? `<span class="bf-attached-pill">🔗 ${isSupportChar ? 'Supporting' : 'Leading'}: ${esc(attachedToBgUnit.name)}</span>` : ''}
                           ${myAttachedLeaders.length ? `<span class="bf-attached-pill">🔗 Attached Unit (${combinedPts} pts total)</span>` : ''}
                         </div>
@@ -2670,6 +2771,19 @@
                               </select>
                             </label>
                           ` : `<span class="bf-leader-hint" title="Add one of these Bodyguard units to attach ${esc(u.name)}: ${esc(ldrRule.canLead.join(', '))}">🔗 Attaches to: ${esc(ldrRule.canLead.slice(0, 3).join(', '))}${ldrRule.canLead.length > 3 ? ` +${ldrRule.canLead.length - 3}` : ''}${isSupportChar ? ' · ✚ Can join a unit that ALREADY has a 👑 Leader' : ''}</span>`) : ''}
+
+                          ${eligibleTransportsForUnit.length || embarkedInTrEntry ? `
+                            <label class="bf-inline-lbl">🚛 Transport
+                              <select data-bf-embark="${esc(e.entryId)}">
+                                <option value="">On Foot</option>
+                                ${eligibleTransportsForUnit.map((trE) => {
+                                  const trU = catMap.get(trE.unitId);
+                                  const trP = eng.getTransportProfile(this.CODEX, trU);
+                                  return `<option value="${esc(trE.entryId)}" ${e.embarkedInEntryId === trE.entryId ? 'selected' : ''}>${esc(trU.name)} (${trP && trP.fd ? `FD ${trP.fd} · ` : ''}Cap ${trP ? trP.cap : '?'})</option>`;
+                                }).join('')}
+                              </select>
+                            </label>
+                          ` : ''}
                         </div>
                       </div>
                       <div class="bf-rc-pts-col">
@@ -2708,13 +2822,32 @@
                       </div>
                     ` : ''}
 
+                    ${isLoadedTransport ? `
+                      <div class="bf-fd-banner">
+                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-size:11.5px;">
+                          <span><strong>🚛 Embarked Passengers (${myEmbarked.length} unit${myEmbarked.length > 1 ? 's' : ''}):</strong> <strong style="color:${myTrProf && myEmbarkedSpaces > myTrProf.cap ? 'var(--danger)' : 'var(--success)'};">${myEmbarkedSpaces} / ${myTrProf ? myTrProf.cap : '?'} spaces</strong>${myTrProf && myTrProf.fd ? ` · <span style="color:#fb923c;font-weight:800;">🔥 Firing Deck ${myTrProf.fd}</span>` : ''}</span>
+                          <span style="color:var(--muted);">Combo: <strong>${totalPts + myEmbarkedPts} pts</strong></span>
+                        </div>
+                        ${myEmbarked.map((pe) => {
+                          const pu = catMap.get(pe.unitId);
+                          if (!pu) return '';
+                          return `
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11.5px;">
+                              <span>• <strong>${pe.models}× ${esc(pu.name)}</strong> (${computeEntryPoints(pe, pu, this.CODEX, selectedDets)} pts)</span>
+                              <button type="button" class="btn btn-xs" data-bf-disembark="${esc(pe.entryId)}" style="color:var(--danger);">✕ Disembark</button>
+                            </div>
+                          `;
+                        }).join('')}
+                      </div>
+                    ` : ''}
+
                     <div class="bf-rc-actions">
                       <div class="bf-rc-act-left">
                         ${isChar ? `<button type="button" class="btn btn-sm ${e.isWarlord ? 'btn-primary' : ''}" data-bf-warlord="${esc(e.entryId)}" title="Toggle Army Warlord">👑 ${e.isWarlord ? 'Warlord' : 'Set Warlord'}</button>` : ''}
                         ${attachedToBgEntry ? `<button type="button" class="btn btn-sm" data-bf-detach-leader="${esc(e.entryId)}" style="color:var(--danger);">🔗 Detach</button>` : ''}
                         <button type="button" class="btn btn-sm ${!cfg.validation.valid ? 'bf-wg-alert-btn' : ''}" data-bf-expand="${esc(e.entryId)}">${expanded ? '▴ Hide Wargear' : (wgActionOpts.length ? `▾ Wargear (${wgActionOpts.length}) & Stats` : '▾ Stats & Weapons')}</button>
-                        <button type="button" class="btn btn-sm bf-arena-btn" data-bf-send="A" data-bf-entry="${esc(e.entryId)}">${isCombined ? '⚔️ Send Combined → A' : '⚔️ Send to Unit A'}</button>
-                        <button type="button" class="btn btn-sm bf-arena-btn def" data-bf-send="B" data-bf-entry="${esc(e.entryId)}">${isCombined ? '🛡️ Send Combined → B' : '🛡️ Send to Unit B'}</button>
+                        <button type="button" class="btn btn-sm bf-arena-btn" data-bf-send="A" data-bf-entry="${esc(e.entryId)}">${isLoadedTransport ? '🔥 Send Loaded → A' : (isCombined ? '⚔️ Send Combined → A' : '⚔️ Send to Unit A')}</button>
+                        <button type="button" class="btn btn-sm bf-arena-btn def" data-bf-send="B" data-bf-entry="${esc(e.entryId)}">${isLoadedTransport ? '🔥 Send Loaded → B' : (isCombined ? '🛡️ Send Combined → B' : '🛡️ Send to Unit B')}</button>
                       </div>
                       <div class="bf-rc-act-right">
                         ${!isEpicHero(u) ? `<button type="button" class="btn btn-sm" data-bf-clone="${esc(e.entryId)}" title="Add another copy of this unit">＋1</button>` : ''}
