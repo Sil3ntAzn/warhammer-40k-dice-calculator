@@ -13,6 +13,7 @@ const DATA = require('../data/datasheets-11th.js');
 const ENH = require('../data/enhancements-11th.js');
 const MODELS = require('../data/unit-models.js');
 const ENGINE = require('../engine/dice-engine.js');
+const ARENA = require('../ui/arena.js');
 
 let passed = 0;
 function test(name, fn) {
@@ -351,6 +352,77 @@ test('Full Duel Engine & Live Timeline: Wraithlord vs Armiger Warglaive (Hivemin
   assert.equal(tl.maxHpA, 10, 'Wraithlord starts with 10 Wounds');
   assert.equal(tl.maxHpB, 14, 'Armiger Warglaive starts with 14 Wounds');
   assert.ok(tl.events[0].steps.length > 0, 'Weapon event must contain step-by-step dice rows');
+});
+
+test('Exact Unit Model Counts (1..30), Squad Weapon Scaling, and 183 Weapon Animation Classifiers', () => {
+  // 1. Formation layout rows must always sum to exact model count (1..30) with zero cap
+  for (let n = 1; n <= 30; n++) {
+    const rows = ARENA.buildFormationRows(n);
+    const sum = rows.reduce((a, b) => a + b, 0);
+    assert.equal(sum, n, `buildFormationRows(${n}) summed to ${sum} instead of ${n}`);
+  }
+  assert.deepEqual(ARENA.buildFormationRows(5), [3, 2]);
+  assert.deepEqual(ARENA.buildFormationRows(10), [5, 5]);
+  assert.deepEqual(ARENA.buildFormationRows(20), [7, 7, 6]);
+
+  // 2. Squad weapon scaling up (10->20 Boyz, 5->10 Marines, 1->3 Broadsides) and down on casualties
+  const boyz = byId('ork-boyz'); // 10 models: 9 Choppas + 1 Boss Nob Power Klaw
+  const choppa = boyz.weapons.find((w) => w.name === 'Choppa');
+  const klaw = boyz.weapons.find((w) => w.name.includes('Boss Nob'));
+  assert.equal(ENGINE.scaleWeaponCountForSurvivors(choppa, 10, 20), 19, '20 Boyz -> 19 Choppas');
+  assert.equal(ENGINE.scaleWeaponCountForSurvivors(klaw, 10, 20), 1, '20 Boyz -> 1 Boss Nob Power Klaw');
+  assert.equal(ENGINE.scaleWeaponCountForSurvivors(choppa, 10, 1), 0, '1 surviving Boy -> Boss Nob only (0 Choppas)');
+  assert.equal(ENGINE.scaleWeaponCountForSurvivors(klaw, 10, 1), 1, '1 surviving Boy -> Boss Nob Power Klaw remains');
+
+  const broadside = byId('tau-broadside'); // 1 model -> 3 models
+  const rail = broadside.weapons.find((w) => w.name === 'Heavy Rail Rifle');
+  assert.equal(ENGINE.scaleWeaponCountForSurvivors(rail, 1, 3), 3, '3 Broadsides -> 3 Heavy Rail Rifles');
+
+  // 3. Live timeline preserves exact 10 vs 20 model counts
+  const intercessors = structuredClone(byId('sm-intercessor-squad'));
+  intercessors.models = 10;
+  const tl20 = ENGINE.rollLiveTimeline({
+    attacker: intercessors,
+    defender: boyz,
+    mode: 'duel',
+    options: { attacker: { models: 10 }, defender: { models: 20 } }
+  });
+  assert.equal(tl20.startModelsA, 10, 'Timeline must report exact 10 attacking Intercessors');
+  assert.equal(tl20.startModelsB, 20, 'Timeline must report exact 20 defending Ork Boyz');
+
+  // 4. Every ranged & melee weapon across all 58 datasheets maps to an accurate animation archetype
+  assert.equal(ARENA.classifyRangedWeapon('Warpflamer', true), 'warpflamer');
+  assert.equal(ARENA.classifyRangedWeapon('Plague Spewer', true), 'acidflamer');
+  assert.equal(ARENA.classifyRangedWeapon('Thermal Spear', false), 'melta');
+  assert.equal(ARENA.classifyRangedWeapon('Heavy Arc Rifle', false), 'arc');
+  assert.equal(ARENA.classifyRangedWeapon('Gauss Flayer', false), 'gauss');
+  assert.equal(ARENA.classifyRangedWeapon('Heavy Rail Rifle', false), 'railgun');
+  assert.equal(ARENA.classifyRangedWeapon('Leman Russ Battle Cannon', false), 'missile');
+  assert.equal(ARENA.classifyRangedWeapon('Shuriken Catapult', false), 'shuriken');
+  assert.equal(ARENA.classifyRangedWeapon('Fleshborer', false), 'bio');
+  assert.equal(ARENA.classifyRangedWeapon('Onslaught Gatling Cannon', false), 'gatling');
+
+  assert.equal(ARENA.classifyMeleeWeapon('Astartes Chainsword', false).style, 'chainsaw');
+  assert.equal(ARENA.classifyMeleeWeapon('Nemesis Daemon Greathammer', false).style, 'hammer');
+  assert.equal(ARENA.classifyMeleeWeapon('Power Klaw (Boss Nob)', false).style, 'fist');
+  assert.equal(ARENA.classifyMeleeWeapon('Silence — Strike', false).style, 'scythe');
+  assert.equal(ARENA.classifyMeleeWeapon('Armoured Tracks', false).style, 'ram');
+  assert.equal(ARENA.classifyMeleeWeapon('Monstrous Scything Talons', false).style, 'claws');
+  assert.equal(ARENA.classifyMeleeWeapon('Monstrous Bonesword & Lash Whip', false).style, 'whip');
+  assert.equal(ARENA.classifyMeleeWeapon('Ghostglaive — Strike', false).style, 'powerblade');
+  assert.equal(ARENA.classifyMeleeWeapon('Ghostglaive — Sweep', false).style, 'scythe');
+
+  for (const ds of DATA.OFFICIAL_DATASHEETS) {
+    for (const w of ds.weapons) {
+      if (w.phase === 'shooting') {
+        const st = ARENA.classifyRangedWeapon(w.name, (w.abilities || []).some((a) => a.id === 'TORRENT'));
+        assert.ok(typeof st === 'string' && st.length > 0, `No ranged animation style for ${w.name}`);
+      } else {
+        const m = ARENA.classifyMeleeWeapon(w.name, false);
+        assert.ok(m && m.style && m.color, `No melee animation style for ${w.name}`);
+      }
+    }
+  }
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

@@ -158,12 +158,30 @@
 
   function loadAttacker(id, preserveOptions) {
     const unit = deepClone(getCatalogUnit(id));
+    unit._baseModels = Math.max(1, Number(unit.models) || 1);
+    (unit.weapons || []).forEach((w) => {
+      w._baseCount = Math.max(0, Number(w.count) || 0);
+    });
     state.attackerId = unit.id;
     state.attacker = unit;
+    state.options.attacker.models = unit._baseModels;
     if (!preserveOptions) {
       state.options.attacker.activeAbilities = initAbilityMap(unit, 'attacker');
       state.options.attacker.enhancements = [];
     }
+  }
+
+  function setAttackerModelCount(newCount) {
+    const u = state.attacker;
+    if (!u) return;
+    const clamped = Math.max(1, Math.min(30, Math.round(newCount || 1)));
+    const baseM = Math.max(1, Number(u._baseModels || u.models) || 1);
+    u.models = clamped;
+    state.options.attacker.models = clamped;
+    (u.weapons || []).forEach((w) => {
+      const baseC = w._baseCount !== undefined ? w._baseCount : (Number(w.count) || 0);
+      w.count = ENGINE.scaleWeaponCountForSurvivors({ ...w, count: baseC }, baseM, clamped);
+    });
   }
 
   function loadDefender(id, preserveOptions) {
@@ -507,6 +525,7 @@
       <!-- Hero Model + Searchable Unit Selector -->
       <div class="unit-hero">
         <div class="model-stage" style="border-color:${fCol}55">
+          <span class="model-count-badge" title="${u.models} model${u.models > 1 ? 's' : ''} in this attacking unit">×${u.models}</span>
           ${MODELS.renderUnitModelSVG(u.modelKey, { status: 'intact', facing: 'right', customPhotoUrl: u.customPhotoUrl })}
           <span class="model-base-tag">${esc(u.baseSize || '32mm')} · ~${(MODELS.MODEL_CATALOG[u.modelKey] && MODELS.MODEL_CATALOG[u.modelKey].heightMm) || 39}mm</span>
         </div>
@@ -541,6 +560,26 @@
       <!-- Keywords -->
       <div class="keywords-row">
         ${(u.keywords || []).map((k) => `<span class="kw-chip">${esc(k)}</span>`).join('')}
+      </div>
+
+      <!-- Attacker Squad Size (Syncs Battlefield Models & Weapon Quantities!) -->
+      <div class="control-bar">
+        <span class="field-inline">Models in Unit:
+          <span class="stepper">
+            <button type="button" id="btnAtkModDec" aria-label="Decrease attacker models">−</button>
+            <span>${u.models}</span>
+            <button type="button" id="btnAtkModInc" aria-label="Increase attacker models">+</button>
+          </span>
+        </span>
+        ${(u._baseModels || 1) > 1 ? `
+          <span style="display:inline-flex;gap:4px;">
+            <button type="button" class="size-quick-btn ${u.models === u._baseModels ? 'active' : ''}" data-atk-size="${u._baseModels}">${u._baseModels}</button>
+            <button type="button" class="size-quick-btn ${u.models === Math.min(30, u._baseModels * 2) ? 'active' : ''}" data-atk-size="${Math.min(30, u._baseModels * 2)}">${Math.min(30, u._baseModels * 2)}</button>
+          </span>
+        ` : ''}
+        <span style="font-size:12px;color:var(--muted);font-family:var(--font-mono);">
+          Unit Pool: <strong>${u.models * u.stats.W} W</strong> (${u.models}×${u.stats.W}W)
+        </span>
       </div>
 
       <!-- Unit & Faction Abilities Toggles -->
@@ -781,6 +820,21 @@
       recomputeAndRender(false);
     });
 
+    panel.querySelector('#btnAtkModDec').addEventListener('click', () => {
+      setAttackerModelCount(u.models - 1);
+      recomputeAndRender(false);
+    });
+    panel.querySelector('#btnAtkModInc').addEventListener('click', () => {
+      setAttackerModelCount(u.models + 1);
+      recomputeAndRender(false);
+    });
+    panel.querySelectorAll('[data-atk-size]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setAttackerModelCount(parseInt(btn.dataset.atkSize, 10));
+        recomputeAndRender(false);
+      });
+    });
+
     panel.querySelectorAll('[data-atk-ab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.dataset.atkAb;
@@ -907,6 +961,7 @@
       <!-- Hero Model + Searchable Unit Selector -->
       <div class="unit-hero">
         <div class="model-stage" style="border-color:${fCol}55">
+          <span class="model-count-badge" title="${o.models} model${o.models > 1 ? 's' : ''} in this defending unit">×${o.models}</span>
           ${MODELS.renderUnitModelSVG(u.modelKey, { status: 'intact', facing: 'left', customPhotoUrl: u.customPhotoUrl })}
           <span class="model-base-tag">${esc(u.baseSize || '32mm')} · ~${(MODELS.MODEL_CATALOG[u.modelKey] && MODELS.MODEL_CATALOG[u.modelKey].heightMm) || 39}mm</span>
         </div>
@@ -970,11 +1025,17 @@
       <div class="control-bar">
         <span class="field-inline">Models in Target Unit:
           <span class="stepper">
-            <button type="button" id="btnDefModDec">−</button>
+            <button type="button" id="btnDefModDec" aria-label="Decrease defender models">−</button>
             <span>${o.models}</span>
-            <button type="button" id="btnDefModInc">+</button>
+            <button type="button" id="btnDefModInc" aria-label="Increase defender models">+</button>
           </span>
         </span>
+        ${u.models > 1 ? `
+          <span style="display:inline-flex;gap:4px;">
+            <button type="button" class="size-quick-btn ${o.models === u.models ? 'active' : ''}" data-def-size="${u.models}">${u.models}</button>
+            <button type="button" class="size-quick-btn ${o.models === Math.min(30, u.models * 2) ? 'active' : ''}" data-def-size="${Math.min(30, u.models * 2)}">${Math.min(30, u.models * 2)}</button>
+          </span>
+        ` : ''}
         <span style="font-size:12px;color:var(--muted);font-family:var(--font-mono);">
           Total Pool: <strong>${sim.maxTotalHp} W</strong> (Blast/Cleave: +${Math.floor(o.models / 5)}×X)
         </span>
@@ -1154,6 +1215,12 @@
     panel.querySelector('#btnDefModInc').addEventListener('click', () => {
       o.models = Math.min(30, o.models + 1);
       recomputeAndRender(false);
+    });
+    panel.querySelectorAll('[data-def-size]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        o.models = Math.max(1, Math.min(30, parseInt(btn.dataset.defSize, 10) || 1));
+        recomputeAndRender(false);
+      });
     });
 
     const leadHp = panel.querySelector('#inpLeadHp');

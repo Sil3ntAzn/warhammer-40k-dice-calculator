@@ -1456,11 +1456,21 @@
   // 8. MULTI-ROUND FULL DUEL ENGINE (HIVEMIND DICE 20,000-DUEL SIMULATOR)
   //    & SYNCHRONIZED TIMELINE GENERATOR FOR HD-2D DAWN OF WAR ARENA PLAYBACK
   // =========================================================================
-  function scaleWeaponCountForSurvivors(weapon, startModels, survivingModels) {
+  function scaleWeaponCountForSurvivors(weapon, baseUnitModels, survivingModels) {
     const baseCount = Math.max(0, Number(weapon.count) || 0);
-    if (startModels <= 1 || survivingModels >= startModels) return baseCount;
-    if (survivingModels <= 0) return 0;
-    return Math.max(1, Math.round(baseCount * (survivingModels / startModels)));
+    if (baseCount <= 0 || survivingModels <= 0) return 0;
+    const baseM = Math.max(1, Number(baseUnitModels) || 1);
+    if (survivingModels === baseM) return baseCount;
+    // Leader / single-platform weapons stay at 1 while the unit has at least 1 survivor
+    const isLeader = /\((Sergeant|Sgt|Boss Nob|Klaivex|Aspiring Sorcerer|Sorcerer|Weapon Platform)\)/i.test(weapon.name || '');
+    if (isLeader && baseM > 1 && baseCount === 1) {
+      return 1;
+    }
+    // Primary squad weapon paired with a 1-model leader (e.g. 9 Choppas + 1 Boss Nob in 10-man squad)
+    if (baseM > 1 && baseCount === baseM - 1) {
+      return Math.max(0, survivingModels - 1);
+    }
+    return Math.max(1, Math.round(baseCount * (survivingModels / baseM)));
   }
 
   function makeLiveWeaponEvent(round, phase, side, attackerUnit, defenderUnit, eff, res, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB) {
@@ -1614,6 +1624,9 @@
       rawWeaponName: eff.weapon.name,
       weaponCount: eff.weaponCount,
       isTorrent: eff.isTorrent,
+      abilities: (eff.weapon.abilities || []).map((a) => a.id),
+      weaponS: eff.effS,
+      weaponAP: eff.effAP,
       modifiers,
       steps,
       attacks: res.attacks,
@@ -1657,7 +1670,7 @@
 
     // Compute starting pools for both units (A = Attacker on Left, B = Defender on Right)
     const effDefA = computeEffectiveDefender(unitA, 'shooting', {
-      models: unitA.models,
+      models: atkOptsA.models !== undefined ? atkOptsA.models : unitA.models,
       enhancements: (atkOptsA.enhancements || []).filter((e) => e.role === 'defender' || e.role === 'both')
     });
     const effDefB = computeEffectiveDefender(unitB, 'shooting', defOptsB);
@@ -1688,7 +1701,8 @@
       };
       for (const w of weaponList) {
         if (defState.survivingModels <= 0) break;
-        const scaledCount = scaleWeaponCountForSurvivors(w, startAtkModels, atkState.survivingModels);
+        const baseModelsForWeapons = Math.max(1, Number(atkUnit.models) || startAtkModels || 1);
+        const scaledCount = scaleWeaponCountForSurvivors(w, baseModelsForWeapons, atkState.survivingModels);
         if (scaledCount <= 0) continue;
         const scaledW = scaledCount === w.count ? w : { ...w, count: scaledCount };
         const eff = computeEffectiveWeapon(scaledW, atkUnit, defUnit, phase, defState.survivingModels, localOpts);
@@ -1800,8 +1814,11 @@
     }
 
     // One-way volley timeline (Shooting, Fighting, or Shoot -> Fight) with identical event schema!
+    const atkOpts = options.attacker || {};
     const defOpts = options.defender || {};
-    const effDefA = computeEffectiveDefender(attacker, 'shooting', { models: attacker.models });
+    const effDefA = computeEffectiveDefender(attacker, 'shooting', {
+      models: atkOpts.models !== undefined ? atkOpts.models : attacker.models
+    });
     const effDefB = computeEffectiveDefender(defender, 'shooting', defOpts);
 
     const startModelsA = effDefA.models;
@@ -1892,6 +1909,7 @@
     simulateCombat,
     rollLiveCombat,
     simulateDuel,
-    rollLiveTimeline
+    rollLiveTimeline,
+    scaleWeaponCountForSurvivors
   };
 }));
