@@ -1,0 +1,442 @@
+#!/usr/bin/env python3
+"""
+Warhammer 40,000 HD-2D Sprite Sheet Slicer & Chroma-Key Defringer
+Slices the 7 generated HD-2D sprite sheets into 58 crisp, transparent, bottom-anchored
+256x256 RGBA PNG sprites in assets/sprites/<unit-id>.png, plus a labeled contact sheet
+for visual QA.
+"""
+import os
+import sys
+import glob
+from collections import defaultdict
+import numpy as np
+from PIL import Image, ImageDraw
+
+ARTIFACT_DIR = r"C:\Users\hermb\.gemini\antigravity\brain\e14a529d-8cf1-4903-90bb-0dbe4f0ff97a"
+PROJECT_DIR = r"d:\warhammer-40k-dice-calculator"
+OUT_DIR = os.path.join(PROJECT_DIR, "assets", "sprites")
+CONTACT_PATH = os.path.join(ARTIFACT_DIR, "scratch", "sprite_contact_sheet.png")
+
+# Each entry: (filename_pattern, rows, cols, key_color, slot_ids_row_major)
+SHEETS = [
+    (
+        "space_marine_hd2d_spritesheet_3x3_*.jpg",
+        3, 3, "green",
+        [
+            "sm-intercessor-squad", "sm-assault-intercessors", "sm-hellblasters",
+            "sm-bladeguard", "sm-terminator-squad", "sm-eradicator-squad",
+            "sm-redemptor-dreadnought", "sm-ballistus-dreadnought", "sm-gladiator-lancer",
+        ],
+    ),
+    (
+        "ork_deathguard_3x3_spritesheet_v2_*.jpg",
+        3, 3, "magenta",
+        [
+            "ork-boyz", "ork-nobz", "ork-meganobz",
+            "ork-flash-gitz", "ork-deff-dread", "ork-warboss",
+            "ork-ghazghkull", "dg-plague-marines", "dg-mortarion",
+        ],
+    ),
+    (
+        "chaos_hd2d_sprites_3x3_*.jpg",
+        3, 3, "green",
+        [
+            "csm-legionaries", "csm-chosen", "csm-forgefiend",
+            "csm-abaddon", "we-berzerkers", "we-angron",
+            "ts-rubric-marines", "ts-magnus", "ck-war-dog-brigand",
+        ],
+    ),
+    (
+        "warhammer_imperium_spritesheet_3x3_*.jpg",
+        3, 3, "green",
+        [
+            "custodes-guard", "custodes-allarus", "gk-terminators",
+            "gk-dreadknight", "as-battle-sisters", "as-paragon-warsuits",
+            "admech-skitarii", "admech-kataphron", "ik-armiger-warglaive",
+        ],
+    ),
+    (
+        "wh40k_hd2d_spritesheet_3x3_*.jpg",
+        3, 3, "green",
+        [
+            "ik-knight-paladin", "ael-wraithlord", "ael-wraithguard",
+            "ael-guardians", "ael-avatar-khaine", "dru-incubi",
+            "tau-crisis-suits", "tau-broadside", "tau-riptide",
+        ],
+    ),
+    (
+        "warhammer_hd2d_sprite_sheet_4x2_*.jpg",
+        2, 4, "magenta",
+        [
+            "nec-warriors", "nec-skorpekh", "nec-doomsday-ark", "nec-nightbringer",
+            "am-cadian-shock", "am-leman-russ", "am-rogal-dorn", "lov-hearthguard",
+        ],
+    ),
+    (
+        "tyranid_leviathan_sprite_sheet_*.jpg",
+        2, 3, "green",
+        [
+            "tyr-termagants", "tyr-hive-tyrant", "tyr-exocrine",
+            "tyr-tyrannofex", "gsc-aberrants", None,
+        ],
+    ),
+]
+
+
+def dilate_bool(mask, radius=1):
+    out = mask.copy()
+    for _ in range(radius):
+        padded = np.pad(out, 1, mode="constant", constant_values=False)
+        out = (
+            padded[:-2, :-2] | padded[:-2, 1:-1] | padded[:-2, 2:] |
+            padded[1:-1, :-2] | padded[1:-1, 1:-1] | padded[1:-1, 2:] |
+            padded[2:, :-2] | padded[2:, 1:-1] | padded[2:, 2:]
+        )
+    return out
+
+
+def label_runs(mask):
+    """Fast scanline run-based 8-connected component labeling in pure Python + NumPy."""
+    h, w = mask.shape
+    runs = []  # list of (y, x0, x1)
+    row_run_ranges = []
+    for y in range(h):
+        row = mask[y]
+        if not row.any():
+            row_run_ranges.append((len(runs), len(runs)))
+            continue
+        padded = np.empty(w + 2, dtype=np.int8)
+        padded[0] = 0
+        padded[1:-1] = row.view(np.int8)
+        padded[-1] = 0
+        diff = np.diff(padded)
+        starts = np.flatnonzero(diff == 1)
+        ends = np.flatnonzero(diff == -1)
+        r0 = len(runs)
+        for s, e in zip(starts.tolist(), ends.tolist()):
+            runs.append((y, s, e))
+        row_run_ranges.append((r0, len(runs)))
+
+    n = len(runs)
+    parent = list(range(n))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            if ra < rb:
+                parent[rb] = ra
+            else:
+                parent[ra] = rb
+
+    for y in range(1, h):
+        p0, p1 = row_run_ranges[y - 1]
+        c0, c1 = row_run_ranges[y]
+        if p0 == p1 or c0 == c1:
+            continue
+        i, j = p0, c0
+        while i < p1 and j < c1:
+            _, ps, pe = runs[i]
+            _, cs, ce = runs[j]
+            # 8-connected overlap: [ps - 1, pe] intersects [cs, ce - 1]
+            if ps - 1 < ce and cs - 1 < pe:
+                union(i, j)
+            if pe < ce:
+                i += 1
+            else:
+                j += 1
+
+    groups = defaultdict(list)
+    for idx in range(n):
+        groups[find(idx)].append(idx)
+
+    comps = []
+    for root, idxs in groups.items():
+        area = 0
+        minx, miny, maxx, maxy = w, h, 0, 0
+        sumx, sumy = 0.0, 0.0
+        touches_border = False
+        for idx in idxs:
+            y, s, e = runs[idx]
+            ln = e - s
+            area += ln
+            if s < minx:
+                minx = s
+            if e > maxx:
+                maxx = e
+            if y < miny:
+                miny = y
+            if y + 1 > maxy:
+                maxy = y + 1
+            sumx += ln * (s + e - 1) * 0.5
+            sumy += ln * y
+            if y == 0 or y == h - 1 or s == 0 or e == w:
+                touches_border = True
+        comps.append({
+            "root": root,
+            "runs": [runs[i] for i in idxs],
+            "area": area,
+            "bbox": (minx, miny, maxx, maxy),
+            "cx": sumx / area,
+            "cy": sumy / area,
+            "touches_border": touches_border,
+        })
+    return comps
+
+
+def chroma_key_sheet(img_rgb, key_color):
+    """
+    Chroma-key full sheet with border-and-large-hole keying + anti-aliased edge
+    feathering + color-spill desaturation (defringe).
+    """
+    arr = np.asarray(img_rgb, dtype=np.float32)
+    R, G, B = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+
+    if key_color == "green":
+        score = G - np.maximum(R, B)
+        pure_bg = (score > 82.0) & (G > 145.0)
+    elif key_color == "magenta":
+        score = np.minimum(R, B) - G
+        pure_bg = (score > 82.0) & (R > 145.0) & (B > 145.0)
+    else:
+        raise ValueError(f"Unknown key_color: {key_color}")
+
+    # Keep only border-connected background AND interior chroma holes >= 16 pixels
+    # (this protects tiny glowing eyes/gems while cleanly removing gaps between legs/arms).
+    bg_comps = label_runs(pure_bg)
+    h, w = pure_bg.shape
+    bg_mask = np.zeros((h, w), dtype=bool)
+    for c in bg_comps:
+        if c["touches_border"] or c["area"] >= 16:
+            for y, s, e in c["runs"]:
+                bg_mask[y, s:e] = True
+
+    # Soft halo ring (2px outside hard background) for clean anti-aliased edges + defringe
+    ring1 = dilate_bool(bg_mask, 1) & (~bg_mask)
+    ring2 = dilate_bool(bg_mask, 2) & (~bg_mask)
+    ring3 = dilate_bool(bg_mask, 3) & (~bg_mask)
+
+    alpha = np.full((h, w), 255.0, dtype=np.float32)
+    alpha[bg_mask] = 0.0
+
+    # Immediate fringe pixels with strong key spill -> transparent or feathered
+    feathered_hard = ring1 & (score > 52.0)
+    alpha[feathered_hard] = 0.0
+    bg_mask |= feathered_hard
+
+    feathered_soft = ring2 & (~bg_mask) & (score > 16.0)
+    alpha[feathered_soft] = np.clip(255.0 * (1.0 - (score[feathered_soft] - 16.0) / 42.0), 0.0, 255.0)
+
+    # Despill (remove neon green / magenta tint from edge pixels so dark outlines stay pure)
+    out_r = R.copy()
+    out_g = G.copy()
+    out_b = B.copy()
+    despill_zone = ring3 & (~bg_mask) & (score > 6.0)
+    if key_color == "green":
+        cap = np.maximum(R, B) + 4.0
+        out_g[despill_zone] = np.minimum(out_g[despill_zone], cap[despill_zone])
+    else:
+        cap = G + 4.0
+        # Pull excess R & B down equally toward neutral luminance
+        excess = np.maximum(0.0, np.minimum(R, B) - cap)
+        out_r[despill_zone] = np.maximum(0.0, out_r[despill_zone] - excess[despill_zone])
+        out_b[despill_zone] = np.maximum(0.0, out_b[despill_zone] - excess[despill_zone])
+
+    rgba = np.stack([
+        np.clip(out_r, 0, 255),
+        np.clip(out_g, 0, 255),
+        np.clip(out_b, 0, 255),
+        np.clip(alpha, 0, 255),
+    ], axis=-1).astype(np.uint8)
+    return rgba
+
+
+def bbox_dist(b1, b2):
+    dx = max(0, b1[0] - b2[2], b2[0] - b1[2])
+    dy = max(0, b1[1] - b2[3], b2[1] - b1[3])
+    return (dx * dx + dy * dy) ** 0.5
+
+
+def extract_units_from_sheet(rgba, rows, cols, expected_count):
+    """
+    Find the `expected_count` unit islands via connected components (no hard grid
+    slicing so protruding wings, capes, and weapons are never clipped!), merge
+    nearby detached pieces (sparks, muzzle flashes), and order row-major.
+    """
+    h, w, _ = rgba.shape
+    fg = rgba[:, :, 3] > 35
+    comps = label_runs(fg)
+    comps.sort(key=lambda c: c["area"], reverse=True)
+
+    if len(comps) < expected_count:
+        raise RuntimeError(f"Expected {expected_count} units, found only {len(comps)} foreground islands!")
+
+    mains = comps[:expected_count]
+    extras = comps[expected_count:]
+
+    # Build a mask per main unit and merge any nearby small detached islands (e.g. muzzle flashes)
+    main_masks = []
+    main_bboxes = []
+    for m in mains:
+        mm = np.zeros((h, w), dtype=bool)
+        for y, s, e in m["runs"]:
+            mm[y, s:e] = True
+        main_masks.append(mm)
+        main_bboxes.append(list(m["bbox"]))
+
+    for ex in extras:
+        if ex["area"] < 8:
+            continue
+        best_i, best_d = -1, 1e9
+        for i, mb in enumerate(main_bboxes):
+            d = bbox_dist(ex["bbox"], mb)
+            if d < best_d:
+                best_d = d
+                best_i = i
+        if best_i >= 0 and best_d <= 36.0:
+            for y, s, e in ex["runs"]:
+                main_masks[best_i][y, s:e] = True
+            b = main_bboxes[best_i]
+            eb = ex["bbox"]
+            b[0] = min(b[0], eb[0])
+            b[1] = min(b[1], eb[1])
+            b[2] = max(b[2], eb[2])
+            b[3] = max(b[3], eb[3])
+
+    # Pair each main unit with its centroid for clean row-major sorting
+    items = []
+    for i, m in enumerate(mains):
+        items.append({
+            "cy": m["cy"],
+            "cx": m["cx"],
+            "mask": main_masks[i],
+            "bbox": main_bboxes[i],
+            "area": m["area"],
+        })
+
+    # Sort by cy into `rows` bands of `cols` units each, then sort each row by cx
+    items.sort(key=lambda it: it["cy"])
+    ordered = []
+    for r in range(rows):
+        row_items = items[r * cols:(r + 1) * cols]
+        row_items.sort(key=lambda it: it["cx"])
+        ordered.extend(row_items)
+
+    return ordered
+
+
+def normalize_sprite(rgba, mask, bbox, target_h=256):
+    """
+    Crop unit cleanly using its isolated component mask and normalize to exact
+    uniform vertical height (256px tall, content spanning y=8..248, natural width
+    preserving exact aspect ratio). This lets the Battlefield Arena scale every
+    unit purely by its true tabletop `heightMm` while keeping wide tanks/monsters
+    (Leman Russ, Gladiator, Exocrine, Termagant) at authentic proportions!
+    """
+    x0, y0, x1, y1 = bbox
+    h, w, _ = rgba.shape
+    x0 = max(0, x0 - 2)
+    y0 = max(0, y0 - 2)
+    x1 = min(w, x1 + 2)
+    y1 = min(h, y1 + 2)
+
+    sub_rgba = rgba[y0:y1, x0:x1].copy()
+    sub_mask = dilate_bool(mask[y0:y1, x0:x1], 2)
+    sub_rgba[~sub_mask, 3] = 0
+
+    ys, xs = np.nonzero(sub_rgba[:, :, 3] > 10)
+    if len(xs) == 0:
+        raise RuntimeError("Empty sprite after masking!")
+    tx0, tx1 = int(xs.min()), int(xs.max()) + 1
+    ty0, ty1 = int(ys.min()), int(ys.max()) + 1
+    cropped = Image.fromarray(sub_rgba[ty0:ty1, tx0:tx1], mode="RGBA")
+
+    cw, ch = cropped.size
+    pad_top = 8
+    pad_bottom = 8
+    pad_x = 8
+    inner_h = target_h - pad_top - pad_bottom  # 240px exact body height
+    scale = inner_h / ch
+    nw = max(1, int(round(cw * scale)))
+    nh = inner_h
+
+    # Cap extreme aspect ratios only defensively (max 2.2x height)
+    max_w = int(round(inner_h * 2.2))
+    if nw > max_w:
+        scale = max_w / cw
+        nw = max_w
+        nh = max(1, int(round(ch * scale)))
+
+    resized = cropped.resize((nw, nh), Image.Resampling.LANCZOS)
+    canvas_w = nw + pad_x * 2
+    canvas = Image.new("RGBA", (canvas_w, target_h), (0, 0, 0, 0))
+    py = target_h - pad_bottom - nh  # Feet ALWAYS anchored at y = 248 / 256 (96.9%)
+    canvas.paste(resized, (pad_x, py), resized)
+    return canvas
+
+
+def build_contact_sheet(saved_sprites):
+    """Build a dark-background labeled contact sheet of all 58 sprites for rapid visual QA."""
+    os.makedirs(os.path.dirname(CONTACT_PATH), exist_ok=True)
+    cols = 8
+    rows = (len(saved_sprites) + cols - 1) // cols
+    cell_w, cell_h = 168, 178
+    sheet = Image.new("RGBA", (cols * cell_w, rows * cell_h), (15, 23, 42, 255))
+    draw = ImageDraw.Draw(sheet)
+
+    for idx, (uid, path) in enumerate(saved_sprites):
+        r = idx // cols
+        c = idx % cols
+        ox, oy = c * cell_w, r * cell_h
+        bg_col = (24, 33, 52, 255) if (r + c) % 2 == 0 else (30, 41, 59, 255)
+        draw.rectangle([ox + 2, oy + 2, ox + cell_w - 3, oy + cell_h - 3], fill=bg_col, outline=(71, 85, 105, 255))
+        draw.line([(ox + 14, oy + 148), (ox + cell_w - 14, oy + 148)], fill=(245, 158, 11, 140), width=1)
+
+        spr = Image.open(path).convert("RGBA")
+        sw, sh = spr.size
+        fit = min(152 / sw, 140 / sh)
+        tw, th = max(1, int(round(sw * fit))), max(1, int(round(sh * fit)))
+        spr_fit = spr.resize((tw, th), Image.Resampling.LANCZOS)
+        sheet.paste(spr_fit, (ox + (cell_w - tw) // 2, oy + 150 - th), spr_fit)
+        draw.text((ox + 8, oy + 158), f"{idx+1:02d}. {uid}", fill=(226, 232, 240, 255))
+
+    sheet.convert("RGB").save(CONTACT_PATH, "PNG")
+    print(f"\nSaved QA contact sheet ({len(saved_sprites)} sprites): {CONTACT_PATH}")
+
+
+def main():
+    os.makedirs(OUT_DIR, exist_ok=True)
+    saved = []
+
+    for pattern, rows, cols, key_color, slot_ids in SHEETS:
+        matches = sorted(glob.glob(os.path.join(ARTIFACT_DIR, pattern)))
+        if not matches:
+            print(f"ERROR: No sheet matched pattern '{pattern}' in {ARTIFACT_DIR}", file=sys.stderr)
+            sys.exit(1)
+        sheet_path = matches[-1]
+        print(f"Processing {os.path.basename(sheet_path)} ({rows}x{cols}, key={key_color})...")
+        img = Image.open(sheet_path).convert("RGB")
+        rgba = chroma_key_sheet(img, key_color)
+        units = extract_units_from_sheet(rgba, rows, cols, rows * cols)
+
+        for slot_idx, unit_id in enumerate(slot_ids):
+            if unit_id is None:
+                continue
+            item = units[slot_idx]
+            sprite = normalize_sprite(rgba, item["mask"], item["bbox"], target_h=256)
+            out_path = os.path.join(OUT_DIR, f"{unit_id}.png")
+            sprite.save(out_path, "PNG", optimize=True)
+            saved.append((unit_id, out_path))
+            print(f"  [{len(saved):02d}] {unit_id}.png  size={sprite.size}")
+
+    build_contact_sheet(saved)
+    print(f"\nSUCCESS: Generated {len(saved)} HD-2D transparent PNG sprites in {OUT_DIR}")
+
+
+if __name__ == "__main__":
+    main()

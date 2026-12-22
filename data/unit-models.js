@@ -842,97 +842,101 @@
   }
 
   // =========================================================================
-  // 42 DEDICATED BESPOKE MODEL SPRITES WITH REAL TABLETOP HEIGHTS (`heightMm`)
+  // 58 DEDICATED HD-2D PAINTED MINIATURE SPRITES + BESPOKE SVG FALLBACKS
+  // WITH REAL TABLETOP PHYSICAL HEIGHTS (`heightMm`)
   // =========================================================================
   const MODEL_CATALOG = {
     // Space Marines
-    'intercessor':          { label: 'Primaris Intercessor (Bolt Rifle)',       heightMm: 39,  proj: 'bolter',      p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#ef4444', draw: (u) => drawPowerArmourMarine(u, { weapon: 'bolter', glowHex: '#ef4444' }) },
-    'assault-intercessor':  { label: 'Assault Intercessor (Chainsword)',        heightMm: 39,  proj: 'bolter',      p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#ef4444', draw: (u) => drawPowerArmourMarine(u, { weapon: 'chainsword', glowHex: '#ef4444' }) },
-    'hellblaster':          { label: 'Hellblaster (Supercharged Plasma)',       heightMm: 39,  proj: 'plasma',      p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawPowerArmourMarine(u, { weapon: 'plasma', glowHex: '#38bdf8' }) },
-    'bladeguard':           { label: 'Bladeguard Veteran (Shield & Blade)',     heightMm: 44,  proj: 'bolter',      p: '#1d4ed8', s: '#f8fafc', t: '#eab308', g: '#38bdf8', draw: (u) => drawPowerArmourMarine(u, { weapon: 'shield-sword', glowHex: '#38bdf8' }) },
-    'terminator':           { label: 'Indomitus Terminator',                    heightMm: 47,  proj: 'bolter',      p: '#1d4ed8', s: '#172554', t: '#f59e0b', g: '#22c55e', draw: (u) => drawTerminatorChassis(u, { glowHex: '#22c55e' }) },
-    'eradicator':           { label: 'Gravis Eradicator (Melta Rifle)',         heightMm: 45,  proj: 'melta',       p: '#2563eb', s: '#1e3a8a', t: '#f97316', g: '#f97316', draw: (u) => drawPowerArmourMarine(u, { gravis: true, weapon: 'melta', glowHex: '#38bdf8' }) },
-    'redemptor-dreadnought':{ label: 'Redemptor Dreadnought',                   heightMm: 96,  proj: 'plasma',      p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawDreadnoughtChassis(u, {}) },
-    'ballistus-dreadnought':{ label: 'Ballistus Dreadnought',                   heightMm: 96,  proj: 'lascannon',   p: '#1d4ed8', s: '#172554', t: '#eab308', g: '#ef4444', draw: (u) => drawDreadnoughtChassis(u, { ballistus: true }) },
-    'gladiator-tank':       { label: 'Gladiator Lancer Hover Tank',             heightMm: 88,  proj: 'lascannon',   p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawGladiatorHoverTank(u) },
+    'intercessor':          { label: 'Primaris Intercessor (Bolt Rifle)',       heightMm: 39,  sprite: 'assets/sprites/sm-intercessor-squad.png',     proj: 'bolter',      p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#ef4444', draw: (u) => drawPowerArmourMarine(u, { weapon: 'bolter', glowHex: '#ef4444' }) },
+    'assault-intercessor':  { label: 'Assault Intercessor (Chainsword)',        heightMm: 39,  sprite: 'assets/sprites/sm-assault-intercessors.png',  proj: 'bolter',      p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#ef4444', draw: (u) => drawPowerArmourMarine(u, { weapon: 'chainsword', glowHex: '#ef4444' }) },
+    'hellblaster':          { label: 'Hellblaster (Supercharged Plasma)',       heightMm: 39,  sprite: 'assets/sprites/sm-hellblasters.png',          proj: 'plasma',      p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawPowerArmourMarine(u, { weapon: 'plasma', glowHex: '#38bdf8' }) },
+    'bladeguard':           { label: 'Bladeguard Veteran (Shield & Blade)',     heightMm: 44,  sprite: 'assets/sprites/sm-bladeguard.png',            proj: 'bolter',      p: '#1d4ed8', s: '#f8fafc', t: '#eab308', g: '#38bdf8', draw: (u) => drawPowerArmourMarine(u, { weapon: 'shield-sword', glowHex: '#38bdf8' }) },
+    'terminator':           { label: 'Indomitus Terminator',                    heightMm: 47,  sprite: 'assets/sprites/sm-terminator-squad.png',      proj: 'bolter',      p: '#1d4ed8', s: '#172554', t: '#f59e0b', g: '#22c55e', draw: (u) => drawTerminatorChassis(u, { glowHex: '#22c55e' }) },
+    'eradicator':           { label: 'Gravis Eradicator (Melta Rifle)',         heightMm: 45,  sprite: 'assets/sprites/sm-eradicator-squad.png',      proj: 'melta',       p: '#2563eb', s: '#1e3a8a', t: '#f97316', g: '#f97316', draw: (u) => drawPowerArmourMarine(u, { gravis: true, weapon: 'melta', glowHex: '#38bdf8' }) },
+    'redemptor-dreadnought':{ label: 'Redemptor Dreadnought',                   heightMm: 96,  sprite: 'assets/sprites/sm-redemptor-dreadnought.png', proj: 'plasma',      p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawDreadnoughtChassis(u, {}) },
+    'ballistus-dreadnought':{ label: 'Ballistus Dreadnought',                   heightMm: 96,  sprite: 'assets/sprites/sm-ballistus-dreadnought.png', proj: 'lascannon',   p: '#1d4ed8', s: '#172554', t: '#eab308', g: '#ef4444', draw: (u) => drawDreadnoughtChassis(u, { ballistus: true }) },
+    'gladiator-tank':       { label: 'Gladiator Lancer Hover Tank',             heightMm: 88,  sprite: 'assets/sprites/sm-gladiator-lancer.png',      proj: 'lascannon',   p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawGladiatorHoverTank(u) },
 
     // Orks
-    'ork-boyz':             { label: 'Ork Boy (Choppa & Shoota)',               heightMm: 35,  proj: 'dakka',       p: '#16a34a', s: '#713f12', t: '#d97706', g: '#ef4444', draw: (u) => drawOrkModel(u, {}) },
-    'ork-nob':              { label: 'Ork Nob (Power Klaw)',                    heightMm: 42,  proj: 'dakka',       p: '#15803d', s: '#7f1d1d', t: '#f59e0b', g: '#ef4444', draw: (u) => drawOrkModel(u, { klaw: true }) },
-    'flash-git':            { label: 'Ork Flash Git (Kustom Snazzgun)',         heightMm: 42,  proj: 'dakka',       p: '#15803d', s: '#92400e', t: '#fbbf24', g: '#f97316', draw: (u) => drawOrkModel(u, { snazz: true }) },
-    'meganob':              { label: 'Ork Meganob (Mega Armour)',               heightMm: 48,  proj: 'dakka',       p: '#15803d', s: '#334155', t: '#eab308', g: '#ef4444', draw: (u) => drawOrkModel(u, { mega: true, klaw: true }) },
-    'deff-dread':           { label: 'Ork Deff Dread (4-Armed Walker)',         heightMm: 84,  proj: 'flamer',      p: '#b91c1c', s: '#1e293b', t: '#eab308', g: '#f97316', draw: (u) => drawDeffDread(u) },
-    'ork-warboss':          { label: 'Ork Warboss (Bosspole & Power Klaw)',     heightMm: 56,  proj: 'dakka',       p: '#15803d', s: '#7f1d1d', t: '#f59e0b', g: '#ef4444', draw: (u) => drawOrkModel(u, { boss: true, klaw: true }) },
-    'ghazghkull':           { label: 'Ghazghkull Thraka',                       heightMm: 85,  proj: 'dakka',       p: '#15803d', s: '#1e293b', t: '#eab308', g: '#ef4444', draw: (u) => drawOrkModel(u, { ghaz: true, mega: true }) },
+    'ork-boyz':             { label: 'Ork Boy (Choppa & Shoota)',               heightMm: 35,  sprite: 'assets/sprites/ork-boyz.png',                 proj: 'dakka',       p: '#16a34a', s: '#713f12', t: '#d97706', g: '#ef4444', draw: (u) => drawOrkModel(u, {}) },
+    'ork-nob':              { label: 'Ork Nob (Power Klaw)',                    heightMm: 42,  sprite: 'assets/sprites/ork-nobz.png',                 proj: 'dakka',       p: '#15803d', s: '#7f1d1d', t: '#f59e0b', g: '#ef4444', draw: (u) => drawOrkModel(u, { klaw: true }) },
+    'flash-git':            { label: 'Ork Flash Git (Kustom Snazzgun)',         heightMm: 42,  sprite: 'assets/sprites/ork-flash-gitz.png',           proj: 'dakka',       p: '#15803d', s: '#92400e', t: '#fbbf24', g: '#f97316', draw: (u) => drawOrkModel(u, { snazz: true }) },
+    'meganob':              { label: 'Ork Meganob (Mega Armour)',               heightMm: 48,  sprite: 'assets/sprites/ork-meganobz.png',             proj: 'dakka',       p: '#15803d', s: '#334155', t: '#eab308', g: '#ef4444', draw: (u) => drawOrkModel(u, { mega: true, klaw: true }) },
+    'deff-dread':           { label: 'Ork Deff Dread (4-Armed Walker)',         heightMm: 84,  sprite: 'assets/sprites/ork-deff-dread.png',           proj: 'flamer',      p: '#b91c1c', s: '#1e293b', t: '#eab308', g: '#f97316', draw: (u) => drawDeffDread(u) },
+    'ork-warboss':          { label: 'Ork Warboss (Bosspole & Power Klaw)',     heightMm: 56,  sprite: 'assets/sprites/ork-warboss.png',              proj: 'dakka',       p: '#15803d', s: '#7f1d1d', t: '#f59e0b', g: '#ef4444', draw: (u) => drawOrkModel(u, { boss: true, klaw: true }) },
+    'ghazghkull':           { label: 'Ghazghkull Thraka',                       heightMm: 85,  sprite: 'assets/sprites/ork-ghazghkull.png',           proj: 'dakka',       p: '#15803d', s: '#1e293b', t: '#eab308', g: '#ef4444', draw: (u) => drawOrkModel(u, { ghaz: true, mega: true }) },
 
     // Chaos Legions & Primarchs
-    'csm-legionaries':      { label: 'Chaos Space Marine Legionary',            heightMm: 39,  proj: 'bolter',      p: '#991b1b', s: '#450a0a', t: '#d97706', g: '#22c55e', draw: (u) => drawPowerArmourMarine(u, { horned: true, weapon: 'chainsword', glowHex: '#22c55e' }) },
-    'csm-chosen':           { label: 'Chaos Chosen (Trophy Rack & Accursed)',   heightMm: 42,  proj: 'bolter',      p: '#7f1d1d', s: '#18181b', t: '#f59e0b', g: '#ef4444', draw: (u) => drawPowerArmourMarine(u, { horned: true, chosen: true, weapon: 'chainsword', glowHex: '#ef4444' }) },
-    'forgefiend':           { label: 'Chaos Forgefiend Daemon Engine',          heightMm: 95,  proj: 'plasma',      p: '#7f1d1d', s: '#1e293b', t: '#d97706', g: '#22c55e', draw: (u) => drawForgefiend(u) },
-    'abaddon':              { label: 'Abaddon the Despoiler',                   heightMm: 62,  proj: 'bolter',      p: '#1e293b', s: '#7f1d1d', t: '#eab308', g: '#ef4444', draw: (u) => drawTerminatorChassis(u, { abaddon: true, weapon: 'sword-claw', helm: '#cbd5e1', glowHex: '#ef4444' }) },
-    'berzerker':            { label: 'Khorne Berzerker',                        heightMm: 40,  proj: 'bolter',      p: '#b91c1c', s: '#450a0a', t: '#f59e0b', g: '#22c55e', draw: (u) => drawPowerArmourMarine(u, { berzerker: true, weapon: 'chainsword', glowHex: '#22c55e' }) },
-    'daemon-primarch-red':  { label: 'Angron (Daemon Primarch of Khorne)',      heightMm: 142, proj: 'melta',       p: '#b91c1c', s: '#450a0a', t: '#f59e0b', g: '#facc15', draw: (u) => drawDaemonPrimarch(u, { glowHex: '#facc15', blade: '#ef4444' }) },
-    'plague-marine':        { label: 'Death Guard Plague Marine',               heightMm: 40,  proj: 'plasma',      p: '#4d7c0f', s: '#365314', t: '#b45309', g: '#a3e635', draw: (u) => drawPowerArmourMarine(u, { plague: true, weapon: 'bolter', glowHex: '#a3e635' }) },
-    'daemon-primarch-green':{ label: 'Mortarion (Daemon Primarch of Nurgle)',   heightMm: 148, proj: 'psychic',     p: '#4d7c0f', s: '#1e293b', t: '#b45309', g: '#a3e635', draw: (u) => drawDaemonPrimarch(u, { glowHex: '#a3e635', blade: '#84cc16' }) },
-    'rubric-marine':        { label: 'Thousand Sons Rubric Marine',             heightMm: 40,  proj: 'psychic',     p: '#0284c7', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawPowerArmourMarine(u, { rubric: true, weapon: 'flamer', glowHex: '#38bdf8' }) },
-    'daemon-primarch-blue': { label: 'Magnus the Red (Daemon Primarch)',        heightMm: 158, proj: 'psychic',     p: '#be123c', s: '#1d4ed8', t: '#f59e0b', g: '#38bdf8', draw: (u) => drawDaemonPrimarch(u, { glowHex: '#38bdf8', blade: '#38bdf8' }) },
+    'csm-legionaries':      { label: 'Chaos Space Marine Legionary',            heightMm: 39,  sprite: 'assets/sprites/csm-legionaries.png',          proj: 'bolter',      p: '#991b1b', s: '#450a0a', t: '#d97706', g: '#22c55e', draw: (u) => drawPowerArmourMarine(u, { horned: true, weapon: 'chainsword', glowHex: '#22c55e' }) },
+    'csm-chosen':           { label: 'Chaos Chosen (Trophy Rack & Accursed)',   heightMm: 42,  sprite: 'assets/sprites/csm-chosen.png',               proj: 'bolter',      p: '#7f1d1d', s: '#18181b', t: '#f59e0b', g: '#ef4444', draw: (u) => drawPowerArmourMarine(u, { horned: true, chosen: true, weapon: 'chainsword', glowHex: '#ef4444' }) },
+    'forgefiend':           { label: 'Chaos Forgefiend Daemon Engine',          heightMm: 95,  sprite: 'assets/sprites/csm-forgefiend.png',           proj: 'plasma',      p: '#7f1d1d', s: '#1e293b', t: '#d97706', g: '#22c55e', draw: (u) => drawForgefiend(u) },
+    'abaddon':              { label: 'Abaddon the Despoiler',                   heightMm: 62,  sprite: 'assets/sprites/csm-abaddon.png',              proj: 'bolter',      p: '#1e293b', s: '#7f1d1d', t: '#eab308', g: '#ef4444', draw: (u) => drawTerminatorChassis(u, { abaddon: true, weapon: 'sword-claw', helm: '#cbd5e1', glowHex: '#ef4444' }) },
+    'berzerker':            { label: 'Khorne Berzerker',                        heightMm: 40,  sprite: 'assets/sprites/we-berzerkers.png',            proj: 'bolter',      p: '#b91c1c', s: '#450a0a', t: '#f59e0b', g: '#22c55e', draw: (u) => drawPowerArmourMarine(u, { berzerker: true, weapon: 'chainsword', glowHex: '#22c55e' }) },
+    'daemon-primarch-red':  { label: 'Angron (Daemon Primarch of Khorne)',      heightMm: 142, sprite: 'assets/sprites/we-angron.png',                proj: 'melta',       p: '#b91c1c', s: '#450a0a', t: '#f59e0b', g: '#facc15', draw: (u) => drawDaemonPrimarch(u, { glowHex: '#facc15', blade: '#ef4444' }) },
+    'plague-marine':        { label: 'Death Guard Plague Marine',               heightMm: 40,  sprite: 'assets/sprites/dg-plague-marines.png',        proj: 'plasma',      p: '#4d7c0f', s: '#365314', t: '#b45309', g: '#a3e635', draw: (u) => drawPowerArmourMarine(u, { plague: true, weapon: 'bolter', glowHex: '#a3e635' }) },
+    'daemon-primarch-green':{ label: 'Mortarion (Daemon Primarch of Nurgle)',   heightMm: 148, sprite: 'assets/sprites/dg-mortarion.png',             proj: 'psychic',     p: '#4d7c0f', s: '#1e293b', t: '#b45309', g: '#a3e635', draw: (u) => drawDaemonPrimarch(u, { glowHex: '#a3e635', blade: '#84cc16' }) },
+    'rubric-marine':        { label: 'Thousand Sons Rubric Marine',             heightMm: 40,  sprite: 'assets/sprites/ts-rubric-marines.png',        proj: 'psychic',     p: '#0284c7', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawPowerArmourMarine(u, { rubric: true, weapon: 'flamer', glowHex: '#38bdf8' }) },
+    'daemon-primarch-blue': { label: 'Magnus the Red (Daemon Primarch)',        heightMm: 158, sprite: 'assets/sprites/ts-magnus.png',                proj: 'psychic',     p: '#be123c', s: '#1d4ed8', t: '#f59e0b', g: '#38bdf8', draw: (u) => drawDaemonPrimarch(u, { glowHex: '#38bdf8', blade: '#38bdf8' }) },
 
     // Imperium Elite & Forces
-    'custodian-guard':      { label: 'Adeptus Custodes Guardian',               heightMm: 49,  proj: 'bolter',      p: '#d97706', s: '#92400e', t: '#fef08a', g: '#38bdf8', draw: (u) => drawCustodian(u) },
-    'allarus-custodian':    { label: 'Allarus Terminator Custodian',            heightMm: 52,  proj: 'bolter',      p: '#d97706', s: '#92400e', t: '#fef08a', g: '#38bdf8', draw: (u) => drawTerminatorChassis(u, { allarus: true, weapon: 'axe', helm: '#d97706', glowHex: '#38bdf8' }) },
-    'grey-knight-term':     { label: 'Grey Knights Terminator',                 heightMm: 47,  proj: 'psychic',     p: '#94a3b8', s: '#334155', t: '#eab308', g: '#38bdf8', draw: (u) => drawTerminatorChassis(u, { weapon: 'halberd', helm: '#cbd5e1', glowHex: '#38bdf8' }) },
-    'dreadknight':          { label: 'Grey Knights Nemesis Dreadknight',        heightMm: 114, proj: 'psychic',     p: '#94a3b8', s: '#334155', t: '#eab308', g: '#38bdf8', draw: (u) => drawDreadknight(u) },
-    'guardsman':            { label: 'Cadian Shock Trooper',                    heightMm: 30,  proj: 'lascannon',   p: '#4d7c0f', s: '#78716c', t: '#a3e635', g: '#ef4444', draw: (u) => drawLightInfantry(u, {}) },
-    'leman-russ':           { label: 'Leman Russ Battle Tank',                  heightMm: 86,  proj: 'artillery',   p: '#4d7c0f', s: '#365314', t: '#bef264', g: '#f97316', draw: (u) => drawTankChassis(u, {}) },
-    'rogal-dorn':           { label: 'Rogal Dorn Heavy Battle Tank',            heightMm: 100, proj: 'artillery',   p: '#3f6212', s: '#1e293b', t: '#d9f99d', g: '#f97316', draw: (u) => drawTankChassis(u, { dorn: true }) },
-    'sister-of-battle':     { label: 'Battle Sister (Adepta Sororitas)',        heightMm: 32,  proj: 'bolter',      p: '#1e293b', s: '#9f1239', t: '#f8fafc', g: '#fb7185', draw: (u) => drawLightInfantry(u, { cloak: true }) },
-    'paragon-warsuit':      { label: 'Paragon Warsuit (Multi-Melta & Mace)',    heightMm: 68,  proj: 'melta',       p: '#9f1239', s: '#1e293b', t: '#eab308', g: '#f97316', draw: (u) => drawParagonWarsuit(u) },
-    'skitarii':             { label: 'Skitarii Ranger (AdMech)',                heightMm: 31,  proj: 'plasma',      p: '#c2410c', s: '#475569', t: '#cbd5e1', g: '#38bdf8', draw: (u) => drawLightInfantry(u, { skitarii: true, cloak: true }) },
-    'kataphron':            { label: 'Kataphron Breacher (Tracked Cyborg)',     heightMm: 54,  proj: 'plasma',      p: '#c2410c', s: '#334155', t: '#f59e0b', g: '#38bdf8', draw: (u) => drawKataphron(u) },
+    'custodian-guard':      { label: 'Adeptus Custodes Guardian',               heightMm: 49,  sprite: 'assets/sprites/custodes-guard.png',           proj: 'bolter',      p: '#d97706', s: '#92400e', t: '#fef08a', g: '#38bdf8', draw: (u) => drawCustodian(u) },
+    'allarus-custodian':    { label: 'Allarus Terminator Custodian',            heightMm: 52,  sprite: 'assets/sprites/custodes-allarus.png',         proj: 'bolter',      p: '#d97706', s: '#92400e', t: '#fef08a', g: '#38bdf8', draw: (u) => drawTerminatorChassis(u, { allarus: true, weapon: 'axe', helm: '#d97706', glowHex: '#38bdf8' }) },
+    'grey-knight-term':     { label: 'Grey Knights Terminator',                 heightMm: 47,  sprite: 'assets/sprites/gk-terminators.png',           proj: 'psychic',     p: '#94a3b8', s: '#334155', t: '#eab308', g: '#38bdf8', draw: (u) => drawTerminatorChassis(u, { weapon: 'halberd', helm: '#cbd5e1', glowHex: '#38bdf8' }) },
+    'dreadknight':          { label: 'Grey Knights Nemesis Dreadknight',        heightMm: 114, sprite: 'assets/sprites/gk-dreadknight.png',           proj: 'psychic',     p: '#94a3b8', s: '#334155', t: '#eab308', g: '#38bdf8', draw: (u) => drawDreadknight(u) },
+    'guardsman':            { label: 'Cadian Shock Trooper',                    heightMm: 30,  sprite: 'assets/sprites/am-cadian-shock.png',          proj: 'lascannon',   p: '#4d7c0f', s: '#78716c', t: '#a3e635', g: '#ef4444', draw: (u) => drawLightInfantry(u, {}) },
+    'leman-russ':           { label: 'Leman Russ Battle Tank',                  heightMm: 86,  sprite: 'assets/sprites/am-leman-russ.png',            proj: 'artillery',   p: '#4d7c0f', s: '#365314', t: '#bef264', g: '#f97316', draw: (u) => drawTankChassis(u, {}) },
+    'rogal-dorn':           { label: 'Rogal Dorn Heavy Battle Tank',            heightMm: 100, sprite: 'assets/sprites/am-rogal-dorn.png',            proj: 'artillery',   p: '#3f6212', s: '#1e293b', t: '#d9f99d', g: '#f97316', draw: (u) => drawTankChassis(u, { dorn: true }) },
+    'sister-of-battle':     { label: 'Battle Sister (Adepta Sororitas)',        heightMm: 32,  sprite: 'assets/sprites/as-battle-sisters.png',        proj: 'bolter',      p: '#1e293b', s: '#9f1239', t: '#f8fafc', g: '#fb7185', draw: (u) => drawLightInfantry(u, { cloak: true }) },
+    'paragon-warsuit':      { label: 'Paragon Warsuit (Multi-Melta & Mace)',    heightMm: 68,  sprite: 'assets/sprites/as-paragon-warsuits.png',      proj: 'melta',       p: '#9f1239', s: '#1e293b', t: '#eab308', g: '#f97316', draw: (u) => drawParagonWarsuit(u) },
+    'skitarii':             { label: 'Skitarii Ranger (AdMech)',                heightMm: 31,  sprite: 'assets/sprites/admech-skitarii.png',          proj: 'plasma',      p: '#c2410c', s: '#475569', t: '#cbd5e1', g: '#38bdf8', draw: (u) => drawLightInfantry(u, { skitarii: true, cloak: true }) },
+    'kataphron':            { label: 'Kataphron Breacher (Tracked Cyborg)',     heightMm: 54,  sprite: 'assets/sprites/admech-kataphron.png',         proj: 'plasma',      p: '#c2410c', s: '#334155', t: '#f59e0b', g: '#38bdf8', draw: (u) => drawKataphron(u) },
 
     // Knights
-    'armiger-warglaive':    { label: 'Armiger Warglaive (Thermal & Cleaver)',   heightMm: 112, proj: 'melta',       p: '#dc2626', s: '#1e293b', t: '#eab308', g: '#f97316', draw: (u) => drawArmigerWalker(u, { glowHex: '#38bdf8' }) },
-    'knight-paladin':       { label: 'Imperial Knight Paladin (Titanic)',       heightMm: 175, proj: 'artillery',   p: '#6d28d9', s: '#1e1b4b', t: '#eab308', g: '#38bdf8', draw: (u) => drawKnightPaladin(u) },
-    'war-dog':              { label: 'Chaos Knights War Dog Brigand',           heightMm: 112, proj: 'melta',       p: '#7f1d1d', s: '#18181b', t: '#d97706', g: '#ef4444', draw: (u) => drawArmigerWalker(u, { brigand: true, glowHex: '#ef4444' }) },
+    'armiger-warglaive':    { label: 'Armiger Warglaive (Thermal & Cleaver)',   heightMm: 112, sprite: 'assets/sprites/ik-armiger-warglaive.png',     proj: 'melta',       p: '#dc2626', s: '#1e293b', t: '#eab308', g: '#f97316', draw: (u) => drawArmigerWalker(u, { glowHex: '#38bdf8' }) },
+    'knight-paladin':       { label: 'Imperial Knight Paladin (Titanic)',       heightMm: 175, sprite: 'assets/sprites/ik-knight-paladin.png',        proj: 'artillery',   p: '#6d28d9', s: '#1e1b4b', t: '#eab308', g: '#38bdf8', draw: (u) => drawKnightPaladin(u) },
+    'war-dog':              { label: 'Chaos Knights War Dog Brigand',           heightMm: 112, sprite: 'assets/sprites/ck-war-dog-brigand.png',       proj: 'melta',       p: '#7f1d1d', s: '#18181b', t: '#d97706', g: '#ef4444', draw: (u) => drawArmigerWalker(u, { brigand: true, glowHex: '#ef4444' }) },
 
     // Aeldari & Drukhari
-    'wraithlord':           { label: 'Aeldari Wraithlord (Bright Lances)',      heightMm: 106, proj: 'brightlance', p: '#dc2626', s: '#1e293b', t: '#f8fafc', g: '#38bdf8', draw: (u) => drawWraithlord(u) },
-    'wraithguard':          { label: 'Aeldari Wraithguard (Wraithcannon)',      heightMm: 47,  proj: 'brightlance', p: '#0284c7', s: '#0f172a', t: '#f8fafc', g: '#f43f5e', draw: (u) => drawWraithguard(u) },
-    'aeldari-guardian':     { label: 'Aeldari Guardian Defender',               heightMm: 33,  proj: 'brightlance', p: '#e11d48', s: '#0f172a', t: '#f8fafc', g: '#38bdf8', draw: (u) => drawLightInfantry(u, { eldar: true }) },
-    'avatar-khaine':        { label: 'Avatar of Khaine',                        heightMm: 118, proj: 'melta',       p: '#b91c1c', s: '#450a0a', t: '#f59e0b', g: '#fb923c', draw: (u) => drawAvatarKhaine(u) },
-    'incubi':               { label: 'Drukhari Incubi (Klaive)',                heightMm: 34,  proj: 'brightlance', p: '#4c1d95', s: '#0f172a', t: '#c084fc', g: '#a855f7', draw: (u) => drawLightInfantry(u, { eldar: true, meleeOnly: true }) },
+    'wraithlord':           { label: 'Aeldari Wraithlord (Bright Lances)',      heightMm: 106, sprite: 'assets/sprites/ael-wraithlord.png',           proj: 'brightlance', p: '#dc2626', s: '#1e293b', t: '#f8fafc', g: '#38bdf8', draw: (u) => drawWraithlord(u) },
+    'wraithguard':          { label: 'Aeldari Wraithguard (Wraithcannon)',      heightMm: 47,  sprite: 'assets/sprites/ael-wraithguard.png',          proj: 'brightlance', p: '#0284c7', s: '#0f172a', t: '#f8fafc', g: '#f43f5e', draw: (u) => drawWraithguard(u) },
+    'aeldari-guardian':     { label: 'Aeldari Guardian Defender',               heightMm: 33,  sprite: 'assets/sprites/ael-guardians.png',            proj: 'brightlance', p: '#e11d48', s: '#0f172a', t: '#f8fafc', g: '#38bdf8', draw: (u) => drawLightInfantry(u, { eldar: true }) },
+    'avatar-khaine':        { label: 'Avatar of Khaine',                        heightMm: 118, sprite: 'assets/sprites/ael-avatar-khaine.png',        proj: 'melta',       p: '#b91c1c', s: '#450a0a', t: '#f59e0b', g: '#fb923c', draw: (u) => drawAvatarKhaine(u) },
+    'incubi':               { label: 'Drukhari Incubi (Klaive)',                heightMm: 34,  sprite: 'assets/sprites/dru-incubi.png',               proj: 'brightlance', p: '#4c1d95', s: '#0f172a', t: '#c084fc', g: '#a855f7', draw: (u) => drawLightInfantry(u, { eldar: true, meleeOnly: true }) },
 
     // Tyranids
-    'termagant':            { label: 'Tyranid Termagant',                       heightMm: 28,  proj: 'psychic',     p: '#e2d9f3', s: '#7e22ce', t: '#c084fc', g: '#facc15', draw: (u) => drawTermagant(u) },
-    'hive-tyrant':          { label: 'Tyranid Hive Tyrant',                     heightMm: 94,  proj: 'psychic',     p: '#e2d9f3', s: '#6b21a8', t: '#d8b4fe', g: '#facc15', draw: (u) => drawTyranidMonster(u, {}) },
-    'exocrine':             { label: 'Tyranid Exocrine (Bio-Plasmic Cannon)',   heightMm: 98,  proj: 'plasma',      p: '#e2d9f3', s: '#6b21a8', t: '#d8b4fe', g: '#38bdf8', draw: (u) => drawTyranidMonster(u, { exocrine: true }) },
-    'tyrannofex':           { label: 'Tyranid Tyrannofex (Rupture Cannon)',     heightMm: 115, proj: 'lascannon',   p: '#e2d9f3', s: '#6b21a8', t: '#d8b4fe', g: '#f97316', draw: (u) => drawTyranidMonster(u, { tyrannofex: true }) },
+    'termagant':            { label: 'Tyranid Termagant',                       heightMm: 28,  sprite: 'assets/sprites/tyr-termagants.png',           proj: 'psychic',     p: '#e2d9f3', s: '#7e22ce', t: '#c084fc', g: '#facc15', draw: (u) => drawTermagant(u) },
+    'hive-tyrant':          { label: 'Tyranid Hive Tyrant',                     heightMm: 94,  sprite: 'assets/sprites/tyr-hive-tyrant.png',          proj: 'psychic',     p: '#e2d9f3', s: '#6b21a8', t: '#d8b4fe', g: '#facc15', draw: (u) => drawTyranidMonster(u, {}) },
+    'exocrine':             { label: 'Tyranid Exocrine (Bio-Plasmic Cannon)',   heightMm: 98,  sprite: 'assets/sprites/tyr-exocrine.png',             proj: 'plasma',      p: '#e2d9f3', s: '#6b21a8', t: '#d8b4fe', g: '#38bdf8', draw: (u) => drawTyranidMonster(u, { exocrine: true }) },
+    'tyrannofex':           { label: 'Tyranid Tyrannofex (Rupture Cannon)',     heightMm: 115, sprite: 'assets/sprites/tyr-tyrannofex.png',           proj: 'lascannon',   p: '#e2d9f3', s: '#6b21a8', t: '#d8b4fe', g: '#f97316', draw: (u) => drawTyranidMonster(u, { tyrannofex: true }) },
 
     // Necrons
-    'necron-warriors':      { label: 'Necron Warrior (Gauss Flayer)',           heightMm: 36,  proj: 'gauss',       p: '#94a3b8', s: '#334155', t: '#cbd5e1', g: '#10b981', draw: (u) => drawNecronChassis(u, {}) },
-    'skorpekh':             { label: 'Necron Skorpekh Destroyer',               heightMm: 52,  proj: 'gauss',       p: '#94a3b8', s: '#1e293b', t: '#cbd5e1', g: '#10b981', draw: (u) => drawNecronChassis(u, { skorpekh: true }) },
-    'doomsday-ark':         { label: 'Necron Doomsday Ark',                     heightMm: 102, proj: 'gauss',       p: '#64748b', s: '#1e293b', t: '#cbd5e1', g: '#10b981', draw: (u) => drawNecronChassis(u, { ark: true }) },
-    'ctan-nightbringer':    { label: 'C\'tan Shard of the Nightbringer',        heightMm: 90,  proj: 'gauss',       p: '#475569', s: '#0f172a', t: '#34d399', g: '#10b981', draw: (u) => drawNecronChassis(u, { ctan: true }) },
+    'necron-warriors':      { label: 'Necron Warrior (Gauss Flayer)',           heightMm: 36,  sprite: 'assets/sprites/nec-warriors.png',             proj: 'gauss',       p: '#94a3b8', s: '#334155', t: '#cbd5e1', g: '#10b981', draw: (u) => drawNecronChassis(u, {}) },
+    'skorpekh':             { label: 'Necron Skorpekh Destroyer',               heightMm: 52,  sprite: 'assets/sprites/nec-skorpekh.png',             proj: 'gauss',       p: '#94a3b8', s: '#1e293b', t: '#cbd5e1', g: '#10b981', draw: (u) => drawNecronChassis(u, { skorpekh: true }) },
+    'doomsday-ark':         { label: 'Necron Doomsday Ark',                     heightMm: 102, sprite: 'assets/sprites/nec-doomsday-ark.png',         proj: 'gauss',       p: '#64748b', s: '#1e293b', t: '#cbd5e1', g: '#10b981', draw: (u) => drawNecronChassis(u, { ark: true }) },
+    'ctan-nightbringer':    { label: 'C\'tan Shard of the Nightbringer',        heightMm: 90,  sprite: 'assets/sprites/nec-nightbringer.png',         proj: 'gauss',       p: '#475569', s: '#0f172a', t: '#34d399', g: '#10b981', draw: (u) => drawNecronChassis(u, { ctan: true }) },
 
     // T'au, Votann, GSC
-    'crisis-battlesuit':    { label: 'T\'au XV8 Crisis Battlesuit',             heightMm: 64,  proj: 'plasma',      p: '#f8fafc', s: '#ea580c', t: '#334155', g: '#38bdf8', draw: (u) => drawTauMecha(u, {}) },
-    'broadside-battlesuit': { label: 'T\'au Broadside Railgun Suit',            heightMm: 72,  proj: 'lascannon',   p: '#f8fafc', s: '#ea580c', t: '#334155', g: '#38bdf8', draw: (u) => drawTauMecha(u, { railgun: true }) },
-    'riptide-battlesuit':   { label: 'T\'au XV104 Riptide Battlesuit',          heightMm: 124, proj: 'plasma',      p: '#f8fafc', s: '#ea580c', t: '#334155', g: '#38bdf8', draw: (u) => drawTauMecha(u, { riptide: true }) },
-    'votann-hearthguard':   { label: 'Leagues of Votann Einhyr Hearthguard',    heightMm: 42,  proj: 'plasma',      p: '#0f766e', s: '#1e293b', t: '#f59e0b', g: '#38bdf8', draw: (u) => drawTerminatorChassis(u, { helm: '#0f766e', glowHex: '#fbbf24' }) },
-    'aberrant':             { label: 'Genestealer Cults Aberrant',              heightMm: 42,  proj: 'dakka',       p: '#9333ea', s: '#3b0764', t: '#94a3b8', g: '#facc15', draw: (u) => drawAberrant(u) }
+    'crisis-battlesuit':    { label: 'T\'au XV8 Crisis Battlesuit',             heightMm: 64,  sprite: 'assets/sprites/tau-crisis-suits.png',         proj: 'plasma',      p: '#f8fafc', s: '#ea580c', t: '#334155', g: '#38bdf8', draw: (u) => drawTauMecha(u, {}) },
+    'broadside-battlesuit': { label: 'T\'au Broadside Railgun Suit',            heightMm: 72,  sprite: 'assets/sprites/tau-broadside.png',            proj: 'lascannon',   p: '#f8fafc', s: '#ea580c', t: '#334155', g: '#38bdf8', draw: (u) => drawTauMecha(u, { railgun: true }) },
+    'riptide-battlesuit':   { label: 'T\'au XV104 Riptide Battlesuit',          heightMm: 124, sprite: 'assets/sprites/tau-riptide.png',              proj: 'plasma',      p: '#f8fafc', s: '#ea580c', t: '#334155', g: '#38bdf8', draw: (u) => drawTauMecha(u, { riptide: true }) },
+    'votann-hearthguard':   { label: 'Leagues of Votann Einhyr Hearthguard',    heightMm: 42,  sprite: 'assets/sprites/lov-hearthguard.png',          proj: 'plasma',      p: '#0f766e', s: '#1e293b', t: '#f59e0b', g: '#38bdf8', draw: (u) => drawTerminatorChassis(u, { helm: '#0f766e', glowHex: '#fbbf24' }) },
+    'aberrant':             { label: 'Genestealer Cults Aberrant',              heightMm: 42,  sprite: 'assets/sprites/gsc-aberrants.png',            proj: 'dakka',       p: '#9333ea', s: '#3b0764', t: '#94a3b8', g: '#facc15', draw: (u) => drawAberrant(u) }
   };
 
   let svgCounter = 0;
 
-  function renderUnitModelSVG(modelKey, opts) {
+  function getSpriteUrl(modelKey, customPhotoUrl) {
+    if (customPhotoUrl) return customPhotoUrl;
+    const m = MODEL_CATALOG[modelKey] || MODEL_CATALOG['intercessor'];
+    return m.sprite || null;
+  }
+
+  /**
+   * Renders the inline bespoke vector SVG fallback model (always valid standalone XML).
+   */
+  function renderUnitModelVectorSVG(modelKey, opts) {
     const o = opts || {};
     const m = MODEL_CATALOG[modelKey] || MODEL_CATALOG['intercessor'];
-    if (o.customPhotoUrl) {
-      const isSlain = o.status === 'slain-shooting' || o.status === 'slain-fighting';
-      const style = `width:100%;height:100%;object-fit:contain;${o.facing === 'left' ? 'transform:scaleX(-1);' : ''}${isSlain ? 'filter:grayscale(1);opacity:0.45;' : ''}`;
-      return `<img src="${o.customPhotoUrl}" alt="${escXml(m.label)}" style="${style}" />`;
-    }
-
     const uid = 'm' + (++svgCounter);
     const status = o.status || 'intact';
     const showBase = o.showBase !== false;
@@ -968,10 +972,54 @@
     </svg>`;
   }
 
+  /**
+   * Renders the HD-2D painted pixel-art PNG miniature inside a base-ringed showcase container
+   * (with automatic graceful fallback to the bespoke vector SVG if a PNG fails to load).
+   */
+  function renderUnitModelSVG(modelKey, opts) {
+    const o = opts || {};
+    if (o.vectorOnly) return renderUnitModelVectorSVG(modelKey, o);
+
+    const m = MODEL_CATALOG[modelKey] || MODEL_CATALOG['intercessor'];
+    const imgSrc = getSpriteUrl(modelKey, o.customPhotoUrl);
+    if (!imgSrc) return renderUnitModelVectorSVG(modelKey, o);
+
+    const status = o.status || 'intact';
+    const showBase = o.showBase !== false;
+    const isSlain = status === 'slain-shooting' || status === 'slain-fighting';
+    const isWounded = status === 'wounded';
+    const flipCss = o.facing === 'left' ? 'transform:scaleX(-1);' : '';
+    const statusCls = isSlain ? ' is-slain' : (isWounded ? ' is-wounded' : '');
+    const ringCol = isWounded ? '#f59e0b' : (isSlain ? '#ef4444' : m.g);
+
+    const fallbackDataUri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+      renderUnitModelVectorSVG(modelKey, { showBase: false })
+    );
+
+    const baseHtml = showBase
+      ? `<span class="hd2d-base-pedestal" style="border-color:${ringCol};box-shadow:0 0 8px ${ringCol}55;"></span>`
+      : '';
+
+    const slainHtml = isSlain
+      ? `<span class="hd2d-slain-x" style="color:${status === 'slain-shooting' ? '#ef4444' : '#fb7185'};" aria-hidden="true">✕</span>`
+      : '';
+
+    return `<div class="hd2d-sprite-box${statusCls} ${o.className || ''}" role="img" aria-label="${escXml(m.label)}">
+      ${baseHtml}
+      <img class="hd2d-sprite-img" src="${escXml(imgSrc)}" alt="${escXml(m.label)}" style="${flipCss}" loading="eager" decoding="async" onerror="this.onerror=null;this.src='${fallbackDataUri}';" />
+      ${slainHtml}
+    </div>`;
+  }
+
   const spriteCache = new Map();
 
   function getModelSprite(modelKey, customPhotoUrl, onReady) {
-    const cacheKey = customPhotoUrl ? 'photo:' + customPhotoUrl.slice(0, 64) + ':' + customPhotoUrl.length : 'svg:' + modelKey;
+    const m = MODEL_CATALOG[modelKey] || MODEL_CATALOG['intercessor'];
+    const srcUrl = customPhotoUrl || m.sprite || null;
+    const cacheKey = customPhotoUrl
+      ? 'photo:' + customPhotoUrl.slice(0, 64) + ':' + customPhotoUrl.length
+      : (srcUrl ? 'png:' + modelKey : 'svg:' + modelKey);
+
     const cached = spriteCache.get(cacheKey);
     if (cached && cached.loaded) return cached.img;
     if (cached) {
@@ -979,7 +1027,7 @@
       return null;
     }
 
-    const entry = { img: new Image(), loaded: false, waiters: onReady ? [onReady] : [] };
+    const entry = { img: new Image(), loaded: false, waiters: onReady ? [onReady] : [], fellBack: false };
     spriteCache.set(cacheKey, entry);
 
     entry.img.onload = () => {
@@ -988,10 +1036,18 @@
       entry.waiters = [];
     };
 
-    if (customPhotoUrl) {
-      entry.img.src = customPhotoUrl;
+    entry.img.onerror = () => {
+      if (entry.fellBack) return;
+      entry.fellBack = true;
+      const svgStr = renderUnitModelVectorSVG(modelKey, { showBase: false });
+      entry.img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgStr);
+    };
+
+    if (srcUrl) {
+      entry.img.src = srcUrl;
     } else {
-      const svgStr = renderUnitModelSVG(modelKey, { showBase: false });
+      entry.fellBack = true;
+      const svgStr = renderUnitModelVectorSVG(modelKey, { showBase: false });
       entry.img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgStr);
     }
     return null;
@@ -999,6 +1055,8 @@
 
   return {
     MODEL_CATALOG,
+    getSpriteUrl,
+    renderUnitModelVectorSVG,
     renderUnitModelSVG,
     getModelSprite
   };

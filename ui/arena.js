@@ -691,54 +691,67 @@
       const isEliminated = disp.hp <= 0;
 
       // TRUE PROPORTIONAL TABLETOP SIZING using authentic miniature height in mm!
-      // Example: 30mm Guardsmen vs 175mm Knight Paladin shows genuine towering scale difference,
-      // while 39mm Marines vs 35mm Ork Boyz scale cleanly to fill the arena!
+      // Sprites are height-normalized (body spans y=8..248 of 256px) with natural aspect ratio,
+      // so a 30mm Guardsman vs 175mm Knight Paladin or 86mm Leman Russ Tank displays genuine
+      // tabletop height AND width hierarchy on the Battlefield Arena!
       const hA = meta.heightMm || 39;
       const hOther = otherMeta.heightMm || 39;
       const maxPairMm = Math.max(hA, hOther, 58);
-      const maxPixelHeight = Math.min(H * 0.72, 205);
+      const maxPixelHeight = Math.min(H * 0.72, 206);
       // Gentle perceptual exponent (0.78) keeps 28mm Termagants readable alongside a 175mm Titanic Knight while preserving authentic scale hierarchy!
       const relRatio = Math.pow(hA / maxPairMm, 0.78);
       const squadCrowdFactor = maxShown > 6 ? 0.84 : (maxShown > 3 ? 0.92 : 1.0);
-      const spriteSize = Math.max(46, Math.min(maxPixelHeight, maxPixelHeight * relRatio * squadCrowdFactor));
+      const spriteH = Math.max(44, Math.min(maxPixelHeight, maxPixelHeight * relRatio * squadCrowdFactor));
+      const aspect = (sprite && sprite.naturalWidth && sprite.naturalHeight)
+        ? (sprite.naturalWidth / sprite.naturalHeight)
+        : 1.0;
+      const spriteW = Math.min(spriteH * aspect, W * 0.36);
 
       const meleeShift = this.inMeleeEngagement ? (isA ? W * 0.12 : -W * 0.12) : 0;
       const lungePx = isA ? this.lungeA * 46 : -this.lungeB * 46;
       const recoilPx = isA ? -this.recoilA * 10 : this.recoilB * 10;
       const hitFlash = isA ? this.hitFlashA : this.hitFlashB;
 
-      const baseCenterX = (isA ? W * 0.25 : W * 0.75) + meleeShift + lungePx + recoilPx;
-      // Anchor feet on the same ground plane regardless of miniature height so tall models truly tower upwards!
-      const groundLineY = H * 0.85;
-      const baseCenterY = groundLineY - spriteSize * 0.38;
+      const baseCenterX = (isA ? W * 0.24 : W * 0.76) + meleeShift + lungePx + recoilPx;
+      // Anchor feet/treads directly on the shared battlefield ground plane so tall models genuinely tower upwards!
+      const groundLineY = H * 0.87;
 
       const slots = [];
       if (maxShown === 1) {
-        slots.push({ x: baseCenterX, y: baseCenterY, idx: 0 });
+        slots.push({ x: baseCenterX, groundY: groundLineY, idx: 0 });
       } else {
         const cols = maxShown <= 3 ? maxShown : (maxShown <= 6 ? 3 : 5);
         const rows = Math.ceil(maxShown / cols);
+        const maxSpanX = W * 0.34;
+        const stepX = Math.min(spriteW * 0.72, cols > 1 ? maxSpanX / (cols - 1) : 0);
+        const stepY = Math.min(28, spriteH * 0.24);
         for (let i = 0; i < maxShown; i++) {
           const r = Math.floor(i / cols);
           const c = i % cols;
-          const offsetX = (c - (cols - 1) / 2) * (spriteSize * 0.72);
-          const offsetY = (r - (rows - 1) / 2) * (spriteSize * 0.36) - 10;
-          slots.push({ x: baseCenterX + offsetX, y: baseCenterY + offsetY, idx: i });
+          const offsetX = (c - (cols - 1) / 2) * stepX;
+          // Back row sits higher (smaller Y) and front row sits on groundLineY
+          const offsetY = (r - (rows - 1)) * stepY;
+          slots.push({ x: baseCenterX + offsetX, groundY: groundLineY + offsetY, idx: i });
         }
       }
 
-      // Draw back-to-front by Y for authentic HD-2D depth sorting!
-      slots.sort((a, b) => a.y - b.y);
+      // Draw back-to-front by groundY for authentic HD-2D depth sorting!
+      slots.sort((a, b) => a.groundY - b.groundY);
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
 
       for (const sl of slots) {
         const alive = sl.idx < aliveShown && !isEliminated;
-        const bob = alive ? Math.sin(time * 3.2 + sl.idx * 0.9) * 2.0 : 0;
+        const bob = alive ? Math.sin(time * 3.2 + sl.idx * 0.9) * 1.8 : 0;
+        const ringRx = Math.max(spriteW * 0.39, spriteH * 0.27);
+        const ringRy = Math.max(4.5, Math.min(18, spriteH * 0.088));
 
-        // Tactical Dawn of War Ground Selection Ring beneath base (scaled to model size)
+        // Tactical Dawn of War Ground Selection Ring directly beneath feet/treads
         ctx.save();
         ctx.beginPath();
-        ctx.ellipse(sl.x, sl.y + spriteSize * 0.38, spriteSize * 0.36, Math.max(4.5, spriteSize * 0.095), 0, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(2, 6, 23, 0.55)';
+        ctx.ellipse(sl.x, sl.groundY, ringRx, ringRy, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.58)';
         ctx.fill();
         ctx.strokeStyle = alive ? factionColor : 'rgba(239, 68, 68, 0.35)';
         ctx.lineWidth = maxShown === 1 ? 2.4 : 1.5;
@@ -747,15 +760,18 @@
 
         if (sprite) {
           ctx.save();
-          ctx.translate(sl.x, sl.y + bob);
+          ctx.translate(sl.x, sl.groundY + bob);
           if (!isA) ctx.scale(-1, 1);
           if (!alive) {
-            ctx.filter = 'grayscale(100%) brightness(0.6)';
+            ctx.filter = 'grayscale(100%) brightness(0.58)';
             ctx.globalAlpha = 0.42;
           } else if (hitFlash > 0.1) {
-            ctx.filter = `brightness(${1 + hitFlash * 0.9}) drop-shadow(0 0 8px #ef4444)`;
+            ctx.filter = `brightness(${1 + hitFlash * 0.95}) drop-shadow(0 0 10px #ef4444)`;
+          } else {
+            ctx.filter = 'drop-shadow(0 5px 6px rgba(0, 0, 0, 0.55))';
           }
-          ctx.drawImage(sprite, -spriteSize / 2, -spriteSize / 2, spriteSize, spriteSize);
+          // Feet sit at 96.8% of the normalized PNG height -> flush inside the base ellipse!
+          ctx.drawImage(sprite, -spriteW / 2, -spriteH * 0.965, spriteW, spriteH);
           ctx.restore();
         }
       }

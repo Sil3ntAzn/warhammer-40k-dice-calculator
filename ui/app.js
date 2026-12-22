@@ -2016,7 +2016,7 @@
               📷 Upload Painted Model Photo (PNG/WebP)
               <input type="file" id="fileModelPhoto" accept="image/*" style="display:none;" />
             </label>
-            ${d.customPhotoUrl ? `<button type="button" class="btn btn-sm" id="btnClearPhoto" style="color:var(--danger);">✕ Use HD-2D Vector Model</button>` : `<span style="font-size:11.5px;color:var(--muted);">Optional: drop your own miniature photo for the Arena</span>`}
+            ${d.customPhotoUrl ? `<button type="button" class="btn btn-sm" id="btnClearPhoto" style="color:var(--danger);">✕ Use Official HD-2D Sprite</button>` : `<span style="font-size:11.5px;color:var(--muted);">Optional: drop your own miniature photo for the Arena</span>`}
           </div>
         </div>
       </div>

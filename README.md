@@ -17,7 +17,7 @@ An interactive, visually rich **Warhammer 40,000 (11th Edition)** combat probabi
   - **4 Combat Modes**: **Full Duel to Elimination** (round-by-round fightback with **10,000+ Simulated Duels** Win/Loss/Draw bar chart), **Shoot → Fight** (with surviving-model carry-over, dynamic `[CLEAVE X]`, and optional `2D6` Charge), **Shooting**, and **Fighting**.
 - **58 Verified 11th Edition Datasheets across 20 Factions + HD-2D Fighting Models**:
   - Covers Space Marines, Orks *(11th Ed Codex)*, Chaos Space Marines, World Eaters, Death Guard, Thousand Sons, Adeptus Custodes, Grey Knights, Astra Militarum, Adepta Sororitas, Adeptus Mechanicus, Imperial Knights *(incl. Armiger Warglaive & Knight Paladin)*, Chaos Knights, Aeldari *(incl. Wraithlord & Avatar of Khaine)*, Drukhari, Tyranids, Necrons, T'au Empire, Leagues of Votann, and Genestealer Cults.
-  - 33 richly shaded metallic-gradient HD-2D combat-posed SVG models (plus optional **Custom Painted Model Photo upload** in `Edit Profile`) with instant Faction Filter & Search across all 58 units.
+  - **58 dedicated HD-2D painted pixel-art miniature PNG sprites** (`assets/sprites/*.png`, Dawn of War × Octopath Traveler aesthetic) with authentic tabletop proportional sizing (`heightMm`: 28mm Termagant up to 175mm Knight Paladin), bespoke vector SVG fallbacks, optional **Custom Painted Model Photo upload** in `Edit Profile`, and instant Faction Filter & Search across all 58 units.
 - **Visual Dice Probabilities & Live Physical D6 Roller**:
   - **Per-Stage D6 Face Probability Strips**: See the exact 1–6 die faces colored by outcome (Fail, Normal Hit/Wound, Critical, Devastating, Saved, Unsaved, Re-rolled `↻`) alongside exact stage percentages.
   - **20,000-Trial Probability Distribution Chart**: Interactive PMF bars (`P = k`) + cumulative `P(≥ k)` curve + Mean marker + live green pin showing where your latest physical roll landed.
@@ -58,18 +58,23 @@ warhammer-40k-dice-calculator/
 ├── Start-40K-Calculator.bat # Double-clickable script launcher fallback
 ├── index.html               # Main application page
 ├── styles.css               # Dark & Light tactical cogitator theme
+├── assets/
+│   └── sprites/             # 58 dedicated HD-2D painted transparent PNG miniature sprites
 ├── data/
 │   ├── rules-11th.js        # 22 official 11th Edition weapon abilities & core rules
-│   ├── datasheets-11th.js   # 17 verified 11th Edition datasheets across 10 factions
+│   ├── datasheets-11th.js   # 58 verified 11th Edition datasheets across 20 factions
 │   ├── enhancements-11th.js # 26 official faction & universal enhancements
-│   └── unit-models.js       # 17 bespoke miniature SVG models
+│   └── unit-models.js       # 58 HD-2D sprite mappings, tabletop heights (mm), & SVG fallbacks
 ├── engine/
-│   └── dice-engine.js       # Pure 11th Edition analytical + 20,000-trial simulation engine
+│   └── dice-engine.js       # Pure 11th Edition analytical + 20,000-trial & full duel engine
 ├── ui/
+│   ├── arena.js             # 60 FPS HD-2D Dawn of War Battlefield Canvas, Wounds HUD & Dice Console
 │   └── app.js               # Interactive UI, canvas charts, live dice tray, Enhancements & JSON updater
+├── tools/
+│   └── slice_sprites.py     # Chroma-key defringer & aspect-preserving sprite sheet slicer
 ├── launcher/
 │   ├── Program.cs           # Zero-dependency C# Windows desktop launcher source
 │   └── build-exe.ps1        # Reproducible .exe & icon build script
 └── tests/
-    └── engine.test.mjs      # Automated Node.js test suite for 11th Ed rules accuracy
+    └── engine.test.mjs      # Automated Node.js test suite (13 suites, 11th Ed rules & 58 sprites)
 ```

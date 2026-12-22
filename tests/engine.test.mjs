@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PROJECT_ROOT = path.resolve(__dirname, '..');
 
 const require = createRequire(import.meta.url);
 const RULES = require('../data/rules-11th.js');
@@ -32,14 +38,30 @@ console.log('Running Warhammer 40,000 — 11th Edition Official Rules Engine Tes
 
 const byId = (id) => DATA.OFFICIAL_DATASHEETS.find((d) => d.id === id);
 
-test('All 58 official datasheets across 20 factions have valid HD-2D SVG models and known weapon abilities', () => {
+test('All 58 official datasheets across 20 factions have valid HD-2D PNG sprites, SVG fallbacks, and known weapon abilities', () => {
   assert.equal(DATA.OFFICIAL_DATASHEETS.length, 58);
   const factions = new Set(DATA.OFFICIAL_DATASHEETS.map((d) => d.faction));
   assert.equal(factions.size, 20);
+  const seenSprites = new Set();
   for (const ds of DATA.OFFICIAL_DATASHEETS) {
-    assert.ok(MODELS.MODEL_CATALOG[ds.modelKey], `Missing modelKey ${ds.modelKey} for ${ds.id}`);
-    const svg = MODELS.renderUnitModelSVG(ds.modelKey);
-    assert.ok(svg.includes('<svg') && svg.includes('</svg>'), `Invalid SVG for ${ds.id}`);
+    const meta = MODELS.MODEL_CATALOG[ds.modelKey];
+    assert.ok(meta, `Missing modelKey ${ds.modelKey} for ${ds.id}`);
+    assert.ok(meta.heightMm > 0, `Missing tabletop heightMm for ${ds.id}`);
+    assert.ok(meta.sprite && meta.sprite.endsWith('.png'), `Missing HD-2D PNG sprite path for ${ds.id}`);
+    assert.ok(!seenSprites.has(meta.sprite), `Duplicate sprite ${meta.sprite} used by ${ds.id}`);
+    seenSprites.add(meta.sprite);
+
+    const spriteDiskPath = path.join(PROJECT_ROOT, meta.sprite);
+    assert.ok(fs.existsSync(spriteDiskPath), `Missing PNG file on disk: ${spriteDiskPath}`);
+    const buf = fs.readFileSync(spriteDiskPath);
+    assert.ok(buf.length > 2000, `Sprite PNG unexpectedly small (${buf.length}B): ${meta.sprite}`);
+    assert.equal(buf.subarray(0, 4).toString('hex'), '89504e47', `Invalid PNG magic header for ${meta.sprite}`);
+
+    const html = MODELS.renderUnitModelSVG(ds.modelKey);
+    assert.ok(html.includes(meta.sprite), `renderUnitModelSVG did not reference ${meta.sprite}`);
+
+    const svg = MODELS.renderUnitModelVectorSVG(ds.modelKey);
+    assert.ok(svg.includes('<svg') && svg.includes('</svg>'), `Invalid fallback SVG for ${ds.id}`);
     // Strict XML check: no unescaped ampersands allowed (breaks Image src data:image/svg+xml!)
     assert.ok(!/&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/.test(svg), `Unescaped '&' in SVG for ${ds.id}`);
     for (const w of ds.weapons) {
@@ -48,6 +70,7 @@ test('All 58 official datasheets across 20 factions have valid HD-2D SVG models 
       }
     }
   }
+  assert.equal(seenSprites.size, 58, 'All 58 units must have unique dedicated HD-2D sprites');
 });
 
 test('11th Ed Benefit of Cover (Sec 13.08): Worsens BS by 1, does NOT improve Armor Save', () => {
