@@ -732,4 +732,249 @@ test('Dead Models Are Strictly Excluded from All Rolls (No Phantom Fight-on-Deat
   assert.ok((hellblasters.abilities || []).some((a) => a.effect && a.effect.shootOnDeathOn === 3), 'Hellblasters must have For the Chapter! (Shoot on Death 3+)');
 });
 
+test('Verbatim 11th Ed Core Rules: Dual-Unit Cover/Stealth, Anti-Monster/Vehicle, BS [2,6] Clamp, Engaged Shooting (10.06), Hazardous (06.03), Fights First (24.13)', () => {
+  const intercessors = byId('sm-intercessor-squad');
+  const redemptor = byId('sm-redemptor-dreadnought');
+  const hiveTyrant = byId('tyr-hive-tyrant');
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+
+  // 1. Compound ANTI-MONSTER/VEHICLE matches both MONSTER and VEHICLE, not pure INFANTRY
+  const haywire = {
+    id: 'test-haywire', name: 'Test Haywire', phase: 'shooting', range: '24"',
+    A: '2', skill: 3, S: 4, AP: -1, D: '2', count: 1, active: true,
+    abilities: [{ id: 'ANTI', keyword: 'MONSTER/VEHICLE', value: 4 }, { id: 'DEVASTATING WOUNDS' }]
+  };
+  const vsVeh = ENGINE.computeEffectiveWeapon(haywire, intercessors, redemptor, 'shooting', 1, {});
+  const vsMon = ENGINE.computeEffectiveWeapon(haywire, intercessors, hiveTyrant, 'shooting', 1, {});
+  const vsInf = ENGINE.computeEffectiveWeapon(haywire, intercessors, intercessors, 'shooting', 5, {});
+  assert.equal(vsVeh.critWoundThreshold, 4, 'ANTI-MONSTER/VEHICLE 4+ must trigger vs VEHICLE');
+  assert.equal(vsMon.critWoundThreshold, 4, 'ANTI-MONSTER/VEHICLE 4+ must trigger vs MONSTER');
+  assert.equal(vsInf.critWoundThreshold, 6, 'ANTI-MONSTER/VEHICLE 4+ must NOT trigger vs INFANTRY');
+
+  // 2. Verbatim 11th Ed Sec 03.05: BS/WS strictly clamped to [2, 6]
+  const bs6Gun = {
+    id: 'test-bs6', name: 'Gretchin Blasta', phase: 'shooting', range: '12"',
+    A: '1', skill: 6, S: 3, AP: 0, D: '1', count: 1, active: true, abilities: []
+  };
+  const bs6InCover = ENGINE.computeEffectiveWeapon(bs6Gun, intercessors, intercessors, 'shooting', 5, {
+    defender: { inCover: true }
+  });
+  assert.equal(bs6InCover.effSkill, 6, 'Sec 03.05: BS 6+ worsened by Cover must stay clamped at 6+ (never 7+)');
+  const bs2Gun = {
+    id: 'test-bs2', name: 'Railgun', phase: 'shooting', range: '72"',
+    A: '1', skill: 2, S: 12, AP: -4, D: '6', count: 1, active: true, abilities: []
+  };
+  const bs2Improved = ENGINE.computeEffectiveWeapon(
+    bs2Gun,
+    { ...intercessors, abilities: [{ id: 't-bs', name: 'Guided', role: 'attacker', defaultActive: true, effect: { bsImprove: 1 } }] },
+    intercessors,
+    'shooting',
+    5,
+    { attacker: { activeAbilities: { 't-bs': true } } }
+  );
+  assert.equal(bs2Improved.effSkill, 2, 'Sec 03.05: BS 2+ improved by Guided must stay clamped at 2+ (never 1+)');
+
+  // 3. Engaged Close-Quarters Shooting (Sec 10.06 & 24.07) + Heavy disabled when engaged (Sec 24.16)
+  const mixedWeapons = [
+    { id: 'w-rifle', name: 'Bolt Rifle', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 4, AP: -1, D: '1', count: 1, active: true, abilities: [{ id: 'HEAVY' }] },
+    { id: 'w-blast', name: 'Frag Launcher', phase: 'shooting', range: '24"', A: 'D6', skill: 3, S: 4, AP: 0, D: '1', count: 1, active: true, abilities: [{ id: 'BLAST', value: 1 }] },
+    { id: 'w-cq', name: 'Bolt Pistol', phase: 'shooting', range: '12"', A: '1', skill: 3, S: 4, AP: 0, D: '1', count: 1, active: true, abilities: [{ id: 'CLOSE-QUARTERS' }] },
+    { id: 'w-pistol', name: 'Legacy Pistol', phase: 'shooting', range: '12"', A: '1', skill: 3, S: 4, AP: 0, D: '1', count: 1, active: true, abilities: [{ id: 'PISTOL' }] }
+  ];
+  const infEngaged = ENGINE.filterEngagedShootingWeapons(intercessors, mixedWeapons);
+  assert.deepEqual(infEngaged.map((w) => w.id), ['w-cq', 'w-pistol'], 'Engaged INFANTRY may ONLY shoot [CLOSE-QUARTERS] / [PISTOL] weapons');
+  const vehEngaged = ENGINE.filterEngagedShootingWeapons(redemptor, mixedWeapons);
+  assert.deepEqual(vehEngaged.map((w) => w.id), ['w-rifle', 'w-cq', 'w-pistol'], 'Engaged VEHICLE may shoot non-[BLAST] weapons (no Blast)');
+
+  const vehRifleEngaged = ENGINE.computeEffectiveWeapon(mixedWeapons[0], redemptor, intercessors, 'shooting', 5, {
+    attacker: { engaged: true, movedLe3: true }
+  });
+  assert.equal(vehRifleEngaged.netHitMod, -1, 'Engaged VEHICLE firing non-CQ gun suffers -1 Hit and loses [HEAVY] (Sec 10.06 / 24.16)');
+
+  // 4. Dual-Unit Cover & Stealth: Unit A in Cover worsens Unit B's return fire BS by 1, and Stealth blocks Unit B's Ignores Cover!
+  const shooterB = {
+    ...intercessors,
+    id: 'test-shooter-b',
+    name: 'Test Shooter B',
+    models: 5,
+    stats: { ...intercessors.stats, W: 10 },
+    weapons: [
+      { id: 'sb-ic', name: 'Cover-Piercer Rifle', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 4, AP: -1, D: '1', count: 5, active: true, abilities: [{ id: 'IGNORES COVER' }] },
+      { id: 'sb-knives', name: 'Close Combat', phase: 'fighting', range: 'Melee', A: '1', skill: 3, S: 4, AP: 0, D: '1', count: 5, active: true, abilities: [] }
+    ]
+  };
+  const unitA = {
+    ...intercessors,
+    id: 'test-unit-a',
+    name: 'Test Unit A',
+    models: 5,
+    stats: { ...intercessors.stats, W: 10 },
+    weapons: [
+      { id: 'sa-gun', name: 'Bolt Rifle', phase: 'shooting', range: '24"', A: '1', skill: 3, S: 4, AP: 0, D: '1', count: 5, active: true, abilities: [] },
+      { id: 'sa-knives', name: 'Close Combat', phase: 'fighting', range: 'Melee', A: '1', skill: 3, S: 4, AP: 0, D: '1', count: 5, active: true, abilities: [] }
+    ]
+  };
+
+  // Unit A with Stealth MUST force COVER BS-1 onto Unit B's [IGNORES COVER] shooting!
+  const tlStealthA = ENGINE.rollLiveTimeline({
+    attacker: unitA,
+    defender: shooterB,
+    mode: 'duel',
+    options: { firstSide: 'B', attacker: { stealth: true }, defender: { inCover: true } }
+  });
+  const bShootEv = tlStealthA.events.find((e) => e.side === 'B' && e.phase === 'shooting' && e.round === 1);
+  assert.ok(bShootEv, 'Unit B must fire in Round 1');
+  assert.ok(bShootEv.modifiers.includes('COVER BS-1'), 'Unit A Stealth must apply COVER BS-1 even against Unit B [IGNORES COVER]!');
+
+  const aShootEv = tlStealthA.events.find((e) => e.side === 'A' && e.phase === 'shooting' && e.round === 1);
+  assert.ok(aShootEv && aShootEv.modifiers.includes('COVER BS-1'), 'Unit B Cover must simultaneously apply COVER BS-1 to Unit A shooting!');
+
+  // Statistically confirm Unit A in Cover reduces Unit B win rate in a shooting duel
+  const simOpenA = ENGINE.simulateDuel({
+    attacker: byId('ael-wraithlord'),
+    defender: byId('ik-armiger-warglaive'),
+    options: { firstSide: 'B', attacker: { inCover: false }, defender: { inCover: false } },
+    trials: 3000,
+    seed: 404
+  });
+  const simCoverA = ENGINE.simulateDuel({
+    attacker: byId('ael-wraithlord'),
+    defender: byId('ik-armiger-warglaive'),
+    options: { firstSide: 'B', attacker: { inCover: true }, defender: { inCover: false } },
+    trials: 3000,
+    seed: 404
+  });
+  assert.ok(
+    simCoverA.winAProb > simOpenA.winAProb + 0.03,
+    `Unit A Benefit of Cover must improve Unit A survival/win odds (${simCoverA.winAProb.toFixed(3)} vs open ${simOpenA.winAProb.toFixed(3)})`
+  );
+
+  // 5. Verbatim 11th Ed Sec 06.03 [HAZARDOUS]: 1 MW to Infantry (2W model survives 1 fail!), 3 MW to Vehicle
+  const singleHellblaster = {
+    ...byId('sm-hellblasters'),
+    models: 1,
+    weapons: [{
+      id: 'hb-super', name: 'Plasma Incinerator — Supercharge', phase: 'shooting', range: '24"',
+      A: '2', skill: 3, S: 8, AP: -3, D: '2', count: 1, active: true,
+      abilities: [{ id: 'HAZARDOUS' }]
+    }]
+  };
+  let observedInfantryHazFail = false;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const tlH = ENGINE.rollLiveTimeline({
+      attacker: singleHellblaster,
+      defender: redemptor,
+      mode: 'shooting',
+      options: { attacker: { models: 1 } }
+    });
+    const ev = tlH.events[0];
+    if (ev && ev.hazardFails === 1) {
+      observedInfantryHazFail = true;
+      assert.equal(ev.snapshotA.models, 1, '11th Ed Sec 06.03: 1 Hazardous fail deals 1 MW to Infantry, so a 2W Hellblaster MUST survive at 1W!');
+      assert.equal(ev.snapshotA.hp, 1, '2W Hellblaster after 1 Hazardous MW must have exact 1 HP left');
+      break;
+    }
+  }
+  assert.ok(observedInfantryHazFail, 'Expected to observe at least one Hazardous fail in 40 shooting trials');
+
+  const hazVehicle = {
+    ...redemptor,
+    models: 1,
+    stats: { ...redemptor.stats, W: 12 },
+    weapons: [{
+      id: 'red-plasma', name: 'Macro Plasma Incinerator — Supercharge', phase: 'shooting', range: '36"',
+      A: 'D6+1', skill: 3, S: 9, AP: -4, D: '3', count: 1, active: true,
+      abilities: [{ id: 'HAZARDOUS' }]
+    }]
+  };
+  let observedVehHazFail = false;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const tlHV = ENGINE.rollLiveTimeline({
+      attacker: hazVehicle,
+      defender: redemptor,
+      mode: 'shooting',
+      options: { attacker: { models: 1 } }
+    });
+    const ev = tlHV.events[0];
+    if (ev && ev.hazardFails === 1) {
+      observedVehHazFail = true;
+      assert.equal(ev.snapshotA.hp, 9, '11th Ed Sec 06.03: 1 Hazardous fail deals 3 MW to VEHICLE (12W -> 9W)');
+      break;
+    }
+  }
+  assert.ok(observedVehHazFail, 'Expected to observe at least one Vehicle Hazardous fail in 40 shooting trials');
+
+  // 6. Verbatim 11th Ed Sec 24.13 Fights First: parsed on official datasheets & takes priority in Round 2+ melee
+  const lion = fullRoster.find((u) => u.name.toLowerCase() === "lion el'jonson");
+  const banshees = fullRoster.find((u) => u.name === 'Howling Banshees');
+  assert.ok(lion && (lion.abilities || []).some((a) => a.effect && a.effect.fightsFirst), "Lion El'Jonson must have Fights First parsed from official 11th Ed abilities");
+  assert.ok(banshees && (banshees.abilities || []).some((a) => a.effect && a.effect.fightsFirst), 'Howling Banshees must have Fights First parsed from official 11th Ed abilities');
+
+  // High-HP melee duel where Unit A strikes first in Round 1 (Charge Bonus), then Unit B (Fights First) strikes FIRST in Round 2!
+  const normalBruiser = {
+    ...intercessors,
+    id: 'test-normal-bruiser', name: 'Normal Bruiser', models: 1,
+    stats: { M: '6"', T: 10, Sv: 2, Inv: 4, W: 40, Ld: '6+', OC: 1 },
+    abilities: [],
+    weapons: [{ id: 'nb-sword', name: 'Power Sword', phase: 'fighting', range: 'Melee', A: '2', skill: 3, S: 5, AP: -1, D: '1', count: 1, active: true, abilities: [] }]
+  };
+  const ffDuelist = {
+    ...normalBruiser,
+    id: 'test-ff-duelist', name: 'Fights First Duelist',
+    abilities: [{ id: 'core-fights-first', name: 'Fights First', role: 'both', defaultActive: true, effect: { fightsFirst: true } }]
+  };
+  const tlFF = ENGINE.rollLiveTimeline({
+    attacker: normalBruiser,
+    defender: ffDuelist,
+    mode: 'melee-duel',
+    options: { firstSide: 'A' }
+  });
+  const r1Events = tlFF.events.filter((e) => e.round === 1);
+  const r2Events = tlFF.events.filter((e) => e.round === 2);
+  assert.ok(r1Events.length >= 2 && r2Events.length >= 2, 'Expected multi-round melee duel');
+  assert.equal(r1Events[0].side, 'A', 'Round 1: Charging Unit A strikes first');
+  assert.equal(r2Events[0].side, 'B', 'Round 2+ ongoing melee: Unit B with Fights First MUST strike before Unit A!');
+  assert.ok(r2Events[0].modifiers.includes('FIGHTS FIRST'), 'Round 2+ Fights First event must carry FIGHTS FIRST modifier badge');
+
+  // 7. Arena Canvas & HUD render both Unit A Cover & Unit B Stealth simultaneously cleanly!
+  const drawnTexts = [];
+  const noop = () => {};
+  const mockGrad = () => ({ addColorStop: noop });
+  const mockCtx = new Proxy(
+    {
+      measureText: () => ({ width: 40 }),
+      createLinearGradient: mockGrad,
+      createRadialGradient: mockGrad,
+      fillText: (txt) => { drawnTexts.push(String(txt)); }
+    },
+    { get: (t, p) => (p in t ? t[p] : noop), set: (t, p, v) => { t[p] = v; return true; } }
+  );
+  global.window = { W40K_MODELS: MODELS, W40K_DATASHEETS: DATA, devicePixelRatio: 1 };
+  global.requestAnimationFrame = () => 1;
+  const origGetSprite = MODELS.getModelSprite;
+  MODELS.getModelSprite = () => null;
+  try {
+    const hudEl = { innerHTML: '' };
+    const consoleEl = { innerHTML: '' };
+    const arena = new ARENA.BattlefieldArena({
+      canvas: { width: 900, height: 300, getContext: () => mockCtx, parentElement: { getBoundingClientRect: () => ({ width: 900, height: 300 }) } },
+      hudEl,
+      consoleEl
+    });
+    const duelOpts = { firstSide: 'A', attacker: { inCover: true }, defender: { stealth: true } };
+    const tlDual = ENGINE.rollLiveTimeline({ attacker: intercessors, defender: redemptor, mode: 'duel', options: duelOpts });
+    arena.setMatchup({ unitA: intercessors, unitB: redemptor, options: duelOpts, mode: 'duel', timeline: tlDual, duelSim: null, autoPlay: false });
+    arena.drawArena(1.5);
+    assert.ok(drawnTexts.includes('COVER (BS -1)'), 'Arena canvas must render Unit A Cover Wall label');
+    assert.ok(drawnTexts.includes('STEALTH COVER'), 'Arena canvas must render Unit B Stealth Cover Wall label');
+    assert.ok(hudEl.innerHTML.includes('🛡️ COVER'), 'Wounds HUD must display 🛡️ COVER badge when Unit A is in Cover');
+    assert.ok(hudEl.innerHTML.includes('👁 STEALTH'), 'Wounds HUD must display 👁 STEALTH badge when Unit B has Stealth');
+    arena.stopPlayback();
+  } finally {
+    MODELS.getModelSprite = origGetSprite;
+    delete global.window;
+    delete global.requestAnimationFrame;
+  }
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

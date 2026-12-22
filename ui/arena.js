@@ -1061,6 +1061,31 @@
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, W, H);
 
+      // Sweeping Grimdark Imperial Bastion Searchlight Beams across the night sky
+      ctx.save();
+      const beam1Angle = -0.35 + Math.sin(time * 0.42) * 0.24;
+      const beam2Angle = 0.32 + Math.cos(time * 0.35 + 1.1) * 0.22;
+      const drawSearchlight = (ox, ang) => {
+        ctx.save();
+        ctx.translate(ox, H * 0.54);
+        ctx.rotate(ang);
+        const bg = ctx.createLinearGradient(0, 0, 0, -H * 0.68);
+        bg.addColorStop(0, 'rgba(251, 191, 36, 0.10)');
+        bg.addColorStop(1, 'rgba(251, 191, 36, 0)');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.moveTo(-4, 0);
+        ctx.lineTo(-42, -H * 0.68);
+        ctx.lineTo(42, -H * 0.68);
+        ctx.lineTo(4, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      };
+      drawSearchlight(W * 0.19, beam1Angle);
+      drawSearchlight(W * 0.81, beam2Angle);
+      ctx.restore();
+
       // 2. Parallax Gothic Imperial Basilica Ruins Silhouette
       const horizonY = H * 0.54;
       ctx.fillStyle = '#0f172a';
@@ -1116,28 +1141,34 @@
       ctx.stroke();
       ctx.restore();
 
-      // Ruined Cover Wall around Defender if Benefit of Cover or Stealth active!
-      const defHasCover = this.options && this.options.defender && (this.options.defender.inCover || this.options.defender.stealth);
-      if (defHasCover) {
+      // Ruined Gothic Cover Walls on EITHER or BOTH sides if Unit A / Unit B has Benefit of Cover or Stealth!
+      const drawCoverWall = (isLeft, isStealth) => {
         ctx.save();
-        ctx.fillStyle = 'rgba(51, 65, 85, 0.85)';
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 1.5;
+        // Full clarity during ranged firefights; subtly recedes once squads lock into melee
+        ctx.globalAlpha = 1 - this.engageLerp * 0.55;
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.88)';
+        ctx.strokeStyle = isStealth ? '#a78bfa' : '#38bdf8';
+        ctx.lineWidth = 1.6;
+        const xBase = isLeft ? W * 0.33 : W * 0.604;
         ctx.beginPath();
-        ctx.moveTo(W * 0.59, H * 0.78);
-        ctx.lineTo(W * 0.61, H * 0.61);
-        ctx.lineTo(W * 0.64, H * 0.65);
-        ctx.lineTo(W * 0.66, H * 0.59);
-        ctx.lineTo(W * 0.67, H * 0.78);
+        ctx.moveTo(xBase, H * 0.78);
+        ctx.lineTo(xBase + W * 0.014, H * 0.61);
+        ctx.lineTo(xBase + W * 0.036, H * 0.65);
+        ctx.lineTo(xBase + W * 0.052, H * 0.59);
+        ctx.lineTo(xBase + W * 0.066, H * 0.78);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#38bdf8';
-        ctx.font = '700 10px ui-monospace, monospace';
+        ctx.fillStyle = isStealth ? '#c4b5fd' : '#38bdf8';
+        ctx.font = '800 9.5px ui-monospace, monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(this.options.defender.stealth ? 'STEALTH COVER' : 'COVER (BS -1)', W * 0.63, H * 0.84);
+        ctx.fillText(isStealth ? 'STEALTH COVER' : 'COVER (BS -1)', xBase + W * 0.033, H * 0.84);
         ctx.restore();
-      }
+      };
+      const atkHasCover = this.options && this.options.attacker && (this.options.attacker.inCover || this.options.attacker.stealth);
+      const defHasCover = this.options && this.options.defender && (this.options.defender.inCover || this.options.defender.stealth);
+      if (atkHasCover) drawCoverWall(true, Boolean(this.options.attacker.stealth));
+      if (defHasCover) drawCoverWall(false, Boolean(this.options.defender.stealth));
 
       // 3b. Ground Shockwaves & Charge Dust Clouds behind/beneath squads
       this.drawShockwaves(ctx, W, H, true);
@@ -1857,13 +1888,21 @@
         const firstBadge = side === firstSide
           ? `<span class="first-strike-pill" title="Shoots &amp; strikes first">⚡ 1ST</span>`
           : '';
+        const sideOpts = side === 'A'
+          ? ((this.options && this.options.attacker) || {})
+          : ((this.options && this.options.defender) || {});
+        const coverBadge = sideOpts.stealth
+          ? `<span class="cover-hud-pill stealth" title="11th Ed Stealth: Benefit of Cover (BS -1) &amp; blocks [IGNORES COVER]">👁 STEALTH</span>`
+          : (sideOpts.inCover
+            ? `<span class="cover-hud-pill" title="11th Ed Benefit of Cover (Sec. 13.08): Worsens incoming ranged BS by 1">🛡️ COVER</span>`
+            : '');
 
         return `
           <div class="arena-unit-hud ${isDead ? 'dead' : ''}" style="border-color:${isDead ? 'var(--danger)' : fCol + '55'}">
             <div class="arena-hud-top">
               <div>
                 <div class="arena-hud-faction" style="color:${fCol}">${esc(unit.faction)} · ${unit.pts ? unit.pts + ' PTS' : '11TH ED'}</div>
-                <div class="arena-hud-name">${esc(unit.name)}${firstBadge}</div>
+                <div class="arena-hud-name">${esc(unit.name)}${firstBadge}${coverBadge}</div>
               </div>
               <div class="arena-hud-def">${esc(defLine)}</div>
             </div>

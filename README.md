@@ -5,12 +5,17 @@ An interactive, visually rich **Warhammer 40,000 (11th Edition)** combat probabi
 ## Features
 
 - **Official 11th Edition Rules Engine (June 2026 Core Rules + December 2026 Balance Dataslate / MFM v1.7)**:
-  - **Benefit of Cover (Sec. 13.08)**: Worsens incoming ranged attacker Ballistic Skill (BS) by 1 (not +1 Armor Save).
-  - **Stealth & `[IGNORES COVER]` (Sec. 24.18 & Dec 2026 Errata)**: `[STEALTH]` grants Benefit of Cover and prevents `[IGNORES COVER]` from having any effect (`[TORRENT]` still auto-hits).
+  - **Dual-Unit Benefit of Cover (Sec. 13.08) & Stealth (Sec. 24.18)**: Toggle **Benefit of Cover (BS -1)** and **Stealth (Blocks `[IGNORES COVER]`)** independently on **Unit A, Unit B, or BOTH**! Live glowing cover walls render on each covered unit's battlefield flank alongside HUD `🛡️ COVER` / `👁 STEALTH` badges. Cover worsens incoming ranged BS by 1 (not +1 Armor Save), strictly clamped to `[2+, 6+]` per Sec. `03.05`.
+  - **Engaged Close-Quarters Shooting (Sec. 10.06 & 24.07)**: Once units engage in Round 1 Fight Phase, Round 2+ shooting automatically restricts non-`MONSTER`/non-`VEHICLE` models strictly to `[CLOSE-QUARTERS]` weapons, allows `MONSTER`/`VEHICLE` units to shoot non-`[BLAST]` guns at `-1 to Hit` on non-`[CLOSE-QUARTERS]` weapons, and disables `[HEAVY]` while engaged (Sec. `24.16`).
+  - **Fights First (Sec. 24.13) & Dead-Model Exclusion**: Official `Fights First` abilities (e.g., *Lion El'Jonson*, *Howling Banshees*, *Mephiston*) are auto-parsed across the roster and take strike priority in Round 2+ ongoing melee. Slain models are immediately excluded from all subsequent rolls (exact mixed-weapon survivor allocation) unless they have an active datasheet or stratagem **Fight-on-Death** / **Shoot-on-Death** ability (e.g., *Wraithblades 3+*, *Hellblasters 3+*).
+  - **Verbatim 11th Ed `[HAZARDOUS]` (Sec. 06.03)**: Fails on unmodified `1–2`, dealing **1 Mortal Wound** (or **3 Mortal Wounds** if `MONSTER`/`VEHICLE`), allocated via Mortal Wounds rules (`06.02`, FNP applies).
   - **Optional `[LETHAL HITS]`**: Choose **Auto-Optimal** (automatically declines Lethal Hits when chasing `[DEVASTATING WOUNDS]` / `[ANTI-X]` yields higher expected damage), **Always Use**, or **Decline (Off)**.
-  - **Conditional Weapon Abilities**: Live evaluation against Defender keywords (e.g. `[LETHAL HITS (non-MONSTER/VEHICLE)]`, `[DEVASTATING WOUNDS (non-MONSTER/VEHICLE)]`).
+  - **Conditional Weapon Abilities & Compound Anti-Keywords**: Live evaluation against Defender keywords including compound `ANTI-MONSTER/VEHICLE` and `[LETHAL HITS (non-MONSTER/VEHICLE)]`.
   - **`[DEVASTATING WOUNDS]` (1-Model Cap)**: Mortal wounds equal to `D` bypassing saves (Feel No Pain still applies), strictly capped at 1 model per Critical Wound with no spillover.
-  - **All 22 Official 11th Edition Weapon Abilities**: `[CLEAVE X]`, `[BLAST X]`, `[CLOSE-QUARTERS]`, `[HEAVY]` (`≤ 3"` movement), `[INDIRECT FIRE]` (`1–5` fail or `1–3` if Spotted & Stationary, no Hit re-rolls), `[HAZARDOUS]` (`1–2` fail in 11th Ed), `[MELTA X]` (added after Half/-1 Damage per official modifier order), `[RAPID FIRE X]`, `[SUSTAINED HITS X]`, `[TWIN-LINKED]`, `[ANTI-KEYWORD Y+]`, `[EXTRA ATTACKS]`, `[LANCE]`, `[TORRENT]`, `[PRECISION]`, `[ASSAULT]`, `[CONVERSION]`, `[ONE SHOT]`, `[PSYCHIC]`, and more.
+  - **All 22 Official 11th Edition Weapon Abilities**: `[CLEAVE X]`, `[BLAST X]`, `[CLOSE-QUARTERS]`, `[HEAVY]` (`≤ 3"` movement, unengaged), `[INDIRECT FIRE]` (`1–5` fail or `1–3` if Spotted & Stationary, no Hit re-rolls), `[HAZARDOUS]`, `[MELTA X]` (added after Half/-1 Damage per official modifier order), `[RAPID FIRE X]`, `[SUSTAINED HITS X]`, `[TWIN-LINKED]`, `[ANTI-KEYWORD Y+]`, `[EXTRA ATTACKS]`, `[LANCE]`, `[TORRENT]`, `[PRECISION]`, `[ASSAULT]`, `[CONVERSION]`, `[ONE SHOT]`, `[PSYCHIC]`, and more.
+- **Warhammer 40K Imperial Cogitator Theme & QoL Toolkit**:
+  - Styled with an **Imperial Aquila Crest**, forged-brass cogitator accents, sweeping battlefield bastion searchlights, Dark Grimdark mode (default), and **Imperial Parchment / Administratum Codex Light Mode**.
+  - **One-Click QoL Tools**: `🎲 Random Duel` (picks a balanced matchup from all 1,010 official units), `📋 Copy` (copies a formatted Warhammer 40K matchup & win-odds summary to clipboard), Play/Pause toggle, and full keyboard shortcuts (`Space` Play/Pause, `→` Step Roll, `R` Fresh Battle, `S` Reverse 1st Striker, `M` Mute SFX).
 - **HD-2D Dawn of War Battlefield Arena, Procedural Combat SFX & Live Step-by-Step Dice Console**:
   - Watch animated 60 FPS HD-2D squads rendered at their **exact 1-to-1 model counts** (1 to 30+ models in centered staggered formations) with weapon-accurate animations for all 183 ranged & melee weapons, smooth Charge Rush sprints, and dynamic melee clashes.
   - Built-in zero-dependency **Web Audio Procedural Sound Effects** (`🔊 SFX` mute toggle + volume slider) tailored to each weapon firing, charging warhorn & footsteps, chainsword revs / thunder hammer slams / power blade clashes, D6 dice rattle, deflected armor ricochets, faction-specific unit deaths (vehicle explosions, monster shrieks, Necron phase-out, Ork groans, infantry falls), and unit elimination fanfare.
@@ -82,5 +87,5 @@ warhammer-40k-dice-calculator/
 │   ├── Program.cs                  # Zero-dependency C# Windows desktop launcher source
 │   └── build-exe.ps1               # Reproducible .exe & icon build script
 └── tests/
-    └── engine.test.mjs             # Automated Node.js test suite (18 suites: rules, 1,010 units, 76 sprites, SFX)
+    └── engine.test.mjs             # Automated Node.js test suite (20 suites: verbatim 11th Ed rules, 1,010 units, 76 sprites, SFX)
 ```

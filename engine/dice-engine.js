@@ -367,7 +367,7 @@
       let reason = condOk ? 'Active' : `Requires ${ab.condition}`;
 
       if (ab.id === 'ANTI') {
-        active = effDef.keywords.includes(String(ab.keyword || '').toUpperCase());
+        active = checkKeywordCondition(ab.keyword, effDef.keywords);
         reason = active ? `Active vs ${ab.keyword}` : `Target lacks ${ab.keyword}`;
       } else if (ab.id === 'RAPID FIRE') {
         active = phase === 'shooting' && Boolean(atkOpts.withinHalfRange);
@@ -384,8 +384,10 @@
         active = phase === 'fighting' && bonus > 0;
         reason = bonus > 0 ? `+${bonus} A (${targetModelCount} target models)` : 'Need 5+ target models';
       } else if (ab.id === 'HEAVY') {
-        active = phase === 'shooting' && Boolean(atkOpts.movedLe3);
-        reason = active ? '+1 Hit (moved ≤ 3")' : 'Requires moving ≤ 3"';
+        active = phase === 'shooting' && Boolean(atkOpts.movedLe3) && !Boolean(atkOpts.engaged);
+        reason = Boolean(atkOpts.engaged)
+          ? 'Disabled while Engaged (11th Ed Sec. 24.16)'
+          : (active ? '+1 Hit (moved ≤ 3")' : 'Requires moving ≤ 3"');
       } else if (ab.id === 'LANCE') {
         active = phase === 'fighting' && Boolean(atkOpts.charged);
         reason = active ? '+1 Wound (Charged)' : 'Requires Charge move';
@@ -475,7 +477,8 @@
       skillReasons.push(`-${abilityBsImprove} BS (Guided/Ability)`);
     }
     if (coverApplies) {
-      effSkill = effSkill + 1; // Can exceed 6 (only unmodified 6 hits)
+      // Official 11th Ed Sec. 03.05: BS/WS cannot be worsened past 6+ (or improved past 2+)
+      effSkill = Math.min(6, effSkill + 1);
       if (effDef.stealth && hasAny('IGNORES COVER')) {
         skillReasons.push('BS+1 Cover (Stealth blocks Ignores Cover!)');
       } else if (effDef.stealth) {
@@ -490,6 +493,12 @@
     // Hit roll modifiers (clamped to [-1, +1] per Core Rules)
     let rawHitMod = (Number(atkOpts.hitMod) || 0) + abilityHitMod;
     if (hasActive('HEAVY')) rawHitMod += 1;
+    // Official 11th Ed Close-Quarters Shooting (10.06): Engaged Monsters/Vehicles suffer -1 Hit on non-[CLOSE-QUARTERS] ranged guns
+    const isCloseQuarters = Boolean(hasAny('CLOSE-QUARTERS') || hasAny('PISTOL'));
+    if (phase === 'shooting' && Boolean(atkOpts.engaged) && !isCloseQuarters && !isTorrent) {
+      rawHitMod -= 1;
+      skillReasons.push('-1 Hit (Engaged Shooting)');
+    }
     const netHitMod = Math.max(-1, Math.min(1, rawHitMod));
 
     // Critical Hit threshold
@@ -1578,43 +1587,70 @@
   }
 
   /**
-   * Applies official 11th Edition [HAZARDOUS] self-casualties (Fail on 1-2):
-   *  - Non-CHARACTER/MONSTER/VEHICLE models: 1 model slain per failed test.
-   *  - CHARACTER / MONSTER / VEHICLE models: 3 mortal wounds per failed test (FNP applies).
-   * Ensures models killed by their own Hazardous weapons are immediately excluded from later rolls!
+   * Applies official verbatim 11th Edition [HAZARDOUS] self-casualties (Sec. 06.03 & 24.15):
+   *  - Fail on unmodified 1–2.
+   *  - Unit suffers 1 Mortal Wound per failed roll, OR 3 Mortal Wounds if MONSTER / VEHICLE.
+   *  - Allocated via Mortal Wounds rules (06.02: spills over across models; FNP applies).
+   * Ensures any models killed by their own Hazardous weapons are immediately excluded from later rolls!
    */
   function applyHazardousSelfCasualties(atkUnit, atkState, effAtkDef, hazardFails, rng) {
     if (!hazardFails || hazardFails <= 0 || atkState.survivingModels <= 0) return 0;
     const kw = normalizeKeywords(atkUnit.keywords);
-    const isBig = kw.includes('CHARACTER') || kw.includes('MONSTER') || kw.includes('VEHICLE');
+    const isMonsterOrVehicle = kw.includes('MONSTER') || kw.includes('VEHICLE');
+    const mwPerFail = isMonsterOrVehicle ? 3 : 1;
+    const totalRawMw = hazardFails * mwPerFail;
     let slain = 0;
 
-    for (let f = 0; f < hazardFails; f++) {
+    for (let m = 0; m < totalRawMw; m++) {
       if (atkState.survivingModels <= 0) break;
-      if (!isBig) {
+      if (effAtkDef && effAtkDef.fnp && rollD(6, rng) >= effAtkDef.fnp) continue;
+      atkState.woundedModelHp -= 1;
+      if (atkState.woundedModelHp <= 0) {
         atkState.survivingModels -= 1;
         slain += 1;
         atkState.woundedModelHp = atkState.survivingModels > 0 ? atkState.maxW : 0;
-      } else {
-        let dmg = 3;
-        if (effAtkDef && effAtkDef.fnp) {
-          let rem = 0;
-          for (let d = 0; d < 3; d++) {
-            if (rollD(6, rng) < effAtkDef.fnp) rem++;
-          }
-          dmg = rem;
-        }
-        if (dmg > 0) {
-          atkState.woundedModelHp -= dmg;
-          while (atkState.woundedModelHp <= 0 && atkState.survivingModels > 0) {
-            atkState.survivingModels -= 1;
-            slain += 1;
-            atkState.woundedModelHp = atkState.survivingModels > 0 ? atkState.maxW : 0;
-          }
-        }
       }
     }
     return slain;
+  }
+
+  function unitHasFightsFirst(unit, atkOpts, defOpts) {
+    const activeMap = Object.assign(
+      {},
+      (atkOpts && atkOpts.activeAbilities) || {},
+      (defOpts && defOpts.activeAbilities) || {}
+    );
+    for (const ab of (unit.abilities || [])) {
+      if (!ab || !ab.effect || !ab.effect.fightsFirst) continue;
+      const isOn = ab.id in activeMap ? Boolean(activeMap[ab.id]) : Boolean(ab.defaultActive);
+      if (isOn) return true;
+    }
+    const allEnh = [
+      ...((atkOpts && atkOpts.enhancements) || []),
+      ...((defOpts && defOpts.enhancements) || [])
+    ];
+    for (const en of allEnh) {
+      if (en && en.effect && en.effect.fightsFirst) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Filters a unit's shooting weapons when Engaged in Melee per official 11th Edition Sec. 10.06 & 24.07:
+   *  - Non-MONSTER/Non-VEHICLE units can ONLY shoot [CLOSE-QUARTERS] (or legacy [PISTOL]) weapons while engaged.
+   *  - MONSTER/VEHICLE units can shoot non-[BLAST] ranged weapons while engaged (-1 Hit on non-[CLOSE-QUARTERS]).
+   */
+  function filterEngagedShootingWeapons(unit, shootWeapons) {
+    const kw = normalizeKeywords(unit.keywords);
+    const isMonsterOrVehicle = kw.includes('MONSTER') || kw.includes('VEHICLE');
+    return shootWeapons.filter((w) => {
+      const abs = w.abilities || [];
+      const hasBlast = abs.some((a) => a.id === 'BLAST');
+      const hasCQ = abs.some((a) => a.id === 'CLOSE-QUARTERS' || a.id === 'PISTOL');
+      if (hasBlast) return false;
+      if (isMonsterOrVehicle) return true;
+      return hasCQ;
+    });
   }
 
   /**
@@ -1835,10 +1871,11 @@
     };
   }
 
-  function buildSideOptions(unit, baseOpts, isDamaged, isFirstRound) {
+  function buildSideOptions(unit, baseOpts, isDamaged, isFirstRound, isEngaged) {
     const atk = {
       withinHalfRange: baseOpts.withinHalfRange !== undefined ? baseOpts.withinHalfRange : true,
-      movedLe3: Boolean(baseOpts.movedLe3),
+      movedLe3: Boolean(baseOpts.movedLe3) && !Boolean(isEngaged),
+      engaged: Boolean(isEngaged),
       charged: isFirstRound ? (baseOpts.charged !== undefined ? baseOpts.charged : true) : false,
       indirectFire: Boolean(baseOpts.indirectFire),
       indirectSpotted: baseOpts.indirectSpotted !== undefined ? baseOpts.indirectSpotted : true,
@@ -1864,8 +1901,14 @@
     const statPhase = meleeOnly ? 'fighting' : 'shooting';
 
     // Compute starting pools for both units (A = Attacker on Left, B = Defender on Right)
+    // Unit A now supports Benefit of Cover (BS -1) & Stealth when Unit B returns fire!
     const effDefA = computeEffectiveDefender(unitA, statPhase, {
       models: atkOptsA.models !== undefined ? atkOptsA.models : unitA.models,
+      inCover: Boolean(atkOptsA.inCover),
+      stealth: Boolean(atkOptsA.stealth),
+      fnp: atkOptsA.fnp || null,
+      armorOfContempt: Boolean(atkOptsA.armorOfContempt),
+      activeAbilities: atkOptsA.activeAbilities || {},
       enhancements: (atkOptsA.enhancements || []).filter((e) => e.role === 'defender' || e.role === 'both')
     });
     const effDefB = computeEffectiveDefender(unitB, statPhase, defOptsB);
@@ -1887,28 +1930,37 @@
     const shootB = getActiveWeaponsForPhase(unitB, 'shooting');
     const fightB = getActiveWeaponsForPhase(unitB, 'fighting');
 
-    const fireSide = (round, phase, side, atkUnit, defUnit, atkState, defState, weaponList, startAtkModels, atkBaseOpts, defBaseOpts, effAtkDef) => {
+    const fireSide = (round, phase, side, atkUnit, defUnit, atkState, defState, weaponList, startAtkModels, atkBaseOpts, defBaseOpts, effAtkDef, isEngaged, extraTag) => {
       if (atkState.survivingModels <= 0 || defState.survivingModels <= 0) return;
+      const effectiveList = (phase === 'shooting' && isEngaged)
+        ? filterEngagedShootingWeapons(atkUnit, weaponList)
+        : weaponList;
+      if (!effectiveList.length) return;
       const isDamaged = Boolean(atkUnit.damagedAt && startAtkModels === 1 && atkState.woundedModelHp <= atkUnit.damagedAt);
       const localOpts = {
-        attacker: buildSideOptions(atkUnit, atkBaseOpts, isDamaged, round === 1),
+        attacker: buildSideOptions(atkUnit, atkBaseOpts, isDamaged, round === 1, isEngaged),
         defender: defBaseOpts
       };
       const baseModelsForWeapons = Math.max(1, Number(atkUnit.models) || startAtkModels || 1);
       // Strictly allocate weapons ONLY to currently alive models — dead models NEVER roll!
-      const allocated = allocateWeaponsForSurvivors(weaponList, baseModelsForWeapons, startAtkModels, atkState.survivingModels);
+      const allocated = allocateWeaponsForSurvivors(effectiveList, baseModelsForWeapons, startAtkModels, atkState.survivingModels);
       for (const { weapon: w, count: scaledCount } of allocated) {
         if (defState.survivingModels <= 0 || atkState.survivingModels <= 0) break;
         const scaledW = scaledCount === w.count ? w : { ...w, count: scaledCount };
         const eff = computeEffectiveWeapon(scaledW, atkUnit, defUnit, phase, defState.survivingModels, localOpts);
         const res = resolveWeaponInstance(eff, defState, rng, recordTimeline);
-        // Apply 11th Ed [HAZARDOUS] self-casualties immediately so self-slain models cannot roll later!
+        // Apply 11th Ed [HAZARDOUS] self-casualties immediately (06.03: 1 MW, or 3 MW Monster/Vehicle)
         const hazardSlain = res.hazardFails > 0
           ? applyHazardousSelfCasualties(atkUnit, atkState, effAtkDef, res.hazardFails, rng)
           : 0;
         if (recordTimeline) {
           const ev = makeLiveWeaponEvent(round, phase, side, atkUnit, defUnit, eff, res, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB);
           if (isDamaged) ev.modifiers.unshift('DAMAGED -1 HIT');
+          if (phase === 'shooting' && isEngaged) {
+            const isCQ = (w.abilities || []).some((a) => a.id === 'CLOSE-QUARTERS' || a.id === 'PISTOL');
+            ev.modifiers.unshift(isCQ ? 'CLOSE-QUARTERS' : 'ENGAGED -1 HIT');
+          }
+          if (extraTag) ev.modifiers.unshift(extraTag);
           if (hazardSlain > 0) ev.modifiers.push(`⚠ ${hazardSlain} HAZARD SLAIN`);
           events.push(ev);
         }
@@ -1917,12 +1969,18 @@
 
     const defOptsForA = {
       models: startModelsA,
+      inCover: Boolean(atkOptsA.inCover),
+      stealth: Boolean(atkOptsA.stealth),
+      fnp: atkOptsA.fnp || null,
+      armorOfContempt: Boolean(atkOptsA.armorOfContempt),
+      activeAbilities: atkOptsA.activeAbilities || {},
       enhancements: (atkOptsA.enhancements || []).filter((e) => e.role === 'defender' || e.role === 'both')
     };
     const atkOptsForB = {
       withinHalfRange: true,
       charged: true,
       lethalMode: 'optimal',
+      activeAbilities: defOptsB.activeAbilities || {},
       enhancements: (defOptsB.enhancements || []).filter((e) => e.role === 'attacker' || e.role === 'both')
     };
 
@@ -1933,13 +1991,14 @@
     };
     const first = sideConfigs[firstSide];
     const second = sideConfigs[firstSide === 'A' ? 'B' : 'A'];
+    let isEngaged = meleeOnly;
 
     while (rounds < maxRounds && stateA.survivingModels > 0 && stateB.survivingModels > 0) {
       rounds++;
-      // Shooting Phase (skipped completely in Melee-Only Fight Duel!)
+      // Shooting Phase (Round 1: unengaged normal shooting; Round 2+: official 11th Ed 10.06 Engaged Close-Quarters Shooting!)
       if (!meleeOnly) {
         const secBeforeShoot1 = second.state.survivingModels;
-        fireSide(rounds, 'shooting', first.side, first.unit, second.unit, first.state, second.state, first.shoot, first.startModels, first.atkOpts, second.defOpts, first.effDef);
+        fireSide(rounds, 'shooting', first.side, first.unit, second.unit, first.state, second.state, first.shoot, first.startModels, first.atkOpts, second.defOpts, first.effDef, isEngaged, null);
         const secSlainShoot = secBeforeShoot1 - second.state.survivingModels;
         // Shoot-on-Death (e.g. Hellblasters "For the Chapter! 3+", Leman Russ Commander "2+")
         if (secSlainShoot > 0 && first.state.survivingModels > 0) {
@@ -1948,7 +2007,7 @@
           if (sodPassed > 0 && second.shoot.length > 0) {
             const tempSod = { survivingModels: sodPassed, woundedModelHp: 1, maxW: second.maxW };
             const beforeLen = events.length;
-            fireSide(rounds, 'shooting', second.side, second.unit, first.unit, tempSod, first.state, second.shoot, second.startModels, second.atkOpts, first.defOpts, second.effDef);
+            fireSide(rounds, 'shooting', second.side, second.unit, first.unit, tempSod, first.state, second.shoot, second.startModels, second.atkOpts, first.defOpts, second.effDef, isEngaged, null);
             if (recordTimeline) {
               const lbl = sodT === 1 ? `SHOOT ON DEATH (${sodPassed})` : `SHOOT ON DEATH ${sodT}+ (${sodPassed}/${secSlainShoot})`;
               for (let k = beforeLen; k < events.length; k++) events[k].modifiers.unshift(lbl);
@@ -1958,7 +2017,7 @@
         if (second.state.survivingModels <= 0 || first.state.survivingModels <= 0) break;
 
         const firstBeforeShoot2 = first.state.survivingModels;
-        fireSide(rounds, 'shooting', second.side, second.unit, first.unit, second.state, first.state, second.shoot, second.startModels, second.atkOpts, first.defOpts, second.effDef);
+        fireSide(rounds, 'shooting', second.side, second.unit, first.unit, second.state, first.state, second.shoot, second.startModels, second.atkOpts, first.defOpts, second.effDef, isEngaged, null);
         const firstSlainShoot = firstBeforeShoot2 - first.state.survivingModels;
         if (firstSlainShoot > 0 && second.state.survivingModels > 0) {
           const sodT = getOnDeathThreshold(first.unit, first.atkOpts, first.defOpts, 'shoot', options);
@@ -1966,7 +2025,7 @@
           if (sodPassed > 0 && first.shoot.length > 0) {
             const tempSod = { survivingModels: sodPassed, woundedModelHp: 1, maxW: first.maxW };
             const beforeLen = events.length;
-            fireSide(rounds, 'shooting', first.side, first.unit, second.unit, tempSod, second.state, first.shoot, first.startModels, first.atkOpts, second.defOpts, first.effDef);
+            fireSide(rounds, 'shooting', first.side, first.unit, second.unit, tempSod, second.state, first.shoot, first.startModels, first.atkOpts, second.defOpts, first.effDef, isEngaged, null);
             if (recordTimeline) {
               const lbl = sodT === 1 ? `SHOOT ON DEATH (${sodPassed})` : `SHOOT ON DEATH ${sodT}+ (${sodPassed}/${firstSlainShoot})`;
               for (let k = beforeLen; k < events.length; k++) events[k].modifiers.unshift(lbl);
@@ -1976,30 +2035,40 @@
         if (first.state.survivingModels <= 0 || second.state.survivingModels <= 0) break;
       }
 
-      // Fight Phase: First Striker charges/strikes first, then surviving models of Second Striker fight back!
-      // Dead models NEVER fight back UNLESS the unit has an active Fight-on-Death ability (e.g. Wraithblades 3+, Mortifiers 2+, Cthonian Beserks 4+, or Stratagem).
-      const secondAliveBeforeMelee = second.state.survivingModels;
-      fireSide(rounds, 'fighting', first.side, first.unit, second.unit, first.state, second.state, first.fight, first.startModels, first.atkOpts, second.defOpts, first.effDef);
-      const secondSlainInMelee = secondAliveBeforeMelee - second.state.survivingModels;
+      // Fight Phase (units are now Engaged in Melee for this Fight Phase and subsequent rounds!)
+      isEngaged = true;
+
+      // Official 11th Ed Fight Order (Sec. 24.13 Fights First vs Charge Bonus):
+      // Round 1: `first` charged (has Fights First from Charge Bonus).
+      // Round 2+ (ongoing melee, neither charged): if ONLY `second` has Fights First, `second` strikes first!
+      const firstHasFF = unitHasFightsFirst(first.unit, first.atkOpts, first.defOpts);
+      const secondHasFF = unitHasFightsFirst(second.unit, second.atkOpts, second.defOpts);
+      const fightFirst = (rounds > 1 && secondHasFF && !firstHasFF) ? second : first;
+      const fightSecond = fightFirst === first ? second : first;
+      const ffTag = (rounds > 1 && fightFirst === second && secondHasFF) ? 'FIGHTS FIRST' : null;
+
+      const secondAliveBeforeMelee = fightSecond.state.survivingModels;
+      fireSide(rounds, 'fighting', fightFirst.side, fightFirst.unit, fightSecond.unit, fightFirst.state, fightSecond.state, fightFirst.fight, fightFirst.startModels, fightFirst.atkOpts, fightSecond.defOpts, fightFirst.effDef, true, ffTag);
+      const secondSlainInMelee = secondAliveBeforeMelee - fightSecond.state.survivingModels;
 
       let fodPassed = 0;
       let fodThresh = null;
-      if (secondSlainInMelee > 0 && first.state.survivingModels > 0) {
-        fodThresh = getOnDeathThreshold(second.unit, second.atkOpts, second.defOpts, 'fight', options);
+      if (secondSlainInMelee > 0 && fightFirst.state.survivingModels > 0) {
+        fodThresh = getOnDeathThreshold(fightSecond.unit, fightSecond.atkOpts, fightSecond.defOpts, 'fight', options);
         fodPassed = rollOnDeathSurvivors(secondSlainInMelee, fodThresh, rng);
       }
 
-      const totalFightBackModels = second.state.survivingModels + fodPassed;
-      if (totalFightBackModels > 0 && first.state.survivingModels > 0) {
+      const totalFightBackModels = fightSecond.state.survivingModels + fodPassed;
+      if (totalFightBackModels > 0 && fightFirst.state.survivingModels > 0) {
         if (fodPassed > 0) {
           // Surviving models + ONLY the dying models that passed their Fight-on-Death roll strike back!
           const tempFightState = {
             survivingModels: totalFightBackModels,
-            woundedModelHp: second.state.survivingModels > 0 ? second.state.woundedModelHp : 1,
-            maxW: second.maxW
+            woundedModelHp: fightSecond.state.survivingModels > 0 ? fightSecond.state.woundedModelHp : 1,
+            maxW: fightSecond.maxW
           };
           const beforeLen = events.length;
-          fireSide(rounds, 'fighting', second.side, second.unit, first.unit, tempFightState, first.state, second.fight, second.startModels, second.atkOpts, first.defOpts, second.effDef);
+          fireSide(rounds, 'fighting', fightSecond.side, fightSecond.unit, fightFirst.unit, tempFightState, fightFirst.state, fightSecond.fight, fightSecond.startModels, fightSecond.atkOpts, fightFirst.defOpts, fightSecond.effDef, true, null);
           if (recordTimeline) {
             const lbl = fodThresh === 1
               ? `FIGHT ON DEATH (${fodPassed})`
@@ -2007,7 +2076,7 @@
             for (let k = beforeLen; k < events.length; k++) events[k].modifiers.unshift(lbl);
           }
         } else {
-          fireSide(rounds, 'fighting', second.side, second.unit, first.unit, second.state, first.state, second.fight, second.startModels, second.atkOpts, first.defOpts, second.effDef);
+          fireSide(rounds, 'fighting', fightSecond.side, fightSecond.unit, fightFirst.unit, fightSecond.state, fightFirst.state, fightSecond.fight, fightSecond.startModels, fightSecond.atkOpts, fightFirst.defOpts, fightSecond.effDef, true, null);
         }
       }
     }
@@ -2085,7 +2154,13 @@
     const atkOpts = options.attacker || {};
     const defOpts = options.defender || {};
     const effDefA = computeEffectiveDefender(attacker, 'shooting', {
-      models: atkOpts.models !== undefined ? atkOpts.models : attacker.models
+      models: atkOpts.models !== undefined ? atkOpts.models : attacker.models,
+      inCover: Boolean(atkOpts.inCover),
+      stealth: Boolean(atkOpts.stealth),
+      fnp: atkOpts.fnp || null,
+      armorOfContempt: Boolean(atkOpts.armorOfContempt),
+      activeAbilities: atkOpts.activeAbilities || {},
+      enhancements: (atkOpts.enhancements || []).filter((e) => e.role === 'defender' || e.role === 'both')
     });
     const effDefB = computeEffectiveDefender(defender, 'shooting', defOpts);
 
@@ -2195,6 +2270,7 @@
     simulateDuel,
     rollLiveTimeline,
     scaleWeaponCountForSurvivors,
-    allocateWeaponsForSurvivors
+    allocateWeaponsForSurvivors,
+    filterEngagedShootingWeapons
   };
 }));

@@ -4,19 +4,21 @@
    ========================================================================== */
 
 :root {
-  --bg: #0b0f17;
-  --bg-elevated: #111827;
-  --card: #131c2e;
-  --card-subtle: #182338;
-  --border: #26344d;
-  --border-strong: #374b6d;
-  --fg: #f1f5f9;
-  --muted: #94a3b8;
+  --bg: #080b12;
+  --bg-elevated: #0f1522;
+  --card: #121a2a;
+  --card-subtle: #172135;
+  --border: #28354d;
+  --border-strong: #415578;
+  --brass: #d4a64a;
+  --brass-dim: rgba(212, 166, 74, 0.34);
+  --fg: #f3f1ea;
+  --muted: #9aa7bc;
   --dim: #64748b;
 
-  --primary: #f59e0b;
+  --primary: #eab308;
   --primary-fg: #0f172a;
-  --primary-soft: rgba(245, 158, 11, 0.14);
+  --primary-soft: rgba(234, 179, 8, 0.14);
 
   --shoot: #38bdf8;
   --shoot-soft: rgba(56, 189, 248, 0.14);
@@ -36,49 +38,52 @@
   --info: #38bdf8;
   --info-soft: rgba(56, 189, 248, 0.16);
 
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.28);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.36);
-  --radius: 12px;
+  --shadow-sm: 0 3px 10px rgba(0, 0, 0, 0.36);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.48);
+  --radius: 11px;
   --radius-sm: 8px;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+/* Imperial Parchment / Administratum Codex Light Theme */
 [data-theme="light"] {
-  --bg: #f1f5f9;
-  --bg-elevated: #e2e8f0;
-  --card: #ffffff;
-  --card-subtle: #f8fafc;
-  --border: #cbd5e1;
-  --border-strong: #94a3b8;
-  --fg: #0f172a;
-  --muted: #475569;
-  --dim: #64748b;
+  --bg: #f3ede0;
+  --bg-elevated: #e8dfcd;
+  --card: #fcf9f2;
+  --card-subtle: #f1e9d8;
+  --border: #cfc1a6;
+  --border-strong: #a8926e;
+  --brass: #a16207;
+  --brass-dim: rgba(161, 98, 7, 0.32);
+  --fg: #1c1917;
+  --muted: #57534e;
+  --dim: #78716c;
 
-  --primary: #d97706;
-  --primary-fg: #ffffff;
-  --primary-soft: rgba(217, 119, 6, 0.12);
+  --primary: #b45309;
+  --primary-fg: #fffbeb;
+  --primary-soft: rgba(180, 83, 9, 0.13);
 
-  --shoot: #0284c7;
-  --shoot-soft: rgba(2, 132, 199, 0.12);
-  --fight: #e11d48;
-  --fight-soft: rgba(225, 29, 72, 0.12);
-  --both: #7c3aed;
-  --both-soft: rgba(124, 58, 237, 0.12);
+  --shoot: #0369a1;
+  --shoot-soft: rgba(3, 105, 161, 0.12);
+  --fight: #be123c;
+  --fight-soft: rgba(190, 18, 60, 0.12);
+  --both: #6d28d9;
+  --both-soft: rgba(109, 40, 217, 0.12);
 
-  --success: #16a34a;
-  --success-soft: rgba(22, 163, 74, 0.14);
-  --warning: #d97706;
-  --warning-soft: rgba(217, 119, 6, 0.14);
-  --danger: #dc2626;
-  --danger-soft: rgba(220, 38, 38, 0.13);
-  --dev: #9333ea;
-  --dev-soft: rgba(147, 51, 234, 0.14);
-  --info: #0284c7;
-  --info-soft: rgba(2, 132, 199, 0.12);
+  --success: #15803d;
+  --success-soft: rgba(21, 128, 61, 0.14);
+  --warning: #b45309;
+  --warning-soft: rgba(180, 83, 9, 0.14);
+  --danger: #b91c1c;
+  --danger-soft: rgba(185, 28, 28, 0.13);
+  --dev: #7e22ce;
+  --dev-soft: rgba(126, 34, 206, 0.14);
+  --info: #0369a1;
+  --info-soft: rgba(3, 105, 161, 0.12);
 
-  --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.08);
-  --shadow-md: 0 10px 24px rgba(15, 23, 42, 0.1);
+  --shadow-sm: 0 2px 8px rgba(41, 30, 14, 0.09);
+  --shadow-md: 0 10px 26px rgba(41, 30, 14, 0.14);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -86,7 +91,13 @@
 html, body {
   margin: 0;
   padding: 0;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 900px 420px at 14% -8%, rgba(234, 179, 8, 0.07), transparent 65%),
+    radial-gradient(ellipse 760px 380px at 86% 0%, rgba(190, 18, 60, 0.06), transparent 65%),
+    linear-gradient(rgba(212, 166, 74, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(212, 166, 74, 0.025) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
   color: var(--fg);
   font-family: var(--font-sans);
   font-size: 14px;
@@ -97,19 +108,20 @@ html, body {
 .app-shell {
   max-width: 1460px;
   margin: 0 auto;
-  padding: 14px 16px 48px;
+  padding: 14px 16px 32px;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
-/* ---------- Top Command Header ---------- */
+/* ---------- Top Command Header (Imperial Cogitator Brass Trim) ---------- */
 .top-bar {
-  background: var(--card);
-  border: 1px solid var(--border);
+  background: linear-gradient(180deg, var(--card-subtle) 0%, var(--card) 100%);
+  border: 1px solid var(--border-strong);
+  border-top: 2px solid var(--brass);
   border-radius: var(--radius);
   padding: 12px 16px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(234, 179, 8, 0.14);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -213,13 +225,19 @@ html, body {
 .phase-btn.active[data-mode="duel"] {
   background: var(--primary-soft);
   color: var(--primary);
-  border-color: rgba(245, 158, 11, 0.55);
+  border-color: rgba(234, 179, 8, 0.58);
+}
+.phase-btn.active[data-mode="melee-duel"] {
+  background: linear-gradient(135deg, var(--fight-soft), var(--primary-soft));
+  color: var(--fight);
+  border-color: rgba(251, 113, 133, 0.58);
 }
 
 /* ---------- HD-2D Dawn of War Battlefield Arena & Hivemind Live Dice Console ---------- */
 .arena-card {
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-md);
+  border-color: var(--brass-dim);
+  border-top: 2px solid var(--brass);
+  box-shadow: var(--shadow-md), 0 0 0 1px rgba(212, 166, 74, 0.08);
 }
 
 .arena-topbar {
@@ -263,6 +281,17 @@ html, body {
   border-color: var(--primary);
   color: var(--primary);
   background: var(--primary-soft);
+}
+.preset-pill.preset-random {
+  border-color: var(--brass-dim);
+  background: linear-gradient(135deg, var(--primary-soft), var(--fight-soft));
+  color: var(--primary);
+  font-weight: 800;
+}
+.preset-pill.preset-random:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(234, 179, 8, 0.22);
 }
 
 .arena-controls {
@@ -320,6 +349,27 @@ html, body {
   color: #fbbf24;
   margin-left: 6px;
   vertical-align: middle;
+}
+
+.cover-hud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 9.5px;
+  font-weight: 900;
+  font-family: var(--font-mono);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--info-soft);
+  border: 1px solid rgba(56, 189, 248, 0.52);
+  color: var(--info);
+  margin-left: 5px;
+  vertical-align: middle;
+}
+.cover-hud-pill.stealth {
+  background: var(--both-soft);
+  border-color: rgba(167, 139, 250, 0.58);
+  color: var(--both);
 }
 
 /* Chronological Battle Dice Log & Session Roll History */
@@ -1941,4 +1991,50 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
   font-size: 13px;
   border: 1px dashed var(--border);
   border-radius: 9px;
+}
+
+/* Imperial Cogitator Footer & Keyboard Shortcut Bar */
+.cogitator-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-bottom: 2px solid var(--brass-dim);
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.kbd-hints {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.kbd-hints kbd {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  margin-right: 4px;
+  border-radius: 5px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  color: var(--primary);
+  box-shadow: 0 1px 0 var(--border-strong);
+}
+
+.cogitator-stamp {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--brass);
+  opacity: 0.88;
 }

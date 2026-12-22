@@ -114,11 +114,11 @@
       label: 'HAZARDOUS',
       short: 'Hazardous',
       phase: 'both',
-      section: '24.15',
+      section: '24.15 / 06.03',
       changedIn11th: true,
-      changeNote: 'In 11th Edition, Hazard rolls fail on unmodified 1–2 (increased risk from 10th Edition\'s 1 only).',
-      summary: 'After attacking, roll 1D6 per Hazardous weapon used; on 1–2, bearer takes 3 MW (Char/Mon/Veh) or is destroyed.',
-      description: 'After a unit resolves all attacks, make one Hazard roll per [HAZARDOUS] weapon selected. On an unmodified roll of 1–2, that test fails: destroy one non-Character/Monster/Vehicle model equipped with a Hazardous weapon, or inflict 3 mortal wounds on a Character, Monster, or Vehicle.'
+      changeNote: 'In 11th Edition (Sec. 06.03), Hazard rolls fail on unmodified 1–2 and deal 1 Mortal Wound (or 3 MW if every model in the unit is MONSTER/VEHICLE).',
+      summary: 'After attacking, roll 1D6 per Hazardous weapon used; on 1–2, unit suffers 1 MW (or 3 MW if MONSTER/VEHICLE).',
+      description: 'After a unit resolves all attacks, make one Hazard roll per [HAZARDOUS] weapon selected. On an unmodified roll of 1–2, that roll fails and the unit suffers 1 mortal wound (or 3 mortal wounds if every model in the unit has the MONSTER or VEHICLE keyword), allocated via standard Mortal Wounds rules (Sec. 06.02).'
     },
     'HEAVY': {
       id: 'HEAVY',
@@ -307,6 +307,24 @@
       badge: 'CORE SEQUENCE',
       summary: 'Set → Divide (round up) → Multiply → Add → Subtract (min 1) → +Melta X.',
       detail: 'Damage modifiers apply strictly in core mathematical order, with [MELTA X] added afterward. Excess damage from a single attack destroys the allocated model and does not carry over to remaining models.'
+    },
+    {
+      title: 'Engaged Close-Quarters Shooting (Sec. 10.06 & 24.07)',
+      badge: '11TH ED SHOOTING',
+      summary: 'Engaged Infantry: [CLOSE-QUARTERS] only. Monsters/Vehicles: non-[BLAST] at -1 Hit.',
+      detail: 'Once units are within Engagement Range in Round 2+, non-MONSTER/non-VEHICLE models can only shoot [CLOSE-QUARTERS] weapons. MONSTER and VEHICLE units may fire non-[BLAST] ranged weapons while engaged, suffering -1 to Hit on non-[CLOSE-QUARTERS] guns. [HEAVY] requires being unengaged (Sec. 24.16).'
+    },
+    {
+      title: 'Fights First & Fight Sequence (Sec. 12 & 24.13)',
+      badge: 'CORE FIGHT PHASE',
+      summary: 'Charging units & [FIGHTS FIRST] strike before remaining combats; dead models cannot fight.',
+      detail: 'The Fight Phase resolves in two steps: (1) Fights First (units with Charge Bonus or the Fights First ability) and (2) Remaining Combats. In Round 2+ ongoing melee where neither side charged, a unit with [FIGHTS FIRST] strikes before an enemy without it. Slain models are immediately removed and never roll attacks unless they have an active Fight-on-Death ability.'
+    },
+    {
+      title: 'Hazardous (Sec. 06.03) & BS/WS Limits (Sec. 03.05)',
+      badge: '11TH ED CORE RULES',
+      summary: 'Hazardous fails on 1–2 → 1 MW (3 MW if MONSTER/VEHICLE). BS/WS strictly clamped 2+ to 6+.',
+      detail: 'Per verbatim 11th Edition Sec. 06.03, each failed [HAZARDOUS] roll (unmodified 1–2) inflicts 1 mortal wound (or 3 mortal wounds if every model is a MONSTER or VEHICLE), allocated via Mortal Wounds rules (FNP applies). Per Sec. 03.05, Ballistic Skill and Weapon Skill can never be modified better than 2+ or worse than 6+.'
     }
   ];
 

@@ -11,14 +11,12 @@
     <!-- ==================== TOP COMMAND BAR ==================== -->
     <header class="top-bar">
       <div class="brand-group">
-        <div class="brand-emblem" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-            <rect x="3" y="3" width="18" height="18" rx="4" stroke="var(--primary)" stroke-width="2"/>
-            <circle cx="8" cy="8" r="1.6" fill="var(--primary)"/>
-            <circle cx="16" cy="8" r="1.6" fill="var(--primary)"/>
-            <circle cx="12" cy="12" r="1.6" fill="var(--primary)"/>
-            <circle cx="8" cy="16" r="1.6" fill="var(--primary)"/>
-            <circle cx="16" cy="16" r="1.6" fill="var(--primary)"/>
+        <div class="brand-emblem" aria-hidden="true" title="Imperium Tactical Cogitator">
+          <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
+            <path d="M16 7L12.5 9.5L4 7L6.5 11.5L2.5 12.5L7.5 15.5L4.5 17.5L11.5 18.5L13.5 23L16 25.5L18.5 23L20.5 18.5L27.5 17.5L24.5 15.5L29.5 12.5L25.5 11.5L28 7L19.5 9.5L16 7Z" fill="var(--primary)" fill-opacity="0.22" stroke="var(--primary)" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M13 11L15 8.5L16 10.5L17 8.5L19 11" stroke="var(--primary)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="16" cy="15.5" r="2.3" fill="var(--primary)"/>
+            <path d="M13 21.5H19" stroke="var(--primary)" stroke-width="1.5" stroke-linecap="round"/>
           </svg>
         </div>
         <div>
@@ -79,14 +77,16 @@
           <button type="button" class="preset-pill" data-preset="ork-ghazghkull|sm-redemptor-dreadnought|duel">🔥 Ghazghkull vs Redemptor</button>
           <button type="button" class="preset-pill" data-preset="we-angron|ik-knight-paladin|duel">💀 Angron vs Knight Paladin</button>
           <button type="button" class="preset-pill" data-preset="ts-magnus|nec-nightbringer|duel">⚡ Magnus vs Nightbringer</button>
+          <button type="button" id="btnRandomDuel" class="preset-pill preset-random" title="Pit two random units from all 1,010 official datasheets against each other">🎲 Random Duel</button>
         </div>
 
         <div class="arena-controls">
-          <button type="button" id="btnArenaPlay" class="btn btn-primary btn-sm">▶ Play</button>
-          <button type="button" id="btnArenaStep" class="btn btn-sm" title="Advance one dice roll step at a time">⏭ Step</button>
+          <button type="button" id="btnArenaPlay" class="btn btn-primary btn-sm" title="Play / Pause live battle (Shortcut: Space)">▶ Play</button>
+          <button type="button" id="btnArenaStep" class="btn btn-sm" title="Advance one dice roll step at a time (Shortcut: →)">⏭ Step</button>
           <button type="button" id="btnArenaReplay" class="btn btn-sm" title="Replay current battle from Round 1">↺ Replay</button>
           <button type="button" id="btnArenaSkip" class="btn btn-sm" title="Jump straight to final result">⏩ Result</button>
-          <button type="button" id="btnReverseFirst" class="btn btn-sm first-strike-btn" title="Reverse who shoots &amp; charges first (in Full Duel flips Turn 1 striker; in Volley modes swaps sides)">⚡ First: Unit A</button>
+          <button type="button" id="btnReverseFirst" class="btn btn-sm first-strike-btn" title="Reverse who shoots &amp; charges first (Shortcut: S)">⚡ First: Unit A</button>
+          <button type="button" id="btnCopySummary" class="btn btn-sm" title="Copy formatted Warhammer 40K matchup &amp; odds summary to clipboard">📋 Copy</button>
           <div class="tab-strip" id="arenaSpeedTabs" title="Playback Speed">
             <button type="button" class="tab-btn active" data-speed="1">1×</button>
             <button type="button" class="tab-btn" data-speed="2">2×</button>
@@ -206,6 +206,17 @@
         </div>
       </div>
     </section>
+
+    <footer class="cogitator-footer" aria-label="Keyboard Shortcuts and Rules Engine">
+      <div class="kbd-hints">
+        <span><kbd>Space</kbd> Play / Pause</span>
+        <span><kbd>→</kbd> Step Roll</span>
+        <span><kbd>R</kbd> Fresh Battle</span>
+        <span><kbd>S</kbd> Reverse 1st</span>
+        <span><kbd>M</kbd> Mute SFX</span>
+      </div>
+      <div class="cogitator-stamp">IMPERIAL TACTICAL COGITATOR · 11TH EDITION CORE RULES VERIFIED</div>
+    </footer>
   </div>
 
   <!-- ==================== MODAL: INLINE DATASHEET EDITOR ==================== -->

@@ -96,6 +96,10 @@
         withinHalfRange: true,
         movedLe3: false,
         charged: true,
+        inCover: false,
+        stealth: false,
+        fnp: null,
+        armorOfContempt: false,
         indirectFire: false,
         indirectSpotted: true,
         lethalMode: 'optimal', // 'optimal' | 'always' | 'off'
@@ -485,7 +489,7 @@
         <div class="kpi-box accent-danger">
           <div class="kpi-label">⚠ 11th Ed Hazardous Risk</div>
           <div class="kpi-value" style="color:var(--danger)">${fmt(s.meanHazardFails)} <span style="font-size:13px">fails</span></div>
-          <div class="kpi-sub">Fails on 1–2 (33.3% / weapon) · 3 MW or bearer slain</div>
+          <div class="kpi-sub">Fails on 1–2 (33.3% / weapon) · 1 MW (3 MW Monster/Vehicle)</div>
         </div>
       `);
     }
@@ -564,7 +568,7 @@
     const atkAbilities = (u.abilities || []).filter((ab) => ab.role === 'attacker' || ab.role === 'both');
     const chargeProb = charge2D6Prob(state.options.charge.distance, state.options.charge.reroll);
 
-    const advAtkOpen = o.hitMod !== 0 || o.woundMod !== 0 || o.hitReroll !== 'none' || o.woundReroll !== 'none' || o.critHitOn !== 6 || o.indirectFire || o.lethalMode !== 'optimal' || Boolean(o.fightOnDeathOn);
+    const advAtkOpen = o.hitMod !== 0 || o.woundMod !== 0 || o.hitReroll !== 'none' || o.woundReroll !== 'none' || o.critHitOn !== 6 || o.indirectFire || o.lethalMode !== 'optimal' || Boolean(o.fightOnDeathOn) || Boolean(o.fnp) || Boolean(o.armorOfContempt);
 
     const html = `
       <!-- Hero Model + Searchable Unit Selector -->
@@ -661,23 +665,32 @@
         `).join('') : `<span style="font-size:12px;color:var(--dim);">No enhancements equipped — click <strong>＋ Add Enhancement</strong> to attach detachment or custom upgrades.</span>`}
       </div>
 
-      <!-- Tactical Conditions Bar (Clean Beginner-Friendly Essentials + Collapsible Advanced) -->
-      <div class="section-subhead"><span>Battlefield Conditions</span></div>
+      <!-- Tactical Conditions Bar (Clean Beginner-Friendly Essentials + Dual-Unit 11th Ed Cover!) -->
+      <div class="section-subhead">
+        <span>Battlefield Conditions &amp; Unit A Cover</span>
+        <span style="font-size:11px;color:var(--info);font-weight:700;">Cover worsens return fire BS by 1</span>
+      </div>
       <div class="toggle-group">
         <button class="toggle-chip ${o.withinHalfRange ? 'on' : ''}" data-atk-toggle="withinHalfRange" title="Triggers [RAPID FIRE X] (+Attacks) and [MELTA X] (+Damage)">
           <span class="dot"></span> Within ½ Range (Rapid Fire / Melta)
         </button>
-        <button class="toggle-chip ${o.movedLe3 ? 'on' : ''}" data-atk-toggle="movedLe3" title="11th Ed [HEAVY]: +1 to Hit if moved ≤ 3&quot;">
+        <button class="toggle-chip ${o.movedLe3 ? 'on' : ''}" data-atk-toggle="movedLe3" title="11th Ed [HEAVY] (Sec 24.16): +1 to Hit if unengaged &amp; moved ≤ 3&quot;">
           <span class="dot"></span> Moved ≤ 3" (Heavy +1 Hit)
         </button>
         <button class="toggle-chip ${o.charged ? 'on' : ''}" data-atk-toggle="charged" title="Triggers [LANCE] (+1 Wound) and Charge abilities">
           <span class="dot"></span> Charged This Turn (Lance)
         </button>
+        <button class="toggle-chip ${o.inCover ? 'def-on' : ''}" data-atk-toggle="inCover" title="11th Ed Core Rules (Sec 13.08): Unit A has Benefit of Cover — worsens Unit B's ranged BS by 1 on return fire!">
+          <span class="dot"></span> Unit A in Cover (BS -1)
+        </button>
+        <button class="toggle-chip ${o.stealth ? 'def-on' : ''}" data-atk-toggle="stealth" title="11th Ed Sec 24.18 &amp; Dec 2026 Errata: Grants Unit A Benefit of Cover AND blocks Unit B's [IGNORES COVER]!">
+          <span class="dot"></span> Unit A Stealth (Blocks Ignores Cover)
+        </button>
       </div>
 
       <details class="adv-drawer" ${advAtkOpen ? 'open' : ''}>
         <summary>
-          <span>⚙ Advanced Hit / Wound Modifiers, Re-rolls &amp; Indirect Fire</span>
+          <span>⚙ Advanced Hit / Wound Modifiers, Re-rolls, FNP, AoC &amp; Indirect Fire</span>
           <span style="font-size:11px;">${advAtkOpen ? 'Active overrides' : 'Optional'}</span>
         </summary>
         <div class="adv-inner">
@@ -690,6 +703,9 @@
                 <span class="dot"></span> Spotted &amp; Stationary (4+)
               </button>
             ` : ''}
+            <button class="toggle-chip ${o.armorOfContempt ? 'def-on' : ''}" data-atk-toggle="armorOfContempt" title="Worsens incoming AP against Unit A by 1 in Full Duel / Fight Duel">
+              <span class="dot"></span> Armour of Contempt (Worsen AP 1)
+            </button>
           </div>
           <div class="control-bar" style="margin-bottom:0;">
             <label class="field-inline">Hit Mod
@@ -733,6 +749,14 @@
                 <option value="optimal" ${o.lethalMode === 'optimal' ? 'selected' : ''}>Auto-Optimal</option>
                 <option value="always" ${o.lethalMode === 'always' ? 'selected' : ''}>Always Use</option>
                 <option value="off" ${o.lethalMode === 'off' ? 'selected' : ''}>Decline (Off)</option>
+              </select>
+            </label>
+            <label class="field-inline" title="Unit A Feel No Pain vs return fire &amp; Hazardous Mortal Wounds">Unit A FNP
+              <select data-atk-select="fnp">
+                <option value="" ${!o.fnp ? 'selected' : ''}>None</option>
+                <option value="6" ${o.fnp === 6 ? 'selected' : ''}>6+</option>
+                <option value="5" ${o.fnp === 5 ? 'selected' : ''}>5+</option>
+                <option value="4" ${o.fnp === 4 ? 'selected' : ''}>4+</option>
               </select>
             </label>
             <label class="field-inline" title="Dead models do not fight back unless an ability or stratagem lets them fight on death">Fight on Death
@@ -914,7 +938,7 @@
       sel.addEventListener('change', (e) => {
         const key = sel.dataset.atkSelect;
         const val = e.target.value;
-        if (key === 'fightOnDeathOn') {
+        if (key === 'fightOnDeathOn' || key === 'fnp') {
           o[key] = val ? Number(val) : null;
         } else {
           o[key] = (key === 'hitMod' || key === 'woundMod' || key === 'critHitOn' || key === 'critWoundOn')
@@ -2972,7 +2996,7 @@
     });
 
     // Quick Duel Showcase Pills
-    document.querySelectorAll('.preset-pill').forEach((btn) => {
+    document.querySelectorAll('.preset-pill[data-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (window.W40K_SFX) window.W40K_SFX.unlock();
         const [idA, idB, mode] = btn.dataset.preset.split('|');
@@ -2986,13 +3010,125 @@
       });
     });
 
-    // Arena Playback Controls
-    document.getElementById('btnArenaPlay').addEventListener('click', () => {
+    // Random Duel QoL Generator (picks a balanced matchup from all 1,010 official units!)
+    const btnRandom = document.getElementById('btnRandomDuel');
+    if (btnRandom) {
+      btnRandom.addEventListener('click', () => {
+        if (window.W40K_SFX) {
+          window.W40K_SFX.unlock();
+          window.W40K_SFX.playDiceRoll(4);
+        }
+        const pool = state.catalog;
+        if (pool.length < 2) return;
+        const pickA = pool[Math.floor(Math.random() * pool.length)];
+        let pickB = null;
+        for (let tries = 0; tries < 18; tries++) {
+          const cand = pool[Math.floor(Math.random() * pool.length)];
+          if (cand.id === pickA.id) continue;
+          const pA = Number(pickA.pts) || 120;
+          const pB = Number(cand.pts) || 120;
+          const ratio = Math.max(pA, pB) / Math.max(1, Math.min(pA, pB));
+          if (ratio <= 2.1 || tries === 17) {
+            pickB = cand;
+            break;
+          }
+        }
+        if (!pickB) pickB = pool[(pool.indexOf(pickA) + 1) % pool.length];
+        if (state.mode !== 'duel' && state.mode !== 'melee-duel') state.mode = 'duel';
+        state.attackerFilter = { faction: 'ALL', query: '' };
+        state.defenderFilter = { faction: 'ALL', query: '' };
+        loadAttacker(pickA.id, false);
+        loadDefender(pickB.id, false);
+        recomputeAndRender(true);
+        showToast(`🎲 Random Clash: ${state.attacker.name} (${state.attacker.faction}) vs ${state.defender.name} (${state.defender.faction})!`);
+      });
+    }
+
+    // Copy Battle Summary QoL Button
+    function buildBattleSummaryText() {
+      const a = state.attacker;
+      const b = state.defender;
+      const oA = state.options.attacker;
+      const oB = state.options.defender;
+      const sim = state.simResults;
+      const modeNames = { duel: 'Full Duel', 'melee-duel': 'Fight Duel (Melee Only)', both: 'Shoot → Fight', shooting: 'Shooting', fighting: 'Fighting' };
+      const tagsA = [oA.stealth ? 'Stealth' : (oA.inCover ? 'Cover (BS-1)' : null), oA.fnp ? `FNP ${oA.fnp}+` : null, oA.armorOfContempt ? 'AoC' : null].filter(Boolean);
+      const tagsB = [oB.stealth ? 'Stealth' : (oB.inCover ? 'Cover (BS-1)' : null), oB.fnp ? `FNP ${oB.fnp}+` : null, oB.armorOfContempt ? 'AoC' : null].filter(Boolean);
+      const lines = [
+        `⚔️ Warhammer 40,000 (11th Ed) — ${modeNames[state.mode] || state.mode}`,
+        `• Unit A: ${a.models}× ${a.name} (${a.faction}${a.pts ? `, ${a.pts} pts` : ''})${tagsA.length ? ` [${tagsA.join(', ')}]` : ''}`,
+        `• Unit B: ${oB.models}× ${b.name} (${b.faction}${b.pts ? `, ${b.pts} pts` : ''})${tagsB.length ? ` [${tagsB.join(', ')}]` : ''}`
+      ];
+      if (state.duelSim) {
+        const firstUnit = state.options.firstSide === 'B' ? b.name : a.name;
+        lines.push(`• 1st Striker: ${firstUnit}`);
+        lines.push(`• 10,000-Duel Win Odds: ${a.name} ${pct(state.duelSim.winAProb)} | ${b.name} ${pct(state.duelSim.winBProb)}${state.duelSim.drawProb > 0.001 ? ` | Draw ${pct(state.duelSim.drawProb)}` : ''} (Avg ${fmt(state.duelSim.avgRounds, 1)} rds)`);
+      }
+      if (sim && sim.summary) {
+        lines.push(`• Volley Expected (${a.name} → ${b.name}): ${fmt(sim.summary.meanSlain)} / ${sim.startModels} slain (${pct(sim.summary.wipeProb)} wipe) · ${fmt(sim.summary.meanDmg)} / ${sim.maxTotalHp} W`);
+      }
+      if (state.timeline) {
+        const tl = state.timeline;
+        const winLabel = tl.winner === 'A' ? `${a.name} Victory` : (tl.winner === 'B' ? `${b.name} Victory` : 'Ongoing / Draw');
+        lines.push(`• Live Roll Result: ${winLabel} (${a.name}: ${tl.remHpA}/${tl.maxHpA}W, ${b.name}: ${tl.remHpB}/${tl.maxHpB}W in ${tl.rounds} rd${tl.rounds > 1 ? 's' : ''})`);
+      }
+      return lines.join('\n');
+    }
+
+    const btnCopy = document.getElementById('btnCopySummary');
+    if (btnCopy) {
+      btnCopy.addEventListener('click', () => {
+        const text = buildBattleSummaryText();
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(text)
+            .then(() => showToast('📋 Copied 40K battle & odds summary to clipboard!'))
+            .catch(() => {
+              const ta = document.createElement('textarea');
+              ta.value = text;
+              ta.style.position = 'fixed';
+              ta.style.opacity = '0';
+              document.body.appendChild(ta);
+              ta.select();
+              try { document.execCommand('copy'); } catch { /* ignore */ }
+              document.body.removeChild(ta);
+              showToast('📋 Copied 40K battle & odds summary to clipboard!');
+            });
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); } catch { /* ignore */ }
+          document.body.removeChild(ta);
+          showToast('📋 Copied 40K battle & odds summary to clipboard!');
+        }
+      });
+    }
+
+    // Arena Playback Controls (Play / Pause Toggle)
+    const btnArenaPlay = document.getElementById('btnArenaPlay');
+    const toggleArenaPlayPause = () => {
       if (window.W40K_SFX) window.W40K_SFX.unlock();
       if (!state.arena) return;
-      if (state.arena.finished) triggerLiveRoll(true);
-      else state.arena.play();
-    });
+      if (state.arena.playing) {
+        state.arena.stopPlayback();
+        btnArenaPlay.textContent = '▶ Play';
+      } else if (state.arena.finished) {
+        triggerLiveRoll(true);
+        btnArenaPlay.textContent = '⏸ Pause';
+      } else {
+        state.arena.play();
+        btnArenaPlay.textContent = '⏸ Pause';
+      }
+    };
+    btnArenaPlay.addEventListener('click', toggleArenaPlayPause);
+    setInterval(() => {
+      if (!state.arena || !btnArenaPlay) return;
+      const want = state.arena.playing ? '⏸ Pause' : '▶ Play';
+      if (btnArenaPlay.textContent !== want) btnArenaPlay.textContent = want;
+    }, 250);
     document.getElementById('btnArenaStep').addEventListener('click', () => {
       if (window.W40K_SFX) window.W40K_SFX.unlock();
       if (state.arena) state.arena.stepOnce();
@@ -3012,15 +3148,19 @@
         recomputeAndRender(true);
         showToast(`⚡ First Strike Reversed: ${firstUnit.name} ${state.mode === 'melee-duel' ? 'strikes' : 'shoots & strikes'} first!`);
       } else {
-        // In one-way volley modes (Shooting / Fighting / Shoot -> Fight), swap sides while preserving exact unit sizes!
+        // In one-way volley modes (Shooting / Fighting / Shoot -> Fight), swap sides while preserving exact unit sizes & cover!
         const prevA = state.attackerId;
         const prevD = state.defenderId;
         const prevAModels = state.attacker.models;
         const prevDModels = state.options.defender.models;
+        const prevDefA = { inCover: state.options.attacker.inCover, stealth: state.options.attacker.stealth, fnp: state.options.attacker.fnp, armorOfContempt: state.options.attacker.armorOfContempt, fightOnDeathOn: state.options.attacker.fightOnDeathOn };
+        const prevDefB = { inCover: state.options.defender.inCover, stealth: state.options.defender.stealth, fnp: state.options.defender.fnp, armorOfContempt: state.options.defender.armorOfContempt, fightOnDeathOn: state.options.defender.fightOnDeathOn };
         loadAttacker(prevD, false);
         setAttackerModelCount(prevDModels);
+        Object.assign(state.options.attacker, prevDefB);
         loadDefender(prevA, false);
         state.options.defender.models = prevAModels;
+        Object.assign(state.options.defender, prevDefA);
         recomputeAndRender(true);
         showToast(`⚡ Reversed First Shooter: ${state.attacker.name} (${prevDModels}) now attacks ${state.defender.name} (${prevAModels})!`);
       }
@@ -3083,16 +3223,20 @@
     document.getElementById('btnRollDice').addEventListener('click', rollWithAudio);
     document.getElementById('btnRollDiceSecondary').addEventListener('click', rollWithAudio);
 
-    // Swap units (preserves exact model counts on both sides!)
+    // Swap units (preserves exact model counts & Cover/Stealth states on both sides!)
     document.getElementById('btnSwapUnits').addEventListener('click', () => {
       const prevA = state.attackerId;
       const prevD = state.defenderId;
       const prevAModels = state.attacker.models;
       const prevDModels = state.options.defender.models;
+      const prevDefA = { inCover: state.options.attacker.inCover, stealth: state.options.attacker.stealth, fnp: state.options.attacker.fnp, armorOfContempt: state.options.attacker.armorOfContempt, fightOnDeathOn: state.options.attacker.fightOnDeathOn };
+      const prevDefB = { inCover: state.options.defender.inCover, stealth: state.options.defender.stealth, fnp: state.options.defender.fnp, armorOfContempt: state.options.defender.armorOfContempt, fightOnDeathOn: state.options.defender.fightOnDeathOn };
       loadAttacker(prevD, false);
       setAttackerModelCount(prevDModels);
+      Object.assign(state.options.attacker, prevDefB);
       loadDefender(prevA, false);
       state.options.defender.models = prevAModels;
+      Object.assign(state.options.defender, prevDefA);
       recomputeAndRender(true);
       showToast(`⇄ Swapped: ${state.attacker.name} now attacking ${state.defender.name}`);
     });
@@ -3133,6 +3277,29 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
+        return;
+      }
+      // Guard keyboard shortcuts while typing or while a modal dialog is open
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = e.target && e.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+      if (document.querySelector('.modal-backdrop.open')) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        toggleArenaPlayPause();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        if (window.W40K_SFX) window.W40K_SFX.unlock();
+        if (state.arena) state.arena.stepOnce();
+      } else if (e.key === 'r' || e.key === 'R') {
+        rollWithAudio();
+      } else if (e.key === 's' || e.key === 'S') {
+        const revBtn = document.getElementById('btnReverseFirst');
+        if (revBtn) revBtn.click();
+      } else if (e.key === 'm' || e.key === 'M') {
+        const sfxBtn = document.getElementById('btnArenaSfxToggle');
+        if (sfxBtn) sfxBtn.click();
       }
     });
 

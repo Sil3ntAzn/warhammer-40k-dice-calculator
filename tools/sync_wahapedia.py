@@ -716,8 +716,18 @@ def parse_unit_abilities(ds_ab_rows, abils_ref):
                 "name": "Stealth",
                 "role": "defender",
                 "defaultActive": True,
-                "description": "11th Ed Core Rule: Unit has Benefit of Cover (BS -1) and blocks [IGNORES COVER].",
+                "description": "11th Ed Core Rule (24.18): Unit has Benefit of Cover (BS -1) and blocks [IGNORES COVER].",
                 "effect": {"grantStealth": True},
+            })
+        elif low == "fights first" and "fights-first" not in seen:
+            seen.add("fights-first")
+            abilities.append({
+                "id": "core-fights-first",
+                "name": "Fights First",
+                "role": "both",
+                "defaultActive": True,
+                "description": "11th Ed Core Rule (24.13): Unit fights in the Fights First step of the Fight phase.",
+                "effect": {"fightsFirst": True},
             })
         elif low == "feel no pain" and param:
             m = re.search(r"(\d)", param)
