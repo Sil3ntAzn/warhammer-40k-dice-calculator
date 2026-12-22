@@ -501,7 +501,13 @@ def assign_model_key(name, faction, keywords, role, wounds):
     if faction == "Adeptus Custodes":
         if is_air:
             return "custodes-dropship"
-        if is_walk or any(x in n for x in ("dreadnought", "contemptor", "telemon", "achillus", "galatus")):
+        if "galatus" in n:
+            return "custodes-galatus"
+        if "achillus" in n:
+            return "custodes-achillus"
+        if "telemon" in n:
+            return "custodes-telemon"
+        if is_walk or any(x in n for x in ("dreadnought", "contemptor")):
             return "custodes-dreadnought"
         if "land raider" in n:
             return "sm-land-raider"
@@ -509,7 +515,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "custodes-grav-tank"
         if is_mounted or any(x in n for x in ("jetbike", "vertus", "dawneagle", "gyrfalcon")):
             return "custodes-jetbike"
-        if is_term or any(x in n for x in ("allarus", "aquilon", "trajann", "valerian", "warden")):
+        if any(x in n for x in ("trajann", "valerian", "shield-captain", "blade champion")):
+            return "custodes-trajann"
+        if is_term or any(x in n for x in ("allarus", "aquilon", "warden")):
             return "allarus-custodian"
         return "custodian-guard"
 
@@ -517,8 +525,10 @@ def assign_model_key(name, faction, keywords, role, wounds):
     if faction == "Grey Knights":
         if is_air:
             return "sm-gunship"
-        if is_walk or "dreadknight" in n or "dreadnought" in n:
-            return "redemptor-dreadnought" if "dreadnought" in n else "dreadknight"
+        if "dreadnought" in n:
+            return "gk-venerable-dread"
+        if is_walk or "dreadknight" in n:
+            return "dreadknight"
         if is_veh or any(x in n for x in ("land raider", "rhino", "razorback")):
             return "sm-land-raider"
         return "grey-knight-term"
@@ -532,7 +542,15 @@ def assign_model_key(name, faction, keywords, role, wounds):
         if "guilliman" in n:
             return "sm-guilliman"
         if is_walk or "dreadnought" in n or "invictor" in n:
-            return "ballistus-dreadnought" if ("ballistus" in n or "deredeo" in n) else "redemptor-dreadnought"
+            if "death company" in n:
+                return "ba-dc-dread"
+            if "wulfen" in n or (faction == "Space Wolves" and "dreadnought" in n):
+                return "sw-wulfen-dread"
+            if "brutalis" in n:
+                return "sm-brutalis-dread"
+            if "ballistus" in n or "deredeo" in n:
+                return "ballistus-dreadnought"
+            return "redemptor-dreadnought"
         if any(x in n for x in ("land raider", "repulsor", "vindicator", "predator", "whirlwind", "rhino", "razorback", "spartan", "kratos", "sicaran", "fellblade", "falchion", "mastodon")):
             return "sm-land-raider"
         if "invader atv" in n:
@@ -541,7 +559,16 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "gladiator-tank"
         if is_mounted:
             return "sw-thunderwolf" if "thunderwolf" in n else "sm-outrider-bike"
-        if faction == "Blood Angels" and (is_jump or any(x in n for x in ("sanguin", "dante", "astorath", "lemartes", "death company"))):
+        # Iconic Space Marine Leader & Support Character sprites (never clone plain Intercessors!)
+        if "apothecary" in n or "sanguinary priest" in n:
+            return "sm-apothecary"
+        if "chaplain" in n or "judiciar" in n or "asmodai" in n or "grimaldus" in n or "astorath" in n or "lemartes" in n:
+            return "sm-chaplain"
+        if "librarian" in n or "tigurius" in n or "ezekiel" in n or "mephiston" in n or "njal" in n:
+            return "sm-librarian"
+        if "lieutenant" in n or "castellan" in n:
+            return "sm-lieutenant"
+        if faction == "Blood Angels" and (is_jump or any(x in n for x in ("sanguin", "dante", "death company"))):
             return "ba-sanguinary-guard"
         if faction == "Dark Angels" and (is_term or any(x in n for x in ("deathwing", "lion", "belial", "inner circle"))):
             return "da-deathwing-knight"
@@ -551,8 +578,12 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "sm-jump-marine"
         if is_term:
             return "eradicator" if any(x in n for x in ("eradicator", "aggressor", "heavy intercessor", "gravis", "centurion")) else "terminator"
-        if any(x in n for x in ("bladeguard", "sword brethren", "crusader", "champion", "judiciar", "chaplain", "helbrecht", "grimaldus", "calgar")):
+        if any(x in n for x in ("captain", "helbrecht", "calgar", "azrael", "lazarus", "ventris", "sicarius", "he'stan", "adrax", "kantor", "kaius", "ancient", "techmarine")):
+            return "sm-captain"
+        if any(x in n for x in ("bladeguard", "sword brethren", "crusader", "champion")):
             return "bladeguard"
+        if "CHARACTER" in kw and is_inf:
+            return "sm-captain"
         if any(x in n for x in ("hellblaster", "desolation", "devastator", "eliminator")):
             return "hellblaster"
         if any(x in n for x in ("assault", "reiver", "vanguard", "incursor")):
@@ -579,9 +610,13 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "meganob"
         if any(x in n for x in ("flash git", "loota", "burna", "tankbusta", "mek")):
             return "flash-git"
+        if "painboy" in n or "painboss" in n:
+            return "ork-painboy"
+        if "weirdboy" in n or "wurrboy" in n:
+            return "ork-weirdboy"
         if any(x in n for x in ("warboss", "boss", "mozrog", "zodgrod", "snikrot")):
             return "ork-warboss"
-        if "nob" in n or "breaka" in n:
+        if "nob" in n or "breaka" in n or "runtherd" in n or "CHARACTER" in kw:
             return "ork-nob"
         return "ork-boyz"
 
@@ -673,12 +708,16 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "paragon-warsuit"
         if is_veh or any(x in n for x in ("immolator", "castigator", "exorcist", "rhino")):
             return "sororitas-tank"
+        if any(x in n for x in ("hospitaller", "dialogus", "imagifier", "dogmata", "canoness", "palatine", "junith", "celestine", "aestred")):
+            return "as-hospitaller"
         return "sister-of-battle"
 
     # Adeptus Mechanicus
     if faction == "Adeptus Mechanicus":
         if is_air or "archaeopter" in n:
             return "admech-archaeopter"
+        if "datasmith" in n or ("CHARACTER" in kw and is_inf and "cawl" not in n):
+            return "skitarii"
         if is_walk or (not is_inf and any(x in n for x in ("onager", "dunecrawler", "ironstrider", "sydonian dragoon", "dragoon"))):
             return "admech-dunecrawler"
         if is_veh or (not is_inf and any(x in n for x in ("skorpius", "disintegrator", "dunerider"))):
@@ -743,6 +782,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "tyr-carnifex"
         if is_mon or wounds >= 8:
             return "hive-tyrant"
+        if "winged tyranid prime" in n or "tyranid prime" in n:
+            return "tyr-winged-prime"
         if any(x in n for x in ("genestealer", "broodlord", "lictor", "deathleaper", "leaper", "hormagaunt", "ravener", "tyranid warrior")):
             return "tyr-genestealer"
         return "termagant"
@@ -761,7 +802,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "necron-lokhust"
         if is_veh or (not is_inf and any(x in n for x in ("doomsday ark", "ghost ark", "barge"))):
             return "doomsday-ark"
-        if any(x in n for x in ("skorpekh", "hexmark", "ophydian", "wraith", "lychguard", "praetorian", "overlord", "lord", "imotekh", "trazyn", "orikan", "flayed")):
+        if any(x in n for x in ("plasmancer", "technomancer", "chronomancer", "psychomancer", "geomancer", "orikan", "illuminor", "cryptek")):
+            return "necron-cryptek"
+        if any(x in n for x in ("skorpekh", "hexmark", "ophydian", "wraith", "lychguard", "praetorian", "overlord", "lord", "imotekh", "trazyn", "flayed")):
             return "skorpekh"
         return "necron-warriors"
 
@@ -1512,7 +1555,7 @@ def parse_leading_buff_effect(name, desc):
         eff["woundReroll"] = "ones"; parts.append("RR Wound 1s")
     elif re.search(r"re-roll (?:the |a )?wound rolls?", dlow):
         eff["woundReroll"] = "failed"; parts.append("RR Wounds")
-    if re.search(r"unmodified hit roll of 5\+.*?critical hit", dlow):
+    if re.search(r"unmodifi?ed hit roll of 5\+.*?critical hit", dlow):
         eff["critHitOn"] = 5; parts.append("Crit Hit 5+")
 
     # Defensive unit-wide leading buffs
@@ -1543,8 +1586,88 @@ def parse_leading_buff_effect(name, desc):
     }
 
 
+def make_beginner_ability_tip(name, desc, eff):
+    """Generate a plain-English beginner explanation for any Warhammer 40K Leader/Support ability."""
+    dlow = (desc or "").lower()
+    tips = []
+    if re.search(r"(heals?|regains?|return up to|return .*? destroyed .*? model)", dlow):
+        tips.append("🩹 Healing / Revive: Restores lost wounds or brings back slain Bodyguard models so your squad stays in the fight longer.")
+    if eff.get("grantLethalHits"):
+        cond = eff.get("lethalCondition")
+        tips.append(f"🎯 Auto-Wounds on Hit 6s ([LETHAL HITS]{' vs ' + cond if cond else ''}): Rolling an unmodified 6 to Hit skips the Wound roll completely — awesome against high-Toughness enemies!")
+    if eff.get("grantSustainedHits"):
+        tips.append(f"💥 Bonus Hits on 6s ([SUSTAINED HITS {eff['grantSustainedHits']}]): Every Critical Hit creates {eff['grantSustainedHits']} extra automatic hit(s).")
+    if eff.get("grantDevastatingWounds"):
+        tips.append("⚡ Armor-Piercing Crits ([DEVASTATING WOUNDS]): Critical Wounds bypass Armor & Invulnerable saves (capped at 1 model per crit).")
+    if eff.get("fightsFirst"):
+        tips.append("⚔️ Strikes First in Melee: Your squad fights before normal enemy units even when the enemy charges you or combat continues into Round 2+!")
+    if eff.get("grantFnp"):
+        tips.append(f"🛡️ Extra Damage Save (Feel No Pain {eff['grantFnp']}+): Roll a D6 for each wound taken — on a {eff['grantFnp']}+, ignore that wound!")
+    if eff.get("grantInv"):
+        tips.append(f"✨ Invulnerable Save ({eff['grantInv']}++): Armor-piercing AP can never worsen your save past {eff['grantInv']}+.")
+    if eff.get("grantStealth") or eff.get("grantCover"):
+        tips.append("🌫️ Harder to Shoot: Worsens enemy ranged BS by 1 (and Stealth even blocks enemy [IGNORES COVER] guns!).")
+    if eff.get("hitMod") or eff.get("woundMod") or eff.get("hitReroll") or eff.get("woundReroll") or eff.get("critHitOn"):
+        boosts = []
+        if eff.get("hitMod"): boosts.append("+1 to Hit")
+        if eff.get("woundMod"): boosts.append("+1 to Wound")
+        if eff.get("critHitOn") == 5: boosts.append("Critical Hits on 5+")
+        if eff.get("hitReroll"): boosts.append("Re-roll Hits")
+        if eff.get("woundReroll"): boosts.append("Re-roll Wounds")
+        tips.append(f"🎲 Accuracy Boost ({', '.join(boosts)}): Makes your squad's attacks far more consistent and lethal.")
+    if eff.get("addA") or eff.get("addS") or eff.get("apMod") or eff.get("grantLance"):
+        pows = []
+        if eff.get("addA"): pows.append("+1 Attack")
+        if eff.get("addS"): pows.append("+1 Strength")
+        if eff.get("apMod"): pows.append("better AP")
+        if eff.get("grantLance"): pows.append("+1 Wound on Charge ([LANCE])")
+        tips.append(f"💪 Harder-Hitting Attacks ({', '.join(pows)}): Directly ramps up how many wounds your squad deals.")
+    if eff.get("defHitPenalty") or eff.get("minusOneToWound"):
+        tips.append("🛡️ Harder to Kill: Weakens incoming enemy attack rolls targeting this squad.")
+    if not tips:
+        if re.search(r"(?:has|add)\s*\+\d+\s*w\b|add \d+ to (?:the )?wounds characteristic", dlow):
+            tips.append("❤️ Extra Wounds: Boosts this character's Wounds characteristic so they can absorb more damage.")
+        elif re.search(r"(\d)\+\s*(?:insv|invulnerable)", dlow):
+            m_i = re.search(r"(\d)\+\s*(?:insv|invulnerable)", dlow)
+            tips.append(f"✨ {m_i.group(1)}++ Invulnerable Save: Gives this character a {m_i.group(1)}+ save that enemy AP can never make worse.")
+        elif "objective" in dlow and ("secured" in dlow or "remains under your control" in dlow):
+            tips.append("🚩 Sticky Objectives: Keeps an objective under your control even after your squad moves away.")
+        elif "objective control" in dlow or "+1 oc" in dlow or "add 1 to the oc" in dlow:
+            tips.append("🚩 Objective Control Boost: Increases your squad's OC so you win control of contested objectives.")
+        elif "command point" in dlow or "stratagem" in dlow or "combat doctrine" in dlow or "order" in dlow:
+            tips.append("⚡ Tactical / Command Buff: Grants free Doctrines/Orders or saves Command Points (CP) when using Stratagems.")
+        elif "battle-shock" in dlow or "leadership" in dlow:
+            tips.append("🧠 Morale Protection: Helps prevent Battle-shock so your squad keeps holding objectives and using Stratagems.")
+        elif any(k in dlow for k in ("advance", "fall back", "charge", "strategic reserves", "deep strike", "teleport", "move")):
+            tips.append("🏃 Mobility & Positioning: Helps this unit move faster, redeploy, or still act after Advancing/Falling Back.")
+        elif "mortal wound" in dlow:
+            tips.append("🔥 Bonus Direct Damage: Inflicts extra Mortal Wounds that bypass enemy Armor & Invulnerable saves.")
+        elif "miracle dice" in dlow or "fate dice" in dlow or "pain token" in dlow or "cabal" in dlow or "oath" in dlow:
+            tips.append("✨ Faction Resource Synergy: Generates or enhances your army's special faction mechanic.")
+        else:
+            when = "Passive squad ability"
+            if "command phase" in dlow: when = "Triggers in your Command phase"
+            elif "movement phase" in dlow: when = "Triggers in the Movement phase"
+            elif "shooting phase" in dlow: when = "Triggers in the Shooting phase"
+            elif "charge phase" in dlow: when = "Triggers in the Charge phase"
+            elif "fight phase" in dlow: when = "Triggers in the Fight phase"
+            tips.append(f"💡 {when}: Read the official rule above to activate this character's special tabletop bonus.")
+    return " ".join(tips[:2])
+
+
 def compile_leader_rules(cache_dir, factions_map, sources_map):
-    """Build official 11th Ed Leader -> Bodyguard attachment table & Leading combat buffs."""
+    """Build official 11th Ed Leader (24.22) & Support (24.34) attachment table, abilities & beginner tips."""
+    # Detect Support core ability ID dynamically from Abilities.csv
+    support_ab_ids = set()
+    for ar in load_csv(cache_dir, "Abilities.csv"):
+        if strip_html(ar.get("name") or "").lower() == "support":
+            support_ab_ids.add((ar.get("id") or "").strip())
+
+    ds_has_support_ab = set()
+    for r in load_csv(cache_dir, "Datasheets_abilities.csv"):
+        if (r.get("ability_id") or "").strip() in support_ab_ids:
+            ds_has_support_ab.add((r.get("datasheet_id") or "").strip())
+
     ds_info = {}
     for row in load_csv(cache_dir, "Datasheets.csv"):
         if row.get("virtual") == "true":
@@ -1562,15 +1685,27 @@ def compile_leader_rules(cache_dir, factions_map, sources_map):
         if not name:
             continue
         footer = strip_html(row.get("leader_footer") or "")
+        is_support = (str(row.get("is_support") or "").strip().lower() == "true") or (row["id"] in ds_has_support_ab)
+        footer_colead = bool(footer and ("even if" in footer.lower() or "already been attached" in footer.lower() or "one other leader" in footer.lower()))
+        can_colead = is_support or footer_colead
+        if is_support:
+            colead_note = "11th Ed Support (Rule 24.34): Can attach to a Bodyguard squad even if 1 primary Leader (like a Captain or Warboss) is ALREADY attached! (Max 1 Leader + 1 Support per squad.)"
+        elif footer_colead:
+            colead_note = f"Co-Leader Rule: {footer}"
+        else:
+            colead_note = "11th Ed Leader (Rule 24.22): Leads 1 eligible Bodyguard squad. You can ALSO attach 1 Support character (e.g. Apothecary, Lieutenant, Painboy) to the same squad!"
         ds_info[row["id"]] = {
             "name": name,
             "faction": display_faction,
             "baseFaction": fname,
             "footer": footer,
-            "canCoLead": bool(footer and ("even if" in footer.lower() or "already been attached" in footer.lower())),
+            "isSupport": is_support,
+            "canCoLead": can_colead,
+            "role": "support" if can_colead else "leader",
+            "coLeadNote": colead_note,
         }
 
-    # Build Leader -> CanLead list first from Datasheets_leader.csv
+    # Build Leader -> CanLead list from Datasheets_leader.csv
     pairs_by_leader = defaultdict(set)
     leader_csv = os.path.join(cache_dir, "Datasheets_leader.csv")
     if os.path.exists(leader_csv):
@@ -1580,32 +1715,43 @@ def compile_leader_rules(cache_dir, factions_map, sources_map):
             if lid in ds_info and aid in ds_info:
                 pairs_by_leader[lid].add(ds_info[aid]["name"])
 
-    # Index unit-wide Leading abilities on official Leaders (10th-transition 'leading a unit' AND 11th Ed 'this unit's / this unit has')
+    # Index BOTH combat leadBuffs AND ALL official datasheet/psychic/wargear abilities with beginner guides!
     lead_buffs_by_ds = defaultdict(list)
+    all_abilities_by_ds = defaultdict(list)
+    seen_ab_by_ds = defaultdict(set)
     for r in load_csv(cache_dir, "Datasheets_abilities.csv"):
         did = r.get("datasheet_id")
         if did not in pairs_by_leader:
             continue
+        aname = strip_html(r.get("name") or "")
         desc = strip_html(r.get("description") or "")
-        dlow = desc.lower()
-        if not desc:
+        atype = strip_html(r.get("type") or "Datasheet")
+        if not aname or not desc:
             continue
-        # Only capture unit-wide buffs (skip self-only 'this model has' wargear rules like Storm Shield)
+        if aname.lower() in ("leader", "support", "lone operative", "deep strike", "scouts"):
+            continue
+        if aname.lower() in seen_ab_by_ds[did]:
+            continue
+        seen_ab_by_ds[did].add(aname.lower())
+
+        dlow = desc.lower()
+        parsed = parse_leading_buff_effect(aname, desc)
+        clean_desc = desc[:480] + ("…" if len(desc) > 480 else "")
+        parsed["description"] = clean_desc
+        parsed["type"] = "Psychic" if "psychic" in atype.lower() else ("Wargear" if "wargear" in atype.lower() else "Datasheet")
+        parsed["beginnerTip"] = make_beginner_ability_tip(aname, desc, parsed["effect"])
+        all_abilities_by_ds[did].append(parsed)
+
+        # Unit-wide combat buffs apply automatically to the Attached Unit in the Dice Engine!
         is_unit_wide = (
             "leading a unit" in dlow
             or "this unit's" in dlow
+            or "this unit’s" in dlow
             or "this unit has" in dlow
             or "models in this unit" in dlow
             or "models in that unit" in dlow
         )
-        if not is_unit_wide:
-            continue
-        aname = strip_html(r.get("name") or "")
-        if not aname or aname.lower() in ("leader", "lone operative", "deep strike", "scouts"):
-            continue
-        parsed = parse_leading_buff_effect(aname, desc)
-        # Keep if it has a real combat effect OR explicitly says 'leading a unit'
-        if parsed["effect"] or "leading a unit" in dlow:
+        if is_unit_wide and (parsed["effect"] or "leading a unit" in dlow):
             lead_buffs_by_ds[did].append(parsed)
 
     leaders_out = {}
@@ -1614,16 +1760,24 @@ def compile_leader_rules(cache_dir, factions_map, sources_map):
         key = f"{info['faction'].lower()}|{re.sub(r'[^a-z0-9]+', '', info['name'].lower())}"
         sorted_targets = sorted(targets)
         if key in leaders_out:
-            merged = sorted(set(leaders_out[key]["canLead"]) | set(sorted_targets))
-            leaders_out[key]["canLead"] = merged
+            leaders_out[key]["canLead"] = sorted(set(leaders_out[key]["canLead"]) | set(sorted_targets))
+            if info["isSupport"]:
+                leaders_out[key]["isSupport"] = True
+                leaders_out[key]["canCoLead"] = True
+                leaders_out[key]["role"] = "support"
+                leaders_out[key]["coLeadNote"] = info["coLeadNote"]
             continue
         leaders_out[key] = {
             "name": info["name"],
             "faction": info["faction"],
-            "canLead": sorted_targets,
+            "role": info["role"],
+            "isSupport": info["isSupport"],
             "canCoLead": info["canCoLead"],
+            "coLeadNote": info["coLeadNote"],
+            "canLead": sorted_targets,
             "footer": info["footer"],
             "leadBuffs": lead_buffs_by_ds.get(lid, []),
+            "abilities": all_abilities_by_ds.get(lid, [])[:6],
         }
     return leaders_out
 

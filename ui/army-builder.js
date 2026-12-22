@@ -372,10 +372,14 @@
     for (const [bgId, list] of leadersByBody.entries()) {
       const bg = entryById.get(bgId);
       const uBg = bg && catalogById.get(bg.unitId);
+      const primaryCount = list.filter((x) => !(x.rule && (x.rule.isSupport || x.rule.canCoLead || x.rule.role === 'support'))).length;
+      const supportCount = list.length - primaryCount;
       if (list.length > 2) {
-        issues.push(`${uBg ? uBg.name : 'Unit'} has ${list.length} Leaders attached (max 2 even with Co-Leader rules).`);
-      } else if (list.length === 2 && !list.some((x) => x.rule && x.rule.canCoLead)) {
-        issues.push(`${uBg ? uBg.name : 'Unit'} has 2 Leaders attached, but neither has a Co-Leader attachment rule.`);
+        issues.push(`${uBg ? uBg.name : 'Unit'} has ${list.length} characters attached (11th Ed max: 1 👑 Leader + 1 ✚ Support).`);
+      } else if (list.length === 2 && primaryCount > 1) {
+        issues.push(`${uBg ? uBg.name : 'Unit'} has 2 Primary Leaders attached — 11th Ed (Rule 24.34) allows max 1 👑 Leader + 1 ✚ Support (e.g. Apothecary, Lieutenant, Painboy).`);
+      } else if (list.length === 2 && supportCount > 1 && !list.every((x) => x.rule && x.rule.footer && /even if/i.test(x.rule.footer))) {
+        issues.push(`${uBg ? uBg.name : 'Unit'} has 2 Support characters attached — 11th Ed (Rule 24.34) allows max 1 👑 Leader + 1 ✚ Support per squad.`);
       }
     }
 
@@ -1764,22 +1768,21 @@
           if (entry && unit && typeof this.onSendToArena === 'function') {
             let bgEntry = entry;
             let bgUnit = unit;
-            let ldrEntry = army.entries.find((x) => x.attachedToEntryId === entry.entryId) || null;
             if (entry.attachedToEntryId) {
               const targetBg = army.entries.find((x) => x.entryId === entry.attachedToEntryId);
               if (targetBg && catMap.get(targetBg.unitId)) {
                 bgEntry = targetBg;
                 bgUnit = catMap.get(targetBg.unitId);
-                ldrEntry = entry;
               }
             }
-            const ldrUnit = ldrEntry ? catMap.get(ldrEntry.unitId) : null;
-            const enhOwner = ldrEntry && ldrEntry.enhancementId ? ldrEntry : bgEntry;
+            const attachedEntries = army.entries.filter((x) => x.attachedToEntryId === bgEntry.entryId);
+            const attachedUnits = attachedEntries.map((x) => catMap.get(x.unitId)).filter(Boolean);
+            const enhOwner = attachedEntries.find((x) => x.enhancementId) || bgEntry;
             const detEnh = enhOwner.enhancementId
               ? allSelectedEnh.find((x) => x.id === enhOwner.enhancementId)
               : null;
             const resolvedEnh = this._resolveEnhancementForArena(detEnh, army.faction);
-            this.onSendToArena(side, bgUnit, bgEntry.models, resolvedEnh, selectedDets[0] || null, ldrUnit);
+            this.onSendToArena(side, bgUnit, bgEntry.models, resolvedEnh, selectedDets[0] || null, attachedUnits);
           }
           return;
         }
@@ -2106,6 +2109,9 @@
         const spriteUrl = this.MODELS ? this.MODELS.getSpriteUrl(u.modelKey, u.customPhotoUrl) : null;
         const inArmy = countMap.get(u.id) || 0;
         const isExternalFac = u.faction !== army.faction;
+        const catLdrRule = role === 'character' ? findLeaderRule(this.CODEX, u) : null;
+        const catIsSup = Boolean(catLdrRule && (catLdrRule.isSupport || catLdrRule.canCoLead || catLdrRule.role === 'support'));
+        const catCanLead = (catLdrRule && catLdrRule.canLead) || [];
 
         return `
           <div class="bf-cat-row">
@@ -2116,6 +2122,7 @@
               <div class="bf-cat-name">
                 <span>${esc(u.name)}</span>
                 ${inArmy ? `<span class="bf-qty-pill">×${inArmy}</span>` : ''}
+                ${catLdrRule ? `<span class="bf-attach-role-tag ${catIsSup ? 'support' : 'leader'}" title="${esc(catLdrRule.coLeadNote || '')}">${catIsSup ? '✚ SUPPORT' : '👑 LEADER'}</span>` : ''}
                 ${isExternalFac ? `<span class="bf-chap-pill">${esc(u.faction)}</span>` : ''}
               </div>
               <div class="bf-cat-meta">
@@ -2123,6 +2130,11 @@
                 <span>${startM}m · <strong>${startPts} pts</strong></span>
                 <span class="bf-mini-stats">T${u.stats.T} · ${u.stats.Sv}+${u.stats.Inv ? `/${u.stats.Inv}++` : ''} · ${u.stats.W}W</span>
               </div>
+              ${catCanLead.length ? `
+                <div class="bf-cat-attach-hint" title="Official Bodyguard units ${esc(u.name)} can attach to: ${esc(catCanLead.join(', '))}">
+                  🔗 Joins: ${esc(catCanLead.slice(0, 3).join(', '))}${catCanLead.length > 3 ? ` +${catCanLead.length - 3} more` : ''}${catIsSup ? ' · <strong style="color:#34d399;">Can join alongside a 👑 Leader</strong>' : ''}
+                </div>
+              ` : ''}
             </div>
             <button type="button" class="btn btn-sm btn-primary bf-add-btn" data-bf-add-unit="${esc(u.id)}">＋ Add</button>
           </div>
@@ -2186,6 +2198,7 @@
                 const activeEnh = e.enhancementId ? allEnh.find((x) => x.id === e.enhancementId) : null;
 
                 const ldrRule = isChar ? findLeaderRule(this.CODEX, u) : null;
+                const isSupportChar = Boolean(ldrRule && (ldrRule.isSupport || ldrRule.canCoLead || ldrRule.role === 'support'));
                 const eligibleBodies = (ldrRule && ldrRule.canLead && ldrRule.canLead.length)
                   ? army.entries.filter((bgE) => {
                       if (bgE.entryId === e.entryId) return false;
@@ -2193,10 +2206,21 @@
                       if (!bgU || !canLeaderLeadUnit(this.CODEX, u, bgU)) return false;
                       const curAttached = (attachedLeadersByBg.get(bgE.entryId) || []).filter((x) => x.entryId !== e.entryId);
                       if (curAttached.length === 0) return true;
-                      if (curAttached.length === 1 && ldrRule.canCoLead) return true;
+                      if (curAttached.length >= 2) return false;
+                      // 11th Ed Rule 24.34: 1 Primary Leader + 1 Support Character can ALWAYS attach together!
+                      const otherU = catMap.get(curAttached[0].unitId);
+                      const otherRule = otherU ? findLeaderRule(this.CODEX, otherU) : null;
+                      const otherIsSup = Boolean(otherRule && (otherRule.isSupport || otherRule.canCoLead || otherRule.role === 'support'));
+                      if (isSupportChar && !otherIsSup) return true;
+                      if (!isSupportChar && otherIsSup) return true;
+                      if (isSupportChar && ldrRule.footer && /even if/i.test(ldrRule.footer)) return true;
                       return false;
                     })
                   : [];
+                const eng = getEngine();
+                const bgEligibleChars = (!isChar && eng && eng.getEligibleAttachmentsForBodyguard)
+                  ? eng.getEligibleAttachmentsForBodyguard(this.CODEX, this.getCatalog() || [], u)
+                  : { leaders: [], supports: [] };
                 const attachedToBgEntry = e.attachedToEntryId ? army.entries.find((x) => x.entryId === e.attachedToEntryId) : null;
                 const attachedToBgUnit = attachedToBgEntry ? catMap.get(attachedToBgEntry.unitId) : null;
                 const myAttachedLeaders = attachedLeadersByBg.get(e.entryId) || [];
@@ -2237,8 +2261,9 @@
                           <strong class="bf-rc-name">${esc(u.name)}</strong>
                           ${u.faction !== army.faction ? `<span class="bf-chap-pill">${esc(u.faction)}</span>` : ''}
                           ${e.isWarlord ? `<span class="bf-warlord-pill">👑 WARLORD</span>` : ''}
+                          ${ldrRule ? `<span class="bf-attach-role-tag ${isSupportChar ? 'support' : 'leader'}" title="${esc(ldrRule.coLeadNote || '')}">${isSupportChar ? '✚ SUPPORT' : '👑 LEADER'}</span>` : ''}
                           ${activeEnh ? `<span class="bf-enh-tag">★ ${esc(activeEnh.name)} (+${activeEnh.pts}pts)</span>` : ''}
-                          ${attachedToBgUnit ? `<span class="bf-attached-pill">🔗 Leading: ${esc(attachedToBgUnit.name)}</span>` : ''}
+                          ${attachedToBgUnit ? `<span class="bf-attached-pill">🔗 ${isSupportChar ? 'Supporting' : 'Leading'}: ${esc(attachedToBgUnit.name)}</span>` : ''}
                           ${myAttachedLeaders.length ? `<span class="bf-attached-pill">🔗 Attached Unit (${combinedPts} pts total)</span>` : ''}
                         </div>
                         <div class="bf-rc-controls">
@@ -2257,16 +2282,17 @@
                           ` : ''}
 
                           ${ldrRule ? (eligibleBodies.length || attachedToBgEntry ? `
-                            <label class="bf-inline-lbl">🔗 Lead Unit
+                            <label class="bf-inline-lbl">${isSupportChar ? '✚ Support Unit' : '👑 Lead Unit'}
                               <select data-bf-attach="${esc(e.entryId)}">
                                 <option value="">Unattached (Solo)</option>
                                 ${eligibleBodies.map((bgE) => {
                                   const bgU = catMap.get(bgE.unitId);
-                                  return `<option value="${esc(bgE.entryId)}" ${e.attachedToEntryId === bgE.entryId ? 'selected' : ''}>${esc(bgU.name)} (${bgE.models}m)</option>`;
+                                  const hasOthers = (attachedLeadersByBg.get(bgE.entryId) || []).filter((x) => x.entryId !== e.entryId).length;
+                                  return `<option value="${esc(bgE.entryId)}" ${e.attachedToEntryId === bgE.entryId ? 'selected' : ''}>${esc(bgU.name)} (${bgE.models}m${hasOthers ? ' · +Co-Lead' : ''})</option>`;
                                 }).join('')}
                               </select>
                             </label>
-                          ` : `<span class="bf-leader-hint" title="Add one of these units to your roster to attach ${esc(u.name)}: ${esc(ldrRule.canLead.join(', '))}">🔗 Can lead: ${esc(ldrRule.canLead.slice(0, 3).join(', '))}${ldrRule.canLead.length > 3 ? ` +${ldrRule.canLead.length - 3}` : ''}</span>`) : ''}
+                          ` : `<span class="bf-leader-hint" title="Add one of these Bodyguard units to attach ${esc(u.name)}: ${esc(ldrRule.canLead.join(', '))}">🔗 Attaches to: ${esc(ldrRule.canLead.slice(0, 3).join(', '))}${ldrRule.canLead.length > 3 ? ` +${ldrRule.canLead.length - 3}` : ''}${isSupportChar ? ' · ✚ Can join a unit that ALREADY has a 👑 Leader' : ''}</span>`) : ''}
                         </div>
                       </div>
                       <div class="bf-rc-pts-col">
@@ -2281,14 +2307,22 @@
                           if (!lu) return '';
                           const lSpr = this.MODELS ? this.MODELS.getSpriteUrl(lu.modelKey, lu.customPhotoUrl) : null;
                           const lRule = findLeaderRule(this.CODEX, lu);
-                          const lBuffs = (lRule && lRule.leadBuffs ? lRule.leadBuffs : []).filter((b) => b.effect && Object.keys(b.effect).length);
+                          const lIsSup = Boolean(lRule && (lRule.isSupport || lRule.canCoLead || lRule.role === 'support'));
+                          const lAbils = (lRule && lRule.abilities && lRule.abilities.length) ? lRule.abilities : ((lRule && lRule.leadBuffs) || []);
                           const lEnh = le.enhancementId ? allEnh.find((x) => x.id === le.enhancementId) : null;
                           return `
                             <div class="bf-ab-row">
-                              <div class="bf-thumb" style="width:34px;height:34px;">${lSpr ? `<img src="${esc(lSpr)}" alt="${esc(lu.name)}" />` : ''}</div>
+                              <div class="bf-thumb" style="width:36px;height:36px;border-color:${lIsSup ? '#10b981' : 'var(--brass)'};">${lSpr ? `<img src="${esc(lSpr)}" alt="${esc(lu.name)}" />` : ''}</div>
                               <div class="bf-ab-info">
-                                <div><strong>👑 Led by ${esc(lu.name)}</strong>${lEnh ? ` <span class="bf-enh-tag">★ ${esc(lEnh.name)}</span>` : ''}</div>
-                                <div class="bf-ab-buffs">${lBuffs.length ? lBuffs.map((b) => `<span>★ ${esc(b.name)}: ${esc(b.summary)}</span>`).join(' · ') : 'Combined weapons, keywords &amp; Bodyguard wound screen'}</div>
+                                <div>
+                                  <span class="bf-attach-role-tag ${lIsSup ? 'support' : 'leader'}">${lIsSup ? '✚ SUPPORT' : '👑 LEADER'}</span>
+                                  <strong>${esc(lu.name)}</strong>${lEnh ? ` <span class="bf-enh-tag">★ ${esc(lEnh.name)}</span>` : ''}
+                                </div>
+                                <div class="bf-ab-buffs">
+                                  ${lAbils.length
+                                    ? lAbils.slice(0, 2).map((a) => `<div><strong>★ ${esc(a.name)}:</strong> ${esc(a.beginnerTip || a.summary || a.description)}</div>`).join('')
+                                    : 'Combined weapons, keywords &amp; Bodyguard wound screen'}
+                                </div>
                               </div>
                               <button type="button" class="btn btn-sm" data-bf-detach-leader="${esc(le.entryId)}" style="color:var(--danger);">✕ Detach</button>
                             </div>
@@ -2331,6 +2365,31 @@
                             </div>
                           `).join('')}
                         </div>
+                        ${ldrRule ? `
+                          <div class="bf-attach-guide-box">
+                            <div style="font-size:11.5px;margin-bottom:4px;">
+                              <span class="bf-attach-role-tag ${isSupportChar ? 'support' : 'leader'}">${isSupportChar ? '✚ SUPPORT (Rule 24.34)' : '👑 LEADER (Rule 24.22)'}</span>
+                              <span style="color:var(--muted);">${esc(ldrRule.coLeadNote || '')}</span>
+                            </div>
+                            <div style="font-size:11.5px;"><strong>🔗 Eligible Bodyguards (${ldrRule.canLead.length}):</strong> ${esc(ldrRule.canLead.join(', '))}</div>
+                            ${(ldrRule.abilities && ldrRule.abilities.length) ? `
+                              <div class="bf-ab-detail-list">
+                                ${ldrRule.abilities.map((ab) => `
+                                  <div class="bf-ab-detail-item">
+                                    <div><strong>★ ${esc(ab.name)}:</strong> ${esc(ab.description)}</div>
+                                    ${ab.beginnerTip ? `<div class="bf-ab-beginner"><strong>Beginner Guide:</strong> ${esc(ab.beginnerTip)}</div>` : ''}
+                                  </div>
+                                `).join('')}
+                              </div>
+                            ` : ''}
+                          </div>
+                        ` : ((bgEligibleChars.leaders.length || bgEligibleChars.supports.length) ? `
+                          <div class="bf-attach-guide-box">
+                            <div style="font-size:11.5px;font-weight:800;color:var(--brass);margin-bottom:3px;">🔗 Who Can Attach to ${esc(u.name)} (Max 1 👑 Leader + 1 ✚ Support):</div>
+                            ${bgEligibleChars.leaders.length ? `<div style="font-size:11.5px;"><strong style="color:var(--primary);">👑 Leaders (${bgEligibleChars.leaders.length}):</strong> ${bgEligibleChars.leaders.map((x) => esc(x.unit.name)).join(', ')}</div>` : ''}
+                            ${bgEligibleChars.supports.length ? `<div style="font-size:11.5px;margin-top:3px;"><strong style="color:#34d399;">✚ Support / 2nd Character (${bgEligibleChars.supports.length}):</strong> ${bgEligibleChars.supports.map((x) => esc(x.unit.name)).join(', ')}</div>` : ''}
+                          </div>
+                        ` : '')}
                         ${activeEnh ? `
                           <div class="bf-enh-detail-box">
                             <strong>★ ${esc(activeEnh.name)} (${activeEnh.pts} pts):</strong> ${esc(activeEnh.description)}

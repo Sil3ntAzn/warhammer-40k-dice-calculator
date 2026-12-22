@@ -602,7 +602,7 @@ test('Melee-Only Both-Sides Fight Duel (melee-duel): Zero shooting, both sides f
   approx(simMelee.winAProb + simMelee.winBProb + simMelee.drawProb, 1.0, 1e-6);
 });
 
-test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 121 HD-2D sprites, 925+ enhancements)', () => {
+test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 139 HD-2D sprites, 925+ enhancements)', () => {
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   assert.ok(fullRoster.length >= 1000, `Expected >= 1,000 official units, got ${fullRoster.length}`);
 
@@ -612,9 +612,9 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 121 
     assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
   }
 
-  // Verify ALL 121 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  // Verify ALL 139 HD-2D PNG sprite files exist on disk with valid PNG signatures
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 121, `Expected 121 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 139, `Expected 139 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const key of catalogKeys) {
     const m = MODELS.MODEL_CATALOG[key];
     const p = path.join(PROJECT_ROOT, m.sprite);
@@ -1017,7 +1017,9 @@ test('Strict Sprite Archetype & Scale Integrity Across All 1,010 Units (Zero Air
     'Orion Assault Dropship': 'custodes-dropship',
     'Ares Gunship': 'custodes-dropship',
     'Caladius Grav-Tank': 'custodes-grav-tank',
-    'Contemptor-Achillus Dreadnought': 'custodes-dreadnought',
+    'Contemptor-Achillus Dreadnought': 'custodes-achillus',
+    'Contemptor-Galatus Dreadnought': 'custodes-galatus',
+    'Telemon Heavy Dreadnought': 'custodes-telemon',
     'Vertus Praetors': 'custodes-jetbike',
     'Witchseeker Squad': 'custodian-guard',
     'Stormraven Gunship': 'sm-gunship',
@@ -1281,16 +1283,18 @@ test('Official 11th Ed Attached Units (Leader + Bodyguard): 311 Official Leaders
   const expAtt = ARMY_BUILDER.formatArmyExportText(attachedArmy, byIdMap, CODEX);
   assert.ok(expAtt.includes('Attached Leader → Leading Intercessor Squad'), 'Exported list must show attached Leader pairing');
 
-  // Two non-co-leader Characters attached to same Bodyguard must flag muster alert
-  const twoNonCoLdr = {
+  // Two Primary (non-Support) Leaders attached to same Bodyguard must flag muster alert,
+  // while 1 Primary Leader + 1 Support Character (Chaplain + Judiciar) is valid per 11th Ed Rule 24.34!
+  const captainSm = fullRoster.find((u) => u.faction === 'Space Marines' && u.name === 'Captain');
+  const twoPrimaryLdrs = {
     ...attachedArmy,
     entries: [
       { entryId: 'eL1', unitId: chaplain.id, models: 1, isWarlord: true, enhancementId: null, attachedToEntryId: 'eB1' },
-      { entryId: 'eL2', unitId: judiciar.id, models: 1, isWarlord: false, enhancementId: null, attachedToEntryId: 'eB1' },
+      { entryId: 'eL2', unitId: captainSm.id, models: 1, isWarlord: false, enhancementId: null, attachedToEntryId: 'eB1' },
       { entryId: 'eB1', unitId: intercessors.id, models: 5, isWarlord: false, enhancementId: null }
     ]
   };
-  assert.ok(ARMY_BUILDER.validateArmy(twoNonCoLdr, byIdMap, CODEX).issues.some((x) => x.includes('2 Leaders attached')), 'Must flag 2 non-co-leader Characters on one Bodyguard');
+  assert.ok(ARMY_BUILDER.validateArmy(twoPrimaryLdrs, byIdMap, CODEX).issues.some((x) => x.includes('2 Primary Leaders')), 'Must flag 2 Primary Leaders on one Bodyguard');
 
   // 5. Arena Canvas & HUD render combined Attached Unit cleanly with 👑 badge
   const noop = () => {};
@@ -1314,7 +1318,7 @@ test('Official 11th Ed Attached Units (Leader + Bodyguard): 311 Official Leaders
     const tlAtt = ENGINE.rollLiveTimeline({ attacker: attachedIntLt, defender: boyz, mode: 'duel', options: {} });
     arena.setMatchup({ unitA: attachedIntLt, unitB: boyz, options: {}, mode: 'duel', timeline: tlAtt, duelSim: null, autoPlay: false });
     arena.drawArena(1.2);
-    assert.ok(hudEl.innerHTML.includes('👑 +Lieutenant'), 'Wounds HUD must display 👑 +Lieutenant attached badge');
+    assert.ok(hudEl.innerHTML.includes('✚ +Lieutenant'), 'Wounds HUD must display ✚ +Lieutenant 11th Ed Support attached badge');
     assert.ok(hudEl.innerHTML.includes('BODYGUARD'), 'Wounds HUD must show Bodyguard + Leader wound split');
     arena.stopPlayback();
   } finally {
@@ -1612,6 +1616,137 @@ test('Suite 25: 40kstats Meta Stats, Goldilocks Balance Analytics & 144 Playable
   assert.ok(swSrc.includes('./ui/meta-stats.js'), 'sw.js must precache ui/meta-stats.js');
   const metaSync = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'meta-sync.json'), 'utf8'));
   assert.equal(metaSync.bundledLists, listEntries.length, 'meta-sync.json bundledLists must match meta-lists-11th.js count');
+});
+
+// ---------------------------------------------------------------------------
+// 26. 11th Ed Support (Rule 24.34), Distinct Sprites (Galatus/Achillus/Leaders) & Zero-Overlap Arena
+// ---------------------------------------------------------------------------
+test('Suite 26: 11th Ed Support (Rule 24.34) Dual Attachment, Distinct Dreadnought/Leader Sprites & Zero-Overlap Arena', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const findUnit = (faction, name) => fullRoster.find((u) => u.faction === faction && u.name.toLowerCase() === name.toLowerCase());
+
+  // 1. All 139 HD-2D PNG sprites exist on disk, render SVG fallbacks cleanly with zero ReferenceErrors, and distinct Dreadnoughts & Leaders do NOT clone each other
+  const pngCount = fs.readdirSync(path.join(PROJECT_ROOT, 'assets', 'sprites')).filter((f) => f.endsWith('.png')).length;
+  assert.ok(pngCount >= 139, `Expected >=139 HD-2D PNG sprites, found ${pngCount}`);
+  for (const mkey of Object.keys(MODELS.MODEL_CATALOG)) {
+    const html = MODELS.renderUnitModelSVG(mkey, { status: 'intact', facing: 'right' });
+    assert.ok(html.includes('<img') && html.includes('hd2d-sprite-img'), `Model "${mkey}" must render HD-2D sprite box cleanly`);
+  }
+
+  const achillus = findUnit('Adeptus Custodes', 'Contemptor-Achillus Dreadnought');
+  const galatus = findUnit('Adeptus Custodes', 'Contemptor-Galatus Dreadnought');
+  const telemon = findUnit('Adeptus Custodes', 'Telemon Heavy Dreadnought');
+  assert.ok(achillus && galatus && telemon, 'All 3 Custodes Dreadnoughts must exist');
+  assert.equal(achillus.modelKey, 'custodes-achillus');
+  assert.equal(galatus.modelKey, 'custodes-galatus');
+  assert.equal(telemon.modelKey, 'custodes-telemon');
+  assert.notEqual(achillus.modelKey, galatus.modelKey, 'Achillus and Galatus must use distinct bespoke sprites');
+
+  const intercessors = byId('sm-intercessor-squad');
+  const captain = findUnit('Space Marines', 'Captain');
+  const apothecary = findUnit('Space Marines', 'Apothecary');
+  const chaplain = findUnit('Space Marines', 'Chaplain');
+  const librarian = findUnit('Space Marines', 'Librarian');
+  const lieutenant = findUnit('Space Marines', 'Lieutenant');
+  const painboy = findUnit('Orks', 'Painboy');
+  const plasmancer = findUnit('Necrons', 'Plasmancer');
+  assert.equal(captain.modelKey, 'sm-captain');
+  assert.equal(apothecary.modelKey, 'sm-apothecary');
+  assert.equal(chaplain.modelKey, 'sm-chaplain');
+  assert.equal(librarian.modelKey, 'sm-librarian');
+  assert.equal(lieutenant.modelKey, 'sm-lieutenant');
+  assert.equal(painboy.modelKey, 'ork-painboy');
+  assert.equal(plasmancer.modelKey, 'necron-cryptek');
+  assert.notEqual(captain.modelKey, intercessors.modelKey, 'Captain must use a distinct sprite from Intercessor Squad');
+  assert.notEqual(apothecary.modelKey, captain.modelKey, 'Apothecary must use a distinct sprite from Captain');
+
+  // 2. Official 11th Ed SUPPORT (24.34) rules + full Abilities & plain-English beginner tips
+  const apoRule = ENGINE.findLeaderRule(CODEX, apothecary);
+  const capRule = ENGINE.findLeaderRule(CODEX, captain);
+  const painRule = ENGINE.findLeaderRule(CODEX, painboy);
+  const plasRule = ENGINE.findLeaderRule(CODEX, plasmancer);
+  assert.equal(apoRule.isSupport, true, 'Apothecary must be flagged as 11th Ed Support (Rule 24.34)');
+  assert.equal(apoRule.canCoLead, true, 'Apothecary must allow co-leading alongside a Primary Leader');
+  assert.equal(capRule.isSupport, false, 'Captain is a Primary Leader');
+  assert.equal(painRule.isSupport, true, 'Painboy must be flagged as 11th Ed Support');
+  assert.equal(plasRule.isSupport, true, 'Plasmancer must be flagged as 11th Ed Support');
+  assert.ok(apoRule.abilities.some((a) => a.name === 'Narthecium' && a.beginnerTip.length > 20), 'Apothecary must include Narthecium ability + beginner explanation');
+  assert.ok(plasRule.abilities.some((a) => a.name === 'Harbinger of Destruction' && a.effect && a.effect.critHitOn === 5), 'Plasmancer Harbinger of Destruction must parse 5+ Critical Hits');
+
+  const eligInter = ENGINE.getEligibleAttachmentsForBodyguard(CODEX, fullRoster, intercessors);
+  assert.ok(eligInter.leaders.some((x) => x.unit.name === 'Captain'), 'Captain must appear in Intercessor Squad Primary Leaders');
+  assert.ok(eligInter.supports.some((x) => x.unit.name === 'Apothecary'), 'Apothecary must appear in Intercessor Squad Support Characters');
+
+  // 3. Dual Attachment (Bodyguard + 👑 Captain + ✚ Apothecary) in Engine, Battle Forge Validation & Zero-Overlap Arena!
+  const dualUnit = ENGINE.buildAttachedUnit(intercessors, [captain, apothecary], [capRule, apoRule]);
+  assert.equal(dualUnit.attachedLeaders.length, 2, 'buildAttachedUnit must attach both Primary Leader and Support Character');
+  assert.equal(dualUnit.attachedLeader.name, 'Captain');
+  assert.equal(dualUnit.attachedSupport.name, 'Apothecary');
+  assert.ok(dualUnit.weapons.some((w) => w.name.startsWith('👑')), 'Primary Leader weapons must carry 👑 marker');
+  assert.ok(dualUnit.weapons.some((w) => w.name.startsWith('✚')), 'Support Character weapons must carry ✚ marker');
+
+  // Battle Forge validates 1 Leader + 1 Support as legal, while rejecting 2 Primary Leaders!
+  const catMap = new Map(fullRoster.map((u) => [u.id, u]));
+  const gladius = CODEX.DETACHMENTS.find((d) => d.faction === 'Space Marines');
+  const legalArmy = {
+    id: 'test-dual-legal', name: 'Dual Legal', faction: 'Space Marines', battleSize: 'strike-force',
+    detachmentId: gladius.id, detachmentIds: [gladius.id],
+    entries: [
+      { entryId: 'e-bg', unitId: intercessors.id, models: 5, isWarlord: false, enhancementId: null, attachedToEntryId: null },
+      { entryId: 'e-cap', unitId: captain.id, models: 1, isWarlord: true, enhancementId: null, attachedToEntryId: 'e-bg' },
+      { entryId: 'e-apo', unitId: apothecary.id, models: 1, isWarlord: false, enhancementId: null, attachedToEntryId: 'e-bg' }
+    ]
+  };
+  const vLegal = ARMY_BUILDER.validateArmy(legalArmy, catMap, CODEX);
+  assert.equal(vLegal.valid, true, `Captain + Apothecary + Intercessors must be 100% valid 11th Ed muster (issues: ${vLegal.issues.join('; ')})`);
+
+  const illegalTwoPrimaries = {
+    ...legalArmy,
+    entries: [
+      { entryId: 'e-bg', unitId: intercessors.id, models: 5, isWarlord: false, enhancementId: null, attachedToEntryId: null },
+      { entryId: 'e-cap', unitId: captain.id, models: 1, isWarlord: true, enhancementId: null, attachedToEntryId: 'e-bg' },
+      { entryId: 'e-chap', unitId: chaplain.id, models: 1, isWarlord: false, enhancementId: null, attachedToEntryId: 'e-bg' }
+    ]
+  };
+  const vIllegal = ARMY_BUILDER.validateArmy(illegalTwoPrimaries, catMap, CODEX);
+  assert.equal(vIllegal.valid, false, 'Two Primary Leaders (Captain + Chaplain) on one squad must be flagged invalid');
+
+  // Zero-Overlap Arena Slot Verification: Primary Leader MUST stand clearly ahead of every Bodyguard slot!
+  const noop = () => {};
+  const mockGrad = () => ({ addColorStop: noop });
+  const mockCtx = new Proxy(
+    { measureText: () => ({ width: 60 }), createLinearGradient: mockGrad, createRadialGradient: mockGrad },
+    { get: (t, p) => (p in t ? t[p] : noop), set: (t, p, v) => { t[p] = v; return true; } }
+  );
+  global.window = { W40K_MODELS: MODELS, W40K_DATASHEETS: DATA, devicePixelRatio: 1 };
+  global.requestAnimationFrame = () => 1;
+  const origGetSprite = MODELS.getModelSprite;
+  MODELS.getModelSprite = () => null;
+  try {
+    const arena = new ARENA.BattlefieldArena({
+      canvas: { width: 1000, height: 320, getContext: () => mockCtx, parentElement: { getBoundingClientRect: () => ({ width: 1000, height: 320 }) } },
+      hudEl: { innerHTML: '' },
+      consoleEl: { innerHTML: '' }
+    });
+    const tlDual = ENGINE.rollLiveTimeline({ attacker: dualUnit, defender: byId('ork-boyz'), mode: 'duel', options: {} });
+    arena.setMatchup({ unitA: dualUnit, unitB: byId('ork-boyz'), options: {}, mode: 'duel', timeline: tlDual, duelSim: null, autoPlay: false });
+    arena.drawArena(0.5);
+    const bodySlots = arena.lastSlotsA.filter((s) => !s.isLeaderSlot);
+    const ldrSlots = arena.lastSlotsA.filter((s) => s.isLeaderSlot);
+    assert.equal(bodySlots.length, 5, 'Should render 5 Bodyguard slots');
+    assert.equal(ldrSlots.length, 2, 'Should render BOTH Leader and Support commander slots');
+    const maxBodyX = Math.max(...bodySlots.map((s) => s.nx));
+    for (const ls of ldrSlots) {
+      assert.ok(ls.nx > maxBodyX + 0.025, `Commander slot (nx=${ls.nx.toFixed(3)}) must stand cleanly ahead of front-most Bodyguard (maxBodyX=${maxBodyX.toFixed(3)}) with zero overlap!`);
+    }
+    const distBetweenCommanders = Math.hypot(ldrSlots[0].nx - ldrSlots[1].nx, ldrSlots[0].ny - ldrSlots[1].ny);
+    assert.ok(distBetweenCommanders > 0.05, `Leader and Support slots must be cleanly separated (dist=${distBetweenCommanders.toFixed(3)})`);
+    arena.stopPlayback();
+  } finally {
+    MODELS.getModelSprite = origGetSprite;
+    delete global.window;
+    delete global.requestAnimationFrame;
+  }
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

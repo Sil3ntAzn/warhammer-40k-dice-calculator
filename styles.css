@@ -4530,6 +4530,177 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .meta-empty.sm { padding: 12px; font-size: 12px; }
 
+.leader-attached-card.is-support {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: color-mix(in srgb, rgba(16, 185, 129, 0.08) 50%, var(--card));
+}
+.leader-thumb.support {
+  border-color: #10b981;
+  background: radial-gradient(circle at 50% 70%, rgba(16, 185, 129, 0.18), var(--bg));
+}
+.leader-attach-bar.is-support-box {
+  border-color: rgba(16, 185, 129, 0.55);
+}
+.leader-role-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.leader-role-pill,
+.bf-attach-role-tag {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.leader-role-pill.primary,
+.bf-attach-role-tag.leader {
+  background: rgba(234, 179, 8, 0.18);
+  color: var(--primary);
+  border: 1px solid var(--brass);
+}
+.leader-role-pill.support,
+.bf-attach-role-tag.support {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.55);
+}
+[data-theme="light"] .leader-role-pill.support,
+[data-theme="light"] .bf-attach-role-tag.support {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.14);
+}
+.leader-role-note,
+.leader-role-note-sm {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.leader-role-note-sm { font-size: 11px; }
+.leader-canlead-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.leader-canlead-lbl {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--fg);
+}
+.leader-canlead-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.leader-bg-chip {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.leader-bg-chip:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+.leader-bg-chip.static { cursor: default; opacity: 0.85; }
+.leader-elig-summary {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+  padding: 6px 9px;
+  background: var(--bg);
+  border: 1px dashed var(--border-strong);
+  border-radius: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.leader-beginner-inline { font-style: italic; opacity: 0.9; }
+.leader-abilities-list,
+.bf-ab-detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 5px;
+}
+.leader-ability-item,
+.bf-ab-detail-item {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 8px;
+  font-size: 11.5px;
+  line-height: 1.42;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.leader-ab-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.leader-ab-desc { color: var(--muted); font-size: 11px; }
+.leader-ab-tip,
+.bf-ab-beginner {
+  font-size: 11px;
+  color: var(--fg);
+  background: rgba(56, 189, 248, 0.09);
+  border-left: 2.5px solid #38bdf8;
+  padding: 3px 7px;
+  border-radius: 4px;
+}
+[data-theme="light"] .leader-ab-tip,
+[data-theme="light"] .bf-ab-beginner {
+  background: rgba(2, 132, 199, 0.09);
+}
+.leader-hud-pill.support-pill {
+  background: rgba(16, 185, 129, 0.22) !important;
+  border-color: #10b981 !important;
+  color: #a7f3d0 !important;
+}
+[data-theme="light"] .leader-hud-pill.support-pill {
+  color: #065f46 !important;
+}
+.model-token.tok-leader {
+  border-color: var(--brass) !important;
+  box-shadow: 0 0 8px rgba(234, 179, 8, 0.22);
+}
+.model-token.tok-support {
+  border-color: #10b981 !important;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.22);
+}
+.bf-cat-attach-hint {
+  font-size: 10.5px;
+  color: var(--muted);
+  line-height: 1.3;
+  margin-top: 1px;
+}
+.bf-attach-guide-box {
+  background: var(--bg);
+  border: 1px solid var(--brass-dim);
+  border-radius: 7px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 /* Mobile Phone Polish for Meta Stats Tab (Zero Horizontal Overflow!) */
 @media (max-width: 768px) {
   .meta-header { padding: 11px 10px 0; gap: 10px; }

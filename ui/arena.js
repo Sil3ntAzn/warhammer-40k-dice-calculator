@@ -445,10 +445,14 @@
       this.sparks = [];
 
       if (this.timeline) {
-        const ldrA = this.unitA && this.unitA.attachedLeader;
-        const ldrB = this.unitB && this.unitB.attachedLeader;
-        const ldrMaxHpA = ldrA ? (Number(ldrA.models) || 1) * (Number(ldrA.stats && ldrA.stats.W) || 4) : 0;
-        const ldrMaxHpB = ldrB ? (Number(ldrB.models) || 1) * (Number(ldrB.stats && ldrB.stats.W) || 4) : 0;
+        const ldrsA = (this.unitA && Array.isArray(this.unitA.attachedLeaders) && this.unitA.attachedLeaders.length)
+          ? this.unitA.attachedLeaders
+          : (this.unitA && this.unitA.attachedLeader ? [this.unitA.attachedLeader] : []);
+        const ldrsB = (this.unitB && Array.isArray(this.unitB.attachedLeaders) && this.unitB.attachedLeaders.length)
+          ? this.unitB.attachedLeaders
+          : (this.unitB && this.unitB.attachedLeader ? [this.unitB.attachedLeader] : []);
+        const ldrMaxHpA = ldrsA.reduce((s, c) => s + (Number(c.models) || 1) * (Number(c.stats && c.stats.W) || 4), 0);
+        const ldrMaxHpB = ldrsB.reduce((s, c) => s + (Number(c.models) || 1) * (Number(c.stats && c.stats.W) || 4), 0);
         this.dispA = {
           hp: this.timeline.maxHpA, maxHp: this.timeline.maxHpA,
           models: this.timeline.startModelsA, maxModels: this.timeline.startModelsA,
@@ -1720,28 +1724,37 @@
       const otherUnit = isA ? this.unitB : this.unitA;
       const otherMeta = this.MODELS.MODEL_CATALOG[otherUnit.modelKey] || { heightMm: 39 };
 
-      // EXACT 1-to-1 MODEL COUNT (Bodyguard models + optional Attached Character Leader!)
-      const attachedLdr = unit.attachedLeader || null;
+      // EXACT 1-to-1 MODEL COUNT (Bodyguard models + optional 11th Ed Attached Leader & Support Characters!)
+      const attachedChars = (Array.isArray(unit.attachedLeaders) && unit.attachedLeaders.length)
+        ? unit.attachedLeaders
+        : (unit.attachedLeader ? [unit.attachedLeader] : []);
+      const attachedLdr = attachedChars[0] || null;
+      const totalLdrModels = attachedChars.reduce((s, c) => s + Math.max(1, Number(c.models) || 1), 0);
       const totalModels = Math.max(1, Math.round(disp.maxModels || unit.models || 1));
       const aliveModels = Math.max(0, Math.min(totalModels, Math.round(disp.models || 0)));
       const bodyTotal = disp.maxBodyguardModels !== undefined
         ? Math.max(1, Math.round(disp.maxBodyguardModels))
-        : (attachedLdr ? Math.max(1, totalModels - (attachedLdr.models || 1)) : totalModels);
+        : (attachedLdr ? Math.max(1, totalModels - totalLdrModels) : totalModels);
       const bodyAlive = disp.bodyguardModels !== undefined
         ? Math.max(0, Math.min(bodyTotal, Math.round(disp.bodyguardModels)))
         : Math.min(bodyTotal, aliveModels);
-      const leaderAlive = Boolean(attachedLdr && (disp.leaderModels !== undefined ? disp.leaderModels > 0 : disp.hp > 0));
+      const aliveLeaderCount = disp.leaderModels !== undefined
+        ? Math.max(0, Math.round(disp.leaderModels))
+        : (attachedLdr && disp.hp > 0 ? totalLdrModels : 0);
       const isEliminated = disp.hp <= 0;
 
-      // Load attached Leader's dedicated HD-2D sprite too!
-      const leaderSprite = attachedLdr ? this.MODELS.getModelSprite(attachedLdr.modelKey, attachedLdr.customPhotoUrl) : null;
-      const leaderMeta = attachedLdr ? (this.MODELS.MODEL_CATALOG[attachedLdr.modelKey] || { heightMm: 42 }) : null;
+      // Preload every attached Leader / Support character's dedicated HD-2D sprite & proportional size!
+      const charRenderList = attachedChars.map((c) => {
+        const spr = this.MODELS.getModelSprite(c.modelKey, c.customPhotoUrl);
+        const cMeta = this.MODELS.MODEL_CATALOG[c.modelKey] || { heightMm: 42 };
+        return { char: c, sprite: spr, heightMm: c.heightMm || cMeta.heightMm || 44 };
+      });
 
       // TRUE PROPORTIONAL TABLETOP SIZING using authentic miniature height in mm!
       const hA = unit.heightMm || meta.heightMm || 39;
       const hOther = otherUnit.heightMm || otherMeta.heightMm || 39;
-      const hLdr = attachedLdr ? (attachedLdr.heightMm || (leaderMeta && leaderMeta.heightMm) || 44) : 0;
-      const maxPairMm = Math.max(hA, hOther, hLdr, 58);
+      const hLdrMax = charRenderList.reduce((mx, x) => Math.max(mx, x.heightMm), 0);
+      const maxPairMm = Math.max(hA, hOther, hLdrMax, 58);
       const maxPixelHeight = Math.min(H * 0.72, 206);
       const relRatio = Math.pow(hA / maxPairMm, 0.78);
       const squadCrowdFactor = totalModels === 1 ? 1.0
@@ -1758,12 +1771,14 @@
         : 1.0;
       const spriteW = Math.min(spriteH * aspect, W * 0.36);
 
-      const ldrRelRatio = attachedLdr ? Math.pow(hLdr / maxPairMm, 0.78) : 0;
-      const ldrH = attachedLdr ? Math.max(minH + 6, Math.min(maxPixelHeight, maxPixelHeight * ldrRelRatio * Math.min(1, squadCrowdFactor + 0.08))) : 0;
-      const ldrAspect = (leaderSprite && leaderSprite.naturalWidth && leaderSprite.naturalHeight)
-        ? (leaderSprite.naturalWidth / leaderSprite.naturalHeight)
-        : 1.0;
-      const ldrW = attachedLdr ? Math.min(ldrH * ldrAspect, W * 0.32) : 0;
+      for (const cr of charRenderList) {
+        const cRatio = Math.pow(cr.heightMm / maxPairMm, 0.78);
+        cr.h = Math.max(minH + 5, Math.min(maxPixelHeight, maxPixelHeight * cRatio * Math.min(1, squadCrowdFactor + 0.08)));
+        const cAsp = (cr.sprite && cr.sprite.naturalWidth && cr.sprite.naturalHeight)
+          ? (cr.sprite.naturalWidth / cr.sprite.naturalHeight)
+          : 1.0;
+        cr.w = Math.min(cr.h * cAsp, W * 0.30);
+      }
 
       // Compute dynamic Charge Rush, Melee Lunge, Vertical Slam Hop, Recoil & Knockback offsets!
       const engageSpan = totalModels >= 10 ? 0.095 : (totalModels >= 4 ? 0.115 : 0.13);
@@ -1824,29 +1839,36 @@
       const baseCenterX = (isA ? W * 0.23 : W * 0.77) + engageOffset + chargeBounceX + meleeX + recoilPx + knockPx;
       const groundLineY = H * 0.87;
 
-      // Build centered, balanced, staggered formation rows for Bodyguard + heroic Commander slot for Attached Leader!
+      // Build centered, balanced, staggered formation rows for Bodyguard + ZERO-OVERLAP Commander Vanguard slots for Attached Leader & Support!
+      const leadDir = isA ? 1 : -1;
+      // When Leader/Support characters are attached, shift the Bodyguard block slightly rearwards to open a clean vanguard lane!
+      const bodyShiftBack = charRenderList.length
+        ? Math.min(W * 0.055, (charRenderList[0].w * 0.42) + (charRenderList.length > 1 ? 10 : 0))
+        : 0;
+      const bodyCenterX = baseCenterX - leadDir * bodyShiftBack;
+
       const slots = [];
       if (bodyTotal === 1) {
-        slots.push({ x: baseCenterX - (attachedLdr ? (isA ? spriteW * 0.28 : -spriteW * 0.28) : 0), groundY: groundLineY, idx: 0, isLeaderSlot: false });
+        slots.push({ x: bodyCenterX, groundY: groundLineY, idx: 0, isLeaderSlot: false });
       } else {
         const rowCounts = buildFormationRows(bodyTotal);
         const numRows = rowCounts.length;
         const maxCols = Math.max(...rowCounts);
-        const maxSpanX = Math.max(40, W * (bodyTotal > 12 ? 0.38 : 0.34) - spriteW * 0.65);
-        const stepX = Math.min(spriteW * 0.76, maxCols > 1 ? maxSpanX / (maxCols - 1) : 0);
+        const maxSpanRatio = charRenderList.length ? (bodyTotal > 12 ? 0.30 : 0.27) : (bodyTotal > 12 ? 0.38 : 0.34);
+        const maxSpanX = Math.max(36, W * maxSpanRatio - spriteW * 0.65);
+        const stepX = Math.min(spriteW * 0.74, maxCols > 1 ? maxSpanX / (maxCols - 1) : 0);
         const maxDepthY = Math.min(H * 0.30, 84);
         const stepY = numRows > 1 ? Math.min(Math.max(16, spriteH * 0.28), maxDepthY / (numRows - 1)) : 0;
 
         let idx = 0;
         for (let r = 0; r < numRows; r++) {
           const colsInRow = rowCounts[r];
-          // Symmetric subtle stagger so rear models peek cleanly without drifting toward either canvas edge!
           const stagger = (numRows > 1 && colsInRow === rowCounts[0]) ? ((r % 2 === 0 ? -0.11 : 0.11) * stepX) : 0;
           const rowGroundY = groundLineY - (numRows - 1 - r) * stepY;
           for (let c = 0; c < colsInRow; c++) {
             const offsetX = (c - (colsInRow - 1) / 2) * stepX + stagger;
             slots.push({
-              x: baseCenterX + offsetX,
+              x: bodyCenterX + offsetX,
               groundY: rowGroundY,
               idx: idx++,
               isLeaderSlot: false
@@ -1855,16 +1877,41 @@
         }
       }
 
-      if (attachedLdr) {
-        // Place the Attached Character Leader prominently at the squad's command flank so it's unmistakable!
-        const leadDir = isA ? 1 : -1;
-        const leadOffsetX = bodyTotal === 1 ? leadDir * Math.max(28, spriteW * 0.42) : leadDir * Math.min(W * 0.14, Math.max(38, spriteW * 0.75));
+      if (charRenderList.length) {
+        // Compute exact vanguard edge of the Bodyguard formation so Leaders NEVER collide or ghost-overlap a Bodyguard model!
+        const frontBodyX = isA
+          ? Math.max(...slots.map((s) => s.x))
+          : Math.min(...slots.map((s) => s.x));
+        const laneLimitX = isA ? (W * 0.445) : (W * 0.555);
+        const clampLaneX = (val) => (isA ? Math.min(laneLimitX, val) : Math.max(laneLimitX, val));
+
+        // Slot 0 (Primary Leader or Solo Support): Heroic front vanguard clearly separated from front-most Bodyguard
+        const cr0 = charRenderList[0];
+        const clearGap0 = Math.max(34, (spriteW * 0.52) + (cr0.w * 0.46));
+        const ldr0X = clampLaneX(frontBodyX + leadDir * clearGap0);
         slots.push({
-          x: baseCenterX + leadOffsetX,
-          groundY: groundLineY + 5,
+          x: ldr0X,
+          groundY: groundLineY + 6,
           idx: bodyTotal,
-          isLeaderSlot: true
+          isLeaderSlot: true,
+          leaderIdx: 0,
+          charRender: cr0
         });
+
+        // Slot 1 (2nd Co-Leader / Support Character like Apothecary or Painboy): Dedicated upper-flank slot clearly separated from BOTH Bodyguard & Leader 0!
+        if (charRenderList.length > 1) {
+          const cr1 = charRenderList[1];
+          const flankY = Math.max(H * 0.56, groundLineY - Math.max(24, cr0.h * 0.34));
+          const flankX = clampLaneX(frontBodyX + leadDir * Math.max(30, (spriteW * 0.48) + (cr1.w * 0.38)));
+          slots.push({
+            x: flankX,
+            groundY: flankY,
+            idx: bodyTotal + 1,
+            isLeaderSlot: true,
+            leaderIdx: 1,
+            charRender: cr1
+          });
+        }
       }
 
       // Draw back-to-front by groundY for authentic HD-2D depth sorting!
@@ -1876,10 +1923,14 @@
       const recordedSlots = [];
       for (const sl of slots) {
         const isLdr = Boolean(sl.isLeaderSlot);
-        const alive = isLdr ? (leaderAlive && !isEliminated) : (sl.idx < bodyAlive && !isEliminated);
-        const curSpr = isLdr ? (leaderSprite || sprite) : sprite;
-        const curW = isLdr ? ldrW : spriteW;
-        const curH = isLdr ? ldrH : spriteH;
+        const cr = sl.charRender || null;
+        const isSupChar = Boolean(cr && cr.char && (cr.char.isSupport || cr.char.role === 'support'));
+        const alive = isLdr
+          ? (!isEliminated && aliveLeaderCount > (sl.leaderIdx || 0))
+          : (sl.idx < bodyAlive && !isEliminated);
+        const curSpr = isLdr ? ((cr && cr.sprite) || sprite) : sprite;
+        const curW = isLdr ? (cr ? cr.w : spriteW) : spriteW;
+        const curH = isLdr ? (cr ? cr.h : spriteH) : spriteH;
         const bob = alive ? Math.sin(time * 3.2 + sl.idx * 0.9) * 1.6 : 0;
         const modelHop = alive ? (chargeHop > 0 ? Math.abs(Math.sin(time * 22 + sl.idx * 1.1)) * chargeHop : 0) : 0;
         const modelMeleeY = alive ? meleeY : 0;
@@ -1896,13 +1947,16 @@
           isLeaderSlot: isLdr
         });
 
-        // Tactical Dawn of War Ground Selection Ring (Imperial Gold double-ring for Attached Leader!)
+        // Tactical Dawn of War Ground Selection Ring (Gold for Leader, Emerald/Teal for Support!)
+        const ringCol = isLdr ? (isSupChar ? '#10b981' : '#eab308') : factionColor;
         ctx.save();
         ctx.beginPath();
         ctx.ellipse(sl.x, sl.groundY, ringRx, ringRy, 0, 0, Math.PI * 2);
-        ctx.fillStyle = isLdr && alive ? 'rgba(234, 179, 8, 0.22)' : 'rgba(2, 6, 23, 0.58)';
+        ctx.fillStyle = isLdr && alive
+          ? (isSupChar ? 'rgba(16, 185, 129, 0.22)' : 'rgba(234, 179, 8, 0.22)')
+          : 'rgba(2, 6, 23, 0.58)';
         ctx.fill();
-        ctx.strokeStyle = alive ? (isLdr ? '#eab308' : factionColor) : 'rgba(239, 68, 68, 0.38)';
+        ctx.strokeStyle = alive ? ringCol : 'rgba(239, 68, 68, 0.38)';
         ctx.lineWidth = isLdr ? 2.4 : (totalModels === 1 ? 2.4 : (totalModels > 12 ? 1.1 : 1.5));
         ctx.stroke();
         ctx.restore();
@@ -1920,11 +1974,32 @@
           } else if (hitFlash > 0.1) {
             ctx.filter = `brightness(${1 + hitFlash * 0.95}) drop-shadow(0 0 10px #ef4444)`;
           } else if (isLdr) {
-            ctx.filter = 'drop-shadow(0 0 6px rgba(234, 179, 8, 0.48)) drop-shadow(0 4px 5px rgba(0, 0, 0, 0.55))';
+            const glowRgba = isSupChar ? 'rgba(16, 185, 129, 0.52)' : 'rgba(234, 179, 8, 0.52)';
+            ctx.filter = `drop-shadow(0 0 6px ${glowRgba}) drop-shadow(0 4px 5px rgba(0, 0, 0, 0.55))`;
           } else {
             ctx.filter = 'drop-shadow(0 4px 5px rgba(0, 0, 0, 0.55))';
           }
           ctx.drawImage(curSpr, -curW / 2, -curH * 0.965, curW, curH);
+          ctx.restore();
+        }
+
+        // Crisp overhead commander marker pill for attached Leader (👑) / Support (✚) so players spot them instantly!
+        if (isLdr && alive) {
+          ctx.save();
+          const tagY = Math.max(18, sl.groundY - curH - 7 + bob - modelHop + modelMeleeY);
+          const tagTxt = isSupChar ? '✚ SUPPORT' : '👑 LEADER';
+          ctx.font = '800 9px ui-monospace, SFMono-Regular, monospace';
+          const tw = ctx.measureText(tagTxt).width + 10;
+          ctx.fillStyle = isSupChar ? 'rgba(6, 78, 59, 0.88)' : 'rgba(69, 44, 6, 0.88)';
+          ctx.strokeStyle = ringCol;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect ? ctx.roundRect(sl.x - tw / 2, tagY - 8, tw, 14, 4) : ctx.rect(sl.x - tw / 2, tagY - 8, tw, 14);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = isSupChar ? '#a7f3d0' : '#fef08a';
+          ctx.textAlign = 'center';
+          ctx.fillText(tagTxt, sl.x, tagY + 2);
           ctx.restore();
         }
       }
@@ -1960,10 +2035,15 @@
       const buildUnitHud = (unit, disp, side) => {
         const fCol = (this.DATA.FACTION_META[unit.faction] && this.DATA.FACTION_META[unit.faction].accent) || '#38bdf8';
         const isDead = disp.hp <= 0;
-        const ldr = unit.attachedLeader || null;
+        const ldrs = (Array.isArray(unit.attachedLeaders) && unit.attachedLeaders.length)
+          ? unit.attachedLeaders
+          : (unit.attachedLeader ? [unit.attachedLeader] : []);
+        const ldr = ldrs[0] || null;
         const maxSegs = Math.min(disp.maxHp, 22);
-        const ldrMaxHp = ldr ? (disp.leaderMaxHp || ((ldr.models || 1) * ((ldr.stats && ldr.stats.W) || 4))) : 0;
-        const ldrHp = ldr ? (disp.leaderHp !== undefined ? disp.leaderHp : (disp.leaderModels > 0 ? ldrMaxHp : 0)) : 0;
+        const ldrMaxHp = ldrs.length
+          ? (disp.leaderMaxHp || ldrs.reduce((s, c) => s + ((c.models || 1) * ((c.stats && c.stats.W) || 4)), 0))
+          : 0;
+        const ldrHp = ldrs.length ? (disp.leaderHp !== undefined ? disp.leaderHp : (disp.leaderModels > 0 ? ldrMaxHp : 0)) : 0;
         const bodyMaxHp = Math.max(0, disp.maxHp - ldrMaxHp);
         const bodyHp = Math.max(0, disp.hp - ldrHp);
 
@@ -1996,9 +2076,10 @@
         const firstBadge = side === firstSide
           ? `<span class="first-strike-pill" title="Shoots &amp; strikes first">⚡ 1ST</span>`
           : '';
-        const leaderBadge = ldr
-          ? `<span class="leader-hud-pill" title="Attached Character Leader (11th Ed: Bodyguard absorbs wounds first; [PRECISION] targets Leader)">👑 +${esc(ldr.name)}</span>`
-          : '';
+        const leaderBadge = ldrs.map((c) => {
+          const isSup = Boolean(c.isSupport || c.role === 'support');
+          return `<span class="leader-hud-pill ${isSup ? 'support-pill' : ''}" title="${isSup ? 'Attached Support Character (11th Ed Rule 24.34)' : 'Attached Leader (11th Ed Rule 24.22)'}">${isSup ? '✚' : '👑'} +${esc(c.name)}</span>`;
+        }).join('');
         const sideOpts = side === 'A'
           ? ((this.options && this.options.attacker) || {})
           : ((this.options && this.options.defender) || {});

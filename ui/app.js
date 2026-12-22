@@ -88,7 +88,9 @@
     attackerId: 'ael-wraithlord',
     defenderId: 'ik-armiger-warglaive',
     attackerLeaderId: null,
+    attackerSupportId: null,
     defenderLeaderId: null,
+    defenderSupportId: null,
     defenderTempKeywords: [],
     attackerFilter: { faction: 'ALL', query: '' },
     defenderFilter: { faction: 'ALL', query: '' },
@@ -176,6 +178,7 @@
     });
     state.attackerId = unit.id;
     state.attackerLeaderId = null;
+    state.attackerSupportId = null;
     state.attacker = unit;
     state.options.attacker.models = unit._baseModels;
     if (!preserveOptions) {
@@ -184,31 +187,35 @@
     }
   }
 
-  function attachAttackerLeader(leaderId) {
+  function attachAttackerLeader(leaderId, supportId) {
     const curModels = state.attacker ? state.attacker.models : 1;
     const base = deepClone(getCatalogUnit(state.attackerId));
     base._baseModels = Math.max(1, Number(base.models) || 1);
     (base.weapons || []).forEach((w) => {
       w._baseCount = Math.max(0, Number(w.count) || 0);
     });
-    if (!leaderId) {
-      state.attackerLeaderId = null;
+    const nextLdrId = leaderId === undefined ? state.attackerLeaderId : (leaderId || null);
+    let nextSupId = supportId === undefined ? state.attackerSupportId : (supportId || null);
+    if (nextLdrId && nextSupId && nextLdrId === nextSupId) nextSupId = null;
+    state.attackerLeaderId = nextLdrId;
+    state.attackerSupportId = nextSupId;
+
+    const chosenIds = [nextLdrId, nextSupId].filter(Boolean);
+    if (!chosenIds.length) {
       state.attacker = base;
       setAttackerModelCount(curModels);
       state.options.attacker.activeAbilities = initAbilityMap(state.attacker, 'attacker');
       return;
     }
-    const leader = getCatalogUnit(leaderId);
-    const rule = ENGINE.findLeaderRule(CODEX, leader);
-    const merged = ENGINE.buildAttachedUnit(base, leader, rule);
+    const leaders = chosenIds.map((id) => getCatalogUnit(id)).filter(Boolean);
+    const rules = leaders.map((l) => ENGINE.findLeaderRule(CODEX, l));
+    const merged = ENGINE.buildAttachedUnit(base, leaders, rules);
     merged._baseModels = base._baseModels;
     (merged.weapons || []).forEach((w) => {
       if (!w.isLeaderWeapon) w._baseCount = Math.max(0, Number(w.count) || 0);
     });
-    state.attackerLeaderId = leader.id;
     state.attacker = merged;
     setAttackerModelCount(curModels);
-    // Activate new Leader abilities by default while keeping existing ability toggles
     const mergedMap = initAbilityMap(merged, 'attacker');
     state.options.attacker.activeAbilities = Object.assign(mergedMap, state.options.attacker.activeAbilities || {});
     for (const ab of (merged.abilities || [])) {
@@ -256,6 +263,7 @@
     const unit = deepClone(getCatalogUnit(id));
     state.defenderId = unit.id;
     state.defenderLeaderId = null;
+    state.defenderSupportId = null;
     state.defenderTempKeywords = [];
     state.defender = unit;
     if (!preserveOptions) {
@@ -269,20 +277,25 @@
     }
   }
 
-  function attachDefenderLeader(leaderId) {
+  function attachDefenderLeader(leaderId, supportId) {
     const curModels = state.options.defender.models || 1;
     const base = deepClone(getCatalogUnit(state.defenderId));
-    if (!leaderId) {
-      state.defenderLeaderId = null;
+    const nextLdrId = leaderId === undefined ? state.defenderLeaderId : (leaderId || null);
+    let nextSupId = supportId === undefined ? state.defenderSupportId : (supportId || null);
+    if (nextLdrId && nextSupId && nextLdrId === nextSupId) nextSupId = null;
+    state.defenderLeaderId = nextLdrId;
+    state.defenderSupportId = nextSupId;
+
+    const chosenIds = [nextLdrId, nextSupId].filter(Boolean);
+    if (!chosenIds.length) {
       state.defender = base;
       state.options.defender.models = curModels;
       state.options.defender.activeAbilities = initAbilityMap(base, 'defender');
       return;
     }
-    const leader = getCatalogUnit(leaderId);
-    const rule = ENGINE.findLeaderRule(CODEX, leader);
-    const merged = ENGINE.buildAttachedUnit(base, leader, rule);
-    state.defenderLeaderId = leader.id;
+    const leaders = chosenIds.map((id) => getCatalogUnit(id)).filter(Boolean);
+    const rules = leaders.map((l) => ENGINE.findLeaderRule(CODEX, l));
+    const merged = ENGINE.buildAttachedUnit(base, leaders, rules);
     state.defender = merged;
     state.options.defender.models = curModels;
     const mergedMap = initAbilityMap(merged, 'defender');
@@ -292,8 +305,8 @@
     }
   }
 
-  function buildLeaderOptionsHTML(bodyguardUnit, selectedLeaderId) {
-    if (!bodyguardUnit) return '<option value="">None (Unattached)</option>';
+  function buildLeaderOptionsHTML(bodyguardUnit, selectedLeaderId, slotRole) {
+    if (!bodyguardUnit) return '<option value="">None (Standalone)</option>';
     const isChar = (u) => (u.keywords || []).some((k) => String(k).toUpperCase() === 'CHARACTER');
     const sameFac = (u) => {
       if (u.faction === bodyguardUnit.faction) return true;
@@ -301,26 +314,45 @@
       if (bodyguardUnit.faction === 'Space Marines' && SM_CHAPTER_NAMES.has(u.faction)) return true;
       return false;
     };
-    const official = [];
+    const elig = ENGINE.getEligibleAttachmentsForBodyguard(CODEX, state.catalog, bodyguardUnit);
+    if (slotRole === 'support') {
+      const supports = elig.supports || [];
+      let html = `<option value="" ${!selectedLeaderId ? 'selected' : ''}>None — No 2nd Support Character</option>`;
+      if (supports.length) {
+        html += `<optgroup label="✚ Official Support / Co-Leaders (${supports.length}) — Can join alongside a 👑 Leader">`;
+        for (const { unit: l, rule } of supports) {
+          const buffSum = rule && rule.leadBuffs && rule.leadBuffs.length ? ` · ${rule.leadBuffs[0].summary}` : '';
+          html += `<option value="${esc(l.id)}" ${l.id === selectedLeaderId ? 'selected' : ''}>✚ ${esc(l.name)}${l.pts ? ` (${l.pts} pts)` : ''}${esc(buffSum)}</option>`;
+        }
+        html += `</optgroup>`;
+      }
+      return html;
+    }
+
+    const officialLeaders = elig.leaders || [];
+    const officialSupports = elig.supports || [];
+    const officialIds = new Set([...officialLeaders, ...officialSupports].map((x) => x.unit.id));
     const customChars = [];
     for (const cand of state.catalog) {
-      if (cand.id === bodyguardUnit.id) continue;
-      if (!sameFac(cand)) continue;
-      if (ENGINE.canLeaderLeadUnit(CODEX, cand, bodyguardUnit)) {
-        official.push(cand);
-      } else if (isChar(cand)) {
-        customChars.push(cand);
-      }
+      if (cand.id === bodyguardUnit.id || officialIds.has(cand.id)) continue;
+      if (sameFac(cand) && isChar(cand)) customChars.push(cand);
     }
-    official.sort((a, b) => a.name.localeCompare(b.name));
     customChars.sort((a, b) => a.name.localeCompare(b.name));
+
     let html = `<option value="" ${!selectedLeaderId ? 'selected' : ''}>None — Standalone Unit</option>`;
-    if (official.length) {
-      html += `<optgroup label="✓ Official Leaders for ${esc(bodyguardUnit.baseName || bodyguardUnit.name)} (${official.length})">`;
-      for (const l of official) {
-        const rule = ENGINE.findLeaderRule(CODEX, l);
+    if (officialLeaders.length) {
+      html += `<optgroup label="👑 Official Primary Leaders for ${esc(bodyguardUnit.baseName || bodyguardUnit.name)} (${officialLeaders.length})">`;
+      for (const { unit: l, rule } of officialLeaders) {
         const buffSum = rule && rule.leadBuffs && rule.leadBuffs.length ? ` · ${rule.leadBuffs[0].summary}` : '';
         html += `<option value="${esc(l.id)}" ${l.id === selectedLeaderId ? 'selected' : ''}>👑 ${esc(l.name)}${l.pts ? ` (${l.pts} pts)` : ''}${esc(buffSum)}</option>`;
+      }
+      html += `</optgroup>`;
+    }
+    if (officialSupports.length) {
+      html += `<optgroup label="✚ Official Support / Co-Leaders (${officialSupports.length}) — Can also attach in 2nd slot">`;
+      for (const { unit: l, rule } of officialSupports) {
+        const buffSum = rule && rule.leadBuffs && rule.leadBuffs.length ? ` · ${rule.leadBuffs[0].summary}` : '';
+        html += `<option value="${esc(l.id)}" ${l.id === selectedLeaderId ? 'selected' : ''}>✚ ${esc(l.name)}${l.pts ? ` (${l.pts} pts)` : ''}${esc(buffSum)}</option>`;
       }
       html += `</optgroup>`;
     }
@@ -334,40 +366,116 @@
     return html;
   }
 
-  function renderAttachedLeaderBoxHTML(side, unit, selectedLeaderId) {
-    const selId = side === 'A' ? 'selAtkLeader' : 'selDefLeader';
-    const rmId = side === 'A' ? 'btnDetachAtkLeader' : 'btnDetachDefLeader';
-    const ldr = unit.attachedLeader || null;
-    const ldrSprite = ldr ? MODELS.getSpriteUrl(ldr.modelKey, ldr.customPhotoUrl) : null;
-    const buffs = ldr ? (ldr.leadBuffs || []).filter((b) => b && b.effect && Object.keys(b.effect).length) : [];
+  function renderCharacterAbilitiesGuideHTML(abilities) {
+    const list = (abilities || []).filter((a) => a && a.name && a.description);
+    if (!list.length) return '';
     return `
-      <div class="leader-attach-bar ${ldr ? 'has-leader' : ''}">
-        <div class="leader-attach-row">
-          <label class="field-inline" style="flex:1;min-width:190px;">
-            <span style="color:var(--primary);font-weight:800;">🔗 Leader:</span>
-            <select id="${selId}" style="flex:1;min-width:0;" aria-label="Attach Character Leader to Unit ${side}">
-              ${buildLeaderOptionsHTML(unit, selectedLeaderId)}
-            </select>
-          </label>
-          ${ldr ? `<button type="button" id="${rmId}" class="btn btn-sm" style="color:var(--danger);" title="Detach ${esc(ldr.name)}">✕ Detach</button>` : ''}
-        </div>
-        ${ldr ? `
-          <div class="leader-attached-card">
-            <div class="leader-thumb">${ldrSprite ? `<img src="${esc(ldrSprite)}" alt="${esc(ldr.name)}" />` : ''}</div>
-            <div class="leader-card-info">
-              <div class="leader-card-title">
-                <strong>👑 ${esc(ldr.name)}</strong>
-                <span class="leader-stat-pill">T${ldr.stats.T} · ${ldr.stats.Sv}+${ldr.stats.Inv ? `/${ldr.stats.Inv}++` : ''} · ${ldr.stats.W}W</span>
-                ${ldr.pts ? `<span class="leader-stat-pill">+${ldr.pts} pts</span>` : ''}
-              </div>
-              <div class="leader-card-sub">
-                ${buffs.length
-                  ? buffs.map((b) => `<span class="leader-buff-tag" title="${esc(b.description)}">★ ${esc(b.name)}: ${esc(b.summary)}</span>`).join(' ')
-                  : `<span style="color:var(--muted);">Combined weapons &amp; keywords active · Bodyguard absorbs normal wounds first ([PRECISION] targets Leader).</span>`}
-              </div>
+      <div class="leader-abilities-list">
+        ${list.slice(0, 4).map((ab) => `
+          <div class="leader-ability-item">
+            <div class="leader-ab-head">
+              <strong>★ ${esc(ab.name)}</strong>
+              ${ab.summary && ab.summary !== 'Leader Ability' ? `<span class="leader-buff-tag">${esc(ab.summary)}</span>` : ''}
+            </div>
+            <div class="leader-ab-desc">${esc(ab.description)}</div>
+            ${ab.beginnerTip ? `<div class="leader-ab-tip"><strong>Beginner Guide:</strong> ${esc(ab.beginnerTip)}</div>` : ''}
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  function renderAttachedLeaderBoxHTML(side, unit, selectedLeaderId, selectedSupportId) {
+    const selLdrId = side === 'A' ? 'selAtkLeader' : 'selDefLeader';
+    const selSupId = side === 'A' ? 'selAtkSupport' : 'selDefSupport';
+    const attachedChars = (Array.isArray(unit.attachedLeaders) && unit.attachedLeaders.length)
+      ? unit.attachedLeaders
+      : (unit.attachedLeader ? [unit.attachedLeader] : []);
+
+    // Case 1: The currently selected unit ITSELF is an official Leader or Support Character -> show Who It Can Attach To (clickable!) + Full Abilities & Beginner Guide!
+    const selfRule = !attachedChars.length ? ENGINE.findLeaderRule(CODEX, unit) : null;
+    if (selfRule && selfRule.canLead && selfRule.canLead.length) {
+      const isSup = Boolean(selfRule.isSupport || selfRule.canCoLead || selfRule.role === 'support');
+      const eligibleUnits = state.catalog.filter((cand) => {
+        if (cand.id === unit.id) return false;
+        const sameFac = cand.faction === unit.faction
+          || (SM_CHAPTER_NAMES.has(unit.faction) && cand.faction === 'Space Marines')
+          || (unit.faction === 'Space Marines' && SM_CHAPTER_NAMES.has(cand.faction));
+        return sameFac && ENGINE.canLeaderLeadUnit(CODEX, unit, cand);
+      }).sort((a, b) => a.name.localeCompare(b.name));
+
+      return `
+        <div class="leader-attach-bar has-leader ${isSup ? 'is-support-box' : ''}">
+          <div class="leader-role-banner">
+            <span class="leader-role-pill ${isSup ? 'support' : 'primary'}">${isSup ? '✚ 11TH ED SUPPORT (CO-LEADER)' : '👑 11TH ED LEADER'}</span>
+            <span class="leader-role-note">${esc(selfRule.coLeadNote || '')}</span>
+          </div>
+          <div class="leader-canlead-wrap">
+            <div class="leader-canlead-lbl">🔗 Can Attach To (${selfRule.canLead.length} Official Bodyguard Unit${selfRule.canLead.length === 1 ? '' : 's'}) — <em>Click any unit to combine immediately:</em></div>
+            <div class="leader-canlead-chips">
+              ${eligibleUnits.length
+                ? eligibleUnits.map((bg) => `<button type="button" class="leader-bg-chip" data-quick-attach-side="${side}" data-quick-attach-bg="${esc(bg.id)}" data-quick-attach-char="${esc(unit.id)}" data-quick-attach-role="${isSup ? 'support' : 'leader'}" title="Load ${esc(bg.name)} with ${esc(unit.name)} attached">＋ ${esc(bg.name)}</button>`).join('')
+                : selfRule.canLead.map((nm) => `<span class="leader-bg-chip static">${esc(nm)}</span>`).join('')}
             </div>
           </div>
-        ` : ''}
+          ${renderCharacterAbilitiesGuideHTML(selfRule.abilities || selfRule.leadBuffs)}
+        </div>
+      `;
+    }
+
+    // Case 2: Standard Bodyguard unit -> show Primary Leader + 2nd Support Character pickers, Eligible Attachments summary, and attached character cards with full Abilities & Beginner Guides!
+    const elig = ENGINE.getEligibleAttachmentsForBodyguard(CODEX, state.catalog, unit);
+    const hasOfficialSupports = (elig.supports || []).length > 0;
+    const hasAnyOfficial = (elig.leaders || []).length > 0 || hasOfficialSupports;
+
+    const eligPreviewHtml = (!attachedChars.length && hasAnyOfficial) ? `
+      <div class="leader-elig-summary">
+        ${elig.leaders.length ? `<div><strong style="color:var(--primary);">👑 Can be led by (${elig.leaders.length}):</strong> ${elig.leaders.slice(0, 6).map((x) => esc(x.unit.name)).join(', ')}${elig.leaders.length > 6 ? ` <em>+${elig.leaders.length - 6} more</em>` : ''}</div>` : ''}
+        ${elig.supports.length ? `<div><strong style="color:#34d399;">✚ Support / 2nd Character (${elig.supports.length}):</strong> ${elig.supports.slice(0, 6).map((x) => esc(x.unit.name)).join(', ')}${elig.supports.length > 6 ? ` <em>+${elig.supports.length - 6} more</em>` : ''} <span class="leader-beginner-inline">(11th Ed Rule 24.34: can join even if a 👑 Leader is already attached!)</span></div>` : ''}
+      </div>
+    ` : '';
+
+    return `
+      <div class="leader-attach-bar ${attachedChars.length ? 'has-leader' : ''}">
+        <div class="leader-attach-row">
+          <label class="field-inline" style="flex:1;min-width:190px;">
+            <span style="color:var(--primary);font-weight:800;">👑 Leader:</span>
+            <select id="${selLdrId}" style="flex:1;min-width:0;" aria-label="Attach Primary Leader to Unit ${side}">
+              ${buildLeaderOptionsHTML(unit, selectedLeaderId, 'leader')}
+            </select>
+          </label>
+          ${hasOfficialSupports ? `
+            <label class="field-inline" style="flex:1;min-width:190px;">
+              <span style="color:#34d399;font-weight:800;">✚ Support (2nd):</span>
+              <select id="${selSupId}" style="flex:1;min-width:0;" aria-label="Attach 2nd Support Character to Unit ${side}">
+                ${buildLeaderOptionsHTML(unit, selectedSupportId, 'support')}
+              </select>
+            </label>
+          ` : ''}
+        </div>
+        ${eligPreviewHtml}
+        ${attachedChars.map((c) => {
+          const isSup = Boolean(c.isSupport || c.role === 'support');
+          const cSprite = MODELS.getSpriteUrl(c.modelKey, c.customPhotoUrl);
+          const detachSlot = c.id === selectedSupportId ? 'support' : 'leader';
+          const abils = (c.abilities && c.abilities.length) ? c.abilities : (c.leadBuffs || []);
+          return `
+            <div class="leader-attached-card ${isSup ? 'is-support' : ''}">
+              <div class="leader-thumb ${isSup ? 'support' : ''}">${cSprite ? `<img src="${esc(cSprite)}" alt="${esc(c.name)}" />` : ''}</div>
+              <div class="leader-card-info">
+                <div class="leader-card-title">
+                  <span class="leader-role-pill ${isSup ? 'support' : 'primary'}">${isSup ? '✚ SUPPORT' : '👑 LEADER'}</span>
+                  <strong>${esc(c.name)}</strong>
+                  <span class="leader-stat-pill">T${c.stats.T} · ${c.stats.Sv}+${c.stats.Inv ? `/${c.stats.Inv}++` : ''} · ${c.stats.W}W</span>
+                  ${c.pts ? `<span class="leader-stat-pill">+${c.pts} pts</span>` : ''}
+                  <button type="button" class="btn btn-xs" data-detach-side="${side}" data-detach-slot="${detachSlot}" style="color:var(--danger);margin-left:auto;" title="Detach ${esc(c.name)}">✕ Detach</button>
+                </div>
+                ${c.coLeadNote ? `<div class="leader-role-note-sm">${esc(c.coLeadNote)}</div>` : ''}
+                ${renderCharacterAbilitiesGuideHTML(abils)}
+              </div>
+            </div>
+          `;
+        }).join('')}
       </div>
     `;
   }
@@ -718,7 +826,7 @@
       <!-- Hero Model + Searchable Unit Selector -->
       <div class="unit-hero">
         <div class="model-stage" style="border-color:${fCol}55">
-          <span class="model-count-badge" title="${u.models} model${u.models > 1 ? 's' : ''}${u.attachedLeader ? ` + 1 attached ${u.attachedLeader.name}` : ''}">×${u.models}${u.attachedLeader ? '+👑1' : ''}</span>
+          <span class="model-count-badge" title="${u.models} model${u.models > 1 ? 's' : ''}${(u.attachedLeaders || []).map((c) => ` + ${c.name}`).join('')}">×${u.models}${(u.attachedLeaders || (u.attachedLeader ? [u.attachedLeader] : [])).map((c) => (c.isSupport ? '+✚1' : '+👑1')).join('')}</span>
           ${MODELS.renderUnitModelSVG(u.modelKey, { status: 'intact', facing: 'right', customPhotoUrl: u.customPhotoUrl })}
           <span class="model-base-tag">${esc(u.baseSize || '32mm')} · ~${u.heightMm || (MODELS.MODEL_CATALOG[u.modelKey] && MODELS.MODEL_CATALOG[u.modelKey].heightMm) || 39}mm</span>
         </div>
@@ -771,12 +879,12 @@
           </span>
         ` : ''}
         <span style="font-size:12px;color:var(--muted);font-family:var(--font-mono);">
-          Unit Pool: <strong>${u.models * u.stats.W + (u.attachedLeader ? (u.attachedLeader.models || 1) * (u.attachedLeader.stats.W || 4) : 0)} W</strong> (${u.models}×${u.stats.W}W${u.attachedLeader ? ` + 👑${u.attachedLeader.stats.W}W` : ''})
+          Unit Pool: <strong>${u.models * u.stats.W + ((u.attachedLeaders || (u.attachedLeader ? [u.attachedLeader] : [])).reduce((s, c) => s + (c.models || 1) * (c.stats.W || 4), 0))} W</strong> (${u.models}×${u.stats.W}W${(u.attachedLeaders || (u.attachedLeader ? [u.attachedLeader] : [])).map((c) => ` + ${c.isSupport ? '✚' : '👑'}${c.stats.W}W`).join('')})
         </span>
       </div>
 
-      <!-- Optional Attached Character Leader (Combines Weapons, Keywords, Leading Buffs & Wound Pool!) -->
-      ${renderAttachedLeaderBoxHTML('A', u, state.attackerLeaderId)}
+      <!-- Optional Attached Character Leader & 2nd Support Character (Combines Weapons, Keywords, Buffs & Wound Pool!) -->
+      ${renderAttachedLeaderBoxHTML('A', u, state.attackerLeaderId, state.attackerSupportId)}
 
       <!-- Unit & Faction Abilities Toggles -->
       ${atkAbilities.length ? `
@@ -1066,23 +1174,49 @@
     const selAtkLdr = panel.querySelector('#selAtkLeader');
     if (selAtkLdr) {
       selAtkLdr.addEventListener('change', (e) => {
-        attachAttackerLeader(e.target.value || null);
+        attachAttackerLeader(e.target.value || null, undefined);
         recomputeAndRender(true);
-        if (state.attacker.attachedLeader) {
-          showToast(`👑 Attached ${state.attacker.attachedLeader.name} to lead ${state.attacker.baseName}!`);
+        if (state.attackerLeaderId) {
+          const picked = getCatalogUnit(state.attackerLeaderId);
+          showToast(`👑 Attached ${picked ? picked.name : 'Leader'} to lead ${state.attacker.baseName || state.attacker.name}!`);
         } else {
-          showToast(`Detached Leader from ${state.attacker.name}`);
+          showToast(`Detached Primary Leader from ${state.attacker.baseName || state.attacker.name}`);
         }
       });
     }
-    const btnDetachAtkLdr = panel.querySelector('#btnDetachAtkLeader');
-    if (btnDetachAtkLdr) {
-      btnDetachAtkLdr.addEventListener('click', () => {
-        attachAttackerLeader(null);
+    const selAtkSup = panel.querySelector('#selAtkSupport');
+    if (selAtkSup) {
+      selAtkSup.addEventListener('change', (e) => {
+        attachAttackerLeader(undefined, e.target.value || null);
         recomputeAndRender(true);
-        showToast(`Detached Leader from ${state.attacker.name}`);
+        if (state.attackerSupportId) {
+          const picked = getCatalogUnit(state.attackerSupportId);
+          showToast(`✚ Attached Support ${picked ? picked.name : ''} to ${state.attacker.baseName || state.attacker.name}!`);
+        } else {
+          showToast(`Detached Support Character from ${state.attacker.baseName || state.attacker.name}`);
+        }
       });
     }
+    panel.querySelectorAll('[data-detach-side="A"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.detachSlot === 'support') attachAttackerLeader(undefined, null);
+        else attachAttackerLeader(null, undefined);
+        recomputeAndRender(true);
+        showToast(`Detached character from ${state.attacker.baseName || state.attacker.name}`);
+      });
+    });
+    panel.querySelectorAll('[data-quick-attach-side="A"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const bgId = btn.dataset.quickAttachBg;
+        const charId = btn.dataset.quickAttachChar;
+        const role = btn.dataset.quickAttachRole;
+        loadAttacker(bgId, false);
+        if (role === 'support') attachAttackerLeader(null, charId);
+        else attachAttackerLeader(charId, null);
+        recomputeAndRender(true);
+        showToast(`🔗 Attached ${getCatalogUnit(charId).name} to ${state.attacker.baseName}!`);
+      });
+    });
 
     panel.querySelectorAll('[data-atk-ab]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1214,7 +1348,7 @@
       <!-- Hero Model + Searchable Unit Selector -->
       <div class="unit-hero">
         <div class="model-stage" style="border-color:${fCol}55">
-          <span class="model-count-badge" title="${o.models} model${o.models > 1 ? 's' : ''}${u.attachedLeader ? ` + 1 attached ${u.attachedLeader.name}` : ''}">×${o.models}${u.attachedLeader ? '+👑1' : ''}</span>
+          <span class="model-count-badge" title="${o.models} model${o.models > 1 ? 's' : ''}${(u.attachedLeaders || []).map((c) => ` + ${c.name}`).join('')}">×${o.models}${(u.attachedLeaders || (u.attachedLeader ? [u.attachedLeader] : [])).map((c) => (c.isSupport ? '+✚1' : '+👑1')).join('')}</span>
           ${MODELS.renderUnitModelSVG(u.modelKey, { status: 'intact', facing: 'left', customPhotoUrl: u.customPhotoUrl })}
           <span class="model-base-tag">${esc(u.baseSize || '32mm')} · ~${u.heightMm || (MODELS.MODEL_CATALOG[u.modelKey] && MODELS.MODEL_CATALOG[u.modelKey].heightMm) || 39}mm</span>
         </div>
@@ -1304,8 +1438,8 @@
         ` : ''}
       </div>
 
-      <!-- Optional Attached Character Leader (Unit B Bodyguard absorbs wounds first; [PRECISION] targets Leader!) -->
-      ${renderAttachedLeaderBoxHTML('B', u, state.defenderLeaderId)}
+      <!-- Optional Attached Character Leader & 2nd Support Character (Bodyguard absorbs wounds first; [PRECISION] targets Characters!) -->
+      ${renderAttachedLeaderBoxHTML('B', u, state.defenderLeaderId, state.defenderSupportId)}
 
       <!-- Defender Datasheet Abilities -->
       ${defAbilities.length ? `
@@ -1504,23 +1638,49 @@
     const selDefLdr = panel.querySelector('#selDefLeader');
     if (selDefLdr) {
       selDefLdr.addEventListener('change', (e) => {
-        attachDefenderLeader(e.target.value || null);
+        attachDefenderLeader(e.target.value || null, undefined);
         recomputeAndRender(true);
-        if (state.defender.attachedLeader) {
-          showToast(`👑 Attached ${state.defender.attachedLeader.name} to lead ${state.defender.baseName}!`);
+        if (state.defenderLeaderId) {
+          const picked = getCatalogUnit(state.defenderLeaderId);
+          showToast(`👑 Attached ${picked ? picked.name : 'Leader'} to lead ${state.defender.baseName || state.defender.name}!`);
         } else {
-          showToast(`Detached Leader from ${state.defender.name}`);
+          showToast(`Detached Primary Leader from ${state.defender.baseName || state.defender.name}`);
         }
       });
     }
-    const btnDetachDefLdr = panel.querySelector('#btnDetachDefLeader');
-    if (btnDetachDefLdr) {
-      btnDetachDefLdr.addEventListener('click', () => {
-        attachDefenderLeader(null);
+    const selDefSup = panel.querySelector('#selDefSupport');
+    if (selDefSup) {
+      selDefSup.addEventListener('change', (e) => {
+        attachDefenderLeader(undefined, e.target.value || null);
         recomputeAndRender(true);
-        showToast(`Detached Leader from ${state.defender.name}`);
+        if (state.defenderSupportId) {
+          const picked = getCatalogUnit(state.defenderSupportId);
+          showToast(`✚ Attached Support ${picked ? picked.name : ''} to ${state.defender.baseName || state.defender.name}!`);
+        } else {
+          showToast(`Detached Support Character from ${state.defender.baseName || state.defender.name}`);
+        }
       });
     }
+    panel.querySelectorAll('[data-detach-side="B"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.detachSlot === 'support') attachDefenderLeader(undefined, null);
+        else attachDefenderLeader(null, undefined);
+        recomputeAndRender(true);
+        showToast(`Detached character from ${state.defender.baseName || state.defender.name}`);
+      });
+    });
+    panel.querySelectorAll('[data-quick-attach-side="B"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const bgId = btn.dataset.quickAttachBg;
+        const charId = btn.dataset.quickAttachChar;
+        const role = btn.dataset.quickAttachRole;
+        loadDefender(bgId, false);
+        if (role === 'support') attachDefenderLeader(null, charId);
+        else attachDefenderLeader(charId, null);
+        recomputeAndRender(true);
+        showToast(`🔗 Attached ${getCatalogUnit(charId).name} to ${state.defender.baseName}!`);
+      });
+    });
 
     panel.querySelectorAll('[data-def-ab]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1861,6 +2021,10 @@
       `${state.defender.name} — ${state.squadView === 'rolled' ? 'Last Live Roll Outcome' : 'Expected Average Outcome'}`;
 
     const gridEl = document.getElementById('targetSquadGrid');
+    const defChars = (Array.isArray(state.defender.attachedLeaders) && state.defender.attachedLeaders.length)
+      ? state.defender.attachedLeaders
+      : (state.defender.attachedLeader ? [state.defender.attachedLeader] : []);
+    let leaderTokenCursor = 0;
     gridEl.innerHTML = statuses.map((m) => {
       const pipCount = Math.min(m.maxHp, 12);
       let pipsHtml = '';
@@ -1878,16 +2042,22 @@
         </div>`;
       }
 
-      let lbl = `#${m.index} · ${m.hp}/${m.maxHp}W`;
-      let lblCls = '';
-      if (m.status === 'slain-shooting') { lbl = `#${m.index} · SHOT`; lblCls = 'slain'; }
-      else if (m.status === 'slain-fighting') { lbl = `#${m.index} · SLAIN`; lblCls = 'slain'; }
-      else if (m.status === 'wounded') { lbl = `#${m.index} · ${m.hp}/${m.maxHp}W`; lblCls = 'wounded'; }
+      const ldrObj = m.isLeader ? (defChars[leaderTokenCursor++] || defChars[0] || null) : null;
+      const isSupTok = Boolean(ldrObj && (ldrObj.isSupport || ldrObj.role === 'support'));
+      const tokPrefix = ldrObj ? `${isSupTok ? '✚' : '👑'} ${ldrObj.name.slice(0, 12)}` : `#${m.index}`;
+      const tokModelKey = ldrObj ? ldrObj.modelKey : state.defender.modelKey;
+      const tokPhoto = ldrObj ? ldrObj.customPhotoUrl : state.defender.customPhotoUrl;
 
-      return `<div class="model-token tok-${m.status}">
-        ${MODELS.renderUnitModelSVG(state.defender.modelKey, { status: m.status, facing: 'left', customPhotoUrl: state.defender.customPhotoUrl })}
+      let lbl = `${tokPrefix} · ${m.hp}/${m.maxHp}W`;
+      let lblCls = '';
+      if (m.status === 'slain-shooting') { lbl = `${tokPrefix} · SHOT`; lblCls = 'slain'; }
+      else if (m.status === 'slain-fighting') { lbl = `${tokPrefix} · SLAIN`; lblCls = 'slain'; }
+      else if (m.status === 'wounded') { lbl = `${tokPrefix} · ${m.hp}/${m.maxHp}W`; lblCls = 'wounded'; }
+
+      return `<div class="model-token tok-${m.status} ${ldrObj ? (isSupTok ? 'tok-support' : 'tok-leader') : ''}">
+        ${MODELS.renderUnitModelSVG(tokModelKey, { status: m.status, facing: 'left', customPhotoUrl: tokPhoto })}
         <div class="hp-pips">${pipsHtml}</div>
-        <div class="tok-label ${lblCls}">${lbl}</div>
+        <div class="tok-label ${lblCls}">${esc(lbl)}</div>
       </div>`;
     }).join('');
   }
@@ -2600,21 +2770,23 @@
     if (idx >= 0) state.catalog[idx] = deepClone(d);
     else state.catalog.push(deepClone(d));
 
-    // Synchronize BOTH sides if the edited unit is selected on Attacker and/or Defender, preserving Attached Leaders & Enhancements!
+    // Synchronize BOTH sides if the edited unit is selected on Attacker and/or Defender, preserving Attached Leaders, Support & Enhancements!
     if (state.attackerId === d.id) {
       const prevLdrA = state.attackerLeaderId;
+      const prevSupA = state.attackerSupportId;
       const prevEnhA = deepClone(state.options.attacker.enhancements || []);
       loadAttacker(d.id, true);
       state.options.attacker.enhancements = prevEnhA;
-      if (prevLdrA) attachAttackerLeader(prevLdrA);
+      if (prevLdrA || prevSupA) attachAttackerLeader(prevLdrA, prevSupA);
     }
     if (state.defenderId === d.id) {
       const prevLdrB = state.defenderLeaderId;
+      const prevSupB = state.defenderSupportId;
       const prevEnhB = deepClone(state.options.defender.enhancements || []);
       loadDefender(d.id, true);
       state.options.defender.enhancements = prevEnhB;
       state.options.defender.woundedFirstModelHp = d.stats.W;
-      if (prevLdrB) attachDefenderLeader(prevLdrB);
+      if (prevLdrB || prevSupB) attachDefenderLeader(prevLdrB, prevSupB);
     }
 
     saveCustomOverrides();
@@ -3296,7 +3468,9 @@
     params.set('m', state.mode || 'duel');
     if (state.options.firstSide === 'B') params.set('fs', 'B');
     if (state.attackerLeaderId) params.set('la', state.attackerLeaderId);
+    if (state.attackerSupportId) params.set('spa', state.attackerSupportId);
     if (state.defenderLeaderId) params.set('lb', state.defenderLeaderId);
+    if (state.defenderSupportId) params.set('spb', state.defenderSupportId);
     if (state.options.attacker.inCover) params.set('ca', '1');
     if (state.options.defender.inCover) params.set('cb', '1');
     if (state.options.attacker.stealth) params.set('sa', '1');
@@ -3340,7 +3514,10 @@
         const ma = parseInt(params.get('ma'), 10);
         if (ma >= 1 && ma <= 30) setAttackerModelCount(ma);
         const la = params.get('la');
-        if (la && state.catalog.some((u) => u.id === la)) attachAttackerLeader(la);
+        const spa = params.get('spa');
+        const validLa = la && state.catalog.some((u) => u.id === la) ? la : null;
+        const validSpa = spa && state.catalog.some((u) => u.id === spa) ? spa : null;
+        if (validLa || validSpa) attachAttackerLeader(validLa, validSpa);
       }
       if (unitBId && state.catalog.some((u) => u.id === unitBId)) {
         state.defenderFilter = { faction: 'ALL', query: '' };
@@ -3348,7 +3525,10 @@
         const mb = parseInt(params.get('mb'), 10);
         if (mb >= 1 && mb <= 30) state.options.defender.models = mb;
         const lb = params.get('lb');
-        if (lb && state.catalog.some((u) => u.id === lb)) attachDefenderLeader(lb);
+        const spb = params.get('spb');
+        const validLb = lb && state.catalog.some((u) => u.id === lb) ? lb : null;
+        const validSpb = spb && state.catalog.some((u) => u.id === spb) ? spb : null;
+        if (validLb || validSpb) attachDefenderLeader(validLb, validSpb);
       }
 
       if (params.get('ca') === '1') state.options.attacker.inCover = true;
@@ -3817,7 +3997,9 @@
         const prevA = state.attackerId;
         const prevD = state.defenderId;
         const prevLdrA = state.attackerLeaderId;
+        const prevSupA = state.attackerSupportId;
         const prevLdrD = state.defenderLeaderId;
+        const prevSupD = state.defenderSupportId;
         const prevAModels = state.attacker.models;
         const prevDModels = state.options.defender.models;
         const prevEnhA = deepClone(state.options.attacker.enhancements || []);
@@ -3826,11 +4008,11 @@
         const prevDefB = { inCover: state.options.defender.inCover, stealth: state.options.defender.stealth, fnp: state.options.defender.fnp, armorOfContempt: state.options.defender.armorOfContempt, fightOnDeathOn: state.options.defender.fightOnDeathOn };
         loadAttacker(prevD, false);
         setAttackerModelCount(prevDModels);
-        if (prevLdrD) attachAttackerLeader(prevLdrD);
+        if (prevLdrD || prevSupD) attachAttackerLeader(prevLdrD, prevSupD);
         Object.assign(state.options.attacker, prevDefB, { enhancements: prevEnhB });
         loadDefender(prevA, false);
         state.options.defender.models = prevAModels;
-        if (prevLdrA) attachDefenderLeader(prevLdrA);
+        if (prevLdrA || prevSupA) attachDefenderLeader(prevLdrA, prevSupA);
         Object.assign(state.options.defender, prevDefA, { enhancements: prevEnhA });
         recomputeAndRender(true);
         showToast(`⚡ Reversed First Shooter: ${state.attacker.name} (${prevDModels}) now attacks ${state.defender.name} (${prevAModels})!`);
@@ -3899,7 +4081,9 @@
       const prevA = state.attackerId;
       const prevD = state.defenderId;
       const prevLdrA = state.attackerLeaderId;
+      const prevSupA = state.attackerSupportId;
       const prevLdrD = state.defenderLeaderId;
+      const prevSupD = state.defenderSupportId;
       const prevAModels = state.attacker.models;
       const prevDModels = state.options.defender.models;
       const prevEnhA = deepClone(state.options.attacker.enhancements || []);
@@ -3908,11 +4092,11 @@
       const prevDefB = { inCover: state.options.defender.inCover, stealth: state.options.defender.stealth, fnp: state.options.defender.fnp, armorOfContempt: state.options.defender.armorOfContempt, fightOnDeathOn: state.options.defender.fightOnDeathOn };
       loadAttacker(prevD, false);
       setAttackerModelCount(prevDModels);
-      if (prevLdrD) attachAttackerLeader(prevLdrD);
+      if (prevLdrD || prevSupD) attachAttackerLeader(prevLdrD, prevSupD);
       Object.assign(state.options.attacker, prevDefB, { enhancements: prevEnhB });
       loadDefender(prevA, false);
       state.options.defender.models = prevAModels;
-      if (prevLdrA) attachDefenderLeader(prevLdrA);
+      if (prevLdrA || prevSupA) attachDefenderLeader(prevLdrA, prevSupA);
       Object.assign(state.options.defender, prevDefA, { enhancements: prevEnhA });
       recomputeAndRender(true);
       showToast(`⇄ Swapped: ${state.attacker.name} now attacking ${state.defender.name}`);
@@ -4102,23 +4286,35 @@
           `🔗 Copied phone-ready link for "${army.name}"!`
         );
       },
-      onSendToArena: (side, unit, models, enhObj, activeDet, attachedLeaderObj) => {
+      onSendToArena: (side, unit, models, enhObj, activeDet, attachedLeaderOrList) => {
+        const ldrList = Array.isArray(attachedLeaderOrList)
+          ? attachedLeaderOrList.filter(Boolean)
+          : (attachedLeaderOrList ? [attachedLeaderOrList] : []);
+        const primaryLdr = ldrList.find((c) => {
+          const r = ENGINE.findLeaderRule(CODEX, c);
+          return !(r && (r.isSupport || r.canCoLead || r.role === 'support'));
+        }) || ldrList[0] || null;
+        const supLdr = ldrList.find((c) => c !== primaryLdr) || null;
         if (side === 'B') {
           state.defenderFilter = { faction: 'ALL', query: '' };
           loadDefender(unit.id, false);
           state.options.defender.models = Math.max(1, Math.min(30, Number(models) || unit.models || 1));
-          if (attachedLeaderObj) attachDefenderLeader(attachedLeaderObj.id);
+          if (primaryLdr || supLdr) attachDefenderLeader(primaryLdr ? primaryLdr.id : null, supLdr ? supLdr.id : null);
           if (enhObj) state.options.defender.enhancements = [deepClone(enhObj)];
         } else {
           state.attackerFilter = { faction: 'ALL', query: '' };
           loadAttacker(unit.id, false);
           setAttackerModelCount(Math.max(1, Math.min(30, Number(models) || unit.models || 1)));
-          if (attachedLeaderObj) attachAttackerLeader(attachedLeaderObj.id);
+          if (primaryLdr || supLdr) attachAttackerLeader(primaryLdr ? primaryLdr.id : null, supLdr ? supLdr.id : null);
           if (enhObj) state.options.attacker.enhancements = [deepClone(enhObj)];
         }
         switchAppView('arena');
         recomputeAndRender(true);
-        const ldrMsg = attachedLeaderObj ? ` + 👑 ${attachedLeaderObj.name}` : '';
+        const ldrMsg = ldrList.length ? ` + ${ldrList.map((c) => {
+          const r = ENGINE.findLeaderRule(CODEX, c);
+          const isSup = Boolean(r && (r.isSupport || r.canCoLead || r.role === 'support'));
+          return `${isSup ? '✚' : '👑'} ${c.name}`;
+        }).join(' + ')}` : '';
         const enhMsg = enhObj ? ` + ★ ${enhObj.name}` : '';
         const detMsg = activeDet ? ` (${activeDet.name})` : '';
         showToast(`⚔️ Loaded ${models}× ${unit.name}${ldrMsg}${enhMsg}${detMsg} as Unit ${side} in the Arena!`);

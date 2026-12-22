@@ -143,6 +143,24 @@ SHEETS = [
             "sm-guilliman", "am-ogryn", "ork-gretchin",
         ],
     ),
+    (
+        "warhammer_dreadnoughts_sheet_2_1797975807574.jpg",
+        3, 3, "magenta",
+        [
+            "custodes-achillus", "custodes-galatus", "custodes-telemon",
+            "sm-brutalis-dread", "ba-dc-dread", "sw-wulfen-dread",
+            "gk-venerable-dread", "tyr-winged-prime", "custodes-trajann",
+        ],
+    ),
+    (
+        "warhammer_heroes_3x3_spritesheet_1797975755433.jpg",
+        3, 3, "magenta",
+        [
+            "sm-captain", "sm-apothecary", "sm-chaplain",
+            "sm-librarian", "sm-lieutenant", "ork-painboy",
+            "ork-weirdboy", "necron-cryptek", "as-hospitaller",
+        ],
+    ),
 ]
 
 

@@ -249,9 +249,13 @@
       ? Math.max(1, Number(o.woundedFirstModelHp))
       : W;
 
-    const ldr = defender.attachedLeader || null;
-    const leaderModels = ldr ? Math.max(1, Number(ldr.models) || 1) : 0;
-    const leaderW = ldr ? Math.max(1, (Number(ldr.stats && ldr.stats.W) || 4) + enhWMod) : 0;
+    const ldrs = Array.isArray(defender.attachedLeaders) && defender.attachedLeaders.length
+      ? defender.attachedLeaders
+      : (defender.attachedLeader ? [defender.attachedLeader] : []);
+    const ldr = ldrs[0] || null;
+    const leaderModels = ldrs.reduce((s, c) => s + Math.max(1, Number(c.models) || 1), 0);
+    const totalLdrW = ldrs.reduce((s, c) => s + Math.max(1, Number(c.models) || 1) * (Math.max(1, Number(c.stats && c.stats.W) || 4)), 0);
+    const leaderW = leaderModels > 0 ? Math.max(1, Math.round(totalLdrW / leaderModels) + enhWMod) : 0;
 
     return {
       baseT,
@@ -1763,80 +1767,133 @@
     });
   }
 
-  function buildAttachedUnit(bodyguard, leader, leaderRule) {
-    if (!bodyguard || !leader) return bodyguard;
+  function getEligibleAttachmentsForBodyguard(codex, catalog, bodyguardUnit) {
+    const out = { leaders: [], supports: [] };
+    if (!codex || !Array.isArray(catalog) || !bodyguardUnit) return out;
+    const SM_CHAPTERS = new Set(['Blood Angels', 'Dark Angels', 'Space Wolves', 'Black Templars', 'Deathwatch']);
+    const sameFac = (u) => {
+      if (u.faction === bodyguardUnit.faction) return true;
+      if (SM_CHAPTERS.has(bodyguardUnit.faction) && u.faction === 'Space Marines') return true;
+      if (bodyguardUnit.faction === 'Space Marines' && SM_CHAPTERS.has(u.faction)) return true;
+      return false;
+    };
+    const seen = new Set();
+    for (const cand of catalog) {
+      if (!cand || cand.id === bodyguardUnit.id || seen.has(cand.id)) continue;
+      if (!sameFac(cand)) continue;
+      if (!canLeaderLeadUnit(codex, cand, bodyguardUnit)) continue;
+      seen.add(cand.id);
+      const rule = findLeaderRule(codex, cand);
+      const isSup = Boolean(rule && (rule.isSupport || rule.canCoLead || rule.role === 'support'));
+      const entry = { unit: cand, rule };
+      if (isSup) out.supports.push(entry);
+      else out.leaders.push(entry);
+    }
+    out.leaders.sort((a, b) => a.unit.name.localeCompare(b.unit.name));
+    out.supports.sort((a, b) => a.unit.name.localeCompare(b.unit.name));
+    return out;
+  }
+
+  function buildAttachedUnit(bodyguard, leaderOrList, ruleOrList) {
+    if (!bodyguard || !leaderOrList) return bodyguard;
+    const leadersList = (Array.isArray(leaderOrList) ? leaderOrList : [leaderOrList]).filter(Boolean);
+    if (!leadersList.length) return bodyguard;
+    const rulesList = Array.isArray(ruleOrList) ? ruleOrList : [ruleOrList];
+
     const bgClone = JSON.parse(JSON.stringify(bodyguard));
-    const ldrModels = Math.max(1, Number(leader.models) || 1);
-    const ldrW = Math.max(1, Number(leader.stats && leader.stats.W) || 4);
-
-    // Combine keywords (11th Ed: Attached unit shares all keywords of Bodyguard & Leader)
     const kwSet = new Set((bgClone.keywords || []).map((k) => String(k).toUpperCase()));
-    for (const k of (leader.keywords || [])) kwSet.add(String(k).toUpperCase());
-    bgClone.keywords = Array.from(kwSet);
-
-    // Combine weapons (Bodyguard weapons + Leader weapons tagged with isLeaderWeapon: true)
     const bodyWeapons = (bgClone.weapons || []).map((w) => ({ ...w, isLeaderWeapon: false }));
-    const ldrWeapons = (leader.weapons || []).map((w) => ({
-      ...JSON.parse(JSON.stringify(w)),
-      id: `ldr-${w.id}`,
-      name: `👑 ${w.name}`,
-      isLeaderWeapon: true,
-      leaderName: leader.name
-    }));
-    bgClone.weapons = [...bodyWeapons, ...ldrWeapons];
-
-    // Combine abilities: Bodyguard abilities + Leader's official "While leading" buffs + Leader Fights First
+    const extraWeapons = [];
     const existingIds = new Set((bgClone.abilities || []).map((a) => a.id));
     const mergedAbilities = [...(bgClone.abilities || [])];
-    const leadBuffs = (leaderRule && leaderRule.leadBuffs) ? leaderRule.leadBuffs : [];
-    for (const b of leadBuffs) {
-      if (!b || !b.effect || !Object.keys(b.effect).length) continue;
-      const aid = `ldr-${b.id}`;
-      if (existingIds.has(aid)) continue;
-      existingIds.add(aid);
-      mergedAbilities.push({
-        id: aid,
-        name: `👑 ${b.name} (${b.summary})`,
-        role: b.role || 'both',
-        phase: b.phase || 'both',
-        defaultActive: true,
-        requiresLeaderAlive: true,
-        fromLeader: leader.name,
-        description: b.description || '',
-        effect: { ...b.effect }
-      });
-    }
-    // Also carry over core Fights First if the Leader itself grants/has it on its datasheet
-    for (const lab of (leader.abilities || [])) {
-      if (lab && lab.effect && lab.effect.fightsFirst && !mergedAbilities.some((x) => x.effect && x.effect.fightsFirst)) {
-        mergedAbilities.push({
-          ...JSON.parse(JSON.stringify(lab)),
-          id: `ldr-${lab.id}`,
-          name: `👑 ${lab.name} (${leader.name})`,
-          defaultActive: true,
-          requiresLeaderAlive: true,
-          fromLeader: leader.name
+    const attachedEntries = [];
+    let extraPts = 0;
+
+    leadersList.forEach((leader, idx) => {
+      const rule = rulesList[idx] || null;
+      const isSup = Boolean(rule && (rule.isSupport || rule.canCoLead || rule.role === 'support'));
+      const icon = isSup ? '✚' : '👑';
+      const ldrModels = Math.max(1, Number(leader.models) || 1);
+      const ldrW = Math.max(1, Number(leader.stats && leader.stats.W) || 4);
+      extraPts += Number(leader.pts) || 0;
+
+      for (const k of (leader.keywords || [])) kwSet.add(String(k).toUpperCase());
+
+      for (const w of (leader.weapons || [])) {
+        extraWeapons.push({
+          ...JSON.parse(JSON.stringify(w)),
+          id: `ldr${idx}-${w.id}`,
+          name: `${icon} ${w.name}`,
+          isLeaderWeapon: true,
+          leaderIndex: idx,
+          leaderRole: isSup ? 'support' : 'leader',
+          leaderName: leader.name
         });
       }
-    }
+
+      const leadBuffs = (rule && rule.leadBuffs) ? rule.leadBuffs : [];
+      const fullAbilities = (rule && rule.abilities && rule.abilities.length) ? rule.abilities : leadBuffs;
+      for (const b of leadBuffs) {
+        if (!b || !b.effect || !Object.keys(b.effect).length) continue;
+        const aid = `ldr${idx}-${b.id}`;
+        if (existingIds.has(aid)) continue;
+        existingIds.add(aid);
+        mergedAbilities.push({
+          id: aid,
+          name: `${icon} ${b.name} (${b.summary})`,
+          role: b.role || 'both',
+          phase: b.phase || 'both',
+          defaultActive: true,
+          requiresLeaderAlive: true,
+          fromLeader: leader.name,
+          description: b.description || '',
+          beginnerTip: b.beginnerTip || '',
+          effect: { ...b.effect }
+        });
+      }
+      for (const lab of (leader.abilities || [])) {
+        if (lab && lab.effect && lab.effect.fightsFirst && !mergedAbilities.some((x) => x.effect && x.effect.fightsFirst)) {
+          mergedAbilities.push({
+            ...JSON.parse(JSON.stringify(lab)),
+            id: `ldr${idx}-${lab.id}`,
+            name: `${icon} ${lab.name} (${leader.name})`,
+            defaultActive: true,
+            requiresLeaderAlive: true,
+            fromLeader: leader.name
+          });
+        }
+      }
+
+      attachedEntries.push({
+        id: leader.id,
+        name: leader.name,
+        faction: leader.faction,
+        pts: Number(leader.pts) || 0,
+        models: ldrModels,
+        modelKey: leader.modelKey,
+        heightMm: leader.heightMm || 42,
+        baseSize: leader.baseSize || '40mm',
+        customPhotoUrl: leader.customPhotoUrl || null,
+        stats: { ...(leader.stats || {}), W: ldrW },
+        keywords: [...(leader.keywords || [])],
+        role: isSup ? 'support' : 'leader',
+        isSupport: isSup,
+        canCoLead: Boolean(rule && rule.canCoLead),
+        coLeadNote: (rule && rule.coLeadNote) || '',
+        leadBuffs,
+        abilities: fullAbilities
+      });
+    });
+
+    bgClone.keywords = Array.from(kwSet);
+    bgClone.weapons = [...bodyWeapons, ...extraWeapons];
     bgClone.abilities = mergedAbilities;
     bgClone.baseName = bodyguard.baseName || bodyguard.name;
-    bgClone.name = `${bgClone.baseName} + ${leader.name}`;
-    bgClone.pts = (Number(bodyguard.pts) || 0) + (Number(leader.pts) || 0);
-    bgClone.attachedLeader = {
-      id: leader.id,
-      name: leader.name,
-      faction: leader.faction,
-      pts: Number(leader.pts) || 0,
-      models: ldrModels,
-      modelKey: leader.modelKey,
-      heightMm: leader.heightMm || 42,
-      baseSize: leader.baseSize || '40mm',
-      customPhotoUrl: leader.customPhotoUrl || null,
-      stats: { ...(leader.stats || {}), W: ldrW },
-      keywords: [...(leader.keywords || [])],
-      leadBuffs
-    };
+    bgClone.name = `${bgClone.baseName} + ${attachedEntries.map((x) => x.name).join(' + ')}`;
+    bgClone.pts = (Number(bodyguard.pts) || 0) + extraPts;
+    bgClone.attachedLeaders = attachedEntries;
+    bgClone.attachedLeader = attachedEntries[0];
+    bgClone.attachedSupport = attachedEntries[1] || null;
     return bgClone;
   }
 
@@ -2599,6 +2656,7 @@
     filterEngagedShootingWeapons,
     findLeaderRule,
     canLeaderLeadUnit,
+    getEligibleAttachmentsForBodyguard,
     buildAttachedUnit
   };
 }));
