@@ -63,10 +63,13 @@
         </button>
       </nav>
 
-      <!-- 5-Way Combat Sequence Mode Switcher -->
+      <!-- 6-Way Combat Sequence Mode Switcher -->
       <div id="arenaPhaseSwitcher" class="phase-switcher" role="tablist" aria-label="Combat Sequence Mode">
         <button class="phase-btn active" data-mode="duel" role="tab" aria-selected="true" title="Both units shoot &amp; fight round-by-round until elimination">
           <span>⚔️</span> Full Duel
+        </button>
+        <button class="phase-btn" data-mode="shoot-duel" role="tab" aria-selected="false" title="Both units trade RANGED FIRE ONLY round-by-round until elimination (no melee)">
+          <span>🎯⚔️</span> Shoot Duel
         </button>
         <button class="phase-btn" data-mode="melee-duel" role="tab" aria-selected="false" title="Both units fight in MELEE ONLY round-by-round until elimination (no shooting)">
           <span>🗡️⚔️</span> Fight Duel

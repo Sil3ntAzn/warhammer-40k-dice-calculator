@@ -196,7 +196,7 @@ html, body {
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 700;
-  padding: 7px 12px;
+  padding: 7px 10px;
   border-radius: 8px;
   cursor: pointer;
   display: inline-flex;
@@ -226,6 +226,11 @@ html, body {
   background: var(--primary-soft);
   color: var(--primary);
   border-color: rgba(234, 179, 8, 0.58);
+}
+.phase-btn.active[data-mode="shoot-duel"] {
+  background: linear-gradient(135deg, var(--shoot-soft), var(--primary-soft));
+  color: var(--shoot);
+  border-color: rgba(56, 189, 248, 0.58);
 }
 .phase-btn.active[data-mode="melee-duel"] {
   background: linear-gradient(135deg, var(--fight-soft), var(--primary-soft));
@@ -3130,7 +3135,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     text-overflow: ellipsis;
   }
 
-  /* Smooth horizontal scroll for 5-way combat mode tabs */
+  /* Smooth horizontal scroll for 6-way combat mode tabs */
   .phase-switcher {
     width: 100%;
     overflow-x: auto;

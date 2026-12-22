@@ -84,7 +84,7 @@
   const state = {
     catalog: loadDatasheetCatalog(),
     enhancementCatalog: loadEnhancementCatalog(),
-    mode: 'duel', // 'duel' | 'both' | 'shooting' | 'fighting'
+    mode: 'duel', // 'duel' | 'shoot-duel' | 'melee-duel' | 'both' | 'shooting' | 'fighting'
     attackerId: 'ael-wraithlord',
     defenderId: 'ik-armiger-warglaive',
     attackerLeaderId: null,
@@ -559,9 +559,20 @@
   // =========================================================================
   // 3. CORE RECOMPUTE + RENDER ORCHESTRATOR
   // =========================================================================
+  function isDuelMode(mode) {
+    return mode === 'duel' || mode === 'melee-duel' || mode === 'shoot-duel';
+  }
+
+  function getVolleyMode(mode) {
+    if (mode === 'duel') return 'both';
+    if (mode === 'melee-duel') return 'fighting';
+    if (mode === 'shoot-duel') return 'shooting';
+    return mode;
+  }
+
   function recomputeAndRender(autoPlayArena) {
-    const isDuel = state.mode === 'duel' || state.mode === 'melee-duel';
-    const volleyMode = state.mode === 'duel' ? 'both' : (state.mode === 'melee-duel' ? 'fighting' : state.mode);
+    const isDuel = isDuelMode(state.mode);
+    const volleyMode = getVolleyMode(state.mode);
     state.simResults = ENGINE.simulateCombat({
       attacker: state.attacker,
       defender: state.defender,
@@ -575,7 +586,11 @@
           attacker: state.attacker,
           defender: state.defender,
           mode: state.mode,
-          options: { ...state.options, meleeOnly: state.mode === 'melee-duel' },
+          options: {
+            ...state.options,
+            meleeOnly: state.mode === 'melee-duel',
+            shootOnly: state.mode === 'shoot-duel'
+          },
           trials: 10000
         })
       : null;
@@ -614,8 +629,8 @@
       recomputeAndRender(true);
       return;
     }
-    const isDuel = state.mode === 'duel' || state.mode === 'melee-duel';
-    const volleyMode = state.mode === 'duel' ? 'both' : (state.mode === 'melee-duel' ? 'fighting' : state.mode);
+    const isDuel = isDuelMode(state.mode);
+    const volleyMode = getVolleyMode(state.mode);
     state.lastRoll = ENGINE.rollLiveCombat({
       attacker: state.attacker,
       defender: state.defender,
@@ -646,8 +661,9 @@
     renderTargetSquadAndFunnel();
     renderLiveDiceTray();
     renderChart();
+    const duelLabel = state.mode === 'melee-duel' ? 'melee duel' : (state.mode === 'shoot-duel' ? 'shoot duel' : 'duel');
     showToast(isDuel
-      ? `⚔️ Rolling live ${state.mode === 'melee-duel' ? 'melee duel' : 'duel'}: ${state.attacker.name} vs ${state.defender.name}!`
+      ? `${state.mode === 'shoot-duel' ? '🎯' : '⚔️'} Rolling live ${duelLabel}: ${state.attacker.name} vs ${state.defender.name}!`
       : `🎲 Rolled: ${state.lastRoll.totalSlain} slain (${state.lastRoll.totalDmg} W) — ${state.lastRoll.luck.luckTier}`);
   }
 
@@ -659,7 +675,7 @@
     }
     const btn = document.getElementById('btnReverseFirst');
     if (!btn || !state.attacker || !state.defender) return;
-    const isDuel = state.mode === 'duel' || state.mode === 'melee-duel';
+    const isDuel = isDuelMode(state.mode);
     const isRev = isDuel && state.options.firstSide === 'B';
     const firstUnit = isRev ? state.defender : state.attacker;
     const shortName = firstUnit.name.length > 18 ? firstUnit.name.slice(0, 17) + '…' : firstUnit.name;
@@ -1072,6 +1088,7 @@
               const phaseActive = state.mode === 'both'
                 || state.mode === 'duel'
                 || (state.mode === 'melee-duel' && w.phase === 'fighting')
+                || (state.mode === 'shoot-duel' && w.phase === 'shooting')
                 || state.mode === w.phase;
               const rowCls = `${!w.active ? 'inactive-row' : ''} ${!phaseActive ? 'phase-muted' : ''}`;
 
@@ -1951,8 +1968,14 @@
     const funnelEl = document.getElementById('attackFunnel');
     let funnelHtml = '';
 
-    if (state.mode === 'shooting' || state.mode === 'both' || state.mode === 'duel') {
-      funnelHtml += renderFunnelBlock('Phase 1 · Shooting Sequence', 'shoot', sim.pipeline.shooting, sim.summary.meanShootSlain, 'var(--shoot)');
+    if (state.mode === 'shooting' || state.mode === 'both' || state.mode === 'duel' || state.mode === 'shoot-duel') {
+      funnelHtml += renderFunnelBlock(
+        (state.mode === 'both' || state.mode === 'duel') ? 'Phase 1 · Shooting Sequence' : 'Shooting Sequence',
+        'shoot',
+        sim.pipeline.shooting,
+        sim.summary.meanShootSlain,
+        'var(--shoot)'
+      );
     }
     if (state.mode === 'both' || state.mode === 'duel') {
       funnelHtml += `
@@ -3502,7 +3525,7 @@
     const unitAId = params.get('a');
     const unitBId = params.get('b');
     if (unitAId || unitBId) {
-      const validModes = new Set(['duel', 'melee-duel', 'both', 'shooting', 'fighting']);
+      const validModes = new Set(['duel', 'shoot-duel', 'melee-duel', 'both', 'shooting', 'fighting']);
       const modeParam = params.get('m');
       if (modeParam && validModes.has(modeParam)) state.mode = modeParam;
       if (params.get('fs') === 'B') state.options.firstSide = 'B';
@@ -3879,7 +3902,27 @@
           }
         }
         if (!pickB) pickB = pool[(pool.indexOf(pickA) + 1) % pool.length];
-        if (state.mode !== 'duel' && state.mode !== 'melee-duel') state.mode = 'duel';
+        if (!isDuelMode(state.mode)) state.mode = 'duel';
+        // If already in Shoot Duel, prefer units that actually carry ranged weapons!
+        if (state.mode === 'shoot-duel') {
+          const shooters = pool.filter((u) => (u.weapons || []).some((w) => w.phase === 'shooting' && w.active && Number(w.count) > 0));
+          if (shooters.length >= 2) {
+            pickA = shooters[Math.floor(Math.random() * shooters.length)];
+            pickB = null;
+            for (let tries = 0; tries < 18; tries++) {
+              const cand = shooters[Math.floor(Math.random() * shooters.length)];
+              if (cand.id === pickA.id) continue;
+              const pA = Number(pickA.pts) || 120;
+              const pB = Number(cand.pts) || 120;
+              const ratio = Math.max(pA, pB) / Math.max(1, Math.min(pA, pB));
+              if (ratio <= 2.1 || tries === 17) {
+                pickB = cand;
+                break;
+              }
+            }
+            if (!pickB) pickB = shooters[(shooters.indexOf(pickA) + 1) % shooters.length];
+          }
+        }
         state.attackerFilter = { faction: 'ALL', query: '' };
         state.defenderFilter = { faction: 'ALL', query: '' };
         loadAttacker(pickA.id, false);
@@ -3896,7 +3939,7 @@
       const oA = state.options.attacker;
       const oB = state.options.defender;
       const sim = state.simResults;
-      const modeNames = { duel: 'Full Duel', 'melee-duel': 'Fight Duel (Melee Only)', both: 'Shoot → Fight', shooting: 'Shooting', fighting: 'Fighting' };
+      const modeNames = { duel: 'Full Duel', 'shoot-duel': 'Shoot Duel (Shooting Only)', 'melee-duel': 'Fight Duel (Melee Only)', both: 'Shoot → Fight', shooting: 'Shooting', fighting: 'Fighting' };
       const tagsA = [oA.stealth ? 'Stealth' : (oA.inCover ? 'Cover (BS-1)' : null), oA.fnp ? `FNP ${oA.fnp}+` : null, oA.armorOfContempt ? 'AoC' : null].filter(Boolean);
       const tagsB = [oB.stealth ? 'Stealth' : (oB.inCover ? 'Cover (BS-1)' : null), oB.fnp ? `FNP ${oB.fnp}+` : null, oB.armorOfContempt ? 'AoC' : null].filter(Boolean);
       const lines = [
@@ -3987,11 +4030,12 @@
     });
     document.getElementById('btnReverseFirst').addEventListener('click', () => {
       if (window.W40K_SFX) window.W40K_SFX.unlock();
-      if (state.mode === 'duel' || state.mode === 'melee-duel') {
+      if (isDuelMode(state.mode)) {
         state.options.firstSide = state.options.firstSide === 'B' ? 'A' : 'B';
         const firstUnit = state.options.firstSide === 'B' ? state.defender : state.attacker;
         recomputeAndRender(true);
-        showToast(`⚡ First Strike Reversed: ${firstUnit.name} ${state.mode === 'melee-duel' ? 'strikes' : 'shoots & strikes'} first!`);
+        const actionTxt = state.mode === 'melee-duel' ? 'strikes' : (state.mode === 'shoot-duel' ? 'shoots' : 'shoots & strikes');
+        showToast(`⚡ First Strike Reversed: ${firstUnit.name} ${actionTxt} first!`);
       } else {
         // In one-way volley modes (Shooting / Fighting / Shoot -> Fight), swap sides while preserving exact unit sizes, Leaders, Enhancements & Cover!
         const prevA = state.attackerId;

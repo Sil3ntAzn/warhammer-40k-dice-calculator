@@ -1749,4 +1749,107 @@ test('Suite 26: 11th Ed Support (Rule 24.34) Dual Attachment, Distinct Dreadnoug
   }
 });
 
+test('Shoot Duel (Shooting-Only Mutual Firefight): No Melee, Unengaged Blast, Dual Cover, Reverse 1st & Arena Console', () => {
+  const intercessors = byId('sm-intercessor-squad');
+  const redemptor = byId('sm-redemptor-dreadnought');
+  const wraithlord = byId('ael-wraithlord');
+  const warglaive = byId('ik-armiger-warglaive');
+
+  // 1. Live Shoot Duel timeline MUST contain ONLY shooting events (zero fighting events!) and BOTH sides firing back
+  const tlShoot = ENGINE.rollLiveTimeline({
+    attacker: wraithlord,
+    defender: warglaive,
+    mode: 'shoot-duel',
+    options: { firstSide: 'A' }
+  });
+  assert.equal(tlShoot.shootOnly, true, 'Shoot Duel timeline must set shootOnly=true');
+  assert.equal(tlShoot.meleeOnly, false, 'Shoot Duel timeline must set meleeOnly=false');
+  assert.ok(tlShoot.events.length >= 2, 'Shoot Duel must emit ranged volley events');
+  assert.ok(tlShoot.events.every((e) => e.phase === 'shooting'), 'Shoot Duel must NEVER emit melee fighting events!');
+  assert.equal(tlShoot.events[0].side, 'A', 'With firstSide=A, Unit A must shoot first');
+  assert.ok(tlShoot.events.every((e) => !e.modifiers.includes('ENGAGED -1 HIT')), 'Shoot Duel units must stay unengaged across all rounds');
+
+  // 2. Reverse First Striker (firstSide: 'B') makes Unit B shoot first and boosts Unit B's Shoot Duel win probability
+  const simFirstA = ENGINE.simulateDuel({
+    attacker: intercessors,
+    defender: intercessors,
+    mode: 'shoot-duel',
+    options: { firstSide: 'A', attacker: { models: 5 }, defender: { models: 5 } },
+    trials: 3000,
+    seed: 20261222
+  });
+  const simFirstB = ENGINE.simulateDuel({
+    attacker: intercessors,
+    defender: intercessors,
+    mode: 'shoot-duel',
+    options: { firstSide: 'B', attacker: { models: 5 }, defender: { models: 5 } },
+    trials: 3000,
+    seed: 20261222
+  });
+  assert.equal(simFirstA.shootOnly, true, 'simulateDuel must report shootOnly=true');
+  assert.equal(simFirstA.meleeOnly, false);
+  assert.ok(simFirstA.winAProb > simFirstA.winBProb + 0.1, `Mirror Shoot Duel first shooter (A) must hold strong advantage (A=${simFirstA.winAProb.toFixed(3)} vs B=${simFirstA.winBProb.toFixed(3)})`);
+  assert.ok(simFirstB.winBProb > simFirstB.winAProb + 0.1, `Reversed Shoot Duel first shooter (B) must hold strong advantage (B=${simFirstB.winBProb.toFixed(3)} vs A=${simFirstB.winAProb.toFixed(3)})`);
+
+  // 3. Dual Benefit of Cover (BS-1) applies symmetrically to BOTH sides AND [BLAST] stays legal in Round 2+!
+  const tlBlastCover = ENGINE.rollLiveTimeline({
+    attacker: redemptor,
+    defender: intercessors,
+    mode: 'shoot-duel',
+    options: {
+      firstSide: 'A',
+      attacker: { inCover: true },
+      defender: { models: 10, inCover: true }
+    }
+  });
+  const evA = tlBlastCover.events.find((e) => e.side === 'A');
+  const evB = tlBlastCover.events.find((e) => e.side === 'B');
+  assert.ok(evA && evA.modifiers.includes('COVER BS-1'), 'Unit A shooting at Unit B in cover must show COVER BS-1');
+  assert.ok(!evB || evB.modifiers.includes('COVER BS-1'), 'Unit B returning fire at Unit A in cover must show COVER BS-1');
+  const r2Blast = tlBlastCover.events.find((e) => e.side === 'A' && e.round >= 2 && (e.abilities || []).includes('BLAST'));
+  if (tlBlastCover.rounds >= 2 && tlBlastCover.events.some((e) => e.side === 'A' && e.round >= 2)) {
+    assert.ok(r2Blast, '[BLAST] weapons must remain legal in Round 2+ of Shoot Duel because units never become Engaged');
+  }
+
+  // 4. Units with ZERO ranged weapons exit cleanly in 1 round with 0 events (no infinite loop / blank 5 rounds)
+  const meleeOnlyDummy = {
+    ...intercessors, id: 'test-melee-only', name: 'Melee Only Dummy',
+    weapons: [{ id: 'm1', name: 'Chainsword', phase: 'fighting', range: 'Melee', A: '4', skill: 3, S: 4, AP: -1, D: '1', count: 5, active: true, abilities: [] }]
+  };
+  const tlEmpty = ENGINE.rollLiveTimeline({ attacker: meleeOnlyDummy, defender: meleeOnlyDummy, mode: 'shoot-duel', options: {} });
+  assert.equal(tlEmpty.events.length, 0, 'Two melee-only units in Shoot Duel produce 0 shooting events');
+  assert.equal(tlEmpty.rounds, 1, 'Empty Shoot Duel terminates cleanly on Round 1');
+
+  // 5. Arena stays unengaged (engageTarget=0), shows SIMULATED SHOOT DUELS, and logs Shoot · in history
+  const noop = () => {};
+  const mockGrad = () => ({ addColorStop: noop });
+  const mockCtx = new Proxy(
+    { measureText: () => ({ width: 60 }), createLinearGradient: mockGrad, createRadialGradient: mockGrad },
+    { get: (t, p) => (p in t ? t[p] : noop), set: (t, p, v) => { t[p] = v; return true; } }
+  );
+  global.window = { W40K_MODELS: MODELS, W40K_DATASHEETS: DATA, devicePixelRatio: 1 };
+  global.requestAnimationFrame = () => 1;
+  const origGetSprite = MODELS.getModelSprite;
+  MODELS.getModelSprite = () => null;
+  try {
+    const hudEl = { innerHTML: '' };
+    const consoleEl = { innerHTML: '' };
+    const arena = new ARENA.BattlefieldArena({
+      canvas: { width: 1000, height: 320, getContext: () => mockCtx, parentElement: { getBoundingClientRect: () => ({ width: 1000, height: 320 }) } },
+      hudEl,
+      consoleEl
+    });
+    arena.setMatchup({ unitA: wraithlord, unitB: warglaive, options: {}, mode: 'shoot-duel', timeline: tlShoot, duelSim: simFirstA, autoPlay: false });
+    arena.skipToEnd();
+    assert.equal(arena.engageTarget, 0, 'Arena units must remain at firing distance (engageTarget=0) throughout Shoot Duel');
+    assert.ok(consoleEl.innerHTML.includes('SIMULATED SHOOT DUELS'), 'Dice console must display SIMULATED SHOOT DUELS summary header');
+    assert.ok(arena.history.length > 0 && arena.history[0].outcomeText.includes('Shoot · '), 'Roll history must tag Shoot Duel outcomes with Shoot · ');
+    arena.stopPlayback();
+  } finally {
+    MODELS.getModelSprite = origGetSprite;
+    delete global.window;
+    delete global.requestAnimationFrame;
+  }
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

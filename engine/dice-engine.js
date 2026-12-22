@@ -2213,6 +2213,7 @@
     const defOptsB = options.defender || {};
     const atkOptsA = options.attacker || {};
     const meleeOnly = Boolean(options.meleeOnly);
+    const shootOnly = Boolean(options.shootOnly) && !meleeOnly;
     const statPhase = meleeOnly ? 'fighting' : 'shooting';
 
     // Compute starting pools for both units (A = Attacker on Left, B = Defender on Right)
@@ -2328,8 +2329,12 @@
     let isEngaged = meleeOnly;
 
     while (rounds < maxRounds && totalAlive(stateA) > 0 && totalAlive(stateB) > 0) {
+      if (shootOnly && first.shoot.length === 0 && second.shoot.length === 0) {
+        rounds = 1;
+        break;
+      }
       rounds++;
-      // Shooting Phase (Round 1: unengaged normal shooting; Round 2+: official 11th Ed 10.06 Engaged Close-Quarters Shooting!)
+      // Shooting Phase (Round 1 & all Shoot Duel rounds: unengaged normal shooting; Full Duel Round 2+: official 11th Ed 10.06 Engaged Close-Quarters Shooting!)
       if (!meleeOnly) {
         const secBeforeShoot1 = totalAlive(second.state);
         fireSide(rounds, 'shooting', first.side, first.unit, second.unit, first.state, second.state, first.shoot, first.startBody, first.atkOpts, second.defOpts, first.effDef, isEngaged, null);
@@ -2368,49 +2373,51 @@
         if (totalAlive(first.state) <= 0 || totalAlive(second.state) <= 0) break;
       }
 
-      // Fight Phase (units are now Engaged in Melee for this Fight Phase and subsequent rounds!)
-      isEngaged = true;
+      // Fight Phase (skipped completely in Shoot Duel so units stay at range and never become Engaged!)
+      if (!shootOnly) {
+        isEngaged = true;
 
-      const firstHasFF = unitHasFightsFirst(first.unit, first.atkOpts, first.defOpts);
-      const secondHasFF = unitHasFightsFirst(second.unit, second.atkOpts, second.defOpts);
-      const fightFirst = (rounds > 1 && secondHasFF && !firstHasFF) ? second : first;
-      const fightSecond = fightFirst === first ? second : first;
-      const ffTag = (rounds > 1 && fightFirst === second && secondHasFF) ? 'FIGHTS FIRST' : null;
+        const firstHasFF = unitHasFightsFirst(first.unit, first.atkOpts, first.defOpts);
+        const secondHasFF = unitHasFightsFirst(second.unit, second.atkOpts, second.defOpts);
+        const fightFirst = (rounds > 1 && secondHasFF && !firstHasFF) ? second : first;
+        const fightSecond = fightFirst === first ? second : first;
+        const ffTag = (rounds > 1 && fightFirst === second && secondHasFF) ? 'FIGHTS FIRST' : null;
 
-      const secondAliveBeforeMelee = totalAlive(fightSecond.state);
-      const secondLdrBeforeMelee = fightSecond.state.leaderModels || 0;
-      fireSide(rounds, 'fighting', fightFirst.side, fightFirst.unit, fightSecond.unit, fightFirst.state, fightSecond.state, fightFirst.fight, fightFirst.startBody, fightFirst.atkOpts, fightSecond.defOpts, fightFirst.effDef, true, ffTag);
-      const secondSlainInMelee = secondAliveBeforeMelee - totalAlive(fightSecond.state);
-      const secondLdrSlainInMelee = secondLdrBeforeMelee - (fightSecond.state.leaderModels || 0);
+        const secondAliveBeforeMelee = totalAlive(fightSecond.state);
+        const secondLdrBeforeMelee = fightSecond.state.leaderModels || 0;
+        fireSide(rounds, 'fighting', fightFirst.side, fightFirst.unit, fightSecond.unit, fightFirst.state, fightSecond.state, fightFirst.fight, fightFirst.startBody, fightFirst.atkOpts, fightSecond.defOpts, fightFirst.effDef, true, ffTag);
+        const secondSlainInMelee = secondAliveBeforeMelee - totalAlive(fightSecond.state);
+        const secondLdrSlainInMelee = secondLdrBeforeMelee - (fightSecond.state.leaderModels || 0);
 
-      let fodPassed = 0;
-      let fodThresh = null;
-      if (secondSlainInMelee > 0 && totalAlive(fightFirst.state) > 0) {
-        fodThresh = getOnDeathThreshold(fightSecond.unit, fightSecond.atkOpts, fightSecond.defOpts, 'fight', options);
-        fodPassed = rollOnDeathSurvivors(secondSlainInMelee, fodThresh, rng);
-      }
+        let fodPassed = 0;
+        let fodThresh = null;
+        if (secondSlainInMelee > 0 && totalAlive(fightFirst.state) > 0) {
+          fodThresh = getOnDeathThreshold(fightSecond.unit, fightSecond.atkOpts, fightSecond.defOpts, 'fight', options);
+          fodPassed = rollOnDeathSurvivors(secondSlainInMelee, fodThresh, rng);
+        }
 
-      const totalFightBackModels = totalAlive(fightSecond.state) + fodPassed;
-      if (totalFightBackModels > 0 && totalAlive(fightFirst.state) > 0) {
-        if (fodPassed > 0) {
-          const tempFightState = {
-            survivingModels: fightSecond.state.survivingModels + Math.max(0, fodPassed - secondLdrSlainInMelee),
-            woundedModelHp: fightSecond.state.survivingModels > 0 ? fightSecond.state.woundedModelHp : 1,
-            maxW: fightSecond.maxW,
-            leaderModels: (fightSecond.state.leaderModels || 0) + Math.min(fodPassed, secondLdrSlainInMelee),
-            leaderHp: 1,
-            leaderMaxW: fightSecond.state.leaderMaxW || 0
-          };
-          const beforeLen = events.length;
-          fireSide(rounds, 'fighting', fightSecond.side, fightSecond.unit, fightFirst.unit, tempFightState, fightFirst.state, fightSecond.fight, fightSecond.startBody, fightSecond.atkOpts, fightFirst.defOpts, fightSecond.effDef, true, null);
-          if (recordTimeline) {
-            const lbl = fodThresh === 1
-              ? `FIGHT ON DEATH (${fodPassed})`
-              : `FIGHT ON DEATH ${fodThresh}+ (${fodPassed}/${secondSlainInMelee})`;
-            for (let k = beforeLen; k < events.length; k++) events[k].modifiers.unshift(lbl);
+        const totalFightBackModels = totalAlive(fightSecond.state) + fodPassed;
+        if (totalFightBackModels > 0 && totalAlive(fightFirst.state) > 0) {
+          if (fodPassed > 0) {
+            const tempFightState = {
+              survivingModels: fightSecond.state.survivingModels + Math.max(0, fodPassed - secondLdrSlainInMelee),
+              woundedModelHp: fightSecond.state.survivingModels > 0 ? fightSecond.state.woundedModelHp : 1,
+              maxW: fightSecond.maxW,
+              leaderModels: (fightSecond.state.leaderModels || 0) + Math.min(fodPassed, secondLdrSlainInMelee),
+              leaderHp: 1,
+              leaderMaxW: fightSecond.state.leaderMaxW || 0
+            };
+            const beforeLen = events.length;
+            fireSide(rounds, 'fighting', fightSecond.side, fightSecond.unit, fightFirst.unit, tempFightState, fightFirst.state, fightSecond.fight, fightSecond.startBody, fightSecond.atkOpts, fightFirst.defOpts, fightSecond.effDef, true, null);
+            if (recordTimeline) {
+              const lbl = fodThresh === 1
+                ? `FIGHT ON DEATH (${fodPassed})`
+                : `FIGHT ON DEATH ${fodThresh}+ (${fodPassed}/${secondSlainInMelee})`;
+              for (let k = beforeLen; k < events.length; k++) events[k].modifiers.unshift(lbl);
+            }
+          } else {
+            fireSide(rounds, 'fighting', fightSecond.side, fightSecond.unit, fightFirst.unit, fightSecond.state, fightFirst.state, fightSecond.fight, fightSecond.startBody, fightSecond.atkOpts, fightFirst.defOpts, fightSecond.effDef, true, null);
           }
-        } else {
-          fireSide(rounds, 'fighting', fightSecond.side, fightSecond.unit, fightFirst.unit, fightSecond.state, fightFirst.state, fightSecond.fight, fightSecond.startBody, fightSecond.atkOpts, fightFirst.defOpts, fightSecond.effDef, true, null);
         }
       }
     }
@@ -2433,6 +2440,7 @@
       winner,
       firstSide,
       meleeOnly,
+      shootOnly,
       rounds,
       remHpA,
       maxHpA,
@@ -2458,7 +2466,11 @@
 
   function simulateDuel(config) {
     const { attacker, defender, mode = 'duel', options = {}, trials = 12000, seed = null } = config;
-    const duelOpts = (mode === 'melee-duel' || options.meleeOnly) ? { ...options, meleeOnly: true } : options;
+    const duelOpts = (mode === 'melee-duel' || options.meleeOnly)
+      ? { ...options, meleeOnly: true, shootOnly: false }
+      : ((mode === 'shoot-duel' || options.shootOnly)
+        ? { ...options, shootOnly: true, meleeOnly: false }
+        : options);
     const rng = createRng(seed);
     let winA = 0, winB = 0, draw = 0, sumRounds = 0, sumRemA = 0, sumRemB = 0;
 
@@ -2476,6 +2488,7 @@
       trials,
       firstSide: duelOpts.firstSide === 'B' ? 'B' : 'A',
       meleeOnly: Boolean(duelOpts.meleeOnly),
+      shootOnly: Boolean(duelOpts.shootOnly),
       winAProb: winA / trials,
       winBProb: winB / trials,
       drawProb: draw / trials,
@@ -2489,8 +2502,10 @@
     const { attacker, defender, mode = 'both', options = {} } = config;
     const rng = Math.random;
 
-    if (mode === 'duel' || mode === 'melee-duel') {
-      const duelOpts = mode === 'melee-duel' ? { ...options, meleeOnly: true } : options;
+    if (mode === 'duel' || mode === 'melee-duel' || mode === 'shoot-duel') {
+      const duelOpts = mode === 'melee-duel'
+        ? { ...options, meleeOnly: true, shootOnly: false }
+        : (mode === 'shoot-duel' ? { ...options, shootOnly: true, meleeOnly: false } : options);
       return runSingleDuel(attacker, defender, duelOpts, rng, true);
     }
 

@@ -372,8 +372,8 @@
       const firstSide = this.timeline.firstSide === 'B' ? 'B' : 'A';
       const firstName = firstSide === 'B' ? this.unitB.name : this.unitA.name;
       let outcomeText = '';
-      if (this.mode === 'duel' || this.mode === 'melee-duel') {
-        const tag = this.mode === 'melee-duel' ? 'Melee · ' : '';
+      if (this.mode === 'duel' || this.mode === 'melee-duel' || this.mode === 'shoot-duel') {
+        const tag = this.mode === 'melee-duel' ? 'Melee · ' : (this.mode === 'shoot-duel' ? 'Shoot · ' : '');
         if (this.timeline.winner === 'A') outcomeText = `🏆 ${tag}${this.unitA.name} Wins (R${this.timeline.rounds})`;
         else if (this.timeline.winner === 'B') outcomeText = `🏆 ${tag}${this.unitB.name} Wins (R${this.timeline.rounds})`;
         else outcomeText = `⚔️ ${tag}Draw (R${this.timeline.rounds})`;
@@ -1268,7 +1268,7 @@
       // 10. Top-Center Phase / Weapon Banner + Bottom Corner Exact Model-Count Badges
       const curEv = this.eventIndex >= 0 && this.timeline && this.timeline.events[this.eventIndex];
       const bannerTxt = this.finished
-        ? ((this.mode === 'duel' || this.mode === 'melee-duel')
+        ? ((this.mode === 'duel' || this.mode === 'melee-duel' || this.mode === 'shoot-duel')
           ? (this.timeline.winner === 'A' ? `🏆 ${this.unitA.name.toUpperCase()} WINS!`
             : this.timeline.winner === 'B' ? `🏆 ${this.unitB.name.toUpperCase()} WINS!`
               : '⚔️ DOUBLE KILL / DRAW!')
@@ -2159,12 +2159,14 @@
     renderDiceConsole() {
       if (!this.consoleEl) return;
       if (!this.timeline || !this.timeline.events.length) {
-        this.consoleEl.innerHTML = `<div class="empty-note">Select active weapons and click <strong>▶ Watch Battle</strong> to roll live dice in the arena.</div>`;
+        this.consoleEl.innerHTML = this.mode === 'shoot-duel'
+          ? `<div class="empty-note">Neither unit currently has an active <strong>SHOOT</strong> weapon enabled for Shoot Duel. Enable a ranged weapon or switch to <strong>Full Duel</strong> / <strong>Fight Duel</strong>.</div>`
+          : `<div class="empty-note">Select active weapons and click <strong>▶ Watch Battle</strong> to roll live dice in the arena.</div>`;
         return;
       }
 
       const ev = this.eventIndex >= 0 ? this.timeline.events[this.eventIndex] : null;
-      const showSummaryBar = (this.mode === 'duel' || this.mode === 'melee-duel') && this.duelSim;
+      const showSummaryBar = (this.mode === 'duel' || this.mode === 'melee-duel' || this.mode === 'shoot-duel') && this.duelSim;
 
       let consoleHtml = '';
 
@@ -2249,7 +2251,7 @@
         const fColA = (this.DATA.FACTION_META[this.unitA.faction] && this.DATA.FACTION_META[this.unitA.faction].accent) || '#fb7185';
         const fColB = (this.DATA.FACTION_META[this.unitB.faction] && this.DATA.FACTION_META[this.unitB.faction].accent) || '#fbbf24';
         const firstUnitLabel = ds.firstSide === 'B' ? this.unitB.name.toUpperCase() : this.unitA.name.toUpperCase();
-        const duelKindLabel = ds.meleeOnly ? 'SIMULATED MELEE DUELS' : 'SIMULATED DUELS';
+        const duelKindLabel = ds.meleeOnly ? 'SIMULATED MELEE DUELS' : (ds.shootOnly ? 'SIMULATED SHOOT DUELS' : 'SIMULATED DUELS');
         consoleHtml += `
           <div class="hm-duel-summary">
             <div class="hm-duel-title">${ds.trials.toLocaleString()} ${duelKindLabel} (AVG ${ds.avgRounds.toFixed(1)} ROUNDS · FIRST: ${esc(firstUnitLabel)})</div>
