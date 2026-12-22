@@ -757,41 +757,74 @@
     return { army, warnings };
   }
 
-  function parseArmyFromText(text, catalog, codex) {
+  function parseArmyFromText(text, catalog, codex, hints) {
     const warnings = [];
-    const rawLines = String(text || '').replace(/\r/g, '').split('\n').filter((l) => l.trim().length > 0);
+    const hint = hints && typeof hints === 'object' ? hints : {};
+    // Normalize non-breaking spaces (e.g. "2\u00a0000 Points") and curly apostrophes while keeping indentation
+    const rawLines = String(text || '')
+      .replace(/\r/g, '')
+      .replace(/[\u00a0\u202f]/g, ' ')
+      .split('\n')
+      .filter((l) => l.trim().length > 0);
     const lines = rawLines.map((l) => l.trim());
     if (!lines.length) throw new Error('Army text is empty.');
 
     const factions = Array.from(new Set((catalog || []).map((u) => u.faction).filter(Boolean)));
     const SECTION_HEADERS = new Set([
       'CHARACTERS', 'CHARACTER', 'BATTLELINE', 'DEDICATED TRANSPORTS', 'DEDICATED TRANSPORT',
-      'OTHER DATASHEETS', 'ALLIED UNITS', 'FORTIFICATIONS', 'EPIC HEROES'
+      'OTHER DATASHEETS', 'ALLIED UNITS', 'FORTIFICATIONS', 'EPIC HEROES', 'ATTACHED UNITS'
     ]);
 
     let name = '';
-    let faction = '';
+    let faction = hint.faction && factions.includes(hint.faction) ? hint.faction : '';
     let detachmentNames = [];
     let battleSize = 'strike-force';
 
+    const matchDetachmentComboLine = (lineStr, facHint) => {
+      const stripped = String(lineStr || '')
+        .replace(/\s*\(\s*\d+\s*(?:Detachment\s+Points?|DP)\s*\)\s*$/i, '')
+        .trim();
+      if (!stripped) return [];
+      const detPool = facHint ? getDetachmentsForFaction(codex, facHint) : ((codex && codex.DETACHMENTS) || []);
+      if (!detPool.length) return [];
+      // Exact single detachment match first
+      const single = detPool.find((d) => normalizeLooseName(d.name) === normalizeLooseName(stripped));
+      if (single) return [single];
+      // Multi-detachment split on "+", ",", ", and", or " and "
+      const rawParts = stripped
+        .split(/\s*\+\s*|\s*,\s*(?:and\s+)?|\s+and\s+/i)
+        .map((p) => p.replace(/\s*\(\s*\d+\s*DP\s*\)\s*$/i, '').trim())
+        .filter(Boolean);
+      if (rawParts.length < 2) return [];
+      const matched = [];
+      for (const p of rawParts) {
+        const hit = detPool.find((d) => normalizeLooseName(d.name) === normalizeLooseName(p));
+        if (hit) matched.push(hit);
+      }
+      // Accept if all parts matched, or at least 2 parts matched for real 11th Ed multi-det lists
+      return (matched.length === rawParts.length || matched.length >= 2) ? matched : [];
+    };
+
     let bodyStart = 0;
-    for (let i = 0; i < Math.min(lines.length, 8); i++) {
+    for (let i = 0; i < Math.min(lines.length, 10); i++) {
       const ln = lines[i];
       const upper = ln.toUpperCase().replace(/:$/, '').trim();
-      if (SECTION_HEADERS.has(upper)) {
+      if (SECTION_HEADERS.has(upper) || /^ATTACHED\s+UNIT\s+\d+$/i.test(upper)) {
         bodyStart = i;
         break;
       }
       if (i === 0) {
-        const mTitle = ln.match(/^(.+?)\s*\(\s*[\d,]+\s*(?:points|pts)\s*\)$/i);
+        const mTitle = ln.match(/^(.+?)\s*\(\s*[\d,\s]+\s*(?:points|pts)\s*\)$/i);
         if (mTitle) {
           name = mTitle[1].trim();
           bodyStart = i + 1;
           continue;
         }
       }
-      const matchedFac = factions.find((f) => normalizeLooseName(f) === normalizeLooseName(ln));
-      if (matchedFac && !faction) {
+      const matchedFac = factions.find((f) => normalizeLooseName(f) === normalizeLooseName(ln))
+        || (/^space\s+marines\s*\(astartes\)$/i.test(ln) ? 'Space Marines' : null)
+        || (/^genestealer\s+cult$/i.test(ln) ? 'Genestealer Cults' : null);
+      if (matchedFac) {
         faction = matchedFac;
         bodyStart = i + 1;
         continue;
@@ -803,15 +836,17 @@
         bodyStart = i + 1;
         continue;
       }
-      // Match single OR multi-detachment line: "Wrath of the Rock (2 DP) + Inner Circle Task Force (1 DP)"
-      const detPool = faction ? getDetachmentsForFaction(codex, faction) : ((codex && codex.DETACHMENTS) || []);
-      const parts = ln.split(/\s*\+\s*/).map((p) => p.replace(/\s*\(\s*\d+\s*DP\s*\)\s*$/i, '').trim()).filter(Boolean);
-      const matchedParts = parts.map((p) => detPool.find((d) => normalizeLooseName(d.name) === normalizeLooseName(p))).filter(Boolean);
-      if (matchedParts.length && matchedParts.length === parts.length && !detachmentNames.length) {
-        detachmentNames = matchedParts.map((d) => d.name);
-        if (!faction) faction = matchedParts[0].faction;
-        bodyStart = i + 1;
-        continue;
+      // Match single OR multi-detachment line:
+      //  "Wrath of the Rock (2 DP) + Inner Circle Task Force (1 DP)"
+      //  "Blitz Brigade, Brute Bosses, and Bully Boyz (3 Detachment Points)"
+      if (!detachmentNames.length) {
+        const matchedDets = matchDetachmentComboLine(ln, faction);
+        if (matchedDets.length) {
+          detachmentNames = matchedDets.map((d) => d.name);
+          if (!faction) faction = matchedDets[0].faction;
+          bodyStart = i + 1;
+          continue;
+        }
       }
       if (i === 0 && !name && !findUnitByIdOrName(catalog, faction, null, ln)) {
         name = ln;
@@ -819,23 +854,53 @@
       }
     }
 
+    if (!detachmentNames.length && hint.detachmentHint) {
+      const matchedHint = matchDetachmentComboLine(hint.detachmentHint, faction);
+      if (matchedHint.length) detachmentNames = matchedHint.map((d) => d.name);
+    }
+
     const entries = [];
     const leaderAttachments = [];
+    const attachedGroups = []; // Track 11th Ed "Attached Unit N" groups ({ leaderIdxs: [], bodyguardIdx: -1 })
+    let activeAttachedGroup = null;
     let current = null;
+    let currentIdx = -1;
 
-    for (let i = bodyStart; i < lines.length; i++) {
-      const ln = lines[i];
+    for (let i = bodyStart; i < rawLines.length; i++) {
+      const rawLn = rawLines[i];
+      const indent = (rawLn.match(/^(\s*)/) || ['', ''])[1].length;
+      const ln = rawLn.trim();
       const upper = ln.toUpperCase().replace(/:$/, '').trim();
-      if (SECTION_HEADERS.has(upper)) {
+      if (/^ATTACHED\s+UNIT\s+\d+$/i.test(upper)) {
+        activeAttachedGroup = { leaderIdxs: [], bodyguardIdx: -1 };
+        attachedGroups.push(activeAttachedGroup);
         current = null;
+        currentIdx = -1;
+        continue;
+      }
+      if (SECTION_HEADERS.has(upper)) {
+        if (upper !== 'ATTACHED UNITS') activeAttachedGroup = null;
+        current = null;
+        currentIdx = -1;
         continue;
       }
       if (/^exported\s+with\b/i.test(ln) || /^created\s+with\b/i.test(ln)) continue;
 
-      const isSubWargearBullet = /^◦/.test(ln);
+      const isSubWargearBullet = /^◦/.test(ln) || indent >= 4;
       const isBullet = /^[•\-\*◦]/.test(ln);
       if (isBullet && current) {
         const sub = ln.replace(/^[•\-\*◦]\s*/, '').trim();
+        // 11th Ed official app Attached Unit role markers
+        const mRole = sub.match(/^attached\s+as\s*:\s*(leader|support|bodyguard)\b/i);
+        if (mRole && activeAttachedGroup) {
+          const roleType = mRole[1].toLowerCase();
+          if (roleType === 'bodyguard') {
+            activeAttachedGroup.bodyguardIdx = currentIdx;
+          } else {
+            activeAttachedGroup.leaderIdxs.push(currentIdx);
+          }
+          continue;
+        }
         const mMod = sub.match(/^(\d+)\s*models?\b/i);
         if (mMod) {
           current.models = Math.max(1, Math.min(30, parseInt(mMod[1], 10)));
@@ -846,21 +911,22 @@
           current.isWarlord = true;
           continue;
         }
-        const mEnh = sub.match(/^enhancements?\s*:\s*(.+?)(?:\s*\(\+?\d+\s*pts?\))?$/i);
+        const mEnh = sub.match(/^enhancements?\s*:\s*(.+?)(?:\s*\((?:\+?\d+\s*pts?|upgrade)\))?$/i);
         if (mEnh) {
-          current.enhancementName = mEnh[1].trim();
+          current.enhancementName = mEnh[1].replace(/\s*\(\s*upgrade\s*\)\s*$/i, '').trim();
           continue;
         }
         const mAtt = sub.match(/^(?:attached\s+leader\s*[→\-:>]+\s*)?leading\s*:?\s*(.+)$/i);
         if (mAtt) {
-          leaderAttachments.push({ leaderIdx: entries.length - 1, bgName: mAtt[1].trim() });
+          leaderAttachments.push({ leaderIdx: currentIdx, bgName: mAtt[1].trim() });
           continue;
         }
-        if (!isSubWargearBullet) {
+        // Only count top-level model rows (not deeply indented wargear lines, and never inflate 1-model Characters/Monsters/Vehicles!)
+        if (!isSubWargearBullet && current._unitMaxTierModels > 1) {
           const mModelRow = sub.match(/^(\d+)\s*[x×]\s+(.+)$/i);
           if (mModelRow) {
             const label = mModelRow[2].toLowerCase();
-            const looksLikeWargear = /\b(pistol|rifle|bolter|boltgun|sword|chainsword|fist|claw|klaw|gun|cannon|lance|melta|flamer|launcher|missile|grenade|shield|blade|weapon|choppa|shoota|slugga|axe|hammer|spear|staff|carbine|blaster|beamer|talons?|claws?)\b/i.test(label);
+            const looksLikeWargear = /\b(pistol|rifle|bolter|boltgun|sword|chainsword|fist|claw|klaw|gun|cannon|lance|melta|flamer|launcher|missile|grenade|shield|blade|weapon|choppa|shoota|slugga|axe|hammer|spear|staff|carbine|blaster|beamer|talons?|claws?|orb|roar|maw|limbs|fan|trap|field|lash|whip|scream|insanity|arrows?|jaws|feet|toolz|syringe|pipe|pack|banner|icon|totem|horn|drum|vox|medipack|servo)\b/i.test(label);
             if (!looksLikeWargear) {
               current._bulletModelSum = (current._bulletModelSum || 0) + parseInt(mModelRow[1], 10);
             }
@@ -870,18 +936,23 @@
       }
 
       let qtyOverride = null;
-      const mPts = ln.match(/\(\s*([\d,]+)\s*(?:points|pts)\s*\)\s*$/i);
-      const parsedPts = mPts ? parseInt(mPts[1].replace(/,/g, ''), 10) : null;
-      let candidate = ln.replace(/\s*\(\s*[\d,]+\s*(?:points|pts)\s*\)\s*$/i, '').trim();
+      const mPts = ln.match(/\(\s*([\d,\s]+)\s*(?:points|pts)\s*\)\s*$/i);
+      const parsedPts = mPts ? parseInt(mPts[1].replace(/[,\s]/g, ''), 10) : null;
+      let candidate = ln.replace(/\s*\(\s*[\d,\s]+\s*(?:points|pts)\s*\)\s*$/i, '').trim();
       const mQty = candidate.match(/^(\d+)\s*[x×]\s+(.+)$/i);
       if (mQty) {
         qtyOverride = parseInt(mQty[1], 10);
         candidate = mQty[2].trim();
       }
+      // Skip non-bullet deeply indented wargear lines (e.g. "      5x Tesla carbine") and stray battle-size headers
+      if (indent >= 4 && !mPts) continue;
+      if (/^(?:incursion|strike\s*force|onslaught)\b/i.test(candidate)) continue;
+
       const unit = findUnitByIdOrName(catalog, faction, null, candidate);
       if (unit) {
         if (!faction) faction = unit.faction;
         const tiers = getCostTiersForUnit(codex, unit);
+        const maxTierModels = Math.max(unit.models || 1, ...tiers.map((t) => Number(t.models) || 1));
         let tierByPts = null;
         if (parsedPts !== null && tiers.length > 1) {
           tierByPts = tiers.find((t) => t.pts === parsedPts) || null;
@@ -904,23 +975,39 @@
           models: defaultM,
           _hasExplicitModels: Boolean(qtyOverride),
           _bulletModelSum: 0,
+          _unitMaxTierModels: maxTierModels,
           isWarlord: false,
           enhancementName: null,
           attachedToIndex: -1
         };
+        currentIdx = entries.length;
         entries.push(current);
       } else if (!isBullet && mPts) {
         warnings.push(`Could not match unit "${candidate}" in catalog.`);
         current = null;
+        currentIdx = -1;
       }
     }
 
     for (const en of entries) {
       if (!en._hasExplicitModels && en._bulletModelSum > 0) {
-        en.models = Math.max(1, Math.min(30, en._bulletModelSum));
+        const clamped = Math.max(1, Math.min(en._unitMaxTierModels || 30, Math.min(30, en._bulletModelSum)));
+        en.models = clamped;
       }
       delete en._hasExplicitModels;
       delete en._bulletModelSum;
+      delete en._unitMaxTierModels;
+    }
+
+    // Wire 11th Edition "Attached Unit N" groups (Leader/Support -> Bodyguard)!
+    for (const grp of attachedGroups) {
+      if (grp.bodyguardIdx >= 0 && entries[grp.bodyguardIdx]) {
+        for (const lIdx of grp.leaderIdxs) {
+          if (entries[lIdx] && lIdx !== grp.bodyguardIdx) {
+            entries[lIdx].attachedToIndex = grp.bodyguardIdx;
+          }
+        }
+      }
     }
 
     const usedBgIndices = new Set();
@@ -938,8 +1025,9 @@
       throw new Error('No recognizable Warhammer 40,000 units found. Paste an exported JSON, shared link, or 40K App army list.');
     }
 
+    const finalName = hint.name || name || `Imported ${faction || '40K'} Roster`;
     const army = hydrateNormalizedArmy({
-      name: name || `Imported ${faction || '40K'} Roster`,
+      name: finalName,
       faction: faction || 'Space Marines',
       battleSize,
       detachmentNames,
@@ -1176,6 +1264,47 @@
       this._saveArmies();
       this.render();
       return res;
+    }
+
+    openFactionCodex(faction, targetSubTab) {
+      if (!faction) return;
+      this.browseFaction = faction;
+      this.pickingNewArmyFaction = false;
+      this.subTab = targetSubTab || 'detachment';
+      this.render();
+    }
+
+    importTournamentList(listObj) {
+      if (!listObj || !listObj.text) throw new Error('Tournament army list text is unavailable.');
+      const cat = this.getCatalog() || [];
+      const rankTag = listObj.ranking === 1 ? '🏆 1st' : (listObj.ranking === 2 ? '🥈 2nd' : (listObj.ranking === 3 ? '🥉 3rd' : `#${listObj.ranking || 4}`));
+      const cleanName = `${rankTag} ${listObj.player || listObj.faction} (${listObj.date || 'GT'})`;
+      const res = parseArmyFromText(listObj.text, cat, this.CODEX, {
+        faction: listObj.faction,
+        name: cleanName,
+        detachmentHint: listObj.detachment || ''
+      });
+      const imported = res.armies[0];
+      // Deduplicate by roster name + faction + entry count if user clicks the same tournament list twice
+      const existing = this.armies.find((a) =>
+        a.name === imported.name && a.faction === imported.faction && (a.entries || []).length === (imported.entries || []).length
+      );
+      if (existing) {
+        this.activeArmyId = existing.id;
+        this.browseFaction = null;
+        this.pickingNewArmyFaction = false;
+        this.subTab = 'roster';
+        this.render();
+        return { army: existing, warnings: res.warnings, deduplicated: true };
+      }
+      this.armies.unshift(imported);
+      this.activeArmyId = imported.id;
+      this.browseFaction = null;
+      this.pickingNewArmyFaction = false;
+      this.subTab = 'roster';
+      this._saveArmies();
+      this.render();
+      return { army: imported, warnings: res.warnings, deduplicated: false };
     }
 
     importSharedToken(token) {

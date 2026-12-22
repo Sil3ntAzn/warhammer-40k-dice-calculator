@@ -16,13 +16,23 @@ echo.
 python tools\sync_wahapedia.py --download --force --bump-sw
 if errorlevel 1 (
   echo.
-  echo   [ERROR] Sync failed. Check your internet connection and try again.
+  echo   [ERROR] Wahapedia sync failed. Check your internet connection and try again.
   pause
   exit /b 1
 )
 
 echo.
-echo   Running automated 11th Edition rules verification suite...
+echo   Downloading latest GT win rates, Top 4 finishes ^& winning army lists from
+echo   https://40kstats.tabletopbattles.com/#home ...
+echo.
+python tools\sync_40kstats.py --force --bump-sw
+if errorlevel 1 (
+  echo.
+  echo   [WARNING] 40kstats sync failed. Wahapedia data was synced successfully.
+)
+
+echo.
+echo   Running automated 11th Edition rules ^& meta verification suite...
 node tests\engine.test.mjs
 if errorlevel 1 (
   echo.
@@ -32,8 +42,8 @@ if errorlevel 1 (
 )
 
 echo.
-echo   [SUCCESS] Local app is now 100%% synced with the latest Wahapedia 11th Ed data!
+echo   [SUCCESS] Local app is now 100%% synced with Wahapedia 11th Ed + 40kstats GT Meta!
 echo   Tip: The hosted phone app at https://sil3ntazn.github.io/warhammer-40k-dice-calculator/
-echo        also auto-syncs with Wahapedia every day automatically via GitHub Actions.
+echo        also auto-syncs both Wahapedia and 40kstats daily via GitHub Actions.
 echo.
 pause

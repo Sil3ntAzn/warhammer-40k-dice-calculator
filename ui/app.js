@@ -3366,6 +3366,10 @@
       switchAppView('army');
       return true;
     }
+    if (params.get('v') === 'meta') {
+      switchAppView('meta');
+      return true;
+    }
     return false;
   }
 
@@ -3639,8 +3643,12 @@
       try { localStorage.setItem(THEME_KEY, next); } catch { /* ignore */ }
       syncIcon();
       renderChart();
+      if (state.metaStats && state.appView === 'meta') state.metaStats.drawMatrixChart();
     });
-    window.addEventListener('themechange', renderChart);
+    window.addEventListener('themechange', () => {
+      renderChart();
+      if (state.metaStats && state.appView === 'meta') state.metaStats.drawMatrixChart();
+    });
   }
 
   function bindGlobalEvents() {
@@ -3926,11 +3934,19 @@
       });
     });
 
-    // Top-bar Share button (shares live Arena matchup OR active Army Builder roster!)
+    // Top-bar Share button (shares live Arena matchup, active Army Builder roster, OR Meta Stats hub!)
     const btnShareApp = document.getElementById('btnShareApp');
     if (btnShareApp) {
       btnShareApp.addEventListener('click', () => {
-        if (state.appView === 'army' && state.armyBuilder) {
+        if (state.appView === 'meta') {
+          const url = `${getShareBaseUrl()}?v=meta`;
+          shareUrlOrCopy(
+            url,
+            '40K Competitive Meta Stats & Top Finish Lists — 11th Edition',
+            'Explore live 11th Ed GT win rates, Goldilocks balance chart, and playable Top-4 tournament army lists:',
+            '🔗 Copied phone-ready link to 40K Meta Stats & Top Finish Lists!'
+          );
+        } else if (state.appView === 'army' && state.armyBuilder) {
           const army = state.armyBuilder.getActiveArmy();
           const url = state.armyBuilder.getShareUrl();
           shareUrlOrCopy(
@@ -4002,39 +4018,49 @@
     let resizeTimer;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(renderChart, 80);
+      resizeTimer = setTimeout(() => {
+        renderChart();
+        if (state.metaStats && state.appView === 'meta') state.metaStats.drawMatrixChart();
+      }, 80);
     });
 
     bindChartTooltip();
   }
 
-  // Primary Workspace View Switcher (Dice Arena vs Battle Forge Army Builder & Codex)
+  // Primary Workspace View Switcher (Dice Arena · Battle Forge & Codex · Competitive Meta Stats)
   state.appView = 'arena';
   function switchAppView(view) {
-    state.appView = view === 'army' ? 'army' : 'arena';
-    const isArmy = state.appView === 'army';
+    const nextView = (view === 'army' || view === 'meta') ? view : 'arena';
+    state.appView = nextView;
+    const isArena = nextView === 'arena';
+    const isArmy = nextView === 'army';
+    const isMeta = nextView === 'meta';
     document.querySelectorAll('.app-view-tab').forEach((btn) => {
-      const on = btn.dataset.appView === state.appView;
+      const on = btn.dataset.appView === nextView;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-selected', String(on));
     });
     const arenaWs = document.getElementById('arenaWorkspace');
     const armyWs = document.getElementById('armyWorkspace');
-    if (arenaWs) arenaWs.classList.toggle('active', !isArmy);
+    const metaWs = document.getElementById('metaWorkspace');
+    if (arenaWs) arenaWs.classList.toggle('active', isArena);
     if (armyWs) armyWs.classList.toggle('active', isArmy);
+    if (metaWs) metaWs.classList.toggle('active', isMeta);
     const phaseBar = document.getElementById('arenaPhaseSwitcher');
-    if (phaseBar) phaseBar.style.display = isArmy ? 'none' : '';
-    if (isArmy && state.arena && state.arena.playing) {
-      // Pause Arena playback & SFX cleanly when switching to Battle Forge so battle audio doesn't play invisibly!
+    if (phaseBar) phaseBar.style.display = isArena ? '' : 'none';
+    if (!isArena && state.arena && state.arena.playing) {
+      // Pause Arena playback & SFX cleanly when switching tabs so battle audio doesn't play invisibly!
       state.arena.stopPlayback();
     }
-    if (!isArmy) {
+    if (isArena) {
       setTimeout(() => {
         renderChart();
         if (state.arena) state.arena.drawArena(performance.now() / 1000);
       }, 40);
-    } else if (state.armyBuilder) {
+    } else if (isArmy && state.armyBuilder) {
       state.armyBuilder.render();
+    } else if (isMeta && state.metaStats) {
+      state.metaStats.render();
     }
   }
 
@@ -4098,6 +4124,64 @@
         showToast(`⚔️ Loaded ${models}× ${unit.name}${ldrMsg}${enhMsg}${detMsg} as Unit ${side} in the Arena!`);
       }
     });
+  }
+
+  // Boot 40K Competitive Meta Stats & Playable Top-Finish Army Lists Hub!
+  if (window.W40K_META_UI) {
+    state.metaStats = new window.W40K_META_UI.MetaStatsController({
+      container: document.getElementById('metaStatsRoot'),
+      modalEl: document.getElementById('metaListModal'),
+      modalTitleEl: document.getElementById('metaListModalTitle'),
+      modalBodyEl: document.getElementById('metaListModalBody'),
+      modalFooterEl: document.getElementById('metaListModalFooter'),
+      getCatalog: () => state.catalog,
+      onToast: showToast,
+      onOpenFactionCodex: (faction) => {
+        if (state.armyBuilder) {
+          state.armyBuilder.openFactionCodex(faction, 'detachment');
+          switchAppView('army');
+          showToast(`🛡️ Opened ${faction} 11th Edition Codex, Detachments & Stratagems!`);
+        }
+      },
+      onSendFactionToArena: (faction) => {
+        // Pick an iconic flagship datasheet for this faction (prefer official flagship catalog, else strong non-titan unit)
+        const flagships = (DATA && DATA.OFFICIAL_DATASHEETS || []).filter((u) => u.faction === faction && Number(u.pts) <= 550);
+        const allFac = state.catalog.filter((u) => u.faction === faction);
+        const chosen = flagships[0]
+          || allFac.slice().sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0)).find((u) => Number(u.pts) <= 450)
+          || allFac[0];
+        if (!chosen) {
+          showToast(`No datasheets found for ${faction}.`);
+          return;
+        }
+        state.attackerFilter = { faction, query: '' };
+        loadAttacker(chosen.id, false);
+        switchAppView('arena');
+        recomputeAndRender(true);
+        showToast(`⚔️ Loaded ${chosen.name} (${faction}) into Unit A in the HD-2D Arena!`);
+      },
+      onImportTournamentList: (listObj) => {
+        if (!state.armyBuilder) return;
+        try {
+          const res = state.armyBuilder.importTournamentList(listObj);
+          switchAppView('army');
+          const detCnt = (res.army.detachmentIds || []).length;
+          const ldrCnt = (res.army.entries || []).filter((e) => e.attachedToEntryId).length;
+          const details = `${res.army.entries.length} units`
+            + (detCnt ? ` · ${detCnt} detachment${detCnt > 1 ? 's' : ''}` : '')
+            + (ldrCnt ? ` · ${ldrCnt} attached leader${ldrCnt > 1 ? 's' : ''}` : '');
+          showToast(`🛡️ Loaded "${res.army.name}" into Battle Forge (${details}) — tweak, export, or duel any unit!`);
+        } catch (err) {
+          showToast(`⚠️ Could not import tournament list: ${err.message}`);
+        }
+      }
+    });
+    // Keep top tab badge crisp with live bundled list count
+    const metaBadge = document.getElementById('metaTabBadge');
+    if (metaBadge && window.W40K_META_STATS) {
+      const cnt = window.W40K_META_STATS.BUNDLED_LIST_COUNT || 0;
+      metaBadge.textContent = cnt ? `${cnt} GT Lists` : 'GT Live';
+    }
   }
 
   initPwaAndMobileSupport();

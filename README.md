@@ -20,6 +20,11 @@ An interactive, visually rich **Warhammer 40,000 (11th Edition)** combat probabi
     - **📋 Battle Forge Roster**: Muster and save multiple named armies across all 29 factions (`Incursion 1,000 · 2 DP` / `Strike Force 2,000 · 3 DP` / `Onslaught 3,000 · 4 DP`), with **official 11th Edition Multi-Detachment 3-DP stacking** (`3 DP`, `2 DP + 1 DP`, or `1 DP + 1 DP + 1 DP`), Allied Units & All-29-Armies catalog toggles, Munitorum Field Manual multi-size points tiers, Warlord assignment, combined Enhancements from all active Detachments, live muster validation, **full Army Import & Export** (`.json`, multi-army backup bundle, GW 40K App plain-text import/export, and direct shareable phone links), and **`⚔️ Send to Unit A / 🛡️ Send to Unit B`** buttons straight into the HD-2D Dice Arena!
     - **📜 Detachments & Army Rules**: Browse and mix-and-match across all **256 official 11th Edition Matched Play Detachments** — each labeled with its exact **1 DP / 2 DP / 3 DP** cost and **Force Disposition** (`Take and Hold`, `Priority Assets`, `Purge the Foe`, `Disruption`, `Reconnaissance`), with independent faction/All-29-Armies Codex browsing and live Detachment Points pips (`◆ ◆ ◆`).
     - **⚡ Stratagems Command Hub**: Inspect all **1,209 official 11th Edition Matched Play Stratagems** (10 Core Stratagems + every Detachment's official Stratagems — combining stratagems from all 1–3 stacked detachments in your army, or searching across **All 29 Armies**!) with Warhammer 40K App turn color-coding (Blue `Your Turn` / Crimson `Opponent's Turn` / Teal `Either Turn`), CP cost badges, structured `WHEN / TARGET / EFFECT / RESTRICTIONS` cards, and instant Phase, Turn, Source & keyword filters.
+- **40K Competitive Meta Stats, Top Finishes & Playable Tournament Army Lists Tab (`📊 Meta Stats`)**:
+  - Automatically synced daily from **[40kstats.tabletopbattles.com](https://40kstats.tabletopbattles.com/#home)** via GitHub Actions ([.github/workflows/sync-40kstats.yml](.github/workflows/sync-40kstats.yml)) and enhanced with competitive analytics:
+    - **⚖️ Goldilocks Balance Zone Chart (45%–55% Shaded Target Band)**: Combines recent GT weeks (`5,012+` GT games across all 28 competitive factions) to avoid small-sample noise, flags low-sample (`<30` games) factions clearly, toggles **Real Win % (Mirror-Free)** vs **Overall Win %**, filters by Grand Alliance (`Imperium` / `Chaos` / `Xenos`), and ranks by Win %, Top 4s, 🏆 1st-Place Event Wins, Field %, Over-Rep Index (`Top 4 Share ÷ Field Share`), or TiWP (`4-0+` GT runs).
+    - **📜 11th Ed Multi-Detachment Combos & Playable Top-Finish Army Lists (`144+` Lists Across All 28 Factions)**: Browse, filter (`🏆 1st Place Only`, Faction, Alliance), and full-text search across actual GT-winning army lists (search by player, event, detachment, or unit name!). Click **📜 View List**, **📋 Copy**, **💾 Export .TXT**, **📦 Export Battle Forge .JSON**, OR **🛡️ Play in Battle Forge** to auto-import that winning player's exact 11th Edition multi-detachments, units, enhancements & attached leaders so you can tweak the list, inspect its stratagems, or duel any squad in the HD-2D Arena!
+    - **📅 Recent GT Events & 🧭 Meta Quadrant Matrix**: Inspect the latest 25 GT+ event podiums (`1st–4th`) and explore an interactive 2D **Field Popularity % vs Win Rate %** quadrant scatter chart (*Dominant Threats*, *Sleeper Killers*, *Popular Staples*, *Underdogs*).
 - **Runs Directly on iPhone & Android + Live Shareable Links (Offline PWA)**:
   - **Live Shareable Web App**: Open or share **`https://sil3ntazn.github.io/warhammer-40k-dice-calculator/`** directly in Safari or Chrome on any phone — zero installation required!
   - **Share Exact Battles & Army Lists (`🔗 Share`)**: Tap `🔗 Share` in the Dice Arena to share a direct phone link encoding Unit A, Unit B, Attached Leaders, model counts, mode, Cover/Stealth, and First Striker — or tap `🔗 Share` in Battle Forge to share your entire army roster (including Detachment, Warlord, Enhancements & Attached Leaders). Opening the shared link on any phone loads that exact duel or imports that exact army immediately!
@@ -83,7 +88,8 @@ warhammer-40k-dice-calculator/
 ├── Start-40K-Phone-Server.bat  # Local Wi-Fi server for testing PC edits directly on a phone
 ├── Sync-Wahapedia-Now.bat      # One-click Windows local Wahapedia 11th Ed live sync + test runner
 ├── .github/workflows/
-│   └── sync-wahapedia.yml          # Daily automated GitHub Actions Wahapedia sync + test gate + Pages deploy
+│   ├── sync-wahapedia.yml          # Daily automated GitHub Actions Wahapedia sync + test gate + Pages deploy
+│   └── sync-40kstats.yml           # Daily automated GitHub Actions 40kstats GT meta & Top-Finish lists sync
 ├── index.html                  # Main application page (PWA + Open Graph mobile share tags)
 ├── manifest.webmanifest        # Installable Progressive Web App manifest (iOS & Android)
 ├── sw.js                       # Offline-first Service Worker (precaches core app & caches sprites)
@@ -98,6 +104,9 @@ warhammer-40k-dice-calculator/
 │   ├── enhancements-11th.js        # 26 curated interactive faction & universal enhancements
 │   ├── enhancements-roster-11th.js # 925 official Wahapedia 11th Ed detachment enhancements
 │   ├── codex-11th.js               # 256 official 11th Ed Detachments (with 1-3 DP & Force Dispositions), 1,209 Stratagems, 29 Army Rules & 311 Leaders
+│   ├── meta-stats-11th.js          # Auto-synced 40kstats GT win rates, Top 4 finishes, TiWP & recent GT events
+│   ├── meta-lists-11th.js          # Auto-synced Top-Finish tournament army lists across all 28 factions
+│   ├── meta-sync.json              # Lightweight 40kstats sync manifest for live app update checks
 │   └── unit-models.js              # 121 HD-2D sprite mappings, tabletop heights (mm), & SVG fallbacks
 ├── engine/
 │   └── dice-engine.js              # Pure 11th Edition analytical + 20,000-trial & full/melee duel engine
@@ -105,13 +114,15 @@ warhammer-40k-dice-calculator/
 │   ├── sfx.js                      # Zero-dependency Web Audio procedural weapon, charge, melee & death SFX
 │   ├── arena.js                    # 60 FPS HD-2D Dawn of War Battlefield Canvas, Wounds HUD & Dice Console
 │   ├── army-builder.js             # Warhammer 40K App-style Battle Forge Roster, Detachments & Stratagems UI
+│   ├── meta-stats.js               # 40K Competitive Meta Stats, Goldilocks chart, Quadrant Matrix & Playable Lists Hub
 │   └── app.js                      # Interactive UI, canvas charts, live dice tray, Enhancements & JSON updater
 ├── tools/
 │   ├── slice_sprites.py            # Chroma-key defringer & aspect-preserving sprite sheet slicer
-│   └── sync_wahapedia.py           # Live Wahapedia 11th Ed CSV importer (--download refreshes full roster)
+│   ├── sync_wahapedia.py           # Live Wahapedia 11th Ed CSV importer (--download refreshes full roster)
+│   └── sync_40kstats.py            # Live 40kstats.tabletopbattles.com GT winrate & Top-Finish lists auto-syncer
 ├── launcher/
 │   ├── Program.cs                  # Zero-dependency C# Windows desktop launcher source
 │   └── build-exe.ps1               # Reproducible .exe & icon build script
 └── tests/
-    └── engine.test.mjs             # Automated Node.js test suite (24 suites: rules, 1,010 units, 121 sprites, Army Builder, Attached Units, PWA & Import/Export)
+    └── engine.test.mjs             # Automated Node.js test suite (25 suites: rules, 1,010 units, 121 sprites, Army Builder, Attached Units, Meta Stats & 144 GT Lists)
 ```

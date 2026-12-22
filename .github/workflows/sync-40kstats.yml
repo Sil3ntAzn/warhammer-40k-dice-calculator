@@ -1,0 +1,83 @@
+name: Auto-Sync 40kstats Tournament Meta & Top Finish Lists
+
+on:
+  schedule:
+    # Check https://40kstats.tabletopbattles.com/#home automatically every day at 08:30 UTC
+    - cron: '30 8 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Force full re-download of stats and all top-finish tournament army lists'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: sync-40kstats
+  cancel-in-progress: false
+
+jobs:
+  sync-meta:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check & Sync Latest 40kstats GT Win Rates & Top-Finish Army Lists
+        run: |
+          if [ "${{ inputs.force }}" = "true" ]; then
+            python3 tools/sync_40kstats.py --force --bump-sw
+          else
+            python3 tools/sync_40kstats.py --if-changed --bump-sw
+          fi
+
+      - name: Detect Meta Stats Changes
+        id: diff
+        run: |
+          if git diff --quiet -- data/meta-stats-11th.js data/meta-lists-11th.js data/meta-sync.json sw.js; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No new 40kstats tournament changes detected."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            META_DATE=$(python3 -c "import json; print(json.load(open('data/meta-sync.json'))['latestEventDate'])")
+            echo "meta_date=$META_DATE" >> "$GITHUB_OUTPUT"
+            git status -s -- data/ sw.js
+          fi
+
+      - name: Run 25-Suite 11th Edition & Meta Stats Verification Gate
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          node --check sw.js
+          node --check data/meta-stats-11th.js
+          node --check data/meta-lists-11th.js
+          node --check ui/meta-stats.js
+          node tests/engine.test.mjs
+
+      - name: Commit, Push & Deploy Updated Live Site
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/meta-stats-11th.js data/meta-lists-11th.js data/meta-sync.json sw.js
+          git commit -m "Auto-sync 40kstats GT win rates & top-finish lists (${{ steps.diff.outputs.meta_date }})"
+          git push origin main
+          # Ensure GitHub Pages immediately rebuilds & publishes the newly synced tournament stats
+          gh api --method POST "repos/${{ github.repository }}/pages/builds" || true

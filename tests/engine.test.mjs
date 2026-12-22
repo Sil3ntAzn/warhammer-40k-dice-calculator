@@ -1524,4 +1524,94 @@ test('Mobile Phone PWA Assets, Offline Service Worker, Shareable Army/Matchup Li
   }
 });
 
+// ---------------------------------------------------------------------------
+// 25. 40kstats.tabletopbattles.com Meta Stats, Auto-Sync & Playable Top-Finish Lists
+// ---------------------------------------------------------------------------
+test('Suite 25: 40kstats Meta Stats, Goldilocks Balance Analytics & 144 Playable Top-Finish Tournament Lists', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const META_STATS = require('../data/meta-stats-11th.js');
+  const META_LISTS = require('../data/meta-lists-11th.js');
+  const META_UI = require('../ui/meta-stats.js');
+
+  assert.equal(META_STATS.SOURCE_URL, 'https://40kstats.tabletopbattles.com/#home');
+  assert.ok(Array.isArray(META_STATS.FACTIONS) && META_STATS.FACTIONS.length >= 28, 'Must include all 28 competitive 40K factions');
+  assert.ok(!META_STATS.FACTIONS.some((f) => /lumineth|stormcast|skaven|ironjawz/i.test(f)), 'Must filter out stray AoS factions');
+  assert.ok(Array.isArray(META_STATS.GT_WEEKS) && META_STATS.GT_WEEKS.length >= 1, 'Must include synced GT weekly win rate snapshots');
+  assert.ok(META_STATS.WINDOWS && META_STATS.WINDOWS['30d'] && META_STATS.WINDOWS['90d'] && META_STATS.WINDOWS.season, 'Must expose 30d, 90d, and full 11th Ed season windows');
+  assert.ok(META_STATS.RECENT_EVENTS.length >= 10, 'Must expose recent GT+ tournament podiums');
+
+  // Verify every canonical faction normalizes cleanly into our 29 official factions AND resolves to an existing HD-2D PNG sprite
+  const catalogFactions = new Set(fullRoster.map((u) => u.faction));
+  for (const fac of META_STATS.FACTIONS) {
+    assert.ok(catalogFactions.has(fac), `Meta Stats faction "${fac}" must match canonical datasheets catalog`);
+    const spriteKey = ARMY_BUILDER.FACTION_ICON_SPRITE[fac];
+    const spriteUrl = MODELS.getSpriteUrl(spriteKey);
+    assert.ok(spriteUrl && fs.existsSync(path.join(PROJECT_ROOT, spriteUrl)), `Faction "${fac}" sprite "${spriteKey}" -> "${spriteUrl}" must exist on disk`);
+  }
+
+  // Verify 11th Ed "(Upgrade)" enhancement parsing (e.g. Derek Apsche's Runtherd + Minefield Detail (Upgrade))
+  const derekList = Object.values(META_LISTS.LISTS || {}).find((x) => x.player && x.player.includes('Derek Apsche'));
+  if (derekList) {
+    const parsedDerek = ARMY_BUILDER.parseArmyFromText(derekList.text, fullRoster, CODEX, {
+      faction: derekList.faction,
+      detachmentHint: derekList.detachment
+    });
+    const enhCount = parsedDerek.armies[0].entries.filter((e) => e.enhancementId).length;
+    assert.equal(enhCount, 2, 'Derek Apsche Orks list must equip BOTH Ferocious Show-off and Minefield Detail (Upgrade)');
+  }
+
+  // Verify Goldilocks analytics, sorting, Over-Rep math, and summary calculation
+  const rows90 = META_UI.buildFactionRows(META_STATS, { windowId: '90d', gtWeekId: META_STATS.GT_WEEKS[0].id, winMetric: 'trueWinRate' });
+  assert.equal(rows90.length, META_STATS.FACTIONS.length);
+  for (const r of rows90) {
+    assert.ok(Number.isFinite(r.activeWinRate) && r.activeWinRate >= 0 && r.activeWinRate <= 100);
+    assert.ok(Number.isFinite(r.overRepIndex) && r.overRepIndex >= 0);
+    assert.ok(r.tier && r.tier.id);
+  }
+  const byT4 = META_UI.sortFactionRows(rows90, 'top4s');
+  assert.ok(byT4[0].top4s >= byT4[1].top4s && byT4[0].top4s > 0, 'Sorting by Top 4s must place highest-finishing faction first');
+  const summary = META_UI.computeMetaSummary(rows90, META_STATS.WINDOWS['90d'], META_STATS.GT_WEEKS[0]);
+  assert.ok(summary.wrLeader && summary.t4Leader && summary.overRepLeader, 'Meta summary must compute WR, Top 4, and Over-Rep leaders');
+  assert.ok(summary.totalGtGames > 0 && summary.totalTop4s > 0);
+
+  // Verify EVERY faction has bundled playable Top-Finish tournament lists AND 100% of lists import cleanly into Battle Forge!
+  const listEntries = Object.entries(META_LISTS.LISTS || {});
+  assert.ok(listEntries.length >= 100, `Expected >=100 bundled tournament army lists, found ${listEntries.length}`);
+  const factionsWithLists = new Set(listEntries.map(([, v]) => v.faction));
+  assert.equal(factionsWithLists.size, META_STATS.FACTIONS.length, 'Every competitive faction must have at least one bundled playable Top-Finish army list');
+
+  let totalParsedUnits = 0;
+  let totalWiredLeaders = 0;
+  let totalMultiDetLists = 0;
+  for (const [listId, item] of listEntries) {
+    const res = ARMY_BUILDER.parseArmyFromText(item.text, fullRoster, CODEX, {
+      faction: item.faction,
+      name: `#${item.ranking} ${item.player} (${item.date})`,
+      detachmentHint: item.detachment
+    });
+    assert.equal(res.armies.length, 1, `Tournament list ${listId} must produce 1 Battle Forge army`);
+    const army = res.armies[0];
+    assert.ok(army.entries.length >= 3, `Tournament list ${listId} (${item.faction}) must import >=3 units (got ${army.entries.length})`);
+    assert.equal(res.warnings.length, 0, `Tournament list ${listId} (${item.faction} — ${item.player}) should import with 0 warnings (got: ${res.warnings.join('; ')})`);
+    totalParsedUnits += army.entries.length;
+    totalWiredLeaders += army.entries.filter((e) => e.attachedToEntryId).length;
+    if ((army.detachmentIds || []).length > 1) totalMultiDetLists++;
+  }
+  assert.ok(totalParsedUnits >= 1500, `Expected >=1,500 parsed tournament units across bundled lists, got ${totalParsedUnits}`);
+  assert.ok(totalWiredLeaders >= 100, `Expected 11th Ed Attached Unit blocks to auto-wire >=100 Leaders, got ${totalWiredLeaders}`);
+  assert.ok(totalMultiDetLists >= 50, `Expected 11th Ed multi-detachment lists to equip multiple detachments, got ${totalMultiDetLists}`);
+
+  // Verify filtering lists by faction, placement, and free-text unit/player search
+  const firstOnly = META_UI.filterBundledLists(META_LISTS.LISTS, { placement: '1st', factionAlliance: ARMY_BUILDER.FACTION_ALLIANCE });
+  assert.ok(firstOnly.length >= 20 && firstOnly.every((x) => Number(x.ranking) === 1), '1st-place filter must return only #1 event-winning lists');
+
+  // Verify Service Worker precaches all Meta Stats bundles & meta-sync.json exists
+  const swSrc = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+  assert.ok(swSrc.includes('./data/meta-stats-11th.js'), 'sw.js must precache meta-stats-11th.js');
+  assert.ok(swSrc.includes('./data/meta-lists-11th.js'), 'sw.js must precache meta-lists-11th.js');
+  assert.ok(swSrc.includes('./ui/meta-stats.js'), 'sw.js must precache ui/meta-stats.js');
+  const metaSync = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'meta-sync.json'), 'utf8'));
+  assert.equal(metaSync.bundledLists, listEntries.length, 'meta-sync.json bundledLists must match meta-lists-11th.js count');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);
