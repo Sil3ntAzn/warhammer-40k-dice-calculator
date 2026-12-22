@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Warhammer 40,000 — 11th Edition Visual Dice Calculator</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ==================== TOP COMMAND BAR ==================== -->
+    <header class="top-bar">
+      <div class="brand-group">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="3" width="18" height="18" rx="4" stroke="var(--primary)" stroke-width="2"/>
+            <circle cx="8" cy="8" r="1.6" fill="var(--primary)"/>
+            <circle cx="16" cy="8" r="1.6" fill="var(--primary)"/>
+            <circle cx="12" cy="12" r="1.6" fill="var(--primary)"/>
+            <circle cx="8" cy="16" r="1.6" fill="var(--primary)"/>
+            <circle cx="16" cy="16" r="1.6" fill="var(--primary)"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">
+            40K Visual Dice Calculator
+            <span class="edition-pill">11th Edition · Dec 2026</span>
+          </h1>
+          <div class="brand-sub">Official Core Rules, Bespoke Unit Models, Live Updating Datasheets &amp; Probability Engine</div>
+        </div>
+      </div>
+
+      <!-- 3-Way Combat Sequence Mode Switcher -->
+      <div class="phase-switcher" role="tablist" aria-label="Combat Sequence Mode">
+        <button class="phase-btn active" data-mode="shooting" role="tab" aria-selected="true">
+          <span>🎯</span> Shooting
+        </button>
+        <button class="phase-btn" data-mode="fighting" role="tab" aria-selected="false">
+          <span>⚔️</span> Fighting
+        </button>
+        <button class="phase-btn" data-mode="both" role="tab" aria-selected="false">
+          <span>🎯→⚔️</span> Shoot → Fight
+        </button>
+      </div>
+
+      <div class="top-actions">
+        <button id="btnRollDice" class="btn btn-primary" title="Roll physical D6 dice through the selected combat sequence">
+          🎲 Roll Live Dice
+        </button>
+        <button id="btnSwapUnits" class="btn" title="Swap Attacker and Defender units">
+          ⇄ Swap
+        </button>
+        <button id="btnManageDatasheets" class="btn" title="Import/Export JSON datasheets or create custom units">
+          📥 Datasheets
+        </button>
+        <button id="btnRulesGlossary" class="btn" title="View all 22 official 11th Edition weapon abilities & rules">
+          📖 11th Ed Rules
+        </button>
+        <button id="btnThemeToggle" class="btn btn-icon" title="Toggle Dark / Light theme" aria-label="Toggle Theme">
+          ☀️
+        </button>
+      </div>
+    </header>
+
+    <!-- ==================== HEADLINE KPI STRIP ==================== -->
+    <section id="kpiStrip" class="kpi-strip" aria-label="Expected Combat Summary"></section>
+
+    <!-- ==================== ATTACKER & DEFENDER LIVE DATASHEETS ==================== -->
+    <section class="matchup-grid">
+      <!-- ATTACKER CARD -->
+      <article class="card">
+        <div class="card-head">
+          <h2 class="card-title">
+            <span style="color:var(--primary)">◆</span> Attacker Datasheet &amp; Live Weapons
+          </h2>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button id="btnEditAttacker" class="btn btn-sm">✏️ Edit Profile</button>
+          </div>
+        </div>
+        <div class="card-body" id="attackerPanel"></div>
+      </article>
+
+      <!-- DEFENDER CARD -->
+      <article class="card">
+        <div class="card-head">
+          <h2 class="card-title">
+            <span style="color:var(--shoot)">◆</span> Defender Datasheet &amp; Target Conditions
+          </h2>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button id="btnEditDefender" class="btn btn-sm">✏️ Edit Profile</button>
+          </div>
+        </div>
+        <div class="card-body" id="defenderPanel"></div>
+      </article>
+    </section>
+
+    <!-- ==================== VISUAL D6 DIE-FACE PROBABILITY BREAKDOWN ==================== -->
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title">
+          <span>🎲</span> Visual D6 Face Probabilities (Exact Per-Stage Odds)
+        </h2>
+        <span style="font-size:12px;color:var(--muted)">
+          Hover any weapon ability pill for official 11th Ed rule · Die faces show exact Hit, Wound, Save &amp; FNP outcomes
+        </span>
+      </div>
+      <div class="card-body">
+        <div id="d6ProbStrips" class="d6-strips-container"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VISUAL SQUAD MODEL TRACKER & ATTACK FUNNEL ==================== -->
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title">
+          <span>🛡️</span> Visual Target Unit Models &amp; Attack Sequence Funnel
+        </h2>
+        <div class="tab-strip" id="squadViewToggle">
+          <button class="tab-btn active" data-view="expected">📊 Expected Average</button>
+          <button class="tab-btn" data-view="rolled">🎲 Last Live Roll</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div id="attackFunnel"></div>
+        <div class="section-subhead" style="margin-top:14px;">
+          <span id="squadGridTitle">Target Squad Model Status</span>
+          <span id="squadStatusBadge" style="font-family:var(--font-mono);"></span>
+        </div>
+        <div id="targetSquadGrid" class="squad-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== PROBABILITY CHART + LIVE PHYSICAL DICE TRAY ==================== -->
+    <section class="analytics-grid">
+      <!-- PROBABILITY DISTRIBUTION CHART -->
+      <article class="card">
+        <div class="card-head">
+          <h2 class="card-title">
+            <span>📈</span> Probability Distribution (20,000-Trial Engine)
+          </h2>
+          <div class="tab-strip" id="chartMetricTabs">
+            <button class="tab-btn active" data-metric="slain">Models Slain</button>
+            <button class="tab-btn" data-metric="damage">Total Damage</button>
+            <button class="tab-btn" data-metric="phases">Shoot vs Fight</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="chart-wrap">
+            <canvas id="probChartCanvas"></canvas>
+            <div id="chartTooltip" class="chart-tooltip"></div>
+          </div>
+          <div id="thresholdPills" class="threshold-pills"></div>
+        </div>
+      </article>
+
+      <!-- LIVE PHYSICAL D6 DICE ROLLER & LUCK ANALYSIS -->
+      <article class="card">
+        <div class="card-head">
+          <h2 class="card-title">
+            <span>🎯</span> Live Rolled Dice &amp; Roll Probability Luck
+          </h2>
+          <button id="btnRollDiceSecondary" class="btn btn-primary btn-sm">🎲 Roll Again</button>
+        </div>
+        <div class="card-body" id="liveDiceTray"></div>
+      </article>
+    </section>
+  </div>
+
+  <!-- ==================== MODAL: INLINE DATASHEET EDITOR ==================== -->
+  <div id="editorModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="editorModalTitle">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h3 id="editorModalTitle">Edit Unit Datasheet</h3>
+        <button class="btn btn-sm" data-close-modal="editorModal">✕ Close</button>
+      </div>
+      <div class="modal-body" id="editorModalBody"></div>
+      <div class="modal-footer">
+        <button class="btn" id="btnEditorResetUnit">Reset Official Baseline</button>
+        <button class="btn" data-close-modal="editorModal">Cancel</button>
+        <button class="btn btn-primary" id="btnEditorSave">Save &amp; Update Live Profile</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: DATASHEET MANAGER & JSON UPDATER ==================== -->
+  <div id="managerModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="managerModalTitle">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h3 id="managerModalTitle">Official Datasheet Sync &amp; Profile Updater</h3>
+        <button class="btn btn-sm" data-close-modal="managerModal">✕ Close</button>
+      </div>
+      <div class="modal-body" id="managerModalBody"></div>
+      <div class="modal-footer">
+        <button class="btn" data-close-modal="managerModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: 11TH EDITION RULES & 22 WEAPON ABILITIES ==================== -->
+  <div id="rulesModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rulesModalTitle">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h3 id="rulesModalTitle">Warhammer 40,000 — 11th Edition Official Rules &amp; 22 Weapon Abilities</h3>
+        <button class="btn btn-sm" data-close-modal="rulesModal">✕ Close</button>
+      </div>
+      <div class="modal-body" id="rulesModalBody"></div>
+      <div class="modal-footer">
+        <button class="btn" data-close-modal="rulesModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Scripts (Classic script loading — works directly on file://, localhost, and GitHub Pages!) -->
+  <script src="data/rules-11th.js"></script>
+  <script src="data/datasheets-11th.js"></script>
+  <script src="data/unit-models.js"></script>
+  <script src="engine/dice-engine.js"></script>
+  <script src="ui/app.js"></script>
+</body>
+</html>

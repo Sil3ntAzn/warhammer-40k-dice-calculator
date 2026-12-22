@@ -1,0 +1,2307 @@
+/**
+ * Warhammer 40,000 — 11th Edition Visual Dice Calculator UI Controller
+ */
+(function () {
+  'use strict';
+
+  const RULES = window.W40K_RULES;
+  const DATA = window.W40K_DATASHEETS;
+  const MODELS = window.W40K_MODELS;
+  const ENGINE = window.W40K_ENGINE;
+
+  const STORAGE_KEY = 'w40k_11th_datasheets_v1';
+  const THEME_KEY = 'w40k_11th_theme';
+
+  // =========================================================================
+  // 1. STATE & LIVE DATASHEET STORE
+  // =========================================================================
+  function deepClone(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function loadDatasheetCatalog() {
+    const baseline = deepClone(DATA.OFFICIAL_DATASHEETS);
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return baseline;
+      const saved = JSON.parse(raw);
+      if (!Array.isArray(saved)) return baseline;
+      const map = new Map(baseline.map((u) => [u.id, u]));
+      for (const item of saved) {
+        if (item && item.id && item.name && item.stats) {
+          map.set(item.id, item);
+        }
+      }
+      return Array.from(map.values());
+    } catch {
+      return baseline;
+    }
+  }
+
+  function saveCustomOverrides() {
+    try {
+      const baselineMap = new Map(DATA.OFFICIAL_DATASHEETS.map((u) => [u.id, JSON.stringify(u)]));
+      const changed = state.catalog.filter((u) => {
+        const baseStr = baselineMap.get(u.id);
+        return !baseStr || baseStr !== JSON.stringify(u);
+      });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(changed));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  const state = {
+    catalog: loadDatasheetCatalog(),
+    mode: 'both', // 'shooting' | 'fighting' | 'both'
+    attackerId: 'sm-intercessor-squad',
+    defenderId: 'ork-boyz',
+    attacker: null, // live working copy synced from catalog
+    defender: null,
+    options: {
+      attacker: {
+        withinHalfRange: true,
+        movedLe3: false,
+        charged: true,
+        indirectFire: false,
+        indirectSpotted: true,
+        lethalMode: 'optimal', // 'optimal' | 'always' | 'off'
+        hitMod: 0,
+        woundMod: 0,
+        strengthMod: 0,
+        apMod: 0,
+        hitReroll: 'none',
+        woundReroll: 'none',
+        critHitOn: 6,
+        critWoundOn: 6,
+        activeAbilities: {}
+      },
+      defender: {
+        models: 10,
+        woundedFirstModelHp: null,
+        inCover: false,
+        stealth: false,
+        armorOfContempt: false,
+        fnp: null,
+        damageMod: 'none',
+        saveReroll: 'none',
+        toughnessMod: 0,
+        invOverride: null,
+        activeAbilities: {}
+      },
+      charge: {
+        enabled: false,
+        distance: 7,
+        reroll: false
+      }
+    },
+    chartMetric: 'slain', // 'slain' | 'damage' | 'phases'
+    squadView: 'expected', // 'expected' | 'rolled'
+    simResults: null,
+    lastRoll: null,
+    chartMeta: null,
+    editingSide: null, // 'attacker' | 'defender'
+    editorDraft: null
+  };
+
+  function getCatalogUnit(id) {
+    return state.catalog.find((u) => u.id === id) || state.catalog[0];
+  }
+
+  function initAbilityMap(unit, role) {
+    const map = {};
+    for (const ab of (unit.abilities || [])) {
+      if (ab.role === role || ab.role === 'both') {
+        map[ab.id] = Boolean(ab.defaultActive);
+      }
+    }
+    return map;
+  }
+
+  function loadAttacker(id, preserveOptions) {
+    const unit = deepClone(getCatalogUnit(id));
+    state.attackerId = unit.id;
+    state.attacker = unit;
+    if (!preserveOptions) {
+      state.options.attacker.activeAbilities = initAbilityMap(unit, 'attacker');
+    }
+  }
+
+  function loadDefender(id, preserveOptions) {
+    const unit = deepClone(getCatalogUnit(id));
+    state.defenderId = unit.id;
+    state.defender = unit;
+    if (!preserveOptions) {
+      state.options.defender.models = unit.models;
+      state.options.defender.woundedFirstModelHp = unit.stats.W;
+      state.options.defender.activeAbilities = initAbilityMap(unit, 'defender');
+    } else {
+      state.options.defender.models = Math.max(1, Number(unit.models) || 1);
+      state.options.defender.woundedFirstModelHp = unit.stats.W;
+    }
+  }
+
+  // =========================================================================
+  // 2. HELPERS: FORMATTING, D6 SVG PIPS, TOAST
+  // =========================================================================
+  function esc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function pct(v, digits = 1) {
+    return `${(v * 100).toFixed(digits)}%`;
+  }
+
+  function fmt(v, digits = 2) {
+    return Number(v || 0).toFixed(digits);
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove('show'), 3200);
+  }
+
+  function formatAbilityLabel(ab) {
+    if (ab.id === 'ANTI') return `ANTI-${ab.keyword || 'KEYWORD'} ${ab.value || 4}+`;
+    let out = ab.id;
+    if (ab.value !== undefined && ab.value !== null && ab.value !== '') {
+      out += ` ${ab.value}`;
+    }
+    if (ab.condition) {
+      out += ` (${ab.condition})`;
+    }
+    return out;
+  }
+
+  /**
+   * Renders a crisp SVG D6 die face (1–6) with authentic pips.
+   */
+  const PIP_COORDS = {
+    1: [[12, 12]],
+    2: [[7, 7], [17, 17]],
+    3: [[7, 7], [12, 12], [17, 17]],
+    4: [[7, 7], [17, 7], [7, 17], [17, 17]],
+    5: [[7, 7], [17, 7], [12, 12], [7, 17], [17, 17]],
+    6: [[7, 6.5], [17, 6.5], [7, 12], [17, 12], [7, 17.5], [17, 17.5]]
+  };
+
+  function renderDieSVG(face, pipColor) {
+    const pips = PIP_COORDS[face] || [];
+    const fill = pipColor || 'currentColor';
+    return `<svg viewBox="0 0 24 24" aria-label="D6 ${face}">
+      ${pips.map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="2.2" fill="${fill}"/>`).join('')}
+    </svg>`;
+  }
+
+  function factionColor(faction) {
+    return (DATA.FACTION_META[faction] && DATA.FACTION_META[faction].color) || '#64748b';
+  }
+
+  // Exact 2D6 >= target probability for UI display
+  function charge2D6Prob(target, reroll) {
+    let succ = 0;
+    for (let a = 1; a <= 6; a++) {
+      for (let b = 1; b <= 6; b++) {
+        if (a + b >= target) succ++;
+      }
+    }
+    const p = succ / 36;
+    return reroll ? 1 - (1 - p) * (1 - p) : p;
+  }
+
+  // =========================================================================
+  // 3. CORE RECOMPUTE + RENDER ORCHESTRATOR
+  // =========================================================================
+  function recomputeAndRender(autoRollIfMissing) {
+    state.simResults = ENGINE.simulateCombat({
+      attacker: state.attacker,
+      defender: state.defender,
+      mode: state.mode,
+      options: state.options,
+      trials: 20000
+    });
+
+    if (autoRollIfMissing || !state.lastRoll) {
+      state.lastRoll = ENGINE.rollLiveCombat({
+        attacker: state.attacker,
+        defender: state.defender,
+        mode: state.mode,
+        options: state.options
+      }, state.simResults);
+    } else {
+      // Refresh luck percentile of existing roll against new distribution if still compatible, else re-roll
+      state.lastRoll = ENGINE.rollLiveCombat({
+        attacker: state.attacker,
+        defender: state.defender,
+        mode: state.mode,
+        options: state.options
+      }, state.simResults);
+    }
+
+    renderAll();
+  }
+
+  function triggerLiveRoll(switchToRolledView) {
+    if (!state.simResults) {
+      recomputeAndRender(true);
+      return;
+    }
+    state.lastRoll = ENGINE.rollLiveCombat({
+      attacker: state.attacker,
+      defender: state.defender,
+      mode: state.mode,
+      options: state.options
+    }, state.simResults);
+
+    if (switchToRolledView) {
+      state.squadView = 'rolled';
+    }
+    renderTargetSquadAndFunnel();
+    renderLiveDiceTray();
+    renderChart();
+    showToast(`🎲 Rolled: ${state.lastRoll.totalSlain} slain (${state.lastRoll.totalDmg} W) — ${state.lastRoll.luck.luckTier}`);
+  }
+
+  function renderAll() {
+    syncPhaseButtons();
+    renderKPIStrip();
+    renderAttackerPanel();
+    renderDefenderPanel();
+    renderD6ProbStrips();
+    renderTargetSquadAndFunnel();
+    renderChart();
+    renderLiveDiceTray();
+  }
+
+  function syncPhaseButtons() {
+    document.querySelectorAll('.phase-btn').forEach((btn) => {
+      const active = btn.dataset.mode === state.mode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+  }
+
+  // =========================================================================
+  // 4. KPI SUMMARY STRIP
+  // =========================================================================
+  function renderKPIStrip() {
+    const sim = state.simResults;
+    const s = sim.summary;
+    const cards = [];
+
+    cards.push(`
+      <div class="kpi-box accent-primary">
+        <div class="kpi-label">Expected Models Slain</div>
+        <div class="kpi-value">${fmt(s.meanSlain)} <span style="font-size:14px;color:var(--muted)">/ ${sim.startModels}</span></div>
+        <div class="kpi-sub">Median: <strong>${s.medianSlain}</strong> · IQR: ${s.p25Slain}–${s.p75Slain} · σ ${fmt(s.stdSlain)}</div>
+      </div>
+    `);
+
+    cards.push(`
+      <div class="kpi-box accent-success">
+        <div class="kpi-label">Unit Wipe Probability</div>
+        <div class="kpi-value" style="color:${s.wipeProb >= 0.5 ? 'var(--success)' : 'var(--fg)'}">${pct(s.wipeProb)}</div>
+        <div class="kpi-sub">Below Half-Strength: <strong>${pct(s.halfStrengthProb)}</strong></div>
+      </div>
+    `);
+
+    cards.push(`
+      <div class="kpi-box accent-shoot">
+        <div class="kpi-label">Expected Wounds Inflicted</div>
+        <div class="kpi-value">${fmt(s.meanDmg)} <span style="font-size:14px;color:var(--muted)">/ ${sim.maxTotalHp} W</span></div>
+        <div class="kpi-sub">Median: <strong>${s.medianDmg} W</strong> · After Saves &amp; FNP</div>
+      </div>
+    `);
+
+    if (state.mode === 'both') {
+      cards.push(`
+        <div class="kpi-box accent-fight">
+          <div class="kpi-label">Shoot → Fight Split</div>
+          <div class="kpi-value" style="font-size:19px;">
+            <span style="color:var(--shoot)">${fmt(s.meanShootSlain)}</span>
+            <span style="color:var(--muted)"> + </span>
+            <span style="color:var(--fight)">${fmt(s.meanFightSlain)}</span>
+          </div>
+          <div class="kpi-sub">
+            Wiped in Shooting: <strong>${pct(s.wipedInShootProb)}</strong>
+            ${sim.useChargeCheck ? ` · Charge (${sim.chargeTarget}+): <strong>${pct(sim.chargeSuccessProb)}</strong>` : ''}
+          </div>
+        </div>
+      `);
+    }
+
+    if (s.meanHazardFails > 0) {
+      cards.push(`
+        <div class="kpi-box accent-danger">
+          <div class="kpi-label">⚠ 11th Ed Hazardous Risk</div>
+          <div class="kpi-value" style="color:var(--danger)">${fmt(s.meanHazardFails)} <span style="font-size:13px">fails</span></div>
+          <div class="kpi-sub">Fails on 1–2 (33.3% / weapon) · 3 MW or bearer slain</div>
+        </div>
+      `);
+    }
+
+    document.getElementById('kpiStrip').innerHTML = cards.join('');
+  }
+
+  // =========================================================================
+  // 5. UNIT SELECTOR OPTIONS HELPER (GROUPED BY FACTION)
+  // =========================================================================
+  function buildUnitOptionsHTML(selectedId) {
+    const groups = new Map();
+    for (const u of state.catalog) {
+      const f = u.faction || 'Custom';
+      if (!groups.has(f)) groups.set(f, []);
+      groups.get(f).push(u);
+    }
+    let html = '';
+    for (const [faction, units] of groups.entries()) {
+      html += `<optgroup label="${esc(faction)}">`;
+      for (const u of units) {
+        const mark = u.isCustomUpdated ? ' ★' : '';
+        html += `<option value="${esc(u.id)}" ${u.id === selectedId ? 'selected' : ''}>${esc(u.name)}${mark}</option>`;
+      }
+      html += `</optgroup>`;
+    }
+    return html;
+  }
+
+  // =========================================================================
+  // 6. ATTACKER DATASHEET PANEL (LIVE MODEL + LIVE WEAPON PROFILE DIFFS)
+  // =========================================================================
+  function renderAttackerPanel() {
+    const u = state.attacker;
+    const o = state.options.attacker;
+    const sim = state.simResults;
+    const fCol = factionColor(u.faction);
+
+    // Map active effective weapon snapshots by weapon id
+    const effMap = new Map();
+    for (const e of [...sim.shootEffList, ...sim.fightEffList]) {
+      effMap.set(e.weapon.id, e);
+    }
+    // Also compute effective snapshots for inactive weapons so toggling or inspecting shows accurate live diffs!
+    for (const w of u.weapons) {
+      if (!effMap.has(w.id)) {
+        const tCount = w.phase === 'fighting' && state.mode === 'both'
+          ? sim.expectedSurvivingAfterShoot
+          : sim.startModels;
+        effMap.set(w.id, ENGINE.computeEffectiveWeapon(w, u, state.defender, w.phase, tCount, state.options));
+      }
+    }
+
+    const atkAbilities = (u.abilities || []).filter((ab) => ab.role === 'attacker' || ab.role === 'both');
+    const chargeProb = charge2D6Prob(state.options.charge.distance, state.options.charge.reroll);
+
+    const html = `
+      <!-- Hero Model + Unit Selector -->
+      <div class="unit-hero">
+        <div class="model-stage" style="border-color:${fCol}55">
+          ${MODELS.renderUnitModelSVG(u.modelKey, { status: 'intact' })}
+          <span class="model-base-tag">${esc(u.baseSize || '32mm')}</span>
+        </div>
+        <div class="unit-meta">
+          <div class="selector-row">
+            <select id="selAttacker" class="unit-select" aria-label="Select Attacker Unit">
+              ${buildUnitOptionsHTML(u.id)}
+            </select>
+          </div>
+          <div class="faction-strip">
+            <span class="faction-badge" style="background:${fCol}">${esc(u.faction)}</span>
+            <span class="source-tag">${esc(u.editionTag || '11th Ed')}</span>
+            ${u.isCustomUpdated ? `<span class="updated-badge">Updated ${esc(u.lastUpdated || '')}</span>` : ''}
+          </div>
+          <div class="statline-grid">
+            <div class="stat-cell"><div class="stat-label">M</div><div class="stat-val">${esc(u.stats.M)}</div></div>
+            <div class="stat-cell"><div class="stat-label">T</div><div class="stat-val">${u.stats.T}</div></div>
+            <div class="stat-cell"><div class="stat-label">Sv</div><div class="stat-val">${u.stats.Sv}+</div></div>
+            <div class="stat-cell"><div class="stat-label">InSv</div><div class="stat-val">${u.stats.Inv ? u.stats.Inv + '+' : '—'}</div></div>
+            <div class="stat-cell"><div class="stat-label">W</div><div class="stat-val">${u.stats.W}</div></div>
+            <div class="stat-cell"><div class="stat-label">Ld</div><div class="stat-val">${esc(u.stats.Ld)}</div></div>
+            <div class="stat-cell"><div class="stat-label">OC</div><div class="stat-val">${u.stats.OC}</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Keywords -->
+      <div class="keywords-row">
+        ${(u.keywords || []).map((k) => `<span class="kw-chip">${esc(k)}</span>`).join('')}
+      </div>
+
+      <!-- Unit & Faction Abilities Toggles -->
+      ${atkAbilities.length ? `
+        <div class="section-subhead"><span>Unit &amp; Faction Abilities</span></div>
+        <div class="toggle-group">
+          ${atkAbilities.map((ab) => {
+            const on = ab.id in o.activeAbilities ? o.activeAbilities[ab.id] : ab.defaultActive;
+            const disabledByCharge = ab.requiresCharge && !o.charged;
+            return `<button class="toggle-chip ${on && !disabledByCharge ? 'on' : ''}" data-atk-ab="${esc(ab.id)}" title="${esc(ab.description)}">
+              <span class="dot"></span>
+              <span>${esc(ab.name)}${disabledByCharge ? ' (Needs Charge)' : ''}</span>
+            </button>`;
+          }).join('')}
+        </div>
+      ` : ''}
+
+      <!-- Tactical Conditions Bar -->
+      <div class="section-subhead"><span>11th Ed Tactical Conditions &amp; Modifiers</span></div>
+      <div class="toggle-group">
+        <button class="toggle-chip ${o.withinHalfRange ? 'on' : ''}" data-atk-toggle="withinHalfRange" title="Triggers [RAPID FIRE X] and [MELTA X]">
+          <span class="dot"></span> Within ½ Range (Rapid Fire / Melta)
+        </button>
+        <button class="toggle-chip ${o.movedLe3 ? 'on' : ''}" data-atk-toggle="movedLe3" title="11th Ed [HEAVY]: +1 to Hit if unengaged, not set up this turn, and moved ≤ 3&quot;">
+          <span class="dot"></span> Moved ≤ 3" (Heavy +1 Hit)
+        </button>
+        <button class="toggle-chip ${o.charged ? 'on' : ''}" data-atk-toggle="charged" title="Triggers [LANCE] (+1 Wound) and Charge abilities">
+          <span class="dot"></span> Charged This Turn (Lance)
+        </button>
+        <button class="toggle-chip ${o.indirectFire ? 'on' : ''}" data-atk-toggle="indirectFire" title="11th Ed Sec 10.07: Non-visible target gets Cover, no Hit rerolls, hits only on 6+ (4+ if Spotted & Stationary)">
+          <span class="dot"></span> Indirect Fire
+        </button>
+        ${o.indirectFire ? `
+          <button class="toggle-chip ${o.indirectSpotted ? 'on' : ''}" data-atk-toggle="indirectSpotted" title="Stationary + Friendly Spotter improves Indirect fail band from 1–5 to 1–3">
+            <span class="dot"></span> Spotted &amp; Stationary (4+)
+          </button>
+        ` : ''}
+      </div>
+
+      <!-- Compact Modifier Controls -->
+      <div class="control-bar">
+        <label class="field-inline">Hit Mod
+          <select data-atk-select="hitMod">
+            <option value="-1" ${o.hitMod === -1 ? 'selected' : ''}>-1</option>
+            <option value="0" ${o.hitMod === 0 ? 'selected' : ''}>0</option>
+            <option value="1" ${o.hitMod === 1 ? 'selected' : ''}>+1</option>
+          </select>
+        </label>
+        <label class="field-inline">Wound Mod
+          <select data-atk-select="woundMod">
+            <option value="-1" ${o.woundMod === -1 ? 'selected' : ''}>-1</option>
+            <option value="0" ${o.woundMod === 0 ? 'selected' : ''}>0</option>
+            <option value="1" ${o.woundMod === 1 ? 'selected' : ''}>+1</option>
+          </select>
+        </label>
+        <label class="field-inline">Hit RR
+          <select data-atk-select="hitReroll">
+            <option value="none" ${o.hitReroll === 'none' ? 'selected' : ''}>None</option>
+            <option value="ones" ${o.hitReroll === 'ones' ? 'selected' : ''}>RR 1s</option>
+            <option value="failed" ${o.hitReroll === 'failed' ? 'selected' : ''}>RR Failed</option>
+            <option value="fish" ${o.hitReroll === 'fish' ? 'selected' : ''}>Fish Crits</option>
+          </select>
+        </label>
+        <label class="field-inline">Wound RR
+          <select data-atk-select="woundReroll">
+            <option value="none" ${o.woundReroll === 'none' ? 'selected' : ''}>None</option>
+            <option value="ones" ${o.woundReroll === 'ones' ? 'selected' : ''}>RR 1s</option>
+            <option value="failed" ${o.woundReroll === 'failed' ? 'selected' : ''}>RR Failed</option>
+            <option value="fish" ${o.woundReroll === 'fish' ? 'selected' : ''}>Fish Crits</option>
+          </select>
+        </label>
+        <label class="field-inline">Crit Hit
+          <select data-atk-select="critHitOn">
+            <option value="6" ${o.critHitOn === 6 ? 'selected' : ''}>6+</option>
+            <option value="5" ${o.critHitOn === 5 ? 'selected' : ''}>5+</option>
+          </select>
+        </label>
+        <label class="field-inline" title="11th Edition makes [LETHAL HITS] optional — Auto-Optimal declines Lethal if rolling for Devastating Wounds deals more damage!">Lethal Hits
+          <select data-atk-select="lethalMode">
+            <option value="optimal" ${o.lethalMode === 'optimal' ? 'selected' : ''}>Auto-Optimal</option>
+            <option value="always" ${o.lethalMode === 'always' ? 'selected' : ''}>Always Use</option>
+            <option value="off" ${o.lethalMode === 'off' ? 'selected' : ''}>Decline (Off)</option>
+          </select>
+        </label>
+      </div>
+
+      <!-- Optional Charge Check Bar (only in Shoot → Fight mode) -->
+      ${state.mode === 'both' ? `
+        <div class="control-bar" style="border-color:rgba(167,139,250,0.45);background:var(--both-soft);">
+          <button class="toggle-chip ${state.options.charge.enabled ? 'on' : ''}" id="btnToggleCharge" title="Factor exact 2D6 Charge Roll probability between Shooting and Fighting">
+            <span class="dot"></span> Roll 2D6 Charge Between Phases
+          </button>
+          ${state.options.charge.enabled ? `
+            <label class="field-inline">Need
+              <input type="number" id="inpChargeDist" min="2" max="12" value="${state.options.charge.distance}" style="width:52px;" />"
+            </label>
+            <button class="toggle-chip ${state.options.charge.reroll ? 'on' : ''}" id="btnToggleChargeRR">
+              <span class="dot"></span> CP Re-roll
+            </button>
+            <span style="font-family:var(--font-mono);font-size:12px;font-weight:800;color:var(--both);">
+              Odds: ${pct(chargeProb)}
+            </span>
+          ` : `<span style="font-size:12px;color:var(--muted);">Assuming Charge succeeds (100%)</span>`}
+        </div>
+      ` : ''}
+
+      <!-- Live Weapon Profiles Table -->
+      <div class="section-subhead">
+        <span>Weapon Profiles (Base → Effective Live)</span>
+        <span style="font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap;">Click [ABILITY] for rule</span>
+      </div>
+      <div class="weapon-table-wrap">
+        <table class="weapon-table">
+          <thead>
+            <tr>
+              <th style="width:28px;">Use</th>
+              <th>Weapon &amp; Abilities</th>
+              <th class="num">Qty</th>
+              <th class="num">A</th>
+              <th class="num">BS/WS</th>
+              <th class="num">S</th>
+              <th class="num">AP</th>
+              <th class="num">D</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${u.weapons.map((w) => {
+              const eff = effMap.get(w.id);
+              const phaseActive = state.mode === 'both' || state.mode === w.phase;
+              const rowCls = `${!w.active ? 'inactive-row' : ''} ${!phaseActive ? 'phase-muted' : ''}`;
+
+              const renderStatCell = (baseStr, effStr, dirClass, tip) => {
+                if (String(baseStr) === String(effStr)) {
+                  return `<span title="${esc(tip || '')}">${esc(effStr)}</span>`;
+                }
+                return `<span class="stat-changed" title="${esc(tip || '')}">
+                  <span class="base-strike">${esc(baseStr)}</span>
+                  <span class="${dirClass}">${esc(effStr)}</span>
+                </span>`;
+              };
+
+              const baseSkillStr = eff.isTorrent ? 'N/A' : `${eff.baseSkill}+`;
+              const effSkillStr = eff.isTorrent ? 'Auto' : (eff.effSkill >= 7 ? '6+*' : `${eff.effSkill}+`);
+              const skillDir = eff.effSkill > eff.baseSkill ? 'eff-worse' : 'eff-better';
+
+              const apStr = (v) => (v === 0 ? '0' : String(v));
+              const apDir = eff.effAP < eff.baseAP ? 'eff-better' : 'eff-worse';
+              const sDir = eff.effS > eff.baseS ? 'eff-better' : 'eff-worse';
+
+              return `<tr class="${rowCls}">
+                <td style="text-align:center;">
+                  <input type="checkbox" data-w-toggle="${esc(w.id)}" ${w.active ? 'checked' : ''} aria-label="Toggle ${esc(w.name)}" />
+                </td>
+                <td>
+                  <div class="weapon-name-cell">
+                    <div class="weapon-title-line">
+                      <span class="phase-tag ${w.phase === 'shooting' ? 'shoot' : 'fight'}">${w.phase === 'shooting' ? 'SHOOT' : 'MELEE'}</span>
+                      <span>${esc(w.name)}</span>
+                      <span style="font-size:11px;color:var(--dim);font-family:var(--font-mono)">${esc(w.range)}</span>
+                    </div>
+                    ${eff.abilityStatus.length ? `
+                      <div class="ability-pills">
+                        ${eff.abilityStatus.map((ab) => {
+                          let pCls = 'ab-pill';
+                          if (ab.id === 'HAZARDOUS') pCls += ' warn-pill';
+                          else if (ab.id === 'IGNORES COVER' && !ab.active && eff.effDef.stealth) pCls += ' blocked-pill';
+                          else if (ab.id === 'DEVASTATING WOUNDS' && ab.active) pCls += ' dev-pill';
+                          else if (ab.active) pCls += ' active';
+                          return `<button type="button" class="${pCls}" data-rule-id="${esc(ab.id)}" title="${esc(ab.reason)} — Click for official 11th Ed rule">
+                            [${esc(formatAbilityLabel(ab))}]
+                          </button>`;
+                        }).join('')}
+                      </div>
+                    ` : ''}
+                  </div>
+                </td>
+                <td class="num">
+                  <div class="stepper" style="transform:scale(0.92);">
+                    <button type="button" data-w-qty="${esc(w.id)}" data-delta="-1">−</button>
+                    <span>${w.count}</span>
+                    <button type="button" data-w-qty="${esc(w.id)}" data-delta="1">+</button>
+                  </div>
+                </td>
+                <td class="num">${renderStatCell(eff.baseA, eff.effectiveA, 'eff-better', eff.aReasons.join(', '))}</td>
+                <td class="num">${renderStatCell(baseSkillStr, effSkillStr, skillDir, eff.skillReasons.join(', '))}</td>
+                <td class="num">${renderStatCell(eff.baseS, eff.effS, sDir, eff.effS !== eff.baseS ? 'Modified Strength' : '')}</td>
+                <td class="num">${renderStatCell(apStr(eff.baseAP), apStr(eff.effAP), apDir, eff.apReasons.join(', '))}</td>
+                <td class="num">${renderStatCell(eff.baseD, eff.effectiveD, 'eff-better', eff.meltaBonus ? `+${eff.meltaBonus} Melta at ½ range` : '')}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    const panel = document.getElementById('attackerPanel');
+    panel.innerHTML = html;
+
+    // Bind Attacker panel events
+    panel.querySelector('#selAttacker').addEventListener('change', (e) => {
+      loadAttacker(e.target.value, false);
+      recomputeAndRender(true);
+    });
+
+    panel.querySelectorAll('[data-atk-ab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.atkAb;
+        const ab = u.abilities.find((x) => x.id === id);
+        const cur = id in o.activeAbilities ? o.activeAbilities[id] : ab.defaultActive;
+        o.activeAbilities[id] = !cur;
+        recomputeAndRender(false);
+      });
+    });
+
+    panel.querySelectorAll('[data-atk-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.atkToggle;
+        o[key] = !o[key];
+        recomputeAndRender(false);
+      });
+    });
+
+    panel.querySelectorAll('[data-atk-select]').forEach((sel) => {
+      sel.addEventListener('change', (e) => {
+        const key = sel.dataset.atkSelect;
+        const val = e.target.value;
+        o[key] = (key === 'hitMod' || key === 'woundMod' || key === 'critHitOn' || key === 'critWoundOn')
+          ? Number(val)
+          : val;
+        recomputeAndRender(false);
+      });
+    });
+
+    const btnCharge = panel.querySelector('#btnToggleCharge');
+    if (btnCharge) {
+      btnCharge.addEventListener('click', () => {
+        state.options.charge.enabled = !state.options.charge.enabled;
+        recomputeAndRender(false);
+      });
+    }
+    const inpCharge = panel.querySelector('#inpChargeDist');
+    if (inpCharge) {
+      inpCharge.addEventListener('change', (e) => {
+        state.options.charge.distance = Math.max(2, Math.min(12, parseInt(e.target.value, 10) || 7));
+        recomputeAndRender(false);
+      });
+    }
+    const btnChargeRR = panel.querySelector('#btnToggleChargeRR');
+    if (btnChargeRR) {
+      btnChargeRR.addEventListener('click', () => {
+        state.options.charge.reroll = !state.options.charge.reroll;
+        recomputeAndRender(false);
+      });
+    }
+
+    panel.querySelectorAll('[data-w-toggle]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        const w = u.weapons.find((x) => x.id === cb.dataset.wToggle);
+        if (!w) return;
+        w.active = cb.checked;
+        // If weapon belongs to a mutually exclusive profileGroup (e.g. Bolt Rifle Saturation vs Focused Fire), toggle sibling off!
+        if (w.active && w.profileGroup) {
+          u.weapons.forEach((other) => {
+            if (other.id !== w.id && other.profileGroup === w.profileGroup) other.active = false;
+          });
+        }
+        recomputeAndRender(false);
+      });
+    });
+
+    panel.querySelectorAll('[data-w-qty]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const w = u.weapons.find((x) => x.id === btn.dataset.wQty);
+        if (!w) return;
+        w.count = Math.max(0, Math.min(30, (Number(w.count) || 0) + Number(btn.dataset.delta)));
+        recomputeAndRender(false);
+      });
+    });
+
+    panel.querySelectorAll('[data-rule-id]').forEach((btn) => {
+      btn.addEventListener('click', () => openRulesModal(btn.dataset.ruleId));
+    });
+  }
+
+  // =========================================================================
+  // 7. DEFENDER DATASHEET PANEL (LIVE MODEL + 11TH ED DEFENSIVE CONDITIONS)
+  // =========================================================================
+  function renderDefenderPanel() {
+    const u = state.defender;
+    const o = state.options.defender;
+    const sim = state.simResults;
+    const effDef = state.mode === 'fighting' ? sim.effDefFight : sim.effDefShoot;
+    const fCol = factionColor(u.faction);
+    const defAbilities = (u.abilities || []).filter((ab) => ab.role === 'defender' || ab.role === 'both');
+
+    const tChanged = effDef.effT !== effDef.baseT;
+    const invChanged = effDef.effInv !== effDef.baseInv;
+    const invDisplay = effDef.effInv ? `${effDef.effInv}+` : '—';
+    const baseInvDisplay = effDef.baseInv ? `${effDef.baseInv}+` : '—';
+
+    const quickKeywords = ['INFANTRY', 'VEHICLE', 'MONSTER', 'CHARACTER', 'PSYKER'];
+
+    const html = `
+      <!-- Hero Model + Unit Selector -->
+      <div class="unit-hero">
+        <div class="model-stage" style="border-color:${fCol}55">
+          ${MODELS.renderUnitModelSVG(u.modelKey, { status: 'intact' })}
+          <span class="model-base-tag">${esc(u.baseSize || '32mm')}</span>
+        </div>
+        <div class="unit-meta">
+          <div class="selector-row">
+            <select id="selDefender" class="unit-select" aria-label="Select Defender Unit">
+              ${buildUnitOptionsHTML(u.id)}
+            </select>
+          </div>
+          <div class="faction-strip">
+            <span class="faction-badge" style="background:${fCol}">${esc(u.faction)}</span>
+            <span class="source-tag">${esc(u.editionTag || '11th Ed')}</span>
+            ${u.isCustomUpdated ? `<span class="updated-badge">Updated ${esc(u.lastUpdated || '')}</span>` : ''}
+          </div>
+          <div class="statline-grid">
+            <div class="stat-cell"><div class="stat-label">M</div><div class="stat-val">${esc(u.stats.M)}</div></div>
+            <div class="stat-cell ${tChanged ? 'modified' : ''}" title="${tChanged ? `Base T${effDef.baseT} → Effective T${effDef.effT}` : ''}">
+              <div class="stat-label">T</div>
+              <div class="stat-val">${effDef.effT}</div>
+              ${tChanged ? `<div class="stat-diff">base ${effDef.baseT}</div>` : ''}
+            </div>
+            <div class="stat-cell"><div class="stat-label">Sv</div><div class="stat-val">${effDef.baseSv}+</div></div>
+            <div class="stat-cell ${invChanged ? 'modified' : ''}" title="${esc(effDef.invNotes.join(' · '))}">
+              <div class="stat-label">InSv</div>
+              <div class="stat-val">${invDisplay}</div>
+              ${invChanged ? `<div class="stat-diff">base ${baseInvDisplay}</div>` : (effDef.invRangedOnly ? `<div class="stat-diff">Ranged</div>` : '')}
+            </div>
+            <div class="stat-cell"><div class="stat-label">W</div><div class="stat-val">${effDef.W}</div></div>
+            <div class="stat-cell"><div class="stat-label">Ld</div><div class="stat-val">${esc(u.stats.Ld)}</div></div>
+            <div class="stat-cell"><div class="stat-label">OC</div><div class="stat-val">${u.stats.OC}</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Target Keywords (Interactive for testing Anti-X & Conditional Abilities!) -->
+      <div class="section-subhead">
+        <span>Target Keywords</span>
+        <span style="font-size:11px;font-weight:600;color:var(--muted)">Click quick-tags to test [ANTI-X] &amp; Conditional rules</span>
+      </div>
+      <div class="keywords-row">
+        ${(u.keywords || []).map((k) => `<span class="kw-chip key-highlight">${esc(k)}</span>`).join('')}
+        ${quickKeywords.filter((k) => !(u.keywords || []).map((x) => x.toUpperCase()).includes(k)).map((k) =>
+          `<button type="button" class="kw-chip clickable" data-add-def-kw="${esc(k)}" title="Temporarily add ${k} keyword">+ ${esc(k)}</button>`
+        ).join('')}
+      </div>
+
+      <!-- Squad Size & Starting HP -->
+      <div class="control-bar">
+        <span class="field-inline">Models in Target Unit:
+          <span class="stepper">
+            <button type="button" id="btnDefModDec">−</button>
+            <span>${o.models}</span>
+            <button type="button" id="btnDefModInc">+</button>
+          </span>
+        </span>
+        <span style="font-size:12px;color:var(--muted);font-family:var(--font-mono);">
+          Total Pool: <strong>${sim.maxTotalHp} W</strong> (Blast/Cleave: +${Math.floor(o.models / 5)}×X)
+        </span>
+        ${effDef.W > 1 ? `
+          <label class="field-inline">Lead Model HP:
+            <input type="number" id="inpLeadHp" min="1" max="${effDef.W}" value="${o.woundedFirstModelHp || effDef.W}" style="width:52px;" /> / ${effDef.W}
+          </label>
+        ` : ''}
+      </div>
+
+      <!-- Defender Datasheet Abilities -->
+      ${defAbilities.length ? `
+        <div class="section-subhead"><span>Defender Datasheet Abilities</span></div>
+        <div class="toggle-group">
+          ${defAbilities.map((ab) => {
+            const on = ab.id in o.activeAbilities ? o.activeAbilities[ab.id] : ab.defaultActive;
+            return `<button class="toggle-chip ${on ? 'def-on' : ''}" data-def-ab="${esc(ab.id)}" title="${esc(ab.description)}">
+              <span class="dot"></span>
+              <span>${esc(ab.name)}</span>
+            </button>`;
+          }).join('')}
+        </div>
+      ` : ''}
+
+      <!-- 11th Edition Defensive Rules & Modifiers -->
+      <div class="section-subhead">
+        <span>11th Edition Defensive Rules</span>
+        <span style="font-size:11px;color:var(--primary);font-weight:700;">Cover = BS -1 (NOT +1 Save!)</span>
+      </div>
+      <div class="toggle-group">
+        <button class="toggle-chip ${o.inCover ? 'def-on' : ''}" data-def-toggle="inCover" title="11th Ed Core Rules (Sec 13.08): Worsens incoming ranged attacker BS characteristic by 1">
+          <span class="dot"></span> Benefit of Cover (BS -1)
+        </button>
+        <button class="toggle-chip ${o.stealth ? 'def-on' : ''}" data-def-toggle="stealth" title="11th Ed Sec 24.18 & Dec 2026 Errata: Grants Benefit of Cover AND blocks [IGNORES COVER]!">
+          <span class="dot"></span> Stealth (Blocks Ignores Cover)
+        </button>
+        <button class="toggle-chip ${o.armorOfContempt ? 'def-on' : ''}" data-def-toggle="armorOfContempt" title="Worsens incoming Attack AP characteristic by 1 (e.g. AP -2 → AP -1)">
+          <span class="dot"></span> Armour of Contempt (Worsen AP 1)
+        </button>
+      </div>
+
+      <div class="control-bar">
+        <label class="field-inline">Feel No Pain
+          <select data-def-select="fnp">
+            <option value="" ${!o.fnp ? 'selected' : ''}>None</option>
+            <option value="6" ${o.fnp === 6 ? 'selected' : ''}>6+ FNP</option>
+            <option value="5" ${o.fnp === 5 ? 'selected' : ''}>5+ FNP</option>
+            <option value="4" ${o.fnp === 4 ? 'selected' : ''}>4+ FNP</option>
+          </select>
+        </label>
+        <label class="field-inline">Damage Mod
+          <select data-def-select="damageMod">
+            <option value="none" ${o.damageMod === 'none' ? 'selected' : ''}>None</option>
+            <option value="minus1" ${o.damageMod === 'minus1' ? 'selected' : ''}>-1 Dmg (min 1)</option>
+            <option value="half" ${o.damageMod === 'half' ? 'selected' : ''}>Half Dmg (round up)</option>
+          </select>
+        </label>
+        <label class="field-inline">Inv Override
+          <select data-def-select="invOverride">
+            <option value="" ${!o.invOverride ? 'selected' : ''}>Datasheet (${effDef.baseInv ? effDef.baseInv + '+' : 'None'})</option>
+            <option value="6" ${o.invOverride === 6 ? 'selected' : ''}>6++</option>
+            <option value="5" ${o.invOverride === 5 ? 'selected' : ''}>5++</option>
+            <option value="4" ${o.invOverride === 4 ? 'selected' : ''}>4++</option>
+            <option value="3" ${o.invOverride === 3 ? 'selected' : ''}>3++</option>
+          </select>
+        </label>
+        <label class="field-inline">Save RR
+          <select data-def-select="saveReroll">
+            <option value="none" ${o.saveReroll === 'none' ? 'selected' : ''}>None</option>
+            <option value="ones" ${o.saveReroll === 'ones' ? 'selected' : ''}>RR 1s</option>
+            <option value="failed" ${o.saveReroll === 'failed' ? 'selected' : ''}>RR Failed</option>
+          </select>
+        </label>
+        <label class="field-inline">T Mod
+          <select data-def-select="toughnessMod">
+            <option value="-2" ${o.toughnessMod === -2 ? 'selected' : ''}>-2</option>
+            <option value="-1" ${o.toughnessMod === -1 ? 'selected' : ''}>-1</option>
+            <option value="0" ${o.toughnessMod === 0 ? 'selected' : ''}>0</option>
+            <option value="1" ${o.toughnessMod === 1 ? 'selected' : ''}>+1</option>
+            <option value="2" ${o.toughnessMod === 2 ? 'selected' : ''}>+2</option>
+          </select>
+        </label>
+      </div>
+
+      <!-- Quick Defender Wargear & Profile Note -->
+      <div style="font-size:12px;color:var(--muted);padding:8px 10px;border-radius:8px;background:var(--card-subtle);border:1px solid var(--border);line-height:1.45;">
+        <strong style="color:var(--fg)">11th Ed Defensive Summary:</strong>
+        T<strong>${effDef.effT}</strong> · Sv <strong>${effDef.baseSv}+</strong>${effDef.effInv ? ` / <strong>${effDef.effInv}++</strong>` : ''}
+        ${effDef.fnp ? ` · <strong>${effDef.fnp}+++ FNP</strong>` : ''}
+        ${effDef.stealth ? ' · <span style="color:var(--info)">Stealth (Cover BS-1, immune to Ignores Cover)</span>' : (effDef.inCover ? ' · <span style="color:var(--info)">Benefit of Cover (BS-1 vs Ranged)</span>' : '')}
+        ${effDef.dutyEternalActive ? ' · <span style="color:var(--primary)">Duty Eternal (-1 Wound if S > T)</span>' : ''}
+        ${effDef.armorOfContempt ? ' · <span style="color:var(--primary)">AoC (Worsen AP 1)</span>' : ''}
+      </div>
+
+      <!-- Live Strength vs Toughness Wound Thresholds for this Defender -->
+      <div class="section-subhead">
+        <span>Live Wound Thresholds vs T${effDef.effT}</span>
+        <span style="font-size:11px;font-weight:600;color:var(--muted);">${effDef.dutyEternalActive ? 'Duty Eternal: -1 Wound if S > T' : 'Official S vs T Table'}</span>
+      </div>
+      <div class="ref-mini-grid">
+        <div class="ref-mini-cell"><div class="ref-mini-top">S ≥ ${effDef.effT * 2}</div><div class="ref-mini-val" style="color:var(--success)">2+</div></div>
+        <div class="ref-mini-cell"><div class="ref-mini-top">S ${effDef.effT + 1}–${effDef.effT * 2 - 1}</div><div class="ref-mini-val" style="color:var(--primary)">3+</div></div>
+        <div class="ref-mini-cell"><div class="ref-mini-top">S = ${effDef.effT}</div><div class="ref-mini-val">4+</div></div>
+        <div class="ref-mini-cell"><div class="ref-mini-top">S ${Math.floor(effDef.effT / 2) + 1}–${Math.max(1, effDef.effT - 1)}</div><div class="ref-mini-val" style="color:var(--warning)">5+</div></div>
+        <div class="ref-mini-cell"><div class="ref-mini-top">S ≤ ${Math.floor(effDef.effT / 2)}</div><div class="ref-mini-val" style="color:var(--danger)">6+</div></div>
+      </div>
+
+      <!-- Live Save vs AP Matrix (11th Ed: Cover does NOT improve Save) -->
+      <div class="section-subhead">
+        <span>Live Save Roll vs Incoming AP</span>
+        <span style="font-size:11px;font-weight:600;color:var(--muted);">${effDef.armorOfContempt ? 'Includes Armour of Contempt' : 'Auto-picks Best of Sv / Inv'}</span>
+      </div>
+      <div class="ref-mini-grid">
+        ${[0, -1, -2, -3, -4].map((ap) => {
+          const effAp = effDef.armorOfContempt && ap < 0 ? ap + 1 : ap;
+          const arm = effDef.baseSv - effAp;
+          const useInv = effDef.effInv && effDef.effInv < arm;
+          const best = useInv ? effDef.effInv : arm;
+          const cls = best >= 7 ? 'no-sv' : (useInv ? 'inv-hit' : '');
+          const txt = best >= 7 ? 'None' : (useInv ? `${best}++` : `${best}+`);
+          return `<div class="ref-mini-cell"><div class="ref-mini-top">AP ${ap}</div><div class="ref-mini-val ${cls}">${txt}</div></div>`;
+        }).join('')}
+      </div>
+    `;
+
+    const panel = document.getElementById('defenderPanel');
+    panel.innerHTML = html;
+
+    // Bind Defender events
+    panel.querySelector('#selDefender').addEventListener('change', (e) => {
+      loadDefender(e.target.value, false);
+      recomputeAndRender(true);
+    });
+
+    panel.querySelector('#btnDefModDec').addEventListener('click', () => {
+      o.models = Math.max(1, o.models - 1);
+      recomputeAndRender(false);
+    });
+    panel.querySelector('#btnDefModInc').addEventListener('click', () => {
+      o.models = Math.min(30, o.models + 1);
+      recomputeAndRender(false);
+    });
+
+    const leadHp = panel.querySelector('#inpLeadHp');
+    if (leadHp) {
+      leadHp.addEventListener('change', (e) => {
+        o.woundedFirstModelHp = Math.max(1, Math.min(effDef.W, parseInt(e.target.value, 10) || effDef.W));
+        recomputeAndRender(false);
+      });
+    }
+
+    panel.querySelectorAll('[data-def-ab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.defAb;
+        const ab = u.abilities.find((x) => x.id === id);
+        const cur = id in o.activeAbilities ? o.activeAbilities[id] : ab.defaultActive;
+        o.activeAbilities[id] = !cur;
+        recomputeAndRender(false);
+      });
+    });
+
+    panel.querySelectorAll('[data-def-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.defToggle;
+        o[key] = !o[key];
+        recomputeAndRender(false);
+      });
+    });
+
+    panel.querySelectorAll('[data-def-select]').forEach((sel) => {
+      sel.addEventListener('change', (e) => {
+        const key = sel.dataset.defSelect;
+        const val = e.target.value;
+        if (key === 'fnp' || key === 'invOverride') {
+          o[key] = val ? Number(val) : null;
+        } else if (key === 'toughnessMod') {
+          o[key] = Number(val);
+        } else {
+          o[key] = val;
+        }
+        recomputeAndRender(false);
+      });
+    });
+
+    panel.querySelectorAll('[data-add-def-kw]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const kw = btn.dataset.addDefKw;
+        if (!u.keywords.includes(kw)) u.keywords.push(kw);
+        recomputeAndRender(false);
+      });
+    });
+  }
+
+  // =========================================================================
+  // 8. VISUAL D6 DIE-FACE PROBABILITY STRIPS (HIT / WOUND / SAVE / FNP)
+  // =========================================================================
+  function renderD6FaceStrip(faces, rerollMode, stageKind) {
+    let html = '<div class="d6-face-row">';
+    for (let f = 1; f <= 6; f++) {
+      const info = faces[f];
+      let cls = 'face-fail';
+      let pipColor = 'var(--danger)';
+
+      if (stageKind === 'save' || stageKind === 'fnp') {
+        if (info.result === 'saved') {
+          cls = 'face-saved';
+          pipColor = 'var(--info)';
+        } else {
+          cls = 'face-unsaved';
+          pipColor = 'var(--danger)';
+        }
+      } else {
+        if (info.result === 'dev') { cls = 'face-dev'; pipColor = 'var(--dev)'; }
+        else if (info.result === 'crit') { cls = 'face-crit'; pipColor = 'var(--primary)'; }
+        else if (info.result === 'success') { cls = 'face-success'; pipColor = 'var(--success)'; }
+        else { cls = 'face-fail'; pipColor = 'var(--muted)'; }
+      }
+
+      const isSucc = stageKind === 'save'
+        ? info.result === 'saved'
+        : (info.result === 'success' || info.result === 'crit' || info.result === 'dev');
+      const isCrit = info.result === 'crit' || info.result === 'dev';
+      const rerolled =
+        (rerollMode === 'ones' && f === 1) ||
+        (rerollMode === 'failed' && !isSucc) ||
+        (rerollMode === 'fish' && !isCrit);
+
+      html += `<div class="d6-mini ${cls}" title="Roll ${f}: ${esc(info.label)}${rerolled ? ' (Re-rolled!)' : ''}">
+        ${renderDieSVG(f, pipColor)}
+        ${rerolled ? '<span class="reroll-pip" title="Re-rolled">↻</span>' : ''}
+      </div>`;
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function renderD6ProbStrips() {
+    const sim = state.simResults;
+    const allEff = [...sim.shootEffList, ...sim.fightEffList];
+    const container = document.getElementById('d6ProbStrips');
+
+    if (!allEff.length) {
+      container.innerHTML = `<div class="empty-note">Enable at least one active weapon in the Attacker panel for the selected phase (${state.mode}).</div>`;
+      return;
+    }
+
+    container.innerHTML = allEff.map((eff) => {
+      const w = eff.weapon;
+      const a = eff.analytical;
+      const effDef = eff.effDef;
+
+      const hitSubtitle = eff.isTorrent
+        ? 'Auto-Hits ([TORRENT], bypasses Cover & Stealth)'
+        : `${eff.phase === 'shooting' ? 'BS' : 'WS'} ${eff.effSkill >= 7 ? '6+*' : eff.effSkill + '+'}${eff.netHitMod ? ` (${eff.netHitMod > 0 ? '+' : ''}${eff.netHitMod} mod)` : ''}${eff.hitReroll !== 'none' ? ` · RR ${eff.hitReroll}` : ''}${eff.hasLethalAbility ? ` · ${eff.useLethalHits ? 'Lethal ON' : 'Lethal Declined'}` : ''}`;
+
+      const woundSubtitle = `S${eff.effS} vs T${effDef.effT} → ${eff.baseWoundNeeded}+${eff.netWoundMod ? ` (${eff.netWoundMod > 0 ? '+' : ''}${eff.netWoundMod} mod)` : ''}${eff.antiTriggered ? ` · ${eff.antiTriggered}` : ''}${eff.woundReroll !== 'none' ? ` · RR ${eff.woundReroll}` : ''}`;
+
+      const saveSubtitle = eff.bestSaveNeeded >= 7
+        ? `Sv ${effDef.baseSv}+ vs AP ${eff.effAP} → No Save!`
+        : `${eff.usingInvuln ? `${effDef.effInv}+ Invuln` : `Sv ${effDef.baseSv}+ vs AP ${eff.effAP} → ${eff.armorSaveNeeded}+`}${effDef.saveReroll !== 'none' ? ` · RR ${effDef.saveReroll}` : ''}${eff.hasDevastating ? ' · Dev bypasses!' : ''}`;
+
+      const fnpSubtitle = effDef.fnp
+        ? `FNP ${effDef.fnp}+ ignores ${pct(eff.fnpPassProb)} · Eff Dmg ${fmt(eff.avgDmgAfterFnp)}/unsaved`
+        : `Dmg ${eff.effectiveD} (Avg ${fmt(eff.avgDmgBeforeFnp)}) · No FNP`;
+
+      return `
+        <div class="weapon-prob-card">
+          <div class="weapon-prob-header">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="phase-tag ${eff.phase === 'shooting' ? 'shoot' : 'fight'}">${eff.phase === 'shooting' ? 'PHASE 1 · SHOOT' : 'PHASE 2 · MELEE'}</span>
+              <strong>${eff.weaponCount}× ${esc(w.name)}</strong>
+              <span style="font-size:12px;color:var(--muted);font-family:var(--font-mono)">
+                (${fmt(a.attacks, 1)} Attacks → ${fmt(a.rawDamage)} Avg Raw Dmg)
+              </span>
+            </div>
+            ${eff.lethalReason ? `<span style="font-size:11.5px;color:var(--primary);font-weight:700;">⚡ ${esc(eff.lethalReason)}</span>` : ''}
+          </div>
+          <div class="stages-grid">
+            <!-- HIT -->
+            <div class="stage-box">
+              <div class="stage-top">
+                <span class="stage-name">1. Hit Roll</span>
+                <span class="stage-pct" style="color:var(--success)">${pct(eff.hitProbs.pSuccess)}</span>
+              </div>
+              ${renderD6FaceStrip(eff.hitFaces, eff.hitReroll, 'hit')}
+              <div class="stage-note">${esc(hitSubtitle)}${eff.hitProbs.pCrit > 0 ? `<br/>Crit: <strong>${pct(eff.hitProbs.pCrit)}</strong>` : ''}</div>
+            </div>
+
+            <!-- WOUND -->
+            <div class="stage-box">
+              <div class="stage-top">
+                <span class="stage-name">2. Wound Roll</span>
+                <span class="stage-pct" style="color:var(--primary)">${pct(eff.woundProbs.pSuccess)}</span>
+              </div>
+              ${renderD6FaceStrip(eff.woundFaces, eff.woundReroll, 'wound')}
+              <div class="stage-note">${esc(woundSubtitle)}${eff.hasDevastating ? `<br/><span style="color:var(--dev)">Devastating: <strong>${pct(eff.pDevOnWoundRoll)}</strong></span>` : ''}</div>
+            </div>
+
+            <!-- SAVE FAIL -->
+            <div class="stage-box">
+              <div class="stage-top">
+                <span class="stage-name">3. Fail Save</span>
+                <span class="stage-pct" style="color:var(--danger)">${pct(eff.pSaveFail)}</span>
+              </div>
+              ${renderD6FaceStrip(eff.saveFaces, effDef.saveReroll, 'save')}
+              <div class="stage-note">${esc(saveSubtitle)}<br/>Saved: <strong>${pct(eff.pSavePass)}</strong></div>
+            </div>
+
+            <!-- DAMAGE & FNP -->
+            <div class="stage-box">
+              <div class="stage-top">
+                <span class="stage-name">4. Damage ${effDef.fnp ? '& FNP' : ''}</span>
+                <span class="stage-pct" style="color:var(--shoot)">${fmt(eff.avgDmgAfterFnp)} W</span>
+              </div>
+              ${effDef.fnp
+                ? renderD6FaceStrip(eff.fnpFaces, 'none', 'fnp')
+                : `<div style="display:flex;align-items:center;justify-content:space-between;padding:7px 8px;border-radius:6px;background:var(--bg);border:1px solid var(--border);font-family:var(--font-mono);font-size:12px;">
+                    <span>D: <strong>${esc(eff.effectiveD)}</strong></span>
+                    <span>Unsaved: <strong>${fmt(a.unsavedTotal)}</strong></span>
+                  </div>`}
+              <div class="stage-note">${esc(fnpSubtitle)}</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // =========================================================================
+  // 9. VISUAL ATTACK FUNNEL + ACCURATE TARGET MODEL SQUAD TRACKER
+  // =========================================================================
+  function renderFunnelBlock(title, phaseCls, p, slainMean, colorVar) {
+    const base = Math.max(1, p.attacks);
+    const barW = (v) => `${Math.max(4, Math.min(100, (v / base) * 100)).toFixed(0)}%`;
+    return `
+      <div style="margin-bottom:8px;">
+        <div class="section-subhead" style="margin-top:0;">
+          <span><span class="phase-tag ${phaseCls}">${esc(title)}</span></span>
+          <span style="font-family:var(--font-mono);font-size:12px;color:${colorVar}">Expected Slain: <strong>${fmt(slainMean)}</strong> models</span>
+        </div>
+        <div class="funnel-row">
+          <div class="funnel-node">
+            <div class="funnel-step">Attacks</div>
+            <div class="funnel-val">${fmt(p.attacks, 1)}</div>
+            <div class="funnel-sub">Attack Dice Pool</div>
+            <div class="funnel-bar"><div style="width:100%;background:${colorVar}"></div></div>
+          </div>
+          <div class="funnel-node">
+            <div class="funnel-step">Hits</div>
+            <div class="funnel-val">${fmt(p.hits, 1)}</div>
+            <div class="funnel-sub">${p.sustainedHits > 0 ? `+${fmt(p.sustainedHits, 1)} Sust · ` : ''}${p.autoWounds > 0 ? `${fmt(p.autoWounds, 1)} Lethal` : `${fmt(p.critHits, 1)} Crits`}</div>
+            <div class="funnel-bar"><div style="width:${barW(p.hits)};background:var(--success)"></div></div>
+          </div>
+          <div class="funnel-node">
+            <div class="funnel-step">Wounds</div>
+            <div class="funnel-val">${fmt(p.totalWounds, 1)}</div>
+            <div class="funnel-sub">${p.devWounds > 0 ? `<span style="color:var(--dev)">${fmt(p.devWounds, 2)} Dev MW</span>` : `${fmt(p.normalWounds, 1)} Normal`}</div>
+            <div class="funnel-bar"><div style="width:${barW(p.totalWounds)};background:var(--primary)"></div></div>
+          </div>
+          <div class="funnel-node">
+            <div class="funnel-step">Unsaved</div>
+            <div class="funnel-val">${fmt(p.unsavedTotal, 2)}</div>
+            <div class="funnel-sub">${p.devWounds > 0 ? `${fmt(p.unsavedNormal, 2)} + ${fmt(p.devWounds, 2)} Dev` : 'Failed Saves'}</div>
+            <div class="funnel-bar"><div style="width:${barW(p.unsavedTotal)};background:var(--danger)"></div></div>
+          </div>
+          <div class="funnel-node">
+            <div class="funnel-step">Raw Dmg</div>
+            <div class="funnel-val">${fmt(p.rawDamage, 1)}</div>
+            <div class="funnel-sub">After FNP &amp; Melta</div>
+            <div class="funnel-bar"><div style="width:${barW(p.rawDamage)};background:var(--shoot)"></div></div>
+          </div>
+          <div class="funnel-node" style="border-color:${colorVar}66">
+            <div class="funnel-step">Models Slain</div>
+            <div class="funnel-val" style="color:${colorVar}">${fmt(slainMean)}</div>
+            <div class="funnel-sub">No-Spillover Model HP</div>
+            <div class="funnel-bar"><div style="width:100%;background:${colorVar}"></div></div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderTargetSquadAndFunnel() {
+    const sim = state.simResults;
+    const funnelEl = document.getElementById('attackFunnel');
+    let funnelHtml = '';
+
+    if (state.mode === 'shooting' || state.mode === 'both') {
+      funnelHtml += renderFunnelBlock('Phase 1 · Shooting Sequence', 'shoot', sim.pipeline.shooting, sim.summary.meanShootSlain, 'var(--shoot)');
+    }
+    if (state.mode === 'both') {
+      funnelHtml += `
+        <div class="carryover-bridge">
+          <div>
+            <strong>⚡ Live Phase Carry-Over:</strong>
+            Avg <strong>${fmt(sim.startModels - sim.summary.meanShootSlain, 1)} / ${sim.startModels}</strong> target models survive Shooting into Melee
+            ${sim.useChargeCheck ? ` · 2D6 Charge (${sim.chargeTarget}+): <strong>${pct(sim.chargeSuccessProb)}</strong>` : ''}
+          </div>
+          <span style="font-size:11.5px;color:var(--muted);">[CLEAVE X] dynamically recalculates per trial from surviving models!</span>
+        </div>
+      `;
+    }
+    if (state.mode === 'fighting' || state.mode === 'both') {
+      funnelHtml += renderFunnelBlock(
+        state.mode === 'both' ? 'Phase 2 · Fight Sequence' : 'Fight Sequence',
+        'fight',
+        sim.pipeline.fighting,
+        sim.summary.meanFightSlain,
+        'var(--fight)'
+      );
+    }
+    funnelEl.innerHTML = funnelHtml;
+
+    // Sync view tabs
+    document.querySelectorAll('#squadViewToggle .tab-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.view === state.squadView);
+    });
+
+    // Build model status tokens (either Expected Average OR Last Live Roll)
+    let statuses = [];
+    const maxW = sim.startW;
+    if (state.squadView === 'rolled' && state.lastRoll) {
+      statuses = state.lastRoll.modelStatuses;
+    } else {
+      const shootSlainRound = Math.round(sim.summary.meanShootSlain);
+      const totalSlainRound = Math.min(sim.startModels, Math.round(sim.summary.meanSlain));
+      const leftoverDmg = Math.max(0, Math.round(sim.summary.meanDmg - totalSlainRound * maxW));
+      for (let i = 0; i < sim.startModels; i++) {
+        if (i < shootSlainRound) {
+          statuses.push({ index: i + 1, status: 'slain-shooting', hp: 0, maxHp: maxW });
+        } else if (i < totalSlainRound) {
+          statuses.push({ index: i + 1, status: 'slain-fighting', hp: 0, maxHp: maxW });
+        } else if (i === totalSlainRound && leftoverDmg > 0 && maxW > 1) {
+          const rem = Math.max(1, maxW - leftoverDmg);
+          statuses.push({ index: i + 1, status: 'wounded', hp: rem, maxHp: maxW });
+        } else {
+          statuses.push({ index: i + 1, status: 'intact', hp: maxW, maxHp: maxW });
+        }
+      }
+    }
+
+    const aliveCount = statuses.filter((m) => m.status === 'intact' || m.status === 'wounded').length;
+    const badgeEl = document.getElementById('squadStatusBadge');
+    let unitStateLabel = `${aliveCount}/${sim.startModels} Surviving`;
+    let unitStateColor = 'var(--success)';
+    if (aliveCount === 0) {
+      unitStateLabel = '☠ UNIT WIPED!';
+      unitStateColor = 'var(--danger)';
+    } else if (sim.startModels === 1 ? statuses[0].hp < maxW / 2 : aliveCount < sim.startModels / 2) {
+      unitStateLabel += ' · ⚠ BELOW HALF-STRENGTH (Battle-Shock!)';
+      unitStateColor = 'var(--warning)';
+    }
+    badgeEl.innerHTML = `<span style="color:${unitStateColor};font-weight:800;">${unitStateLabel}</span>`;
+    document.getElementById('squadGridTitle').textContent =
+      `${state.defender.name} — ${state.squadView === 'rolled' ? 'Last Live Roll Outcome' : 'Expected Average Outcome'}`;
+
+    const gridEl = document.getElementById('targetSquadGrid');
+    gridEl.innerHTML = statuses.map((m) => {
+      const pipCount = Math.min(m.maxHp, 12);
+      let pipsHtml = '';
+      if (m.maxHp <= 12) {
+        for (let w = 0; w < m.maxHp; w++) {
+          const filled = w < m.hp;
+          const low = filled && m.hp <= Math.ceil(m.maxHp / 2) && m.hp < m.maxHp;
+          pipsHtml += `<span class="hp-pip ${filled ? 'filled' : ''} ${low ? 'low' : ''}"></span>`;
+        }
+      } else {
+        // High-wound monster/vehicle (e.g. Knight 22W, Ghaz 16W): proportional bar
+        const wPct = Math.round((m.hp / m.maxHp) * 100);
+        pipsHtml = `<div style="width:100%;height:7px;border-radius:4px;background:var(--border);overflow:hidden;">
+          <div style="width:${wPct}%;height:100%;background:${wPct <= 50 ? 'var(--warning)' : 'var(--success)'};"></div>
+        </div>`;
+      }
+
+      let lbl = `#${m.index} · ${m.hp}/${m.maxHp}W`;
+      let lblCls = '';
+      if (m.status === 'slain-shooting') { lbl = `#${m.index} · SHOT`; lblCls = 'slain'; }
+      else if (m.status === 'slain-fighting') { lbl = `#${m.index} · SLAIN`; lblCls = 'slain'; }
+      else if (m.status === 'wounded') { lbl = `#${m.index} · ${m.hp}/${m.maxHp}W`; lblCls = 'wounded'; }
+
+      return `<div class="model-token tok-${m.status}">
+        ${MODELS.renderUnitModelSVG(state.defender.modelKey, { status: m.status })}
+        <div class="hp-pips">${pipsHtml}</div>
+        <div class="tok-label ${lblCls}">${lbl}</div>
+      </div>`;
+    }).join('');
+  }
+
+  // =========================================================================
+  // 10. HIGH-DPI CANVAS PROBABILITY DISTRIBUTION CHART (PMF + CDF + ROLL PIN)
+  // =========================================================================
+  function getCssVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#94a3b8';
+  }
+
+  function renderChart() {
+    document.querySelectorAll('#chartMetricTabs .tab-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.metric === state.chartMetric);
+    });
+
+    const sim = state.simResults;
+    const canvas = document.getElementById('probChartCanvas');
+    if (!canvas || !sim) return;
+
+    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const W = Math.max(300, Math.floor(rect.width));
+    const H = Math.max(240, Math.floor(rect.height));
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    const fg = getCssVar('--fg');
+    const muted = getCssVar('--muted');
+    const border = getCssVar('--border');
+    const primary = getCssVar('--primary');
+    const shootCol = getCssVar('--shoot');
+    const fightCol = getCssVar('--fight');
+    const successCol = getCssVar('--success');
+
+    const pad = { top: 28, right: 44, bottom: 40, left: 46 };
+    const plotW = W - pad.left - pad.right;
+    const plotH = H - pad.top - pad.bottom;
+
+    // Select series based on chartMetric
+    let pmf = sim.distributions.slain.pmf;
+    let cdf = sim.distributions.slain.cdfAtLeast;
+    let meanVal = sim.summary.meanSlain;
+    let rolledPin = state.lastRoll ? state.lastRoll.totalSlain : null;
+    let xTitle = 'Models Slain';
+    let barColor = primary;
+    let secondaryPmf = null;
+
+    if (state.chartMetric === 'damage') {
+      pmf = sim.distributions.damage.pmf;
+      cdf = sim.distributions.damage.cdfAtLeast;
+      meanVal = sim.summary.meanDmg;
+      rolledPin = state.lastRoll ? state.lastRoll.totalDmg : null;
+      xTitle = 'Total Wounds Inflicted';
+      barColor = shootCol;
+    } else if (state.chartMetric === 'phases') {
+      pmf = sim.distributions.shootSlain.pmf;
+      secondaryPmf = sim.distributions.fightSlain.pmf;
+      cdf = sim.distributions.slain.cdfAtLeast;
+      meanVal = sim.summary.meanSlain;
+      rolledPin = state.lastRoll ? state.lastRoll.totalSlain : null;
+      xTitle = 'Models Slain (Blue: Shooting · Rose: Fighting · Gold Line: Combined P ≥ k)';
+      barColor = shootCol;
+    }
+
+    // Trim long near-zero tail on high-HP units so bars remain crisp & readable
+    let maxIdx = pmf.length - 1;
+    while (maxIdx > 10 && pmf[maxIdx] < 0.0008 && (!secondaryPmf || secondaryPmf[maxIdx] < 0.0008)) {
+      maxIdx--;
+    }
+    const nBins = maxIdx + 1;
+    let maxPmf = 0.05;
+    for (let i = 0; i < nBins; i++) {
+      if (pmf[i] > maxPmf) maxPmf = pmf[i];
+      if (secondaryPmf && secondaryPmf[i] > maxPmf) maxPmf = secondaryPmf[i];
+    }
+    const yMax = Math.min(1, Math.ceil((maxPmf * 1.18) * 20) / 20);
+
+    // Gridlines (Left Y-axis = Exact PMF %, Right Y-axis = Cumulative P >= k %)
+    ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 1;
+    for (let g = 0; g <= 4; g++) {
+      const frac = g / 4;
+      const y = pad.top + plotH * (1 - frac);
+      ctx.beginPath();
+      ctx.moveTo(pad.left, y);
+      ctx.lineTo(pad.left + plotW, y);
+      ctx.stroke();
+
+      ctx.fillStyle = muted;
+      ctx.textAlign = 'right';
+      ctx.fillText(`${Math.round(yMax * frac * 100)}%`, pad.left - 6, y + 4);
+
+      ctx.textAlign = 'left';
+      ctx.fillText(`${Math.round(frac * 100)}%`, pad.left + plotW + 6, y + 4);
+    }
+
+    const stepX = plotW / nBins;
+    const barW = Math.max(3, Math.min(34, stepX * (secondaryPmf ? 0.38 : 0.68)));
+
+    // Bars
+    for (let i = 0; i < nBins; i++) {
+      const cx = pad.left + (i + 0.5) * stepX;
+      const h1 = (pmf[i] / yMax) * plotH;
+      const y1 = pad.top + plotH - h1;
+
+      if (secondaryPmf) {
+        const h2 = (secondaryPmf[i] / yMax) * plotH;
+        const y2 = pad.top + plotH - h2;
+        ctx.fillStyle = shootCol + 'cc';
+        ctx.fillRect(cx - barW - 1, y1, barW, h1);
+        ctx.fillStyle = fightCol + 'cc';
+        ctx.fillRect(cx + 1, y2, barW, h2);
+      } else {
+        const isRolled = rolledPin === i;
+        ctx.fillStyle = isRolled ? successCol : (barColor + 'bb');
+        ctx.beginPath();
+        const r = Math.min(4, barW / 2);
+        const bx = cx - barW / 2;
+        ctx.roundRect ? ctx.roundRect(bx, y1, barW, h1, [r, r, 0, 0]) : ctx.rect(bx, y1, barW, h1);
+        ctx.fill();
+        if (isRolled) {
+          ctx.strokeStyle = fg;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+
+      // X-axis labels (avoid crowding)
+      const labelStep = nBins > 22 ? Math.ceil(nBins / 12) : (nBins > 13 ? 2 : 1);
+      if (i % labelStep === 0 || i === nBins - 1) {
+        ctx.fillStyle = rolledPin === i ? successCol : muted;
+        ctx.textAlign = 'center';
+        ctx.fillText(String(i), cx, pad.top + plotH + 17);
+      }
+    }
+
+    // Cumulative P(>= k) Curve
+    ctx.beginPath();
+    ctx.strokeStyle = primary;
+    ctx.lineWidth = 2.4;
+    for (let i = 0; i < nBins; i++) {
+      const cx = pad.left + (i + 0.5) * stepX;
+      const cy = pad.top + plotH * (1 - (cdf[i] || 0));
+      if (i === 0) ctx.moveTo(cx, cy);
+      else ctx.lineTo(cx, cy);
+    }
+    ctx.stroke();
+
+    // CDF dots
+    if (nBins <= 25) {
+      ctx.fillStyle = primary;
+      for (let i = 0; i < nBins; i++) {
+        const cx = pad.left + (i + 0.5) * stepX;
+        const cy = pad.top + plotH * (1 - (cdf[i] || 0));
+        ctx.beginPath();
+        ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Vertical Mean Marker
+    const meanX = pad.left + (Math.min(nBins - 0.5, meanVal) + 0.5) * stepX;
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = fg;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(meanX, pad.top);
+    ctx.lineTo(meanX, pad.top + plotH);
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = fg;
+    ctx.textAlign = 'center';
+    ctx.fillText(`Avg ${fmt(meanVal, 1)}`, Math.max(pad.left + 32, Math.min(W - pad.right - 32, meanX)), pad.top - 9);
+
+    // Rolled Pin Marker
+    if (rolledPin !== null && rolledPin < nBins) {
+      const rx = pad.left + (rolledPin + 0.5) * stepX;
+      ctx.fillStyle = successCol;
+      ctx.beginPath();
+      ctx.arc(rx, pad.top + 6, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.textAlign = 'left';
+      ctx.fillText(`🎲 ${rolledPin}`, Math.min(W - pad.right - 36, rx + 7), pad.top + 10);
+    }
+
+    // X-axis caption
+    ctx.fillStyle = muted;
+    ctx.textAlign = 'center';
+    ctx.fillText(xTitle, pad.left + plotW / 2, H - 6);
+
+    // Save chart geometry for hover tooltip
+    state.chartMeta = { pad, plotW, plotH, nBins, stepX, pmf, cdf, secondaryPmf };
+
+    // Threshold quick pills
+    const threshEl = document.getElementById('thresholdPills');
+    const unitLbl = state.chartMetric === 'damage' ? 'W' : 'models';
+    const d = state.chartMetric === 'damage' ? sim.distributions.damage : sim.distributions.slain;
+    const pAtLeast = (k) => (k < d.cdfAtLeast.length ? pct(d.cdfAtLeast[k]) : '0.0%');
+    const maxK = state.chartMetric === 'damage' ? sim.maxTotalHp : sim.startModels;
+    const halfK = Math.ceil(maxK / 2);
+
+    threshEl.innerHTML = `
+      <div class="thresh-pill">≥ 1 ${unitLbl}: <strong>${pAtLeast(1)}</strong></div>
+      <div class="thresh-pill">≥ ${halfK} (Half+): <strong>${pAtLeast(halfK)}</strong></div>
+      <div class="thresh-pill">All ${maxK} (Wipe): <strong>${pAtLeast(maxK)}</strong></div>
+      <div class="thresh-pill" style="border-color:var(--primary)55;">Gold Line: <strong>P(≥ k) Cumulative</strong></div>
+      <div class="thresh-pill" style="border-color:var(--success)55;">Green Pin: <strong>Last Live Roll</strong></div>
+    `;
+  }
+
+  // Interactive chart tooltip hover
+  function bindChartTooltip() {
+    const canvas = document.getElementById('probChartCanvas');
+    const tip = document.getElementById('chartTooltip');
+    canvas.addEventListener('mousemove', (e) => {
+      const m = state.chartMeta;
+      if (!m) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const idx = Math.floor((x - m.pad.left) / m.stepX);
+      if (idx < 0 || idx >= m.nBins) {
+        tip.style.display = 'none';
+        return;
+      }
+      const lbl = state.chartMetric === 'damage' ? `${idx} Wounds` : `${idx} Models Slain`;
+      tip.innerHTML = `
+        <div style="font-weight:800;margin-bottom:4px;color:var(--primary);">${lbl}</div>
+        <div>Exact P(= ${idx}): <strong>${pct(m.pmf[idx] || 0)}</strong></div>
+        ${m.secondaryPmf ? `<div>Fight P(= ${idx}): <strong>${pct(m.secondaryPmf[idx] || 0)}</strong></div>` : ''}
+        <div>At Least P(≥ ${idx}): <strong style="color:var(--success)">${pct(m.cdf[idx] || 0)}</strong></div>
+      `;
+      tip.style.display = 'block';
+      const left = Math.min(rect.width - 170, Math.max(8, x + 12));
+      tip.style.left = `${left}px`;
+      tip.style.top = '12px';
+    });
+    canvas.addEventListener('mouseleave', () => {
+      tip.style.display = 'none';
+    });
+  }
+
+  // =========================================================================
+  // 11. LIVE PHYSICAL VISUAL D6 DICE TRAY + ROLL LUCK PROBABILITY BANNER
+  // =========================================================================
+  function renderRolledDieChip(d, kind) {
+    if (d.torrent) {
+      return `<span class="die-chip die-success"><span class="die-tag">AUTO</span></span>`;
+    }
+    if (d.noSave) {
+      return `<span class="die-chip die-unsaved"><span class="die-tag">NO SV</span></span>`;
+    }
+    let cls = 'die-fail';
+    let pipCol = 'var(--muted)';
+    if (kind === 'save' || kind === 'fnp') {
+      if (d.outcome === 'saved' || d.ignored) { cls = 'die-saved'; pipCol = 'var(--info)'; }
+      else { cls = 'die-unsaved'; pipCol = 'var(--danger)'; }
+    } else if (kind === 'hazard') {
+      if (d.fail) { cls = 'die-unsaved'; pipCol = 'var(--danger)'; }
+      else { cls = 'die-success'; pipCol = 'var(--success)'; }
+    } else {
+      if (d.outcome === 'dev') { cls = 'die-dev'; pipCol = 'var(--dev)'; }
+      else if (d.outcome === 'crit') { cls = 'die-crit'; pipCol = 'var(--primary)'; }
+      else if (d.outcome === 'success') { cls = 'die-success'; pipCol = 'var(--success)'; }
+    }
+    const tags = (d.badges || []).filter((b) => b !== 'REROLL').map((b) => `<span class="die-tag">${esc(b)}</span>`).join('');
+    return `<span class="die-chip ${cls}" title="Rolled ${d.face}${d.orig ? ` (re-rolled from ${d.orig})` : ''}">
+      ${d.orig ? `<span class="die-orig">${d.orig}</span>→` : ''}
+      ${renderDieSVG(d.face, pipCol)}
+      ${tags}
+    </span>`;
+  }
+
+  function renderWeaponRollLog(entry, phaseLabel, phaseCls) {
+    const { eff, res } = entry;
+    const d = res.dice;
+    const cap = 48; // keep DOM snappy for huge horde 60-dice volleys
+    const renderPool = (arr, kind) => {
+      const shown = arr.slice(0, cap).map((x) => renderRolledDieChip(x, kind)).join('');
+      const extra = arr.length > cap ? `<span style="font-size:11px;color:var(--muted);">+${arr.length - cap} more dice</span>` : '';
+      return shown + extra;
+    };
+
+    const hitActualRate = res.attacks > 0 ? res.totalHits / res.attacks : 0;
+    const hitExpRate = eff.hitProbs.pSuccess + (eff.sustainedExpr ? eff.hitProbs.pCrit * ENGINE.avgDiceExpr(eff.sustainedExpr) : 0);
+
+    return `
+      <div class="dice-tray-group">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+          <div>
+            <span class="phase-tag ${phaseCls}">${phaseLabel}</span>
+            <strong style="margin-left:4px;">${esc(res.weaponName)}</strong>
+          </div>
+          <span style="font-family:var(--font-mono);font-size:12px;">
+            <strong>${res.modelsSlain}</strong> slain · <strong>${res.damageDealt} W</strong>
+          </span>
+        </div>
+
+        <div class="dice-stage-row">
+          <div class="dice-stage-label">
+            <span>Hits: <strong>${res.totalHits}</strong> / ${res.attacks} Attacks ${res.autoWounds ? `(${res.autoWounds} Lethal)` : ''}${res.sustainedBonus ? ` (+${res.sustainedBonus} Sust)` : ''}</span>
+            <span style="font-family:var(--font-mono);">${pct(hitActualRate, 0)} vs ${pct(hitExpRate, 0)} exp</span>
+          </div>
+          <div class="rolled-dice-flex">${renderPool(d.hitDice, 'hit')}</div>
+        </div>
+
+        ${d.woundDice.length ? `
+          <div class="dice-stage-row">
+            <div class="dice-stage-label">
+              <span>Wounds: <strong>${res.normalWounds + res.devWounds}</strong>${res.devWounds ? ` (<span style="color:var(--dev)">${res.devWounds} Devastating MW</span>)` : ''}</span>
+              <span style="font-family:var(--font-mono);">Need ${eff.baseWoundNeeded}+</span>
+            </div>
+            <div class="rolled-dice-flex">${renderPool(d.woundDice, 'wound')}</div>
+          </div>
+        ` : ''}
+
+        ${d.saveDice.length ? `
+          <div class="dice-stage-row">
+            <div class="dice-stage-label">
+              <span>Saves Failed: <strong style="color:var(--danger)">${res.unsavedNormal}</strong> / ${d.saveDice.length}</span>
+              <span style="font-family:var(--font-mono);">${eff.bestSaveNeeded >= 7 ? 'No Save' : `${eff.bestSaveNeeded}+${eff.usingInvuln ? ' Inv' : ''}`}</span>
+            </div>
+            <div class="rolled-dice-flex">${renderPool(d.saveDice, 'save')}</div>
+          </div>
+        ` : ''}
+
+        ${d.damageDice.length ? `
+          <div class="dice-stage-row">
+            <div class="dice-stage-label">
+              <span>Damage Rolls (${d.damageDice.length} unsaved hits → ${res.damageDealt} W applied)</span>
+            </div>
+            <div class="rolled-dice-flex">
+              ${d.damageDice.slice(0, cap).map((dm) => `
+                <span class="die-chip ${dm.isDev ? 'die-dev' : 'die-unsaved'}">
+                  ${dm.origRaw ? `<span class="die-orig">${dm.origRaw}</span>→` : ''}
+                  ${dm.resolved}W${dm.isDev ? '<span class="die-tag">DEV</span>' : ''}${dm.melta ? '<span class="die-tag">MELTA</span>' : ''}
+                </span>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        ${d.fnpLog.length ? `
+          <div class="dice-stage-row">
+            <div class="dice-stage-label">
+              <span>Feel No Pain (${eff.effDef.fnp}+): Ignored ${d.fnpLog.filter((x) => x.ignored).length} / ${d.fnpLog.length}</span>
+            </div>
+            <div class="rolled-dice-flex">${renderPool(d.fnpLog, 'fnp')}</div>
+          </div>
+        ` : ''}
+
+        ${d.hazardDice.length ? `
+          <div class="dice-stage-row">
+            <div class="dice-stage-label">
+              <span style="color:var(--danger)">⚠ 11th Ed Hazard Test (Fail 1–2): <strong>${res.hazardFails}</strong> failed</span>
+            </div>
+            <div class="rolled-dice-flex">${renderPool(d.hazardDice, 'hazard')}</div>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function renderLiveDiceTray() {
+    const r = state.lastRoll;
+    const container = document.getElementById('liveDiceTray');
+    if (!r) {
+      container.innerHTML = `<div class="empty-note">Click <strong>🎲 Roll Live Dice</strong> to simulate physical D6 dice and see your roll luck probability.</div>`;
+      return;
+    }
+
+    const lk = r.luck;
+    const unitWord = lk.metric === 'damage' ? 'Wounds' : 'Models Slain';
+
+    let html = `
+      <div class="luck-banner luck-${lk.luckColor}">
+        <div>
+          <div style="font-size:14px;font-weight:900;">
+            ${r.totalSlain} Slain · ${r.totalDmg} Wounds — <span style="color:var(--primary)">${esc(lk.luckTier)}</span>
+          </div>
+          <div style="font-size:12px;color:var(--muted);">
+            Expected: <strong>${fmt(lk.expectedVal)} ${unitWord}</strong> ·
+            Exact Odds P(= ${lk.rolledVal}): <strong>${pct(lk.exactProb)}</strong> ·
+            P(≥ ${lk.rolledVal}): <strong>${pct(lk.probAtLeast)}</strong>
+          </div>
+        </div>
+        <div style="font-family:var(--font-mono);font-size:12px;text-align:right;">
+          ${state.mode === 'both'
+            ? `<span style="color:var(--shoot)">Shoot: ${r.shootSlain}</span> · <span style="color:var(--fight)">Fight: ${r.fightSlain}</span>`
+            : `Surviving: <strong>${r.survivingModels}</strong>`}
+        </div>
+      </div>
+    `;
+
+    if (r.shootingLogs.length) {
+      html += r.shootingLogs.map((e) => renderWeaponRollLog(e, 'SHOOT', 'shoot')).join('');
+    }
+
+    if (r.chargeRoll) {
+      const c = r.chargeRoll;
+      html += `
+        <div class="dice-tray-group" style="border-color:${c.succeeded ? 'var(--success)' : 'var(--danger)'}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong>⚡ 2D6 Charge Roll (Need ${c.target}+)</strong>
+            <span style="font-weight:800;color:${c.succeeded ? 'var(--success)' : 'var(--danger)'}">
+              Rolled ${c.finalTotal} — ${c.succeeded ? 'CHARGE SUCCEEDED!' : 'CHARGE FAILED (No Melee)'}
+            </span>
+          </div>
+          <div class="rolled-dice-flex" style="margin-top:6px;">
+            <span class="die-chip ${c.rerolled ? 'die-fail' : (c.succeeded ? 'die-success' : 'die-unsaved')}">
+              ${renderDieSVG(c.d1, 'currentColor')} ${renderDieSVG(c.d2, 'currentColor')} = ${c.origTotal}
+            </span>
+            ${c.rerolled ? `
+              <span>→ CP RR →</span>
+              <span class="die-chip ${c.succeeded ? 'die-success' : 'die-unsaved'}">
+                ${renderDieSVG(c.rerolled.d1, 'currentColor')} ${renderDieSVG(c.rerolled.d2, 'currentColor')} = ${c.rerolled.total}
+              </span>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    if (r.fightingLogs.length) {
+      html += r.fightingLogs.map((e) => renderWeaponRollLog(e, 'MELEE', 'fight')).join('');
+    } else if (state.mode === 'both' && r.survivingAfterShoot === 0) {
+      html += `<div class="empty-note" style="padding:10px;border-color:var(--success);">Target unit was completely wiped in Shooting — Fight Phase skipped!</div>`;
+    }
+
+    container.innerHTML = html;
+  }
+
+  // =========================================================================
+  // 12. INLINE LIVE DATASHEET EDITOR MODAL
+  // =========================================================================
+  function openModal(id) {
+    document.getElementById(id).classList.add('open');
+  }
+  function closeModal(id) {
+    document.getElementById(id).classList.remove('open');
+  }
+
+  function openDatasheetEditor(side) {
+    state.editingSide = side;
+    state.editorDraft = deepClone(side === 'attacker' ? state.attacker : state.defender);
+    document.getElementById('editorModalTitle').textContent =
+      `Edit ${side === 'attacker' ? 'Attacker' : 'Defender'} Datasheet — ${state.editorDraft.name}`;
+    renderEditorBody();
+    openModal('editorModal');
+  }
+
+  function renderEditorBody() {
+    const d = state.editorDraft;
+    const modelKeys = Object.keys(MODELS.MODEL_CATALOG);
+    const factionList = Object.keys(DATA.FACTION_META);
+    const abKeys = Object.keys(RULES.WEAPON_ABILITIES);
+
+    const html = `
+      <div style="display:flex;gap:14px;align-items:center;margin-bottom:14px;flex-wrap:wrap;">
+        <div class="model-stage" id="editorModelPreview">
+          ${MODELS.renderUnitModelSVG(d.modelKey)}
+          <span class="model-base-tag">${esc(d.baseSize || '32mm')}</span>
+        </div>
+        <div style="flex:1;min-width:240px;">
+          <div class="editor-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">
+            <div class="editor-field">
+              <label>Unit Name</label>
+              <input type="text" id="edName" value="${esc(d.name)}" />
+            </div>
+            <div class="editor-field">
+              <label>Faction</label>
+              <select id="edFaction">
+                ${factionList.map((f) => `<option value="${esc(f)}" ${d.faction === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="editor-field">
+              <label>Visual Model Art</label>
+              <select id="edModelKey">
+                ${modelKeys.map((k) => `<option value="${esc(k)}" ${d.modelKey === k ? 'selected' : ''}>${esc(MODELS.MODEL_CATALOG[k].label)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="editor-field">
+              <label>Base Size</label>
+              <input type="text" id="edBaseSize" value="${esc(d.baseSize || '32mm')}" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-subhead"><span>Unit Characteristics (Live Official Statline)</span></div>
+      <div class="editor-grid">
+        <div class="editor-field"><label>M</label><input type="text" id="edM" value="${esc(d.stats.M)}" /></div>
+        <div class="editor-field"><label>T</label><input type="number" id="edT" min="1" max="20" value="${d.stats.T}" /></div>
+        <div class="editor-field"><label>Sv (+)</label><input type="number" id="edSv" min="2" max="7" value="${d.stats.Sv}" /></div>
+        <div class="editor-field"><label>Inv (+)</label><input type="number" id="edInv" min="2" max="6" value="${d.stats.Inv || ''}" placeholder="None" /></div>
+        <div class="editor-field"><label>W</label><input type="number" id="edW" min="1" max="50" value="${d.stats.W}" /></div>
+        <div class="editor-field"><label>Ld</label><input type="text" id="edLd" value="${esc(d.stats.Ld)}" /></div>
+        <div class="editor-field"><label>OC</label><input type="number" id="edOC" min="0" max="20" value="${d.stats.OC}" /></div>
+        <div class="editor-field"><label>Default Models</label><input type="number" id="edModels" min="1" max="30" value="${d.models}" /></div>
+      </div>
+
+      <div class="editor-field" style="margin-bottom:14px;">
+        <label>Keywords (Comma-Separated)</label>
+        <input type="text" id="edKeywords" value="${esc((d.keywords || []).join(', '))}" />
+      </div>
+
+      <div class="section-subhead">
+        <span>Weapon Profiles (${d.weapons.length})</span>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn btn-sm" id="btnAddShootWeapon">+ Add Ranged Weapon</button>
+          <button type="button" class="btn btn-sm" id="btnAddMeleeWeapon">+ Add Melee Weapon</button>
+        </div>
+      </div>
+
+      <div id="edWeaponsList">
+        ${d.weapons.map((w, idx) => `
+          <div class="weapon-edit-card" data-w-idx="${idx}">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;">
+              <span class="phase-tag ${w.phase === 'shooting' ? 'shoot' : 'fight'}">${w.phase === 'shooting' ? 'RANGED' : 'MELEE'}</span>
+              <input type="text" data-wf="name" value="${esc(w.name)}" style="flex:1;font-weight:700;" />
+              <button type="button" class="btn btn-sm" data-w-del="${idx}" style="color:var(--danger)">🗑 Remove</button>
+            </div>
+            <div class="editor-grid" style="grid-template-columns:repeat(auto-fit,minmax(76px,1fr));margin-bottom:8px;">
+              <div class="editor-field"><label>Range</label><input type="text" data-wf="range" value="${esc(w.range)}" /></div>
+              <div class="editor-field"><label>Attacks (A)</label><input type="text" data-wf="A" value="${esc(w.A)}" placeholder="e.g. 2 or D6+3" /></div>
+              <div class="editor-field"><label>BS/WS</label><input type="number" data-wf="skill" min="2" max="6" value="${w.skill || ''}" placeholder="N/A" /></div>
+              <div class="editor-field"><label>S</label><input type="number" data-wf="S" min="1" max="24" value="${w.S}" /></div>
+              <div class="editor-field"><label>AP</label><input type="number" data-wf="AP" min="-6" max="0" value="${w.AP}" /></div>
+              <div class="editor-field"><label>Damage (D)</label><input type="text" data-wf="D" value="${esc(w.D)}" placeholder="e.g. 2 or D6+1" /></div>
+              <div class="editor-field"><label>Qty</label><input type="number" data-wf="count" min="0" max="30" value="${w.count}" /></div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">
+              <span style="font-size:11px;font-weight:800;color:var(--muted);">Abilities:</span>
+              ${(w.abilities || []).map((ab, aIdx) => `
+                <span class="ab-pill active" style="display:inline-flex;align-items:center;gap:4px;">
+                  [${esc(formatAbilityLabel(ab))}]
+                  <button type="button" data-ab-rm="${idx}:${aIdx}" style="border:none;background:none;color:inherit;cursor:pointer;padding:0;font-weight:900;">×</button>
+                </span>
+              `).join('')}
+              <select data-ab-add="${idx}" style="font-size:11.5px;padding:3px 6px;">
+                <option value="">+ Add 11th Ed Ability…</option>
+                ${abKeys.map((k) => `<option value="${esc(k)}">${esc(RULES.WEAPON_ABILITIES[k].label)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+
+    const body = document.getElementById('editorModalBody');
+    body.innerHTML = html;
+
+    // Live sync form fields into state.editorDraft
+    const syncTopFields = () => {
+      d.name = body.querySelector('#edName').value.trim() || d.name;
+      d.faction = body.querySelector('#edFaction').value;
+      d.modelKey = body.querySelector('#edModelKey').value;
+      d.baseSize = body.querySelector('#edBaseSize').value.trim() || '32mm';
+      d.stats.M = body.querySelector('#edM').value.trim() || '6"';
+      d.stats.T = Math.max(1, parseInt(body.querySelector('#edT').value, 10) || 4);
+      d.stats.Sv = Math.max(2, Math.min(7, parseInt(body.querySelector('#edSv').value, 10) || 4));
+      const invVal = body.querySelector('#edInv').value.trim();
+      d.stats.Inv = invVal ? Math.max(2, Math.min(6, parseInt(invVal, 10))) : null;
+      d.stats.W = Math.max(1, parseInt(body.querySelector('#edW').value, 10) || 1);
+      d.stats.Ld = body.querySelector('#edLd').value.trim() || '6+';
+      d.stats.OC = Math.max(0, parseInt(body.querySelector('#edOC').value, 10) || 1);
+      d.models = Math.max(1, parseInt(body.querySelector('#edModels').value, 10) || 1);
+      d.keywords = body.querySelector('#edKeywords').value.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+    };
+
+    body.querySelector('#edModelKey').addEventListener('change', (e) => {
+      d.modelKey = e.target.value;
+      body.querySelector('#editorModelPreview').innerHTML =
+        `${MODELS.renderUnitModelSVG(d.modelKey)}<span class="model-base-tag">${esc(d.baseSize)}</span>`;
+    });
+
+    const syncWeaponCards = () => {
+      body.querySelectorAll('.weapon-edit-card').forEach((card) => {
+        const idx = Number(card.dataset.wIdx);
+        const w = d.weapons[idx];
+        if (!w) return;
+        w.name = card.querySelector('[data-wf="name"]').value.trim() || w.name;
+        w.range = card.querySelector('[data-wf="range"]').value.trim() || (w.phase === 'shooting' ? '24"' : 'Melee');
+        w.A = card.querySelector('[data-wf="A"]').value.trim().toUpperCase() || '1';
+        const sk = card.querySelector('[data-wf="skill"]').value.trim();
+        w.skill = sk ? Math.max(2, Math.min(6, parseInt(sk, 10))) : null;
+        w.S = Math.max(1, parseInt(card.querySelector('[data-wf="S"]').value, 10) || 4);
+        w.AP = Math.min(0, parseInt(card.querySelector('[data-wf="AP"]').value, 10) || 0);
+        w.D = card.querySelector('[data-wf="D"]').value.trim().toUpperCase() || '1';
+        w.count = Math.max(0, parseInt(card.querySelector('[data-wf="count"]').value, 10) || 1);
+      });
+    };
+
+    body.querySelector('#btnAddShootWeapon').addEventListener('click', () => {
+      syncTopFields(); syncWeaponCards();
+      d.weapons.push({
+        id: 'w-' + Date.now(), name: 'New Ranged Weapon', phase: 'shooting', range: '24"',
+        A: '2', skill: 3, S: 5, AP: -1, D: '1', count: d.models, active: true, abilities: []
+      });
+      renderEditorBody();
+    });
+
+    body.querySelector('#btnAddMeleeWeapon').addEventListener('click', () => {
+      syncTopFields(); syncWeaponCards();
+      d.weapons.push({
+        id: 'w-' + Date.now(), name: 'New Melee Weapon', phase: 'fighting', range: 'Melee',
+        A: '3', skill: 3, S: 5, AP: -1, D: '1', count: d.models, active: true, abilities: []
+      });
+      renderEditorBody();
+    });
+
+    body.querySelectorAll('[data-w-del]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        syncTopFields(); syncWeaponCards();
+        d.weapons.splice(Number(btn.dataset.wDel), 1);
+        renderEditorBody();
+      });
+    });
+
+    body.querySelectorAll('[data-ab-rm]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        syncTopFields(); syncWeaponCards();
+        const [wIdx, aIdx] = btn.dataset.abRm.split(':').map(Number);
+        d.weapons[wIdx].abilities.splice(aIdx, 1);
+        renderEditorBody();
+      });
+    });
+
+    body.querySelectorAll('[data-ab-add]').forEach((sel) => {
+      sel.addEventListener('change', (e) => {
+        const abId = e.target.value;
+        if (!abId) return;
+        syncTopFields(); syncWeaponCards();
+        const wIdx = Number(sel.dataset.abAdd);
+        const obj = { id: abId };
+        if (['BLAST', 'CLEAVE', 'RAPID FIRE', 'MELTA', 'SUSTAINED HITS'].includes(abId)) {
+          const val = window.prompt(`Enter value X for [${abId} X] (e.g. 1, 2, D3):`, '1');
+          if (val === null) { e.target.value = ''; return; }
+          obj.value = /^\d+$/.test(val.trim()) ? Number(val.trim()) : val.trim().toUpperCase();
+        } else if (abId === 'ANTI') {
+          const kw = window.prompt('Enter Target Keyword (e.g. INFANTRY, VEHICLE, MONSTER):', 'VEHICLE');
+          if (!kw) { e.target.value = ''; return; }
+          const y = window.prompt(`Enter Critical Wound roll Y+ for [ANTI-${kw.toUpperCase()} Y+] (e.g. 4):`, '4');
+          obj.keyword = kw.trim().toUpperCase();
+          obj.value = Math.max(2, Math.min(6, parseInt(y, 10) || 4));
+        }
+        d.weapons[wIdx].abilities.push(obj);
+        renderEditorBody();
+      });
+    });
+
+    // Save hook stored for modal button
+    state._syncEditorDraft = () => { syncTopFields(); syncWeaponCards(); };
+  }
+
+  function saveEditorChanges() {
+    if (!state.editorDraft || !state._syncEditorDraft) return;
+    state._syncEditorDraft();
+    const d = state.editorDraft;
+    d.isCustomUpdated = true;
+    d.lastUpdated = new Date().toISOString().slice(0, 10);
+    d.editionTag = 'Live Updated Profile';
+
+    const idx = state.catalog.findIndex((u) => u.id === d.id);
+    if (idx >= 0) state.catalog[idx] = deepClone(d);
+    else state.catalog.push(deepClone(d));
+
+    // Synchronize BOTH sides if the edited unit is selected on Attacker and/or Defender!
+    if (state.attackerId === d.id) state.attacker = deepClone(d);
+    if (state.defenderId === d.id) {
+      state.defender = deepClone(d);
+      state.options.defender.woundedFirstModelHp = d.stats.W;
+    }
+
+    saveCustomOverrides();
+    closeModal('editorModal');
+    recomputeAndRender(true);
+    showToast(`✓ Saved & synced live datasheet: ${d.name}`);
+  }
+
+  function resetEditedUnitToOfficial() {
+    if (!state.editorDraft) return;
+    const orig = DATA.OFFICIAL_DATASHEETS.find((u) => u.id === state.editorDraft.id);
+    if (!orig) {
+      showToast('This is a custom unit without an official baseline.');
+      return;
+    }
+    const fresh = deepClone(orig);
+    const idx = state.catalog.findIndex((u) => u.id === fresh.id);
+    if (idx >= 0) state.catalog[idx] = fresh;
+    if (state.attackerId === fresh.id) loadAttacker(fresh.id, false);
+    if (state.defenderId === fresh.id) loadDefender(fresh.id, false);
+    saveCustomOverrides();
+    closeModal('editorModal');
+    recomputeAndRender(true);
+    showToast(`↺ Reset ${fresh.name} to Official 11th Ed Baseline`);
+  }
+
+  // =========================================================================
+  // 13. DATASHEET MANAGER & LIVE JSON PROFILE UPDATER MODAL
+  // =========================================================================
+  function openManagerModal() {
+    const customCount = state.catalog.filter((u) => u.isCustomUpdated).length;
+    const body = document.getElementById('managerModalBody');
+    body.innerHTML = `
+      <div style="margin-bottom:14px;padding:12px;border-radius:9px;background:var(--bg);border:1px solid var(--border);">
+        <div style="font-weight:800;margin-bottom:4px;">Ruleset Baseline: ${esc(RULES.RULES_VERSION.edition)} · ${esc(RULES.RULES_VERSION.dataslate)}</div>
+        <div style="font-size:12.5px;color:var(--muted);">
+          <strong>${state.catalog.length}</strong> datasheets loaded (<strong>${customCount}</strong> locally modified/custom).
+          Whenever Games Workshop publishes a new Codex or Balance Dataslate, edit any datasheet inline or import an updated JSON pack below—the calculator updates immediately and persists in your browser.
+        </div>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+        <button class="btn btn-primary" id="btnCreateNewUnit">＋ Create Custom Unit</button>
+        <button class="btn" id="btnExportAllJson">⬇ Export All Datasheets (.json)</button>
+        <button class="btn" id="btnCopyCurrentJson">📋 Copy Current Attacker JSON</button>
+        <button class="btn" id="btnResetAllOfficial" style="color:var(--danger)">↺ Reset All to Official 11th Ed</button>
+      </div>
+
+      <div class="section-subhead"><span>Import / Sync Updated Datasheet JSON</span></div>
+      <p style="font-size:12.5px;color:var(--muted);margin:0 0 8px;">
+        Paste a single datasheet JSON object or an array of datasheets (matching IDs will update live profiles in-place; new IDs are added automatically):
+      </p>
+      <textarea id="txtImportJson" rows="9" style="width:100%;font-family:var(--font-mono);font-size:12px;" placeholder='[{"id": "sm-intercessor-squad", "name": "Intercessor Squad", ...}]'></textarea>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center;">
+        <button class="btn btn-primary" id="btnImportJsonApply">📥 Apply &amp; Sync JSON Profiles</button>
+        <label class="btn" style="cursor:pointer;">
+          📂 Load .json File
+          <input type="file" id="fileImportJson" accept=".json,application/json" style="display:none;" />
+        </label>
+      </div>
+    `;
+
+    body.querySelector('#btnCreateNewUnit').addEventListener('click', () => {
+      const newUnit = {
+        id: 'custom-' + Date.now(),
+        name: 'Custom Unit',
+        faction: 'Space Marines',
+        modelKey: 'intercessor',
+        baseSize: '32mm',
+        editionTag: 'Custom Unit',
+        lastUpdated: new Date().toISOString().slice(0, 10),
+        isCustomUpdated: true,
+        models: 5,
+        stats: { M: '6"', T: 5, Sv: 3, Inv: null, W: 2, Ld: '6+', OC: 2 },
+        keywords: ['INFANTRY'],
+        abilities: [],
+        weapons: [{
+          id: 'cw-' + Date.now(), name: 'Custom Rifle', phase: 'shooting', range: '24"',
+          A: '2', skill: 3, S: 5, AP: -1, D: '1', count: 5, active: true, abilities: []
+        }]
+      };
+      state.catalog.push(newUnit);
+      loadAttacker(newUnit.id, false);
+      saveCustomOverrides();
+      closeModal('managerModal');
+      openDatasheetEditor('attacker');
+    });
+
+    body.querySelector('#btnExportAllJson').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state.catalog, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `warhammer-40k-11th-datasheets-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('⬇ Exported official + updated datasheets JSON');
+    });
+
+    body.querySelector('#btnCopyCurrentJson').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(JSON.stringify(state.attacker, null, 2));
+        showToast(`📋 Copied ${state.attacker.name} JSON to clipboard`);
+      } catch {
+        body.querySelector('#txtImportJson').value = JSON.stringify(state.attacker, null, 2);
+        showToast('Placed Attacker JSON in text box below');
+      }
+    });
+
+    body.querySelector('#btnResetAllOfficial').addEventListener('click', () => {
+      if (!window.confirm('Reset all datasheets to the Official 11th Edition (Dec 2026) baseline?')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      state.catalog = deepClone(DATA.OFFICIAL_DATASHEETS);
+      loadAttacker('sm-intercessor-squad', false);
+      loadDefender('ork-boyz', false);
+      closeModal('managerModal');
+      recomputeAndRender(true);
+      showToast('↺ Restored Official 11th Edition Baseline Datasheets');
+    });
+
+    const applyJsonText = (text) => {
+      try {
+        const parsed = JSON.parse(text);
+        const list = Array.isArray(parsed) ? parsed : [parsed];
+        let count = 0;
+        const today = new Date().toISOString().slice(0, 10);
+        for (const item of list) {
+          if (!item || !item.id || !item.name || !item.stats) continue;
+          item.isCustomUpdated = true;
+          item.lastUpdated = item.lastUpdated || today;
+          const idx = state.catalog.findIndex((u) => u.id === item.id);
+          if (idx >= 0) state.catalog[idx] = item;
+          else state.catalog.push(item);
+          if (state.attackerId === item.id) state.attacker = deepClone(item);
+          if (state.defenderId === item.id) loadDefender(item.id, true);
+          count++;
+        }
+        if (count === 0) throw new Error('No valid datasheet objects found (requires id, name, stats).');
+        saveCustomOverrides();
+        closeModal('managerModal');
+        recomputeAndRender(true);
+        showToast(`✓ Synced ${count} datasheet profile${count > 1 ? 's' : ''} live!`);
+      } catch (err) {
+        window.alert('JSON Import Error: ' + err.message);
+      }
+    };
+
+    body.querySelector('#btnImportJsonApply').addEventListener('click', () => {
+      applyJsonText(body.querySelector('#txtImportJson').value);
+    });
+
+    body.querySelector('#fileImportJson').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        body.querySelector('#txtImportJson').value = reader.result;
+        applyJsonText(reader.result);
+      };
+      reader.readAsText(file);
+    });
+
+    openModal('managerModal');
+  }
+
+  // =========================================================================
+  // 14. OFFICIAL 11TH EDITION RULES & 22 WEAPON ABILITIES GLOSSARY MODAL
+  // =========================================================================
+  function openRulesModal(highlightAbilityId) {
+    const body = document.getElementById('rulesModalBody');
+    const allAb = Object.values(RULES.WEAPON_ABILITIES);
+
+    const renderList = (query, filter) => {
+      const q = (query || '').trim().toLowerCase();
+      const filtered = allAb.filter((a) => {
+        if (filter === 'changed' && !a.changedIn11th) return false;
+        if (filter === 'shooting' && a.phase !== 'shooting' && a.phase !== 'both') return false;
+        if (filter === 'fighting' && a.phase !== 'fighting' && a.phase !== 'both') return false;
+        if (!q) return true;
+        return a.label.toLowerCase().includes(q) || a.description.toLowerCase().includes(q) || (a.changeNote || '').toLowerCase().includes(q);
+      });
+
+      return filtered.map((a) => `
+        <div class="rule-card ${a.changedIn11th ? 'changed-11th' : ''}" id="rule-item-${esc(a.id)}" style="${a.id === highlightAbilityId ? 'border-color:var(--primary);box-shadow:0 0 0 2px var(--primary-soft);' : ''}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+            <strong style="font-size:13px;color:var(--fg);">[${esc(a.label)}]</strong>
+            <span style="font-size:10.5px;font-family:var(--font-mono);color:var(--muted);">Sec. ${esc(a.section)}</span>
+          </div>
+          <p style="margin:0 0 5px;font-size:12.5px;color:var(--muted);">${esc(a.description)}</p>
+          ${a.changedIn11th ? `<div style="font-size:11.5px;color:var(--primary);font-weight:700;">★ 11th Ed: ${esc(a.changeNote)}</div>` : ''}
+        </div>
+      `).join('');
+    };
+
+    body.innerHTML = `
+      <div class="section-subhead" style="margin-top:0;"><span>Key 11th Edition Core Rules Updates (June–Dec 2026)</span></div>
+      <div class="rules-grid" style="margin-bottom:16px;">
+        ${RULES.CORE_RULES_11TH.map((c) => `
+          <div class="rule-card changed-11th">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+              <strong>${esc(c.title)}</strong>
+              <span class="edition-pill" style="font-size:9.5px;">${esc(c.badge)}</span>
+            </div>
+            <div style="font-size:12px;font-weight:700;margin-bottom:3px;">${esc(c.summary)}</div>
+            <div style="font-size:12px;color:var(--muted);">${esc(c.detail)}</div>
+          </div>
+        `).join('')}
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <input type="text" id="inpRuleSearch" placeholder="Search 11th Ed weapon abilities (e.g. Cleave, Cover, Lethal, Devastating)…" style="flex:1;min-width:220px;" />
+        <div class="tab-strip" id="ruleFilterTabs">
+          <button class="tab-btn active" data-rf="all">All (22 Core + 1 Legacy)</button>
+          <button class="tab-btn" data-rf="changed">11th Ed Changes</button>
+          <button class="tab-btn" data-rf="shooting">Shooting</button>
+          <button class="tab-btn" data-rf="fighting">Fighting</button>
+        </div>
+      </div>
+
+      <div class="rules-grid" id="rulesCardsGrid">${renderList('', 'all')}</div>
+    `;
+
+    let curFilter = 'all';
+    const inp = body.querySelector('#inpRuleSearch');
+    const grid = body.querySelector('#rulesCardsGrid');
+    const update = () => { grid.innerHTML = renderList(inp.value, curFilter); };
+
+    inp.addEventListener('input', update);
+    body.querySelectorAll('#ruleFilterTabs .tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        curFilter = btn.dataset.rf;
+        body.querySelectorAll('#ruleFilterTabs .tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        update();
+      });
+    });
+
+    openModal('rulesModal');
+    if (highlightAbilityId) {
+      setTimeout(() => {
+        const target = document.getElementById(`rule-item-${highlightAbilityId}`);
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 60);
+    }
+  }
+
+  // =========================================================================
+  // 15. INITIALIZATION & GLOBAL EVENT BINDINGS
+  // =========================================================================
+  function initTheme() {
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved === 'light' || saved === 'dark') {
+        document.documentElement.setAttribute('data-theme', saved);
+      }
+    } catch { /* ignore */ }
+    const syncIcon = () => {
+      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      document.getElementById('btnThemeToggle').textContent = isLight ? '🌙' : '☀️';
+    };
+    syncIcon();
+    document.getElementById('btnThemeToggle').addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', next);
+      try { localStorage.setItem(THEME_KEY, next); } catch { /* ignore */ }
+      syncIcon();
+      renderChart();
+    });
+    window.addEventListener('themechange', renderChart);
+  }
+
+  function bindGlobalEvents() {
+    // Phase switcher
+    document.querySelectorAll('.phase-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.mode = btn.dataset.mode;
+        recomputeAndRender(true);
+      });
+    });
+
+    // Roll buttons
+    document.getElementById('btnRollDice').addEventListener('click', () => triggerLiveRoll(true));
+    document.getElementById('btnRollDiceSecondary').addEventListener('click', () => triggerLiveRoll(true));
+
+    // Swap units
+    document.getElementById('btnSwapUnits').addEventListener('click', () => {
+      const prevA = state.attackerId;
+      const prevD = state.defenderId;
+      loadAttacker(prevD, false);
+      loadDefender(prevA, false);
+      recomputeAndRender(true);
+      showToast(`⇄ Swapped: ${state.attacker.name} now attacking ${state.defender.name}`);
+    });
+
+    // Squad view toggle
+    document.querySelectorAll('#squadViewToggle .tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.squadView = btn.dataset.view;
+        renderTargetSquadAndFunnel();
+      });
+    });
+
+    // Chart metric tabs
+    document.querySelectorAll('#chartMetricTabs .tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.chartMetric = btn.dataset.metric;
+        renderChart();
+      });
+    });
+
+    // Modal launchers
+    document.getElementById('btnEditAttacker').addEventListener('click', () => openDatasheetEditor('attacker'));
+    document.getElementById('btnEditDefender').addEventListener('click', () => openDatasheetEditor('defender'));
+    document.getElementById('btnEditorSave').addEventListener('click', saveEditorChanges);
+    document.getElementById('btnEditorResetUnit').addEventListener('click', resetEditedUnitToOfficial);
+    document.getElementById('btnManageDatasheets').addEventListener('click', openManagerModal);
+    document.getElementById('btnRulesGlossary').addEventListener('click', () => openRulesModal(null));
+
+    // Modal close buttons & backdrop click
+    document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+      btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+    });
+    document.querySelectorAll('.modal-backdrop').forEach((bd) => {
+      bd.addEventListener('click', (e) => {
+        if (e.target === bd) bd.classList.remove('open');
+      });
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
+      }
+    });
+
+    // Responsive canvas redraw on window resize
+    let resizeTimer;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(renderChart, 80);
+    });
+
+    bindChartTooltip();
+  }
+
+  // Boot!
+  loadAttacker(state.attackerId, false);
+  loadDefender(state.defenderId, false);
+  initTheme();
+  bindGlobalEvents();
+  recomputeAndRender(true);
+})();
