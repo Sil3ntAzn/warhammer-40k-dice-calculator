@@ -1635,11 +1635,14 @@
         name: detEnh.name,
         faction,
         pts: detEnh.pts || 0,
-        role: 'both',
-        phase: 'both',
-        summary: 'Detachment Enhancement',
+        role: detEnh.role || 'both',
+        phase: detEnh.phase || 'both',
+        summary: detEnh.summary || 'Detachment Enhancement',
         description: detEnh.description || '',
-        effect: {}
+        effect: detEnh.effect ? JSON.parse(JSON.stringify(detEnh.effect)) : {},
+        requiresCharge: Boolean(detEnh.requiresCharge),
+        isUpgrade: Boolean(detEnh.isUpgrade),
+        restriction: detEnh.restriction || ''
       };
     }
 

@@ -2271,8 +2271,8 @@ test('31. Official 11th Ed Firing Deck X (Rule 24.14), Mix-and-Match Embarked Un
   assert.ok(simLoaded.summary.meanDmg > simEmpty.summary.meanDmg * 5, `Loaded Trukk (${simLoaded.summary.meanDmg.toFixed(1)} W) must massively out-shoot empty Trukk (${simEmpty.summary.meanDmg.toFixed(1)} W)`);
 
   // Firing Deck weapons must NOT fire in Melee-Only mode!
-  const simMeleeEmpty = ENGINE.simulateCombat({ attacker: trukk, defender: inter, mode: 'fighting', options: { defender: { models: 10 } } });
-  const simMeleeLoaded = ENGINE.simulateCombat({ attacker: loadedTrukk, defender: inter, mode: 'fighting', options: { defender: { models: 10 } } });
+  const simMeleeEmpty = ENGINE.simulateCombat({ attacker: trukk, defender: inter, mode: 'fighting', options: { defender: { models: 10 } }, seed: 42 });
+  const simMeleeLoaded = ENGINE.simulateCombat({ attacker: loadedTrukk, defender: inter, mode: 'fighting', options: { defender: { models: 10 } }, seed: 42 });
   assert.ok(Math.abs(simMeleeLoaded.summary.meanDmg - simMeleeEmpty.summary.meanDmg) < 0.01, 'Firing Deck passenger guns must NEVER fire in melee');
 
   // Gargantuan Squiggoth mix & match (10 Flash Gitz + 6 Tankbustas + 1 Ghazghkull = 20/22 spaces, 11/11 Firing Deck!)
@@ -2316,6 +2316,109 @@ test('31. Official 11th Ed Firing Deck X (Rule 24.14), Mix-and-Match Embarked Un
   assert.equal(ARMY_BUILDER.validateArmy(bfTrukkArmy, byIdMap, CODEX).valid, true, 'Legal Trukk + 5 Flash Gitz + 6 Tankbustas must validate in Battle Forge');
   bfTrukkArmy.entries[2].models = 10; // 10 + 6 = 16 > 12 cap!
   assert.equal(ARMY_BUILDER.validateArmy(bfTrukkArmy, byIdMap, CODEX).valid, false, 'Over-capacity Trukk in Battle Forge must be flagged invalid');
+});
+
+test('32. Dice Arena Complete 11th Ed Abilities (Needed vs Optional + Army Rules) & Enhancements Execution', () => {
+  const allUnits = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const allEnhs = [...ENH.OFFICIAL_ENHANCEMENTS, ...ENH_ROSTER.ROSTER_ENHANCEMENTS];
+  const findU = (fac, re) => allUnits.find((u) => u.faction === fac && re.test(u.name));
+  const findE = (re) => allEnhs.find((e) => re.test(e.name));
+
+  // 1. Massive parser coverage across Wahapedia roster abilities & enhancements, with 0 missing phase
+  let reqCount = 0, optCount = 0, armyRuleCount = 0, missingPhase = 0;
+  for (const u of ROSTER.ROSTER_DATASHEETS) {
+    for (const ab of (u.abilities || [])) {
+      if (!ab.phase) missingPhase++;
+      const hasEff = ab.effect && Object.keys(ab.effect).length > 0;
+      if (ab.isArmyRule) armyRuleCount++;
+      else if (ab.category === 'required' && hasEff) reqCount++;
+      else if (ab.category === 'optional' && hasEff) optCount++;
+    }
+  }
+  assert.equal(missingPhase, 0, 'Every compiled roster ability must specify an explicit phase so dice-engine never drops it');
+  assert.ok(reqCount >= 450, `Expected >=450 Built-In/Needed roster combat abilities, got ${reqCount}`);
+  assert.ok(optCount >= 180, `Expected >=180 Optional/Situational roster combat abilities, got ${optCount}`);
+  assert.ok(armyRuleCount >= 900, `Expected >=900 Optional Faction Army Rule toggles across roster, got ${armyRuleCount}`);
+
+  const liveEnhCount = ENH_ROSTER.ROSTER_ENHANCEMENTS.filter((e) => e.effect && Object.keys(e.effect).length > 0).length;
+  assert.ok(liveEnhCount >= 280, `Expected >=280 Wahapedia Enhancements with live combat effects, got ${liveEnhCount}`);
+
+  // 2. Deathwing Knights Built-In Inner Circle (-1 Dmg) MUST execute live in computeEffectiveDefender & reduce 2D damage!
+  const dwk = findU('Dark Angels', /^Deathwing Knights$/i);
+  const captain = findU('Space Marines', /^Captain$/i);
+  const chaosLord = findU('Chaos Space Marines', /^Chaos Lord$/i);
+  const sangGuard = findU('Blood Angels', /^Sanguinary Guard$/i);
+  const inter = DATA.OFFICIAL_DATASHEETS.find((u) => u.id === 'sm-intercessor-squad');
+  assert.ok(dwk && captain && chaosLord && sangGuard && inter, 'Iconic units must exist in catalog');
+
+  const icAb = dwk.abilities.find((a) => /Inner Circle/i.test(a.name));
+  assert.ok(icAb && icAb.category === 'required' && icAb.defaultActive === true && icAb.effect.defDamageMod === 'minus1', 'Deathwing Knights Inner Circle must be Built-In/Needed (-1 Dmg)');
+  const effDwkOn = ENGINE.computeEffectiveDefender(dwk, 'fighting', { models: 5 });
+  const effDwkOff = ENGINE.computeEffectiveDefender(dwk, 'fighting', { models: 5, activeAbilities: { [icAb.id]: false } });
+  assert.equal(effDwkOn.damageMod, 'minus1', 'Inner Circle (-1 Dmg) must apply automatically by default');
+  assert.equal(effDwkOff.damageMod, 'none', 'Toggling Inner Circle OFF must disable -1 Dmg');
+
+  // 3. Captain Optional "Finest Hour" (+3A, [DEVASTATING WOUNDS]) + Built-In "Relic Shield" (+1 W) + Optional Army Rule "Oath of Moment"!
+  const finestHour = captain.abilities.find((a) => /Finest Hour/i.test(a.name));
+  const relicShield = captain.abilities.find((a) => /Relic Shield/i.test(a.name));
+  const oathHit = captain.abilities.find((a) => a.id === 'oath-of-moment');
+  assert.ok(finestHour && finestHour.category === 'optional' && finestHour.defaultActive === false, 'Finest Hour must be Optional (OFF by default)');
+  assert.ok(finestHour.effect.attacksMod === 3 && (finestHour.effect.grantAbilities || []).some((g) => g.id === 'DEVASTATING WOUNDS'), 'Finest Hour must grant +3 A and [DEVASTATING WOUNDS]');
+  assert.ok(relicShield && relicShield.category === 'required' && relicShield.defaultActive === true && relicShield.effect.woundsMod === 1, 'Relic Shield must be Built-In (+1 W)');
+  assert.ok(oathHit && oathHit.isArmyRule === true && oathHit.defaultActive === false, 'Roster Space Marine Captain must include Optional Oath of Moment Army Rule toggle');
+
+  const simCapBase = ENGINE.simulateCombat({ attacker: captain, defender: inter, mode: 'fighting', options: { defender: { models: 5 } }, seed: 77 });
+  const simCapFinest = ENGINE.simulateCombat({
+    attacker: captain, defender: inter, mode: 'fighting',
+    options: { attacker: { activeAbilities: { [finestHour.id]: true, [oathHit.id]: true } }, defender: { models: 5 } },
+    seed: 77
+  });
+  assert.ok(simCapFinest.summary.meanDmg > simCapBase.summary.meanDmg * 1.6, `Activating Finest Hour + Oath (${simCapFinest.summary.meanDmg.toFixed(1)} W) must dramatically beat base Captain (${simCapBase.summary.meanDmg.toFixed(1)} W)`);
+
+  // 4. Chaos Lord Optional "Chance for Glory" (+1 A, +1 S, AP -1, +1 D)
+  const cfgAb = chaosLord.abilities.find((a) => /Chance for Glory/i.test(a.name));
+  assert.ok(cfgAb && cfgAb.category === 'optional' && cfgAb.effect.attacksMod === 1 && cfgAb.effect.strengthMod === 1 && cfgAb.effect.apMod === -1 && cfgAb.effect.damageMod === 1, 'Chaos Lord Chance for Glory must parse +1 A, +1 S, AP -1, +1 D');
+
+  // 5. Sanguinary Guard Built-In Heirs of Azkaellon (-1 Wound if S>T) & Angelic Visage (-1 Hit Melee)
+  const sgEffFight = ENGINE.computeEffectiveDefender(sangGuard, 'fighting', { models: 3 });
+  assert.equal(sgEffFight.dutyEternalActive, true, 'Sanguinary Guard must have -1 Wound if S>T active');
+  assert.equal(sgEffFight.defHitPenalty, -1, 'Sanguinary Guard Angelic Visage must apply -1 Hit in melee');
+
+  // 6. Wahapedia 11th Ed Enhancements live execution: Memento Moritoi (+1 A/S/D), Bane of Abominations (+1 Wound vs MONSTER/VEHICLE/CHARACTER), Radiant Mantle (-1 Hit Def)
+  const memento = findE(/Memento Moritoi/i);
+  const bane = findE(/Bane of Abominations/i);
+  const radiant = findE(/Radiant Mantle/i);
+  assert.ok(memento && memento.effect.attacksMod === 1 && memento.effect.strengthMod === 1 && memento.effect.damageMod === 1, 'Memento Moritoi must grant +1 A, +1 S, +1 D');
+  assert.ok(bane && bane.effect.woundMod === 1 && (bane.effect.targetKeyword || []).includes('MONSTER'), 'Bane of Abominations must grant +1 Wound vs CHARACTER/MONSTER/VEHICLE');
+  assert.ok(radiant && radiant.effect.defHitPenalty === -1, 'Radiant Mantle must grant -1 Hit defensively');
+
+  // Bane of Abominations gates cleanly by target keyword!
+  const custCap = findU('Adeptus Custodes', /^Shield-Captain$/i) || captain;
+  const custWeapon = custCap.weapons.find((w) => w.phase === 'fighting' && w.active) || custCap.weapons[0];
+  const wraithlord = DATA.OFFICIAL_DATASHEETS.find((u) => u.id === 'ael-wraithlord');
+  const effVsInf = ENGINE.computeEffectiveWeapon(custWeapon, custCap, inter, 'fighting', 5, { attacker: { enhancements: [bane] } });
+  const effVsMon = ENGINE.computeEffectiveWeapon(custWeapon, custCap, wraithlord, 'fighting', 1, { attacker: { enhancements: [bane] } });
+  assert.equal(effVsInf.netWoundMod, 0, 'Bane of Abominations must NOT apply against plain Infantry');
+  assert.equal(effVsMon.netWoundMod, 1, 'Bane of Abominations MUST apply +1 Wound against MONSTER target');
+
+  // 7. Duel Mode supports Defensive Enhancement on Unit A AND Offensive Enhancement on Unit B!
+  const artArmour = findE(/^Artificer Armour$/i);
+  assert.ok(artArmour && artArmour.effect.setSv === 2 && artArmour.effect.grantFnp === 5, 'Artificer Armour must grant 2+ Sv & 5+ FNP');
+  const duelBase = ENGINE.simulateDuel({
+    attacker: captain, defender: chaosLord, mode: 'melee-duel', trials: 2500, seed: 101,
+    options: { attacker: { enhancements: [] }, defender: { enhancements: [] } }
+  });
+  const duelDefA = ENGINE.simulateDuel({
+    attacker: captain, defender: chaosLord, mode: 'melee-duel', trials: 2500, seed: 101,
+    options: { attacker: { enhancements: [artArmour] }, defender: { enhancements: [] } }
+  });
+  assert.ok(duelDefA.winAProb > duelBase.winAProb + 0.08, `Defensive Enhancement (Artificer Armour) on Unit A must boost Unit A win rate in Duel (${(duelBase.winAProb*100).toFixed(1)}% -> ${(duelDefA.winAProb*100).toFixed(1)}%)`);
+
+  const duelOffB = ENGINE.simulateDuel({
+    attacker: captain, defender: chaosLord, mode: 'melee-duel', trials: 2500, seed: 101,
+    options: { attacker: { enhancements: [] }, defender: { enhancements: [memento] } }
+  });
+  assert.ok(duelOffB.winBProb > duelBase.winBProb + 0.08, `Offensive Enhancement (+1 A/S/D) on Unit B must boost Unit B win rate in Duel (${(duelBase.winBProb*100).toFixed(1)}% -> ${(duelOffB.winBProb*100).toFixed(1)}%)`);
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

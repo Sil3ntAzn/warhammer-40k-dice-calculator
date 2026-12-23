@@ -145,85 +145,96 @@
     const useLeaderStats = Boolean(defender.attachedLeader && o.bodyguardDead);
     const activeStats = useLeaderStats ? (defender.attachedLeader.stats || defender.stats) : defender.stats;
     const baseT = Math.max(1, Number(activeStats.T) || 4);
-    let enhTMod = 0;
-    let enhWMod = 0;
-    let enhSetSv = null;
-    let enhInv = null;
-    let enhFnp = null;
-    let enhStealth = false;
-    let enhAoC = false;
-    let enhDmgMod = null;
-    let enhSaveReroll = 'none';
-
-    const defEnhancements = (o.enhancements || []).filter((en) =>
-      en && (en.role === 'defender' || en.role === 'both') && (en.phase === 'both' || en.phase === phase)
-    );
-    for (const en of defEnhancements) {
-      const e = en.effect || {};
-      if (e.toughnessMod) enhTMod += Number(e.toughnessMod);
-      if (e.woundsMod) enhWMod += Number(e.woundsMod);
-      if (e.setSv) enhSetSv = enhSetSv ? Math.min(enhSetSv, Number(e.setSv)) : Number(e.setSv);
-      if (e.grantInv) enhInv = enhInv ? Math.min(enhInv, Number(e.grantInv)) : Number(e.grantInv);
-      if (e.grantFnp) enhFnp = enhFnp ? Math.min(enhFnp, Number(e.grantFnp)) : Number(e.grantFnp);
-      if (e.grantStealth) enhStealth = true;
-      if (e.armorOfContempt) enhAoC = true;
-      if (e.defDamageMod === 'half') enhDmgMod = 'half';
-      else if (e.defDamageMod === 'minus1' && enhDmgMod !== 'half') enhDmgMod = 'minus1';
-      if (e.saveReroll) enhSaveReroll = bestReroll(enhSaveReroll, e.saveReroll);
-    }
-
-    const effT = Math.max(1, baseT + (Number(o.toughnessMod) || 0) + enhTMod);
+    let modT = 0;
+    let modW = 0;
+    let modSetSv = null;
+    let modSaveImprove = 0;
+    let modInv = null;
+    let modFnp = null;
+    let modStealth = false;
+    let modCover = false;
+    let modAoC = false;
+    let modDmgMod = null;
+    let modSaveReroll = 'none';
+    let dutyEternalActive = false;
+    let defHitPenalty = 0;
+    let minusOneToWound = false;
+    const invNotes = [];
 
     const baseSv = Math.max(2, Math.min(7, Number(activeStats.Sv) || 4));
-    const effSv = enhSetSv ? Math.min(baseSv, enhSetSv) : baseSv;
     const baseInv = activeStats.Inv ? Number(activeStats.Inv) : null;
     const invRangedOnly = Boolean(activeStats.invRangedOnly);
 
     let effInv = baseInv;
-    const invNotes = [];
     if (baseInv && invRangedOnly && phase === 'fighting') {
       effInv = null;
       invNotes.push(`Base ${baseInv}+ Inv is Ranged-only (Ion Shield)`);
     }
-    if (enhInv) {
-      effInv = effInv ? Math.min(effInv, enhInv) : enhInv;
-      invNotes.push(`Enhancement: ${enhInv}+ Inv`);
+
+    const applyDefEffect = (e, label) => {
+      if (!e) return;
+      if (e.toughnessMod) modT += Number(e.toughnessMod);
+      if (e.woundsMod) modW += Number(e.woundsMod);
+      if (e.setSv) modSetSv = modSetSv ? Math.min(modSetSv, Number(e.setSv)) : Number(e.setSv);
+      if (e.saveMod) modSaveImprove += Number(e.saveMod);
+      if (e.grantInv) {
+        const iv = Number(e.grantInv);
+        modInv = modInv ? Math.min(modInv, iv) : iv;
+        invNotes.push(`${label}: ${iv}+ Inv`);
+      }
+      if (e.invRangedOnly && phase === 'shooting') {
+        const iv = Number(e.invRangedOnly);
+        modInv = modInv ? Math.min(modInv, iv) : iv;
+        invNotes.push(`${label}: ${iv}+ Ranged Inv`);
+      }
+      if (e.grantFnp) {
+        const fv = Number(e.grantFnp);
+        modFnp = modFnp ? Math.min(modFnp, fv) : fv;
+      }
+      if (e.grantStealth) modStealth = true;
+      if (e.grantCover) modCover = true;
+      if (e.armorOfContempt) modAoC = true;
+      if (e.defDamageMod === 'half') modDmgMod = 'half';
+      else if (e.defDamageMod === 'minus1' && modDmgMod !== 'half') modDmgMod = 'minus1';
+      if (e.saveReroll) modSaveReroll = bestReroll(modSaveReroll, e.saveReroll);
+      if (e.defHitPenalty) defHitPenalty = Math.min(defHitPenalty, Number(e.defHitPenalty));
+      if (e.minusOneToWound) minusOneToWound = true;
+      if (e.woundModIfSGtT || e.defMinus1WoundIfSGreaterT) dutyEternalActive = true;
+    };
+
+    const defEnhancements = (o.enhancements || []).filter((en) => {
+      if (!en) return false;
+      const enRole = en.role || 'both';
+      const enPhase = en.phase || 'both';
+      return (enRole === 'defender' || enRole === 'both') && (enPhase === 'both' || enPhase === phase);
+    });
+    for (const en of defEnhancements) {
+      applyDefEffect(en.effect || {}, en.name || 'Enhancement');
     }
 
     // Active defender unit abilities (skip requiresLeaderAlive buffs if attached Leader was sniped!)
     const activeAbilities = (defender.abilities || []).filter((ab) => {
-      if (ab.role !== 'defender' && ab.role !== 'both') return false;
-      if (ab.phase !== 'both' && ab.phase !== phase) return false;
+      if (!ab) return false;
+      const abRole = ab.role || 'both';
+      const abPhase = ab.phase || 'both';
+      if (abRole !== 'defender' && abRole !== 'both') return false;
+      if (abPhase !== 'both' && abPhase !== phase) return false;
       if (ab.requiresLeaderAlive && o.leaderAlive === false) return false;
       const toggled = o.activeAbilities && ab.id in o.activeAbilities
         ? o.activeAbilities[ab.id]
         : ab.defaultActive;
       return Boolean(toggled);
     });
-
-    let dutyEternalActive = false;
-    let abFnp = null;
-    let abStealth = false;
-    let abCover = false;
-    let defHitPenalty = 0;
-    let minusOneToWound = false;
     for (const ab of activeAbilities) {
-      const e = ab.effect || {};
-      if (e.grantInv) {
-        effInv = effInv ? Math.min(effInv, e.grantInv) : e.grantInv;
-        invNotes.push(`${ab.name}: ${e.grantInv}+ Inv`);
-      }
-      if (e.invRangedOnly && phase === 'shooting') {
-        effInv = effInv ? Math.min(effInv, e.invRangedOnly) : e.invRangedOnly;
-      }
-      if (e.grantFnp) abFnp = abFnp ? Math.min(abFnp, Number(e.grantFnp)) : Number(e.grantFnp);
-      if (e.grantStealth) abStealth = true;
-      if (e.grantCover) abCover = true;
-      if (e.defHitPenalty) defHitPenalty = Math.min(defHitPenalty, Number(e.defHitPenalty));
-      if (e.minusOneToWound) minusOneToWound = true;
-      if (e.woundModIfSGtT) {
-        dutyEternalActive = true;
-      }
+      applyDefEffect(ab.effect || {}, ab.name || 'Ability');
+    }
+
+    const effT = Math.max(1, baseT + (Number(o.toughnessMod) || 0) + modT);
+    const svFromSet = modSetSv ? Math.min(baseSv, modSetSv) : baseSv;
+    const effSv = Math.max(2, Math.min(7, svFromSet - modSaveImprove));
+
+    if (modInv) {
+      effInv = effInv ? Math.min(effInv, modInv) : modInv;
     }
 
     if (o.invOverride) {
@@ -235,16 +246,15 @@
     }
 
     const baseFnp = o.fnp ? Number(o.fnp) : (activeStats.Fnp ? Number(activeStats.Fnp) : null);
-    let fnp = enhFnp ? (baseFnp ? Math.min(baseFnp, enhFnp) : enhFnp) : baseFnp;
-    if (abFnp) fnp = fnp ? Math.min(fnp, abFnp) : abFnp;
-    const stealth = Boolean(o.stealth) || enhStealth || abStealth;
-    const inCover = Boolean(o.inCover) || abCover;
-    const armorOfContempt = Boolean(o.armorOfContempt) || enhAoC;
-    const damageMod = (o.damageMod && o.damageMod !== 'none') ? o.damageMod : (enhDmgMod || 'none');
-    const saveReroll = bestReroll(o.saveReroll || 'none', enhSaveReroll);
+    const fnp = modFnp ? (baseFnp ? Math.min(baseFnp, modFnp) : modFnp) : baseFnp;
+    const stealth = Boolean(o.stealth) || modStealth;
+    const inCover = Boolean(o.inCover) || modCover;
+    const armorOfContempt = Boolean(o.armorOfContempt) || modAoC;
+    const damageMod = (o.damageMod && o.damageMod !== 'none') ? o.damageMod : (modDmgMod || 'none');
+    const saveReroll = bestReroll(o.saveReroll || 'none', modSaveReroll);
     const models = Math.max(1, Number(o.models !== undefined ? o.models : defender.models) || 1);
     const baseW = Math.max(1, Number(defender.stats.W) || 1);
-    const W = Math.max(1, baseW + (defender.attachedLeader ? 0 : enhWMod));
+    const W = Math.max(1, baseW + (defender.attachedLeader ? 0 : modW));
     const woundedFirstModelHp = o.woundedFirstModelHp && o.woundedFirstModelHp < W
       ? Math.max(1, Number(o.woundedFirstModelHp))
       : W;
@@ -255,7 +265,7 @@
     const ldr = ldrs[0] || null;
     const leaderModels = ldrs.reduce((s, c) => s + Math.max(1, Number(c.models) || 1), 0);
     const totalLdrW = ldrs.reduce((s, c) => s + Math.max(1, Number(c.models) || 1) * (Math.max(1, Number(c.stats && c.stats.W) || 4)), 0);
-    const leaderW = leaderModels > 0 ? Math.max(1, Math.round(totalLdrW / leaderModels) + enhWMod) : 0;
+    const leaderW = leaderModels > 0 ? Math.max(1, Math.round(totalLdrW / leaderModels) + modW) : 0;
 
     return {
       baseT,
@@ -321,19 +331,27 @@
     const defOpts = (opts && opts.defender) || {};
     const effDef = computeEffectiveDefender(defender, phase, defOpts);
 
+    const passesTargetGate = (effObj) => {
+      if (!effObj) return true;
+      if (effObj.targetKeyword && !checkTargetKeywordsAny(effObj.targetKeyword, effDef.keywords)) return false;
+      if (effObj.excludeTargetKeyword && checkTargetKeywordsAny(effObj.excludeTargetKeyword, effDef.keywords)) return false;
+      return true;
+    };
+
     // Collect active attacker datasheet abilities applicable to this phase
     const activeAtkAbilities = (attacker.abilities || []).filter((ab) => {
-      if (ab.role !== 'attacker' && ab.role !== 'both') return false;
-      if (ab.phase !== 'both' && ab.phase !== phase) return false;
+      if (!ab) return false;
+      const abRole = ab.role || 'both';
+      const abPhase = ab.phase || 'both';
+      if (abRole !== 'attacker' && abRole !== 'both') return false;
+      if (abPhase !== 'both' && abPhase !== phase) return false;
       if (ab.requiresCharge && !atkOpts.charged) return false;
       if (ab.requiresLeaderAlive && atkOpts.leaderAlive === false) return false;
       const toggled = atkOpts.activeAbilities && ab.id in atkOpts.activeAbilities
         ? atkOpts.activeAbilities[ab.id]
         : ab.defaultActive;
       if (!toggled) return false;
-      if (ab.effect && ab.effect.targetKeyword) {
-        if (!checkTargetKeywordsAny(ab.effect.targetKeyword, effDef.keywords)) return false;
-      }
+      if (!passesTargetGate(ab.effect)) return false;
       return true;
     });
 
@@ -346,21 +364,38 @@
     let abilityAttacksMod = 0;
     let abilityDamageMod = 0;
     let abilityBsImprove = 0;
+    let abilityWsImprove = 0;
+    let abilityTargetToughnessMod = 0;
     let abilityCritHitOn = 6;
     let abilityCritWoundOn = 6;
     let abilityHitReroll = 'none';
     let abilityWoundReroll = 'none';
     let damageReroll = false;
 
+    const RANGED_ONLY_GRANT_IDS = new Set(['ASSAULT', 'HEAVY', 'IGNORES COVER', 'RAPID FIRE', 'MELTA', 'BLAST', 'INDIRECT FIRE', 'CLOSE-QUARTERS']);
+    const MELEE_ONLY_GRANT_IDS = new Set(['LANCE', 'CLEAVE', 'EXTRA ATTACKS']);
+
+    const pushGrantedAb = (abObj, sourceLabel) => {
+      if (!abObj || !abObj.id) return;
+      if (phase === 'fighting' && RANGED_ONLY_GRANT_IDS.has(abObj.id)) return;
+      if (phase === 'shooting' && MELEE_ONLY_GRANT_IDS.has(abObj.id)) return;
+      grantedAbilities.push({ ...abObj, fromEnhancement: sourceLabel });
+    };
+
     const applyOffEffect = (e, sourceLabel) => {
-      if (e.grantAbility) grantedAbilities.push({ ...e.grantAbility, fromEnhancement: sourceLabel });
-      if (e.grantShootingAbility && phase === 'shooting') grantedAbilities.push(e.grantShootingAbility);
-      if (e.grantLethalHits) grantedAbilities.push({ id: 'LETHAL HITS', condition: e.lethalCondition || undefined, fromEnhancement: sourceLabel });
-      if (e.grantSustainedHits) grantedAbilities.push({ id: 'SUSTAINED HITS', value: Number(e.grantSustainedHits) || 1, fromEnhancement: sourceLabel });
-      if (e.grantDevastatingWounds) grantedAbilities.push({ id: 'DEVASTATING WOUNDS', fromEnhancement: sourceLabel });
-      if (e.grantIgnoresCover && phase === 'shooting') grantedAbilities.push({ id: 'IGNORES COVER', fromEnhancement: sourceLabel });
-      if (e.grantLance && phase === 'fighting') grantedAbilities.push({ id: 'LANCE', fromEnhancement: sourceLabel });
-      if (e.grantPrecision) grantedAbilities.push({ id: 'PRECISION', fromEnhancement: sourceLabel });
+      if (!e) return;
+      if (e.grantAbility) pushGrantedAb(e.grantAbility, sourceLabel);
+      if (Array.isArray(e.grantAbilities)) {
+        for (const ga of e.grantAbilities) pushGrantedAb(ga, sourceLabel);
+      }
+      if (e.grantShootingAbility && phase === 'shooting') pushGrantedAb(e.grantShootingAbility, sourceLabel);
+      if (e.grantLethalHits) pushGrantedAb({ id: 'LETHAL HITS', condition: e.lethalCondition || undefined }, sourceLabel);
+      if (e.grantSustainedHits) pushGrantedAb({ id: 'SUSTAINED HITS', value: Number(e.grantSustainedHits) || 1 }, sourceLabel);
+      if (e.grantDevastatingWounds) pushGrantedAb({ id: 'DEVASTATING WOUNDS' }, sourceLabel);
+      if (e.grantIgnoresCover && phase === 'shooting') pushGrantedAb({ id: 'IGNORES COVER' }, sourceLabel);
+      if (e.grantLance && phase === 'fighting') pushGrantedAb({ id: 'LANCE' }, sourceLabel);
+      if (e.grantPrecision) pushGrantedAb({ id: 'PRECISION' }, sourceLabel);
+      if (e.grantTwinLinked) pushGrantedAb({ id: 'TWIN-LINKED' }, sourceLabel);
       if (e.hitMod) abilityHitMod += Number(e.hitMod);
       if (e.woundMod) abilityWoundMod += Number(e.woundMod);
       if (e.strengthMod) abilityStrengthMod += Number(e.strengthMod);
@@ -371,6 +406,8 @@
       if (e.damageMod) abilityDamageMod += Number(e.damageMod);
       if (e.addD) abilityDamageMod += Number(e.addD);
       if (e.bsImprove && phase === 'shooting') abilityBsImprove += Number(e.bsImprove);
+      if (e.wsImprove && phase === 'fighting') abilityWsImprove += Number(e.wsImprove);
+      if (e.targetToughnessMod) abilityTargetToughnessMod += Number(e.targetToughnessMod);
       if (e.critHitOn) abilityCritHitOn = Math.min(abilityCritHitOn, Number(e.critHitOn));
       if (e.critWoundOn) abilityCritWoundOn = Math.min(abilityCritWoundOn, Number(e.critWoundOn));
       if (e.hitReroll) abilityHitReroll = bestReroll(abilityHitReroll, e.hitReroll);
@@ -382,10 +419,17 @@
       applyOffEffect(ab.effect || {}, ab.name);
     }
 
-    // Apply equipped Attacker Enhancements for this phase
-    const atkEnhancements = (atkOpts.enhancements || []).filter((en) =>
-      en && (en.role === 'attacker' || en.role === 'both') && (en.phase === 'both' || en.phase === phase)
-    );
+    // Apply equipped Attacker Enhancements for this phase (enforcing charge & target keyword gates!)
+    const atkEnhancements = (atkOpts.enhancements || []).filter((en) => {
+      if (!en) return false;
+      const enRole = en.role || 'both';
+      const enPhase = en.phase || 'both';
+      if (enRole !== 'attacker' && enRole !== 'both') return false;
+      if (enPhase !== 'both' && enPhase !== phase) return false;
+      if (en.requiresCharge && !atkOpts.charged) return false;
+      if (!passesTargetGate(en.effect)) return false;
+      return true;
+    });
     for (const en of atkEnhancements) {
       applyOffEffect(en.effect || {}, en.name);
     }
@@ -506,7 +550,11 @@
 
     if (!isTorrent && abilityBsImprove) {
       effSkill = Math.max(2, effSkill - abilityBsImprove);
-      skillReasons.push(`-${abilityBsImprove} BS (Guided/Ability)`);
+      skillReasons.push(`-${abilityBsImprove} BS (Guided/Order/Ability)`);
+    }
+    if (!isTorrent && abilityWsImprove) {
+      effSkill = Math.max(2, effSkill - abilityWsImprove);
+      skillReasons.push(`-${abilityWsImprove} WS (Order/Ability)`);
     }
     if (coverApplies) {
       // Official 11th Ed Sec. 03.05: BS/WS cannot be worsened past 6+ (or improved past 2+)
@@ -567,10 +615,11 @@
       apReasons.push('+1 Armour of Contempt');
     }
 
-    const baseWoundNeeded = woundTargetNeeded(effS, effDef.effT);
+    const effTargetT = Math.max(1, effDef.effT + abilityTargetToughnessMod);
+    const baseWoundNeeded = woundTargetNeeded(effS, effTargetT);
     let rawWoundMod = (Number(atkOpts.woundMod) || 0) + abilityWoundMod;
     if (hasActive('LANCE')) rawWoundMod += 1;
-    if (effDef.dutyEternalActive && effS > effDef.effT) rawWoundMod -= 1;
+    if (effDef.dutyEternalActive && effS > effTargetT) rawWoundMod -= 1;
     if (effDef.minusOneToWound) rawWoundMod -= 1;
     const netWoundMod = Math.max(-1, Math.min(1, rawWoundMod));
     const isPrecision = Boolean(hasActive('PRECISION'));
@@ -1846,10 +1895,14 @@
         existingIds.add(aid);
         mergedAbilities.push({
           id: aid,
-          name: `${icon} ${b.name} (${b.summary})`,
+          name: `${icon} ${b.name}${b.summary ? ` (${b.summary})` : ''}`,
           role: b.role || 'both',
           phase: b.phase || 'both',
-          defaultActive: true,
+          category: b.category || 'required',
+          defaultActive: b.defaultActive !== undefined ? Boolean(b.defaultActive) : true,
+          requiresCharge: Boolean(b.requiresCharge),
+          optionalReason: b.optionalReason || undefined,
+          summary: b.summary || '',
           requiresLeaderAlive: true,
           fromLeader: leader.name,
           description: b.description || '',
@@ -2231,8 +2284,12 @@
       stealth: Boolean(atkOptsA.stealth),
       fnp: atkOptsA.fnp || null,
       armorOfContempt: Boolean(atkOptsA.armorOfContempt),
+      damageMod: atkOptsA.damageMod || 'none',
+      saveReroll: atkOptsA.saveReroll || 'none',
+      toughnessMod: Number(atkOptsA.toughnessMod) || 0,
+      invOverride: atkOptsA.invOverride || null,
       activeAbilities: atkOptsA.activeAbilities || {},
-      enhancements: (atkOptsA.enhancements || []).filter((e) => e.role === 'defender' || e.role === 'both')
+      enhancements: atkOptsA.enhancements || []
     });
     const effDefB = computeEffectiveDefender(unitB, statPhase, defOptsB);
 
@@ -2315,15 +2372,25 @@
       stealth: Boolean(atkOptsA.stealth),
       fnp: atkOptsA.fnp || null,
       armorOfContempt: Boolean(atkOptsA.armorOfContempt),
+      damageMod: atkOptsA.damageMod || 'none',
+      saveReroll: atkOptsA.saveReroll || 'none',
+      toughnessMod: Number(atkOptsA.toughnessMod) || 0,
+      invOverride: atkOptsA.invOverride || null,
       activeAbilities: atkOptsA.activeAbilities || {},
-      enhancements: (atkOptsA.enhancements || []).filter((e) => e.role === 'defender' || e.role === 'both')
+      enhancements: atkOptsA.enhancements || []
     };
     const atkOptsForB = {
-      withinHalfRange: true,
-      charged: true,
-      lethalMode: 'optimal',
+      withinHalfRange: defOptsB.withinHalfRange !== undefined ? defOptsB.withinHalfRange : true,
+      movedLe3: Boolean(defOptsB.movedLe3),
+      charged: defOptsB.charged !== undefined ? defOptsB.charged : true,
+      lethalMode: defOptsB.lethalMode || 'optimal',
+      hitMod: Number(defOptsB.hitMod) || 0,
+      woundMod: Number(defOptsB.woundMod) || 0,
+      hitReroll: defOptsB.hitReroll || 'none',
+      woundReroll: defOptsB.woundReroll || 'none',
+      critHitOn: Number(defOptsB.critHitOn) || 6,
       activeAbilities: defOptsB.activeAbilities || {},
-      enhancements: (defOptsB.enhancements || []).filter((e) => e.role === 'attacker' || e.role === 'both')
+      enhancements: defOptsB.enhancements || []
     };
 
     const firstSide = options.firstSide === 'B' ? 'B' : 'A';

@@ -191,10 +191,11 @@
     return state.catalog.find((u) => u.id === resolved) || state.catalog.find((u) => u.id === id) || state.catalog[0];
   }
 
-  function initAbilityMap(unit, role) {
+  function initAbilityMap(unit) {
     const map = {};
     for (const ab of (unit.abilities || [])) {
-      if (ab.role === role || ab.role === 'both') {
+      if (!ab || !ab.id) continue;
+      if (ab.effect && Object.keys(ab.effect).length > 0) {
         map[ab.id] = Boolean(ab.defaultActive);
       }
     }
@@ -278,7 +279,7 @@
     const mergedMap = initAbilityMap(merged, 'attacker');
     state.options.attacker.activeAbilities = Object.assign(mergedMap, state.options.attacker.activeAbilities || {});
     for (const ab of (merged.abilities || [])) {
-      if (ab.fromLeader) state.options.attacker.activeAbilities[ab.id] = true;
+      if (ab.fromLeader) state.options.attacker.activeAbilities[ab.id] = ab.defaultActive !== false;
     }
     pruneIllegalArenaEnhancements('attacker');
   }
@@ -364,7 +365,7 @@
     const mergedMap = initAbilityMap(merged, 'defender');
     state.options.defender.activeAbilities = Object.assign(mergedMap, state.options.defender.activeAbilities || {});
     for (const ab of (merged.abilities || [])) {
-      if (ab.fromLeader) state.options.defender.activeAbilities[ab.id] = true;
+      if (ab.fromLeader) state.options.defender.activeAbilities[ab.id] = ab.defaultActive !== false;
     }
     pruneIllegalArenaEnhancements('defender');
   }
@@ -1561,6 +1562,203 @@
   }
 
   // =========================================================================
+  // 5C. NEEDED (BUILT-IN) VS OPTIONAL ABILITIES RENDERER FOR DICE ARENA
+  // =========================================================================
+  function hasCombatEffect(obj) {
+    return Boolean(obj && obj.effect && Object.keys(obj.effect).length > 0);
+  }
+
+  const ARMY_RULE_ID_PREFIXES = [
+    'oath-', 'dark-pacts-', 'waaagh-', 'katah-', 'khorne-', 'nurgles-gift',
+    'tyranid-synapse', 'tau-ftgg', 'adm-protector', 'adm-conqueror', 'am-order-',
+    'dru-pfp', 'lov-', 'ik-lay-low', 'sm-devastator'
+  ];
+
+  function isArmyRuleAbility(ab) {
+    if (!ab) return false;
+    if (ab.isArmyRule) return true;
+    const id = String(ab.id || '').toLowerCase();
+    const desc = String(ab.description || '').toLowerCase();
+    if (ARMY_RULE_ID_PREFIXES.some((p) => id.startsWith(p))) return true;
+    return desc.startsWith('faction ability:') || desc.startsWith('codex: space marines bonus:') || desc.includes('army rule:');
+  }
+
+  function classifyUnitAbility(ab) {
+    if (!hasCombatEffect(ab)) return 'reference';
+    if (ab.category === 'required') return 'required';
+    if (ab.category === 'optional' || isArmyRuleAbility(ab)) return 'optional';
+    if (ab.defaultActive === true) return 'required';
+    return 'optional';
+  }
+
+  function formatAbilityEffectPill(ab) {
+    if (!ab) return '';
+    if (ab.summary) return ab.summary;
+    const e = ab.effect || {};
+    const parts = [];
+    const av = e.attacksMod || e.addA;
+    const sv = e.strengthMod || e.addS;
+    const dv = e.damageMod || e.addD;
+    if (av) parts.push(`${av > 0 ? '+' : ''}${av} A`);
+    if (sv) parts.push(`${sv > 0 ? '+' : ''}${sv} S`);
+    if (e.apMod) parts.push(`AP ${e.apMod}`);
+    if (dv) parts.push(`+${dv} D`);
+    if (e.bsImprove) parts.push(`+${e.bsImprove} BS`);
+    if (e.wsImprove) parts.push(`+${e.wsImprove} WS`);
+    if (e.hitMod) parts.push(`${e.hitMod > 0 ? '+' : ''}${e.hitMod} Hit`);
+    if (e.woundMod) parts.push(`${e.woundMod > 0 ? '+' : ''}${e.woundMod} Wound`);
+    if (e.targetToughnessMod) parts.push(`${e.targetToughnessMod} Target T`);
+    if (e.critHitOn) parts.push(`Crit ${e.critHitOn}+`);
+    if (e.critWoundOn) parts.push(`Crit Wnd ${e.critWoundOn}+`);
+    if (e.hitReroll === 'ones') parts.push('RR Hit 1s');
+    else if (e.hitReroll === 'failed') parts.push('RR Hits');
+    if (e.woundReroll === 'ones') parts.push('RR Wnd 1s');
+    else if (e.woundReroll === 'failed') parts.push('RR Wounds');
+    if (e.damageReroll) parts.push('RR Dmg');
+    const grants = [];
+    if (e.grantAbility) grants.push(e.grantAbility);
+    if (Array.isArray(e.grantAbilities)) grants.push(...e.grantAbilities);
+    if (e.grantShootingAbility) grants.push(e.grantShootingAbility);
+    if (e.grantLethalHits) grants.push({ id: 'LETHAL HITS', condition: e.lethalCondition });
+    if (e.grantSustainedHits) grants.push({ id: 'SUSTAINED HITS', value: e.grantSustainedHits });
+    if (e.grantDevastatingWounds) grants.push({ id: 'DEVASTATING WOUNDS' });
+    if (e.grantIgnoresCover) grants.push({ id: 'IGNORES COVER' });
+    if (e.grantLance) grants.push({ id: 'LANCE' });
+    if (e.grantPrecision) grants.push({ id: 'PRECISION' });
+    if (e.grantTwinLinked) grants.push({ id: 'TWIN-LINKED' });
+    for (const g of grants) {
+      if (!g || !g.id) continue;
+      if (g.id === 'ANTI') parts.push(`[ANTI-${g.keyword || ''} ${g.value || 4}+]`);
+      else if (g.value) parts.push(`[${g.id} ${g.value}]`);
+      else parts.push(`[${g.id}]`);
+    }
+    if (e.targetKeyword && e.targetKeyword.length) parts.push(`vs ${e.targetKeyword.join('/')}`);
+    if (e.toughnessMod) parts.push(`+${e.toughnessMod} T`);
+    if (e.woundsMod) parts.push(`+${e.woundsMod} W`);
+    if (e.setSv) parts.push(`${e.setSv}+ Sv`);
+    if (e.saveMod) parts.push(`+${e.saveMod} Save`);
+    if (e.grantInv) parts.push(`${e.grantInv}++ Inv`);
+    if (e.invRangedOnly) parts.push(`${e.invRangedOnly}++ Ranged Inv`);
+    if (e.grantFnp) parts.push(`FNP ${e.grantFnp}+`);
+    if (e.grantStealth) parts.push('Stealth');
+    if (e.grantCover) parts.push('Cover');
+    if (e.armorOfContempt) parts.push('Worsen AP 1');
+    if (e.defDamageMod === 'half') parts.push('Half Dmg');
+    else if (e.defDamageMod === 'minus1') parts.push('-1 Dmg');
+    if (e.defHitPenalty) parts.push('-1 Hit (Def)');
+    if (e.minusOneToWound) parts.push('-1 Wound (Def)');
+    if (e.woundModIfSGtT || e.defMinus1WoundIfSGreaterT) parts.push('-1 Wound if S>T');
+    if (e.saveReroll === 'ones') parts.push('RR Save 1s');
+    else if (e.saveReroll === 'failed') parts.push('RR Saves');
+    if (e.fightsFirst) parts.push('Fights First');
+    if (e.fightOnDeathOn) parts.push(e.fightOnDeathOn === 1 ? 'Fight on Death' : `Fight on Death ${e.fightOnDeathOn}+`);
+    if (e.shootOnDeathOn) parts.push(e.shootOnDeathOn === 1 ? 'Shoot on Death' : `Shoot on Death ${e.shootOnDeathOn}+`);
+    return parts.join(', ');
+  }
+
+  function renderUnitAbilitiesSectionHTML(side, unit, opts) {
+    const allAbs = (unit && unit.abilities) || [];
+    if (!allAbs.length) return '';
+    const isAtk = side === 'attacker';
+    const isDuel = isDuelMode(state.mode);
+    const dataAttr = isAtk ? 'data-atk-ab' : 'data-def-ab';
+    const activeMap = (opts && opts.activeAbilities) || {};
+
+    const requiredList = [];
+    const optionalList = [];
+    const refList = [];
+    for (const ab of allAbs) {
+      const cat = classifyUnitAbility(ab);
+      if (cat === 'required') requiredList.push(ab);
+      else if (cat === 'optional') optionalList.push(ab);
+      else refList.push(ab);
+    }
+    // Sort optional abilities so unit-specific optional rules appear before Army Rule toggles
+    optionalList.sort((a, b) => Number(isArmyRuleAbility(a)) - Number(isArmyRuleAbility(b)));
+
+    const renderChip = (ab, kind) => {
+      const on = ab.id in activeMap ? Boolean(activeMap[ab.id]) : Boolean(ab.defaultActive);
+      const role = ab.role || 'both';
+      const isDefRole = role === 'defender';
+      const isOffRole = role === 'attacker';
+      const duelOnlyInOneWay = !isDuel && ((isAtk && isDefRole) || (!isAtk && isOffRole));
+      const chargedState = isAtk ? Boolean(opts && opts.charged) : true;
+      const disabledByCharge = Boolean(ab.requiresCharge && !chargedState);
+      const effPill = formatAbilityEffectPill(ab);
+      const showPill = effPill && !ab.name.toLowerCase().includes(effPill.toLowerCase().slice(0, 12));
+      const roleIcon = isDefRole ? '🛡️' : (isOffRole ? '⚔️' : '⚔️🛡️');
+      const isArmy = isArmyRuleAbility(ab);
+      const trigTag = isArmy
+        ? 'ARMY RULE'
+        : (ab.requiresCharge ? 'ON CHARGE' : (ab.optionalReason || ''));
+      const onCls = (on && !disabledByCharge)
+        ? (isDefRole || (!isAtk && !isOffRole) ? 'def-on' : 'on')
+        : '';
+      const tipParts = [ab.description || ab.name];
+      if (effPill) tipParts.push(`Live Dice Effect: ${effPill}`);
+      if (duelOnlyInOneWay) {
+        tipParts.push(isAtk
+          ? 'Defensive rule — applies automatically in Duel modes (and FNP protects against Hazardous).'
+          : 'Offensive rule — applies automatically in Duel modes when Unit B strikes back.');
+      }
+      return `
+        <button type="button" class="toggle-chip ab-chip-rich ${onCls} ${kind === 'required' ? 'ab-required' : 'ab-optional'} ${duelOnlyInOneWay ? 'ab-duel-tag' : ''}" ${dataAttr}="${esc(ab.id)}" title="${esc(tipParts.join(' · '))}">
+          <span class="dot"></span>
+          <span class="ab-role-ico" aria-hidden="true">${roleIcon}</span>
+          <span class="ab-chip-name">${esc(ab.name)}${disabledByCharge ? ' (Needs Charge)' : ''}</span>
+          ${showPill ? `<span class="ab-eff-pill">${esc(effPill)}</span>` : ''}
+          ${trigTag && kind === 'optional' ? `<span class="ab-trig-pill ${isArmy ? 'army' : ''}">${esc(trigTag)}</span>` : ''}
+          ${duelOnlyInOneWay ? `<span class="ab-duel-mini">Duel</span>` : ''}
+        </button>
+      `;
+    };
+
+    const reqActiveCount = requiredList.filter((ab) => (ab.id in activeMap ? Boolean(activeMap[ab.id]) : Boolean(ab.defaultActive))).length;
+    const optActiveCount = optionalList.filter((ab) => (ab.id in activeMap ? Boolean(activeMap[ab.id]) : Boolean(ab.defaultActive))).length;
+
+    return `
+      <div class="arena-abilities-wrap">
+        ${requiredList.length ? `
+          <div class="section-subhead ab-band-head">
+            <span>🔒 Built-In / Needed Abilities (${reqActiveCount}/${requiredList.length} on)</span>
+            <span class="ab-band-hint">Always-on datasheet &amp; leader rules · click to test off</span>
+          </div>
+          <div class="toggle-group ab-toggle-group">
+            ${requiredList.map((ab) => renderChip(ab, 'required')).join('')}
+          </div>
+        ` : ''}
+
+        ${optionalList.length ? `
+          <div class="section-subhead ab-band-head">
+            <span>⚡ Optional &amp; Situational Abilities (${optActiveCount}/${optionalList.length} active)</span>
+            <span class="ab-band-hint">Once-per-battle, situational &amp; Faction Army Rules</span>
+          </div>
+          <div class="toggle-group ab-toggle-group">
+            ${optionalList.map((ab) => renderChip(ab, 'optional')).join('')}
+          </div>
+        ` : ''}
+
+        ${refList.length ? `
+          <details class="ab-ref-drawer">
+            <summary>
+              <span>📖 Other Datasheet Rules (${refList.length})</span>
+              <span class="ab-band-hint">Movement, OC, CP &amp; utility rules (non-dice)</span>
+            </summary>
+            <div class="ab-ref-list">
+              ${refList.map((ab) => `
+                <div class="ab-ref-item">
+                  <strong>${esc(ab.name)}</strong>
+                  <span>${esc(ab.description || '')}</span>
+                </div>
+              `).join('')}
+            </div>
+          </details>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  // =========================================================================
   // 6. ATTACKER DATASHEET PANEL (LIVE MODEL + LIVE WEAPON PROFILE DIFFS)
   // =========================================================================
   function renderAttackerPanel() {
@@ -1568,6 +1766,23 @@
     const o = state.options.attacker;
     const sim = state.simResults;
     const fCol = factionColor(u.faction);
+    const isDuel = isDuelMode(state.mode);
+    const statPhaseA = (state.mode === 'fighting' || state.mode === 'melee-duel') ? 'fighting' : 'shooting';
+    const effDefA = ENGINE.computeEffectiveDefender(u, statPhaseA, {
+      models: u.models,
+      inCover: Boolean(o.inCover),
+      stealth: Boolean(o.stealth),
+      fnp: o.fnp || null,
+      armorOfContempt: Boolean(o.armorOfContempt),
+      activeAbilities: o.activeAbilities || {},
+      enhancements: o.enhancements || []
+    });
+    const aTChg = effDefA.effT !== effDefA.baseT;
+    const aSvChg = effDefA.effSv !== effDefA.baseSv;
+    const aWChg = effDefA.W !== effDefA.baseW;
+    const aInvChg = effDefA.effInv !== effDefA.baseInv;
+    const aInvDisp = effDefA.effInv ? `${effDefA.effInv}+` : '—';
+    const aBaseInvDisp = effDefA.baseInv ? `${effDefA.baseInv}+` : '—';
 
     // Map active effective weapon snapshots by weapon id
     const effMap = new Map();
@@ -1584,9 +1799,7 @@
       }
     }
 
-    const atkAbilities = (u.abilities || []).filter((ab) => ab.role === 'attacker' || ab.role === 'both');
-    const atkSideCatalog = state.enhancementCatalog.filter((e) => e.role === 'attacker' || e.role === 'both');
-    const atkEnhElig = ENGINE.getUnitEnhancementEligibility(u, CODEX, atkSideCatalog);
+    const atkEnhElig = ENGINE.getUnitEnhancementEligibility(u, CODEX, state.enhancementCatalog);
     const chargeProb = charge2D6Prob(state.options.charge.distance, state.options.charge.reroll);
 
     const advAtkOpen = o.hitMod !== 0 || o.woundMod !== 0 || o.hitReroll !== 'none' || o.woundReroll !== 'none' || o.critHitOn !== 6 || o.indirectFire || o.lethalMode !== 'optimal' || Boolean(o.fightOnDeathOn) || Boolean(o.fnp) || Boolean(o.armorOfContempt);
@@ -1617,10 +1830,22 @@
           </div>
           <div class="statline-grid">
             <div class="stat-cell" title="Movement — inches moved per turn"><div class="stat-label">M</div><div class="stat-val">${esc(u.stats.M)}</div></div>
-            <div class="stat-cell" title="Toughness — compared against attacker Strength to wound"><div class="stat-label">T</div><div class="stat-val">${u.stats.T}</div></div>
-            <div class="stat-cell" title="Armor Save — modified by weapon AP"><div class="stat-label">Sv</div><div class="stat-val">${u.stats.Sv}+</div></div>
-            <div class="stat-cell" title="Invulnerable Save — ignores AP"><div class="stat-label">InSv</div><div class="stat-val">${u.stats.Inv ? u.stats.Inv + '+' : '—'}</div></div>
-            <div class="stat-cell" title="Wounds per model"><div class="stat-label">W</div><div class="stat-val">${u.stats.W}</div></div>
+            <div class="stat-cell ${aTChg ? 'modified' : ''}" title="${aTChg ? `Base T${effDefA.baseT} → Effective T${effDefA.effT}` : 'Toughness — compared against attacker Strength to wound'}">
+              <div class="stat-label">T</div><div class="stat-val">${effDefA.effT}</div>
+              ${aTChg ? `<div class="stat-diff">base ${effDefA.baseT}</div>` : ''}
+            </div>
+            <div class="stat-cell ${aSvChg ? 'modified' : ''}" title="${aSvChg ? `Base Sv ${effDefA.baseSv}+ → Effective Sv ${effDefA.effSv}+` : 'Armor Save — modified by weapon AP'}">
+              <div class="stat-label">Sv</div><div class="stat-val">${effDefA.effSv}+</div>
+              ${aSvChg ? `<div class="stat-diff">base ${effDefA.baseSv}+</div>` : ''}
+            </div>
+            <div class="stat-cell ${aInvChg ? 'modified' : ''}" title="${esc(effDefA.invNotes.join(' · ') || 'Invulnerable Save — ignores AP')}">
+              <div class="stat-label">InSv</div><div class="stat-val">${aInvDisp}</div>
+              ${aInvChg ? `<div class="stat-diff">base ${aBaseInvDisp}</div>` : (effDefA.invRangedOnly ? `<div class="stat-diff">Ranged</div>` : '')}
+            </div>
+            <div class="stat-cell ${aWChg ? 'modified' : ''}" title="${aWChg ? `Base W ${effDefA.baseW} → Effective W ${effDefA.W}` : 'Wounds per model'}">
+              <div class="stat-label">W</div><div class="stat-val">${effDefA.W}</div>
+              ${aWChg ? `<div class="stat-diff">base ${effDefA.baseW}</div>` : ''}
+            </div>
             <div class="stat-cell" title="Leadership (Battle-Shock test)"><div class="stat-label">Ld</div><div class="stat-val">${esc(u.stats.Ld)}</div></div>
             <div class="stat-cell" title="Objective Control per model"><div class="stat-label">OC</div><div class="stat-val">${u.stats.OC}</div></div>
           </div>
@@ -1648,7 +1873,7 @@
           </span>
         ` : ''}
         <span style="font-size:12px;color:var(--muted);font-family:var(--font-mono);">
-          Unit Pool: <strong>${u.models * u.stats.W + ((u.attachedLeaders || (u.attachedLeader ? [u.attachedLeader] : [])).reduce((s, c) => s + (c.models || 1) * (c.stats.W || 4), 0))} W</strong> (${u.models}×${u.stats.W}W${(u.attachedLeaders || (u.attachedLeader ? [u.attachedLeader] : [])).map((c) => ` + ${c.isSupport ? '✚' : '👑'}${c.stats.W}W`).join('')})
+          Unit Pool: <strong>${u.models * effDefA.W + (effDefA.leaderModels || 0) * (effDefA.leaderW || 0)} W</strong> (${u.models}×${effDefA.W}W${(u.attachedLeaders || (u.attachedLeader ? [u.attachedLeader] : [])).map((c) => ` + ${c.isSupport ? '✚' : '👑'}${effDefA.leaderW || c.stats.W}W`).join('')})${effDefA.fnp ? ` · <strong>${effDefA.fnp}+++ FNP</strong>` : ''}${effDefA.damageMod === 'half' ? ' · <strong>Half Dmg</strong>' : (effDefA.damageMod === 'minus1' ? ' · <strong>-1 Dmg</strong>' : '')}
         </span>
       </div>
 
@@ -1658,22 +1883,10 @@
       <!-- Official 11th Ed Firing Deck X Mix-and-Match Embarked Passengers (Rule 24.14) -->
       ${renderFiringDeckPanelHTML('attacker', u)}
 
-      <!-- Unit & Faction Abilities Toggles -->
-      ${atkAbilities.length ? `
-        <div class="section-subhead"><span>Unit &amp; Faction Abilities</span></div>
-        <div class="toggle-group">
-          ${atkAbilities.map((ab) => {
-            const on = ab.id in o.activeAbilities ? o.activeAbilities[ab.id] : ab.defaultActive;
-            const disabledByCharge = ab.requiresCharge && !o.charged;
-            return `<button class="toggle-chip ${on && !disabledByCharge ? 'on' : ''}" data-atk-ab="${esc(ab.id)}" title="${esc(ab.description)}">
-              <span class="dot"></span>
-              <span>${esc(ab.name)}${disabledByCharge ? ' (Needs Charge)' : ''}</span>
-            </button>`;
-          }).join('')}
-        </div>
-      ` : ''}
+      <!-- Needed (Built-In) & Optional Unit / Faction Abilities -->
+      ${renderUnitAbilitiesSectionHTML('attacker', u, o)}
 
-      <!-- Enhancements (Official 11th Ed Eligibility Enforced!) -->
+      <!-- Enhancements (Official 11th Ed Eligibility Enforced — Offensive + Defensive supported!) -->
       <div class="section-subhead">
         <span>Detachment Enhancements (${o.enhancements.length})${atkEnhElig.canTakeAny && atkEnhElig.charBearerNames.length ? ` <span class="enh-elig-pill">★ ${esc(atkEnhElig.charBearerNames.join(' / '))}</span>` : (atkEnhElig.canTakeAny && atkEnhElig.upgradeCount > 0 ? ` <span class="enh-elig-pill">★ ${atkEnhElig.upgradeCount} Unit Upgrade${atkEnhElig.upgradeCount === 1 ? '' : 's'}</span>` : '')}</span>
         <div style="display:flex;gap:6px;align-items:center;">
@@ -1683,14 +1896,14 @@
       </div>
       <div class="enh-bar">
         ${o.enhancements.length ? o.enhancements.map((en) => `
-          <span class="enh-chip" title="${esc(en.description)}">
+          <span class="enh-chip ${hasCombatEffect(en) ? 'has-fx' : ''}" title="${esc(en.description)}">
             <span>★ ${esc(en.name)}</span>
-            <span style="font-size:11px;color:var(--muted);font-weight:600;">(${esc(en.summary)})</span>
+            <span style="font-size:11px;color:${hasCombatEffect(en) ? 'var(--primary)' : 'var(--muted)'};font-weight:700;">(${esc(en.summary)})</span>
             ${en.pts ? `<span class="enh-pts">${en.pts}pts</span>` : ''}
             <button type="button" class="enh-rm" data-rm-atk-enh="${esc(en.id)}" title="Remove ${esc(en.name)}" aria-label="Remove ${esc(en.name)}">×</button>
           </span>
         `).join('') : (atkEnhElig.canTakeAny
-          ? `<span style="font-size:12px;color:var(--dim);">No enhancements equipped — click <strong>＋ Add Enhancement</strong> (${atkEnhElig.eligibleCount} official 11th Ed eligible).</span>`
+          ? `<span style="font-size:12px;color:var(--dim);">No enhancements equipped — click <strong>＋ Add Enhancement</strong> (${atkEnhElig.eligibleCount} official 11th Ed eligible${isDuel ? ' · Off + Def' : ''}).</span>`
           : `<span class="enh-inelig-note">🚫 ${esc(atkEnhElig.reason)}</span>`)}
       </div>
 
@@ -2127,7 +2340,6 @@
     const sim = state.simResults;
     const effDef = (state.mode === 'fighting' || state.mode === 'melee-duel') ? sim.effDefFight : sim.effDefShoot;
     const fCol = factionColor(u.faction);
-    const defAbilities = (u.abilities || []).filter((ab) => ab.role === 'defender' || ab.role === 'both');
 
     const tChanged = effDef.effT !== effDef.baseT;
     const svChanged = effDef.effSv !== effDef.baseSv;
@@ -2240,27 +2452,16 @@
       <!-- Official 11th Ed Firing Deck X Mix-and-Match Embarked Passengers (Rule 24.14) -->
       ${renderFiringDeckPanelHTML('defender', u)}
 
-      <!-- Defender Datasheet Abilities -->
-      ${defAbilities.length ? `
-        <div class="section-subhead"><span>Defender Datasheet Abilities</span></div>
-        <div class="toggle-group">
-          ${defAbilities.map((ab) => {
-            const on = ab.id in o.activeAbilities ? o.activeAbilities[ab.id] : ab.defaultActive;
-            return `<button class="toggle-chip ${on ? 'def-on' : ''}" data-def-ab="${esc(ab.id)}" title="${esc(ab.description)}">
-              <span class="dot"></span>
-              <span>${esc(ab.name)}</span>
-            </button>`;
-          }).join('')}
-        </div>
-      ` : ''}
+      <!-- Needed (Built-In) & Optional Defender / Unit B Abilities -->
+      ${renderUnitAbilitiesSectionHTML('defender', u, o)}
 
-      <!-- Defender Enhancements (Official 11th Ed Eligibility Enforced!) -->
+      <!-- Unit B / Defender Enhancements (Official 11th Ed Eligibility Enforced — Offensive + Defensive supported!) -->
       ${(() => {
-        const defSideCatalog = state.enhancementCatalog.filter((e) => e.role === 'defender' || e.role === 'both');
-        const defEnhElig = ENGINE.getUnitEnhancementEligibility(u, CODEX, defSideCatalog);
+        const isDuel = isDuelMode(state.mode);
+        const defEnhElig = ENGINE.getUnitEnhancementEligibility(u, CODEX, state.enhancementCatalog);
         return `
       <div class="section-subhead">
-        <span>Defender Enhancements (${o.enhancements.length})${defEnhElig.canTakeAny && defEnhElig.charBearerNames.length ? ` <span class="enh-elig-pill">★ ${esc(defEnhElig.charBearerNames.join(' / '))}</span>` : (defEnhElig.canTakeAny && defEnhElig.upgradeCount > 0 ? ` <span class="enh-elig-pill">★ ${defEnhElig.upgradeCount} Unit Upgrade${defEnhElig.upgradeCount === 1 ? '' : 's'}</span>` : '')}</span>
+        <span>Detachment Enhancements (${o.enhancements.length})${defEnhElig.canTakeAny && defEnhElig.charBearerNames.length ? ` <span class="enh-elig-pill">★ ${esc(defEnhElig.charBearerNames.join(' / '))}</span>` : (defEnhElig.canTakeAny && defEnhElig.upgradeCount > 0 ? ` <span class="enh-elig-pill">★ ${defEnhElig.upgradeCount} Unit Upgrade${defEnhElig.upgradeCount === 1 ? '' : 's'}</span>` : '')}</span>
         <div style="display:flex;gap:6px;align-items:center;">
           ${o.enhancements.length ? `<button type="button" class="btn btn-sm" id="btnClearDefEnh" style="color:var(--danger);padding:2px 7px;">Clear</button>` : ''}
           <button type="button" class="btn btn-sm" id="btnAddDefEnh" ${defEnhElig.canTakeAny ? 'style="border-color:var(--both);color:var(--both);"' : 'disabled title="' + esc(defEnhElig.reason) + '" style="opacity:0.55;cursor:not-allowed;"'}>${defEnhElig.canTakeAny ? '＋ Add Enhancement' : '🚫 Ineligible'}</button>
@@ -2268,14 +2469,14 @@
       </div>
       <div class="enh-bar">
         ${o.enhancements.length ? o.enhancements.map((en) => `
-          <span class="enh-chip" title="${esc(en.description)}">
+          <span class="enh-chip ${hasCombatEffect(en) ? 'has-fx' : ''}" title="${esc(en.description)}">
             <span>★ ${esc(en.name)}</span>
-            <span style="font-size:11px;color:var(--muted);font-weight:600;">(${esc(en.summary)})</span>
+            <span style="font-size:11px;color:${hasCombatEffect(en) ? 'var(--primary)' : 'var(--muted)'};font-weight:700;">(${esc(en.summary)})</span>
             ${en.pts ? `<span class="enh-pts">${en.pts}pts</span>` : ''}
             <button type="button" class="enh-rm" data-rm-def-enh="${esc(en.id)}" title="Remove ${esc(en.name)}" aria-label="Remove ${esc(en.name)}">×</button>
           </span>
         `).join('') : (defEnhElig.canTakeAny
-          ? `<span style="font-size:12px;color:var(--dim);">No defensive enhancements equipped — click <strong>＋ Add Enhancement</strong> (${defEnhElig.eligibleCount} official 11th Ed eligible).</span>`
+          ? `<span style="font-size:12px;color:var(--dim);">No enhancements equipped — click <strong>＋ Add Enhancement</strong> (${defEnhElig.eligibleCount} official 11th Ed eligible${isDuel ? ' · Off + Def' : ''}).</span>`
           : `<span class="enh-inelig-note">🚫 ${esc(defEnhElig.reason)}</span>`)}
       </div>`;
       })()}
@@ -2365,8 +2566,10 @@
         T<strong>${effDef.effT}</strong> · Sv <strong>${effDef.effSv}+</strong>${effDef.effInv ? ` / <strong>${effDef.effInv}++</strong>` : ''} · W <strong>${effDef.W}</strong>
         ${effDef.fnp ? ` · <strong>${effDef.fnp}+++ FNP</strong>` : ''}
         ${effDef.stealth ? ' · <span style="color:var(--info)">Stealth (Cover BS-1, immune to Ignores Cover)</span>' : (effDef.inCover ? ' · <span style="color:var(--info)">Benefit of Cover (BS-1 vs Ranged)</span>' : '')}
-        ${effDef.dutyEternalActive ? ' · <span style="color:var(--primary)">Duty Eternal (-1 Wound if S > T)</span>' : ''}
-        ${effDef.armorOfContempt ? ' · <span style="color:var(--primary)">AoC (Worsen AP 1)</span>' : ''}
+        ${effDef.dutyEternalActive ? ' · <span style="color:var(--primary)">-1 Wound if S &gt; T</span>' : ''}
+        ${effDef.minusOneToWound ? ' · <span style="color:var(--primary)">-1 Wound (Def)</span>' : ''}
+        ${effDef.defHitPenalty ? ' · <span style="color:var(--primary)">-1 Hit (Def)</span>' : ''}
+        ${effDef.armorOfContempt ? ' · <span style="color:var(--primary)">Worsen AP 1</span>' : ''}
         ${effDef.damageMod === 'half' ? ' · <span style="color:var(--both)">Half Dmg</span>' : effDef.damageMod === 'minus1' ? ' · <span style="color:var(--both)">-1 Dmg</span>' : ''}
       </div>
 
@@ -3971,16 +4174,18 @@
   function openEnhancementsModal(side) {
     const unit = side === 'attacker' ? state.attacker : state.defender;
     const equippedList = side === 'attacker' ? state.options.attacker.enhancements : state.options.defender.enhancements;
+    const isDuel = isDuelMode(state.mode);
     document.getElementById('enhancementsModalTitle').textContent =
-      `Add or Remove Enhancements — ${side === 'attacker' ? 'Attacker' : 'Defender'}: ${unit.name}`;
+      `Add or Remove Enhancements — ${side === 'attacker' ? 'Unit A' : 'Unit B'}: ${unit.name}`;
 
     const body = document.getElementById('enhancementsModalBody');
     let activeTab = 'library'; // 'library' | 'custom'
-    let filterMode = 'eligible'; // 'eligible' | 'faction' | 'all' | 'custom'
+    let filterMode = 'eligible'; // 'eligible' | 'faction' | 'custom'
+    let roleFilter = isDuel ? 'all' : 'all'; // 'all' | 'attacker' | 'defender'
+    let customRole = side; // 'attacker' | 'defender' | 'both'
     let searchText = '';
 
-    const sideEligibleBase = state.enhancementCatalog.filter((e) => e.role === side || e.role === 'both');
-    const unitEnhStatus = ENGINE.getUnitEnhancementEligibility(unit, CODEX, sideEligibleBase);
+    const unitEnhStatus = ENGINE.getUnitEnhancementEligibility(unit, CODEX, state.enhancementCatalog);
     const isEquipped = (id) => equippedList.some((e) => e.id === id);
 
     const toggleEquip = (enhObj) => {
@@ -4024,8 +4229,9 @@
     const renderModal = () => {
       const smChapters = new Set(['Blood Angels', 'Dark Angels', 'Space Wolves', 'Black Templars', 'Deathwatch']);
       const matchingCatalog = state.enhancementCatalog.filter((en) => {
-        const roleOk = en.role === side || en.role === 'both';
-        if (!roleOk) return false;
+        const eRole = en.role || 'both';
+        if (roleFilter === 'attacker' && eRole !== 'attacker' && eRole !== 'both') return false;
+        if (roleFilter === 'defender' && eRole !== 'defender' && eRole !== 'both') return false;
         const chk = ENGINE.canUnitTakeEnhancement(unit, en, CODEX);
         if (filterMode === 'eligible' && !chk.eligible) return false;
         if (filterMode === 'faction') {
@@ -4045,14 +4251,23 @@
         }
         return true;
       });
-      // Sort eligible enhancements first when browsing faction/all
+      // Sort: 1) Eligible first, 2) Live Dice Combat Effect first, 3) Matching side role first, 4) Name
       matchingCatalog.sort((a, b) => {
         const ea = ENGINE.canUnitTakeEnhancement(unit, a, CODEX).eligible ? 0 : 1;
         const eb = ENGINE.canUnitTakeEnhancement(unit, b, CODEX).eligible ? 0 : 1;
         if (ea !== eb) return ea - eb;
+        const fa = hasCombatEffect(a) ? 0 : 1;
+        const fb = hasCombatEffect(b) ? 0 : 1;
+        if (fa !== fb) return fa - fb;
+        if (!isDuel) {
+          const ra = (a.role === side || a.role === 'both') ? 0 : 1;
+          const rb = (b.role === side || b.role === 'both') ? 0 : 1;
+          if (ra !== rb) return ra - rb;
+        }
         return a.name.localeCompare(b.name);
       });
       const shownCatalog = matchingCatalog.slice(0, 90);
+      const liveFxCount = matchingCatalog.filter((en) => hasCombatEffect(en)).length;
 
       const enhValidation = ENGINE.validateUnitEnhancements ? ENGINE.validateUnitEnhancements(unit, equippedList, CODEX) : { valid: true, issues: [], maxCharBearers: unitEnhStatus.charBearerNames.length, assignments: [] };
       const capText = unitEnhStatus.charBearerNames.length
@@ -4075,7 +4290,7 @@
             </button>
           </div>
           <span style="font-size:12px;color:var(--muted);">
-            Currently equipped: <strong style="color:var(--both)">${equippedList.length}</strong>
+            Currently equipped: <strong style="color:var(--both)">${equippedList.length}</strong> · Live dice effects: <strong style="color:var(--success)">${liveFxCount}</strong>
           </span>
         </div>
 
@@ -4083,8 +4298,9 @@
           <div class="enh-bar" style="padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;margin-bottom:12px;">
             <span style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;">Equipped:</span>
             ${equippedList.map((en) => `
-              <span class="enh-chip">
+              <span class="enh-chip ${hasCombatEffect(en) ? 'has-fx' : ''}">
                 <span>★ ${esc(en.name)}</span>
+                <span style="font-size:11px;color:var(--primary);font-weight:700;">(${esc(en.summary)})</span>
                 <button type="button" class="enh-rm" data-modal-rm-enh="${esc(en.id)}">×</button>
               </span>
             `).join('')}
@@ -4092,12 +4308,17 @@
         ` : ''}
 
         ${activeTab === 'library' ? `
-          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">
-            <input type="text" id="inpEnhSearch" value="${esc(searchText)}" placeholder="Search enhancements (e.g. Fire Discipline, Artificer, FNP, Stealth)…" style="flex:1;min-width:200px;" />
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
+            <input type="text" id="inpEnhSearch" value="${esc(searchText)}" placeholder="Search enhancements (e.g. Fire Discipline, Artificer, Memento, FNP, Stealth)…" style="flex:1;min-width:200px;" />
             <div class="tab-strip">
               <button type="button" class="tab-btn ${filterMode === 'eligible' ? 'active' : ''}" data-enh-filter="eligible">✓ Eligible (${unitEnhStatus.eligibleCount})</button>
               <button type="button" class="tab-btn ${filterMode === 'faction' ? 'active' : ''}" data-enh-filter="faction">${esc(unit.faction)} (All)</button>
               <button type="button" class="tab-btn ${filterMode === 'custom' ? 'active' : ''}" data-enh-filter="custom">Custom</button>
+            </div>
+            <div class="tab-strip">
+              <button type="button" class="tab-btn ${roleFilter === 'all' ? 'active' : ''}" data-enh-role="all">All Roles</button>
+              <button type="button" class="tab-btn ${roleFilter === 'attacker' ? 'active' : ''}" data-enh-role="attacker">⚔️ Offensive</button>
+              <button type="button" class="tab-btn ${roleFilter === 'defender' ? 'active' : ''}" data-enh-role="defender">🛡️ Defensive</button>
             </div>
           </div>
 
@@ -4110,20 +4331,24 @@
                 const who = ENGINE.getEnhancementWhoCanTake ? ENGINE.getEnhancementWhoCanTake(en, CODEX, state.catalog) : null;
                 const willSwap = !eq && chk.eligible && !chk.isUpgrade && equippedList.length === 1 && enhValidation.maxCharBearers === 1;
                 const slotFull = !eq && chk.eligible && !willSwap && ENGINE.validateUnitEnhancements && !ENGINE.validateUnitEnhancements(unit, [...equippedList, en], CODEX).valid;
+                const hasFx = hasCombatEffect(en);
+                const roleBadge = en.role === 'defender' ? '🛡️ DEF' : (en.role === 'attacker' ? '⚔️ OFF' : '⚔️🛡️ BOTH');
                 return `
-                  <div class="enh-card ${eq ? 'equipped' : ''} ${!chk.eligible && !eq ? 'ineligible' : ''}">
+                  <div class="enh-card ${eq ? 'equipped' : ''} ${!chk.eligible && !eq ? 'ineligible' : ''} ${hasFx ? 'has-live-fx' : ''}">
                     <div>
                       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:4px;">
                         <strong style="font-size:13px;">${esc(en.name)}</strong>
                         <span class="edition-pill" style="font-size:10px;">${en.pts ? en.pts + ' pts' : 'Custom'}</span>
                       </div>
                       <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">
-                        ${esc(en.faction)} · ${esc(en.detachment || 'Detachment')} · ${esc(en.phase.toUpperCase())}
+                        ${roleBadge} · ${esc(en.faction)} · ${esc(en.detachment || 'Detachment')} · ${esc((en.phase || 'both').toUpperCase())}
                         ${chk.isUpgrade ? ' · <strong style="color:#38bdf8;">11TH ED UPGRADE</strong>' : ''}
                       </div>
                       ${chk.restriction ? `<div class="enh-card-restr ${chk.eligible ? 'ok' : 'no'}">${chk.eligible ? '✓' : '🚫'} ${esc(chk.restriction)}</div>` : ''}
                       ${who && who.eligibleUnits.length ? `<div class="enh-card-who"><strong>Can take:</strong> ${esc(who.eligibleUnits.slice(0, 4).join(', '))}${who.eligibleUnits.length > 4 ? ` +${who.eligibleUnits.length - 4} more` : ''}</div>` : ''}
-                      <div style="font-size:12px;font-weight:750;color:var(--primary);margin-bottom:4px;">${esc(en.summary)}</div>
+                      ${hasFx
+                        ? `<div class="enh-fx-badge live">⚡ Live Dice: ${esc(en.summary)}${en.requiresCharge ? ' (On Charge)' : ''}</div>`
+                        : `<div class="enh-fx-badge util">📖 Tactical / Tabletop Utility (no direct dice stat mod)</div>`}
                       <div style="font-size:12px;color:var(--muted);">${esc(en.description)}</div>
                     </div>
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px;">
@@ -4136,7 +4361,7 @@
                 `;
               }).join('')}
             </div>
-          ` : `<div class="empty-note">No eligible enhancements match for <strong>${esc(unit.name)}</strong>. ${!unitEnhStatus.canTakeAny ? esc(unitEnhStatus.reason) : 'Clear search or switch to ' + esc(unit.faction) + ' (All) to preview detachment restrictions.'}</div>`}
+          ` : `<div class="empty-note">No eligible enhancements match for <strong>${esc(unit.name)}</strong>. ${!unitEnhStatus.canTakeAny ? esc(unitEnhStatus.reason) : 'Clear search or switch filters above to preview detachment restrictions.'}</div>`}
         ` : `
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px;">
             <div class="editor-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">
@@ -4149,6 +4374,14 @@
                 <input type="number" id="cePts" min="0" max="100" value="20" />
               </div>
               <div class="editor-field">
+                <label>Role</label>
+                <select id="ceRole">
+                  <option value="attacker" ${customRole === 'attacker' ? 'selected' : ''}>⚔️ Offensive</option>
+                  <option value="defender" ${customRole === 'defender' ? 'selected' : ''}>🛡️ Defensive</option>
+                  <option value="both" ${customRole === 'both' ? 'selected' : ''}>⚔️🛡️ Both (Hybrid)</option>
+                </select>
+              </div>
+              <div class="editor-field">
                 <label>Phase</label>
                 <select id="cePhase">
                   <option value="both">Both Shooting &amp; Fighting</option>
@@ -4158,8 +4391,8 @@
               </div>
             </div>
 
-            ${side === 'attacker' ? `
-              <div class="section-subhead"><span>Offensive Bonuses</span></div>
+            ${customRole === 'attacker' || customRole === 'both' ? `
+              <div class="section-subhead"><span>⚔️ Offensive Bonuses</span></div>
               <div class="editor-grid">
                 <div class="editor-field"><label>Attacks (+A)</label><input type="number" id="ceAtk" min="-5" max="10" value="0" /></div>
                 <div class="editor-field"><label>Strength (+S)</label><input type="number" id="ceStr" min="-5" max="10" value="0" /></div>
@@ -4186,8 +4419,10 @@
                   </select>
                 </div>
               </div>
-            ` : `
-              <div class="section-subhead"><span>Defensive Bonuses</span></div>
+            ` : ''}
+
+            ${customRole === 'defender' || customRole === 'both' ? `
+              <div class="section-subhead"><span>🛡️ Defensive Bonuses</span></div>
               <div class="editor-grid">
                 <div class="editor-field"><label>Toughness (+T)</label><input type="number" id="ceT" min="-2" max="6" value="0" /></div>
                 <div class="editor-field"><label>Wounds (+W)</label><input type="number" id="ceW" min="0" max="10" value="0" /></div>
@@ -4216,7 +4451,7 @@
                   </select>
                 </div>
               </div>
-            `}
+            ` : ''}
 
             <div class="editor-field" style="margin-bottom:12px;">
               <label>Description</label>
@@ -4235,6 +4470,13 @@
       body.querySelectorAll('[data-enh-filter]').forEach((btn) => {
         btn.addEventListener('click', () => { filterMode = btn.dataset.enhFilter; renderModal(); });
       });
+      body.querySelectorAll('[data-enh-role]').forEach((btn) => {
+        btn.addEventListener('click', () => { roleFilter = btn.dataset.enhRole; renderModal(); });
+      });
+      const selCeRole = body.querySelector('#ceRole');
+      if (selCeRole) {
+        selCeRole.addEventListener('change', (e) => { customRole = e.target.value; renderModal(); });
+      }
       const inpSearch = body.querySelector('#inpEnhSearch');
       if (inpSearch) {
         inpSearch.addEventListener('input', (e) => {
@@ -4280,7 +4522,7 @@
           const effect = {};
           const parts = [];
 
-          if (side === 'attacker') {
+          if (customRole === 'attacker' || customRole === 'both') {
             const a = parseInt(body.querySelector('#ceAtk').value, 10) || 0;
             const s = parseInt(body.querySelector('#ceStr').value, 10) || 0;
             const ap = parseInt(body.querySelector('#ceAp').value, 10) || 0;
@@ -4301,7 +4543,8 @@
               effect.grantAbility = abVal ? { id: abId, value: Number(abVal) } : { id: abId };
               parts.push(`[${abId}${abVal ? ' ' + abVal : ''}]`);
             }
-          } else {
+          }
+          if (customRole === 'defender' || customRole === 'both') {
             const t = parseInt(body.querySelector('#ceT').value, 10) || 0;
             const w = parseInt(body.querySelector('#ceW').value, 10) || 0;
             const sv = body.querySelector('#ceSv').value;
@@ -4326,7 +4569,7 @@
             faction: unit.faction,
             detachment: 'Custom Enhancement',
             pts,
-            role: side,
+            role: customRole,
             phase,
             summary,
             description: desc || summary,

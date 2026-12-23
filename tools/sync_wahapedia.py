@@ -1355,22 +1355,818 @@ def build_weapons_for_datasheet(wargear_rows, loadout_html, start_models, comp_r
     return weapons
 
 
-def parse_unit_abilities(ds_ab_rows, abils_ref):
-    """Extract functional 11th Ed defensive/core abilities (Stealth, FNP X+) + concise datasheet traits."""
+def html_to_clauses(raw_html):
+    """Split Wahapedia HTML into clean clause strings preserving <li> and <br> bullet boundaries."""
+    if not raw_html:
+        return []
+    s = re.sub(r"<\s*li[^>]*>", "\n| ", raw_html, flags=re.I)
+    s = re.sub(r"</\s*(?:li|p|div|tr|ul|ol)\s*>", "\n", s, flags=re.I)
+    s = re.sub(r"<\s*br\s*/?\s*>", "\n", s, flags=re.I)
+    s = re.sub(r"<[^>]+>", "", s)
+    s = html.unescape(s)
+    s = s.replace("’", "'").replace("–", "—").replace("“", '"').replace("”", '"')
+    clauses = []
+    for line in s.splitlines():
+        line = re.sub(r"\s+", " ", line).strip()
+        if line:
+            clauses.append(line)
+    return clauses
+
+
+TARGET_KW_VOCAB = (
+    "CHARACTER", "MONSTER", "VEHICLE", "INFANTRY", "PSYKER", "TITANIC",
+    "FORTIFICATION", "MOUNTED", "BEAST", "SWARM", "FLY", "DAEMON",
+    "WALKER", "PRIMARCH", "TERMINATOR", "BATTLESUIT",
+)
+
+
+def _extract_target_keywords(text):
+    """Extract required or excluded target keywords from phrases like 'target an enemy MONSTER/VEHICLE unit'."""
+    req = []
+    excl = []
+    # Excluded target keywords: "(excluding MONSTER/VEHICLE units)" or "excluding MONSTER and VEHICLE"
+    for m in re.finditer(r"excluding\s+([^).;]+)", text, flags=re.I):
+        seg = m.group(1)
+        # Skip non-target exclusions like "excluding [Psychic] attacks" or "excluding AIRCRAFT models"
+        if "attack" in seg.lower() or "weapon" in seg.lower():
+            continue
+        for kw in TARGET_KW_VOCAB:
+            if re.search(rf"\b{kw}S?\b", seg, flags=re.I) and kw not in excl:
+                excl.append(kw)
+    # Required target keywords: "target(s/ing) a(n) (enemy) CHARACTER/MONSTER/VEHICLE unit"
+    for m in re.finditer(r"target(?:s|ing)?\s+(?:an?\s+)?(?:enemy\s+)?([A-Za-z0-9/,\-\s]{3,65}?)\s+(?:units?|models?)\b", text, flags=re.I):
+        seg = m.group(1)
+        if "this " in seg.lower() or "friendly " in seg.lower() or "excluding" in seg.lower():
+            continue
+        for kw in TARGET_KW_VOCAB:
+            if re.search(rf"\b{kw}S?\b", seg, flags=re.I) and kw not in req and kw not in excl:
+                req.append(kw)
+    return req, excl
+
+
+def _add_grant_ability(eff, ab_obj):
+    """Append a weapon ability to eff['grantAbilities'] without duplicates."""
+    lst = eff.setdefault("grantAbilities", [])
+    for ex in lst:
+        if ex.get("id") == ab_obj.get("id") and ex.get("keyword") == ab_obj.get("keyword") and ex.get("condition") == ab_obj.get("condition"):
+            if ab_obj.get("value") and not ex.get("value"):
+                ex["value"] = ab_obj["value"]
+            return
+    lst.append(ab_obj)
+
+
+def _format_effect_summary(eff, phase):
+    """Create a crisp human-readable combat badge summary from a parsed engine effect dict."""
+    parts = []
+    if eff.get("attacksMod"):
+        v = eff["attacksMod"]
+        parts.append(f"{'+' if v > 0 else ''}{v} A")
+    if eff.get("strengthMod"):
+        v = eff["strengthMod"]
+        parts.append(f"{'+' if v > 0 else ''}{v} S")
+    if eff.get("apMod"):
+        v = eff["apMod"]
+        parts.append(f"AP {v}" if v < 0 else f"AP +{v}")
+    if eff.get("damageMod"):
+        v = eff["damageMod"]
+        parts.append(f"+{v} D")
+    if eff.get("bsImprove"):
+        parts.append(f"+{eff['bsImprove']} BS")
+    if eff.get("wsImprove"):
+        parts.append(f"+{eff['wsImprove']} WS")
+    if eff.get("hitMod"):
+        v = eff["hitMod"]
+        parts.append(f"{'+' if v > 0 else ''}{v} Hit")
+    if eff.get("woundMod"):
+        v = eff["woundMod"]
+        parts.append(f"{'+' if v > 0 else ''}{v} Wound")
+    if eff.get("targetToughnessMod"):
+        parts.append(f"{eff['targetToughnessMod']} Target T")
+    if eff.get("critHitOn"):
+        parts.append(f"Crit Hit {eff['critHitOn']}+")
+    if eff.get("critWoundOn"):
+        parts.append(f"Crit Wound {eff['critWoundOn']}+")
+    if eff.get("hitReroll") == "ones":
+        parts.append("RR Hit 1s")
+    elif eff.get("hitReroll") == "failed":
+        parts.append("RR Hits")
+    if eff.get("woundReroll") == "ones":
+        parts.append("RR Wound 1s")
+    elif eff.get("woundReroll") == "failed":
+        parts.append("RR Wounds")
+    if eff.get("damageReroll"):
+        parts.append("RR Dmg")
+    for ga in eff.get("grantAbilities") or []:
+        gid = ga.get("id", "")
+        if gid == "ANTI":
+            parts.append(f"[ANTI-{ga.get('keyword', '')} {ga.get('value', 4)}+]")
+        elif ga.get("value"):
+            parts.append(f"[{gid} {ga['value']}]")
+        elif ga.get("condition"):
+            parts.append(f"[{gid}: {ga['condition']}]")
+        else:
+            parts.append(f"[{gid}]")
+    if eff.get("targetKeyword"):
+        parts.append(f"vs {'/'.join(eff['targetKeyword'])}")
+    elif eff.get("excludeTargetKeyword"):
+        parts.append(f"vs non-{'/'.join(eff['excludeTargetKeyword'])}")
+    # Defensive parts
+    if eff.get("toughnessMod"):
+        parts.append(f"+{eff['toughnessMod']} T")
+    if eff.get("woundsMod"):
+        parts.append(f"+{eff['woundsMod']} W")
+    if eff.get("setSv"):
+        parts.append(f"{eff['setSv']}+ Sv")
+    if eff.get("saveMod"):
+        parts.append(f"+{eff['saveMod']} Save")
+    if eff.get("grantInv"):
+        parts.append(f"{eff['grantInv']}++ Inv")
+    if eff.get("invRangedOnly"):
+        parts.append(f"{eff['invRangedOnly']}++ Ranged Inv")
+    if eff.get("grantFnp"):
+        parts.append(f"FNP {eff['grantFnp']}+")
+    if eff.get("grantStealth"):
+        parts.append("Stealth")
+    if eff.get("grantCover"):
+        parts.append("Cover")
+    if eff.get("armorOfContempt"):
+        parts.append("Worsen AP 1")
+    if eff.get("defDamageMod") == "half":
+        parts.append("Half Dmg")
+    elif eff.get("defDamageMod") == "minus1":
+        parts.append("-1 Dmg")
+    if eff.get("defHitPenalty"):
+        parts.append("-1 Hit (Def)")
+    if eff.get("minusOneToWound"):
+        parts.append("-1 Wound (Def)")
+    if eff.get("woundModIfSGtT"):
+        parts.append("-1 Wound if S>T")
+    if eff.get("saveReroll") == "ones":
+        parts.append("RR Save 1s")
+    elif eff.get("saveReroll") == "failed":
+        parts.append("RR Saves")
+    if eff.get("fightsFirst"):
+        parts.append("Fights First")
+    if eff.get("fightOnDeathOn"):
+        v = eff["fightOnDeathOn"]
+        parts.append("Fight on Death" if v == 1 else f"Fight on Death {v}+")
+    if eff.get("shootOnDeathOn"):
+        v = eff["shootOnDeathOn"]
+        parts.append("Shoot on Death" if v == 1 else f"Shoot on Death {v}+")
+
+    if not parts:
+        return ""
+    prefix = ""
+    if phase == "shooting":
+        prefix = "Ranged: "
+    elif phase == "fighting":
+        prefix = "Melee: "
+    return prefix + ", ".join(parts)
+
+
+OFF_KEYS = {
+    "attacksMod", "strengthMod", "apMod", "damageMod", "hitMod", "woundMod",
+    "bsImprove", "wsImprove", "critHitOn", "critWoundOn", "hitReroll",
+    "woundReroll", "damageReroll", "grantAbilities", "targetToughnessMod",
+}
+DEF_KEYS = {
+    "toughnessMod", "woundsMod", "setSv", "saveMod", "grantInv", "invRangedOnly",
+    "grantFnp", "grantStealth", "grantCover", "armorOfContempt", "defDamageMod",
+    "defHitPenalty", "minusOneToWound", "woundModIfSGtT", "saveReroll",
+}
+
+
+def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
+    """
+    Unified 11th Edition Wahapedia Combat Effect Parser for Datasheet Abilities,
+    Detachment Enhancements, and Leader Buffs.
+    Parses clause-by-clause so enemy debuffs, Fire Overwatch, Advance/Charge rolls,
+    and mortal/psychic-only FNP never cause false positives.
+    """
+    plain = strip_html(raw_html or "")
+    clauses = html_to_clauses(raw_html or "")
+    if not plain:
+        return {
+            "effect": {}, "role": "both", "phase": "both", "summary": "",
+            "category": "reference", "defaultActive": False, "requiresCharge": False,
+        }
+
+    # For enhancements, strip the leading bearer restriction sentence ("ADEPTUS CUSTODES model only.")
+    body_text = plain
+    if is_enhancement:
+        restr = extract_enhancement_restriction(plain)
+        if restr and plain.startswith(restr):
+            body_text = plain[len(restr):].lstrip(" .")
+            if clauses and clauses[0].startswith(restr):
+                c0 = clauses[0][len(restr):].lstrip(" .")
+                clauses = ([c0] if c0 else []) + clauses[1:]
+
+    blow = body_text.lower()
+    nlow = (name or "").lower()
+
+    # Early skip for pure non-combat tactical/stratagem/overwatch/fortification rules
+    if (
+        ("fire overwatch stratagem" in blow or "snap shooting" in blow)
+        and "attacks that target this" not in blow
+        and "feel no pain" not in blow
+    ):
+        return {
+            "effect": {}, "role": "both", "phase": "both", "summary": "",
+            "category": "reference", "defaultActive": False, "requiresCharge": False,
+        }
+    if "while an enemy unit is engaged with only fortification" in blow:
+        return {
+            "effect": {}, "role": "both", "phase": "both", "summary": "",
+            "category": "reference", "defaultActive": False, "requiresCharge": False,
+        }
+    # Pure enemy debuff after shooting/fighting ("select one enemy unit hit... that enemy unit has -1 to hit")
+    if re.search(r"select one enemy unit.*?that (?:enemy )?unit (?:has|must|cannot|suffers)", blow) and not re.search(r"(?:this unit's|this model's|the bearer's|models in this unit)\s+(?:ranged |melee )?(?:attacks|weapons)", blow):
+        # Allow debuffs that specifically buff OUR attacks targeting that marked enemy unit!
+        if not re.search(r"(?:this unit's|friendly .*? units'?)\s+(?:ranged |melee )?attacks that target that", blow):
+            return {
+                "effect": {}, "role": "both", "phase": "both", "summary": "",
+                "category": "reference", "defaultActive": False, "requiresCharge": False,
+            }
+
+    # Detect phase from text
+    has_melee = bool(re.search(r"\b(?:melee attacks?|melee weapons?|in the fight phase|selected to fight|close combat)\b", blow))
+    has_ranged = bool(re.search(r"\b(?:ranged attacks?|ranged weapons?|in your shooting phase|selected to shoot|against ranged attacks)\b", blow))
+    phase = "both"
+    if has_melee and not has_ranged:
+        phase = "fighting"
+    elif has_ranged and not has_melee:
+        phase = "shooting"
+
+    eff = {}
+
+    # Track context across bullet lines ("This unit's melee attacks have:" -> "| +3 A." -> "| +2 S.")
+    ctx_mode = "neutral"  # 'off' | 'def' | 'enemy_debuff' | 'neutral'
+    ctx_once_clause = False
+    has_unconditional_branch = False
+
+    for raw_c in clauses:
+        cl = raw_c.lstrip("|•- ").strip()
+        clow = cl.lower()
+        if not cl:
+            continue
+
+        # Skip secondary "Or:" upgrade clauses when we already parsed a base effect
+        if clow.startswith("or:") and eff:
+            continue
+        # Skip "Once per battle" secondary clause inside a passive enhancement if passive effect already parsed
+        # (e.g. Eagle's Eye: "+1 W" passive + once-per-battle 3++ -> keep +1 W passive, don't permanently grant 3++!)
+        if "(once per battle" in clow and eff and is_enhancement:
+            ctx_once_clause = True
+            continue
+        if ctx_once_clause and is_enhancement:
+            continue
+
+        # Update subject context when a new full sentence introduces a subject
+        if re.search(r"(?:ranged |melee )?attacks that target (?:this|that|the bearer'?s?) (?:unit|model|bearer)|when (?:a |an )?(?:ranged |melee )?attacks? (?:is|are) allocated to (?:this|that|the bearer'?s?) (?:unit|model|bearer)|each time (?:a |an )?(?:ranged |melee )?attacks? targets? (?:this|that|the bearer'?s?) (?:unit|model|bearer)", clow):
+            ctx_mode = "def"
+        elif re.search(r"that enemy unit (?:has|suffers|must|is)|enemy units within|enemy models within", clow) and not re.search(r"attacks that target that (?:enemy )?unit", clow):
+            ctx_mode = "enemy_debuff"
+        elif re.search(r"(?:this unit's|this model's|the bearer's|that unit's|that model's|that weapon's|models in (?:this|that|the bearer's) unit'?s?)\s+(?:ranged |melee )?(?:attacks|weapons)|each time (?:a model in (?:this|that) unit|the bearer|this model) makes a(?:n)? (?:ranged |melee )?attack|(?:ranged|melee) weapons equipped by", clow):
+            ctx_mode = "off"
+        elif re.search(r"^(?:this unit|this model|the bearer|models in (?:this|that|the bearer's) unit)\s+(?:has|have|can|gains?)\b", clow):
+            # Could be offensive ("this unit has +1 to hit") or defensive ("this unit has Stealth / 4+ InSv / +1 W")
+            ctx_mode = "neutral"
+
+        if ctx_mode == "enemy_debuff":
+            continue
+
+        # Skip pure roll-type clauses (advance, charge, battle-shock, leadership, desperate escape, hazard, CP)
+        non_attack_roll = bool(
+            re.search(r"\b(?:advance rolls?|charge rolls?|battle-shock|leadership|desperate escape|hazard rolls?|command points?|-1 cp|cp cost|heals?|regains?)\b", clow)
+            and not re.search(r"\b(?:hit rolls?|wound rolls?|saving throws?|damage rolls?|insv|invulnerable|feel no pain|stealth|\[)\b", clow)
+        )
+        if non_attack_roll:
+            continue
+
+        # --- A. DEFENSIVE PATTERNS (explicitly incoming attacks OR intrinsic defensive stats) ---
+        is_def_clause = ctx_mode == "def" or bool(re.search(r"(?:ranged |melee )?attacks? (?:that )?targets? (?:this|that|the bearer'?s?) (?:unit|model|bearer)", clow))
+
+        if is_def_clause:
+            if re.search(r"(?:s(?:trength)?\s+(?:characteristic\s+.*?is\s+)?greater than|higher than).*?(?:-1 to|subtract 1 from)\s+(?:the\s+)?wound rolls?", clow) or re.search(r"(?:-1 to|subtract 1 from)\s+(?:the\s+)?wound rolls?.*?strength.*?greater", clow):
+                eff["woundModIfSGtT"] = -1
+            elif re.search(r"(?:-1 to|subtract 1 from)\s+(?:the\s+)?wound rolls?", clow):
+                eff["minusOneToWound"] = True
+            if re.search(r"(?:-1 to|subtract 1 from)\s+(?:the\s+)?hit rolls?", clow):
+                eff["defHitPenalty"] = -1
+            if re.search(r"(?:-\d+\s+ap\b|worsen\s+(?:the\s+)?(?:armour penetration|ap)\b.*?by\s+\d+)", clow):
+                eff["armorOfContempt"] = True
+            if re.search(r"halve\s+the\s+damage", clow):
+                eff["defDamageMod"] = "half"
+            elif re.search(r"(?:-\d+\s+d\b|subtract\s+1\s+from\s+the\s+damage)", clow):
+                if eff.get("defDamageMod") != "half":
+                    eff["defDamageMod"] = "minus1"
+
+        # Intrinsic defensive traits (valid in neutral or def clauses, NOT enemy debuffs)
+        m_fnp = re.search(r"feel\s+no\s+pain\s+(\d)\+(?!\s+against\s+(?:mortal|psychic))", clow)
+        if m_fnp and "against mortal" not in clow and "against psychic" not in clow:
+            v = int(m_fnp.group(1))
+            if 2 <= v <= 6:
+                eff["grantFnp"] = min(eff.get("grantFnp", 7), v)
+
+        m_inv = re.search(r"\b(\d)\+\s*(?:insv|invulnerable\s+save)", clow)
+        if m_inv and "cannot use" not in clow and "ignore" not in clow:
+            v = int(m_inv.group(1))
+            if 2 <= v <= 6:
+                if "against ranged" in clow:
+                    eff["invRangedOnly"] = min(eff.get("invRangedOnly", 7), v)
+                else:
+                    eff["grantInv"] = min(eff.get("grantInv", 7), v)
+
+        m_sv = re.search(r"(?:\b([23])\+\s*sv\b|save\s+characteristic\s+of\s+([23])\+)", clow)
+        if m_sv:
+            v = int(m_sv.group(1) or m_sv.group(2))
+            eff["setSv"] = min(eff.get("setSv", 7), v)
+
+        if re.search(r"(?:\+1|add\s+1)\s+to\s+saving\s+throws?", clow) and "battle-shock" not in clow:
+            eff["saveMod"] = 1
+
+        if re.search(r"\bstealth\b", clow) and not re.search(r"(?:loses?|cannot|ignore|excluding)\s+(?:the\s+)?stealth", clow):
+            eff["grantStealth"] = True
+
+        if "benefit of cover" in clow and "ignores cover" not in clow and "not fully visible" not in clow and "cannot have" not in clow:
+            eff["grantCover"] = True
+
+        if re.search(r"\bfights?\s+first\b", clow) and "loses" not in clow and "cannot" not in clow:
+            eff["fightsFirst"] = True
+
+        if re.search(r"re-roll\s+(?:a\s+|an\s+)?saving\s+throws?\s+of\s+1", clow):
+            eff["saveReroll"] = "ones"
+        elif re.search(r"re-roll\s+(?:a\s+|an\s+|the\s+)?saving\s+throws?", clow) and "cannot re-roll" not in clow:
+            eff["saveReroll"] = "failed"
+
+        # +N W / +N T on bearer/model/unit (exclude heals & mortal wounds!)
+        if "heal" not in clow and "regain" not in clow and "mortal wound" not in clow:
+            m_w = re.search(r"(?:\+(\d+)\s+w\b|add\s+(\d+)\s+to\s+(?:the\s+)?(?:bearer's\s+|this model's\s+|models in this unit's\s+)?wounds\s+characteristic)", clow)
+            if m_w:
+                v = int(m_w.group(1) or m_w.group(2))
+                if 1 <= v <= 6:
+                    eff["woundsMod"] = max(eff.get("woundsMod", 0), v)
+            m_t = re.search(r"(?:\+(\d+)\s+t\b|add\s+(\d+)\s+to\s+(?:the\s+)?(?:bearer's\s+|this model's\s+|models in this unit's\s+)?toughness\s+characteristic)", clow)
+            if m_t:
+                v = int(m_t.group(1) or m_t.group(2))
+                if 1 <= v <= 4:
+                    eff["toughnessMod"] = max(eff.get("toughnessMod", 0), v)
+
+        # Fight on Death / Shoot on Death
+        if ("do not remove" in clow or "destroyed by a melee attack" in clow or "destroyed by an attack" in clow) and ("has not fought" in clow or "fight after" in clow or "can fight" in clow):
+            mf = re.search(r"on a (\d)\+", clow)
+            eff["fightOnDeathOn"] = int(mf.group(1)) if mf else 1
+        elif ("do not remove" in clow or "is destroyed" in clow) and ("shoot after" in clow or "can shoot" in clow) and "has not fought" not in clow:
+            ms = re.search(r"on a (\d)\+", clow)
+            eff["shootOnDeathOn"] = int(ms.group(1)) if ms else 1
+
+        # --- B. OFFENSIVE PATTERNS (skip when explicitly inside a defensive incoming-attack clause!) ---
+        if is_def_clause:
+            continue
+
+        # 1. Compact 11th Ed multi-stat boosts: "+1 A, S and D", "+2 S, AP and D", "+1 A and S", "+3 A", "+1 AP"
+        for ms in re.finditer(r"\+(\d+)\s+((?:(?:ap|[asd])\b(?:\s*,\s*|\s+and\s+)?)+)", clow):
+            val = int(ms.group(1))
+            if val <= 0 or val > 6:
+                continue
+            stat_tokens = re.findall(r"\b(?:ap|[asd])\b", ms.group(2))
+            # Guard against "+1 A" matching inside "+1 advance" or "+1 S" inside "+1 saving"
+            after_pos = ms.end()
+            tail = clow[after_pos:after_pos + 16]
+            if len(stat_tokens) == 1 and re.match(r"^\s*(?:to\s+|inch|\"|cp|oc|ld|m\b)", tail):
+                continue
+            for tok in stat_tokens:
+                if tok == "a" and "purifying flame" not in blow:
+                    eff["attacksMod"] = max(eff.get("attacksMod", 0), val)
+                elif tok == "s":
+                    eff["strengthMod"] = max(eff.get("strengthMod", 0), val)
+                elif tok == "ap":
+                    eff["apMod"] = min(eff.get("apMod", 0), -val)
+                elif tok == "d":
+                    eff["damageMod"] = max(eff.get("damageMod", 0), val)
+
+        # 2. Classic prose stat boosts (single & multi-stat: "add N to the Attacks and Strength characteristics", "improve the Strength, Attacks, Armour Penetration and Damage characteristics ... by 1", "improve the bearer's Leadership and Wounds characteristics by 1")
+        for mp in re.finditer(
+            r"(?:add\s+(\d+)\s+to|improve)\s+(?:the\s+)?(?:bearer'?s\s+|this model'?s\s+)?((?:(?:attacks|strength|armour penetration|damage|ballistic skill|weapon skill|wounds|toughness|leadership|save)(?:\s*,\s*|\s+and\s+)?)+)\s+characteristics?(?:[^.]{0,80}?by\s+(\d+))?",
+            clow,
+        ):
+            val_s = mp.group(1) or mp.group(3)
+            if not val_s:
+                continue
+            val = int(val_s)
+            if val <= 0 or val > 6:
+                continue
+            stat_phrase = mp.group(2)
+            if "attacks" in stat_phrase and "purifying flame" not in blow:
+                eff["attacksMod"] = max(eff.get("attacksMod", 0), val)
+            if "strength" in stat_phrase:
+                eff["strengthMod"] = max(eff.get("strengthMod", 0), val)
+            if "armour penetration" in stat_phrase:
+                eff["apMod"] = min(eff.get("apMod", 0), -val)
+            if "damage" in stat_phrase:
+                eff["damageMod"] = max(eff.get("damageMod", 0), val)
+            if "ballistic skill" in stat_phrase:
+                eff["bsImprove"] = max(eff.get("bsImprove", 0), val)
+            if "weapon skill" in stat_phrase:
+                eff["wsImprove"] = max(eff.get("wsImprove", 0), val)
+            if "wounds" in stat_phrase and "mortal" not in clow and "heal" not in clow:
+                eff["woundsMod"] = max(eff.get("woundsMod", 0), val)
+            if "toughness" in stat_phrase:
+                eff["toughnessMod"] = max(eff.get("toughnessMod", 0), val)
+            if "save" in stat_phrase and "invulnerable" not in stat_phrase:
+                eff["saveMod"] = max(eff.get("saveMod", 0), val)
+        m_bs = re.search(r"\+(\d+)\s+bs\b", clow)
+        if m_bs:
+            eff["bsImprove"] = max(eff.get("bsImprove", 0), int(m_bs.group(1)))
+        m_ws = re.search(r"\+(\d+)\s+ws\b", clow)
+        if m_ws:
+            eff["wsImprove"] = max(eff.get("wsImprove", 0), int(m_ws.group(1)))
+
+        # 3. Hit & Wound roll modifiers
+        if re.search(r"(?:\+1|add\s+1)\s+to\s+(?:the\s+)?hit\s+rolls?(?:\s+and\s+(?:the\s+)?wound\s+rolls?)?", clow):
+            eff["hitMod"] = 1
+            if re.search(r"hit\s+rolls?\s+and\s+(?:the\s+)?wound\s+rolls?", clow):
+                eff["woundMod"] = 1
+        if re.search(r"(?:\+1|add\s+1)\s+to\s+(?:the\s+)?wound\s+rolls?", clow):
+            eff["woundMod"] = 1
+
+        # 4. Hit / Wound / Damage re-rolls (strictly ignore 'cannot re-roll')
+        if "cannot re-roll" not in clow:
+            if re.search(r"re-roll\s+(?:a\s+|an\s+)?hit\s+and\s+wound\s+rolls?\s+of\s+1", clow):
+                eff["hitReroll"] = eff.get("hitReroll") or "ones"
+                eff["woundReroll"] = eff.get("woundReroll") or "ones"
+            elif re.search(r"re-roll\s+(?:the\s+|a\s+|an\s+)?hit\s+rolls?\s+and\s+(?:the\s+|a\s+|an\s+)?wound\s+rolls?", clow):
+                eff["hitReroll"] = "failed"
+                eff["woundReroll"] = "failed"
+            if re.search(r"re-roll\s+(?:a\s+|an\s+)?hit\s+rolls?\s+of\s+1", clow):
+                if eff.get("hitReroll") != "failed":
+                    eff["hitReroll"] = "ones"
+            elif re.search(r"re-roll\s+(?:a\s+|an\s+|the\s+)?hit\s+rolls?", clow):
+                eff["hitReroll"] = "failed"
+            if re.search(r"re-roll\s+(?:a\s+|an\s+)?wound\s+rolls?\s+of\s+1", clow):
+                if eff.get("woundReroll") != "failed":
+                    eff["woundReroll"] = "ones"
+            elif re.search(r"re-roll\s+(?:a\s+|an\s+|the\s+)?wound\s+rolls?", clow):
+                eff["woundReroll"] = "failed"
+            if re.search(r"re-roll\s+(?:a\s+|an\s+|the\s+)?damage\s+rolls?(?:\s+of\s+1)?", clow):
+                eff["damageReroll"] = True
+
+        # 5. Critical Hit / Wound thresholds (5+)
+        if re.search(r"(?:hit\s+rolls?\s+of\s+5\+.*?critical\s+hit|critical\s+hits?\s+on\s+(?:an\s+)?(?:unmodified\s+)?(?:hit\s+roll\s+of\s+)?5\+)", clow):
+            eff["critHitOn"] = 5
+        if re.search(r"(?:wound\s+rolls?\s+of\s+5\+.*?critical\s+wound|critical\s+wounds?\s+on\s+(?:an\s+)?(?:unmodified\s+)?(?:wound\s+roll\s+of\s+)?5\+)", clow):
+            eff["critWoundOn"] = 5
+
+        # 6. Bracketed Weapon Abilities ([LETHAL HITS], [SUSTAINED HITS X], [DEVASTATING WOUNDS], [IGNORES COVER], [LANCE], [PRECISION], [TWIN-LINKED], [CLEAVE X], [ANTI-X Y+], etc.)
+        if "loses" not in clow and "excluding [" not in clow:
+            for mb in re.finditer(r"\[([^\]]+)\]", cl):
+                tag_raw = mb.group(1).strip()
+                tlow = tag_raw.lower()
+                cond = None
+                if ":" in tag_raw:
+                    left, right = tag_raw.split(":", 1)
+                    tag_raw = left.strip()
+                    tlow = tag_raw.lower()
+                    cond = right.strip().upper().replace("NON-", "non-")
+                if tlow == "lethal hits":
+                    ab = {"id": "LETHAL HITS"}
+                    if cond: ab["condition"] = cond
+                    _add_grant_ability(eff, ab)
+                elif tlow == "devastating wounds":
+                    ab = {"id": "DEVASTATING WOUNDS"}
+                    if cond: ab["condition"] = cond
+                    _add_grant_ability(eff, ab)
+                elif tlow == "ignores cover":
+                    _add_grant_ability(eff, {"id": "IGNORES COVER"})
+                elif tlow == "lance":
+                    _add_grant_ability(eff, {"id": "LANCE"})
+                elif tlow == "precision":
+                    _add_grant_ability(eff, {"id": "PRECISION"})
+                elif tlow == "twin-linked":
+                    _add_grant_ability(eff, {"id": "TWIN-LINKED"})
+                elif tlow == "assault":
+                    _add_grant_ability(eff, {"id": "ASSAULT"})
+                elif tlow == "heavy":
+                    _add_grant_ability(eff, {"id": "HEAVY"})
+                elif tlow.startswith("sustained hits"):
+                    msu = re.search(r"sustained\s+hits\s+([0-9d+]+)", tlow)
+                    val = msu.group(1).upper() if msu else 1
+                    if isinstance(val, str) and val.isdigit(): val = int(val)
+                    ab = {"id": "SUSTAINED HITS", "value": val}
+                    if cond: ab["condition"] = cond
+                    _add_grant_ability(eff, ab)
+                elif tlow.startswith("cleave"):
+                    mcl = re.search(r"cleave\s+([0-9d+]+)", tlow)
+                    val = mcl.group(1).upper() if mcl else 1
+                    if isinstance(val, str) and val.isdigit(): val = int(val)
+                    _add_grant_ability(eff, {"id": "CLEAVE", "value": val})
+                elif tlow.startswith("rapid fire"):
+                    mrf = re.search(r"rapid\s+fire\s+([0-9d+]+)", tlow)
+                    val = mrf.group(1).upper() if mrf else 1
+                    if isinstance(val, str) and val.isdigit(): val = int(val)
+                    _add_grant_ability(eff, {"id": "RAPID FIRE", "value": val})
+                elif tlow.startswith("melta"):
+                    mml = re.search(r"melta\s+([0-9d+]+)", tlow)
+                    val = mml.group(1).upper() if mml else 1
+                    if isinstance(val, str) and val.isdigit(): val = int(val)
+                    _add_grant_ability(eff, {"id": "MELTA", "value": val})
+                elif tlow.startswith("anti-"):
+                    man = re.match(r"^anti-(.+?)\s+(\d)\+?$", tlow)
+                    if man:
+                        _add_grant_ability(eff, {"id": "ANTI", "keyword": man.group(1).strip().upper(), "value": int(man.group(2))})
+
+    if not eff:
+        return {
+            "effect": {}, "role": "both", "phase": "both", "summary": "",
+            "category": "reference", "defaultActive": False, "requiresCharge": False,
+        }
+
+    # Check target keyword restriction (apply only if offensive effect exists & text doesn't have an unconditional base before 'Or:')
+    has_off = any(k in eff for k in OFF_KEYS)
+    has_def = any(k in eff for k in DEF_KEYS)
+    has_both_spec = bool(eff.get("fightsFirst") or eff.get("fightOnDeathOn") or eff.get("shootOnDeathOn"))
+
+    if has_off and not re.search(r"\bor\s*:", blow):
+        req_kw, excl_kw = _extract_target_keywords(body_text)
+        if req_kw:
+            eff["targetKeyword"] = req_kw
+        elif excl_kw:
+            eff["excludeTargetKeyword"] = excl_kw
+
+    if has_both_spec or (has_off and has_def):
+        role = "both"
+    elif has_def:
+        role = "defender"
+    else:
+        role = "attacker"
+
+    # Special phase refinement for pure ranged-only Invuln or ranged-only Stealth/Cover
+    if role == "defender" and eff.get("invRangedOnly") and not any(k in eff for k in ("grantInv", "grantFnp", "defDamageMod", "armorOfContempt", "setSv", "woundsMod", "toughnessMod", "defHitPenalty", "minusOneToWound", "woundModIfSGtT", "saveReroll")):
+        phase = "shooting"
+
+    # Determine requiresCharge & required vs optional classification!
+    requires_charge = bool(re.search(r"made\s+a\s+charge\s+move|charge\s+bonus|charged\s+this\s+turn", blow))
+    optional_reason = ""
+    if re.search(r"once\s+per\s+battle|once\s+per\s+turn|once\s+per\s+phase|you\s+can\s+use\s+this\s+ability", blow) or "once per battle" in nlow:
+        optional_reason = "Once per battle / Activate"
+    elif "psychic roll" in blow or "psychic level" in nlow:
+        optional_reason = "Psychic Power"
+    elif "select one of the following" in blow or "choose one" in blow:
+        optional_reason = "Choose Stance"
+    elif "riled up" in blow:
+        optional_reason = "While Riled Up (Waaagh!)"
+    elif re.search(r"within\s+range\s+of\s+an\s+objective|objective\s+marker", blow):
+        optional_reason = "On Objective"
+    elif re.search(r"below\s+(?:half|starting)[\s-]strength|lost\s+one\s+or\s+more\s+wounds|damaged", blow):
+        optional_reason = "Damaged / Below Strength"
+    elif re.search(r"within\s+(?:3|6|9|12|18|24)\"|closest\s+eligible|hidden\s+unit|battle-shocked|ingress\s+move|disembarked|remained\s+stationary|advanced|fell\s+back|doctrine|oath\s+of\s+moment|afflicted|empowered|shadow\s+of\s+chaos", blow):
+        optional_reason = "Situational"
+    elif requires_charge:
+        optional_reason = "On Charge"
+
+    # Classification:
+    #  - 'required' (defaultActive=True): Always-on passive combat traits (Stealth, FNP, -1 D, +1 Hit, RR Hits, etc.)
+    #    AND automatic charge-gated passive traits (they auto-apply ONLY when 'Charged This Turn' is toggled on!).
+    #  - 'optional' (defaultActive=False): Once-per-battle, Psychic, Objective, Riled Up, Situational, Stance choices.
+    if optional_reason and optional_reason != "On Charge":
+        category = "optional"
+        default_active = False
+    else:
+        category = "required"
+        default_active = True
+
+    res = {
+        "effect": eff,
+        "role": role,
+        "phase": phase,
+        "summary": _format_effect_summary(eff, phase),
+        "category": category,
+        "defaultActive": default_active,
+        "requiresCharge": requires_charge,
+    }
+    if optional_reason:
+        res["optionalReason"] = optional_reason
+    return res
+
+
+# Official 11th Edition Optional Faction Army Rule combat toggles (keyed by Wahapedia type=='Faction' ability name!)
+FACTION_ARMY_RULE_TOGGLES = {
+    "combat doctrines": [
+        {
+            "id": "oath-of-moment", "name": "Oath of Moment (Hit Re-roll)", "role": "attacker", "phase": "both",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "RR Hits",
+            "description": "Space Marines Army Rule: Re-roll Hit rolls targeting your Oath of Moment target.",
+            "effect": {"hitReroll": "failed"},
+        },
+        {
+            "id": "oath-codex-wound", "name": "Oath of Moment (+1 Wound)", "role": "attacker", "phase": "both",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "+1 Wound",
+            "description": "Space Marines Army Rule: +1 to Wound rolls against your Oath of Moment target.",
+            "effect": {"woundMod": 1},
+        },
+        {
+            "id": "sm-devastator-doctrine", "name": "Devastator Doctrine ([ASSAULT])", "role": "attacker", "phase": "shooting",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "Ranged: [ASSAULT]",
+            "description": "11th Ed Combat Doctrines: This unit's ranged attacks gain [ASSAULT].",
+            "effect": {"grantAbilities": [{"id": "ASSAULT"}]},
+        },
+    ],
+    "dark pacts": [
+        {
+            "id": "dark-pacts-sustained", "name": "Dark Pacts — Sustained Hits 1", "role": "attacker", "phase": "both",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "[SUSTAINED HITS 1]",
+            "description": "Chaos Space Marines Army Rule: Weapons gain [SUSTAINED HITS 1] until end of phase (Leadership test).",
+            "effect": {"grantAbilities": [{"id": "SUSTAINED HITS", "value": 1}]},
+        },
+        {
+            "id": "dark-pacts-lethal", "name": "Dark Pacts — Lethal Hits", "role": "attacker", "phase": "both",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "[LETHAL HITS]",
+            "description": "Chaos Space Marines Army Rule: Weapons gain [LETHAL HITS] until end of phase (Leadership test).",
+            "effect": {"grantAbilities": [{"id": "LETHAL HITS"}]},
+        },
+    ],
+    "waaagh!": [
+        {
+            "id": "waaagh-riled-up", "name": "Waaagh! — Riled Up (5++ Inv)", "role": "both", "phase": "both",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "5++ Inv, Ranged [ASSAULT]",
+            "description": "11th Ed Orks Army Rule: While Riled Up, this unit has 5+ Invulnerable Save and ranged attacks have [ASSAULT].",
+            "effect": {"grantInv": 5, "grantAbilities": [{"id": "ASSAULT"}]},
+        },
+    ],
+    "martial ka'tah": [
+        {
+            "id": "katah-dacatarai", "name": "Martial Ka'tah — Dacatarai", "role": "attacker", "phase": "fighting",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "Melee: [SUSTAINED HITS 1]",
+            "description": "Adeptus Custodes Army Rule: Melee weapons gain [SUSTAINED HITS 1] while in Dacatarai stance.",
+            "effect": {"grantAbilities": [{"id": "SUSTAINED HITS", "value": 1}]},
+        },
+        {
+            "id": "katah-rendax", "name": "Martial Ka'tah — Rendax", "role": "attacker", "phase": "fighting",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "Melee: [LETHAL HITS]",
+            "description": "Adeptus Custodes Army Rule: Melee weapons gain [LETHAL HITS] while in Rendax stance.",
+            "effect": {"grantAbilities": [{"id": "LETHAL HITS"}]},
+        },
+    ],
+    "blessings of khorne": [
+        {
+            "id": "khorne-sustained", "name": "Blessings — Martial Excellence", "role": "attacker", "phase": "fighting",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "Melee: [SUSTAINED HITS 1]",
+            "description": "World Eaters Army Rule: Melee weapons gain [SUSTAINED HITS 1].",
+            "effect": {"grantAbilities": [{"id": "SUSTAINED HITS", "value": 1}]},
+        },
+        {
+            "id": "khorne-lethal", "name": "Blessings — Warp Blades", "role": "attacker", "phase": "fighting",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "Melee: [LETHAL HITS]",
+            "description": "World Eaters Army Rule: Melee weapons gain [LETHAL HITS].",
+            "effect": {"grantAbilities": [{"id": "LETHAL HITS"}]},
+        },
+        {
+            "id": "khorne-fod", "name": "Blessings — Total Carnage", "role": "both", "phase": "fighting",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "Fight on Death 4+",
+            "description": "World Eaters Army Rule: Destroyed models that have not fought can Fight on Death on a 4+.",
+            "effect": {"fightOnDeathOn": 4},
+        },
+    ],
+    "nurgle's gift (aura)": [
+        {
+            "id": "nurgles-gift-afflicted", "name": "Nurgle's Gift — Afflicted (-1 T)", "role": "attacker", "phase": "both",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "-1 Target T",
+            "description": "Death Guard Army Rule: Afflicted enemy units within Contagion Range suffer -1 Toughness.",
+            "effect": {"targetToughnessMod": -1},
+        },
+        {
+            "id": "nurgles-gift-skullsquirm", "name": "Nurgle's Gift — Rattlejoint (+1 AP)", "role": "attacker", "phase": "both",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "AP -1 vs Afflicted",
+            "description": "Death Guard Army Rule (Rattlejoint Ague): Worsen Afflicted target's Save by 1 (equivalent to AP -1).",
+            "effect": {"apMod": -1},
+        },
+    ],
+    "synapse": [
+        {
+            "id": "tyranid-synapse", "name": "Synapse Range (+1 S Melee)", "role": "attacker", "phase": "fighting",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "Melee: +1 S",
+            "description": "Tyranids Army Rule: While within 6\" of a friendly Synapse model, add 1 to melee Strength.",
+            "effect": {"strengthMod": 1},
+        },
+    ],
+    "for the greater good": [
+        {
+            "id": "tau-ftgg-guided", "name": "For the Greater Good — Guided", "role": "attacker", "phase": "shooting",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "Ranged: +1 BS, [IGNORES COVER]",
+            "description": "T'au Empire Army Rule: Guided unit shooting a Spotted enemy improves BS by 1 and gains [IGNORES COVER].",
+            "effect": {"bsImprove": 1, "grantAbilities": [{"id": "IGNORES COVER"}]},
+        },
+    ],
+    "doctrina imperatives": [
+        {
+            "id": "adm-protector", "name": "Protector Imperative (+1 BS, Heavy)", "role": "both", "phase": "both",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "+1 BS, [HEAVY], -1 Hit Melee (Def)",
+            "description": "Adeptus Mechanicus Army Rule: Ranged weapons improve BS by 1 and gain [HEAVY].",
+            "effect": {"bsImprove": 1, "grantAbilities": [{"id": "HEAVY"}]},
+        },
+        {
+            "id": "adm-conqueror", "name": "Conqueror Imperative (+1 WS, AP -1)", "role": "attacker", "phase": "both",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "+1 WS, AP -1, [ASSAULT]",
+            "description": "Adeptus Mechanicus Army Rule: Melee improves WS by 1, ranged gains [ASSAULT], and attacks improve AP by 1.",
+            "effect": {"wsImprove": 1, "apMod": -1, "grantAbilities": [{"id": "ASSAULT"}]},
+        },
+    ],
+    "voice of command": [
+        {
+            "id": "am-order-take-aim", "name": "Order: Take Aim! (+1 BS)", "role": "attacker", "phase": "shooting",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "Ranged: +1 BS",
+            "description": "Astra Militarum Order: Improve Ballistic Skill of ranged weapons by 1.",
+            "effect": {"bsImprove": 1},
+        },
+        {
+            "id": "am-order-fix-bayonets", "name": "Order: Fix Bayonets! (+1 WS)", "role": "attacker", "phase": "fighting",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "Melee: +1 WS",
+            "description": "Astra Militarum Order: Improve Weapon Skill of melee weapons by 1.",
+            "effect": {"wsImprove": 1},
+        },
+    ],
+    "power from pain": [
+        {
+            "id": "dru-pfp-empowered", "name": "Power from Pain — Empowered", "role": "attacker", "phase": "both",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "RR Hits",
+            "description": "Drukhari Army Rule: Spend a Pain Token to Empower this unit and re-roll Hit rolls.",
+            "effect": {"hitReroll": "failed"},
+        },
+    ],
+    "prioritised efficiency": [
+        {
+            "id": "lov-hostile-acq", "name": "Hostile Acquisition (+1 Hit)", "role": "attacker", "phase": "both",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "+1 Hit",
+            "description": "Leagues of Votann Army Rule (<7 YP): +1 to Hit rolls against enemy units within range of an objective.",
+            "effect": {"hitMod": 1},
+        },
+        {
+            "id": "lov-fortify-takeover", "name": "Fortify Takeover (-1 Wound if S>T)", "role": "defender", "phase": "both",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "-1 Wound if S>T",
+            "description": "Leagues of Votann Army Rule (7+ YP): Incoming attacks with S > T suffer -1 to Wound rolls.",
+            "effect": {"woundModIfSGtT": -1},
+        },
+    ],
+    "code chivalric": [
+        {
+            "id": "ik-lay-low", "name": "Code Chivalric — Lay Low the Tyrants", "role": "attacker", "phase": "both",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "RR Hit 1s, RR Wound 1s",
+            "description": "Imperial Knights Army Rule: Re-roll Hit rolls of 1 and Wound rolls of 1.",
+            "effect": {"hitReroll": "ones", "woundReroll": "ones"},
+        },
+    ],
+}
+
+
+def parse_unit_abilities(ds_ab_rows, abils_ref, display_faction="", keywords=None):
+    """
+    Extract ALL functional 11th Ed combat abilities (Needed/Built-In vs Optional/Situational),
+    official optional Faction Army Rules, and concise non-dice Reference abilities!
+    """
     abilities = []
     seen = set()
     damaged_at = None
+    faction_rule_keys = set()
+    ref_count = 0
 
     for r in ds_ab_rows:
         atype = (r.get("type") or "").strip()
         ab_id = (r.get("ability_id") or "").strip()
         aname = strip_html(r.get("name") or abils_ref.get(ab_id, ""))
         param = strip_html(r.get("parameter") or "")
-        desc = strip_html(r.get("description") or "")
+        raw_desc = r.get("description") or ""
+        desc = strip_html(raw_desc)
 
         if not aname:
             continue
         low = aname.lower()
+
+        if atype == "Faction":
+            faction_rule_keys.add(low)
+            continue
 
         if low == "damaged" and param:
             m = re.search(r"(\d+)", param)
@@ -1384,7 +2180,10 @@ def parse_unit_abilities(ds_ab_rows, abils_ref):
                 "id": "core-stealth",
                 "name": "Stealth",
                 "role": "defender",
+                "phase": "shooting",
+                "category": "required",
                 "defaultActive": True,
+                "summary": "Cover BS-1, blocks [IGNORES COVER]",
                 "description": "11th Ed Core Rule (24.18): Unit has Benefit of Cover (BS -1) and blocks [IGNORES COVER].",
                 "effect": {"grantStealth": True},
             })
@@ -1394,7 +2193,10 @@ def parse_unit_abilities(ds_ab_rows, abils_ref):
                 "id": "core-fights-first",
                 "name": "Fights First",
                 "role": "both",
+                "phase": "fighting",
+                "category": "required",
                 "defaultActive": True,
+                "summary": "Fights First",
                 "description": "11th Ed Core Rule (24.13): Unit fights in the Fights First step of the Fight phase.",
                 "effect": {"fightsFirst": True},
             })
@@ -1407,40 +2209,80 @@ def parse_unit_abilities(ds_ab_rows, abils_ref):
                     "id": f"core-fnp-{val}",
                     "name": f"Feel No Pain {val}+",
                     "role": "defender",
+                    "phase": "both",
+                    "category": "required",
                     "defaultActive": True,
+                    "summary": f"FNP {val}+",
                     "description": f"Each time this model would lose a wound, roll a D6: on a {val}+, that wound is not lost.",
                     "effect": {"grantFnp": val},
                 })
-        elif atype == "Datasheet" and len(abilities) < 5:
-            key = low
-            if key not in seen and desc:
-                seen.add(key)
-                # Detect common straightforward combat effects automatically where unambiguous
-                eff = {}
-                role = "both"
-                dlow = desc.lower()
-                if "subtract 1 from the damage characteristic" in dlow or "halve the damage characteristic" in dlow:
-                    eff["defDamageMod"] = "half" if "halve the damage" in dlow else "minus1"
-                    role = "defender"
-                elif "subtract 1 from the wound roll" in dlow and "strength characteristic of that attack is greater" in dlow:
-                    eff["defMinus1WoundIfSGreaterT"] = True
-                    role = "defender"
-                elif ("do not remove" in dlow or "destroyed by a melee attack" in dlow) and ("has not fought" in dlow or "fight after" in dlow or "can fight" in dlow):
-                    mf = re.search(r"on a (\d)\+", dlow)
-                    eff["fightOnDeathOn"] = int(mf.group(1)) if mf else 1
-                    role = "both"
-                elif ("do not remove" in dlow or "is destroyed" in dlow) and ("shoot after" in dlow or "can shoot" in dlow) and "has not fought" not in dlow:
-                    ms = re.search(r"on a (\d)\+", dlow)
-                    eff["shootOnDeathOn"] = int(ms.group(1)) if ms else 1
-                    role = "both"
-                abilities.append({
-                    "id": "ds-" + slugify(aname)[:32],
-                    "name": aname,
-                    "role": role,
-                    "defaultActive": bool(eff),
-                    "description": desc[:260] + ("…" if len(desc) > 260 else ""),
-                    "effect": eff,
-                })
+        elif atype in ("Datasheet", "Wargear", "Datasheet (Psychic)", "Psychic") and desc:
+            if low in seen or low in ("leader", "support", "deep strike", "scouts", "infiltrators", "lone operative", "deadly demise", "firing deck", "hover"):
+                continue
+            seen.add(low)
+
+            # Handle dual-stance "select one of the following" abilities (e.g. Bladeguard +1 Hit Melee OR -1 Hit Def)
+            clauses = html_to_clauses(raw_desc)
+            if "select one of the following" in desc.lower() and any(c.lstrip("|•- ").lower().startswith("or:") for c in clauses):
+                bullet_opts = [c.lstrip("|•- ").strip() for c in clauses if c.startswith("|") or c.lstrip("|•- ").lower().startswith("or:")]
+                emitted_any = False
+                for bi, btxt in enumerate(bullet_opts[:3]):
+                    clean_b = re.sub(r"^or:\s*", "", btxt, flags=re.I).strip()
+                    p_opt = parse_11th_combat_effect(aname, clean_b, is_enhancement=False)
+                    if p_opt["effect"]:
+                        emitted_any = True
+                        short_lbl = p_opt["summary"] or f"Option {bi + 1}"
+                        abilities.append({
+                            "id": f"ds-{slugify(aname)[:26]}-{bi + 1}",
+                            "name": f"{aname} ({short_lbl})",
+                            "role": p_opt["role"],
+                            "phase": p_opt["phase"],
+                            "category": "optional",
+                            "defaultActive": False,
+                            "optionalReason": "Choose Stance",
+                            "summary": p_opt["summary"],
+                            "description": desc[:280] + ("…" if len(desc) > 280 else ""),
+                            "effect": p_opt["effect"],
+                        })
+                if emitted_any:
+                    continue
+
+            parsed = parse_11th_combat_effect(aname, raw_desc, is_enhancement=False)
+            if not parsed["effect"]:
+                if ref_count >= 5:
+                    continue
+                ref_count += 1
+            ab_obj = {
+                "id": "ds-" + slugify(aname)[:32],
+                "name": aname,
+                "role": parsed["role"],
+                "phase": parsed["phase"],
+                "category": parsed["category"],
+                "defaultActive": parsed["defaultActive"],
+                "description": desc[:280] + ("…" if len(desc) > 280 else ""),
+                "effect": parsed["effect"],
+            }
+            if parsed["summary"]:
+                ab_obj["summary"] = parsed["summary"]
+            if parsed["requiresCharge"]:
+                ab_obj["requiresCharge"] = True
+            if parsed.get("optionalReason"):
+                ab_obj["optionalReason"] = parsed["optionalReason"]
+            abilities.append(ab_obj)
+
+    # Attach official Optional Faction Army Rule toggles based on the datasheet's exact Wahapedia Faction rules
+    kw_set = set((k or "").upper() for k in (keywords or []))
+    if display_faction == "Astra Militarum" and ("REGIMENT" in kw_set or "SQUADRON" in kw_set):
+        faction_rule_keys.add("voice of command")
+    if display_faction in ("Space Marines", "Blood Angels", "Dark Angels", "Space Wolves", "Black Templars", "Deathwatch") and "ADEPTUS ASTARTES" in kw_set:
+        faction_rule_keys.add("combat doctrines")
+
+    added_ids = {a["id"] for a in abilities}
+    for fkey in sorted(faction_rule_keys):
+        for tmpl in FACTION_ARMY_RULE_TOGGLES.get(fkey, []):
+            if tmpl["id"] not in added_ids:
+                added_ids.add(tmpl["id"])
+                abilities.append(json.loads(json.dumps(tmpl)))
 
     return abilities, damaged_at
 
@@ -1597,72 +2439,12 @@ def compile_enhancements(enh_rows, factions_map, elig_by_waha=None, ba_det_ids=N
         is_upgrade = bool(emeta.get("isUpgrade")) or str(r.get("upgrade") or "").strip().lower() == "true"
         restriction = emeta.get("restriction") or extract_enhancement_restriction(desc)
 
-        dlow = desc.lower()
-        eff = {}
-        role = "attacker"
-        phase = "both"
-        summary_parts = []
-
-        # Heuristic extraction of explicit stat / weapon modifiers from official enhancement text
-        if "melee weapons" in dlow and "ranged weapons" not in dlow:
-            phase = "fighting"
-        elif "ranged weapons" in dlow and "melee weapons" not in dlow:
-            phase = "shooting"
-
-        m_a = re.search(r"add (\d+) to the attacks characteristic", dlow)
-        if m_a:
-            eff["addA"] = int(m_a.group(1)); summary_parts.append(f"+{m_a.group(1)} A")
-        m_s = re.search(r"add (\d+) to the strength characteristic", dlow)
-        if m_s:
-            eff["addS"] = int(m_s.group(1)); summary_parts.append(f"+{m_s.group(1)} S")
-        m_ap = re.search(r"improve the armour penetration characteristic.*?by (\d+)", dlow)
-        if m_ap:
-            eff["apMod"] = -int(m_ap.group(1)); summary_parts.append(f"AP -{m_ap.group(1)}")
-        m_d = re.search(r"add (\d+) to the damage characteristic", dlow)
-        if m_d:
-            eff["addD"] = int(m_d.group(1)); summary_parts.append(f"+{m_d.group(1)} D")
-        if "[lethal hits]" in dlow:
-            eff["grantLethalHits"] = True; summary_parts.append("[LETHAL HITS]")
-        if "[sustained hits 1]" in dlow:
-            eff["grantSustainedHits"] = 1; summary_parts.append("[SUSTAINED 1]")
-        if "[devastating wounds]" in dlow:
-            eff["grantDevastatingWounds"] = True; summary_parts.append("[DEV WOUNDS]")
-        if "[precision]" in dlow:
-            eff["grantPrecision"] = True; summary_parts.append("[PRECISION]")
-        if "[lance]" in dlow:
-            eff["grantLance"] = True; summary_parts.append("[LANCE]")
-        if "add 1 to the hit roll" in dlow:
-            eff["hitMod"] = 1; summary_parts.append("+1 Hit")
-        if "add 1 to the wound roll" in dlow:
-            eff["woundMod"] = 1; summary_parts.append("+1 Wound")
-
-        # Defensive effects
-        def_hit = False
-        m_fnp = re.search(r"feel no pain (\d)\+", dlow)
-        if m_fnp:
-            eff["grantFnp"] = int(m_fnp.group(1)); summary_parts.append(f"FNP {m_fnp.group(1)}+"); def_hit = True
-        m_inv = re.search(r"(\d)\+ invulnerable save", dlow)
-        if m_inv:
-            eff["grantInv"] = int(m_inv.group(1)); summary_parts.append(f"{m_inv.group(1)}++ Inv"); def_hit = True
-        if "stealth ability" in dlow or "has the stealth" in dlow:
-            eff["grantStealth"] = True; summary_parts.append("Stealth"); def_hit = True
-        m_w = re.search(r"add (\d+) to the bearer'?s wounds characteristic", dlow)
-        if m_w:
-            eff["woundsMod"] = int(m_w.group(1)); summary_parts.append(f"+{m_w.group(1)}W"); def_hit = True
-        m_t = re.search(r"add (\d+) to the bearer'?s toughness characteristic", dlow)
-        if m_t:
-            eff["toughnessMod"] = int(m_t.group(1)); summary_parts.append(f"+{m_t.group(1)}T"); def_hit = True
-        if "save characteristic of 2+" in dlow:
-            eff["setSv"] = 2; summary_parts.append("Sv 2+"); def_hit = True
-
-        if def_hit and len(eff) == sum(1 for k in eff if k in ("grantFnp", "grantInv", "grantStealth", "woundsMod", "toughnessMod", "setSv")):
-            role = "defender"
-            phase = "both"
-        elif def_hit:
-            role = "both"
-
-        # Only include enhancements that either have a parsed combat effect OR belong to an active detachment
-        summary = ", ".join(summary_parts) if summary_parts else (det or "Detachment Ability")
+        raw_desc_html = r.get("description") or ""
+        parsed = parse_11th_combat_effect(name, raw_desc_html, is_enhancement=True)
+        eff = parsed["effect"]
+        role = parsed["role"] if eff else "both"
+        phase = parsed["phase"] if eff else "both"
+        summary = parsed["summary"] if parsed["summary"] else (det or "Detachment Ability")
         item = {
             "id": app_id,
             "name": name,
@@ -1672,9 +2454,13 @@ def compile_enhancements(enh_rows, factions_map, elig_by_waha=None, ba_det_ids=N
             "role": role,
             "phase": phase,
             "summary": summary,
-            "description": desc[:260] + ("…" if len(desc) > 260 else ""),
+            "description": desc[:280] + ("…" if len(desc) > 280 else ""),
             "effect": eff,
         }
+        if parsed.get("requiresCharge"):
+            item["requiresCharge"] = True
+        if parsed.get("optionalReason"):
+            item["optionalReason"] = parsed["optionalReason"]
         if is_upgrade:
             item["isUpgrade"] = True
         if restriction:
@@ -2354,13 +3140,20 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_b
         emeta = enh_elig_by_waha.get(waha_eid, {})
         is_upgrade = bool(emeta.get("isUpgrade")) or str(r.get("upgrade") or "").strip().lower() == "true"
         restriction = emeta.get("restriction") or extract_enhancement_restriction(strip_html(r.get("description") or ""))
+        parsed_e = parse_11th_combat_effect(name, r.get("description") or "", is_enhancement=True)
         eobj = {
             "id": "waha-enh-" + slugify(fid + "-" + name)[:48],
             "name": name,
             "pts": max(0, parse_int(r.get("cost"), 0)),
             "legend": strip_html(r.get("legend") or ""),
             "description": raw_desc,
+            "role": parsed_e["role"] if parsed_e["effect"] else "both",
+            "phase": parsed_e["phase"] if parsed_e["effect"] else "both",
+            "summary": parsed_e["summary"] or "Detachment Ability",
+            "effect": parsed_e["effect"],
         }
+        if parsed_e.get("requiresCharge"):
+            eobj["requiresCharge"] = True
         if is_upgrade:
             eobj["isUpgrade"] = True
         if restriction:
@@ -2559,129 +3352,84 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_b
     }
 
 
-def parse_leading_buff_effect(name, desc):
-    """Parse official 11th Ed unit-wide Leader buffs ('While leading a unit' & 11th Ed 'This unit's attacks / This unit has')."""
-    dlow = desc.lower()
-    # Scope: shooting, fighting, or both
-    is_melee = ("melee weapon" in dlow or "melee attack" in dlow or "in the fight phase" in dlow) and "ranged" not in dlow
-    is_ranged = ("ranged weapon" in dlow or "ranged attack" in dlow or "in your shooting phase" in dlow) and "melee" not in dlow
-    phase = "fighting" if is_melee else ("shooting" if is_ranged else "both")
-
-    eff = {}
-    parts = []
-    role = "attacker"
-
-    # Offensive unit-wide leading buffs (supports both 10th-transition and verbatim 11th Ed syntax!)
-    m_lh = re.search(r"\[lethal hits(?:\s*:\s*([^\]]+))?\]", dlow)
-    if m_lh:
-        eff["grantLethalHits"] = True
-        cond = (m_lh.group(1) or "").strip()
-        if cond:
-            eff["lethalCondition"] = cond
-            parts.append(f"[LETHAL HITS ({cond})]")
-        else:
-            parts.append("[LETHAL HITS]")
-    m_sust = re.search(r"\[sustained hits\s+(\d)(?:\s*:\s*([^\]]+))?\]", dlow)
-    if m_sust:
-        eff["grantSustainedHits"] = int(m_sust.group(1))
-        parts.append(f"[SUSTAINED HITS {m_sust.group(1)}]")
-    if re.search(r"\[devastating wounds", dlow):
-        eff["grantDevastatingWounds"] = True; parts.append("[DEVASTATING WOUNDS]")
-    if re.search(r"\[ignores cover", dlow):
-        eff["grantIgnoresCover"] = True; parts.append("[IGNORES COVER]")
-    if re.search(r"\[lance", dlow):
-        eff["grantLance"] = True; parts.append("[LANCE]")
-    if re.search(r"\[precision", dlow):
-        eff["grantPrecision"] = True; parts.append("[PRECISION]")
-    if "fights first" in dlow:
-        eff["fightsFirst"] = True; parts.append("Fights First"); role = "both"
-    if re.search(r"(?:add 1 to|\+1 to)\s+(?:the\s+)?hit rolls?", dlow):
-        eff["hitMod"] = 1; parts.append("+1 Hit")
-    if re.search(r"(?:add 1 to|\+1 to)\s+(?:the\s+)?wound rolls?", dlow):
-        eff["woundMod"] = 1; parts.append("+1 Wound")
-    if re.search(r"(?:add 1 to the attacks characteristic|\+1\s+a\b)", dlow) and "purifying flame" not in dlow:
-        eff["addA"] = 1; parts.append("+1 Attacks")
-    if re.search(r"(?:add 1 to the strength characteristic|\+1\s+s\b)", dlow):
-        eff["addS"] = 1; parts.append("+1 Strength")
-    if re.search(r"improve the armour penetration characteristic.*?by 1", dlow):
-        eff["apMod"] = -1; parts.append("AP -1")
-    if re.search(r"re-roll (?:a |an )?hit rolls? of 1", dlow):
-        eff["hitReroll"] = "ones"; parts.append("RR Hit 1s")
-    elif re.search(r"re-roll (?:the |a )?hit rolls?", dlow):
-        eff["hitReroll"] = "failed"; parts.append("RR Hits")
-    if re.search(r"re-roll (?:a |an )?wound rolls? of 1", dlow):
-        eff["woundReroll"] = "ones"; parts.append("RR Wound 1s")
-    elif re.search(r"re-roll (?:the |a )?wound rolls?", dlow):
-        eff["woundReroll"] = "failed"; parts.append("RR Wounds")
-    if re.search(r"unmodifi?ed hit roll of 5\+.*?critical hit", dlow):
-        eff["critHitOn"] = 5; parts.append("Crit Hit 5+")
-
-    # Defensive unit-wide leading buffs
-    def_only = True if not eff else False
-    m_inv = re.search(r"have a (\d)\+\s*(?:invulnerable save|insv)", dlow)
-    if m_inv:
-        eff["grantInv"] = int(m_inv.group(1)); parts.append(f"{m_inv.group(1)}++ Inv"); role = "defender" if def_only else "both"
-    m_fnp = re.search(r"feel no pain (\d)\+", dlow)
-    if m_fnp and "mortal wound" not in dlow and "psychic" not in dlow:
-        eff["grantFnp"] = int(m_fnp.group(1)); parts.append(f"FNP {m_fnp.group(1)}+"); role = "defender" if def_only else "both"
-    if "stealth ability" in dlow or "has stealth" in dlow or "have stealth" in dlow:
-        eff["grantStealth"] = True; parts.append("Stealth"); role = "defender" if def_only else "both"
-    if re.search(r"(?:attacks that target (?:that|this) unit.*?(?:subtract 1 from|-1 to)\s+(?:the\s+)?hit roll)", dlow):
-        eff["defHitPenalty"] = -1; parts.append("-1 Hit (Def)"); role = "defender" if def_only else "both"
-    if re.search(r"(?:attacks that target (?:that|this) unit.*?(?:subtract 1 from|-1 to)\s+(?:the\s+)?wound roll)", dlow):
-        eff["minusOneToWound"] = True; parts.append("-1 Wound (Def)"); role = "defender" if def_only else "both"
-    if "benefit of cover" in dlow and "ignores cover" not in dlow:
-        eff["grantCover"] = True; parts.append("Benefit of Cover"); role = "defender" if def_only else "both"
-
-    return {
+def parse_leading_buff_effect(name, raw_html_or_desc):
+    """Parse official 11th Ed unit-wide Leader buffs using the unified 11th Ed combat effect parser."""
+    desc = strip_html(raw_html_or_desc or "")
+    parsed = parse_11th_combat_effect(name, raw_html_or_desc or "", is_enhancement=False)
+    res = {
         "id": "lead-" + slugify(name)[:42],
         "name": name,
-        "role": role,
-        "phase": phase,
-        "summary": ", ".join(parts) if parts else "Leader Ability",
+        "role": parsed["role"],
+        "phase": parsed["phase"],
+        "summary": parsed["summary"] or "Leader Ability",
         "description": desc[:260] + ("…" if len(desc) > 260 else ""),
-        "effect": eff,
+        "effect": parsed["effect"],
+        "category": parsed["category"],
+        "defaultActive": parsed["defaultActive"],
     }
+    if parsed.get("requiresCharge"):
+        res["requiresCharge"] = True
+    if parsed.get("optionalReason"):
+        res["optionalReason"] = parsed["optionalReason"]
+    return res
 
 
 def make_beginner_ability_tip(name, desc, eff):
     """Generate a plain-English beginner explanation for any Warhammer 40K Leader/Support ability."""
     dlow = (desc or "").lower()
     tips = []
+    ga_list = eff.get("grantAbilities") or []
+    ga_by_id = {g.get("id"): g for g in ga_list if isinstance(g, dict)}
     if re.search(r"(heals?|regains?|return up to|return .*? destroyed .*? model)", dlow):
         tips.append("🩹 Healing / Revive: Restores lost wounds or brings back slain Bodyguard models so your squad stays in the fight longer.")
-    if eff.get("grantLethalHits"):
-        cond = eff.get("lethalCondition")
+    if eff.get("grantLethalHits") or "LETHAL HITS" in ga_by_id:
+        cond = eff.get("lethalCondition") or (ga_by_id.get("LETHAL HITS") or {}).get("condition")
         tips.append(f"🎯 Auto-Wounds on Hit 6s ([LETHAL HITS]{' vs ' + cond if cond else ''}): Rolling an unmodified 6 to Hit skips the Wound roll completely — awesome against high-Toughness enemies!")
-    if eff.get("grantSustainedHits"):
-        tips.append(f"💥 Bonus Hits on 6s ([SUSTAINED HITS {eff['grantSustainedHits']}]): Every Critical Hit creates {eff['grantSustainedHits']} extra automatic hit(s).")
-    if eff.get("grantDevastatingWounds"):
+    if eff.get("grantSustainedHits") or "SUSTAINED HITS" in ga_by_id:
+        sv = eff.get("grantSustainedHits") or (ga_by_id.get("SUSTAINED HITS") or {}).get("value") or 1
+        tips.append(f"💥 Bonus Hits on 6s ([SUSTAINED HITS {sv}]): Every Critical Hit creates {sv} extra automatic hit(s).")
+    if eff.get("grantDevastatingWounds") or "DEVASTATING WOUNDS" in ga_by_id:
         tips.append("⚡ Armor-Piercing Crits ([DEVASTATING WOUNDS]): Critical Wounds bypass Armor & Invulnerable saves (capped at 1 model per crit).")
     if eff.get("fightsFirst"):
         tips.append("⚔️ Strikes First in Melee: Your squad fights before normal enemy units even when the enemy charges you or combat continues into Round 2+!")
     if eff.get("grantFnp"):
         tips.append(f"🛡️ Extra Damage Save (Feel No Pain {eff['grantFnp']}+): Roll a D6 for each wound taken — on a {eff['grantFnp']}+, ignore that wound!")
-    if eff.get("grantInv"):
-        tips.append(f"✨ Invulnerable Save ({eff['grantInv']}++): Armor-piercing AP can never worsen your save past {eff['grantInv']}+.")
+    if eff.get("grantInv") or eff.get("invRangedOnly"):
+        iv = eff.get("grantInv") or eff.get("invRangedOnly")
+        rtag = " vs ranged" if eff.get("invRangedOnly") and not eff.get("grantInv") else ""
+        tips.append(f"✨ Invulnerable Save ({iv}++{rtag}): Armor-piercing AP can never worsen your save past {iv}+.")
     if eff.get("grantStealth") or eff.get("grantCover"):
         tips.append("🌫️ Harder to Shoot: Worsens enemy ranged BS by 1 (and Stealth even blocks enemy [IGNORES COVER] guns!).")
-    if eff.get("hitMod") or eff.get("woundMod") or eff.get("hitReroll") or eff.get("woundReroll") or eff.get("critHitOn"):
+    if eff.get("hitMod") or eff.get("woundMod") or eff.get("bsImprove") or eff.get("wsImprove") or eff.get("hitReroll") or eff.get("woundReroll") or eff.get("critHitOn"):
         boosts = []
         if eff.get("hitMod"): boosts.append("+1 to Hit")
+        if eff.get("bsImprove"): boosts.append(f"+{eff['bsImprove']} BS")
+        if eff.get("wsImprove"): boosts.append(f"+{eff['wsImprove']} WS")
         if eff.get("woundMod"): boosts.append("+1 to Wound")
         if eff.get("critHitOn") == 5: boosts.append("Critical Hits on 5+")
         if eff.get("hitReroll"): boosts.append("Re-roll Hits")
         if eff.get("woundReroll"): boosts.append("Re-roll Wounds")
         tips.append(f"🎲 Accuracy Boost ({', '.join(boosts)}): Makes your squad's attacks far more consistent and lethal.")
-    if eff.get("addA") or eff.get("addS") or eff.get("apMod") or eff.get("grantLance"):
+    if eff.get("attacksMod") or eff.get("addA") or eff.get("strengthMod") or eff.get("addS") or eff.get("damageMod") or eff.get("addD") or eff.get("apMod") or eff.get("grantLance") or "LANCE" in ga_by_id:
         pows = []
-        if eff.get("addA"): pows.append("+1 Attack")
-        if eff.get("addS"): pows.append("+1 Strength")
-        if eff.get("apMod"): pows.append("better AP")
-        if eff.get("grantLance"): pows.append("+1 Wound on Charge ([LANCE])")
+        av = eff.get("attacksMod") or eff.get("addA")
+        sv = eff.get("strengthMod") or eff.get("addS")
+        dv = eff.get("damageMod") or eff.get("addD")
+        if av: pows.append(f"+{av} Attack{'s' if av > 1 else ''}")
+        if sv: pows.append(f"+{sv} Strength")
+        if dv: pows.append(f"+{dv} Damage")
+        if eff.get("apMod"): pows.append(f"AP {eff['apMod']}")
+        if eff.get("grantLance") or "LANCE" in ga_by_id: pows.append("+1 Wound on Charge ([LANCE])")
         tips.append(f"💪 Harder-Hitting Attacks ({', '.join(pows)}): Directly ramps up how many wounds your squad deals.")
-    if eff.get("defHitPenalty") or eff.get("minusOneToWound"):
-        tips.append("🛡️ Harder to Kill: Weakens incoming enemy attack rolls targeting this squad.")
+    if eff.get("defHitPenalty") or eff.get("minusOneToWound") or eff.get("woundModIfSGtT") or eff.get("defDamageMod") or eff.get("armorOfContempt"):
+        defs = []
+        if eff.get("defHitPenalty"): defs.append("-1 to Hit")
+        if eff.get("minusOneToWound"): defs.append("-1 to Wound")
+        if eff.get("woundModIfSGtT"): defs.append("-1 to Wound if S>T")
+        if eff.get("defDamageMod") == "half": defs.append("Half Damage")
+        elif eff.get("defDamageMod") == "minus1": defs.append("-1 Damage")
+        if eff.get("armorOfContempt"): defs.append("Worsen AP by 1")
+        tips.append(f"🛡️ Harder to Kill ({', '.join(defs)}): Directly reduces incoming enemy damage.")
     if not tips:
         if re.search(r"(?:has|add)\s*\+\d+\s*w\b|add \d+ to (?:the )?wounds characteristic", dlow):
             tips.append("❤️ Extra Wounds: Boosts this character's Wounds characteristic so they can absorb more damage.")
@@ -2793,7 +3541,7 @@ def compile_leader_rules(cache_dir, factions_map, sources_map):
         seen_ab_by_ds[did].add(aname.lower())
 
         dlow = desc.lower()
-        parsed = parse_leading_buff_effect(aname, desc)
+        parsed = parse_leading_buff_effect(aname, r.get("description") or "")
         clean_desc = desc[:480] + ("…" if len(desc) > 480 else "")
         parsed["description"] = clean_desc
         parsed["type"] = "Psychic" if "psychic" in atype.lower() else ("Wargear" if "wargear" in atype.lower() else "Datasheet")
@@ -3005,7 +3753,7 @@ def main():
         if not weapons:
             continue
 
-        abilities, damaged_at = parse_unit_abilities(ab_by_ds.get(ds_id, []), abils_ref)
+        abilities, damaged_at = parse_unit_abilities(ab_by_ds.get(ds_id, []), abils_ref, display_faction, kws)
         if damaged_at is None and row.get("damaged_w"):
             m_dw = re.search(r"(\d+)\s*WOUND", row.get("damaged_w"), re.I)
             if m_dw:
