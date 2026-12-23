@@ -612,9 +612,9 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 166 
     assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
   }
 
-  // Verify ALL 224 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  // Verify ALL 287 HD-2D PNG sprite files exist on disk with valid PNG signatures
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 224, `Expected 224 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 287, `Expected 287 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const key of catalogKeys) {
     const m = MODELS.MODEL_CATALOG[key];
     const p = path.join(PROJECT_ROOT, m.sprite);
@@ -982,9 +982,9 @@ test('Verbatim 11th Ed Core Rules: Dual-Unit Cover/Stealth, Anti-Monster/Vehicle
 test('Strict Sprite Archetype & Scale Integrity Across All 1,010 Units (Zero Aircraft-as-Dreadnought / Tank-as-Walker / Infantry-as-Vehicle Mismatches)', () => {
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   const airKeys = new Set(['custodes-dropship', 'sm-gunship', 'am-valkyrie', 'chaos-heldrake', 'admech-archaeopter', 'ork-dakkajet', 'aeldari-jetfighter', 'tau-aircraft', 'necron-scythe', 'tyr-harpy']);
-  const tankKeys = new Set(['custodes-grav-tank', 'sm-land-raider', 'gladiator-tank', 'sororitas-tank', 'chaos-tank', 'dg-plagueburst', 'admech-dunecrawler', 'ork-battlewagon', 'aeldari-grav-tank', 'dru-raider', 'tau-hammerhead', 'necron-monolith', 'doomsday-ark', 'votann-hekaton', 'gsc-goliath', 'leman-russ', 'rogal-dorn', 'sm-drop-pod']);
-  const walkerKeys = new Set(['redemptor-dreadnought', 'ballistus-dreadnought', 'custodes-dreadnought', 'dreadknight', 'paragon-warsuit', 'am-sentinel', 'armiger-warglaive', 'knight-paladin', 'war-dog', 'chaos-knight', 'deff-dread', 'ork-stompa', 'wraithlord', 'necron-doomstalker', 'warhound-titan', 'forgefiend']);
-  const mountedKeys = new Set(['custodes-jetbike', 'sm-outrider-bike', 'chaos-juggernaut', 'ork-warbiker', 'aeldari-jetbike', 'necron-lokhust', 'am-cavalry', 'outlaw-bike']);
+  const tankKeys = new Set(['custodes-grav-tank', 'sm-land-raider', 'gladiator-tank', 'sororitas-tank', 'as-exorcist', 'as-immolator', 'chaos-tank', 'csm-predator', 'csm-vindicator', 'csm-land-raider', 'dg-plagueburst', 'admech-dunecrawler', 'ork-battlewagon', 'aeldari-grav-tank', 'ael-fire-prism', 'ael-wave-serpent', 'dru-raider', 'tau-hammerhead', 'necron-monolith', 'doomsday-ark', 'votann-hekaton', 'gsc-goliath', 'gsc-ridgerunner', 'leman-russ', 'rogal-dorn', 'sm-drop-pod']);
+  const walkerKeys = new Set(['redemptor-dreadnought', 'ballistus-dreadnought', 'custodes-dreadnought', 'dreadknight', 'paragon-warsuit', 'as-morvenn-vahl', 'as-penitent-engine', 'am-sentinel', 'armiger-warglaive', 'knight-paladin', 'war-dog', 'chaos-knight', 'deff-dread', 'ork-killa-kan', 'ork-stompa', 'wraithlord', 'necron-doomstalker', 'warhound-titan', 'forgefiend', 'csm-maulerfiend', 'csm-lord-of-skulls', 'admech-ironstrider', 'admech-kastelan']);
+  const mountedKeys = new Set(['custodes-jetbike', 'sm-outrider-bike', 'chaos-juggernaut', 'ork-warbiker', 'ork-squighog', 'aeldari-jetbike', 'necron-lokhust', 'am-cavalry', 'outlaw-bike', 'gsc-atalan-jackal', 'lov-pioneer']);
 
   for (const u of fullRoster) {
     const kw = new Set((u.keywords || []).map((k) => k.toUpperCase()));
@@ -1029,13 +1029,25 @@ test('Strict Sprite Archetype & Scale Integrity Across All 1,010 Units (Zero Air
     'Battlewagon': 'ork-battlewagon',
     'Stompa': 'ork-stompa',
     'Heldrake': 'chaos-heldrake',
-    'Chaos Land Raider': 'chaos-tank',
+    'Chaos Land Raider': 'csm-land-raider',
+    'Chaos Vindicator': 'csm-vindicator',
+    'Vashtorr the Arkifane': 'csm-vashtorr',
+    'Maulerfiend': 'csm-maulerfiend',
+    'Chaos Lord': 'csm-chaos-lord',
+    'Fabius Bile': 'csm-fabius-bile',
+    'Khorne Lord of Skulls': 'csm-lord-of-skulls',
     'Plagueburst Crawler': 'dg-plagueburst',
+    'Deathshroud Terminators': 'dg-deathshroud',
+    'Poxwalkers': 'dg-poxwalker',
     'Hammerhead Gunship': 'tau-hammerhead',
     'Sky Ray Gunship': 'tau-sky-ray',
     'Razorshark Strike Fighter': 'tau-aircraft',
     'Strike Team': 'tau-fire-warrior',
-    'Fire Prism': 'aeldari-grav-tank',
+    'Fire Prism': 'ael-fire-prism',
+    'Wave Serpent': 'ael-wave-serpent',
+    'Fire Dragons': 'ael-fire-dragon',
+    'Dark Reapers': 'ael-dark-reaper',
+    'Warp Spiders': 'ael-warp-spider',
     'Crimson Hunter': 'aeldari-jetfighter',
     'Monolith': 'necron-monolith',
     'Doom Scythe': 'necron-scythe',
@@ -1043,9 +1055,38 @@ test('Strict Sprite Archetype & Scale Integrity Across All 1,010 Units (Zero Air
     'Deathmarks': 'necron-warriors',
     'Harpy': 'tyr-harpy',
     'Carnifexes': 'tyr-carnifex',
+    'Norn Emissary': 'tyr-norn-emissary',
+    'Biovores': 'tyr-biovore',
     'Hekaton Land Fortress': 'votann-hekaton',
+    'Hearthkyn Warriors': 'lov-hearthkyn',
+    'Hernkyn Pioneers': 'lov-pioneer',
     'Goliath Rockgrinder': 'gsc-goliath',
-    'Roboute Guilliman': 'sm-guilliman'
+    'Achilles Ridgerunners': 'gsc-ridgerunner',
+    'Patriarch': 'gsc-patriarch',
+    'Roboute Guilliman': 'sm-guilliman',
+    'Marneus Calgar': 'sm-calgar',
+    'Azrael': 'da-azrael',
+    'Lion El\'Jonson': 'da-lion',
+    'Commander Dante': 'ba-dante',
+    'Chief Librarian Mephiston': 'ba-mephiston',
+    'High Marshal Helbrecht': 'bt-helbrecht',
+    'Logan Grimnar': 'sw-logan-grimnar',
+    'Grand Master Voldus': 'gk-draigo',
+    'Castellan Crowe': 'gk-crowe',
+    'Morvenn Vahl': 'as-morvenn-vahl',
+    'Saint Celestine': 'as-celestine',
+    'Exorcist': 'as-exorcist',
+    'Immolator': 'as-immolator',
+    'Penitent Engines': 'as-penitent-engine',
+    'Killa Kans': 'ork-killa-kan',
+    'Squighog Boyz': 'ork-squighog',
+    'Be\'lakor': 'daemon-belakor',
+    'Nurglings': 'daemon-nurglings',
+    'Beasts of Nurgle': 'daemon-beast-nurgle',
+    'Kabalite Warriors': 'dru-kabalite',
+    'Wyches': 'dru-wych',
+    'Kastelan Robots': 'admech-kastelan',
+    'Ironstrider Ballistarii': 'admech-ironstrider'
   };
   for (const [unitName, wantKey] of Object.entries(expected)) {
     const u = byName(unitName);

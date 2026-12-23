@@ -215,6 +215,69 @@ SHEETS = [
             "sm-repulsor-exec", "sm-vindicator", "sm-whirlwind",
         ],
     ),
+    (
+        "wh40k_heroes_sprite_sheet_v2_1797994328669.jpg",
+        3, 3, "white",
+        [
+            "sm-calgar", "da-azrael", "ba-dante",
+            "bt-helbrecht", "sw-logan-grimnar", "da-lion",
+            "gk-draigo", "gk-crowe", "ba-mephiston",
+        ],
+    ),
+    (
+        "aeldari_sprite_sheet_3x3_1798000322700.jpg",
+        3, 3, "white",
+        [
+            "ael-fire-dragon", "ael-dark-reaper", "ael-striking-scorpion",
+            "ael-warp-spider", "ael-swooping-hawk", "ael-dire-avenger",
+            "ael-ranger", "ael-fire-prism", "ael-wave-serpent",
+        ],
+    ),
+    (
+        "imperium_sororitas_agents_3x3_sprites_v2_1798000466223.jpg",
+        3, 3, "white",
+        [
+            "as-morvenn-vahl", "as-celestine", "as-repentia",
+            "as-arco-flagellant", "as-penitent-engine", "as-exorcist",
+            "as-immolator", "ia-navy-breacher", "ia-arbites",
+        ],
+    ),
+    (
+        "gsc_votann_3x3_spritesheet_1798000324536.jpg",
+        3, 3, "white",
+        [
+            "gsc-patriarch", "gsc-neophyte", "gsc-acolyte",
+            "gsc-atalan-jackal", "gsc-ridgerunner", "lov-hearthkyn",
+            "lov-thunderkyn", "lov-beserk", "lov-pioneer",
+        ],
+    ),
+    (
+        "chaos_sprites_3x3_v2_1798000374221.jpg",
+        3, 3, "white",
+        [
+            "csm-vashtorr", "csm-maulerfiend", "csm-predator",
+            "csm-vindicator", "csm-land-raider", "csm-chaos-lord",
+            "csm-chaos-spawn", "csm-fabius-bile", "csm-lord-of-skulls",
+        ],
+    ),
+    (
+        "wh40k_faction_sprites_3x3_1798000322747.jpg",
+        3, 3, "white",
+        [
+            "dru-kabalite", "dru-wych", "dru-scourge",
+            "admech-sicarian", "admech-ironstrider", "admech-kastelan",
+            "daemon-belakor", "daemon-nurglings", "tyr-norn-emissary",
+        ],
+    ),
+    (
+        "wh40k_3x3_spritesheet_v2_1798000485887.jpg",
+        3, 3, "white",
+        [
+            "dg-deathshroud", "dg-poxwalker", "daemon-beast-nurgle",
+            "daemon-flamer", "daemon-flesh-hound", "daemon-fiend",
+            "ork-squighog", "ork-killa-kan", "tyr-biovore",
+        ],
+    ),
 ]
 
 

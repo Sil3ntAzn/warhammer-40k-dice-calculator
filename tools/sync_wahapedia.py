@@ -505,21 +505,33 @@ def assign_model_key(name, faction, keywords, role, wounds):
     if faction == "Chaos Daemons":
         if "soul grinder" in n:
             return "forgefiend"
+        if "be'lakor" in n:
+            return "daemon-belakor"
         if "bloodthirster" in n or "skarbrand" in n or ("KHORNE" in kw and is_mon and wounds >= 12):
             return "daemon-bloodthirster"
         if "great unclean" in n or "rotigus" in n or ("NURGLE" in kw and is_mon and wounds >= 12):
             return "daemon-great-unclean"
         if "lord of change" in n or "kairos" in n or ("TZEENTCH" in kw and is_mon and wounds >= 12):
             return "daemon-lord-of-change"
-        if "keeper of secrets" in n or "shalaxi" in n or "be'lakor" in n or ("SLAANESH" in kw and is_mon and wounds >= 12):
+        if "keeper of secrets" in n or "shalaxi" in n or ("SLAANESH" in kw and is_mon and wounds >= 12):
             return "daemon-keeper-of-secrets"
+        if "flesh hound" in n or "karanak" in n:
+            return "daemon-flesh-hound"
         if "bloodcrusher" in n or "skullmaster" in n or "rendmaster" in n or "skull cannon" in n or "blood throne" in n:
             return "chaos-juggernaut"
-        if "TZEENTCH" in kw or any(x in n for x in ("horror", "flamer", "screamer", "chariot", "fateskimmer", "fluxmaster", "scribes")):
+        if "flamer" in n:
+            return "daemon-flamer"
+        if "TZEENTCH" in kw or any(x in n for x in ("horror", "screamer", "chariot", "fateskimmer", "fluxmaster", "scribes")):
             return "daemon-pink-horror"
-        if "NURGLE" in kw or any(x in n for x in ("plaguebearer", "nurgling", "beast of nurgle", "plague drone", "poxbringer", "epidemius", "horticulous")):
+        if "nurgling" in n:
+            return "daemon-nurglings"
+        if "beast of nurgle" in n or "beasts of nurgle" in n:
+            return "daemon-beast-nurgle"
+        if "NURGLE" in kw or any(x in n for x in ("plaguebearer", "plague drone", "poxbringer", "epidemius", "horticulous")):
             return "daemon-plaguebearer"
-        if "SLAANESH" in kw or any(x in n for x in ("daemonette", "seeker", "fiend", "hellflayer", "epitome", "enrapturess", "tormentbringer", "tranceweaver", "masque", "syll")):
+        if "fiend" in n:
+            return "daemon-fiend"
+        if "SLAANESH" in kw or any(x in n for x in ("daemonette", "seeker", "hellflayer", "epitome", "enrapturess", "tormentbringer", "tranceweaver", "masque", "syll")):
             return "daemon-daemonette"
         return "daemon-bloodletter"
 
@@ -529,13 +541,25 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "chaos-heldrake"
         if "keeper of secrets" in n or "shalaxi" in n:
             return "daemon-keeper-of-secrets"
-        if "fulgrim" in n or "daemon prince" in n or is_mon:
+        if "fulgrim" in n or "daemon prince" in n or (is_mon and "spawn" not in n):
             return "ec-fulgrim"
-        if any(x in n for x in ("rhino", "land raider", "predator", "vindicator")):
+        if "spawn" in n:
+            return "csm-chaos-spawn"
+        if "maulerfiend" in n:
+            return "csm-maulerfiend"
+        if "land raider" in n:
+            return "csm-land-raider"
+        if "predator" in n:
+            return "csm-predator"
+        if "vindicator" in n:
+            return "csm-vindicator"
+        if "rhino" in n:
             return "chaos-tank"
         if is_veh or is_walk:
             return "forgefiend"
-        if any(x in n for x in ("daemonette", "seeker", "fiend")):
+        if "fiend" in n:
+            return "daemon-fiend"
+        if any(x in n for x in ("daemonette", "seeker")):
             return "daemon-daemonette"
         if any(x in n for x in ("noise", "kakophonist", "tormentor")):
             return "ec-noise-marine"
@@ -545,8 +569,14 @@ def assign_model_key(name, faction, keywords, role, wounds):
     if faction == "Imperial Agents":
         if is_air:
             return "am-valkyrie" if "valkyrie" in n else "sm-gunship"
-        if any(x in n for x in ("immolator", "sororitas rhino")):
+        if "immolator" in n:
+            return "as-immolator"
+        if "sororitas rhino" in n:
             return "sororitas-tank"
+        if "chimera" in n:
+            return "am-chimera"
+        if "rhino" in n:
+            return "sm-rhino"
         if is_veh:
             return "gladiator-tank"
         if any(x in n for x in ("assassin", "vindicare", "eversor", "callidus", "culexus")):
@@ -557,10 +587,10 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "sister-of-battle"
         if "deathwatch" in n:
             return "dw-veteran"
-        if "chimera" in n:
-            return "am-chimera"
-        if "rhino" in n:
-            return "sm-rhino"
+        if any(x in n for x in ("navy breacher", "voidsmen", "rogue trader")):
+            return "ia-navy-breacher"
+        if any(x in n for x in ("exaction", "subductor", "vigilant", "arbites")):
+            return "ia-arbites"
         return "ia-inquisitor"
 
     # Adeptus Custodes
@@ -609,7 +639,11 @@ def assign_model_key(name, faction, keywords, role, wounds):
             if "rhino" in n or "razorback" in n:
                 return "sm-rhino"
             return "sm-land-raider"
-        if is_term or any(x in n for x in ("terminator", "paladin", "grand master", "draigo", "voldus", "brother-captain", "chaplain", "librarian")):
+        if "draigo" in n or ("grand master" in n and "dreadknight" not in n):
+            return "gk-draigo"
+        if "crowe" in n or "purifier" in n:
+            return "gk-crowe"
+        if is_term or any(x in n for x in ("terminator", "paladin", "grand master", "voldus", "brother-captain", "chaplain", "librarian")):
             return "grey-knight-term"
         return "gk-strike-marine"
 
@@ -621,6 +655,20 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "sm-drop-pod"
         if "guilliman" in n:
             return "sm-guilliman"
+        if "lion el" in n:
+            return "da-lion"
+        if "calgar" in n:
+            return "sm-calgar"
+        if "azrael" in n:
+            return "da-azrael"
+        if "dante" in n:
+            return "ba-dante"
+        if "mephiston" in n:
+            return "ba-mephiston"
+        if "helbrecht" in n:
+            return "bt-helbrecht"
+        if "logan grimnar" in n or "grimnar" in n:
+            return "sw-logan-grimnar"
         if is_walk or "dreadnought" in n or "invictor" in n:
             if "death company" in n:
                 return "ba-dc-dread"
@@ -744,9 +792,13 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "ork-dakkajet"
         if any(x in n for x in ("stompa", "gorkanaut", "morkanaut", "gargantuan")):
             return "ork-stompa"
-        if is_walk or any(x in n for x in ("deff dread", "killa kan", "mega dread", "meka-dread")):
+        if "killa kan" in n:
+            return "ork-killa-kan"
+        if is_walk or any(x in n for x in ("deff dread", "mega dread", "meka-dread")):
             return "deff-dread"
-        if is_mounted or any(x in n for x in ("warbiker", "wartrike", "deffkopta", "squighog", "wartrakk", "squigmobile", "wazdakka")):
+        if any(x in n for x in ("squighog", "squigosaur", "mozrog")):
+            return "ork-squighog"
+        if is_mounted or any(x in n for x in ("warbiker", "wartrike", "deffkopta", "wartrakk", "squigmobile", "wazdakka")):
             return "ork-warbiker"
         if any(x in n for x in ("trukk", "buggy", "squigbugg", "snazzwagon", "dragsta", "scrapjet", "boosta-blasta")):
             return "ork-trukk"
@@ -764,7 +816,7 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "ork-painboy"
         if "weirdboy" in n or "wurrboy" in n:
             return "ork-weirdboy"
-        if any(x in n for x in ("warboss", "boss", "mozrog", "zodgrod", "snikrot")):
+        if any(x in n for x in ("warboss", "boss", "zodgrod", "snikrot")):
             return "ork-warboss"
         if "nob" in n or "breaka" in n or "runtherd" in n or "CHARACTER" in kw:
             return "ork-nob"
@@ -776,23 +828,41 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "chaos-heldrake"
         if "abaddon" in n:
             return "abaddon"
+        if "vashtorr" in n:
+            return "csm-vashtorr"
+        if "lord of skulls" in n:
+            return "csm-lord-of-skulls"
         if "helbrute" in n or "defiler" in n:
             return "csm-helbrute"
-        if any(x in n for x in ("rhino", "land raider", "predator", "vindicator", "spartan", "kratos", "sicaran")):
+        if "maulerfiend" in n:
+            return "csm-maulerfiend"
+        if "land raider" in n:
+            return "csm-land-raider"
+        if "predator" in n:
+            return "csm-predator"
+        if "vindicator" in n:
+            return "csm-vindicator"
+        if any(x in n for x in ("rhino", "spartan", "kratos", "sicaran")):
             return "chaos-tank"
         if "daemon prince" in n:
             return "daemon-primarch-red"
         if is_mounted or "biker" in n or "discordant" in n:
             return "chaos-juggernaut"
-        if is_veh or is_mon or is_walk or any(x in n for x in ("fiend", "venomcrawler", "lord of skulls")):
+        if is_veh or is_mon or is_walk or any(x in n for x in ("fiend", "venomcrawler")):
             return "forgefiend"
         if is_jump or any(x in n for x in ("raptor", "warp talon", "haarken")):
             return "csm-raptor"
         if is_term or "terminator" in n or "obliterator" in n:
             return "csm-terminator"
-        if any(x in n for x in ("cultist", "traitor", "fellgor", "commune", "spawn")):
+        if "fabius" in n:
+            return "csm-fabius-bile"
+        if "spawn" in n:
+            return "csm-chaos-spawn"
+        if any(x in n for x in ("cultist", "traitor", "fellgor", "commune")):
             return "csm-cultist"
-        if any(x in n for x in ("chosen", "possessed", "lord", "master", "sorcerer", "huron", "fabius", "cypher")):
+        if "chaos lord" in n or "huron" in n:
+            return "csm-chaos-lord"
+        if any(x in n for x in ("chosen", "possessed", "lord", "master", "sorcerer", "cypher")):
             return "csm-chosen"
         return "csm-legionaries"
 
@@ -802,11 +872,21 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "chaos-heldrake"
         if "bloodthirster" in n or "skarbrand" in n:
             return "daemon-bloodthirster"
+        if "lord of skulls" in n:
+            return "csm-lord-of-skulls"
         if "angron" in n or "daemon prince" in n or (is_mon and "spawn" not in n):
             return "daemon-primarch-red"
         if "helbrute" in n or "defiler" in n:
             return "csm-helbrute"
-        if any(x in n for x in ("rhino", "land raider", "predator", "vindicator")):
+        if "maulerfiend" in n:
+            return "csm-maulerfiend"
+        if "land raider" in n:
+            return "csm-land-raider"
+        if "predator" in n:
+            return "csm-predator"
+        if "vindicator" in n:
+            return "csm-vindicator"
+        if "rhino" in n:
             return "chaos-tank"
         if is_mounted or any(x in n for x in ("bloodcrusher", "invocatus", "juggernaut")):
             return "chaos-juggernaut"
@@ -816,9 +896,13 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "csm-terminator"
         if any(x in n for x in ("eightbound", "slaughterbound", "master of executions", "kharn", "khârn")):
             return "we-eightbound"
-        if any(x in n for x in ("jakhal", "goremonger", "spawn")):
+        if "spawn" in n:
+            return "csm-chaos-spawn"
+        if any(x in n for x in ("jakhal", "goremonger")):
             return "csm-cultist"
-        if "bloodletter" in n or "flesh hound" in n:
+        if "flesh hound" in n:
+            return "daemon-flesh-hound"
+        if "bloodletter" in n:
             return "daemon-bloodletter"
         return "berzerker"
 
@@ -834,11 +918,25 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "dg-bloat-drone"
         if is_walk:
             return "forgefiend"
-        if is_veh or any(x in n for x in ("plagueburst", "rhino", "land raider", "predator")):
+        if "land raider" in n:
+            return "csm-land-raider"
+        if "predator" in n:
+            return "csm-predator"
+        if is_veh or any(x in n for x in ("plagueburst", "rhino")):
             return "dg-plagueburst"
-        if is_term or any(x in n for x in ("blightlord", "deathshroud", "typhus", "lord of contagion", "lord of virulence")):
+        if "deathshroud" in n or "typhus" in n:
+            return "dg-deathshroud"
+        if is_term or any(x in n for x in ("blightlord", "lord of contagion", "lord of virulence")):
             return "dg-blightlord"
-        if any(x in n for x in ("plaguebearer", "nurgling", "beast of nurgle", "plague drone", "poxwalker", "spawn")):
+        if "poxwalker" in n:
+            return "dg-poxwalker"
+        if "spawn" in n:
+            return "csm-chaos-spawn"
+        if "nurgling" in n:
+            return "daemon-nurglings"
+        if "beast of nurgle" in n or "beasts of nurgle" in n:
+            return "daemon-beast-nurgle"
+        if any(x in n for x in ("plaguebearer", "plague drone")):
             return "daemon-plaguebearer"
         return "plague-marine"
 
@@ -852,15 +950,27 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "daemon-primarch-blue"
         if "helbrute" in n or "defiler" in n:
             return "csm-helbrute"
-        if any(x in n for x in ("rhino", "land raider", "predator", "vindicator")):
+        if "maulerfiend" in n:
+            return "csm-maulerfiend"
+        if "land raider" in n:
+            return "csm-land-raider"
+        if "predator" in n:
+            return "csm-predator"
+        if "vindicator" in n:
+            return "csm-vindicator"
+        if "rhino" in n:
             return "chaos-tank"
         if is_veh or is_walk:
             return "forgefiend"
         if any(x in n for x in ("ahriman", "sorcerer", "infernal master")):
             return "ts-sorcerer"
-        if any(x in n for x in ("cultist", "tzaangor", "spawn")):
+        if "spawn" in n:
+            return "csm-chaos-spawn"
+        if any(x in n for x in ("cultist", "tzaangor")):
             return "csm-cultist"
-        if any(x in n for x in ("horror", "flamer", "screamer")):
+        if "flamer" in n:
+            return "daemon-flamer"
+        if any(x in n for x in ("horror", "screamer")):
             return "daemon-pink-horror"
         return "rubric-marine"
 
@@ -943,12 +1053,26 @@ def assign_model_key(name, faction, keywords, role, wounds):
 
     # Adepta Sororitas
     if faction == "Adepta Sororitas":
-        if is_walk or any(x in n for x in ("paragon", "morvenn", "penitent", "mortifier")):
+        if "morvenn" in n:
+            return "as-morvenn-vahl"
+        if any(x in n for x in ("penitent", "mortifier", "anchorite")):
+            return "as-penitent-engine"
+        if is_walk or "paragon" in n:
             return "paragon-warsuit"
-        if is_veh or any(x in n for x in ("immolator", "castigator", "exorcist", "rhino")):
+        if "exorcist" in n:
+            return "as-exorcist"
+        if "immolator" in n:
+            return "as-immolator"
+        if is_veh or any(x in n for x in ("castigator", "rhino")):
             return "sororitas-tank"
-        if is_jump or any(x in n for x in ("seraphim", "zephyrim", "celestine")):
+        if "celestine" in n:
+            return "as-celestine"
+        if is_jump or any(x in n for x in ("seraphim", "zephyrim")):
             return "as-seraphim"
+        if "repentia" in n:
+            return "as-repentia"
+        if "flagellant" in n:
+            return "as-arco-flagellant"
         if any(x in n for x in ("hospitaller", "dialogus", "imagifier", "dogmata")):
             return "as-hospitaller"
         return "sister-of-battle"
@@ -959,14 +1083,20 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "admech-archaeopter"
         if any(x in n for x in ("tech-priest", "dominus", "manipulus", "enginseer", "technoarcheologist", "datasmith", "cawl")):
             return "admech-tech-priest"
-        if is_walk or (not is_inf and any(x in n for x in ("onager", "dunecrawler", "ironstrider", "sydonian dragoon", "dragoon"))):
+        if any(x in n for x in ("ironstrider", "sydonian dragoon", "dragoon")):
+            return "admech-ironstrider"
+        if "kastelan" in n:
+            return "admech-kastelan"
+        if is_walk or (not is_inf and any(x in n for x in ("onager", "dunecrawler"))):
             return "admech-dunecrawler"
         if is_veh or (not is_inf and any(x in n for x in ("skorpius", "disintegrator", "dunerider"))):
             return "admech-dunecrawler"
         if is_mounted or "serberys" in n:
             return "am-cavalry"
-        if any(x in n for x in ("kataphron", "kastelan")):
+        if "kataphron" in n:
             return "kataphron"
+        if any(x in n for x in ("sicarian", "ruststalker", "infiltrator", "pteraxii", "skystalker", "sterilizer", "sterylizor")):
+            return "admech-sicarian"
         return "skitarii"
 
     # Imperial Knights — Distinct Chassis & Weapon Loadout Variants!
@@ -1007,15 +1137,33 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "wraithlord"
         if is_mounted:
             return "aeldari-jetbike"
-        if is_veh or (not is_inf and any(x in n for x in ("falcon", "fire prism", "night spinner", "wave serpent", "starweaver", "voidweaver", "vyper", "hornet", "lynx", "scorpion", "cobra", "starfang"))):
+        if "fire prism" in n:
+            return "ael-fire-prism"
+        if "wave serpent" in n:
+            return "ael-wave-serpent"
+        if is_veh or (not is_inf and any(x in n for x in ("falcon", "night spinner", "starweaver", "voidweaver", "vyper", "hornet", "lynx", "scorpion", "cobra", "starfang"))):
             return "aeldari-grav-tank"
         if any(x in n for x in ("harlequin", "troupe", "solitaire", "death jester", "shadowseer")):
             return "aeldari-harlequin"
         if any(x in n for x in ("farseer", "warlock", "spiritseer", "eldrad")):
             return "aeldari-farseer"
-        if is_jump or any(x in n for x in ("autarch", "swooping hawk", "baharroth", "warp spider", "lhykhis", "skyreaver")):
+        if any(x in n for x in ("fire dragon", "fuegan")):
+            return "ael-fire-dragon"
+        if any(x in n for x in ("dark reaper", "maugan")):
+            return "ael-dark-reaper"
+        if any(x in n for x in ("striking scorpion", "karandras")):
+            return "ael-striking-scorpion"
+        if any(x in n for x in ("warp spider", "lhykhis")):
+            return "ael-warp-spider"
+        if any(x in n for x in ("swooping hawk", "baharroth")):
+            return "ael-swooping-hawk"
+        if any(x in n for x in ("dire avenger", "asurmen")):
+            return "ael-dire-avenger"
+        if any(x in n for x in ("ranger", "illic")):
+            return "ael-ranger"
+        if is_jump or any(x in n for x in ("autarch", "skyreaver")):
             return "aeldari-autarch"
-        if any(x in n for x in ("banshee", "jain zar", "scorpion", "karandras", "fuegan", "maugan", "asurmen")):
+        if any(x in n for x in ("banshee", "jain zar")):
             return "aeldari-banshee"
         if "wraith" in n:
             return "wraithguard"
@@ -1030,22 +1178,28 @@ def assign_model_key(name, faction, keywords, role, wounds):
         if is_veh or is_mon or any(x in n for x in ("raider", "ravager", "venom", "talos", "cronos", "tantalus")):
             return "dru-raider"
         if is_jump or "scourge" in n:
-            return "aeldari-autarch"
+            return "dru-scourge"
         if any(x in n for x in ("wych", "lelith", "succubus", "hellion")):
-            return "aeldari-harlequin"
+            return "dru-wych"
+        if any(x in n for x in ("kabalite", "archon", "hand of the archon")):
+            return "dru-kabalite"
         return "incubi"
 
     # Tyranids
     if faction == "Tyranids":
         if is_air or "gargoyle" in n:
             return "tyr-harpy"
+        if "norn " in n:
+            return "tyr-norn-emissary"
         if any(x in n for x in ("zoanthrope", "neurotyrant", "venomthrope", "neurothrope", "maleceptor")):
             return "tyr-zoanthrope"
         if any(x in n for x in ("lictor", "deathleaper", "leaper", "parasite")):
             return "tyr-lictor"
-        if any(x in n for x in ("tyrannofex", "tervigon", "norn ", "hierophant")):
+        if any(x in n for x in ("tyrannofex", "tervigon", "hierophant")):
             return "tyrannofex"
-        if any(x in n for x in ("exocrine", "haruspex", "psychophage", "biovore", "pyrovore", "toxicrene", "sporocyst", "tyrannocyte")):
+        if any(x in n for x in ("biovore", "pyrovore")):
+            return "tyr-biovore"
+        if any(x in n for x in ("exocrine", "haruspex", "psychophage", "toxicrene", "sporocyst", "tyrannocyte")):
             return "exocrine"
         if any(x in n for x in ("carnifex", "screamer-killer", "old one eye", "trygon", "mawloc", "hive guard", "tyrant guard")):
             return "tyr-carnifex"
@@ -1114,17 +1268,31 @@ def assign_model_key(name, faction, keywords, role, wounds):
     # Leagues of Votann
     if faction == "Leagues of Votann":
         if is_mounted or "pioneer" in n:
-            return "outlaw-bike"
+            return "lov-pioneer"
         if is_veh or any(x in n for x in ("hekaton", "sagitaur", "kapricus")):
             return "votann-hekaton"
+        if any(x in n for x in ("thunderkyn", "iron-master")):
+            return "lov-thunderkyn"
+        if any(x in n for x in ("beserk", "cthonian")):
+            return "lov-beserk"
+        if any(x in n for x in ("hearthkyn", "yaegir")):
+            return "lov-hearthkyn"
         return "votann-hearthguard"
 
     # Genestealer Cults
     if faction == "Genestealer Cults":
         if is_mounted or "jackal" in n:
-            return "outlaw-bike"
-        if is_veh or any(x in n for x in ("goliath", "ridgerunner")):
+            return "gsc-atalan-jackal"
+        if "ridgerunner" in n:
+            return "gsc-ridgerunner"
+        if is_veh or "goliath" in n:
             return "gsc-goliath"
+        if "patriarch" in n or "genestealer" in n:
+            return "gsc-patriarch"
+        if any(x in n for x in ("neophyte", "brood brother", "magus", "primus", "nexos", "kelermorph", "sanctus", "saboteur")):
+            return "gsc-neophyte"
+        if any(x in n for x in ("acolyte", "metamorph", "locus", "biophagus")):
+            return "gsc-acolyte"
         return "aberrant"
 
     return "intercessor"
