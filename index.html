@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&display=swap" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="styles.css?v=1.6.1" />
+  <link rel="stylesheet" href="styles.css?v=1.7.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -45,28 +45,31 @@
           <div>
             <h1 class="brand-title">
               <span class="brand-name-display">40K Visual Dice Arena</span>
-              <span class="edition-pill">11th Ed · Dec 2026</span>
+              <span class="edition-pill">11th Ed</span>
             </h1>
-            <div class="brand-sub"><span id="catalogCountPill" class="brand-count-inline">1,006 Units · 29 Armies</span> · HD-2D Battlefield · Official 11th Ed Rules</div>
+            <div class="brand-sub"><span id="catalogCountPill" class="brand-count-inline">1,006 Units · 29 Armies</span> · HD-2D Battlefield</div>
           </div>
         </div>
 
         <!-- Primary App View Tabs (Visual Dice Arena · Battle Forge & Codex · Competitive Meta Stats) -->
         <nav class="app-view-tabs" role="tablist" aria-label="Main Workspace">
-          <button type="button" class="app-view-tab active" data-app-view="arena" role="tab" aria-selected="true">
+          <button id="navBtnArena" type="button" class="app-view-tab active" data-app-view="arena" role="tab" aria-selected="true">
             ⚔️ Dice Arena
           </button>
-          <button type="button" class="app-view-tab" data-app-view="army" role="tab" aria-selected="false">
+          <button id="navBtnArmy" type="button" class="app-view-tab" data-app-view="army" role="tab" aria-selected="false">
             <span>🛡️ Army Builder<span class="tab-long-suffix"> &amp; Codex</span></span>
             <span id="armyTabPtsBadge" class="view-tab-pts">0 / 2,000 pts</span>
           </button>
-          <button type="button" class="app-view-tab" data-app-view="meta" role="tab" aria-selected="false">
+          <button id="navBtnMeta" type="button" class="app-view-tab" data-app-view="meta" role="tab" aria-selected="false">
             <span>📊 Meta Stats</span>
             <span id="metaTabBadge" class="view-tab-pts">GT Live</span>
           </button>
         </nav>
 
         <div class="top-utility-actions">
+          <button id="btnNewcomerTour" class="btn btn-newcomer" title="Brand new to Warhammer 40,000? Learn how the game works &amp; take a 60-second live guided tour of this website!">
+            🧭 New to 40K?
+          </button>
           <button id="btnBeginnerGuide" class="btn btn-guide" title="Plain-English Beginner's Guide to 11th Edition 40K Dice, Leaders &amp; Armies">
             🎓 Guide
           </button>
@@ -129,7 +132,7 @@
     <!-- ==================== WORKSPACE 1: HD-2D VISUAL DICE ARENA ==================== -->
     <div id="arenaWorkspace" class="workspace-pane active">
     <!-- ==================== HERO: HD-2D DAWN OF WAR BATTLEFIELD ARENA + HIVEMIND DICE CONSOLE ==================== -->
-    <section class="card arena-card imperial-slate">
+    <section id="arenaSection" class="card arena-card imperial-slate">
       <div class="arena-topbar">
         <div class="preset-strip-wrap">
           <div class="preset-strip" aria-label="Quick Showcase Duels">
@@ -183,7 +186,7 @@
     <!-- ==================== UNIT A & UNIT B LIVE DATASHEETS ==================== -->
     <section class="matchup-grid">
       <!-- ATTACKER / LEFT UNIT CARD -->
-      <article class="card imperial-slate slate-unit-a">
+      <article id="attackerCard" class="card imperial-slate slate-unit-a">
         <div class="card-head">
           <h2 class="card-title">
             <span class="slate-sigil sigil-a" aria-hidden="true">❖</span> Unit A · Attacker Datasheet &amp; Weapons
@@ -194,7 +197,7 @@
       </article>
 
       <!-- DEFENDER / RIGHT UNIT CARD -->
-      <article class="card imperial-slate slate-unit-b">
+      <article id="defenderCard" class="card imperial-slate slate-unit-b">
         <div class="card-head">
           <h2 class="card-title">
             <span class="slate-sigil sigil-b" aria-hidden="true">❖</span> Unit B · Defender Datasheet &amp; Conditions
@@ -396,25 +399,28 @@
     </div>
   </div>
 
+  <!-- Interactive New-to-Warhammer 40K Live Spotlight Guided Tour Overlay -->
+  <div id="tourOverlay" class="tour-overlay" hidden aria-live="polite" role="dialog" aria-label="Warhammer 40,000 Guided Tour"></div>
+
   <!-- Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Scripts (Classic script loading — works directly on file://, .exe launcher, and GitHub Pages!) -->
-  <script src="data/rules-11th.js?v=1.6.1"></script>
-  <script src="data/datasheets-11th.js?v=1.6.1"></script>
-  <script src="data/datasheets-roster-11th.js?v=1.6.1"></script>
-  <script src="data/enhancements-11th.js?v=1.6.1"></script>
-  <script src="data/enhancements-roster-11th.js?v=1.6.1"></script>
-  <script src="data/codex-11th.js?v=1.6.1"></script>
-  <script src="data/meta-stats-11th.js?v=1.6.1"></script>
-  <script src="data/meta-lists-11th.js?v=1.6.1"></script>
-  <script src="data/unit-prices-thrifthammer.js?v=1.6.1"></script>
-  <script src="data/unit-models.js?v=1.6.1"></script>
-  <script src="engine/dice-engine.js?v=1.6.1"></script>
-  <script src="ui/sfx.js?v=1.6.1"></script>
-  <script src="ui/arena.js?v=1.6.1"></script>
-  <script src="ui/army-builder.js?v=1.6.1"></script>
-  <script src="ui/meta-stats.js?v=1.6.1"></script>
-  <script src="ui/app.js?v=1.6.1"></script>
+  <script src="data/rules-11th.js?v=1.7.0"></script>
+  <script src="data/datasheets-11th.js?v=1.7.0"></script>
+  <script src="data/datasheets-roster-11th.js?v=1.7.0"></script>
+  <script src="data/enhancements-11th.js?v=1.7.0"></script>
+  <script src="data/enhancements-roster-11th.js?v=1.7.0"></script>
+  <script src="data/codex-11th.js?v=1.7.0"></script>
+  <script src="data/meta-stats-11th.js?v=1.7.0"></script>
+  <script src="data/meta-lists-11th.js?v=1.7.0"></script>
+  <script src="data/unit-prices-thrifthammer.js?v=1.7.0"></script>
+  <script src="data/unit-models.js?v=1.7.0"></script>
+  <script src="engine/dice-engine.js?v=1.7.0"></script>
+  <script src="ui/sfx.js?v=1.7.0"></script>
+  <script src="ui/arena.js?v=1.7.0"></script>
+  <script src="ui/army-builder.js?v=1.7.0"></script>
+  <script src="ui/meta-stats.js?v=1.7.0"></script>
+  <script src="ui/app.js?v=1.7.0"></script>
 </body>
 </html>

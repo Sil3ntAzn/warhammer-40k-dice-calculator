@@ -278,9 +278,28 @@
       ? defender.attachedLeaders
       : (defender.attachedLeader ? [defender.attachedLeader] : []);
     const ldr = ldrs[0] || null;
-    const leaderModels = ldrs.reduce((s, c) => s + Math.max(1, Number(c.models) || 1), 0);
-    const totalLdrW = ldrs.reduce((s, c) => s + Math.max(1, Number(c.models) || 1) * (Math.max(1, Number(c.stats && c.stats.W) || 4)), 0);
-    const leaderW = leaderModels > 0 ? Math.max(1, Math.round(totalLdrW / leaderModels) + modW) : 0;
+    const attachedCharDefs = ldrs.map((c, idx) => {
+      const cModels = Math.max(1, Number(c.models) || 1);
+      const cBaseW = Math.max(1, Number(c.stats && c.stats.W) || 4);
+      const cW = Math.max(1, cBaseW + (idx === 0 ? modW : 0));
+      const isSup = Boolean(c.isSupport || c.role === 'support');
+      const cBaseFnp = (c.stats && c.stats.Fnp) ? Number(c.stats.Fnp) : null;
+      return {
+        id: c.id || `char-${idx}`,
+        name: c.name || (isSup ? 'Support Character' : 'Leader'),
+        role: isSup ? 'support' : 'leader',
+        isSupport: isSup,
+        models: cModels,
+        W: cW,
+        maxHp: cModels * cW,
+        Sv: Math.max(2, Math.min(7, Number(c.stats && c.stats.Sv) || effSv)),
+        Inv: (c.stats && c.stats.Inv) ? Number(c.stats.Inv) : null,
+        fnp: cBaseFnp ? (fnp ? Math.min(cBaseFnp, fnp) : cBaseFnp) : fnp
+      };
+    });
+    const leaderModels = attachedCharDefs.reduce((s, c) => s + c.models, 0);
+    const leaderTotalHp = attachedCharDefs.reduce((s, c) => s + c.maxHp, 0);
+    const leaderW = attachedCharDefs.length > 0 ? attachedCharDefs[0].W : 0;
 
     return {
       baseT,
@@ -297,8 +316,10 @@
       woundedFirstModelHp,
       hasLeader: Boolean(ldr),
       attachedLeader: ldr,
+      attachedCharDefs,
       leaderModels,
       leaderW,
+      leaderTotalHp,
       fnp,
       stealth,
       inCover,
@@ -312,6 +333,255 @@
       activeAbilities,
       defEnhancements
     };
+  }
+
+  function syncAttachedSummary(state) {
+    if (!state || !Array.isArray(state.attachedPools)) return state;
+    let totalModels = 0;
+    let totalHp = 0;
+    let firstLiving = null;
+    for (const p of state.attachedPools) {
+      totalModels += p.survivingModels;
+      if (p.survivingModels > 0) {
+        totalHp += (p.survivingModels - 1) * p.maxW + p.woundedModelHp;
+        if (!firstLiving) firstLiving = p;
+      }
+    }
+    state.leaderModels = totalModels;
+    state.leaderTotalHp = totalHp;
+    state.leaderHp = firstLiving ? firstLiving.woundedModelHp : 0;
+    state.leaderMaxW = firstLiving ? firstLiving.maxW : (state.attachedPools[0] ? state.attachedPools[0].maxW : 0);
+    return state;
+  }
+
+  function createUnitCombatState(effDef, useWoundedFirst) {
+    const startBody = effDef.models;
+    const firstHp = useWoundedFirst ? effDef.woundedFirstModelHp : effDef.W;
+    const charDefs = Array.isArray(effDef.attachedCharDefs) ? effDef.attachedCharDefs : [];
+    const attachedPools = charDefs.map((c) => ({
+      id: c.id,
+      name: c.name,
+      role: c.role,
+      isSupport: c.isSupport,
+      survivingModels: c.models,
+      startModels: c.models,
+      woundedModelHp: c.W,
+      maxW: c.W,
+      maxHp: c.maxHp,
+      fnp: c.fnp || null,
+      dmgTaken: 0,
+      slain: 0
+    }));
+    const startLdrModels = attachedPools.reduce((s, p) => s + p.startModels, 0);
+    const leaderTotalMaxHp = attachedPools.reduce((s, p) => s + p.maxHp, 0);
+    const state = {
+      survivingModels: startBody,
+      startBodyModels: startBody,
+      woundedModelHp: firstHp,
+      maxW: effDef.W,
+      bodyMaxHp: (startBody - 1) * effDef.W + firstHp,
+      bodyDmgTaken: 0,
+      bodySlain: 0,
+      attachedPools,
+      leaderModels: startLdrModels,
+      startLeaderModels: startLdrModels,
+      leaderHp: attachedPools[0] ? attachedPools[0].woundedModelHp : 0,
+      leaderMaxW: attachedPools[0] ? attachedPools[0].maxW : 0,
+      leaderTotalHp: leaderTotalMaxHp,
+      leaderTotalMaxHp
+    };
+    return syncAttachedSummary(state);
+  }
+
+  function getStateHpSummary(state) {
+    const bodyHp = state.survivingModels > 0
+      ? (state.survivingModels - 1) * state.maxW + state.woundedModelHp
+      : 0;
+    let ldrHp = 0;
+    let ldrMaxHp = 0;
+    const attachedChars = [];
+    if (Array.isArray(state.attachedPools) && state.attachedPools.length > 0) {
+      for (const p of state.attachedPools) {
+        const pHp = p.survivingModels > 0 ? (p.survivingModels - 1) * p.maxW + p.woundedModelHp : 0;
+        ldrHp += pHp;
+        ldrMaxHp += p.maxHp;
+        attachedChars.push({
+          id: p.id,
+          name: p.name,
+          role: p.role,
+          isSupport: p.isSupport,
+          hp: pHp,
+          maxHp: p.maxHp,
+          models: p.survivingModels,
+          maxModels: p.startModels,
+          maxW: p.maxW
+        });
+      }
+    } else if ((state.leaderModels || 0) > 0 || (state.startLeaderModels || 0) > 0) {
+      ldrHp = (state.leaderModels || 0) > 0
+        ? (state.leaderModels - 1) * (state.leaderMaxW || 0) + (state.leaderHp || 0)
+        : 0;
+      ldrMaxHp = state.leaderTotalMaxHp || (state.startLeaderModels || 0) * (state.leaderMaxW || 0);
+    }
+    return {
+      bodyHp,
+      bodyMaxHp: state.bodyMaxHp !== undefined ? state.bodyMaxHp : (state.startBodyModels || 1) * state.maxW,
+      ldrHp,
+      ldrMaxHp,
+      totalHp: bodyHp + ldrHp,
+      attachedChars
+    };
+  }
+
+  function isOneShotWeapon(weapon) {
+    return Boolean(weapon && Array.isArray(weapon.abilities) && weapon.abilities.some((a) => String(a.id || '').toUpperCase() === 'ONE SHOT'));
+  }
+
+  function getDeadlyDemiseExpr(unit) {
+    if (!unit) return null;
+    for (const tag of (unit.coreAbilities || [])) {
+      const m = String(tag || '').match(/deadly\s+demise\s+([0-9d+]+)/i);
+      if (m) return m[1].toUpperCase();
+    }
+    for (const ab of (unit.abilities || [])) {
+      const m = String((ab && ab.name) || '').match(/deadly\s+demise\s+([0-9d+]+)/i);
+      if (m) return m[1].toUpperCase();
+    }
+    return null;
+  }
+
+  function getBetweenRoundRegenInfo(unit, sideOpts) {
+    if (!unit) return null;
+    const mode = sideOpts && sideOpts.regenMode ? String(sideOpts.regenMode) : 'off';
+    if (mode === 'off') return null;
+    if (mode === 'd3') return { kind: 'reanimation', expr: 'D3', label: 'Reanimation Protocols (D3)' };
+    if (mode === 'model') return { kind: 'narthecium', models: 1, label: 'Narthecium (+1 Model)' };
+    const fac = String(unit.faction || '');
+    const facAbs = (unit.factionAbilities || []).map((x) => String(x || '').toLowerCase());
+    if (fac === 'Necrons' || facAbs.some((x) => x.includes('reanimation protocols'))) {
+      return { kind: 'reanimation', expr: 'D3', label: 'Reanimation Protocols (D3)' };
+    }
+    const ldrs = Array.isArray(unit.attachedLeaders) ? unit.attachedLeaders : (unit.attachedLeader ? [unit.attachedLeader] : []);
+    const hasNarthecium = ldrs.some((c) => /apothecary|sanguinary priest/i.test(c.name || ''))
+      || (unit.abilities || []).some((a) => /narthecium|return one destroyed bodyguard/i.test(`${a.name || ''} ${a.description || ''}`));
+    if (hasNarthecium) {
+      return { kind: 'narthecium', models: 1, label: 'Narthecium (+1 Bodyguard)' };
+    }
+    return null;
+  }
+
+  function applyMortalWoundsToState(mwCount, state, effDef, rng, recordDice) {
+    const fnpLog = [];
+    let totalDamageApplied = 0;
+    let bodyguardDamage = 0;
+    let bodyguardSlain = 0;
+    let leaderDamage = 0;
+    let leaderSlainNow = 0;
+    let modelsSlainNow = 0;
+
+    for (let i = 0; i < mwCount; i++) {
+      const hasBody = state.survivingModels > 0;
+      const hasLeader = (state.leaderModels || 0) > 0;
+      if (!hasBody && !hasLeader) break;
+
+      let targetPool = null;
+      if (!hasBody && Array.isArray(state.attachedPools)) {
+        targetPool = state.attachedPools.find((p) => p.survivingModels > 0) || null;
+      }
+      const fnpVal = targetPool ? (targetPool.fnp || effDef.fnp) : effDef.fnp;
+      if (fnpVal) {
+        const fRoll = rollD(6, rng);
+        const ignored = fRoll >= fnpVal;
+        if (recordDice) fnpLog.push({ face: fRoll, ignored, isDev: true });
+        if (ignored) continue;
+      }
+
+      totalDamageApplied += 1;
+      if (hasBody) {
+        bodyguardDamage += 1;
+        state.bodyDmgTaken = (state.bodyDmgTaken || 0) + 1;
+        state.woundedModelHp -= 1;
+        if (state.woundedModelHp <= 0) {
+          state.survivingModels -= 1;
+          modelsSlainNow += 1;
+          bodyguardSlain += 1;
+          state.bodySlain = (state.bodySlain || 0) + 1;
+          state.woundedModelHp = state.survivingModels > 0 ? effDef.W : 0;
+        }
+      } else if (targetPool) {
+        leaderDamage += 1;
+        targetPool.dmgTaken += 1;
+        targetPool.woundedModelHp -= 1;
+        if (targetPool.woundedModelHp <= 0) {
+          targetPool.survivingModels -= 1;
+          targetPool.slain += 1;
+          modelsSlainNow += 1;
+          leaderSlainNow += 1;
+          targetPool.woundedModelHp = targetPool.survivingModels > 0 ? targetPool.maxW : 0;
+        }
+        syncAttachedSummary(state);
+      } else if (hasLeader) {
+        leaderDamage += 1;
+        state.leaderHp -= 1;
+        if (state.leaderHp <= 0) {
+          state.leaderModels -= 1;
+          modelsSlainNow += 1;
+          leaderSlainNow += 1;
+          state.leaderHp = state.leaderModels > 0 ? (state.leaderMaxW || effDef.leaderW || 4) : 0;
+        }
+      }
+    }
+
+    return { totalDamageApplied, bodyguardDamage, bodyguardSlain, leaderDamage, leaderSlainNow, modelsSlainNow, fnpLog };
+  }
+
+  function applyBetweenRoundRegen(unit, state, sideOpts, rng) {
+    const info = getBetweenRoundRegenInfo(unit, sideOpts);
+    if (!info) return null;
+    const totalAliveNow = (state.survivingModels || 0) + (state.leaderModels || 0);
+    if (totalAliveNow <= 0) return null;
+
+    if (info.kind === 'narthecium') {
+      if (state.survivingModels < (state.startBodyModels || 0) && (state.leaderModels || 0) > 0) {
+        state.survivingModels += 1;
+        if (state.woundedModelHp <= 0) state.woundedModelHp = state.maxW;
+        return { label: info.label, woundsRestored: state.maxW, modelsRestored: 1, roll: null };
+      }
+      return null;
+    }
+
+    const roll = rollDiceExpr(parseDiceExpr(info.expr || 'D3'), rng);
+    let rem = roll;
+    let woundsRestored = 0;
+    let modelsRestored = 0;
+    const maxBody = state.startBodyModels || state.survivingModels;
+    if (state.survivingModels > 0 && state.woundedModelHp < state.maxW && rem > 0) {
+      const heal = Math.min(rem, state.maxW - state.woundedModelHp);
+      state.woundedModelHp += heal;
+      rem -= heal;
+      woundsRestored += heal;
+    }
+    while (rem > 0 && state.survivingModels < maxBody) {
+      state.survivingModels += 1;
+      modelsRestored += 1;
+      const grantHp = Math.min(rem, state.maxW);
+      state.woundedModelHp = grantHp;
+      rem -= grantHp;
+      woundsRestored += grantHp;
+    }
+    if (rem > 0 && Array.isArray(state.attachedPools)) {
+      for (const p of state.attachedPools) {
+        if (p.survivingModels > 0 && p.woundedModelHp < p.maxW && rem > 0) {
+          const heal = Math.min(rem, p.maxW - p.woundedModelHp);
+          p.woundedModelHp += heal;
+          rem -= heal;
+          woundsRestored += heal;
+        }
+      }
+      syncAttachedSummary(state);
+    }
+    if (woundsRestored <= 0 && modelsRestored <= 0) return null;
+    return { label: info.label, woundsRestored, modelsRestored, roll };
   }
 
   // =========================================================================
@@ -631,8 +901,14 @@
     const lethalAb = hasActive('LETHAL HITS');
     const hasLethalAbility = Boolean(lethalAb);
 
-    // Indirect Fire unmodified fail floor (11th Ed Sec 10.07)
-    const indirectMinUnmod = isIndirect ? (atkOpts.indirectSpotted ? 4 : 6) : 2;
+    // Indirect Fire unmodified fail floor (11th Ed Sec 10.07) & Fire Overwatch (unmodified 6+ only; Torrent still auto-hits!)
+    const isOverwatch = phase === 'shooting' && Boolean(atkOpts.overwatchMode || (opts && opts.overwatchMode)) && !isTorrent;
+    const indirectMinUnmod = isOverwatch ? 6 : (isIndirect ? (atkOpts.indirectSpotted ? 4 : 6) : 2);
+    if (isOverwatch) {
+      effSkill = 6;
+      critHitThreshold = 6;
+      skillReasons.push('Fire Overwatch (Unmodified 6+ only)');
+    }
 
     // --- 3. EFFECTIVE STRENGTH, AP, & WOUND ROLL ---
     const baseS = Math.max(1, Number(weapon.S) || 4);
@@ -836,13 +1112,13 @@
       if (isTorrent) {
         hitFaces[f] = { result: 'success', label: 'Auto-Hit' };
       } else if (f === 1 || f < indirectMinUnmod) {
-        hitFaces[f] = { result: 'fail', label: isIndirect ? `Indirect Fail (1–${indirectMinUnmod - 1})` : 'Fail' };
+        hitFaces[f] = { result: 'fail', label: isOverwatch ? 'Overwatch Miss (Need 6)' : (isIndirect ? `Indirect Fail (1–${indirectMinUnmod - 1})` : 'Fail') };
       } else if (f >= critHitThreshold) {
         hitFaces[f] = {
           result: 'crit',
           label: useLethalHits && sustainedExpr ? 'Lethal+Sust' : useLethalHits ? 'Lethal Crit' : sustainedExpr ? 'Sust Crit' : 'Crit Hit'
         };
-      } else if (f + netHitMod >= effSkill) {
+      } else if (!isOverwatch && f + netHitMod >= effSkill) {
         hitFaces[f] = { result: 'success', label: 'Hit' };
       } else {
         hitFaces[f] = { result: 'fail', label: 'Fail' };
@@ -969,9 +1245,12 @@
   function applyDamageToSquad(dmgPool, state, effDef, rng, recordDice, isPrecision) {
     // Applies an array of damage instances (each { amount, isDevastating })
     // enforcing 11th Ed no-spillover, Devastating Wounds 1-model cap, Feel No Pain,
-    // AND official Attached Unit allocation (Bodyguard absorbs wounds first; [PRECISION] targets Leader!).
+    // AND separate Bodyguard / Primary Leader / Support Character wound pools!
     const fnpLog = [];
     let totalDamageApplied = 0;
+    let bodyguardDamage = 0;
+    let bodyguardSlain = 0;
+    let leaderDamage = 0;
     let modelsSlainNow = 0;
     let leaderSlainNow = 0;
 
@@ -980,13 +1259,18 @@
       const hasLeader = (state.leaderModels || 0) > 0;
       if (!hasBody && !hasLeader) break;
       const hit = dmgPool[i];
+      const hitLeader = (Boolean(isPrecision) && hasLeader) || (!hasBody && hasLeader);
+      const activeCharPool = (hitLeader && Array.isArray(state.attachedPools))
+        ? (state.attachedPools.find((p) => p.survivingModels > 0) || null)
+        : null;
+      const fnpVal = activeCharPool ? (activeCharPool.fnp || effDef.fnp) : effDef.fnp;
       let finalDmg = hit.amount;
 
-      if (effDef.fnp) {
+      if (fnpVal) {
         let kept = 0;
         for (let w = 0; w < hit.amount; w++) {
           const fRoll = rollD(6, rng);
-          const ignored = fRoll >= effDef.fnp;
+          const ignored = fRoll >= fnpVal;
           if (!ignored) kept++;
           if (recordDice) fnpLog.push({ face: fRoll, ignored, isDev: hit.isDevastating });
         }
@@ -995,34 +1279,51 @@
 
       if (finalDmg <= 0) continue;
 
-      // Official 11th Ed Attached Unit Allocation:
-      //  - [PRECISION] allocates directly to the attached Character Leader while alive.
-      //  - Normal attacks MUST allocate to Bodyguard models first, then spill to Leader once Bodyguard is wiped!
-      const hitLeader = (Boolean(isPrecision) && hasLeader) || (!hasBody && hasLeader);
       if (hitLeader) {
-        const applied = Math.min(finalDmg, state.leaderHp);
-        totalDamageApplied += applied;
-        state.leaderHp -= finalDmg;
-        if (state.leaderHp <= 0) {
-          state.leaderModels -= 1;
-          modelsSlainNow += 1;
-          leaderSlainNow += 1;
-          state.leaderHp = state.leaderModels > 0 ? (state.leaderMaxW || effDef.leaderW || 4) : 0;
+        if (activeCharPool) {
+          const applied = Math.min(finalDmg, activeCharPool.woundedModelHp);
+          totalDamageApplied += applied;
+          leaderDamage += applied;
+          activeCharPool.dmgTaken += applied;
+          activeCharPool.woundedModelHp -= finalDmg;
+          if (activeCharPool.woundedModelHp <= 0) {
+            activeCharPool.survivingModels -= 1;
+            activeCharPool.slain += 1;
+            modelsSlainNow += 1;
+            leaderSlainNow += 1;
+            activeCharPool.woundedModelHp = activeCharPool.survivingModels > 0 ? activeCharPool.maxW : 0;
+          }
+          syncAttachedSummary(state);
+        } else {
+          const applied = Math.min(finalDmg, state.leaderHp);
+          totalDamageApplied += applied;
+          leaderDamage += applied;
+          state.leaderHp -= finalDmg;
+          if (state.leaderHp <= 0) {
+            state.leaderModels -= 1;
+            modelsSlainNow += 1;
+            leaderSlainNow += 1;
+            state.leaderHp = state.leaderModels > 0 ? (state.leaderMaxW || effDef.leaderW || 4) : 0;
+          }
         }
       } else {
         const applied = Math.min(finalDmg, state.woundedModelHp);
         totalDamageApplied += applied;
+        bodyguardDamage += applied;
+        state.bodyDmgTaken = (state.bodyDmgTaken || 0) + applied;
         state.woundedModelHp -= finalDmg;
 
         if (state.woundedModelHp <= 0) {
           state.survivingModels -= 1;
           modelsSlainNow += 1;
+          bodyguardSlain += 1;
+          state.bodySlain = (state.bodySlain || 0) + 1;
           state.woundedModelHp = state.survivingModels > 0 ? effDef.W : 0;
         }
       }
     }
 
-    return { totalDamageApplied, modelsSlainNow, leaderSlainNow, fnpLog };
+    return { totalDamageApplied, bodyguardDamage, bodyguardSlain, leaderDamage, modelsSlainNow, leaderSlainNow, fnpLog };
   }
 
   function resolveWeaponInstance(eff, state, rng, recordDice) {
@@ -1238,7 +1539,10 @@
     const startW = effDefShoot.W;
     const startLeaderW = effDefShoot.leaderW || 0;
     const startHpFirst = effDefShoot.woundedFirstModelHp;
-    const maxTotalHp = (startBodyModels - 1) * startW + startHpFirst + startLeaderModels * startLeaderW;
+    const bodyMaxHp = (startBodyModels - 1) * startW + startHpFirst;
+    const leaderTotalMaxHp = effDefShoot.leaderTotalHp || (startLeaderModels * startLeaderW);
+    const maxTotalHp = bodyMaxHp + leaderTotalMaxHp;
+    const attachedCharDefs = effDefShoot.attachedCharDefs || [];
 
     const shootWeapons = (mode === 'shooting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'shooting') : [];
     const fightWeapons = (mode === 'fighting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'fighting') : [];
@@ -1287,19 +1591,26 @@
     let sumHazardFails = 0;
     let wipedInShootCount = 0;
     let halfStrengthCount = 0;
+    let sumBodyDmg = 0, sumBodySlain = 0, bodyWipeCount = 0;
+    const charStatsAcc = attachedCharDefs.map(() => ({ sumDmg: 0, sumSlain: 0, slainAnyCount: 0, sumRemHp: 0 }));
     const halfThreshold = Math.floor(startModels / 2); // Below half-strength if surviving < startModels / 2
 
     for (let t = 0; t < trials; t++) {
-      const state = {
-        survivingModels: startBodyModels,
-        woundedModelHp: startHpFirst,
-        leaderModels: startLeaderModels,
-        leaderHp: startLeaderModels > 0 ? startLeaderW : 0,
-        leaderMaxW: startLeaderW
-      };
+      const state = createUnitCombatState(effDefShoot, true);
       let tShootDmg = 0, tShootSlain = 0;
       let tFightDmg = 0, tFightSlain = 0;
       let tHazard = 0;
+
+      // Optional Round-1 Grenades (1 CP) before Shooting
+      if ((mode === 'shooting' || mode === 'both') && atkOpts.useGrenades) {
+        let gMw = 0;
+        for (let g = 0; g < 6; g++) if (rollD(6, rng) >= 4) gMw++;
+        if (gMw > 0) {
+          const gr = applyMortalWoundsToState(gMw, state, effDefShoot, rng, false);
+          tShootDmg += gr.totalDamageApplied;
+          tShootSlain += gr.modelsSlainNow;
+        }
+      }
 
       // Phase 1: Shooting
       if (shootEffList.length > 0) {
@@ -1327,6 +1638,19 @@
       }
       if (chargeSucceeded) chargeSuccessCount++;
 
+      // Optional Tank Shock (1 CP) on Charge before Fighting
+      if ((mode === 'fighting' || mode === 'both') && atkOpts.useTankShock && aliveAfterShoot > 0 && chargeSucceeded) {
+        const tsDice = Math.max(1, Number(attacker.stats && attacker.stats.T) || 8);
+        let tsMw = 0;
+        for (let g = 0; g < tsDice; g++) if (rollD(6, rng) >= 5) tsMw++;
+        tsMw = Math.min(6, tsMw);
+        if (tsMw > 0) {
+          const tsr = applyMortalWoundsToState(tsMw, state, effDefFight, rng, false);
+          tFightDmg += tsr.totalDamageApplied;
+          tFightSlain += tsr.modelsSlainNow;
+        }
+      }
+
       // Phase 2: Fighting (only if target models survive & charge succeeded!)
       if (fightWeapons.length > 0 && aliveAfterShoot > 0 && chargeSucceeded) {
         const bucket = Math.floor(aliveAfterShoot / 5);
@@ -1337,6 +1661,19 @@
           tFightSlain += r.modelsSlain;
           tHazard += r.hazardFails;
         }
+      }
+
+      sumBodyDmg += state.bodyDmgTaken || 0;
+      sumBodySlain += state.bodySlain || 0;
+      if (state.survivingModels <= 0) bodyWipeCount++;
+      for (let ci = 0; ci < charStatsAcc.length; ci++) {
+        const cp = state.attachedPools[ci];
+        if (!cp) continue;
+        charStatsAcc[ci].sumDmg += cp.dmgTaken;
+        charStatsAcc[ci].sumSlain += cp.slain;
+        if (cp.survivingModels <= 0) charStatsAcc[ci].slainAnyCount++;
+        const remHp = cp.survivingModels > 0 ? (cp.survivingModels - 1) * cp.maxW + cp.woundedModelHp : 0;
+        charStatsAcc[ci].sumRemHp += remHp;
       }
 
       const totalSlain = tShootSlain + tFightSlain;
@@ -1468,6 +1805,32 @@
         halfStrengthProb: halfStrengthCount / trials,
         meanHazardFails: sumHazardFails / trials
       },
+      attachedBreakdown: {
+        hasAttached: attachedCharDefs.length > 0,
+        bodyguard: {
+          name: defender.baseName || defender.name,
+          startModels: startBodyModels,
+          startHp: bodyMaxHp,
+          meanDmg: sumBodyDmg / trials,
+          meanSlain: sumBodySlain / trials,
+          wipeProb: bodyWipeCount / trials,
+          meanRemHp: Math.max(0, bodyMaxHp - sumBodyDmg / trials)
+        },
+        characters: attachedCharDefs.map((cd, ci) => ({
+          id: cd.id,
+          name: cd.name,
+          role: cd.role,
+          isSupport: cd.isSupport,
+          startModels: cd.models,
+          startHp: cd.maxHp,
+          maxW: cd.W,
+          meanDmg: charStatsAcc[ci].sumDmg / trials,
+          meanSlain: charStatsAcc[ci].sumSlain / trials,
+          slainProb: charStatsAcc[ci].slainAnyCount / trials,
+          surviveProb: 1 - charStatsAcc[ci].slainAnyCount / trials,
+          meanRemHp: charStatsAcc[ci].sumRemHp / trials
+        }))
+      },
       distributions: {
         slain: slainDist,
         damage: dmgDist,
@@ -1498,13 +1861,7 @@
     const startLeaderW = effDefShoot.leaderW || 0;
     const startHpFirst = effDefShoot.woundedFirstModelHp;
 
-    const state = {
-      survivingModels: startBodyModels,
-      woundedModelHp: startHpFirst,
-      leaderModels: startLeaderModels,
-      leaderHp: startLeaderModels > 0 ? startLeaderW : 0,
-      leaderMaxW: startLeaderW
-    };
+    const state = createUnitCombatState(effDefShoot, true);
     const shootWeapons = (mode === 'shooting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'shooting') : [];
     const fightWeapons = (mode === 'fighting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'fighting') : [];
 
@@ -1569,7 +1926,24 @@
         modelStatuses.push({ index: i + 1, status: 'intact', hp: startW, maxHp: startW });
       }
     }
-    if (startLeaderModels > 0) {
+    if (Array.isArray(state.attachedPools) && state.attachedPools.length > 0) {
+      let charIdx = startBodyModels + 1;
+      for (const cp of state.attachedPools) {
+        const charHp = cp.survivingModels > 0 ? (cp.survivingModels - 1) * cp.maxW + cp.woundedModelHp : 0;
+        const charDead = cp.survivingModels <= 0;
+        const charWounded = !charDead && charHp < cp.maxHp;
+        modelStatuses.push({
+          index: charIdx++,
+          isLeader: true,
+          isSupport: cp.isSupport,
+          role: cp.role,
+          leaderName: cp.name,
+          status: charDead ? (survivingAfterShoot <= 0 ? 'slain-shooting' : 'slain-fighting') : (charWounded ? 'wounded' : 'intact'),
+          hp: charHp,
+          maxHp: cp.maxHp
+        });
+      }
+    } else if (startLeaderModels > 0) {
       const ldrDead = state.leaderModels <= 0;
       const ldrWounded = !ldrDead && state.leaderHp < startLeaderW;
       modelStatuses.push({
@@ -2227,12 +2601,12 @@
     if (eff.netHitMod < 0) modifiers.push('HIT -1');
     if (eff.netHitMod > 0) modifiers.push('HIT +1');
 
-    const bodyHpA = stateA.survivingModels > 0 ? (stateA.survivingModels - 1) * stateA.maxW + stateA.woundedModelHp : 0;
-    const ldrHpA = (stateA.leaderModels || 0) > 0 ? (stateA.leaderModels - 1) * (stateA.leaderMaxW || 0) + (stateA.leaderHp || 0) : 0;
-    const totalHpA = bodyHpA + ldrHpA;
-    const bodyHpB = stateB.survivingModels > 0 ? (stateB.survivingModels - 1) * stateB.maxW + stateB.woundedModelHp : 0;
-    const ldrHpB = (stateB.leaderModels || 0) > 0 ? (stateB.leaderModels - 1) * (stateB.leaderMaxW || 0) + (stateB.leaderHp || 0) : 0;
-    const totalHpB = bodyHpB + ldrHpB;
+    const hpA = getStateHpSummary(stateA);
+    const hpB = getStateHpSummary(stateB);
+    const totalHpA = hpA.totalHp;
+    const totalHpB = hpB.totalHp;
+    const ldrHpA = hpA.ldrHp;
+    const ldrHpB = hpB.ldrHp;
 
     return {
       round,
@@ -2261,6 +2635,7 @@
       hazardFails: res.hazardFails,
       snapshotA: {
         hp: totalHpA, maxHp: maxHpA,
+        bodyHp: hpA.bodyHp, bodyMaxHp: hpA.bodyMaxHp,
         models: stateA.survivingModels + (stateA.leaderModels || 0),
         maxModels: startModelsA,
         bodyguardModels: stateA.survivingModels,
@@ -2268,12 +2643,14 @@
         leaderModels: stateA.leaderModels || 0,
         maxLeaderModels: stateA.startLeaderModels || 0,
         leaderHp: ldrHpA,
-        leaderMaxHp: (stateA.startLeaderModels || 0) * (stateA.leaderMaxW || 0),
+        leaderMaxHp: hpA.ldrMaxHp,
+        attachedChars: hpA.attachedChars,
         woundedHp: stateA.woundedModelHp,
         unitW: stateA.maxW
       },
       snapshotB: {
         hp: totalHpB, maxHp: maxHpB,
+        bodyHp: hpB.bodyHp, bodyMaxHp: hpB.bodyMaxHp,
         models: stateB.survivingModels + (stateB.leaderModels || 0),
         maxModels: startModelsB,
         bodyguardModels: stateB.survivingModels,
@@ -2281,9 +2658,48 @@
         leaderModels: stateB.leaderModels || 0,
         maxLeaderModels: stateB.startLeaderModels || 0,
         leaderHp: ldrHpB,
-        leaderMaxHp: (stateB.startLeaderModels || 0) * (stateB.leaderMaxW || 0),
+        leaderMaxHp: hpB.ldrMaxHp,
+        attachedChars: hpB.attachedChars,
         woundedHp: stateB.woundedModelHp,
         unitW: stateB.maxW
+      }
+    };
+  }
+
+  function makeSpecialDuelEvent(round, phase, side, attackerUnit, defenderUnit, weaponName, modifiers, steps, damageDealt, modelsSlain, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB) {
+    const hpA = getStateHpSummary(stateA);
+    const hpB = getStateHpSummary(stateB);
+    return {
+      round, phase, side,
+      attackerName: attackerUnit.name,
+      defenderName: defenderUnit.name,
+      weaponName,
+      rawWeaponName: weaponName,
+      weaponCount: 1,
+      isTorrent: false,
+      isLeaderWeapon: false,
+      abilities: [],
+      weaponS: 8,
+      weaponAP: 0,
+      modifiers,
+      steps,
+      attacks: 0, totalHits: 0, normalWounds: 0, devWounds: 0, unsavedTotal: damageDealt,
+      damageDealt, modelsSlain, leaderSlain: 0, hazardFails: 0,
+      snapshotA: {
+        hp: hpA.totalHp, maxHp: maxHpA, bodyHp: hpA.bodyHp, bodyMaxHp: hpA.bodyMaxHp,
+        models: stateA.survivingModels + (stateA.leaderModels || 0), maxModels: startModelsA,
+        bodyguardModels: stateA.survivingModels, maxBodyguardModels: stateA.startBodyModels || startModelsA,
+        leaderModels: stateA.leaderModels || 0, maxLeaderModels: stateA.startLeaderModels || 0,
+        leaderHp: hpA.ldrHp, leaderMaxHp: hpA.ldrMaxHp, attachedChars: hpA.attachedChars,
+        woundedHp: stateA.woundedModelHp, unitW: stateA.maxW
+      },
+      snapshotB: {
+        hp: hpB.totalHp, maxHp: maxHpB, bodyHp: hpB.bodyHp, bodyMaxHp: hpB.bodyMaxHp,
+        models: stateB.survivingModels + (stateB.leaderModels || 0), maxModels: startModelsB,
+        bodyguardModels: stateB.survivingModels, maxBodyguardModels: stateB.startBodyModels || startModelsB,
+        leaderModels: stateB.leaderModels || 0, maxLeaderModels: stateB.startLeaderModels || 0,
+        leaderHp: hpB.ldrHp, leaderMaxHp: hpB.ldrMaxHp, attachedChars: hpB.attachedChars,
+        woundedHp: stateB.woundedModelHp, unitW: stateB.maxW
       }
     };
   }
@@ -2345,19 +2761,15 @@
     const startBodyB = effDefB.models;
     const startLdrB = effDefB.leaderModels || 0;
     const startModelsB = startBodyB + startLdrB;
-    const maxHpA = startBodyA * effDefA.W + startLdrA * (effDefA.leaderW || 0);
-    const maxHpB = (startBodyB - 1) * effDefB.W + effDefB.woundedFirstModelHp + startLdrB * (effDefB.leaderW || 0);
 
-    const stateA = {
-      survivingModels: startBodyA, startBodyModels: startBodyA, woundedModelHp: effDefA.W, maxW: effDefA.W,
-      leaderModels: startLdrA, startLeaderModels: startLdrA, leaderHp: startLdrA > 0 ? effDefA.leaderW : 0, leaderMaxW: effDefA.leaderW || 0
-    };
-    const stateB = {
-      survivingModels: startBodyB, startBodyModels: startBodyB, woundedModelHp: effDefB.woundedFirstModelHp, maxW: effDefB.W,
-      leaderModels: startLdrB, startLeaderModels: startLdrB, leaderHp: startLdrB > 0 ? effDefB.leaderW : 0, leaderMaxW: effDefB.leaderW || 0
-    };
+    const stateA = createUnitCombatState(effDefA, false);
+    const stateB = createUnitCombatState(effDefB, true);
+    const maxHpA = stateA.bodyMaxHp + stateA.leaderTotalMaxHp;
+    const maxHpB = stateB.bodyMaxHp + stateB.leaderTotalMaxHp;
 
     const totalAlive = (st) => (st.survivingModels || 0) + (st.leaderModels || 0);
+    const usedOneShot = { A: new Set(), B: new Set() };
+    const allowDeadlyDemise = options.deadlyDemise !== false;
 
     const events = [];
     let rounds = 0;
@@ -2368,11 +2780,53 @@
     const shootB = getActiveWeaponsForPhase(unitB, 'shooting');
     const fightB = getActiveWeaponsForPhase(unitB, 'fighting');
 
-    const fireSide = (round, phase, side, atkUnit, defUnit, atkState, defState, weaponList, startAtkBody, atkBaseOpts, defBaseOpts, effAtkDef, isEngaged, extraTag) => {
+    const maybeTriggerDeadlyDemise = (round, slainCount, deadSide, deadUnit, enemyUnit, enemyState, enemyEffDef) => {
+      if (!allowDeadlyDemise || slainCount <= 0 || totalAlive(enemyState) <= 0) return;
+      const ddExpr = getDeadlyDemiseExpr(deadUnit);
+      if (!ddExpr) return;
+      const ddParsed = parseDiceExpr(ddExpr);
+      const triggerRolls = [];
+      let totalMw = 0;
+      const mwDice = [];
+      for (let i = 0; i < slainCount; i++) {
+        const r = rollD(6, rng);
+        const boom = r === 6;
+        triggerRolls.push({ face: r, outcome: boom ? 'crit' : 'fail', badges: boom ? ['BOOM!'] : [] });
+        if (boom) {
+          const mw = rollDiceExpr(ddParsed, rng);
+          totalMw += mw;
+          mwDice.push({ face: Math.min(6, Math.max(1, mw)), displayVal: mw, outcome: 'crit', badges: ['MW'] });
+        }
+      }
+      if (totalMw > 0) {
+        const res = applyMortalWoundsToState(totalMw, enemyState, enemyEffDef, rng, recordTimeline);
+        if (recordTimeline) {
+          const steps = [
+            { label: 'DEADLY DEMISE (6+)', kind: 'hit', dice: triggerRolls },
+            { label: `MORTAL WOUNDS (${ddExpr})`, kind: 'damage', dice: mwDice, totalDamage: res.totalDamageApplied }
+          ];
+          events.push(makeSpecialDuelEvent(
+            round, 'shooting', deadSide, deadUnit, enemyUnit,
+            `💥 Deadly Demise ${ddExpr}`,
+            ['💥 DEADLY DEMISE', `${res.totalDamageApplied} MW`],
+            steps, res.totalDamageApplied, res.modelsSlainNow,
+            stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
+          ));
+        }
+      }
+    };
+
+    const fireSide = (round, phase, side, atkUnit, defUnit, atkState, defState, weaponList, startAtkBody, atkBaseOpts, defBaseOpts, effAtkDef, isEngaged, extraTag, overwatchMode) => {
       if (totalAlive(atkState) <= 0 || totalAlive(defState) <= 0) return;
-      const effectiveList = (phase === 'shooting' && isEngaged)
+      const baseFiltered = (phase === 'shooting' && isEngaged && !overwatchMode)
         ? filterEngagedShootingWeapons(atkUnit, weaponList)
         : weaponList;
+      // Enforce 11th Ed [ONE SHOT] weapons: fire once per battle, skipped in subsequent rounds!
+      const effectiveList = baseFiltered.filter((w) => {
+        if (!isOneShotWeapon(w)) return true;
+        const wk = w.id || w.name;
+        return !usedOneShot[side].has(wk);
+      });
       if (!effectiveList.length) return;
       const isDamaged = Boolean(atkUnit.damagedAt && startAtkBody === 1 && !atkUnit.attachedLeader && atkState.woundedModelHp <= atkUnit.damagedAt);
       const baseModelsForWeapons = Math.max(1, Number(atkUnit.models) || startAtkBody || 1);
@@ -2380,9 +2834,12 @@
       const allocated = allocateWeaponsForSurvivors(effectiveList, baseModelsForWeapons, startAtkBody, atkState.survivingModels, atkState.leaderModels || 0);
       for (const { weapon: w, count: scaledCount } of allocated) {
         if (totalAlive(defState) <= 0 || totalAlive(atkState) <= 0) break;
+        const isOneShot = isOneShotWeapon(w);
+        if (isOneShot) usedOneShot[side].add(w.id || w.name);
         const localOpts = {
           attacker: {
             ...buildSideOptions(atkUnit, atkBaseOpts, isDamaged, round === 1, isEngaged),
+            overwatchMode: Boolean(overwatchMode),
             leaderAlive: (atkState.leaderModels || 0) > 0
           },
           defender: {
@@ -2401,7 +2858,9 @@
         if (recordTimeline) {
           const ev = makeLiveWeaponEvent(round, phase, side, atkUnit, defUnit, eff, res, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB);
           if (isDamaged) ev.modifiers.unshift('DAMAGED -1 HIT');
-          if (phase === 'shooting' && isEngaged) {
+          if (isOneShot) ev.modifiers.unshift('🚀 ONE SHOT');
+          if (overwatchMode) ev.modifiers.unshift('🔥 FIRE OVERWATCH (6+)');
+          if (phase === 'shooting' && isEngaged && !overwatchMode) {
             const isCQ = (w.abilities || []).some((a) => a.id === 'CLOSE-QUARTERS' || a.id === 'PISTOL');
             ev.modifiers.unshift(isCQ ? 'CLOSE-QUARTERS' : 'ENGAGED -1 HIT');
           }
@@ -2440,17 +2899,71 @@
       activeAbilities: defOptsB.activeAbilities || {},
       enhancements: defOptsB.enhancements || [],
       detachmentRules: defOptsB.detachmentRules || [],
-      stratagems: defOptsB.stratagems || []
+      stratagems: defOptsB.stratagems || [],
+      useGrenades: Boolean(defOptsB.useGrenades),
+      useTankShock: Boolean(defOptsB.useTankShock),
+      useOverwatch: Boolean(defOptsB.useOverwatch),
+      regenMode: defOptsB.regenMode || 'off'
     };
 
     const firstSide = options.firstSide === 'B' ? 'B' : 'A';
     const sideConfigs = {
-      A: { side: 'A', unit: unitA, state: stateA, shoot: shootA, fight: fightA, startBody: startBodyA, atkOpts: atkOptsA, defOpts: defOptsForA, effDef: effDefA, maxW: effDefA.W },
-      B: { side: 'B', unit: unitB, state: stateB, shoot: shootB, fight: fightB, startBody: startBodyB, atkOpts: atkOptsForB, defOpts: defOptsB, effDef: effDefB, maxW: effDefB.W }
+      A: { side: 'A', unit: unitA, state: stateA, shoot: shootA, fight: fightA, startBody: startBodyA, atkOpts: atkOptsA, defOpts: defOptsForA, effDef: effDefA, maxW: effDefA.W, rawOpts: atkOptsA },
+      B: { side: 'B', unit: unitB, state: stateB, shoot: shootB, fight: fightB, startBody: startBodyB, atkOpts: atkOptsForB, defOpts: defOptsB, effDef: effDefB, maxW: effDefB.W, rawOpts: defOptsB }
     };
     const first = sideConfigs[firstSide];
     const second = sideConfigs[firstSide === 'A' ? 'B' : 'A'];
     let isEngaged = meleeOnly;
+
+    const runGrenadesFor = (round, actor, target) => {
+      if (round !== 1 || !actor.rawOpts.useGrenades || totalAlive(actor.state) <= 0 || totalAlive(target.state) <= 0) return;
+      const gDice = [];
+      let mw = 0;
+      for (let i = 0; i < 6; i++) {
+        const f = rollD(6, rng);
+        const hit = f >= 4;
+        if (hit) mw++;
+        gDice.push({ face: f, outcome: hit ? 'crit' : 'fail', badges: hit ? ['MW'] : [] });
+      }
+      const res = mw > 0 ? applyMortalWoundsToState(mw, target.state, target.effDef, rng, recordTimeline) : { totalDamageApplied: 0, modelsSlainNow: 0 };
+      if (recordTimeline) {
+        events.push(makeSpecialDuelEvent(
+          round, 'shooting', actor.side, actor.unit, target.unit,
+          '💣 Core Stratagem: Grenades (1 CP)',
+          ['💣 GRENADES (4+)', `${res.totalDamageApplied} MW`],
+          [{ label: 'GRENADES 6D6 (4+)', kind: 'wound', dice: gDice, totalDamage: res.totalDamageApplied }],
+          res.totalDamageApplied, res.modelsSlainNow,
+          stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
+        ));
+      }
+      if (res.modelsSlainNow > 0) maybeTriggerDeadlyDemise(round, res.modelsSlainNow, target.side, target.unit, actor.unit, actor.state, actor.effDef);
+    };
+
+    const runTankShockFor = (round, actor, target) => {
+      if (round !== 1 || !actor.rawOpts.useTankShock || totalAlive(actor.state) <= 0 || totalAlive(target.state) <= 0) return;
+      const nDice = Math.max(1, Number(actor.unit.stats && actor.unit.stats.T) || 8);
+      const tDice = [];
+      let mw = 0;
+      for (let i = 0; i < nDice; i++) {
+        const f = rollD(6, rng);
+        const hit = f >= 5;
+        if (hit) mw++;
+        tDice.push({ face: f, outcome: hit ? 'crit' : 'fail', badges: hit ? ['MW'] : [] });
+      }
+      mw = Math.min(6, mw);
+      const res = mw > 0 ? applyMortalWoundsToState(mw, target.state, target.effDef, rng, recordTimeline) : { totalDamageApplied: 0, modelsSlainNow: 0 };
+      if (recordTimeline) {
+        events.push(makeSpecialDuelEvent(
+          round, 'fighting', actor.side, actor.unit, target.unit,
+          `🚜 Core Stratagem: Tank Shock (1 CP · ${nDice}D6)`,
+          ['🚜 TANK SHOCK (5+)', `${res.totalDamageApplied} MW`],
+          [{ label: `TANK SHOCK ${nDice}D6 (5+ · MAX 6)`, kind: 'wound', dice: tDice.slice(0, 24), totalDamage: res.totalDamageApplied }],
+          res.totalDamageApplied, res.modelsSlainNow,
+          stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
+        ));
+      }
+      if (res.modelsSlainNow > 0) maybeTriggerDeadlyDemise(round, res.modelsSlainNow, target.side, target.unit, actor.unit, actor.state, actor.effDef);
+    };
 
     while (rounds < maxRounds && totalAlive(stateA) > 0 && totalAlive(stateB) > 0) {
       if (shootOnly && first.shoot.length === 0 && second.shoot.length === 0) {
@@ -2458,18 +2971,40 @@
         break;
       }
       rounds++;
+      // Between-Round Regeneration (Round 2+: Necrons Reanimation Protocols / Apothecary Narthecium)
+      if (rounds > 1) {
+        for (const [actor, other] of [[first, second], [second, first]]) {
+          const regen = applyBetweenRoundRegen(actor.unit, actor.state, actor.rawOpts, rng);
+          if (regen && recordTimeline) {
+            events.push(makeSpecialDuelEvent(
+              rounds, 'shooting', actor.side, actor.unit, other.unit,
+              `💚 ${regen.label}`,
+              ['💚 REGENERATED', `+${regen.woundsRestored}W${regen.modelsRestored ? ` (+${regen.modelsRestored}m)` : ''}`],
+              regen.roll ? [{ label: 'REANIMATION (D3)', kind: 'attacks', dice: [{ face: Math.min(6, regen.roll), displayVal: regen.roll, outcome: 'success', badges: [`+${regen.woundsRestored}W`] }] }] : [],
+              0, 0, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
+            ));
+          }
+        }
+      }
+
       // Shooting Phase (Round 1 & all Shoot Duel rounds: unengaged normal shooting; Full Duel Round 2+: official 11th Ed 10.06 Engaged Close-Quarters Shooting!)
       if (!meleeOnly) {
+        runGrenadesFor(rounds, first, second);
+        if (totalAlive(second.state) <= 0 || totalAlive(first.state) <= 0) break;
+
         const secBeforeShoot1 = totalAlive(second.state);
-        fireSide(rounds, 'shooting', first.side, first.unit, second.unit, first.state, second.state, first.shoot, first.startBody, first.atkOpts, second.defOpts, first.effDef, isEngaged, null);
+        fireSide(rounds, 'shooting', first.side, first.unit, second.unit, first.state, second.state, first.shoot, first.startBody, first.atkOpts, second.defOpts, first.effDef, isEngaged, null, false);
         const secSlainShoot = secBeforeShoot1 - totalAlive(second.state);
+        if (secSlainShoot > 0) {
+          maybeTriggerDeadlyDemise(rounds, secSlainShoot, second.side, second.unit, first.unit, first.state, first.effDef);
+        }
         if (secSlainShoot > 0 && totalAlive(first.state) > 0) {
           const sodT = getOnDeathThreshold(second.unit, second.atkOpts, second.defOpts, 'shoot', options);
           const sodPassed = rollOnDeathSurvivors(secSlainShoot, sodT, rng);
           if (sodPassed > 0 && second.shoot.length > 0) {
             const tempSod = { survivingModels: sodPassed, woundedModelHp: 1, maxW: second.maxW, leaderModels: 0 };
             const beforeLen = events.length;
-            fireSide(rounds, 'shooting', second.side, second.unit, first.unit, tempSod, first.state, second.shoot, second.startBody, second.atkOpts, first.defOpts, second.effDef, isEngaged, null);
+            fireSide(rounds, 'shooting', second.side, second.unit, first.unit, tempSod, first.state, second.shoot, second.startBody, second.atkOpts, first.defOpts, second.effDef, isEngaged, null, false);
             if (recordTimeline) {
               const lbl = sodT === 1 ? `SHOOT ON DEATH (${sodPassed})` : `SHOOT ON DEATH ${sodT}+ (${sodPassed}/${secSlainShoot})`;
               for (let k = beforeLen; k < events.length; k++) events[k].modifiers.unshift(lbl);
@@ -2478,16 +3013,22 @@
         }
         if (totalAlive(second.state) <= 0 || totalAlive(first.state) <= 0) break;
 
+        runGrenadesFor(rounds, second, first);
+        if (totalAlive(first.state) <= 0 || totalAlive(second.state) <= 0) break;
+
         const firstBeforeShoot2 = totalAlive(first.state);
-        fireSide(rounds, 'shooting', second.side, second.unit, first.unit, second.state, first.state, second.shoot, second.startBody, second.atkOpts, first.defOpts, second.effDef, isEngaged, null);
+        fireSide(rounds, 'shooting', second.side, second.unit, first.unit, second.state, first.state, second.shoot, second.startBody, second.atkOpts, first.defOpts, second.effDef, isEngaged, null, false);
         const firstSlainShoot = firstBeforeShoot2 - totalAlive(first.state);
+        if (firstSlainShoot > 0) {
+          maybeTriggerDeadlyDemise(rounds, firstSlainShoot, first.side, first.unit, second.unit, second.state, second.effDef);
+        }
         if (firstSlainShoot > 0 && totalAlive(second.state) > 0) {
           const sodT = getOnDeathThreshold(first.unit, first.atkOpts, first.defOpts, 'shoot', options);
           const sodPassed = rollOnDeathSurvivors(firstSlainShoot, sodT, rng);
           if (sodPassed > 0 && first.shoot.length > 0) {
             const tempSod = { survivingModels: sodPassed, woundedModelHp: 1, maxW: first.maxW, leaderModels: 0 };
             const beforeLen = events.length;
-            fireSide(rounds, 'shooting', first.side, first.unit, second.unit, tempSod, second.state, first.shoot, first.startBody, first.atkOpts, second.defOpts, first.effDef, isEngaged, null);
+            fireSide(rounds, 'shooting', first.side, first.unit, second.unit, tempSod, second.state, first.shoot, first.startBody, first.atkOpts, second.defOpts, first.effDef, isEngaged, null, false);
             if (recordTimeline) {
               const lbl = sodT === 1 ? `SHOOT ON DEATH (${sodPassed})` : `SHOOT ON DEATH ${sodT}+ (${sodPassed}/${firstSlainShoot})`;
               for (let k = beforeLen; k < events.length; k++) events[k].modifiers.unshift(lbl);
@@ -2499,6 +3040,19 @@
 
       // Fight Phase (skipped completely in Shoot Duel so units stay at range and never become Engaged!)
       if (!shootOnly) {
+        // Pre-Charge Fire Overwatch (Round 1 Full Duel: defender shoots on unmodified 6+ before incoming Charge!)
+        if (!meleeOnly && rounds === 1 && second.rawOpts.useOverwatch && second.shoot.length > 0 && totalAlive(second.state) > 0 && totalAlive(first.state) > 0) {
+          const firstBeforeOw = totalAlive(first.state);
+          fireSide(rounds, 'shooting', second.side, second.unit, first.unit, second.state, first.state, second.shoot, second.startBody, second.atkOpts, first.defOpts, second.effDef, false, null, true);
+          const owSlain = firstBeforeOw - totalAlive(first.state);
+          if (owSlain > 0) maybeTriggerDeadlyDemise(rounds, owSlain, first.side, first.unit, second.unit, second.state, second.effDef);
+          if (totalAlive(first.state) <= 0 || totalAlive(second.state) <= 0) break;
+        }
+
+        // Round 1 Charge Tank Shock (1 CP)
+        runTankShockFor(rounds, first, second);
+        if (totalAlive(second.state) <= 0 || totalAlive(first.state) <= 0) break;
+
         isEngaged = true;
 
         const firstHasFF = unitHasFightsFirst(first.unit, first.atkOpts, first.defOpts);
@@ -2509,9 +3063,12 @@
 
         const secondAliveBeforeMelee = totalAlive(fightSecond.state);
         const secondLdrBeforeMelee = fightSecond.state.leaderModels || 0;
-        fireSide(rounds, 'fighting', fightFirst.side, fightFirst.unit, fightSecond.unit, fightFirst.state, fightSecond.state, fightFirst.fight, fightFirst.startBody, fightFirst.atkOpts, fightSecond.defOpts, fightFirst.effDef, true, ffTag);
+        fireSide(rounds, 'fighting', fightFirst.side, fightFirst.unit, fightSecond.unit, fightFirst.state, fightSecond.state, fightFirst.fight, fightFirst.startBody, fightFirst.atkOpts, fightSecond.defOpts, fightFirst.effDef, true, ffTag, false);
         const secondSlainInMelee = secondAliveBeforeMelee - totalAlive(fightSecond.state);
         const secondLdrSlainInMelee = secondLdrBeforeMelee - (fightSecond.state.leaderModels || 0);
+        if (secondSlainInMelee > 0) {
+          maybeTriggerDeadlyDemise(rounds, secondSlainInMelee, fightSecond.side, fightSecond.unit, fightFirst.unit, fightFirst.state, fightFirst.effDef);
+        }
 
         let fodPassed = 0;
         let fodThresh = null;
@@ -2522,6 +3079,7 @@
 
         const totalFightBackModels = totalAlive(fightSecond.state) + fodPassed;
         if (totalFightBackModels > 0 && totalAlive(fightFirst.state) > 0) {
+          const firstAliveBeforeBack = totalAlive(fightFirst.state);
           if (fodPassed > 0) {
             const tempFightState = {
               survivingModels: fightSecond.state.survivingModels + Math.max(0, fodPassed - secondLdrSlainInMelee),
@@ -2532,7 +3090,7 @@
               leaderMaxW: fightSecond.state.leaderMaxW || 0
             };
             const beforeLen = events.length;
-            fireSide(rounds, 'fighting', fightSecond.side, fightSecond.unit, fightFirst.unit, tempFightState, fightFirst.state, fightSecond.fight, fightSecond.startBody, fightSecond.atkOpts, fightFirst.defOpts, fightSecond.effDef, true, null);
+            fireSide(rounds, 'fighting', fightSecond.side, fightSecond.unit, fightFirst.unit, tempFightState, fightFirst.state, fightSecond.fight, fightSecond.startBody, fightSecond.atkOpts, fightFirst.defOpts, fightSecond.effDef, true, null, false);
             if (recordTimeline) {
               const lbl = fodThresh === 1
                 ? `FIGHT ON DEATH (${fodPassed})`
@@ -2540,16 +3098,20 @@
               for (let k = beforeLen; k < events.length; k++) events[k].modifiers.unshift(lbl);
             }
           } else {
-            fireSide(rounds, 'fighting', fightSecond.side, fightSecond.unit, fightFirst.unit, fightSecond.state, fightFirst.state, fightSecond.fight, fightSecond.startBody, fightSecond.atkOpts, fightFirst.defOpts, fightSecond.effDef, true, null);
+            fireSide(rounds, 'fighting', fightSecond.side, fightSecond.unit, fightFirst.unit, fightSecond.state, fightFirst.state, fightSecond.fight, fightSecond.startBody, fightSecond.atkOpts, fightFirst.defOpts, fightSecond.effDef, true, null, false);
+          }
+          const firstSlainBack = firstAliveBeforeBack - totalAlive(fightFirst.state);
+          if (firstSlainBack > 0) {
+            maybeTriggerDeadlyDemise(rounds, firstSlainBack, fightFirst.side, fightFirst.unit, fightSecond.unit, fightSecond.state, fightSecond.effDef);
           }
         }
       }
     }
 
-    const remHpA = (stateA.survivingModels > 0 ? (stateA.survivingModels - 1) * effDefA.W + stateA.woundedModelHp : 0)
-      + ((stateA.leaderModels || 0) > 0 ? (stateA.leaderModels - 1) * (stateA.leaderMaxW || 0) + stateA.leaderHp : 0);
-    const remHpB = (stateB.survivingModels > 0 ? (stateB.survivingModels - 1) * effDefB.W + stateB.woundedModelHp : 0)
-      + ((stateB.leaderModels || 0) > 0 ? (stateB.leaderModels - 1) * (stateB.leaderMaxW || 0) + stateB.leaderHp : 0);
+    const finA = getStateHpSummary(stateA);
+    const finB = getStateHpSummary(stateB);
+    const remHpA = finA.totalHp;
+    const remHpB = finB.totalHp;
 
     let winner = 'draw';
     if (remHpA > 0 && remHpB === 0) winner = 'A';
@@ -2568,6 +3130,11 @@
       rounds,
       remHpA,
       maxHpA,
+      remBodyHpA: finA.bodyHp,
+      bodyMaxHpA: finA.bodyMaxHp,
+      remLeaderHpA: finA.ldrHp,
+      leaderMaxHpA: finA.ldrMaxHp,
+      attachedCharsA: finA.attachedChars,
       remModelsA: totalAlive(stateA),
       startModelsA,
       remBodyA: stateA.survivingModels,
@@ -2577,6 +3144,11 @@
       unitWA: effDefA.W,
       remHpB,
       maxHpB,
+      remBodyHpB: finB.bodyHp,
+      bodyMaxHpB: finB.bodyMaxHp,
+      remLeaderHpB: finB.ldrHp,
+      leaderMaxHpB: finB.ldrMaxHp,
+      attachedCharsB: finB.attachedChars,
       remModelsB: totalAlive(stateB),
       startModelsB,
       remBodyB: stateB.survivingModels,
@@ -2597,15 +3169,45 @@
         : options);
     const rng = createRng(seed);
     let winA = 0, winB = 0, draw = 0, sumRounds = 0, sumRemA = 0, sumRemB = 0;
+    let sumBodyA = 0, sumBodyB = 0, sumLdrA = 0, sumLdrB = 0;
+    let bodyWipeA = 0, bodyWipeB = 0;
+    let bodyMaxHpA = 0, bodyMaxHpB = 0, ldrMaxHpA = 0, ldrMaxHpB = 0;
+    let charAccA = null, charAccB = null;
 
     for (let t = 0; t < trials; t++) {
       const res = runSingleDuel(attacker, defender, duelOpts, rng, false);
+      if (t === 0) {
+        bodyMaxHpA = res.bodyMaxHpA;
+        bodyMaxHpB = res.bodyMaxHpB;
+        ldrMaxHpA = res.leaderMaxHpA;
+        ldrMaxHpB = res.leaderMaxHpB;
+        charAccA = (res.attachedCharsA || []).map((c) => ({ ...c, sumRemHp: 0, aliveCount: 0 }));
+        charAccB = (res.attachedCharsB || []).map((c) => ({ ...c, sumRemHp: 0, aliveCount: 0 }));
+      }
       if (res.winner === 'A') winA++;
       else if (res.winner === 'B') winB++;
       else draw++;
       sumRounds += res.rounds;
       sumRemA += res.remHpA;
       sumRemB += res.remHpB;
+      sumBodyA += res.remBodyHpA;
+      sumBodyB += res.remBodyHpB;
+      sumLdrA += res.remLeaderHpA;
+      sumLdrB += res.remLeaderHpB;
+      if (res.remBodyA <= 0) bodyWipeA++;
+      if (res.remBodyB <= 0) bodyWipeB++;
+      for (let i = 0; i < (charAccA || []).length; i++) {
+        const c = res.attachedCharsA[i];
+        if (!c) continue;
+        charAccA[i].sumRemHp += c.hp;
+        if (c.models > 0) charAccA[i].aliveCount++;
+      }
+      for (let i = 0; i < (charAccB || []).length; i++) {
+        const c = res.attachedCharsB[i];
+        if (!c) continue;
+        charAccB[i].sumRemHp += c.hp;
+        if (c.models > 0) charAccB[i].aliveCount++;
+      }
     }
 
     return {
@@ -2618,7 +3220,25 @@
       drawProb: draw / trials,
       avgRounds: sumRounds / trials,
       avgRemHpA: sumRemA / trials,
-      avgRemHpB: sumRemB / trials
+      avgRemHpB: sumRemB / trials,
+      avgRemBodyHpA: sumBodyA / trials,
+      avgRemBodyHpB: sumBodyB / trials,
+      bodyMaxHpA,
+      bodyMaxHpB,
+      avgRemLeaderHpA: sumLdrA / trials,
+      avgRemLeaderHpB: sumLdrB / trials,
+      leaderMaxHpA: ldrMaxHpA,
+      leaderMaxHpB: ldrMaxHpB,
+      bodyguardWipeProbA: bodyWipeA / trials,
+      bodyguardWipeProbB: bodyWipeB / trials,
+      attachedCharsA: (charAccA || []).map((c) => ({
+        name: c.name, role: c.role, isSupport: c.isSupport, maxHp: c.maxHp,
+        avgRemHp: c.sumRemHp / trials, surviveProb: c.aliveCount / trials
+      })),
+      attachedCharsB: (charAccB || []).map((c) => ({
+        name: c.name, role: c.role, isSupport: c.isSupport, maxHp: c.maxHp,
+        avgRemHp: c.sumRemHp / trials, surviveProb: c.aliveCount / trials
+      }))
     };
   }
 
@@ -2655,20 +3275,34 @@
     const startBodyB = effDefB.models;
     const startLdrB = effDefB.leaderModels || 0;
     const startModelsB = startBodyB + startLdrB;
-    const maxHpA = startBodyA * effDefA.W + startLdrA * (effDefA.leaderW || 0);
-    const maxHpB = (startBodyB - 1) * effDefB.W + effDefB.woundedFirstModelHp + startLdrB * (effDefB.leaderW || 0);
-
-    const stateA = {
-      survivingModels: startBodyA, startBodyModels: startBodyA, woundedModelHp: effDefA.W, maxW: effDefA.W,
-      leaderModels: startLdrA, startLeaderModels: startLdrA, leaderHp: startLdrA > 0 ? effDefA.leaderW : 0, leaderMaxW: effDefA.leaderW || 0
-    };
-    const stateB = {
-      survivingModels: startBodyB, startBodyModels: startBodyB, woundedModelHp: effDefB.woundedFirstModelHp, maxW: effDefB.W,
-      leaderModels: startLdrB, startLeaderModels: startLdrB, leaderHp: startLdrB > 0 ? effDefB.leaderW : 0, leaderMaxW: effDefB.leaderW || 0
-    };
+    const stateA = createUnitCombatState(effDefA, false);
+    const stateB = createUnitCombatState(effDefB, true);
+    const maxHpA = stateA.bodyMaxHp + stateA.leaderTotalMaxHp;
+    const maxHpB = stateB.bodyMaxHp + stateB.leaderTotalMaxHp;
     const aliveB = () => stateB.survivingModels + (stateB.leaderModels || 0);
     const aliveA = () => stateA.survivingModels + (stateA.leaderModels || 0);
     const events = [];
+
+    // Optional Grenades (1 CP) before Shooting
+    if ((mode === 'shooting' || mode === 'both') && atkOpts.useGrenades && aliveB() > 0 && aliveA() > 0) {
+      const gDice = [];
+      let mw = 0;
+      for (let i = 0; i < 6; i++) {
+        const f = rollD(6, rng);
+        const hit = f >= 4;
+        if (hit) mw++;
+        gDice.push({ face: f, outcome: hit ? 'crit' : 'fail', badges: hit ? ['MW'] : [] });
+      }
+      const gr = mw > 0 ? applyMortalWoundsToState(mw, stateB, effDefB, rng, true) : { totalDamageApplied: 0, modelsSlainNow: 0 };
+      events.push(makeSpecialDuelEvent(
+        1, 'shooting', 'A', attacker, defender,
+        '💣 Core Stratagem: Grenades (1 CP)',
+        ['💣 GRENADES (4+)', `${gr.totalDamageApplied} MW`],
+        [{ label: 'GRENADES 6D6 (4+)', kind: 'wound', dice: gDice, totalDamage: gr.totalDamageApplied }],
+        gr.totalDamageApplied, gr.modelsSlainNow,
+        stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
+      ));
+    }
 
     const shootWeapons = (mode === 'shooting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'shooting') : [];
     const fightWeapons = (mode === 'fighting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'fighting') : [];
@@ -2699,10 +3333,8 @@
         finalTotal = r1 + r2;
       }
       chargeSucceeded = finalTotal >= target;
-      const totalHpA = (stateA.survivingModels > 0 ? (stateA.survivingModels - 1) * stateA.maxW + stateA.woundedModelHp : 0)
-        + ((stateA.leaderModels || 0) > 0 ? (stateA.leaderModels - 1) * (stateA.leaderMaxW || 0) + stateA.leaderHp : 0);
-      const totalHpB = (stateB.survivingModels > 0 ? (stateB.survivingModels - 1) * stateB.maxW + stateB.woundedModelHp : 0)
-        + ((stateB.leaderModels || 0) > 0 ? (stateB.leaderModels - 1) * (stateB.leaderMaxW || 0) + stateB.leaderHp : 0);
+      const hpSnapA = getStateHpSummary(stateA);
+      const hpSnapB = getStateHpSummary(stateB);
       const chargeSteps = rerolled
         ? [
             {
@@ -2741,9 +3373,32 @@
         steps: chargeSteps,
         chargeSucceeded,
         damageDealt: 0, modelsSlain: 0, hazardFails: 0,
-        snapshotA: { hp: totalHpA, maxHp: maxHpA, models: aliveA(), maxModels: startModelsA, bodyguardModels: stateA.survivingModels, maxBodyguardModels: startBodyA, leaderModels: stateA.leaderModels || 0, maxLeaderModels: startLdrA, leaderHp: stateA.leaderHp || 0, leaderMaxHp: startLdrA * (stateA.leaderMaxW || 0), woundedHp: stateA.woundedModelHp, unitW: stateA.maxW },
-        snapshotB: { hp: totalHpB, maxHp: maxHpB, models: aliveB(), maxModels: startModelsB, bodyguardModels: stateB.survivingModels, maxBodyguardModels: startBodyB, leaderModels: stateB.leaderModels || 0, maxLeaderModels: startLdrB, leaderHp: stateB.leaderHp || 0, leaderMaxHp: startLdrB * (stateB.leaderMaxW || 0), woundedHp: stateB.woundedModelHp, unitW: stateB.maxW }
+        snapshotA: { hp: hpSnapA.totalHp, maxHp: maxHpA, bodyHp: hpSnapA.bodyHp, bodyMaxHp: hpSnapA.bodyMaxHp, models: aliveA(), maxModels: startModelsA, bodyguardModels: stateA.survivingModels, maxBodyguardModels: startBodyA, leaderModels: stateA.leaderModels || 0, maxLeaderModels: startLdrA, leaderHp: hpSnapA.ldrHp, leaderMaxHp: hpSnapA.ldrMaxHp, attachedChars: hpSnapA.attachedChars, woundedHp: stateA.woundedModelHp, unitW: stateA.maxW },
+        snapshotB: { hp: hpSnapB.totalHp, maxHp: maxHpB, bodyHp: hpSnapB.bodyHp, bodyMaxHp: hpSnapB.bodyMaxHp, models: aliveB(), maxModels: startModelsB, bodyguardModels: stateB.survivingModels, maxBodyguardModels: startBodyB, leaderModels: stateB.leaderModels || 0, maxLeaderModels: startLdrB, leaderHp: hpSnapB.ldrHp, leaderMaxHp: hpSnapB.ldrMaxHp, attachedChars: hpSnapB.attachedChars, woundedHp: stateB.woundedModelHp, unitW: stateB.maxW }
       });
+    }
+
+    // Optional Tank Shock (1 CP) on Charge before Fighting
+    if ((mode === 'fighting' || mode === 'both') && atkOpts.useTankShock && aliveB() > 0 && aliveA() > 0 && chargeSucceeded) {
+      const nDice = Math.max(1, Number(attacker.stats && attacker.stats.T) || 8);
+      const tDice = [];
+      let mw = 0;
+      for (let i = 0; i < nDice; i++) {
+        const f = rollD(6, rng);
+        const hit = f >= 5;
+        if (hit) mw++;
+        tDice.push({ face: f, outcome: hit ? 'crit' : 'fail', badges: hit ? ['MW'] : [] });
+      }
+      mw = Math.min(6, mw);
+      const tsr = mw > 0 ? applyMortalWoundsToState(mw, stateB, effDefB, rng, true) : { totalDamageApplied: 0, modelsSlainNow: 0 };
+      events.push(makeSpecialDuelEvent(
+        1, 'fighting', 'A', attacker, defender,
+        `🚜 Core Stratagem: Tank Shock (1 CP · ${nDice}D6)`,
+        ['🚜 TANK SHOCK (5+)', `${tsr.totalDamageApplied} MW`],
+        [{ label: `TANK SHOCK ${nDice}D6 (5+ · MAX 6)`, kind: 'wound', dice: tDice.slice(0, 24), totalDamage: tsr.totalDamageApplied }],
+        tsr.totalDamageApplied, tsr.modelsSlainNow,
+        stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
+      ));
     }
 
     if (fightWeapons.length > 0 && aliveB() > 0 && aliveA() > 0 && chargeSucceeded) {
@@ -2763,16 +3418,18 @@
       }
     }
 
-    const remHpA = (stateA.survivingModels > 0 ? (stateA.survivingModels - 1) * effDefA.W + stateA.woundedModelHp : 0)
-      + ((stateA.leaderModels || 0) > 0 ? (stateA.leaderModels - 1) * (stateA.leaderMaxW || 0) + stateA.leaderHp : 0);
-    const remHpB = (stateB.survivingModels > 0 ? (stateB.survivingModels - 1) * effDefB.W + stateB.woundedModelHp : 0)
-      + ((stateB.leaderModels || 0) > 0 ? (stateB.leaderModels - 1) * (stateB.leaderMaxW || 0) + stateB.leaderHp : 0);
+    const finSnapA = getStateHpSummary(stateA);
+    const finSnapB = getStateHpSummary(stateB);
+    const remHpA = finSnapA.totalHp;
+    const remHpB = finSnapB.totalHp;
     return {
       winner: remHpB === 0 ? 'A' : 'ongoing',
       firstSide: 'A',
       rounds: 1,
-      remHpA, maxHpA, remModelsA: aliveA(), startModelsA, remBodyA: stateA.survivingModels, startBodyA, remLeaderA: stateA.leaderModels || 0, startLeaderA: startLdrA, unitWA: effDefA.W,
-      remHpB, maxHpB, remModelsB: aliveB(), startModelsB, remBodyB: stateB.survivingModels, startBodyB, remLeaderB: stateB.leaderModels || 0, startLeaderB: startLdrB, unitWB: effDefB.W,
+      remHpA, maxHpA, remBodyHpA: finSnapA.bodyHp, bodyMaxHpA: finSnapA.bodyMaxHp, remLeaderHpA: finSnapA.ldrHp, leaderMaxHpA: finSnapA.ldrMaxHp, attachedCharsA: finSnapA.attachedChars,
+      remModelsA: aliveA(), startModelsA, remBodyA: stateA.survivingModels, startBodyA, remLeaderA: stateA.leaderModels || 0, startLeaderA: startLdrA, unitWA: effDefA.W,
+      remHpB, maxHpB, remBodyHpB: finSnapB.bodyHp, bodyMaxHpB: finSnapB.bodyMaxHp, remLeaderHpB: finSnapB.ldrHp, leaderMaxHpB: finSnapB.ldrMaxHp, attachedCharsB: finSnapB.attachedChars,
+      remModelsB: aliveB(), startModelsB, remBodyB: stateB.survivingModels, startBodyB, remLeaderB: stateB.leaderModels || 0, startLeaderB: startLdrB, unitWB: effDefB.W,
       events
     };
   }
@@ -4464,6 +5121,11 @@
     checkKeywordCondition,
     woundTargetNeeded,
     computeEffectiveDefender,
+    createUnitCombatState,
+    getStateHpSummary,
+    isOneShotWeapon,
+    getDeadlyDemiseExpr,
+    getBetweenRoundRegenInfo,
     computeEffectiveWeapon,
     simulateCombat,
     rollLiveCombat,

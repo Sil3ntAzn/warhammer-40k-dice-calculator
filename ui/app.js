@@ -65,6 +65,68 @@
     `;
   }
 
+  function renderCoreTacticsControlHTML(side, unit, opts) {
+    const isAtk = side === 'attacker';
+    const togAttr = isAtk ? 'data-atk-toggle' : 'data-def-toggle';
+    const selAttr = isAtk ? 'data-atk-select' : 'data-def-select';
+    const onCls = isAtk ? 'on' : 'def-on';
+    const kws = (unit && unit.keywords || []).map((k) => String(k).toUpperCase());
+    const hasGrenadesKw = kws.includes('GRENADES') || kws.includes('EXPLOSIVES');
+    const hasVehicleKw = kws.includes('VEHICLE');
+    const ddExpr = ENGINE && ENGINE.getDeadlyDemiseExpr ? ENGINE.getDeadlyDemiseExpr(unit) : null;
+    const regenAuto = ENGINE && ENGINE.getBetweenRoundRegenInfo ? ENGINE.getBetweenRoundRegenInfo(unit, { regenMode: 'auto' }) : null;
+    const isDuel = isDuelMode(state.mode);
+    const showAll = state.uiMode === 'full';
+    const chips = [];
+
+    if (hasGrenadesKw || opts.useGrenades || showAll) {
+      chips.push(`
+        <button type="button" class="toggle-chip ${opts.useGrenades ? onCls : ''}" ${togAttr}="useGrenades" title="Core Stratagem (1 CP): Roll 6D6 in the Shooting Phase; each 4+ inflicts 1 Mortal Wound!">
+          <span class="dot"></span> 💣 Grenades (6D6 4+ MW)
+        </button>
+      `);
+    }
+    if (hasVehicleKw || opts.useTankShock || showAll) {
+      const tVal = Number(unit && unit.stats && unit.stats.T) || 8;
+      chips.push(`
+        <button type="button" class="toggle-chip ${opts.useTankShock ? onCls : ''}" ${togAttr}="useTankShock" title="Core Stratagem (1 CP): On Charge, roll ${tVal}D6 (Toughness); each 5+ deals 1 Mortal Wound (max 6)!">
+          <span class="dot"></span> 🚜 Tank Shock (${tVal}D6 5+ MW)
+        </button>
+      `);
+    }
+    if (isDuel && state.mode !== 'melee-duel' && state.mode !== 'shoot-duel') {
+      chips.push(`
+        <button type="button" class="toggle-chip ${opts.useOverwatch ? onCls : ''}" ${togAttr}="useOverwatch" title="Core Stratagem (1 CP): Fire Overwatch before an enemy Charge! Hits only on unmodified 6+ ([TORRENT] weapons still auto-hit!).">
+          <span class="dot"></span> 🔥 Fire Overwatch (6+)
+        </button>
+      `);
+    }
+    if (ddExpr) {
+      const ddOn = state.options.deadlyDemise !== false;
+      chips.push(`
+        <button type="button" class="toggle-chip ${ddOn ? 'on' : ''}" data-global-toggle="deadlyDemise" title="Deadly Demise ${esc(ddExpr)}: On death, roll a D6 — on a 6 this model explodes, dealing ${esc(ddExpr)} Mortal Wounds to the enemy unit!">
+          <span class="dot"></span> 💥 Deadly Demise ${esc(ddExpr)}
+        </button>
+      `);
+    }
+    if (isDuel && (regenAuto || (opts.regenMode && opts.regenMode !== 'off' && opts.regenMode !== 'auto') || showAll)) {
+      const rm = opts.regenMode || 'auto';
+      const autoLbl = regenAuto ? `Auto (${regenAuto.label})` : 'Auto (None on Unit)';
+      chips.push(`
+        <label class="field-inline fod-control ${regenAuto || (rm !== 'off' && rm !== 'auto') ? 'regen-active' : ''}" title="Between-Round Regeneration (Round 2+): Automatically applies Necrons Reanimation Protocols (D3 W) or attached Apothecary Narthecium (+1 Bodyguard model)!">
+          <span>💚 Regen</span>
+          <select ${selAttr}="regenMode">
+            <option value="auto" ${rm === 'auto' ? 'selected' : ''}>${esc(autoLbl)}</option>
+            <option value="off" ${rm === 'off' ? 'selected' : ''}>Off</option>
+            <option value="d3" ${rm === 'd3' ? 'selected' : ''}>Reanimation (D3 Wounds/Rd)</option>
+            <option value="model" ${rm === 'model' ? 'selected' : ''}>Narthecium (+1 Bodyguard/Rd)</option>
+          </select>
+        </label>
+      `);
+    }
+    return chips.join('');
+  }
+
   function renderUnitPriceBadgeHTML(unit, modelsOverride) {
     if (!PRICES || !unit) return '';
     const info = PRICES.getUnitPrice(unit, modelsOverride || unit.models || 1);
@@ -206,6 +268,7 @@
     defender: null,
     options: {
       battleFrenzy: false,
+      deadlyDemise: true,
       firstSide: 'A',
       attacker: {
         withinHalfRange: true,
@@ -227,6 +290,10 @@
         critHitOn: 6,
         critWoundOn: 6,
         fightOnDeathOn: null,
+        useGrenades: false,
+        useTankShock: false,
+        useOverwatch: false,
+        regenMode: 'auto',
         activeAbilities: {},
         enhancements: [],
         detachmentId: null,
@@ -261,6 +328,10 @@
         toughnessMod: 0,
         invOverride: null,
         fightOnDeathOn: null,
+        useGrenades: false,
+        useTankShock: false,
+        useOverwatch: false,
+        regenMode: 'auto',
         activeAbilities: {},
         enhancements: [],
         detachmentId: null,
@@ -960,10 +1031,11 @@
         <div class="bib-text">${takeawayHtml}</div>
       </div>
       <div class="bib-pills">
-        <button type="button" class="bib-chip" data-open-guide="dice">🎲 How 40K Dice Work</button>
-        <button type="button" class="bib-chip" data-open-guide="modes">⚔️ 6 Combat Modes</button>
-        <button type="button" class="bib-chip" data-open-guide="leaders">👑 Leaders &amp; Enhancements</button>
-        <button type="button" class="bib-chip" data-open-guide="army">🛡️ Army Builder (3 DP)</button>
+        <button type="button" class="bib-chip bib-chip-tour" data-start-tour="1">🧭 New to 40K? Live Tour</button>
+        <button type="button" class="bib-chip" data-open-guide="newcomer">📖 How 40K Works</button>
+        <button type="button" class="bib-chip" data-open-guide="dice">🎲 Dice Sequence</button>
+        <button type="button" class="bib-chip" data-open-guide="leaders">👑 Leaders &amp; Wounds</button>
+        <button type="button" class="bib-chip" data-open-guide="army">🛡️ Army Builder</button>
         <button type="button" class="bib-hide-btn" id="btnToggleBeginnerBar" title="Hide beginner tips (re-open anytime via 🎓 Guide)">Hide</button>
       </div>
     `;
@@ -978,17 +1050,82 @@
   function openBeginnerGuideModal(initialTab) {
     const body = document.getElementById('guideModalBody');
     if (!body) return;
-    let activeTab = initialTab || 'dice';
+    let activeTab = initialTab || 'newcomer';
 
     const renderGuide = () => {
       const tabs = [
+        ['newcomer', '🧭 New to Warhammer 40K?'],
         ['dice', '🎲 4-Step Dice Sequence'],
         ['modes', '⚔️ 6 Combat Modes'],
-        ['leaders', '👑 Leaders & Enhancements'],
+        ['leaders', '👑 Leaders & Separate Wounds'],
         ['army', '🛡️ Armies & Meta Stats']
       ];
       let content = '';
-      if (activeTab === 'dice') {
+      if (activeTab === 'newcomer') {
+        content = `
+          <div class="newcomer-hero-banner">
+            <div>
+              <h4>Welcome to Warhammer 40,000 (11th Edition)!</h4>
+              <p>Never played Warhammer before? No problem! Here is everything you need in 60 seconds — plus a live interactive tour that walks you through every part of this website.</p>
+            </div>
+            <button type="button" class="btn btn-primary newcomer-tour-cta" id="btnLaunchTourFromModal">
+              🧭 Start Live Guided Tour of This Website →
+            </button>
+          </div>
+
+          <div class="guide-section-title">1. What Is Warhammer 40,000?</div>
+          <div class="guide-flow-grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-bottom:14px;">
+            <div class="guide-step-card step-hit">
+              <div class="gsc-num">THE GAME</div>
+              <h4>⚔️ Sci-Fi Tabletop Strategy</h4>
+              <p>Two players command armies of painted sci-fi miniatures (Space Marines, Orks, Tyranids, Necrons &amp; 25 more) across a tabletop battlefield for <strong>5 Battle Rounds</strong>.</p>
+            </div>
+            <div class="guide-step-card step-wound">
+              <div class="gsc-num">POINTS BUDGET</div>
+              <h4>⚖️ Fair Armies (e.g. 2,000 pts)</h4>
+              <p>Every unit has a <strong>Points (PTS)</strong> cost so armies stay balanced — e.g., 10 basic soldiers might cost 80 pts while a giant Knight walker costs 400+ pts.</p>
+            </div>
+            <div class="guide-step-card step-save">
+              <div class="gsc-num">HOW YOU WIN</div>
+              <h4>🏆 Hold Objectives &amp; Outfight</h4>
+              <p>Score <strong>Victory Points</strong> by capturing battlefield objectives with your units' <strong>OC</strong> (Objective Control) while shooting and charging enemies off them using 6-sided dice (<strong>D6</strong>).</p>
+            </div>
+          </div>
+
+          <div class="guide-section-title">2. How Every Turn Works (The 5 Phases)</div>
+          <div class="newcomer-phases-strip">
+            <div class="np-card"><span class="np-num">1</span><strong>Command</strong><span>Gain +1 Command Point (CP) for Stratagems &amp; test Battle-Shock.</span></div>
+            <div class="np-card"><span class="np-num">2</span><strong>Movement</strong><span>Move models up to their <b>M</b> inches, deploy reserves, or take Cover.</span></div>
+            <div class="np-card"><span class="np-num">3</span><strong>Shooting</strong><span>Fire ranged weapons: Roll <b>Hit → Wound → Save → Damage</b>!</span></div>
+            <div class="np-card"><span class="np-num">4</span><strong>Charge</strong><span>Roll <b>2D6</b> to rush into melee combat (enemies can Fire Overwatch on 6+!).</span></div>
+            <div class="np-card"><span class="np-num">5</span><strong>Fight</strong><span>Clash in close combat with chainswords, power fists &amp; claws!</span></div>
+          </div>
+
+          <div class="guide-section-title">3. What Can You Do On This Website?</div>
+          <div class="guide-flow-grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));">
+            <div class="guide-step-card step-hit">
+              <div class="gsc-num">TAB 1 · DICE ARENA</div>
+              <h4>⚔️ Test Any Matchup Live</h4>
+              <p>Pick any 2 of <strong>1,006 units</strong>, attach <strong>👑 Leaders &amp; ✚ Supports</strong> (with separate wound bars!), hit <strong>▶ Watch Battle</strong>, and see exact 10,000-duel win odds + live dice rolls.</p>
+            </div>
+            <div class="guide-step-card step-wound">
+              <div class="gsc-num">TAB 2 · ARMY BUILDER</div>
+              <h4>🛡️ Build Your Dream Army</h4>
+              <p>Pick any of <strong>29 factions</strong>, spend 3 Detachment Points, verify 11th Ed rules automatically, see the <strong>real dollar cost</strong> to buy the models via ThriftHammer, and duel any squad in 1 click!</p>
+            </div>
+            <div class="guide-step-card step-dmg">
+              <div class="gsc-num">TAB 3 · META STATS</div>
+              <h4>📊 Explore Pro Lists</h4>
+              <p>See which armies are winning real Grand Tournaments right now and import any of <strong>226 winning lists</strong> into Battle Forge to study or test in the Arena.</p>
+            </div>
+          </div>
+
+          <div class="guide-callout" style="margin-top:12px;">
+            <strong>📖 Quick Dice &amp; Stat Cheatsheet:</strong>
+            <span><b>D3</b> = Roll 1–3 randomly (NOT flat 3!)</span> · <span><b>D6</b> = 1–6 randomly</span> · <span><b>T</b> = Toughness</span> · <span><b>Sv / InSv</b> = Armor / Invuln Save</span> · <span><b>W</b> = Health (Wounds)</span> · <span><b>Hover or click any [ABILITY]</b> for plain-English help!</span>
+          </div>
+        `;
+      } else if (activeTab === 'dice') {
         content = `
           <div class="guide-lead">Every Warhammer 40,000 attack follows the exact same <strong>4-step dice funnel</strong> using standard 6-sided dice (D6). Roll equal to or higher than the target number to succeed!</div>
           <div class="guide-flow-grid">
@@ -1054,9 +1191,9 @@
               <div class="gsc-tip">Look for the green <strong>Beginner Guide</strong> tips right under every Leader/Support card to see what their abilities do in plain English.</div>
             </div>
             <div class="guide-step-card step-wound">
-              <div class="gsc-num">WOUND ALLOCATION</div>
-              <h4>🛡️ Bodyguard Shield &amp; [PRECISION]</h4>
-              <p>Normal attacks ALWAYS hit the Bodyguard squad first — your attached Characters stay safe until the Bodyguard is wiped out! Only <strong>[PRECISION]</strong> weapons can snipe straight into a Leader.</p>
+              <div class="gsc-num">SEPARATE WOUND POOLS</div>
+              <h4>🛡️ Bodyguard vs 👑 Leader vs ✚ Support</h4>
+              <p>In simulations and in the Arena HUD, <strong>Bodyguard</strong>, <strong>Primary Leader (👑)</strong>, and <strong>Attached Support (✚)</strong> each have their <strong>own separate wound bars &amp; exact HP</strong> (never averaged together!). Normal attacks hit the Bodyguard first until wiped; only <strong>[PRECISION]</strong> attacks snipe directly into a Character's separate pool.</p>
             </div>
             <div class="guide-step-card step-dmg">
               <div class="gsc-num">ENHANCEMENTS</div>
@@ -1098,11 +1235,233 @@
           renderGuide();
         });
       });
+      const tourCta = body.querySelector('#btnLaunchTourFromModal');
+      if (tourCta) {
+        tourCta.addEventListener('click', () => {
+          closeModal('guideModal');
+          startNewcomerTour(0);
+        });
+      }
     };
 
     renderGuide();
     openModal('guideModal');
   }
+
+  // =========================================================================
+  // 3C. INTERACTIVE "NEW TO WARHAMMER?" LIVE 7-STEP GUIDED WEBSITE TOUR
+  // =========================================================================
+  const TOUR_STEPS = [
+    {
+      view: 'arena',
+      selector: '#arenaSection',
+      badge: 'STEP 1 OF 7 · LIVE BATTLEFIELD',
+      title: '⚔️ Watch Warhammer 40K Battles Play Out Live',
+      body: 'This HD-2D Arena shows both squads fighting with accurate model counts, proportional miniature sizes, and weapon animations. Look right under the battlefield to see <strong>live segmented Wound bars</strong> — when you attach a 👑 Leader or ✚ Support, their wounds track in <strong>completely separate bars</strong> from the Bodyguard squad!',
+      tryTip: 'Click ▶ Play or ⏭ Step in the top-right bar to watch every Hit → Wound → Save → Damage die roll one step at a time.'
+    },
+    {
+      view: 'arena',
+      selector: '#arenaCommandRow',
+      badge: 'STEP 2 OF 7 · MODES & VIEW',
+      title: '🎯 Pick a Combat Mode (Full Duel, Shoot Duel, Fight Duel)',
+      body: 'Choose how the two units fight: <strong>Full Duel</strong> (both shoot &amp; charge until elimination), <strong>Shoot Duel</strong> (pure gunfight), <strong>Fight Duel</strong> (pure melee), or one-way tests. Use <strong>✨ Beginner</strong> for a clean layout or <strong>⚙️ Full</strong> to expand every tabletop matrix.',
+      tryTip: 'Click ⇄ 1st on the Arena bar to flip who shoots or swings first and watch how the win probability swings!'
+    },
+    {
+      view: 'arena',
+      selector: '#kpiStrip',
+      badge: 'STEP 3 OF 7 · READING THE ODDS',
+      title: '📊 Plain-English Takeaway & 10,000-Trial Odds',
+      body: 'Every time you change a unit, weapon, or rule, the engine runs thousands of official 11th Edition dice simulations instantly. You see expected models slain, wipe probability, and — whenever a Leader or Support is attached — a <strong>separate Bodyguard vs 👑 Leader vs ✚ Support survival breakdown</strong>.',
+      tryTip: 'Hover or click any purple/gold [ABILITY] chip anywhere on the page for an instant beginner explanation.'
+    },
+    {
+      view: 'arena',
+      selector: '#attackerCard',
+      badge: 'STEP 4 OF 7 · UNIT DATASHEETS',
+      title: '🧬 Pick From 1,006 Units, Attach Leaders & Check Prices',
+      body: 'Filter by any of <strong>29 Armies</strong> or type a unit name to search. Adjust squad size, switch <strong>➤ Strike / Sweep</strong> weapon profiles (note: dice chips like <strong>D3</strong> roll 1–3 randomly!), attach a <strong>👑 Leader + ✚ Support</strong>, and click the green <strong>💵 price badge</strong> for live ThriftHammer US retail deals.',
+      tryTip: 'Try searching "Intercessor Squad" and attaching both a Captain (👑) and an Apothecary (✚) to see 3 separate wound pools!'
+    },
+    {
+      view: 'arena',
+      selector: '#defenderCard',
+      badge: 'STEP 5 OF 7 · 11TH ED RULES & TACTICS',
+      title: '🛡️ Toggle Cover, Overwatch, Grenades & Fight on Death',
+      body: 'Test real tabletop situations in 1 click: <strong>Benefit of Cover</strong> (worsens enemy BS by 1 in 11th Ed!), <strong>Stealth</strong>, <strong>☠️ Fight on Death</strong>, <strong>🔥 Fire Overwatch (6+)</strong>, <strong>💣 Grenades</strong>, <strong>🚜 Tank Shock</strong>, <strong>💥 Deadly Demise</strong>, and <strong>💚 Reanimation / Narthecium</strong>.',
+      tryTip: 'Click any Core Ability pill (like Deep Strike or Feel No Pain) to read how it works in plain English.'
+    },
+    {
+      view: 'army',
+      selector: '#navBtnArmy',
+      badge: 'STEP 6 OF 7 · BATTLE FORGE ARMY BUILDER',
+      title: '🛡️ Build Legal 11th Edition Armies Across All 29 Codexes',
+      body: 'Welcome to <strong>Battle Forge</strong>! Pick any faction, spend up to <strong>3 Detachment Points (DP)</strong> (including Max-6 Battleline &amp; Allied Detachments!), add units &amp; Enhancements with live legality checks, view the <strong>Entire Army Buy Cost</strong> in USD, and click <strong>⚔️ Send to Arena</strong> on any squad to test it immediately!',
+      tryTip: 'You can share your army with a single phone-friendly link or import/export standard 40K list text.'
+    },
+    {
+      view: 'meta',
+      selector: '#navBtnMeta',
+      badge: 'STEP 7 OF 7 · COMPETITIVE META STATS',
+      title: '🏆 See Tournament Win Rates & Play 226 Winning GT Lists',
+      body: 'Check real Grand Tournament faction win rates, explore Games Workshop\'s healthy <strong>45%–55% Goldilocks Zone</strong>, and click <strong>🛡️ Play in Battle Forge</strong> on any of <strong>226 real top-finishing tournament lists</strong> to inspect or duel their units!',
+      tryTip: 'You are all set! Re-open 🧭 New to 40K? or 🎓 Guide in the top-right bar anytime you want a refresher.'
+    }
+  ];
+
+  let tourActive = false;
+  let tourStepIdx = 0;
+
+  function stopNewcomerTour(returnToArena) {
+    tourActive = false;
+    const ov = document.getElementById('tourOverlay');
+    if (ov) {
+      ov.hidden = true;
+      ov.innerHTML = '';
+    }
+    document.querySelectorAll('.tour-target-active').forEach((el) => el.classList.remove('tour-target-active'));
+    if (returnToArena && state.appView !== 'arena') {
+      switchAppView('arena');
+    }
+  }
+
+  function positionTourSpotlight() {
+    if (!tourActive) return;
+    const ov = document.getElementById('tourOverlay');
+    if (!ov || ov.hidden) return;
+    const step = TOUR_STEPS[tourStepIdx];
+    const target = step ? document.querySelector(step.selector) : null;
+    const spot = ov.querySelector('.tour-spotlight');
+    const pop = ov.querySelector('.tour-popover');
+    if (!spot || !pop) return;
+
+    const vw = window.innerWidth || 1200;
+    const vh = window.innerHeight || 800;
+
+    if (target) {
+      const r = target.getBoundingClientRect();
+      const pad = 8;
+      const sx = Math.max(4, r.left - pad);
+      const sy = Math.max(4, r.top - pad);
+      const sw = Math.min(vw - 8 - sx, r.width + pad * 2);
+      const sh = Math.min(vh - 8 - sy, Math.min(r.height + pad * 2, vh * 0.65));
+      spot.style.display = 'block';
+      spot.style.left = `${Math.round(sx)}px`;
+      spot.style.top = `${Math.round(sy)}px`;
+      spot.style.width = `${Math.max(40, Math.round(sw))}px`;
+      spot.style.height = `${Math.max(36, Math.round(sh))}px`;
+
+      const popRect = pop.getBoundingClientRect();
+      const pw = popRect.width || Math.min(420, vw - 24);
+      const ph = popRect.height || 260;
+
+      let left = sx + (sw - pw) / 2;
+      left = Math.max(12, Math.min(vw - pw - 12, left));
+      let top = sy + sh + 14;
+      if (top + ph > vh - 12) {
+        top = sy - ph - 14;
+      }
+      if (top < 12) {
+        top = Math.max(12, Math.min(vh - ph - 12, vh - ph - 18));
+      }
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${Math.round(top)}px`;
+    } else {
+      spot.style.display = 'none';
+      const popRect = pop.getBoundingClientRect();
+      pop.style.left = `${Math.max(12, Math.round((vw - (popRect.width || 400)) / 2))}px`;
+      pop.style.top = `${Math.max(24, Math.round((vh - (popRect.height || 260)) / 2))}px`;
+    }
+  }
+
+  function renderTourStep() {
+    const ov = document.getElementById('tourOverlay');
+    if (!ov) return;
+    const step = TOUR_STEPS[tourStepIdx];
+    if (!step) {
+      stopNewcomerTour(true);
+      return;
+    }
+
+    if (step.view && state.appView !== step.view) {
+      switchAppView(step.view);
+    }
+
+    document.querySelectorAll('.tour-target-active').forEach((el) => el.classList.remove('tour-target-active'));
+    const target = document.querySelector(step.selector);
+    if (target) {
+      target.classList.add('tour-target-active');
+      try {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } catch {
+        target.scrollIntoView();
+      }
+    }
+
+    const isFirst = tourStepIdx === 0;
+    const isLast = tourStepIdx === TOUR_STEPS.length - 1;
+    ov.hidden = false;
+    ov.innerHTML = `
+      <div class="tour-spotlight" aria-hidden="true"></div>
+      <div class="tour-popover" role="document">
+        <div class="tour-pop-top">
+          <span class="tour-step-badge">${esc(step.badge)}</span>
+          <button type="button" class="tour-close-btn" id="btnTourSkipTop" title="Exit Guided Tour (Esc)">✕ Skip</button>
+        </div>
+        <h4 class="tour-pop-title">${step.title}</h4>
+        <p class="tour-pop-body">${step.body}</p>
+        <div class="tour-try-tip"><strong>💡 Try This:</strong> ${step.tryTip}</div>
+        <div class="tour-pop-footer">
+          <div class="tour-dots" aria-label="Tour progress">
+            ${TOUR_STEPS.map((_, idx) => `<button type="button" class="tour-dot ${idx === tourStepIdx ? 'active' : ''}" data-tour-jump="${idx}" aria-label="Go to step ${idx + 1}"></button>`).join('')}
+          </div>
+          <div class="tour-nav-btns">
+            <button type="button" class="btn btn-sm" id="btnTourLearnRules" title="Open plain-English How Warhammer 40K Works primer">📖 40K Basics</button>
+            ${!isFirst ? `<button type="button" class="btn btn-sm" id="btnTourPrev">← Back</button>` : ''}
+            <button type="button" class="btn btn-sm btn-primary" id="btnTourNext">${isLast ? '🎉 Finish Tour' : 'Next →'}</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    ov.querySelector('#btnTourSkipTop').addEventListener('click', () => stopNewcomerTour(false));
+    const prevBtn = ov.querySelector('#btnTourPrev');
+    if (prevBtn) prevBtn.addEventListener('click', () => { tourStepIdx = Math.max(0, tourStepIdx - 1); renderTourStep(); });
+    ov.querySelector('#btnTourNext').addEventListener('click', () => {
+      if (isLast) {
+        stopNewcomerTour(true);
+        showToast('🎉 Guided Tour complete! Click ▶ Watch Battle or pick any 2 units to try it yourself!');
+      } else {
+        tourStepIdx++;
+        renderTourStep();
+      }
+    });
+    ov.querySelector('#btnTourLearnRules').addEventListener('click', () => {
+      stopNewcomerTour(false);
+      openBeginnerGuideModal('newcomer');
+    });
+    ov.querySelectorAll('[data-tour-jump]').forEach((dot) => {
+      dot.addEventListener('click', () => {
+        tourStepIdx = parseInt(dot.dataset.tourJump, 10) || 0;
+        renderTourStep();
+      });
+    });
+
+    // Position immediately AND re-settle after smooth scroll completes
+    requestAnimationFrame(positionTourSpotlight);
+    setTimeout(positionTourSpotlight, 260);
+    setTimeout(positionTourSpotlight, 520);
+  }
+
+  function startNewcomerTour(startIdx) {
+    tourActive = true;
+    tourStepIdx = Math.max(0, Math.min(TOUR_STEPS.length - 1, Number(startIdx) || 0));
+    renderTourStep();
+  }
+
+  window.addEventListener('resize', positionTourSpotlight);
+  window.addEventListener('scroll', positionTourSpotlight, true);
 
   function syncPhaseButtons() {
     document.querySelectorAll('.phase-btn').forEach((btn) => {
@@ -1434,6 +1793,66 @@
           <div class="kpi-label">⚠ 11th Ed Hazardous Risk</div>
           <div class="kpi-value" style="color:var(--danger)">${fmt(s.meanHazardFails)} <span style="font-size:13px">fails</span></div>
           <div class="kpi-sub">Fails on 1–2 (33.3% / weapon) · 1 MW (3 MW Monster/Vehicle)</div>
+        </div>
+      `);
+    }
+
+    // Separate Bodyguard / Primary Leader / Attached Support Wound Pools Simulation Breakdown!
+    const isDuelNow = isDuelMode(state.mode);
+    const ds = state.duelSim;
+    const hasAttachedA = Boolean(ds && ds.attachedCharsA && ds.attachedCharsA.length);
+    const hasAttachedB = Boolean(
+      (isDuelNow && ds && ds.attachedCharsB && ds.attachedCharsB.length) ||
+      (!isDuelNow && sim.attachedBreakdown && sim.attachedBreakdown.hasAttached)
+    );
+    if (hasAttachedA || hasAttachedB) {
+      const renderSidePoolLines = (sideTag, unitObj, bodyRem, bodyMax, bodyWipeProb, charsArr, isOneWay) => {
+        const rows = [];
+        const bName = (unitObj && (unitObj.baseName || unitObj.name)) || 'Bodyguard';
+        rows.push(`
+          <div class="akpi-row">
+            <span class="akpi-role body">🛡️ Bodyguard</span>
+            <span class="akpi-name">${esc(bName)}</span>
+            <span class="akpi-val">${fmt(bodyRem, 1)} / ${bodyMax} W rem · <strong>${pct(bodyWipeProb, 0)} wiped</strong></span>
+          </div>
+        `);
+        for (const ch of charsArr) {
+          const isSup = Boolean(ch.isSupport || ch.role === 'support');
+          const remHp = isOneWay ? ch.meanRemHp : ch.avgRemHp;
+          const maxHp = isOneWay ? ch.startHp : ch.maxHp;
+          const survP = ch.surviveProb !== undefined ? ch.surviveProb : (1 - (ch.slainProb || 0));
+          rows.push(`
+            <div class="akpi-row">
+              <span class="akpi-role ${isSup ? 'sup' : 'ldr'}">${isSup ? '✚ Support' : '👑 Leader'}</span>
+              <span class="akpi-name">${esc(ch.name)}</span>
+              <span class="akpi-val">${fmt(remHp, 1)} / ${maxHp} W rem · <strong>${pct(survP, 0)} survives</strong></span>
+            </div>
+          `);
+        }
+        return `
+          <div class="akpi-side-block">
+            <div class="akpi-side-head">${sideTag} · Separate Wound Pools (${isOneWay ? 'Expected After Volley' : 'Expected After Duel'})</div>
+            ${rows.join('')}
+          </div>
+        `;
+      };
+
+      const blocks = [];
+      if (isDuelNow && ds) {
+        if (hasAttachedA) {
+          blocks.push(renderSidePoolLines('Unit A', state.attacker, ds.avgRemBodyHpA, ds.bodyMaxHpA, ds.bodyguardWipeProbA, ds.attachedCharsA, false));
+        }
+        if (hasAttachedB) {
+          blocks.push(renderSidePoolLines('Unit B', state.defender, ds.avgRemBodyHpB, ds.bodyMaxHpB, ds.bodyguardWipeProbB, ds.attachedCharsB, false));
+        }
+      } else if (sim.attachedBreakdown && sim.attachedBreakdown.hasAttached) {
+        const ab = sim.attachedBreakdown;
+        blocks.push(renderSidePoolLines('Unit B (Target)', state.defender, ab.bodyguard.meanRemHp, ab.bodyguard.startHp, ab.bodyguard.wipeProb, ab.characters, true));
+      }
+      cards.push(`
+        <div class="kpi-box kpi-attached-breakdown accent-primary">
+          <div class="kpi-label">🛡️ Separate Bodyguard / 👑 Leader / ✚ Support Wounds</div>
+          <div class="akpi-grid">${blocks.join('')}</div>
         </div>
       `);
     }
@@ -2875,7 +3294,9 @@
           </span>
         ` : ''}
         <span style="font-size:12px;color:var(--muted);font-family:var(--font-mono);">
-          Unit Pool: <strong>${u.models * effDefA.W + (effDefA.leaderModels || 0) * (effDefA.leaderW || 0)} W</strong> (${u.models}×${effDefA.W}W${(u.attachedLeaders || (u.attachedLeader ? [u.attachedLeader] : [])).map((c) => ` + ${c.isSupport ? '✚' : '👑'}${effDefA.leaderW || c.stats.W}W`).join('')})${effDefA.fnp ? ` · <strong>${effDefA.fnp}+++ FNP</strong>` : ''}${effDefA.damageMod === 'half' ? ' · <strong>Half Dmg</strong>' : (effDefA.damageMod === 'minus1' ? ' · <strong>-1 Dmg</strong>' : '')}
+          ${(effDefA.attachedCharDefs && effDefA.attachedCharDefs.length)
+            ? `Bodyguard: <strong>${u.models * effDefA.W} W</strong> (${u.models}×${effDefA.W}W)${effDefA.attachedCharDefs.map((c) => ` · ${c.isSupport ? '✚' : '👑'} ${esc(c.name)}: <strong>${c.maxHp} W</strong>`).join('')} · Total <strong>${u.models * effDefA.W + (effDefA.leaderTotalHp || 0)} W</strong>`
+            : `Unit Pool: <strong>${u.models * effDefA.W} W</strong> (${u.models}×${effDefA.W}W)`}${effDefA.fnp ? ` · <strong>${effDefA.fnp}+++ FNP</strong>` : ''}${effDefA.damageMod === 'half' ? ' · <strong>Half Dmg</strong>' : (effDefA.damageMod === 'minus1' ? ' · <strong>-1 Dmg</strong>' : '')}
         </span>
       </div>
 
@@ -2916,6 +3337,7 @@
           <span class="dot"></span> Unit A Stealth (Blocks Ignores Cover)
         </button>
         ${renderFightOnDeathControlHTML('attacker', u, o)}
+        ${renderCoreTacticsControlHTML('attacker', u, o)}
       </div>
 
       <details class="adv-drawer" ${advAtkOpen ? 'open' : ''}>
@@ -3119,6 +3541,13 @@
       btn.addEventListener('click', () => {
         const key = btn.dataset.atkToggle;
         o[key] = !o[key];
+        recomputeAndRender(false);
+      });
+    });
+    panel.querySelectorAll('[data-global-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.globalToggle;
+        state.options[key] = !(state.options[key] !== false);
         recomputeAndRender(false);
       });
     });
@@ -3338,7 +3767,9 @@
           </span>
         ` : ''}
         <span style="font-size:12px;color:var(--muted);font-family:var(--font-mono);">
-          Total Pool: <strong>${sim.maxTotalHp} W</strong> (Blast/Cleave: +${Math.floor(o.models / 5)}×X)
+          ${(effDef.attachedCharDefs && effDef.attachedCharDefs.length)
+            ? `Bodyguard: <strong>${effDef.models * effDef.W} W</strong> (${effDef.models}×${effDef.W}W)${effDef.attachedCharDefs.map((c) => ` · ${c.isSupport ? '✚' : '👑'} ${esc(c.name)}: <strong>${c.maxHp} W</strong>`).join('')} · Total <strong>${sim.maxTotalHp} W</strong> (Blast: +${Math.floor((effDef.models + (effDef.leaderModels || 0)) / 5)}×X)`
+            : `Total Pool: <strong>${sim.maxTotalHp} W</strong> (Blast/Cleave: +${Math.floor(o.models / 5)}×X)`}
         </span>
         ${effDef.W > 1 ? `
           <label class="field-inline">Lead Model HP:
@@ -3383,6 +3814,7 @@
           </select>
         </label>
         ${renderFightOnDeathControlHTML('defender', u, o)}
+        ${renderCoreTacticsControlHTML('defender', u, o)}
       </div>
 
       <details class="adv-drawer" ${advDefOpen ? 'open' : ''}>
@@ -3749,6 +4181,13 @@
         recomputeAndRender(false);
       });
     });
+    panel.querySelectorAll('[data-global-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.globalToggle;
+        state.options[key] = !(state.options[key] !== false);
+        recomputeAndRender(false);
+      });
+    });
 
     panel.querySelectorAll('[data-def-select]').forEach((sel) => {
       sel.addEventListener('change', (e) => {
@@ -4043,6 +4482,34 @@
     const maxW = sim.startW;
     if (state.squadView === 'rolled' && state.lastRoll) {
       statuses = state.lastRoll.modelStatuses;
+    } else if (sim.attachedBreakdown && sim.attachedBreakdown.hasAttached) {
+      const bg = sim.attachedBreakdown.bodyguard;
+      const bgSlain = Math.min(bg.startModels, Math.round(bg.meanSlain));
+      const bgRemHpTotal = Math.max(0, Math.round(bg.meanRemHp));
+      const bgWoundedRem = bgSlain < bg.startModels ? (bgRemHpTotal - Math.max(0, bg.startModels - bgSlain - 1) * maxW) : 0;
+      for (let i = 0; i < bg.startModels; i++) {
+        if (i < bgSlain) {
+          statuses.push({ index: i + 1, status: 'slain-shooting', hp: 0, maxHp: maxW, isLeader: false });
+        } else if (i === bgSlain && maxW > 1 && bgWoundedRem > 0 && bgWoundedRem < maxW) {
+          statuses.push({ index: i + 1, status: 'wounded', hp: bgWoundedRem, maxHp: maxW, isLeader: false });
+        } else {
+          statuses.push({ index: i + 1, status: 'intact', hp: maxW, maxHp: maxW, isLeader: false });
+        }
+      }
+      let nextIdx = bg.startModels + 1;
+      for (const ch of sim.attachedBreakdown.characters) {
+        const remHp = Math.max(0, Math.min(ch.maxW, Math.round(ch.meanRemHp)));
+        const st = remHp <= 0 ? 'slain-shooting' : (remHp < ch.maxW ? 'wounded' : 'intact');
+        statuses.push({
+          index: nextIdx++,
+          status: st,
+          hp: remHp,
+          maxHp: ch.maxW,
+          isLeader: true,
+          isSupport: Boolean(ch.isSupport),
+          charName: ch.name
+        });
+      }
     } else {
       const shootSlainRound = Math.round(sim.summary.meanShootSlain);
       const totalSlainRound = Math.min(sim.startModels, Math.round(sim.summary.meanSlain));
@@ -6407,9 +6874,16 @@
     const btnRules = document.getElementById('btnRulesGlossary');
     if (btnRules) btnRules.addEventListener('click', () => openRulesModal(null));
 
+    const btnNewcomer = document.getElementById('btnNewcomerTour');
+    if (btnNewcomer) btnNewcomer.addEventListener('click', () => openBeginnerGuideModal('newcomer'));
     const btnGuide = document.getElementById('btnBeginnerGuide');
     if (btnGuide) btnGuide.addEventListener('click', () => openBeginnerGuideModal('dice'));
     document.addEventListener('click', (e) => {
+      const tourBtn = e.target.closest('[data-start-tour]');
+      if (tourBtn) {
+        startNewcomerTour(0);
+        return;
+      }
       const gBtn = e.target.closest('[data-open-guide]');
       if (gBtn) openBeginnerGuideModal(gBtn.dataset.openGuide || 'dice');
     });
@@ -6517,6 +6991,10 @@
     });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (tourActive) {
+          stopNewcomerTour(false);
+          return;
+        }
         document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
         return;
       }
@@ -6767,4 +7245,9 @@
   initPwaAndMobileSupport();
   applyIncomingShareUrl();
   window.W40K_APP_SHARE = { buildArenaShareUrl, applyIncomingShareUrl };
+  window.W40K_APP_TOUR = {
+    start: startNewcomerTour,
+    stop: stopNewcomerTour,
+    openPrimer: () => openBeginnerGuideModal('newcomer')
+  };
 })();

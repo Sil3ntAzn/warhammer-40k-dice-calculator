@@ -589,16 +589,48 @@
       this.screenFlash = 0;
 
       if (this.timeline) {
-        const ldrsA = (this.unitA && Array.isArray(this.unitA.attachedLeaders) && this.unitA.attachedLeaders.length)
-          ? this.unitA.attachedLeaders
-          : (this.unitA && this.unitA.attachedLeader ? [this.unitA.attachedLeader] : []);
-        const ldrsB = (this.unitB && Array.isArray(this.unitB.attachedLeaders) && this.unitB.attachedLeaders.length)
-          ? this.unitB.attachedLeaders
-          : (this.unitB && this.unitB.attachedLeader ? [this.unitB.attachedLeader] : []);
-        const ldrMaxHpA = ldrsA.reduce((s, c) => s + (Number(c.models) || 1) * (Number(c.stats && c.stats.W) || 4), 0);
-        const ldrMaxHpB = ldrsB.reduce((s, c) => s + (Number(c.models) || 1) * (Number(c.stats && c.stats.W) || 4), 0);
+        const buildInitialChars = (unit, snapChars) => {
+          const ldrs = (unit && Array.isArray(unit.attachedLeaders) && unit.attachedLeaders.length)
+            ? unit.attachedLeaders
+            : (unit && unit.attachedLeader ? [unit.attachedLeader] : []);
+          if (!ldrs.length) return [];
+          return ldrs.map((c, idx) => {
+            const sc = (Array.isArray(snapChars) && snapChars[idx]) || null;
+            const m = Math.max(1, Number(c.models) || 1);
+            const maxW = Math.max(1, Number((sc && sc.maxW) || (c.stats && c.stats.W)) || 4);
+            const maxHp = sc && sc.maxHp ? sc.maxHp : (m * maxW);
+            const isSup = Boolean(c.isSupport || c.role === 'support');
+            return {
+              id: c.id || `char-${idx}`,
+              name: c.name || (isSup ? 'Support' : 'Leader'),
+              role: isSup ? 'support' : 'leader',
+              isSupport: isSup,
+              hp: maxHp,
+              maxHp,
+              models: m,
+              maxModels: m,
+              maxW
+            };
+          });
+        };
+        const initCharsA = buildInitialChars(this.unitA, this.timeline.attachedCharsA);
+        const initCharsB = buildInitialChars(this.unitB, this.timeline.attachedCharsB);
+        const ldrMaxHpA = this.timeline.leaderMaxHpA !== undefined
+          ? this.timeline.leaderMaxHpA
+          : initCharsA.reduce((s, c) => s + c.maxHp, 0);
+        const ldrMaxHpB = this.timeline.leaderMaxHpB !== undefined
+          ? this.timeline.leaderMaxHpB
+          : initCharsB.reduce((s, c) => s + c.maxHp, 0);
+        const bodyMaxHpA = this.timeline.bodyMaxHpA !== undefined
+          ? this.timeline.bodyMaxHpA
+          : Math.max(0, this.timeline.maxHpA - ldrMaxHpA);
+        const bodyMaxHpB = this.timeline.bodyMaxHpB !== undefined
+          ? this.timeline.bodyMaxHpB
+          : Math.max(0, this.timeline.maxHpB - ldrMaxHpB);
+
         this.dispA = {
           hp: this.timeline.maxHpA, maxHp: this.timeline.maxHpA,
+          bodyHp: bodyMaxHpA, bodyMaxHp: bodyMaxHpA,
           models: this.timeline.startModelsA, maxModels: this.timeline.startModelsA,
           bodyguardModels: this.timeline.startBodyA !== undefined ? this.timeline.startBodyA : this.timeline.startModelsA,
           maxBodyguardModels: this.timeline.startBodyA !== undefined ? this.timeline.startBodyA : this.timeline.startModelsA,
@@ -606,10 +638,12 @@
           maxLeaderModels: this.timeline.startLeaderA || 0,
           leaderHp: ldrMaxHpA,
           leaderMaxHp: ldrMaxHpA,
+          attachedChars: initCharsA,
           unitW: this.timeline.unitWA
         };
         this.dispB = {
           hp: this.timeline.maxHpB, maxHp: this.timeline.maxHpB,
+          bodyHp: bodyMaxHpB, bodyMaxHp: bodyMaxHpB,
           models: this.timeline.startModelsB, maxModels: this.timeline.startModelsB,
           bodyguardModels: this.timeline.startBodyB !== undefined ? this.timeline.startBodyB : this.timeline.startModelsB,
           maxBodyguardModels: this.timeline.startBodyB !== undefined ? this.timeline.startBodyB : this.timeline.startModelsB,
@@ -617,6 +651,7 @@
           maxLeaderModels: this.timeline.startLeaderB || 0,
           leaderHp: ldrMaxHpB,
           leaderMaxHp: ldrMaxHpB,
+          attachedChars: initCharsB,
           unitW: this.timeline.unitWB
         };
       }
@@ -677,20 +712,30 @@
       const lastSnapB = lastEv && lastEv.snapshotB;
       this.dispA = lastSnapA ? { ...lastSnapA } : {
         hp: this.timeline.remHpA, maxHp: this.timeline.maxHpA,
+        bodyHp: this.timeline.remBodyHpA !== undefined ? this.timeline.remBodyHpA : this.timeline.remHpA,
+        bodyMaxHp: this.timeline.bodyMaxHpA !== undefined ? this.timeline.bodyMaxHpA : this.timeline.maxHpA,
         models: this.timeline.remModelsA, maxModels: this.timeline.startModelsA,
         bodyguardModels: this.timeline.remBodyA !== undefined ? this.timeline.remBodyA : this.timeline.remModelsA,
         maxBodyguardModels: this.timeline.startBodyA !== undefined ? this.timeline.startBodyA : this.timeline.startModelsA,
         leaderModels: this.timeline.remLeaderA || 0,
         maxLeaderModels: this.timeline.startLeaderA || 0,
+        leaderHp: this.timeline.remLeaderHpA || 0,
+        leaderMaxHp: this.timeline.leaderMaxHpA || 0,
+        attachedChars: this.timeline.attachedCharsA || [],
         unitW: this.timeline.unitWA
       };
       this.dispB = lastSnapB ? { ...lastSnapB } : {
         hp: this.timeline.remHpB, maxHp: this.timeline.maxHpB,
+        bodyHp: this.timeline.remBodyHpB !== undefined ? this.timeline.remBodyHpB : this.timeline.remHpB,
+        bodyMaxHp: this.timeline.bodyMaxHpB !== undefined ? this.timeline.bodyMaxHpB : this.timeline.maxHpB,
         models: this.timeline.remModelsB, maxModels: this.timeline.startModelsB,
         bodyguardModels: this.timeline.remBodyB !== undefined ? this.timeline.remBodyB : this.timeline.remModelsB,
         maxBodyguardModels: this.timeline.startBodyB !== undefined ? this.timeline.startBodyB : this.timeline.startModelsB,
         leaderModels: this.timeline.remLeaderB || 0,
         maxLeaderModels: this.timeline.startLeaderB || 0,
+        leaderHp: this.timeline.remLeaderHpB || 0,
+        leaderMaxHp: this.timeline.leaderMaxHpB || 0,
+        attachedChars: this.timeline.attachedCharsB || [],
         unitW: this.timeline.unitWB
       };
       this.renderWoundsHUD();
@@ -971,6 +1016,34 @@
       const fromA = ev.side === 'A';
       if (ev.phase === 'charge') {
         this.triggerChargeRush(ev.side, ev.chargeSucceeded);
+        return;
+      }
+
+      // Special Combat Events (Regeneration, Deadly Demise Explosion, Grenades, Tank Shock!)
+      const mods = Array.isArray(ev.modifiers) ? ev.modifiers : [];
+      if (mods.some((m) => String(m).includes('REGENERATED'))) {
+        const sc = this.getSideCentroid(ev.side);
+        this.shockwaves.push({ x: sc.x, y: sc.y, life: 0, maxLife: 0.50, maxRx: 0.10, color: '#22c55e', ground: false });
+        const regenTag = mods.find((m) => String(m).startsWith('+')) || '+HEALED';
+        this.spawnFloatText(sc.x, Math.max(0.18, sc.y - 0.16), `💚 ${regenTag}`, '#22c55e');
+        return;
+      }
+      if (mods.some((m) => String(m).includes('DEADLY DEMISE'))) {
+        const sc = this.getSideCentroid(ev.side);
+        this.shockwaves.push({ x: sc.x, y: sc.y, life: 0, maxLife: 0.56, maxRx: 0.18, color: '#f97316', ground: false });
+        this.shakeTime = Math.max(this.shakeTime, 0.34);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 10);
+        this.screenFlash = Math.max(this.screenFlash, 0.22);
+        this.screenFlashColor = '#f97316';
+        this.spawnFloatText(sc.x, Math.max(0.18, sc.y - 0.18), '💥 DEADLY DEMISE!', '#fb923c');
+        return;
+      }
+      if (mods.some((m) => String(m).includes('GRENADES') || String(m).includes('TANK SHOCK'))) {
+        const isTs = mods.some((m) => String(m).includes('TANK SHOCK'));
+        const tc = this.getSideCentroid(fromA ? 'B' : 'A');
+        this.shockwaves.push({ x: tc.x, y: tc.y, life: 0, maxLife: 0.45, maxRx: 0.13, color: isTs ? '#f59e0b' : '#ef4444', ground: false });
+        this.shakeTime = Math.max(this.shakeTime, 0.22);
+        this.spawnFloatText(tc.x, Math.max(0.18, tc.y - 0.18), isTs ? '🚜 TANK SHOCK!' : '💣 GRENADES!', isTs ? '#fbbf24' : '#f87171');
         return;
       }
 
@@ -2527,8 +2600,9 @@
         const isLdr = Boolean(sl.isLeaderSlot);
         const cr = sl.charRender || null;
         const isSupChar = Boolean(cr && cr.char && (cr.char.isSupport || cr.char.role === 'support'));
+        const charSnap = isLdr && Array.isArray(disp.attachedChars) ? disp.attachedChars[sl.leaderIdx || 0] : null;
         const alive = isLdr
-          ? (!isEliminated && aliveLeaderCount > (sl.leaderIdx || 0))
+          ? (!isEliminated && (charSnap ? charSnap.hp > 0 : aliveLeaderCount > (sl.leaderIdx || 0)))
           : (sl.idx < bodyAlive && !isEliminated);
         const curSpr = isLdr ? ((cr && cr.sprite) || sprite) : sprite;
         const curW = isLdr ? (cr ? cr.w : spriteW) : spriteW;
@@ -2659,46 +2733,27 @@
           ? unit.attachedLeaders
           : (unit.attachedLeader ? [unit.attachedLeader] : []);
         const ldr = ldrs[0] || null;
-        const maxSegs = Math.min(disp.maxHp, 22);
-        const ldrMaxHp = ldrs.length
-          ? (disp.leaderMaxHp || ldrs.reduce((s, c) => s + ((c.models || 1) * ((c.stats && c.stats.W) || 4)), 0))
-          : 0;
-        const ldrHp = ldrs.length ? (disp.leaderHp !== undefined ? disp.leaderHp : (disp.leaderModels > 0 ? ldrMaxHp : 0)) : 0;
-        const bodyMaxHp = Math.max(0, disp.maxHp - ldrMaxHp);
-        const bodyHp = Math.max(0, disp.hp - ldrHp);
 
-        let segs = '';
-        if (ldr && ldrMaxHp > 0 && disp.maxHp > 0) {
-          const ldrSegsTotal = Math.max(2, Math.min(8, Math.round((ldrMaxHp / disp.maxHp) * maxSegs)));
-          const bodySegsTotal = Math.max(1, maxSegs - ldrSegsTotal);
-          const bodyFilled = bodyMaxHp > 0 ? Math.round((bodyHp / bodyMaxHp) * bodySegsTotal) : 0;
-          const ldrFilled = Math.round((ldrHp / ldrMaxHp) * ldrSegsTotal);
-          for (let i = 0; i < bodySegsTotal; i++) {
-            const on = i < bodyFilled;
-            segs += `<span class="arena-wp-seg ${on ? 'on' : ''}" style="${on ? `background:${fCol};box-shadow:0 0 6px ${fCol}66;` : ''}"></span>`;
+        const renderSegBar = (curHp, maxHpVal, barCol, barGlow, capSegs) => {
+          const safeMax = Math.max(1, Number(maxHpVal) || 1);
+          const safeCur = Math.max(0, Math.min(safeMax, Number(curHp) || 0));
+          const nSeg = Math.max(1, Math.min(safeMax, capSegs || 22));
+          const filled = safeMax <= nSeg ? safeCur : Math.round((safeCur / safeMax) * nSeg);
+          let out = '';
+          for (let i = 0; i < nSeg; i++) {
+            const on = i < filled;
+            out += `<span class="arena-wp-seg ${on ? 'on' : ''}" style="${on ? `background:${barCol};box-shadow:0 0 6px ${barGlow};` : ''}"></span>`;
           }
-          for (let i = 0; i < ldrSegsTotal; i++) {
-            const on = i < ldrFilled;
-            segs += `<span class="arena-wp-seg ${on ? 'on' : ''}" style="${on ? 'background:#eab308;box-shadow:0 0 6px rgba(234,179,8,0.65);' : ''}" title="Attached Leader Wounds"></span>`;
-          }
-        } else {
-          const filledSegs = disp.maxHp <= 22 ? disp.hp : Math.round((disp.hp / disp.maxHp) * maxSegs);
-          for (let i = 0; i < maxSegs; i++) {
-            const on = i < filledSegs;
-            segs += `<span class="arena-wp-seg ${on ? 'on' : ''}" style="${on ? `background:${fCol};box-shadow:0 0 6px ${fCol}66;` : ''}"></span>`;
-          }
-        }
+          return out;
+        };
 
         const defLine = `T${unit.stats.T} / ${unit.stats.Sv}+${unit.stats.Inv ? ` / ${unit.stats.Inv}++${unit.stats.invRangedOnly ? ' RANGED' : ''}` : ''}`;
-        const modelSummary = ldr
-          ? `BODYGUARD ${disp.bodyguardModels !== undefined ? disp.bodyguardModels : Math.max(0, disp.models - (disp.leaderModels || 0))}/${disp.maxBodyguardModels || Math.max(1, disp.maxModels - (ldr.models || 1))} · 👑 LEADER ${ldrHp}/${ldrMaxHp}W`
-          : (disp.maxModels > 1 ? `MODELS ${disp.models}/${disp.maxModels}` : `${disp.models > 0 ? '1' : '0'}/1 MODEL`);
         const firstBadge = side === firstSide
           ? `<span class="first-strike-pill" title="Shoots &amp; strikes first">⚡ 1ST</span>`
           : '';
         const leaderBadge = ldrs.map((c) => {
           const isSup = Boolean(c.isSupport || c.role === 'support');
-          return `<span class="leader-hud-pill ${isSup ? 'support-pill' : ''}" title="${isSup ? 'Attached Support Character (11th Ed Rule 24.34)' : 'Attached Leader (11th Ed Rule 24.22)'}">${isSup ? '✚' : '👑'} +${esc(c.name)}</span>`;
+          return `<span class="leader-hud-pill ${isSup ? 'support-pill' : ''}" title="${isSup ? 'Attached Support Character (11th Ed Rule 24.34 · Separate Wound Pool)' : 'Attached Leader (11th Ed Rule 24.22 · Separate Wound Pool)'}">${isSup ? '✚' : '👑'} +${esc(c.name)}</span>`;
         }).join('');
         const sideOpts = side === 'A'
           ? ((this.options && this.options.attacker) || {})
@@ -2725,21 +2780,92 @@
         const fodBadge = fodVal
           ? `<span class="fod-hud-pill" title="Fight on Death active: Slain models that have not fought strike back in melee (${fodVal === 1 ? 'Always' : `${fodVal}+`})">☠️ FOD ${fodVal === 1 ? 'ALWAYS' : `${fodVal}+`}</span>`
           : '';
+        const activeRegen = (typeof window !== 'undefined' && window.W40K_ENGINE && window.W40K_ENGINE.getBetweenRoundRegenInfo)
+          ? window.W40K_ENGINE.getBetweenRoundRegenInfo(unit, sideOpts)
+          : ((sideOpts.regenMode && sideOpts.regenMode !== 'off' && sideOpts.regenMode !== 'auto') ? { label: sideOpts.regenMode } : null);
+        const tacticsBadges = [
+          sideOpts.useOverwatch ? `<span class="tactic-hud-pill ow" title="Fire Overwatch (1 CP): Fires on unmodified 6+ before incoming Charge (Torrent auto-hits)">🔥 OW 6+</span>` : '',
+          sideOpts.useGrenades ? `<span class="tactic-hud-pill gren" title="Grenades (1 CP): 6D6 on 4+ Mortal Wounds in Shooting Phase">💣 GREN</span>` : '',
+          sideOpts.useTankShock ? `<span class="tactic-hud-pill ts" title="Tank Shock (1 CP): Roll Toughness D6 on 5+ Mortal Wounds (max 6) on Charge">🚜 TS</span>` : '',
+          activeRegen ? `<span class="tactic-hud-pill regen" title="Between-Round Regeneration active: ${esc(activeRegen.label)}">💚 ${activeRegen.kind === 'narthecium' ? 'NARTHECIUM' : (activeRegen.kind === 'reanimation' ? 'REANIM' : 'REGEN')}</span>` : ''
+        ].filter(Boolean).join('');
 
-        return `
-          <div class="arena-unit-hud ${isDead ? 'dead' : ''}" style="border-color:${isDead ? 'var(--danger)' : fCol + '55'}">
-            <div class="arena-hud-top">
-              <div>
-                <div class="arena-hud-faction" style="color:${fCol}">${esc(unit.faction)} · ${unit.pts ? unit.pts + ' PTS' : '11TH ED'}</div>
-                <div class="arena-hud-name">${esc(unit.baseName || unit.name)}${leaderBadge}${firstBadge}${coverBadge}${fodBadge}</div>
+        let woundPoolsHtml = '';
+        if (ldr) {
+          const charSnaps = (Array.isArray(disp.attachedChars) && disp.attachedChars.length)
+            ? disp.attachedChars
+            : ldrs.map((c, idx) => {
+                const maxHpC = (Number(c.models) || 1) * (Number(c.stats && c.stats.W) || 4);
+                const isSup = Boolean(c.isSupport || c.role === 'support');
+                return {
+                  name: c.name,
+                  role: isSup ? 'support' : 'leader',
+                  isSupport: isSup,
+                  hp: disp.leaderModels > idx ? maxHpC : 0,
+                  maxHp: maxHpC,
+                  models: disp.leaderModels > idx ? (Number(c.models) || 1) : 0,
+                  maxModels: Number(c.models) || 1
+                };
+              });
+          const ldrMaxTotal = charSnaps.reduce((s, c) => s + (Number(c.maxHp) || 0), 0);
+          const ldrCurTotal = charSnaps.reduce((s, c) => s + (Number(c.hp) || 0), 0);
+          const bodyMaxHp = disp.bodyMaxHp !== undefined ? disp.bodyMaxHp : Math.max(0, disp.maxHp - ldrMaxTotal);
+          const bodyHp = disp.bodyHp !== undefined ? disp.bodyHp : Math.max(0, disp.hp - ldrCurTotal);
+          const bodyAliveCnt = disp.bodyguardModels !== undefined ? disp.bodyguardModels : Math.max(0, disp.models - (disp.leaderModels || 0));
+          const bodyMaxCnt = disp.maxBodyguardModels || Math.max(1, disp.maxModels - ldrs.reduce((s, c) => s + (Number(c.models) || 1), 0));
+          const bodyDead = bodyHp <= 0;
+
+          woundPoolsHtml = `
+            <div class="arena-separate-pools" aria-label="Separate Bodyguard and Attached Character Wound Pools">
+              <div class="arena-wp-pool-row ${bodyDead ? 'pool-dead' : ''}">
+                <div class="arena-wp-pool-head">
+                  <span class="arena-wp-pool-tag body-tag">🛡️ BODYGUARD · ${esc(unit.baseName || unit.name)} (${bodyAliveCnt}/${bodyMaxCnt}m)</span>
+                  <span class="arena-wp-pool-num" style="color:${bodyDead ? 'var(--danger)' : fCol}">${bodyDead ? '☠️ WIPED' : `${bodyHp} / ${bodyMaxHp} W`}</span>
+                </div>
+                <div class="arena-wp-bar">${renderSegBar(bodyHp, bodyMaxHp, fCol, `${fCol}66`, 20)}</div>
               </div>
-              <div class="arena-hud-def">${esc(defLine)}</div>
+              ${charSnaps.map((ch) => {
+                const isSup = Boolean(ch.isSupport || ch.role === 'support');
+                const chCol = isSup ? '#10b981' : '#eab308';
+                const chGlow = isSup ? 'rgba(16,185,129,0.65)' : 'rgba(234,179,8,0.65)';
+                const chDead = (ch.hp || 0) <= 0;
+                return `
+                  <div class="arena-wp-pool-row ${chDead ? 'pool-dead' : ''}">
+                    <div class="arena-wp-pool-head">
+                      <span class="arena-wp-pool-tag ${isSup ? 'sup-tag' : 'ldr-tag'}">${isSup ? '✚ SUPPORT' : '👑 LEADER'} · ${esc(ch.name)}</span>
+                      <span class="arena-wp-pool-num" style="color:${chDead ? 'var(--danger)' : chCol}">${chDead ? '☠️ SLAIN' : `${ch.hp} / ${ch.maxHp} W`}</span>
+                    </div>
+                    <div class="arena-wp-bar arena-wp-bar-sm">${renderSegBar(ch.hp, ch.maxHp, chCol, chGlow, 14)}</div>
+                  </div>
+                `;
+              }).join('')}
+              <div class="arena-hud-bottom arena-hud-bottom-total">
+                <span class="arena-wp-lbl">SEPARATE POOLS · BODYGUARD SHIELD ACTIVE ([PRECISION] BYPASSES)</span>
+                <span class="arena-wp-num" style="color:${isDead ? 'var(--danger)' : 'var(--muted)'};font-size:11.5px;">Total ${disp.hp}/${disp.maxHp} W</span>
+              </div>
             </div>
-            <div class="arena-wp-bar">${segs}</div>
+          `;
+        } else {
+          const modelSummary = disp.maxModels > 1 ? `MODELS ${disp.models}/${disp.maxModels}` : `${disp.models > 0 ? '1' : '0'}/1 MODEL`;
+          woundPoolsHtml = `
+            <div class="arena-wp-bar">${renderSegBar(disp.hp, disp.maxHp, fCol, `${fCol}66`, 22)}</div>
             <div class="arena-hud-bottom">
               <span class="arena-wp-lbl">WOUNDS · ${modelSummary}</span>
               <span class="arena-wp-num" style="color:${isDead ? 'var(--danger)' : fCol}">${disp.hp} / ${disp.maxHp}</span>
             </div>
+          `;
+        }
+
+        return `
+          <div class="arena-unit-hud ${isDead ? 'dead' : ''} ${ldr ? 'has-separate-pools' : ''}" style="border-color:${isDead ? 'var(--danger)' : fCol + '55'}">
+            <div class="arena-hud-top">
+              <div>
+                <div class="arena-hud-faction" style="color:${fCol}">${esc(unit.faction)} · ${unit.pts ? unit.pts + ' PTS' : '11TH ED'}</div>
+                <div class="arena-hud-name">${esc(unit.baseName || unit.name)}${leaderBadge}${firstBadge}${coverBadge}${fodBadge}${tacticsBadges}</div>
+              </div>
+              <div class="arena-hud-def">${esc(defLine)}</div>
+            </div>
+            ${woundPoolsHtml}
           </div>
         `;
       };
@@ -2748,14 +2874,19 @@
     }
 
     _renderCompactEventRow(ev, idx, isCurrent, clickable) {
-      const outcomeCls = ev.phase === 'charge'
-        ? (ev.chargeSucceeded ? 'charge-ok' : 'hit')
-        : (ev.damageDealt > 0 ? 'hit' : 'miss');
-      const outcomeTxt = ev.phase === 'charge'
-        ? (ev.chargeSucceeded ? '⚡ CHARGED' : '✕ FAILED')
-        : (ev.damageDealt > 0
-          ? `💥 ${ev.damageDealt} DMG${ev.modelsSlain > 0 ? ` · ${ev.modelsSlain} SLAIN` : ''}`
-          : '🛡️ 0 DMG');
+      const isRegenEv = Array.isArray(ev.modifiers) && ev.modifiers.some((m) => String(m).includes('REGENERATED'));
+      const outcomeCls = isRegenEv
+        ? 'charge-ok'
+        : (ev.phase === 'charge'
+          ? (ev.chargeSucceeded ? 'charge-ok' : 'hit')
+          : (ev.damageDealt > 0 ? 'hit' : 'miss'));
+      const outcomeTxt = isRegenEv
+        ? `💚 ${ev.modifiers.find((m) => String(m).startsWith('+')) || 'RESTORED'}`
+        : (ev.phase === 'charge'
+          ? (ev.chargeSucceeded ? '⚡ CHARGED' : '✕ FAILED')
+          : (ev.damageDealt > 0
+            ? `💥 ${ev.damageDealt} DMG${ev.modelsSlain > 0 ? ` · ${ev.modelsSlain} SLAIN` : ''}`
+            : '🛡️ 0 DMG'));
 
       const stepsHtml = (ev.steps || []).map((st) => {
         const diceChips = (st.dice || []).slice(0, 14).map((d) => {
@@ -2861,12 +2992,14 @@
             </div>
 
             ${showDamageFooter ? `
-              <div class="hm-damage-banner ${ev.damageDealt > 0 ? 'hit' : 'miss'}">
-                ${ev.phase === 'charge'
-                  ? (ev.chargeSucceeded ? '⚡ CHARGE SUCCEEDED — ENGAGED IN MELEE!' : '✕ CHARGE FAILED')
-                  : ev.damageDealt > 0
-                    ? `💥 ${ev.damageDealt} DAMAGE${ev.modelsSlain > 0 ? ` · ${ev.modelsSlain} MODEL${ev.modelsSlain > 1 ? 'S' : ''} SLAIN` : ''}`
-                    : '🛡️ 0 DAMAGE (ALL SAVED OR MISSED)'}
+              <div class="hm-damage-banner ${(Array.isArray(ev.modifiers) && ev.modifiers.some((m) => String(m).includes('REGENERATED'))) ? 'regen' : (ev.damageDealt > 0 ? 'hit' : 'miss')}">
+                ${(Array.isArray(ev.modifiers) && ev.modifiers.some((m) => String(m).includes('REGENERATED')))
+                  ? `💚 ${esc(ev.weaponName)} — ${esc(ev.modifiers.find((m) => String(m).startsWith('+')) || 'WOUNDS RESTORED')}`
+                  : (ev.phase === 'charge'
+                    ? (ev.chargeSucceeded ? '⚡ CHARGE SUCCEEDED — ENGAGED IN MELEE!' : '✕ CHARGE FAILED')
+                    : ev.damageDealt > 0
+                      ? `💥 ${ev.damageDealt} DAMAGE${ev.modelsSlain > 0 ? ` · ${ev.modelsSlain} MODEL${ev.modelsSlain > 1 ? 'S' : ''} SLAIN` : ''}`
+                      : '🛡️ 0 DAMAGE (ALL SAVED OR MISSED)')}
               </div>
             ` : ''}
           </div>

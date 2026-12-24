@@ -272,6 +272,67 @@
     return { max: 3, role: base, grant };
   }
 
+  function hasHoundpackLance(selectedDets) {
+    return Array.isArray(selectedDets) && selectedDets.some((d) => d && d.specialMustering && d.specialMustering.maxCharWarDogs);
+  }
+
+  function isUnitWarDog(unit) {
+    if (!unit) return false;
+    return (unit.keywords || []).some((k) => String(k).toUpperCase() === 'WAR DOG') || /\bwar dog\b/i.test(unit.name || '');
+  }
+
+  function unitMatchesAlliedRule(unit, rule) {
+    if (!unit || !rule) return false;
+    const fac = unit.faction || '';
+    const srcFacs = Array.isArray(rule.sourceFactions) ? rule.sourceFactions : [];
+    if (srcFacs.length && !srcFacs.includes(fac)) return false;
+    const kwSet = new Set((unit.keywords || []).map((k) => String(k).toUpperCase().trim()));
+    const uNameLow = String(unit.name || '').toLowerCase().trim();
+    for (const ex of (rule.excludedKeywords || [])) {
+      const exUp = String(ex).toUpperCase();
+      if (kwSet.has(exUp) || uNameLow.includes(exUp.toLowerCase())) return false;
+    }
+    if (Array.isArray(rule.allowedNames) && rule.allowedNames.length) {
+      const nameHit = rule.allowedNames.some((nm) => String(nm).toLowerCase() === uNameLow);
+      const kwHit = (rule.allowedKeywords || []).some((k) => kwSet.has(String(k).toUpperCase()));
+      return nameHit || kwHit;
+    }
+    if (Array.isArray(rule.requiredKeywords) && rule.requiredKeywords.length) {
+      const direct = rule.requiredKeywords.every((k) => kwSet.has(String(k).toUpperCase()));
+      if (direct) return true;
+      if (Array.isArray(rule.fallbackSourceKeywords) && rule.fallbackSourceKeywords.length) {
+        return rule.fallbackSourceKeywords.every((k) => kwSet.has(String(k).toUpperCase()));
+      }
+      return false;
+    }
+    return true;
+  }
+
+  function getActiveAlliedRules(selectedDets) {
+    const out = [];
+    for (const d of (selectedDets || [])) {
+      if (d && d.alliedRules) {
+        out.push({ det: d, rule: d.alliedRules });
+      }
+    }
+    return out;
+  }
+
+  function getUnitChapterKey(unit) {
+    if (!unit) return null;
+    if (SM_CHAPTERS.has(unit.faction)) return unit.faction;
+    if (unit.faction === 'Space Marines') {
+      const kwSet = new Set((unit.keywords || []).map((k) => String(k).toUpperCase()));
+      const subChaps = ['ULTRAMARINES', 'IMPERIAL FISTS', 'SALAMANDERS', 'IRON HANDS', 'RAVEN GUARD', 'WHITE SCARS', 'CRIMSON FISTS'];
+      for (const c of subChaps) {
+        if (kwSet.has(c)) {
+          return c.split(' ').map((w) => w[0] + w.slice(1).toLowerCase()).join(' ');
+        }
+      }
+    }
+    return null;
+  }
+
   function isEpicHero(unit) {
     return (unit.keywords || []).some((k) => String(k).toUpperCase() === 'EPIC HERO');
   }
@@ -551,6 +612,7 @@
 
   function validateArmy(army, catalogById, codex) {
     const issues = [];
+    const warnings = [];
     const sizeObj = BATTLE_SIZES.find((b) => b.id === army.battleSize) || BATTLE_SIZES[1];
     const dpBudget = getDetachmentBudget(army, codex);
     const selectedDets = dpBudget.selected;
@@ -558,18 +620,49 @@
     const allEnhancements = getAllSelectedEnhancements(selectedDets);
     const validEnhIds = new Set(allEnhancements.map((e) => e.id));
     const maxEnh = sizeObj.enhLimit || 3;
+    const isHoundpack = hasHoundpackLance(selectedDets);
+    const activeAlliedRules = getActiveAlliedRules(selectedDets);
 
     let totalPts = 0;
     let warlordCount = 0;
     let enhCount = 0;
+    let warDogCount = 0;
+    let warDogEnhCount = 0;
+    let alliedPtsTotal = 0;
+    let alliedPtsCap = 0;
+    let alliedLabel = '';
     const seenEnh = new Set();
     const copyCounts = new Map();
+
+    // 1. Official 11th Ed Detachment Mutual-Exclusion Tag Check (e.g., cannot stack two MUTANT / ACROBATIC / ENGINES detachments!)
+    const tagToDet = new Map();
+    for (const det of selectedDets) {
+      for (const tag of (det.exclusiveTags || [])) {
+        if (tagToDet.has(tag)) {
+          issues.push(`Detachment conflict: "${det.name}" and "${tagToDet.get(tag)}" both carry the exclusive [${tag}] tag and cannot be taken together.`);
+        } else {
+          tagToDet.set(tag, det.name);
+        }
+      }
+    }
+
+    // 2. Check Space Marine Chapter Restrictions (cannot mix units from 2 different Chapters unless Deathwatch Support ally exception applies!)
+    const hasDwSupport = activeAlliedRules.some((x) => x.rule.allowAnyChapter);
+    const requiredChapters = selectedDets.map((d) => d.chapterRestriction).filter(Boolean);
+    const foundChapters = new Set();
 
     for (const entry of (army.entries || [])) {
       const unit = catalogById.get(entry.unitId);
       if (!unit) continue;
-      totalPts += computeEntryPoints(entry, unit, codex, selectedDets);
+      const entryPts = computeEntryPoints(entry, unit, codex, selectedDets);
+      totalPts += entryPts;
       if (entry.isWarlord) warlordCount++;
+      if (isUnitWarDog(unit)) warDogCount++;
+
+      const unitChap = getUnitChapterKey(unit);
+      if (unitChap && !(hasDwSupport && unitChap === 'Deathwatch')) {
+        foundChapters.add(unitChap);
+      }
 
       const curCopies = (copyCounts.get(unit.id) || 0) + 1;
       copyCounts.set(unit.id, curCopies);
@@ -585,7 +678,10 @@
           issues.push(`${unit.name} has an Enhancement not belonging to your active Detachment(s).`);
         } else if (enhObj) {
           const eng = getEngine();
-          if (eng && eng.canUnitTakeEnhancement) {
+          const houndpackWarDogBypass = isHoundpack && isUnitWarDog(unit);
+          if (houndpackWarDogBypass) {
+            warDogEnhCount++;
+          } else if (eng && eng.canUnitTakeEnhancement) {
             const check = eng.canUnitTakeEnhancement(unit, enhObj, codex);
             if (!check.eligible) {
               issues.push(`${unit.name} cannot take "${enhObj.name}": ${check.reason}`);
@@ -594,7 +690,7 @@
             if (isEpicHero(unit)) issues.push(`${unit.name} is an Epic Hero and cannot take Enhancements.`);
             if (classifyUnitRole(unit) !== 'character') issues.push(`${unit.name} is not a Character and cannot take Enhancements.`);
           }
-        } else {
+        } else if (!(isHoundpack && isUnitWarDog(unit))) {
           if (isEpicHero(unit)) issues.push(`${unit.name} is an Epic Hero and cannot take Enhancements.`);
           if (classifyUnitRole(unit) !== 'character') issues.push(`${unit.name} is not a Character and cannot take Enhancements.`);
         }
@@ -609,6 +705,110 @@
             issues.push(msg.startsWith(unit.name) ? msg : `${unit.name}: ${msg}`);
           }
         }
+      }
+    }
+
+    // Validate Space Marine Chapter Mixing & Detachment Chapter Locks
+    if (foundChapters.size > 1) {
+      const chList = Array.from(foundChapters).join(' + ');
+      issues.push(`Chapter restriction: Cannot mix Space Marine Chapter units (${chList}) in the same army.`);
+    }
+    if (requiredChapters.length > 0 && foundChapters.size > 0) {
+      const reqSet = new Set(requiredChapters);
+      for (const ch of foundChapters) {
+        if (!reqSet.has(ch)) {
+          issues.push(`Detachment Chapter restriction: Active detachment allows ${requiredChapters.join('/')} units only (cannot include ${ch} units).`);
+        }
+      }
+    }
+
+    // Validate Houndpack Lance special War Dog rules (min 3 War Dogs, max 3 War Dog Character Enhancement bearers)
+    if (isHoundpack && (army.entries || []).length > 0) {
+      if (warDogCount < 3) {
+        issues.push(`Houndpack Lance requires at least 3 War Dog units in your army (currently ${warDogCount}/3).`);
+      }
+      if (warDogEnhCount > 3) {
+        issues.push(`Houndpack Lance allows at most 3 War Dog units to become Characters and bear Enhancements (${warDogEnhCount}/3).`);
+      }
+    }
+
+    // Validate Special Detachment Mustering Rules (Devoted of Ynnead Warlord, Shadow Legion banned units)
+    for (const det of selectedDets) {
+      const sm = det.specialMustering;
+      if (!sm || !(army.entries || []).length) continue;
+      if (Array.isArray(sm.requireOneOfWarlord) && sm.requireOneOfWarlord.length) {
+        const wlUnit = getArmyWarlordUnit(army, catalogById);
+        const wlOk = wlUnit && sm.requireOneOfWarlord.some((nm) => nm.toLowerCase() === (wlUnit.name || '').toLowerCase());
+        if (!wlOk) {
+          issues.push(`${det.name}: Your Warlord must be ${sm.requireOneOfWarlord.join(' or ')}.`);
+        }
+      }
+      if (Array.isArray(sm.forbidNames) && sm.forbidNames.length) {
+        for (const e of (army.entries || [])) {
+          const u = catalogById.get(e.unitId);
+          if (!u) continue;
+          if (sm.forbidNames.some((nm) => nm.toLowerCase() === (u.name || '').toLowerCase())) {
+            issues.push(`${det.name}: Cannot include "${u.name}" in this detachment.`);
+          }
+        }
+      }
+      if (Array.isArray(sm.forbidEpicHeroesExcept)) {
+        const allowedEpics = new Set(sm.forbidEpicHeroesExcept.map((x) => x.toLowerCase()));
+        for (const e of (army.entries || [])) {
+          const u = catalogById.get(e.unitId);
+          if (u && isEpicHero(u) && !allowedEpics.has((u.name || '').toLowerCase())) {
+            issues.push(`${det.name}: Cannot include Epic Hero "${u.name}" (only ${sm.forbidEpicHeroesExcept.join(', ')} allowed).`);
+          }
+        }
+      }
+    }
+
+    // Validate Allied Detachment Caps & Forbidden Allied Warlords
+    for (const { det, rule } of activeAlliedRules) {
+      const alliedEntries = (army.entries || []).filter((e) => {
+        const u = catalogById.get(e.unitId);
+        if (!u) return false;
+        const isExtFaction = u.faction !== army.faction && !(SM_CHAPTERS.has(army.faction) && u.faction === 'Space Marines');
+        const isMatchedSpecialKw = Array.isArray(rule.requiredKeywords) && rule.requiredKeywords.length > 0 && rule.requiredKeywords.every((k) => (u.keywords || []).some((uk) => String(uk).toUpperCase() === String(k).toUpperCase()));
+        return isExtFaction || isMatchedSpecialKw;
+      });
+      if (!alliedEntries.length) {
+        if (rule.ptsCaps && !alliedPtsCap) {
+          alliedPtsCap = rule.ptsCaps[sizeObj.id] || rule.ptsCaps['strike-force'] || 1000;
+          alliedLabel = rule.label || `${det.name} Allies`;
+        }
+        continue;
+      }
+      let pts = 0;
+      let ktCount = 0;
+      let charCount = 0;
+      for (const ae of alliedEntries) {
+        const au = catalogById.get(ae.unitId);
+        pts += computeEntryPoints(ae, au, codex, selectedDets);
+        if (!unitMatchesAlliedRule(au, rule) && au.faction !== army.faction) {
+          issues.push(`${det.name}: "${au.name}" is not eligible as an allied unit under ${rule.label}.`);
+        }
+        if (rule.forbidWarlord && ae.isWarlord) {
+          issues.push(`${det.name}: Allied unit "${au.name}" cannot be selected as your Warlord.`);
+        }
+        const kw = new Set((au.keywords || []).map((k) => String(k).toUpperCase()));
+        if (kw.has('KILL TEAM')) ktCount++;
+        if (kw.has('CHARACTER')) charCount++;
+      }
+      if (rule.ptsCaps) {
+        const cap = rule.ptsCaps[sizeObj.id] || rule.ptsCaps['strike-force'] || 1000;
+        alliedPtsTotal += pts;
+        alliedPtsCap = Math.max(alliedPtsCap, cap);
+        alliedLabel = rule.label || `${det.name} Allies`;
+        if (pts > cap) {
+          issues.push(`${rule.label} points cap exceeded (${pts} / ${cap} pts max for ${sizeObj.label}).`);
+        }
+      }
+      if (rule.maxKillTeams && ktCount > rule.maxKillTeams) {
+        issues.push(`${det.name}: At most ${rule.maxKillTeams} allied Deathwatch Kill Team unit allowed (${ktCount}/${rule.maxKillTeams}).`);
+      }
+      if (rule.maxCharacters && charCount > rule.maxCharacters) {
+        issues.push(`${det.name}: At most ${rule.maxCharacters} allied Deathwatch Character unit allowed (${charCount}/${rule.maxCharacters}).`);
       }
     }
 
@@ -713,6 +913,15 @@
       }
     }
 
+    // 11th Ed Core Rules Reminder: Dedicated Transports start destroyed unless at least 1 unit begins embarked inside!
+    const embarkedTrIds = new Set((army.entries || []).map((e) => e.embarkedInEntryId).filter(Boolean));
+    for (const e of (army.entries || [])) {
+      const u = catalogById.get(e.unitId);
+      if (u && classifyUnitRole(u) === 'transport' && !embarkedTrIds.has(e.entryId)) {
+        warnings.push(`Dedicated Transport "${u.name}" has no embarked unit yet — in 11th Ed Core Rules, an empty Dedicated Transport starts destroyed unless a unit begins embarked inside it.`);
+      }
+    }
+
     return {
       totalPts,
       limit: sizeObj.limit,
@@ -727,7 +936,11 @@
       enhCount,
       maxEnh,
       warlordCount,
+      alliedPtsTotal,
+      alliedPtsCap,
+      alliedLabel,
       issues,
+      warnings,
       valid: issues.length === 0 && (army.entries || []).length > 0
     };
   }
@@ -1717,11 +1930,12 @@
       return (this.DATA && this.DATA.FACTION_META[faction] && this.DATA.FACTION_META[faction].color) || '#d4a64a';
     }
 
-    _getAvailableUnitsForFaction(faction) {
+    _getAvailableUnitsForFaction(faction, army) {
       const cat = this.getCatalog() || [];
       if (this.catalogScope === 'all') return cat;
       const allowed = new Set([faction]);
       if (SM_CHAPTERS.has(faction) && this.includeSharedSM) allowed.add('Space Marines');
+      const detAlliedRules = army ? getActiveAlliedRules(getSelectedDetachments(army, this.CODEX)) : [];
       if (this.catalogScope === 'allies') {
         const alliance = FACTION_ALLIANCE[faction];
         if (alliance === 'Imperium') {
@@ -1729,6 +1943,10 @@
         } else if (alliance === 'Chaos') {
           for (const a of CHAOS_ALLIES) allowed.add(a);
         }
+        return cat.filter((u) => {
+          if (allowed.has(u.faction)) return true;
+          return detAlliedRules.some(({ rule }) => unitMatchesAlliedRule(u, rule));
+        });
       }
       return cat.filter((u) => allowed.has(u.faction));
     }
@@ -1883,7 +2101,9 @@
       const tiers = getCostTiersForUnit(this.CODEX, unit);
       const defaultModels = tiers[0] ? tiers[0].models : (unit.models || 1);
       const hasWarlord = (army.entries || []).some((e) => e.isWarlord);
-      const autoWarlord = !hasWarlord && classifyUnitRole(unit) === 'character';
+      const selectedDets = getSelectedDetachments(army, this.CODEX);
+      const canAutoWl = classifyUnitRole(unit) === 'character' || (hasHoundpackLance(selectedDets) && isUnitWarDog(unit));
+      const autoWarlord = !hasWarlord && canAutoWl;
       army.entries.push({
         entryId: 'e-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
         unitId: unit.id,
@@ -2666,7 +2886,7 @@
     // SUB-TAB 2: BATTLE FORGE UNIT CATALOG & ROSTER
     // =========================================================================
     _renderCatalogItemsHTML(army) {
-      const units = this._getAvailableUnitsForFaction(army.faction);
+      const units = this._getAvailableUnitsForFaction(army.faction, army);
       const q = (this.catalogSearch || '').trim().toLowerCase();
       const catMap = this._getCatalogMap();
       const selectedDets = getSelectedDetachments(army, this.CODEX);
@@ -2845,11 +3065,18 @@
                 const totalPts = computeEntryPoints(e, u, this.CODEX, selectedDets);
                 const spriteUrl = this.MODELS ? this.MODELS.getSpriteUrl(u.modelKey, u.customPhotoUrl) : null;
                 const isChar = g.key === 'character';
+                const canBeWarlord = isChar || (hasHoundpackLance(selectedDets) && isUnitWarDog(u));
                 const rcBlGrant = getUnitBattlelineGrant(u, selectedDets, army, catMap);
                 const eng = getEngine();
-                const enhCheckFor = (enObj) => (eng && eng.canUnitTakeEnhancement)
-                  ? eng.canUnitTakeEnhancement(u, enObj, this.CODEX)
-                  : { eligible: isChar && !isEpicHero(u), reason: isEpicHero(u) ? 'Epic Hero cannot take Enhancements' : 'Non-Character', restriction: enObj.restriction || '', isUpgrade: Boolean(enObj.isUpgrade) };
+                const enhCheckFor = (enObj) => {
+                  if (hasHoundpackLance(selectedDets) && isUnitWarDog(u)) {
+                    const isHpEnh = selectedDets.some((d) => d.specialMustering && d.specialMustering.maxCharWarDogs && (d.enhancements || []).some((x) => x.id === enObj.id));
+                    if (isHpEnh) return { eligible: true, reason: 'Houndpack Lance War Dog Character', restriction: enObj.restriction || '', isUpgrade: false };
+                  }
+                  return (eng && eng.canUnitTakeEnhancement)
+                    ? eng.canUnitTakeEnhancement(u, enObj, this.CODEX)
+                    : { eligible: isChar && !isEpicHero(u), reason: isEpicHero(u) ? 'Epic Hero cannot take Enhancements' : 'Non-Character', restriction: enObj.restriction || '', isUpgrade: Boolean(enObj.isUpgrade) };
+                };
                 const eligibleEnhForUnit = allEnh.filter((en) => enhCheckFor(en).eligible);
                 const canTakeEnh = eligibleEnhForUnit.length > 0 || Boolean(e.enhancementId);
                 const expanded = this.expandedEntryIds.has(e.entryId);
@@ -3074,7 +3301,7 @@
 
                     <div class="bf-rc-actions">
                       <div class="bf-rc-act-left">
-                        ${isChar ? `<button type="button" class="btn btn-sm ${e.isWarlord ? 'btn-primary' : ''}" data-bf-warlord="${esc(e.entryId)}" title="Toggle Army Warlord">👑 ${e.isWarlord ? 'Warlord' : 'Set Warlord'}</button>` : ''}
+                        ${canBeWarlord ? `<button type="button" class="btn btn-sm ${e.isWarlord ? 'btn-primary' : ''}" data-bf-warlord="${esc(e.entryId)}" title="Toggle Army Warlord${!isChar ? ' (Houndpack Lance War Dog Character)' : ''}">👑 ${e.isWarlord ? 'Warlord' : 'Set Warlord'}</button>` : ''}
                         ${attachedToBgEntry ? `<button type="button" class="btn btn-sm" data-bf-detach-leader="${esc(e.entryId)}" style="color:var(--danger);">🔗 Detach</button>` : ''}
                         <button type="button" class="btn btn-sm ${!cfg.validation.valid ? 'bf-wg-alert-btn' : ''}" data-bf-expand="${esc(e.entryId)}">${expanded ? '▴ Hide Wargear' : (wgActionOpts.length ? `▾ Wargear (${wgActionOpts.length}) & Stats` : '▾ Stats & Weapons')}</button>
                         <button type="button" class="btn btn-sm bf-arena-btn" data-bf-send="A" data-bf-entry="${esc(e.entryId)}">${isLoadedTransport ? '🔥 Send Loaded → A' : (isCombined ? '⚔️ Send Combined → A' : '⚔️ Send to Unit A')}</button>
@@ -3536,6 +3763,8 @@
                 <span class="bf-dp-badge dp-${dp}">${dp} DP</span>
                 ${det.forceDisposition ? `<span class="bf-disp-pill">🎯 ${esc(det.forceDisposition)}</span>` : ''}
                 ${(det.battlelineGrants || []).length ? `<span class="bf-det-bl-pill" title="Grants BATTLELINE (up to 6 units per datasheet instead of 3)">⚔️ Battleline (Max 6): ${esc((det.battlelineGrants || []).flatMap((g) => g.labels || g.targets || []).join(', '))}${(det.battlelineGrants || []).some((g) => (g.requiresWarlordKeywords || []).length) ? ' (w/ Warlord)' : ''}</span>` : ''}
+                ${(det.exclusiveTags || []).length ? `<span class="bf-det-excl-pill" title="11th Ed Exclusive Tag: Cannot be combined with another detachment sharing this tag">🚫 Tag: ${esc(det.exclusiveTags.join(', '))}</span>` : ''}
+                ${det.alliedRules ? `<span class="bf-det-ally-pill" title="Unlocks cross-faction Allied Units in Battle Forge">🤝 ${esc(det.alliedRules.label)}</span>` : ''}
               </div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -3753,7 +3982,13 @@
                       </div>
                     </div>
                     <div class="bf-dp-rule">${esc(firstRule)}${d.forceDisposition ? ` · <em>${esc(d.forceDisposition)}</em>` : ''}</div>
-                    ${(d.battlelineGrants || []).length ? `<div class="bf-dp-bl-line"><span class="bf-det-bl-pill">⚔️ Battleline (Max 6): ${esc((d.battlelineGrants || []).flatMap((g) => g.labels || g.targets || []).join(', '))}</span></div>` : ''}
+                    ${(d.battlelineGrants || []).length || (d.exclusiveTags || []).length || d.alliedRules ? `
+                      <div class="bf-dp-bl-line">
+                        ${(d.battlelineGrants || []).length ? `<span class="bf-det-bl-pill">⚔️ Max 6: ${esc((d.battlelineGrants || []).flatMap((g) => g.labels || g.targets || []).join(', '))}</span>` : ''}
+                        ${(d.exclusiveTags || []).length ? `<span class="bf-det-excl-pill">🚫 ${esc(d.exclusiveTags.join('/'))}</span>` : ''}
+                        ${d.alliedRules ? `<span class="bf-det-ally-pill">🤝 Allies</span>` : ''}
+                      </div>
+                    ` : ''}
                     <div class="bf-dp-foot">
                       <span class="bf-dp-counts">⚡ ${(d.stratagems || []).length} Strats · ★ ${(d.enhancements || []).length} Enh</span>
                       ${isActiveArmyFac ? (
@@ -3934,7 +4169,8 @@
       const totalStratsAll = (this.CODEX && this.CODEX.TOTAL_STRATAGEMS) || 0;
       const activeStratCnt = selectedDets.reduce((acc, d) => acc + ((d.stratagems || []).length), 0);
       const alliance = FACTION_ALLIANCE[army.faction];
-      const hasAllies = alliance === 'Imperium' || alliance === 'Chaos';
+      const activeDetAllies = getActiveAlliedRules(selectedDets);
+      const hasAllies = alliance === 'Imperium' || alliance === 'Chaos' || activeDetAllies.length > 0;
 
       // Build Detachment quick-picker dropdown showing exact 1–3 DP cost & "+ Add" options when DP remain!
       const fittingToAdd = dets.filter((d) => !activeDetIds.has(d.id) && getDetachmentDp(d) <= validation.remainingDp);
@@ -4061,6 +4297,18 @@
                   ` : (army.entries.length ? `
                     <div class="bf-validation-box ok">✓ Valid 11th Edition Muster · ${validation.usedDp}/${validation.dpLimit} Detachment Points · Ready for Battle!</div>
                   ` : '')}
+                  ${validation.warnings && validation.warnings.length ? `
+                    <div class="bf-validation-box advisory">
+                      <strong>💡 11th Ed Deployment Notes:</strong>
+                      <ul>${validation.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>
+                    </div>
+                  ` : ''}
+                  ${validation.alliedPtsCap > 0 ? `
+                    <div class="bf-allied-budget-bar ${validation.alliedPtsTotal > validation.alliedPtsCap ? 'over' : ''}">
+                      <span>🤝 <strong>${esc(validation.alliedLabel || 'Allied Units')}</strong>: ${validation.alliedPtsTotal} / ${validation.alliedPtsCap} pts (${esc(validation.sizeLabel)})</span>
+                      <button type="button" class="btn btn-sm" data-bf-scope="allies">Browse Allied Units →</button>
+                    </div>
+                  ` : ''}
                   ${(() => {
                     const P = (typeof window !== 'undefined' && window.W40K_PRICES) ? window.W40K_PRICES : null;
                     if (!P || !army.entries.length) return '';
@@ -4225,6 +4473,8 @@
     classifyEffectiveUnitRole,
     getUnitBattlelineGrant,
     getUnitMaxCopies,
+    unitMatchesAlliedRule,
+    hasHoundpackLance,
     getDetachmentDp,
     getDetachmentsForFaction,
     getSelectedDetachments,

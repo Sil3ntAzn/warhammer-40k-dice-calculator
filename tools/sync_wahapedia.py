@@ -539,6 +539,10 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "chaos-juggernaut"
         if "flamer" in n:
             return "daemon-flamer"
+        if "changeling" in n:
+            return "daemon-changeling"
+        if "blue horror" in n:
+            return "daemon-blue-horror"
         if "TZEENTCH" in kw or any(x in n for x in ("horror", "screamer", "chariot", "fateskimmer", "fluxmaster", "scribes")):
             return "daemon-pink-horror"
         if "nurgling" in n:
@@ -549,9 +553,11 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "daemon-plague-drone"
         if "NURGLE" in kw or any(x in n for x in ("plaguebearer", "poxbringer", "epidemius", "horticulous")):
             return "daemon-plaguebearer"
+        if "masque" in n:
+            return "daemon-masque"
         if "fiend" in n:
             return "daemon-fiend"
-        if "SLAANESH" in kw or any(x in n for x in ("daemonette", "seeker", "hellflayer", "epitome", "enrapturess", "tormentbringer", "tranceweaver", "masque", "syll")):
+        if "SLAANESH" in kw or any(x in n for x in ("daemonette", "seeker", "hellflayer", "epitome", "enrapturess", "tormentbringer", "tranceweaver", "syll")):
             return "daemon-daemonette"
         return "daemon-bloodletter"
 
@@ -631,6 +637,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "ia-navy-breacher"
         if any(x in n for x in ("exaction", "subductor", "vigilant", "arbites")):
             return "ia-arbites"
+        if "greyfax" in n:
+            return "ia-inquisitor-greyfax"
         return "ia-inquisitor"
 
     # Adeptus Custodes
@@ -739,6 +747,24 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "sm-korsarro-khan"
         if "tor garadon" in n:
             return "sm-tor-garadon"
+        if "pedro kantor" in n or "kaius konorius" in n:
+            return "sm-pedro-kantor"
+        if "darnath lysander" in n or "lysander" in n:
+            return "sm-darnath-lysander"
+        if "kayvaan shrike" in n or "shrike" in n:
+            return "sm-kayvaan-shrike"
+        if "adrax agatone" in n or "adrax" in n:
+            return "sm-adrax-agatone"
+        if "uriel ventris" in n or "captain titus" in n:
+            return "sm-uriel-ventris"
+        if "tigurius" in n:
+            return "sm-tigurius"
+        if "belial" in n:
+            return "da-belial"
+        if "asmodai" in n:
+            return "da-asmodai"
+        if "lemartes" in n:
+            return "ba-lemartes"
         if "captain in gravis" in n:
             return "sm-captain-gravis"
         if "captain in terminator" in n:
@@ -960,19 +986,25 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "chaos-juggernaut"
         if is_veh or is_mon or is_walk or any(x in n for x in ("fiend", "venomcrawler")):
             return "forgefiend"
-        if is_jump or any(x in n for x in ("raptor", "warp talon", "haarken")):
+        if "haarken" in n:
+            return "csm-haarken"
+        if is_jump or any(x in n for x in ("raptor", "warp talon")):
             return "csm-raptor"
         if is_term or "terminator" in n or "obliterator" in n:
             return "csm-terminator"
         if "fabius" in n:
             return "csm-fabius-bile"
+        if "cypher" in n:
+            return "csm-cypher"
+        if "dark apostle" in n:
+            return "csm-dark-apostle"
         if "spawn" in n:
             return "csm-chaos-spawn"
         if any(x in n for x in ("cultist", "traitor", "fellgor", "commune")):
             return "csm-cultist"
         if "chaos lord" in n or "huron" in n:
             return "csm-chaos-lord"
-        if any(x in n for x in ("chosen", "possessed", "lord", "master", "sorcerer", "cypher")):
+        if any(x in n for x in ("chosen", "possessed", "lord", "master", "sorcerer")):
             return "csm-chosen"
         return "csm-legionaries"
 
@@ -1004,7 +1036,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "csm-vindicator"
         if "rhino" in n:
             return "chaos-tank"
-        if is_mounted or any(x in n for x in ("bloodcrusher", "invocatus", "juggernaut")):
+        if "invocatus" in n:
+            return "we-lord-invocatus"
+        if is_mounted or any(x in n for x in ("bloodcrusher", "juggernaut")):
             return "chaos-juggernaut"
         if is_veh or is_walk:
             return "forgefiend"
@@ -1059,7 +1093,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
         if "poxwalker" in n:
             return "dg-poxwalker"
         if "blightspawn" in n:
-            return "plague-marine"
+            return "dg-foul-blightspawn"
+        if "biologus" in n or "putrifier" in n:
+            return "dg-biologus-putrifier"
         if "spawn" in n:
             return "csm-chaos-spawn"
         if "nurgling" in n:
@@ -1114,6 +1150,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "csm-cultist"
         if "flamer" in n:
             return "daemon-flamer"
+        if "blue horror" in n:
+            return "daemon-blue-horror"
         if any(x in n for x in ("horror", "screamer")):
             return "daemon-pink-horror"
         return "rubric-marine"
@@ -1189,7 +1227,15 @@ def assign_model_key(name, faction, keywords, role, wounds):
         # Distinct Regiments (Death Korps of Krieg, Catachan Jungle Fighters, Officers, Cadians)
         if "yarrick" in n:
             return "am-yarrick"
-        if "kasrkin" in n or "tempestus" in n:
+        if "ursula creed" in n or "creed" in n:
+            return "am-ursula-creed"
+        if "gaunt's ghosts" in n or "gaunt’s ghosts" in n:
+            return "am-gaunts-ghosts"
+        if "sly marbo" in n or "marbo" in n:
+            return "am-sly-marbo"
+        if "tempestus" in n:
+            return "am-tempestus-scion"
+        if "kasrkin" in n:
             return "am-kasrkin"
         if "krieg" in n and "command" not in n:
             return "am-krieg"
@@ -1219,8 +1265,16 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "as-triumph"
         if "celestine" in n:
             return "as-celestine"
+        if "junith" in n:
+            return "as-junith-eruita"
         if is_jump or any(x in n for x in ("seraphim", "zephyrim")):
             return "as-seraphim"
+        if "canoness" in n:
+            return "as-canoness"
+        if "palatine" in n:
+            return "as-palatine"
+        if "retributor" in n:
+            return "as-retributor"
         if "sacresant" in n:
             return "as-sacresants"
         if "repentia" in n:
@@ -1387,17 +1441,27 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "aeldari-grav-tank"
         if any(x in n for x in ("harlequin", "troupe", "solitaire", "death jester", "shadowseer")):
             return "aeldari-harlequin"
-        if any(x in n for x in ("farseer", "warlock", "spiritseer", "eldrad")):
+        if "eldrad" in n:
+            return "ael-eldrad"
+        if "jain zar" in n:
+            return "ael-jain-zar"
+        if "maugan" in n:
+            return "ael-maugan-ra"
+        if "fuegan" in n:
+            return "ael-fuegan"
+        if "baharroth" in n:
+            return "ael-baharroth"
+        if any(x in n for x in ("farseer", "warlock", "spiritseer")):
             return "aeldari-farseer"
-        if any(x in n for x in ("fire dragon", "fuegan")):
+        if "fire dragon" in n:
             return "ael-fire-dragon"
-        if any(x in n for x in ("dark reaper", "maugan")):
+        if "dark reaper" in n:
             return "ael-dark-reaper"
         if any(x in n for x in ("striking scorpion", "karandras")):
             return "ael-striking-scorpion"
         if any(x in n for x in ("warp spider", "lhykhis")):
             return "ael-warp-spider"
-        if any(x in n for x in ("swooping hawk", "baharroth")):
+        if "swooping hawk" in n:
             return "ael-swooping-hawk"
         if any(x in n for x in ("dire avenger", "asurmen")):
             return "ael-dire-avenger"
@@ -1405,7 +1469,7 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "ael-ranger"
         if is_jump or any(x in n for x in ("autarch", "skyreaver")):
             return "aeldari-autarch"
-        if any(x in n for x in ("banshee", "jain zar")):
+        if "banshee" in n:
             return "aeldari-banshee"
         if "wraith" in n:
             return "wraithguard"
@@ -1519,9 +1583,13 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "necron-trazyn"
         if "deathmark" in n:
             return "necron-deathmark"
-        if any(x in n for x in ("plasmancer", "technomancer", "chronomancer", "psychomancer", "geomancer", "orikan", "illuminor", "cryptek")):
+        if "orikan" in n:
+            return "nec-orikan"
+        if "hexmark" in n:
+            return "nec-hexmark"
+        if any(x in n for x in ("plasmancer", "technomancer", "chronomancer", "psychomancer", "geomancer", "illuminor", "cryptek")):
             return "necron-cryptek"
-        if any(x in n for x in ("skorpekh", "hexmark", "flayed")):
+        if any(x in n for x in ("skorpekh", "flayed")):
             return "skorpekh"
         if any(x in n for x in ("overlord", "royal warden", "lychguard", "praetorian")) or ("lord" in n and "destroyer" not in n):
             return "necron-overlord"
@@ -1587,10 +1655,14 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "votann-sagitaur"
         if is_veh or any(x in n for x in ("hekaton", "kapricus")):
             return "votann-hekaton"
-        if any(x in n for x in ("thunderkyn", "iron-master")):
+        if "iron-master" in n:
+            return "lov-iron-master"
+        if "thunderkyn" in n:
             return "lov-thunderkyn"
         if any(x in n for x in ("beserk", "cthonian")):
             return "lov-beserk"
+        if "ûthar" in n or "uthar" in n or "destined" in n:
+            return "lov-uthar"
         if "einhyr champion" in n:
             return "lov-einhyr-champ"
         if "grimnyr" in n:
@@ -3779,6 +3851,158 @@ def extract_detachment_battleline_grants(rules):
     return grants
 
 
+def extract_detachment_mustering_rules(dname, faction, rules):
+    """Extract 11th Ed Detachment mutual-exclusion tags, Chapter restrictions, Houndpack War Dogs, and Allied unit caps."""
+    excl_tags = []
+    chap_restrict = None
+    allied = None
+    special = {}
+
+    full_txt = "\n".join((r.get("description") or "") for r in (rules or []))
+    low = full_txt.lower()
+
+    # 1. Exclusive tag (e.g., "This detachment has the MUTANT tag and cannot be taken with another MUTANT detachment.")
+    for m in re.finditer(r"this detachment has the\s+([A-Z0-9\- ]+?)\s+tag and cannot be taken with another", full_txt, flags=re.I):
+        tag = m.group(1).strip().upper()
+        if tag and tag not in excl_tags:
+            excl_tags.append(tag)
+
+    # 2. Space Marine Chapter restriction (e.g., "Restrictions: Your army can include Blood Angels units, but it cannot include any ADEPTUS ASTARTES units drawn from any other Chapter.")
+    cm = re.search(r"your army can include\s+([A-Za-z' ]+?)\s+units,\s*but it cannot include any\s+ADEPTUS ASTARTES\s+units drawn from any other chapter", full_txt, flags=re.I)
+    if cm:
+        chap_restrict = cm.group(1).strip().title()
+        # Normalize official chapter keyword casing
+        chap_map = {
+            "Adeptus Astartes Deathwatch": "Deathwatch",
+            "Blood Angels": "Blood Angels",
+            "Dark Angels": "Dark Angels",
+            "Space Wolves": "Space Wolves",
+            "Black Templars": "Black Templars",
+            "Ultramarines": "Ultramarines",
+            "Imperial Fists": "Imperial Fists",
+            "Salamanders": "Salamanders",
+            "Iron Hands": "Iron Hands",
+            "Raven Guard": "Raven Guard",
+            "White Scars": "White Scars",
+        }
+        chap_restrict = chap_map.get(chap_restrict, chap_restrict)
+
+    # 3. Houndpack Lance (Chaos Knights): Must include 3+ War Dogs; up to 3 War Dogs gain CHARACTER (Warlord + Enhancements!)
+    if dname.lower() == "houndpack lance" or ("your army must include three or more war dog units" in low and "select three war dog units" in low):
+        special["minWarDogs"] = 3
+        special["maxCharWarDogs"] = 3
+
+    # 4. Devoted of Ynnead (Aeldari): Yvraine and/or The Yncarne required + Warlord
+    if dname.lower() == "devoted of ynnead" or "must include yvraine and/or the yncarne" in low:
+        special["requireOneOfWarlord"] = ["Yvraine", "The Yncarne"]
+
+    # 5. Shadow Legion (Chaos Daemons): No Daemon Prince or Epic Hero except Be'lakor + Allied Heretic Astartes
+    if dname.lower() == "shadow legion":
+        special["forbidNames"] = ["Daemon Prince", "Daemon Prince with Wings"]
+        special["forbidEpicHeroesExcept"] = ["Be'lakor"]
+        allied = {
+            "label": "Heretic Astartes Allies (Shadow Legion)",
+            "sourceFactions": ["Chaos Space Marines"],
+            "allowedNames": [
+                "Chaos Lord", "Chaos Lord in Terminator Armour", "Chaos Lord with Jump Pack",
+                "Chaos Terminator Squad", "Chosen", "Dark Apostle", "Havocs", "Legionaries",
+                "Master of Possession", "Possessed", "Raptors", "Sorcerer",
+                "Sorcerer in Terminator Armour", "Warp Talons",
+            ],
+            "allowedKeywords": ["DAMNED"],
+            "ptsCaps": {"incursion": 500, "strike-force": 1000, "onslaught": 1500},
+            "forbidWarlord": True,
+        }
+    elif dname.lower() == "brood brother auxilia":
+        allied = {
+            "label": "Brood Brothers (Astra Militarum Allies)",
+            "sourceFactions": ["Astra Militarum"],
+            "excludedKeywords": ["AIRCRAFT", "COMMISSAR", "EPIC HERO", "MILITARUM TEMPESTUS", "OGRYN", "RATLING", "TECH-PRIEST ENGINSEER", "MINISTORUM PRIEST"],
+            "ptsCaps": {"incursion": 500, "strike-force": 1000, "onslaught": 1500},
+            "forbidWarlord": True,
+        }
+    elif dname.lower() == "final day":
+        allied = {
+            "label": "Tyranids Vanguard Invader Allies",
+            "sourceFactions": ["Tyranids"],
+            "requiredKeywords": ["VANGUARD INVADER"],
+            "excludedKeywords": ["AIRCRAFT", "BROODLORD", "GENESTEALERS"],
+            "ptsCaps": {"incursion": 500, "strike-force": 1000, "onslaught": 1500},
+            "forbidWarlord": True,
+        }
+    elif dname.lower() == "iconoclast fiefdom":
+        allied = {
+            "label": "Damned Allies (Chaos Space Marines)",
+            "sourceFactions": ["Chaos Space Marines"],
+            "requiredKeywords": ["DAMNED"],
+            "ptsCaps": {"incursion": 500, "strike-force": 500, "onslaught": 500},
+            "forbidWarlord": True,
+        }
+    elif dname.lower() == "questor forgepact":
+        allied = {
+            "label": "Adeptus Mechanicus Allies",
+            "sourceFactions": ["Adeptus Mechanicus"],
+            "allowedNames": ["Tech-Priest Dominus", "Tech-Priest Manipulus", "Skitarii Marshal", "Skitarii Rangers", "Skitarii Vanguard"],
+            "ptsCaps": {"incursion": 500, "strike-force": 500, "onslaught": 500},
+            "forbidWarlord": True,
+        }
+    elif dname.lower() == "reaper's wager":
+        allied = {
+            "label": "Harlequins Allies (Aeldari)",
+            "sourceFactions": ["Aeldari"],
+            "requiredKeywords": ["HARLEQUINS"],
+            "ptsCaps": {"incursion": 500, "strike-force": 1000, "onslaught": 1500},
+            "forbidWarlord": True,
+        }
+    elif dname.lower() == "tallyband summoners":
+        allied = {
+            "label": "Plague Legions Allies (Nurgle Daemons)",
+            "sourceFactions": ["Chaos Daemons", "Death Guard"],
+            "requiredKeywords": ["PLAGUE LEGIONS"],
+            "fallbackSourceKeywords": ["NURGLE", "DAEMON"],
+            "ptsCaps": {"incursion": 500, "strike-force": 1000, "onslaught": 1500},
+            "forbidWarlord": True,
+        }
+    elif dname.lower() == "carnival of excess":
+        allied = {
+            "label": "Legions of Excess Allies (Slaanesh Daemons)",
+            "sourceFactions": ["Chaos Daemons", "Emperor's Children"],
+            "requiredKeywords": ["LEGIONS OF EXCESS"],
+            "fallbackSourceKeywords": ["SLAANESH", "DAEMON"],
+            "ptsCaps": {"incursion": 500, "strike-force": 1000, "onslaught": 1500},
+            "forbidWarlord": True,
+        }
+    elif dname.lower() == "changehost of deceit":
+        allied = {
+            "label": "Scintillating Legions Allies (Tzeentch Daemons)",
+            "sourceFactions": ["Chaos Daemons", "Thousand Sons"],
+            "requiredKeywords": ["SCINTILLATING LEGIONS"],
+            "fallbackSourceKeywords": ["TZEENTCH", "DAEMON"],
+            "ptsCaps": {"incursion": 500, "strike-force": 1000, "onslaught": 1500},
+            "forbidWarlord": True,
+        }
+    elif dname.lower() == "khorne daemonkin":
+        allied = {
+            "label": "Blood Legions Allies (Khorne Daemons)",
+            "sourceFactions": ["Chaos Daemons", "World Eaters"],
+            "requiredKeywords": ["BLOOD LEGIONS"],
+            "fallbackSourceKeywords": ["KHORNE", "DAEMON"],
+            "ptsCaps": {"incursion": 500, "strike-force": 1000, "onslaught": 1500},
+            "forbidWarlord": True,
+        }
+    elif dname.lower() == "deathwatch support":
+        allied = {
+            "label": "Deathwatch Allies (1 Kill Team + 1 Character)",
+            "sourceFactions": ["Deathwatch"],
+            "maxKillTeams": 1,
+            "maxCharacters": 1,
+            "forbidWarlord": True,
+            "allowAnyChapter": True,
+        }
+
+    return excl_tags, chap_restrict, allied, special
+
+
 def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_by_ds, last_updated, enh_elig_map=None, enh_elig_by_waha=None, transports_map=None):
     """Compile all 11th Ed Core Stratagems, Army Rules, Detachments, Detachment Stratagems, Enhancements & Unit Cost Tiers."""
     enh_elig_map = enh_elig_map or {}
@@ -3966,6 +4190,7 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_b
 
         dp_val = csv_row.get("dp") or (3 if len(sts) >= 6 else (2 if len(sts) >= 4 else 1))
         bl_grants = extract_detachment_battleline_grants(rules)
+        excl_tags, chap_restrict, allied_rule, special_muster = extract_detachment_mustering_rules(dname, out_faction, rules)
         det_obj = {
             "id": "det-" + slugify(out_faction[:6] + "-" + dname)[:50],
             "wahaId": did,
@@ -3981,6 +4206,14 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_b
         }
         if bl_grants:
             det_obj["battlelineGrants"] = bl_grants
+        if excl_tags:
+            det_obj["exclusiveTags"] = excl_tags
+        if chap_restrict:
+            det_obj["chapterRestriction"] = chap_restrict
+        if allied_rule:
+            det_obj["alliedRules"] = allied_rule
+        if special_muster:
+            det_obj["specialMustering"] = special_muster
         detachments.append(det_obj)
 
     detachments.sort(key=lambda x: (x["faction"], -x["dp"], -len(x["stratagems"]), x["name"]))
