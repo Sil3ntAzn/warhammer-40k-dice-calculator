@@ -2299,7 +2299,7 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
   align-items: start;
 }
 @media (max-width: 980px) {
-  .bf-forge-grid { grid-template-columns: 1fr; }
+  .bf-forge-grid { grid-template-columns: minmax(0, 1fr); width: 100%; max-width: 100%; min-width: 0; }
 }
 
 .bf-pane {
@@ -6588,4 +6588,646 @@ html, body {
 }
 :root[data-theme="light"] .w40k-weapon-table tr.w40k-pg-subrow.is-alt {
   background: rgba(241, 245, 249, 0.85);
+}
+
+/* =========================================================================
+   v1.3.3 GRIMDARK 40K IMPERIAL DATASLATE HUD, BEGINNER/FULL VIEW,
+   SMART ACCORDIONS & NATIVE MOBILE WEAPON CARDS
+   ========================================================================= */
+
+/* Tighter Desktop Above-the-Fold Rhythm (Plain-English Takeaway lands 100% above the 900px fold!) */
+.app-shell {
+  padding: 9px 16px 34px;
+  gap: 10px;
+}
+.top-bar-primary {
+  padding: 7px 14px;
+  gap: 8px 12px;
+}
+.top-bar-primary .brand-title {
+  flex-wrap: nowrap;
+}
+.top-bar-primary .brand-sub {
+  max-width: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+.brand-count-inline {
+  color: var(--shoot);
+  font-weight: 800;
+}
+.top-bar-arena {
+  padding: 5px 14px;
+  gap: 6px 10px;
+}
+.arena-topbar {
+  padding: 6px 12px;
+  gap: 5px 10px;
+}
+.arena-canvas-wrap {
+  height: 224px;
+}
+.arena-wounds-hud {
+  padding: 7px 12px;
+  gap: 9px;
+}
+.arena-unit-hud {
+  padding: 7px 10px;
+  gap: 4px;
+}
+.arena-hud-name {
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 0.025em;
+}
+.arena-dice-console {
+  padding: 8px 12px;
+  gap: 8px;
+}
+.hm-card,
+.hm-duel-summary {
+  padding: 9px 12px;
+}
+@media (min-width: 961px) {
+  .hm-card { min-height: 126px; }
+}
+.hm-card-head {
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+}
+.beginner-insight-bar {
+  padding: 9px 13px;
+  gap: 6px;
+}
+
+/* Imperial Dataslate Gothic Brass Corner Framing & Unit Heraldry */
+.imperial-slate {
+  position: relative;
+  border-color: rgba(217, 172, 80, 0.28);
+  box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 244, 214, 0.08);
+}
+.imperial-slate::before,
+.imperial-slate::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 15px;
+  height: 15px;
+  pointer-events: none;
+  z-index: 3;
+}
+.imperial-slate::before {
+  left: 0;
+  border-top: 2px solid var(--brass);
+  border-left: 2px solid var(--brass);
+  border-top-left-radius: var(--radius);
+}
+.imperial-slate::after {
+  right: 0;
+  border-top: 2px solid var(--brass);
+  border-right: 2px solid var(--brass);
+  border-top-right-radius: var(--radius);
+}
+.slate-unit-a {
+  border-top: 2px solid var(--brass);
+}
+.slate-unit-a > .card-head {
+  background: linear-gradient(90deg, rgba(217, 172, 80, 0.14) 0%, rgba(127, 29, 29, 0.12) 48%, rgba(17, 25, 43, 0.65) 100%);
+  border-bottom: 1px solid rgba(217, 172, 80, 0.3);
+}
+.slate-unit-b {
+  border-top: 2px solid rgba(56, 189, 248, 0.78);
+}
+.slate-unit-b::before,
+.slate-unit-b::after {
+  border-color: rgba(56, 189, 248, 0.85);
+}
+.slate-unit-b > .card-head {
+  background: linear-gradient(90deg, rgba(14, 116, 144, 0.18) 0%, rgba(30, 58, 138, 0.14) 48%, rgba(17, 25, 43, 0.65) 100%);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.28);
+}
+[data-theme="light"] .slate-unit-a > .card-head {
+  background: linear-gradient(90deg, rgba(180, 83, 9, 0.12) 0%, rgba(241, 233, 216, 0.85) 100%);
+}
+[data-theme="light"] .slate-unit-b > .card-head {
+  background: linear-gradient(90deg, rgba(3, 105, 161, 0.12) 0%, rgba(241, 233, 216, 0.85) 100%);
+}
+.imperial-slate .card-title {
+  font-family: var(--font-display);
+  font-size: 13px;
+  letter-spacing: 0.055em;
+}
+.slate-sigil {
+  font-size: 13px;
+  line-height: 1;
+}
+.slate-sigil.sigil-a { color: var(--primary); }
+.slate-sigil.sigil-b { color: var(--shoot); }
+
+/* Crisp Unambiguous Model Count Badge ("1 MODEL" / "5 MODELS") */
+.model-count-badge {
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  padding: 2px 7px;
+  background: linear-gradient(180deg, rgba(24, 34, 56, 0.95), rgba(10, 15, 28, 0.96));
+  border-color: rgba(217, 172, 80, 0.72);
+  color: #fef3c7;
+}
+
+/* Beginner View vs Full Tabletop View Switcher */
+.view-mode-switcher {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg);
+  border: 1px solid var(--brass-dim);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+.vm-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 750;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.vm-btn:hover {
+  color: var(--fg);
+  background: var(--card-subtle);
+}
+.vm-btn.active[data-ui-mode="beginner"] {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #6ee7b7;
+}
+.vm-btn.active[data-ui-mode="full"] {
+  background: var(--primary-soft);
+  border-color: rgba(234, 179, 8, 0.55);
+  color: var(--primary);
+}
+[data-theme="light"] .vm-btn.active[data-ui-mode="beginner"] {
+  color: #065f46;
+  border-color: rgba(21, 128, 61, 0.45);
+}
+
+/* Compact Collapsible Battle Dice Log inside Arena Console */
+.hm-history-panel.is-collapsed {
+  padding: 6px 10px;
+  gap: 0;
+}
+.hm-history-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hm-history-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+.hm-history-toggle-btn {
+  padding: 3px 9px !important;
+  font-size: 11px !important;
+  border-color: var(--brass-dim) !important;
+  color: var(--primary) !important;
+}
+
+/* Smart Imperial Dataslate Collapsible Drawers */
+.w40k-drawer {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-left: 2.5px solid var(--brass-dim);
+  border-radius: 8px;
+  margin: 6px 0 8px;
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+.w40k-drawer.has-active {
+  border-color: rgba(234, 179, 8, 0.48);
+  border-left-color: var(--primary);
+}
+.w40k-drawer > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+  font-size: 11.8px;
+  font-weight: 750;
+  color: var(--fg);
+  background: linear-gradient(90deg, rgba(217, 172, 80, 0.06), transparent 65%);
+  list-style: none;
+  user-select: none;
+}
+.w40k-drawer > summary::-webkit-details-marker { display: none; }
+.w40k-drawer > summary:hover {
+  background: linear-gradient(90deg, rgba(217, 172, 80, 0.12), rgba(255, 255, 255, 0.02));
+}
+.w40k-drawer[open] > summary {
+  border-bottom: 1px solid var(--border);
+}
+.w40k-drawer-meta {
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.w40k-drawer-body {
+  padding: 8px 10px;
+}
+.arena-det-drawer > .arena-det-box {
+  border: none;
+  border-radius: 0;
+  margin: 0;
+  background: transparent;
+}
+.arena-det-clear-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Compact 1-Row Enhancements Bars (Empty or Ineligible) */
+.enh-compact-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  margin: 6px 0 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-left: 2.5px solid rgba(167, 139, 250, 0.55);
+  border-radius: 8px;
+}
+.enh-compact-info {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: 11.8px;
+  color: var(--muted);
+}
+.enh-compact-info strong {
+  color: var(--fg);
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.enh-inelig-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  margin: 4px 0 8px;
+  background: rgba(15, 23, 42, 0.42);
+  border: 1px dashed var(--border);
+  border-radius: 7px;
+  font-size: 11.2px;
+  color: var(--dim);
+}
+[data-theme="light"] .enh-inelig-inline {
+  background: rgba(168, 146, 110, 0.1);
+}
+.enh-inelig-inline span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Compact Defender Summary & Keyword Test Tag Drawer */
+.def-summary-strip {
+  font-size: 11.8px;
+  color: var(--muted);
+  padding: 7px 10px;
+  margin: 4px 0 6px;
+  border-radius: 8px;
+  background: var(--card-subtle);
+  border: 1px solid var(--border);
+  line-height: 1.42;
+}
+.kw-test-drawer {
+  display: inline-block;
+  position: relative;
+}
+.kw-test-drawer > summary {
+  list-style: none;
+  border-style: dashed;
+}
+.kw-test-drawer > summary::-webkit-details-marker { display: none; }
+.kw-test-drawer[open] > .kw-test-pop {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+/* Quick Duels Scroll-Fade Wrapper (No Accidental Mid-Word Slicing Cue) */
+.preset-strip-wrap {
+  position: relative;
+  min-width: 0;
+  flex: 1 1 auto;
+  max-width: 100%;
+}
+
+/* =========================================================================
+   MOBILE RESPONSIVE OVERHAUL (≤ 768px & ≤ 680px):
+   1) 3×2 Combat Mode Grid (Zero Clipped Tabs)
+   2) Fade-Cued Horizontal Quick Duels Strip
+   3) Native 40K App 2-Row Weapon Cards (100% Visible RNG | A | BS/WS | S | AP | D)
+   ========================================================================= */
+@media (max-width: 768px) {
+  .app-shell {
+    padding: 8px 8px 28px;
+    gap: 10px;
+  }
+  .top-bar-primary {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .top-bar-primary .brand-emblem {
+    width: 32px;
+    height: 32px;
+  }
+  .top-bar-arena {
+    padding: 7px 9px;
+    gap: 7px;
+  }
+  /* Clean 3x2 grid — every combat mode visible without horizontal clipping! */
+  .top-bar-arena .phase-switcher {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    overflow: visible;
+    padding: 3px;
+  }
+  .top-bar-arena .phase-btn {
+    justify-content: center;
+    padding: 6px 4px;
+    font-size: 11px;
+    gap: 3px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .top-bar-arena .top-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    align-items: center;
+  }
+  .view-mode-switcher {
+    flex: 1 1 auto;
+    justify-content: stretch;
+  }
+  .view-mode-switcher .vm-btn {
+    flex: 1 1 50%;
+    text-align: center;
+    padding: 5px 6px;
+    font-size: 11px;
+  }
+  .top-bar-arena .top-actions > .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 6px 8px;
+    font-size: 11.5px;
+  }
+
+  /* Fade-cued touch-scrollable Quick Duels strip */
+  .preset-strip-wrap {
+    width: 100%;
+    overflow: hidden;
+  }
+  .preset-strip-wrap::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 32px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, var(--card-subtle) 85%);
+  }
+  .preset-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    padding-right: 28px;
+    padding-bottom: 2px;
+  }
+  .preset-strip::-webkit-scrollbar { display: none; }
+  .preset-pill {
+    flex-shrink: 0;
+    scroll-snap-align: start;
+  }
+  .arena-controls {
+    width: 100%;
+    gap: 5px;
+  }
+  .arena-controls .btn-sm {
+    padding: 5px 8px;
+    font-size: 11.2px;
+  }
+  .hm-history-hint { display: none; }
+  .enh-inelig-inline span {
+    white-space: normal;
+  }
+
+  /* Battle Forge Mobile Width Lock (Zero right-edge clipping on 390px phones!) */
+  .bf-body,
+  .bf-pane,
+  .bf-roster-scroll,
+  .bf-roster-group,
+  .bf-group-cards,
+  .bf-roster-card,
+  .bf-rc-top,
+  .bf-rc-main,
+  .bf-rc-details,
+  .bf-mini-weapons,
+  .bf-sheet-section,
+  .bf-w40k-table,
+  .bf-wg-editor {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    width: 100%;
+    box-sizing: border-box;
+    overflow-x: hidden;
+  }
+  .bf-roster-card {
+    padding: 9px 10px;
+  }
+  .bf-rc-details {
+    padding: 7px 8px;
+  }
+  .bf-inline-lbl {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .bf-inline-lbl select {
+    max-width: 100% !important;
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 520px) {
+  .hide-xs {
+    display: none;
+  }
+  .top-bar-primary .brand-sub {
+    display: none;
+  }
+  .arena-canvas-wrap {
+    height: 218px;
+  }
+}
+
+/* Native 40K App 2-Row Mobile Weapon Cards (Dice Arena + Battle Forge!) */
+@media (max-width: 680px) {
+  .w40k-sheet-bar {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 6px 9px;
+  }
+  .w40k-table-wrap {
+    overflow-x: visible !important;
+  }
+  .w40k-weapon-table {
+    display: block;
+    min-width: 0 !important;
+    width: 100%;
+  }
+  .w40k-weapon-table thead {
+    display: none;
+  }
+  .w40k-weapon-table tbody {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+  .w40k-weapon-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    width: 100%;
+    border-bottom: 1px solid var(--border);
+  }
+  .w40k-weapon-table tr:last-child {
+    border-bottom: none;
+  }
+  .w40k-weapon-table td {
+    border-bottom: none !important;
+    box-sizing: border-box;
+  }
+
+  /* Line 1: Exact 100% width = 28px (Use) + (100% - 124px) (Name) + 96px (Qty Stepper) */
+  .w40k-weapon-table td.w40k-col-use {
+    order: 1;
+    flex: 0 0 28px;
+    width: 28px;
+    max-width: 28px;
+    padding: 8px 2px 6px 8px;
+    text-align: center;
+  }
+  .w40k-weapon-table td.w40k-col-name {
+    order: 2;
+    flex: 1 1 calc(100% - 124px);
+    width: calc(100% - 124px);
+    max-width: calc(100% - 124px);
+    min-width: 0;
+    padding: 8px 4px 6px 4px;
+  }
+  .w40k-weapon-table td.w40k-col-qty {
+    order: 3;
+    flex: 0 0 96px;
+    width: 96px;
+    max-width: 96px;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    padding: 6px 6px 6px 2px;
+  }
+  .w40k-weapon-table td.w40k-col-qty .stepper {
+    transform: scale(0.84) !important;
+    transform-origin: right center;
+  }
+  .w40k-weapon-table td.w40k-pg-hint-cell,
+  .w40k-weapon-table td.w40k-col-qty-mirror {
+    display: none !important;
+  }
+  .w40k-weapon-table tr.w40k-pg-subrow td.w40k-col-name {
+    flex: 1 1 calc(100% - 28px);
+    width: calc(100% - 28px);
+    max-width: calc(100% - 28px);
+  }
+  .w40k-weapon-table tr.w40k-pg-header td {
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+
+  /* Line 2: Exact 6-Column Official 40K Stat Bar (RNG | A | BS/WS | S | AP | D) — ALWAYS 1 single row! */
+  .w40k-weapon-table td.w40k-col-stat {
+    order: 4;
+    flex: 0 0 calc(100% / 6);
+    width: calc(100% / 6);
+    max-width: calc(100% / 6);
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 5px 1px 7px !important;
+    background: rgba(7, 10, 18, 0.42);
+    border-top: 1px dashed var(--border);
+    border-right: 1px solid rgba(148, 163, 184, 0.14);
+    font-size: 11.5px;
+  }
+  [data-theme="light"] .w40k-weapon-table td.w40k-col-stat {
+    background: rgba(168, 146, 110, 0.12);
+    border-right-color: rgba(168, 146, 110, 0.28);
+  }
+  .w40k-weapon-table td.w40k-col-stat:last-child {
+    border-right: none;
+  }
+  .w40k-weapon-table td.w40k-col-stat::before {
+    content: attr(data-lbl);
+    font-family: var(--font-mono);
+    font-size: 8.8px;
+    font-weight: 850;
+    letter-spacing: 0.05em;
+    color: var(--dim);
+    line-height: 1;
+  }
+  .w40k-weapon-table td.w40k-rng-cell {
+    font-size: 10.8px;
+  }
+  .w40k-weapon-table td.w40k-col-stat .stat-changed {
+    font-size: 10.5px;
+  }
+
+  /* Battle Forge read-only weapon table cards */
+  .bf-w40k-table td.w40k-col-name,
+  .bf-w40k-table tr.w40k-pg-header td {
+    flex: 0 0 100%;
+    width: 100%;
+    max-width: 100%;
+    padding: 7px 9px 5px !important;
+  }
 }

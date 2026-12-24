@@ -262,6 +262,7 @@
       this.history = [];
       this.historySeq = 0;
       this.historyTab = 'battle'; // 'battle' | 'sessions'
+      this.historyExpanded = false; // Compact 1-line bar by default so Plain-English Takeaway sits above the fold!
       this.expandedHistoryIds = new Set();
 
       this.shakeTime = 0;
@@ -296,9 +297,21 @@
     _bindConsoleEvents() {
       if (!this.consoleEl || typeof this.consoleEl.addEventListener !== 'function') return;
       this.consoleEl.addEventListener('click', (e) => {
+        const panelToggle = e.target.closest('[data-toggle-history-panel]');
+        if (panelToggle) {
+          this.historyExpanded = !this.historyExpanded;
+          this.renderDiceConsole();
+          return;
+        }
         const tabBtn = e.target.closest('[data-hist-tab]');
         if (tabBtn) {
-          this.historyTab = tabBtn.dataset.histTab;
+          const nextTab = tabBtn.dataset.histTab;
+          if (this.historyTab === nextTab && this.historyExpanded) {
+            this.historyExpanded = false;
+          } else {
+            this.historyTab = nextTab;
+            this.historyExpanded = true;
+          }
           this.renderDiceConsole();
           return;
         }
@@ -2322,15 +2335,18 @@
       }
 
       consoleHtml += `
-        <div class="hm-history-panel">
+        <div class="hm-history-panel ${this.historyExpanded ? 'is-expanded' : 'is-collapsed'}">
           <div class="hm-history-head">
             <div class="tab-strip">
-              <button type="button" class="tab-btn ${this.historyTab === 'battle' ? 'active' : ''}" data-hist-tab="battle">📜 Battle Dice Log (${battleLogEvents.length}/${this.timeline.events.length})</button>
-              <button type="button" class="tab-btn ${this.historyTab === 'sessions' ? 'active' : ''}" data-hist-tab="sessions">🗂️ Past Battles (${this.history.length})</button>
+              <button type="button" class="tab-btn ${this.historyTab === 'battle' && this.historyExpanded ? 'active' : ''}" data-hist-tab="battle">📜 Battle Dice Log (${battleLogEvents.length}/${this.timeline.events.length})</button>
+              <button type="button" class="tab-btn ${this.historyTab === 'sessions' && this.historyExpanded ? 'active' : ''}" data-hist-tab="sessions">🗂️ Past Battles (${this.history.length})</button>
             </div>
-            ${this.historyTab === 'sessions' && this.history.length ? `<button type="button" class="btn btn-sm" data-clear-hist="1" style="color:var(--danger);">🗑 Clear History</button>` : `<span style="font-size:11px;color:var(--muted);">Click any roll to inspect its dice &amp; board state</span>`}
+            <div class="hm-history-head-right">
+              ${this.historyExpanded && this.historyTab === 'sessions' && this.history.length ? `<button type="button" class="btn btn-sm" data-clear-hist="1" style="color:var(--danger);">🗑 Clear History</button>` : `<span class="hm-history-hint">${this.historyExpanded ? 'Click any roll to inspect board state' : 'Click to expand step-by-step roll log'}</span>`}
+              <button type="button" class="btn btn-sm hm-history-toggle-btn" data-toggle-history-panel="1" aria-expanded="${this.historyExpanded ? 'true' : 'false'}">${this.historyExpanded ? '▴ Hide Log' : '▾ Show Log'}</button>
+            </div>
           </div>
-          ${historyBodyHtml}
+          ${this.historyExpanded ? historyBodyHtml : ''}
         </div>
       `;
 

@@ -3066,16 +3066,16 @@
                                             </tr>
                                             ${blk.items.map(({ w, profile }) => `
                                               <tr class="w40k-pg-subrow is-selected">
-                                                <td>
+                                                <td class="w40k-col-name">
                                                   <div class="bf-w40k-name"><span class="w40k-arrow">➤</span> <strong>${esc(profile)}</strong></div>
                                                   ${(w.abilities && w.abilities.length) ? `<div class="bf-w40k-abs">${w.abilities.map((a) => `<span class="bf-w40k-ab-tag">[${esc(fmtAbil(a))}]</span>`).join('')}</div>` : ''}
                                                 </td>
-                                                <td class="num w40k-rng-cell">${esc(w.range)}</td>
-                                                <td class="num">${fmtStat(w.A, 'A')}</td>
-                                                <td class="num">${w.skill ? `${w.skill}+` : 'N/A'}</td>
-                                                <td class="num">${w.S}</td>
-                                                <td class="num">${w.AP}</td>
-                                                <td class="num">${fmtStat(w.D, 'D')}</td>
+                                                <td class="num w40k-rng-cell w40k-col-stat" data-lbl="RNG">${esc(w.range)}</td>
+                                                <td class="num w40k-col-stat" data-lbl="A">${fmtStat(w.A, 'A')}</td>
+                                                <td class="num w40k-col-stat" data-lbl="${isRanged ? 'BS' : 'WS'}">${w.skill ? `${w.skill}+` : 'N/A'}</td>
+                                                <td class="num w40k-col-stat" data-lbl="S">${w.S}</td>
+                                                <td class="num w40k-col-stat" data-lbl="AP">${w.AP}</td>
+                                                <td class="num w40k-col-stat" data-lbl="D">${fmtStat(w.D, 'D')}</td>
                                               </tr>
                                             `).join('')}
                                           `;
@@ -3083,16 +3083,16 @@
                                         const w = blk.item.w;
                                         return `
                                           <tr>
-                                            <td>
+                                            <td class="w40k-col-name">
                                               <div class="bf-w40k-name"><strong>${w.count > 1 ? `${w.count}× ` : ''}${esc(w.name)}</strong></div>
                                               ${(w.abilities && w.abilities.length) ? `<div class="bf-w40k-abs">${w.abilities.map((a) => `<span class="bf-w40k-ab-tag">[${esc(fmtAbil(a))}]</span>`).join('')}</div>` : ''}
                                             </td>
-                                            <td class="num w40k-rng-cell">${esc(w.range)}</td>
-                                            <td class="num">${fmtStat(w.A, 'A')}</td>
-                                            <td class="num">${w.skill ? `${w.skill}+` : 'N/A'}</td>
-                                            <td class="num">${w.S}</td>
-                                            <td class="num">${w.AP}</td>
-                                            <td class="num">${fmtStat(w.D, 'D')}</td>
+                                            <td class="num w40k-rng-cell w40k-col-stat" data-lbl="RNG">${esc(w.range)}</td>
+                                            <td class="num w40k-col-stat" data-lbl="A">${fmtStat(w.A, 'A')}</td>
+                                            <td class="num w40k-col-stat" data-lbl="${isRanged ? 'BS' : 'WS'}">${w.skill ? `${w.skill}+` : 'N/A'}</td>
+                                            <td class="num w40k-col-stat" data-lbl="S">${w.S}</td>
+                                            <td class="num w40k-col-stat" data-lbl="AP">${w.AP}</td>
+                                            <td class="num w40k-col-stat" data-lbl="D">${fmtStat(w.D, 'D')}</td>
                                           </tr>
                                         `;
                                       }).join('')}

@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&display=swap" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="styles.css?v=1.3.2" />
+  <link rel="stylesheet" href="styles.css?v=1.3.3" />
 </head>
 <body>
   <div class="app-shell">
@@ -46,9 +46,8 @@
             <h1 class="brand-title">
               <span class="brand-name-display">40K Visual Dice Arena</span>
               <span class="edition-pill">11th Ed · Dec 2026</span>
-              <span id="catalogCountPill" class="edition-pill pill-cyan">1,006 Units · 29 Armies</span>
             </h1>
-            <div class="brand-sub">HD-2D Dawn of War Battlefield · Step-by-Step Dice Rolls · Official 11th Edition Rules</div>
+            <div class="brand-sub"><span id="catalogCountPill" class="brand-count-inline">1,006 Units · 29 Armies</span> · HD-2D Battlefield · Official 11th Ed Rules</div>
           </div>
         </div>
 
@@ -99,7 +98,7 @@
             <span>🗡️⚔️</span> Fight Duel
           </button>
           <button class="phase-btn" data-mode="both" role="tab" aria-selected="false" title="Attacker shoots, then charges &amp; fights">
-            <span>🎯→🗡️</span> Shoot → Fight
+            <span>🎯<span class="hide-xs">→🗡️</span></span> Shoot → Fight
           </button>
           <button class="phase-btn" data-mode="shooting" role="tab" aria-selected="false" title="Attacker shoots only">
             <span>🎯</span> Shooting
@@ -110,6 +109,10 @@
         </div>
 
         <div class="top-actions">
+          <div class="view-mode-switcher" role="group" aria-label="Interface Complexity Mode" title="Switch between clean Beginner View and expanded Full Tabletop View">
+            <button type="button" class="vm-btn active" data-ui-mode="beginner">✨ Beginner</button>
+            <button type="button" class="vm-btn" data-ui-mode="full">⚙️ Full</button>
+          </div>
           <button id="btnRollDice" class="btn btn-primary btn-cta-glow" title="Roll fresh dice and watch the HD-2D battle play out live">
             ▶ Watch Battle
           </button>
@@ -126,16 +129,18 @@
     <!-- ==================== WORKSPACE 1: HD-2D VISUAL DICE ARENA ==================== -->
     <div id="arenaWorkspace" class="workspace-pane active">
     <!-- ==================== HERO: HD-2D DAWN OF WAR BATTLEFIELD ARENA + HIVEMIND DICE CONSOLE ==================== -->
-    <section class="card arena-card">
+    <section class="card arena-card imperial-slate">
       <div class="arena-topbar">
-        <div class="preset-strip" aria-label="Quick Showcase Duels">
-          <span class="preset-lbl">Quick Duels:</span>
-          <button type="button" class="preset-pill" data-preset="ael-wraithlord|ik-armiger-warglaive|duel">⚔️ Wraithlord vs Warglaive</button>
-          <button type="button" class="preset-pill" data-preset="sm-intercessor-squad|ork-boyz|both">🛡️ Intercessors vs Boyz</button>
-          <button type="button" class="preset-pill" data-preset="ork-ghazghkull|sm-redemptor-dreadnought|duel">🔥 Ghazghkull vs Redemptor</button>
-          <button type="button" class="preset-pill" data-preset="we-angron|ik-knight-paladin|duel">💀 Angron vs Knight Paladin</button>
-          <button type="button" class="preset-pill" data-preset="ts-magnus|nec-nightbringer|duel">⚡ Magnus vs Nightbringer</button>
-          <button type="button" id="btnRandomDuel" class="preset-pill preset-random" title="Pit two random units from all 1,006 official datasheets against each other">🎲 Random Duel</button>
+        <div class="preset-strip-wrap">
+          <div class="preset-strip" aria-label="Quick Showcase Duels">
+            <span class="preset-lbl">Quick Duels:</span>
+            <button type="button" class="preset-pill" data-preset="ael-wraithlord|ik-armiger-warglaive|duel">⚔️ Wraithlord vs Warglaive</button>
+            <button type="button" class="preset-pill" data-preset="sm-intercessor-squad|ork-boyz|both">🛡️ Intercessors vs Boyz</button>
+            <button type="button" class="preset-pill" data-preset="ork-ghazghkull|sm-redemptor-dreadnought|duel">🔥 Ghazghkull vs Redemptor</button>
+            <button type="button" class="preset-pill" data-preset="we-angron|ik-knight-paladin|duel">💀 Angron vs Knight Paladin</button>
+            <button type="button" class="preset-pill" data-preset="ts-magnus|nec-nightbringer|duel">⚡ Magnus vs Nightbringer</button>
+            <button type="button" id="btnRandomDuel" class="preset-pill preset-random" title="Pit two random units from all 1,006 official datasheets against each other">🎲 Random Duel</button>
+          </div>
         </div>
 
         <div class="arena-controls">
@@ -178,10 +183,10 @@
     <!-- ==================== UNIT A & UNIT B LIVE DATASHEETS ==================== -->
     <section class="matchup-grid">
       <!-- ATTACKER / LEFT UNIT CARD -->
-      <article class="card">
+      <article class="card imperial-slate slate-unit-a">
         <div class="card-head">
           <h2 class="card-title">
-            <span style="color:var(--primary)">◆</span> Unit A · Attacker Datasheet &amp; Weapons
+            <span class="slate-sigil sigil-a" aria-hidden="true">❖</span> Unit A · Attacker Datasheet &amp; Weapons
           </h2>
           <button id="btnEditAttacker" class="btn btn-sm">✏️ Edit Profile / Photo</button>
         </div>
@@ -189,10 +194,10 @@
       </article>
 
       <!-- DEFENDER / RIGHT UNIT CARD -->
-      <article class="card">
+      <article class="card imperial-slate slate-unit-b">
         <div class="card-head">
           <h2 class="card-title">
-            <span style="color:var(--shoot)">◆</span> Unit B · Defender Datasheet &amp; Conditions
+            <span class="slate-sigil sigil-b" aria-hidden="true">❖</span> Unit B · Defender Datasheet &amp; Conditions
           </h2>
           <button id="btnEditDefender" class="btn btn-sm">✏️ Edit Profile / Photo</button>
         </div>
@@ -201,7 +206,7 @@
     </section>
 
     <!-- ==================== CLEAN TABBED MATHHAMMER ANALYTICS DECK ==================== -->
-    <section class="card">
+    <section class="card imperial-slate">
       <div class="card-head">
         <h2 class="card-title">
           <span>📊</span> Deep-Dive Dice Probabilities &amp; Mathhammer
@@ -395,20 +400,20 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Scripts (Classic script loading — works directly on file://, .exe launcher, and GitHub Pages!) -->
-  <script src="data/rules-11th.js?v=1.3.2"></script>
-  <script src="data/datasheets-11th.js?v=1.3.2"></script>
-  <script src="data/datasheets-roster-11th.js?v=1.3.2"></script>
-  <script src="data/enhancements-11th.js?v=1.3.2"></script>
-  <script src="data/enhancements-roster-11th.js?v=1.3.2"></script>
-  <script src="data/codex-11th.js?v=1.3.2"></script>
-  <script src="data/meta-stats-11th.js?v=1.3.2"></script>
-  <script src="data/meta-lists-11th.js?v=1.3.2"></script>
-  <script src="data/unit-models.js?v=1.3.2"></script>
-  <script src="engine/dice-engine.js?v=1.3.2"></script>
-  <script src="ui/sfx.js?v=1.3.2"></script>
-  <script src="ui/arena.js?v=1.3.2"></script>
-  <script src="ui/army-builder.js?v=1.3.2"></script>
-  <script src="ui/meta-stats.js?v=1.3.2"></script>
-  <script src="ui/app.js?v=1.3.2"></script>
+  <script src="data/rules-11th.js?v=1.3.3"></script>
+  <script src="data/datasheets-11th.js?v=1.3.3"></script>
+  <script src="data/datasheets-roster-11th.js?v=1.3.3"></script>
+  <script src="data/enhancements-11th.js?v=1.3.3"></script>
+  <script src="data/enhancements-roster-11th.js?v=1.3.3"></script>
+  <script src="data/codex-11th.js?v=1.3.3"></script>
+  <script src="data/meta-stats-11th.js?v=1.3.3"></script>
+  <script src="data/meta-lists-11th.js?v=1.3.3"></script>
+  <script src="data/unit-models.js?v=1.3.3"></script>
+  <script src="engine/dice-engine.js?v=1.3.3"></script>
+  <script src="ui/sfx.js?v=1.3.3"></script>
+  <script src="ui/arena.js?v=1.3.3"></script>
+  <script src="ui/army-builder.js?v=1.3.3"></script>
+  <script src="ui/meta-stats.js?v=1.3.3"></script>
+  <script src="ui/app.js?v=1.3.3"></script>
 </body>
 </html>
