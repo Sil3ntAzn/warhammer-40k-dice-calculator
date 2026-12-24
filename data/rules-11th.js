@@ -328,6 +328,499 @@
     }
   ];
 
+  /**
+   * Complete Official 11th Edition Core Unit Abilities (Hover + Click Glossary)
+   */
+  const CORE_UNIT_ABILITIES = {
+    'DEADLY DEMISE': {
+      id: 'DEADLY DEMISE',
+      label: 'Deadly Demise X',
+      section: '24.09',
+      changedIn11th: false,
+      summary: 'When destroyed, roll 1D6: on a 6, each unit within 6" suffers X mortal wounds.',
+      description: 'When a model with Deadly Demise X is destroyed, roll one D6 before removing it from play. On a 6, it explodes, and each unit within 6" (friendly and enemy!) suffers X mortal wounds.',
+      beginnerTip: 'Watch out when killing big Monsters or Vehicles in melee — on a 6 they blow up and deal splash mortal wounds to nearby units on both sides!'
+    },
+    'DEEP STRIKE': {
+      id: 'DEEP STRIKE',
+      label: 'Deep Strike',
+      section: '24.10 / Reserves',
+      changedIn11th: false,
+      summary: 'Can start in Reserves and arrive during Reinforcements more than 9" away from enemies.',
+      description: 'During the Declare Battle Formations step, units with Deep Strike can be set up in Reserves instead of on the battlefield. In the Reinforcements step of your Movement phase, set the unit up anywhere on the battlefield that is more than 9" horizontally away from all enemy models.',
+      beginnerTip: 'Lets elite squads (like Terminators, Daemons, or Jump Troops) drop straight behind enemy lines safely out of Turn 1 firing lanes.'
+    },
+    'FEEL NO PAIN': {
+      id: 'FEEL NO PAIN',
+      label: 'Feel No Pain X+',
+      section: '24.12',
+      changedIn11th: false,
+      summary: 'Roll 1D6 for each point of damage lost (including Mortal Wounds): on X+, ignore that wound.',
+      description: 'Each time a model with Feel No Pain X+ would lose a wound (even from Devastating Wounds, Hazardous, or Deadly Demise mortal wounds), roll one D6: if the result equals or exceeds X, that wound is not lost.',
+      beginnerTip: 'This is a second "pain shrug" save AFTER normal armor/invulnerable saves! Roll one die per point of damage (e.g. 3 dice against a Damage 3 attack).'
+    },
+    'FIGHTS FIRST': {
+      id: 'FIGHTS FIRST',
+      label: 'Fights First',
+      section: '24.13',
+      changedIn11th: false,
+      summary: 'Always fights in the Fights First step of the Fight phase — even when charged!',
+      description: 'Units with Fights First are eligible to fight in the Fights First step of the Fight phase before Remaining Combats. In the opponent\'s turn, the defending player selects the first Fights First unit, letting a Fights First defender strike BEFORE an enemy that charged them!',
+      beginnerTip: 'Huge defensive melee threat! Charging into a Fights First unit lets them swing at you first before your chargers attack.'
+    },
+    'FIRING DECK': {
+      id: 'FIRING DECK',
+      label: 'Firing Deck X',
+      section: '24.14',
+      changedIn11th: true,
+      changeNote: '11th Ed Rule 24.14: Excludes [ONE SHOT] weapons; Hazard rolls target the Transport.',
+      summary: 'Up to X embarked passenger models can shoot 1 ranged weapon each from inside this Transport.',
+      description: 'Each time a Transport with Firing Deck X is selected to shoot, select up to X models embarked inside it (excluding [ONE SHOT] weapons) and pick one ranged weapon each. Until the end of the phase, the Transport counts as being equipped with those weapons (and suffers any [HAZARDOUS] mortal wounds).',
+      beginnerTip: 'Turn transports like Trukks, Impulsors, and Gargantuan Squiggoths into rolling gunboats! You can mix and match embarked squads right inside the Dice Arena.'
+    },
+    'HOVER': {
+      id: 'HOVER',
+      label: 'Hover',
+      section: '24.17',
+      changedIn11th: false,
+      summary: 'Before the battle, may trade [AIRCRAFT] movement rules for 20" Move and normal turning.',
+      description: 'During Declare Battle Formations, you can declare an Aircraft with Hover is in Hover mode. Until the end of the battle, its Move becomes 20", it loses the AIRCRAFT keyword, and it operates like a normal FLY vehicle (able to deploy Turn 1 and move freely without Aircraft flight-path restrictions).',
+      beginnerTip: 'Great when you want your gunship on the board Turn 1 without being forced to fly in straight lines off the table edge.'
+    },
+    'INFILTRATORS': {
+      id: 'INFILTRATORS',
+      label: 'Infiltrators',
+      section: '24.19',
+      changedIn11th: false,
+      summary: 'During deployment, can set up anywhere on the battlefield more than 9" from enemies & their deployment zone.',
+      description: 'During deployment, if every model in a unit has Infiltrators, when you set it up, it can be placed anywhere on the battlefield that is more than 9" horizontally away from the enemy deployment zone and all enemy models.',
+      beginnerTip: 'Lets forward scouts grab mid-board objectives on Turn 1 or screen out enemy Infiltrators and Scouts.'
+    },
+    'LEADER': {
+      id: 'LEADER',
+      label: 'Leader',
+      section: '24.22',
+      changedIn11th: false,
+      summary: 'Can attach to an eligible Bodyguard unit to share abilities and hide behind Bodyguard wounds.',
+      description: 'During Declare Battle Formations, a Character with Leader can attach to one of its eligible Bodyguard units, forming a single Attached unit. Attacks cannot be allocated to the Leader until all Bodyguard models are destroyed (unless the attacker uses [PRECISION]).',
+      beginnerTip: 'Use the 👑 Leader dropdown in Dice Arena or Battle Forge to combine Characters with their Bodyguard squad — their weapons, buffs, and wound pools merge automatically!'
+    },
+    'LONE OPERATIVE': {
+      id: 'LONE OPERATIVE',
+      label: 'Lone Operative',
+      section: '24.23',
+      changedIn11th: false,
+      summary: 'Unless part of an Attached unit, cannot be targeted by ranged attacks from more than 12" away.',
+      description: 'Unless part of an Attached unit, a unit with Lone Operative can only be selected as the target of a ranged attack if the attacking model is within 12" (or the specified distance, e.g. 15").',
+      beginnerTip: 'Keeps solo assassins and heroes safe from long-range snipers and tanks across the table — enemies have to get up close to shoot them!'
+    },
+    'SCOUTS': {
+      id: 'SCOUTS',
+      label: 'Scouts X"',
+      section: '24.28',
+      changedIn11th: false,
+      summary: 'Before the first turn begins, can make a free normal move of up to X" (staying >9" from enemies).',
+      description: 'If every model in a unit has Scouts X", then at the start of the first battle round (before the first turn begins), it can make a Normal move of up to X" as long as it ends more than 9" horizontally away from all enemy models. Dedicated Transports gain Scouts if all embarked units have it.',
+      beginnerTip: 'Gives your unit a free pre-game head start — push onto objectives if you go first, or duck behind cover if you go second!'
+    },
+    'STEALTH': {
+      id: 'STEALTH',
+      label: 'Stealth',
+      section: '24.18 (11th Ed)',
+      changedIn11th: true,
+      changeNote: '11th Ed Sec. 24.18 & Dec 2026 Errata: Grants Benefit of Cover (BS -1) AND completely blocks [IGNORES COVER]!',
+      summary: 'Always has Benefit of Cover vs ranged attacks (worsens attacker BS by 1) and blocks [IGNORES COVER].',
+      description: 'In 11th Edition, if every model in a unit has Stealth, it always receives the Benefit of Cover against ranged attacks (worsening incoming Ballistic Skill by 1). Crucially, [IGNORES COVER] has NO EFFECT against units with Stealth (only [TORRENT] bypasses it).',
+      beginnerTip: 'Major 11th Ed upgrade! Stealth makes incoming shooting miss more often AND shuts down enemy [IGNORES COVER] guns.'
+    },
+    'SUPER-HEAVY WALKER': {
+      id: 'SUPER-HEAVY WALKER',
+      label: 'Super-heavy Walker',
+      section: 'Core / Titanic',
+      changedIn11th: false,
+      summary: 'Can step straight over models & terrain ≤ 4" tall and move through ruin walls (testing Battle-shock).',
+      description: 'Each time a model with Super-heavy Walker makes a Normal, Advance, or Fall Back move, it can move over models (excluding Titanic) and terrain features 4" or less in height as if they were not there, and can move through Ruin walls (rolling a D6: on a 1 it becomes Battle-shocked).',
+      beginnerTip: 'Lets towering Knights and giant walkers stride straight over small squads, barricades, and ruins instead of getting boxed in.'
+    },
+    'SUPPORT': {
+      id: 'SUPPORT',
+      label: 'Support (Co-Leader)',
+      section: '24.34 (11th Ed)',
+      changedIn11th: true,
+      changeNote: '11th Ed Rule 24.34: Replaces the old fine-print co-leader text — Support characters can join a unit that ALREADY has a 👑 Leader!',
+      summary: 'Can attach as a 2nd Character alongside a primary 👑 Leader (max 1 Leader + 1 Support per squad).',
+      description: 'Introduced in 11th Edition (Sec. 24.34), a Character with Support (such as an Apothecary, Lieutenant, Ancient, or Cryptek) can attach to an eligible Bodyguard unit even if one primary Leader is already attached. A unit can never have more than one Leader and one Support attached.',
+      beginnerTip: 'Stack combos like Captain (👑 Leader) + Apothecary or Lieutenant (✚ Support) on the same squad using the 2nd Support dropdown!'
+    },
+    'DAMAGED': {
+      id: 'DAMAGED',
+      label: 'Damaged: 1–X Wounds Remaining',
+      section: 'Core / Bracket',
+      changedIn11th: false,
+      summary: 'When reduced to X or fewer wounds remaining, this model suffers -1 to its Hit rolls.',
+      description: 'Big Vehicles and Monsters degrade when heavily wounded: while this model has X or fewer wounds remaining, each time it makes an attack, subtract 1 from the Hit roll (and some units also lose OC).',
+      beginnerTip: 'In Duel modes, our engine automatically tracks remaining wounds and applies the -1 Hit bracket penalty the moment a big Monster or Vehicle drops into its Damaged threshold!'
+    }
+  };
+
+  /**
+   * Official 11th Edition Faction Ability Quick Explanations (Hover + Click Glossary)
+   */
+  const FACTION_UNIT_ABILITIES = {
+    'acts of faith': {
+      label: 'Acts of Faith',
+      summary: 'Substitute rolled Miracle dice in place of key Hit, Wound, Save, Charge, or Damage rolls.',
+      description: 'Adepta Sororitas Army Rule: Gain Miracle dice each battle round and when units are destroyed. Once per phase per unit, substitute one Miracle dice from your pool for a roll instead of rolling.',
+      beginnerTip: 'Guarantee clutch Melta damage rolls, 4++ Invulnerable saves, or key Charges when you need them most!'
+    },
+    'oath of moment': {
+      label: 'Oath of Moment',
+      summary: 'Pick 1 enemy unit per Command phase: Space Marines re-roll Hit rolls (and +1 Wound in Codex detachments) against it.',
+      description: 'Space Marines Army Rule: At the start of your Command phase, select one enemy unit. Until your next Command phase, re-roll Hit rolls against that target (and +1 to Wound for pure Codex: Space Marines armies).',
+      beginnerTip: 'Toggle the Oath of Moment chips right inside Dice Arena to see how much harder your Marines hit their priority target!'
+    },
+    'combat doctrines': {
+      label: 'Combat Doctrines',
+      summary: '11th Ed Space Marines tactical doctrines granting army-wide mobility & combat bonuses (e.g. Devastator [ASSAULT]).',
+      description: 'Space Marines Army Rule: Activate tactical Combat Doctrines during your Command phase to empower shooting, advancing, falling back, or charging across your Adeptus Astartes units.',
+      beginnerTip: 'Toggle Devastator Doctrine ([ASSAULT]) in Dice Arena to test advancing and firing.'
+    },
+    'waaagh!': {
+      label: 'Waaagh!',
+      summary: 'Call the Waaagh! to empower Orks with 5+ Invulnerable Saves, [ASSAULT] ranged weapons, and melee fury.',
+      description: '11th Ed Orks Army Rule: Units become Riled Up / empowered during the Waaagh!, gaining 5+ Invulnerable Saves, [ASSAULT] on ranged attacks, and massive melee momentum.',
+      beginnerTip: 'Toggle the Waaagh! chip in Dice Arena to see how 5++ saves boost Ork survivability!'
+    },
+    'dark pacts': {
+      label: 'Dark Pacts',
+      summary: 'Risk a Leadership test (D3 MW on fail) to give weapons [LETHAL HITS] or [SUSTAINED HITS 1] for the phase.',
+      description: 'Chaos Space Marines Army Rule: Each time a unit shoots or fights, make a Dark Pact to grant all its weapons either [LETHAL HITS] or [SUSTAINED HITS 1], then take a Leadership test (suffering D3 mortal wounds if failed).',
+      beginnerTip: 'Use the Dark Pacts chips in Dice Arena to compare [LETHAL HITS] vs [SUSTAINED HITS 1] against any target!'
+    },
+    'blessings of khorne': {
+      label: 'Blessings of Khorne',
+      summary: 'Roll 8D6 each battle round to activate army-wide Khorne buffs like Sustained Hits 1, Lethal Hits, or Fight on Death 4+.',
+      description: 'World Eaters Army Rule: At the start of the battle round, roll 8D6 and spend dice combinations to unlock up to two Blessings (such as Martial Excellence [SUSTAINED HITS 1], Warp Blades [LETHAL HITS], or Total Carnage Fight on Death 4+).',
+      beginnerTip: 'Toggle the Blessings chips in Dice Arena to test how Khorne melee buffs swing duels!'
+    },
+    'nurgle\'s gift': {
+      label: 'Nurgle\'s Gift (Aura)',
+      summary: 'Expanding Contagion Aura afflicts nearby enemies with -1 Toughness plus a Plague debuff (e.g. -1 Save / -1 WS & BS).',
+      description: 'Death Guard Army Rule: Enemy units within Contagion Range (3" Turn 1, 6" Turn 2, 9" Turn 3+) are Afflicted, suffering -1 Toughness plus your chosen Plague effect (such as Rattlejoint Ague worsening Save by 1).',
+      beginnerTip: 'Toggle Afflicted (-1 T) and Rattlejoint (AP -1) in Dice Arena — they massively boost Death Guard damage!'
+    },
+    'cabal of sorcerers': {
+      label: 'Cabal of Sorcerers',
+      summary: 'Psykers channel Warp Rituals each turn to strip enemy armor (AP -1), grant Hit re-rolls, or unleash mortal wounds.',
+      description: 'Thousand Sons Army Rule: Friendly Psykers cast Cabal Rituals during your turn (such as Twist of Fate for AP -1 or Destiny\'s Ruin for re-rolling Hit 1s) to swing shooting and psychic phases.',
+      beginnerTip: 'Toggle Cabal Rituals in Dice Arena to see how Twist of Fate melts heavily armored targets.'
+    },
+    'martial ka\'tah': {
+      label: 'Martial Ka\'tah',
+      summary: 'Choose a melee fighting stance each Fight phase: Dacatarai ([SUSTAINED HITS 1]) or Rendax ([LETHAL HITS]).',
+      description: 'Adeptus Custodes Army Rule: Each time a Custodes unit is selected to fight, pick either Dacatarai stance (melee gains [SUSTAINED HITS 1]) or Rendax stance (melee gains [LETHAL HITS]).',
+      beginnerTip: 'Rule of thumb: pick Dacatarai (Sustained 1) vs infantry and Rendax (Lethal Hits) vs high-Toughness Monsters & Vehicles!'
+    },
+    'gate of infinity': {
+      label: 'Gate of Infinity',
+      summary: 'Teleport Grey Knights units off the battlefield at the end of the opponent\'s turn and redeploy via Deep Strike.',
+      description: 'Grey Knights Army Rule: At the end of your opponent\'s turn, pick up Grey Knights units not in Engagement Range and redeploy them in your next Movement phase more than 9" from enemies.',
+      beginnerTip: 'Gives Grey Knights unmatched teleport mobility across the entire board.'
+    },
+    'voice of command': {
+      label: 'Voice of Command',
+      summary: 'Officers issue Orders to Guard units (e.g. Take Aim! +1 BS, Fix Bayonets! +1 WS, First Rank Fire! +1 A Rapid Fire).',
+      description: 'Astra Militarum Army Rule: Officer models issue Orders in the Command phase to Regiment or Squadron units, directly boosting Ballistic Skill, Weapon Skill, Attacks, Movement, or Saves.',
+      beginnerTip: 'Toggle Take Aim! (+1 BS) or Fix Bayonets! (+1 WS) right inside Dice Arena!'
+    },
+    'doctrina imperatives': {
+      label: 'Doctrina Imperatives',
+      summary: 'Switch your AdMech army each round between Protector (+1 BS & [HEAVY]) or Conqueror (+1 WS, [ASSAULT] & AP -1).',
+      description: 'Adeptus Mechanicus Army Rule: At the start of each battle round, select Protector Imperative (boosting ranged accuracy & defense) or Conqueror Imperative (boosting aggression, melee WS, and AP).',
+      beginnerTip: 'Toggle Protector vs Conqueror in Dice Arena to see which Doctrine hits harder against your target.'
+    },
+    'code chivalric': {
+      label: 'Code Chivalric',
+      summary: 'Imperial Knights fulfill Chivalric Oaths/Deeds to earn army-wide re-rolls (Lay Low the Tyrants: RR Hit 1s & Wound 1s) and FNP.',
+      description: 'Imperial Knights Army Rule: Select an Oath at the start of the battle (such as Lay Low the Tyrants for Hit & Wound re-rolls of 1) and gain Honoured bonuses when completed.',
+      beginnerTip: 'Toggle Lay Low the Tyrants in Dice Arena to include your Knight\'s re-roll 1s!'
+    },
+    'harbingers of dread': {
+      label: 'Harbingers of Dread',
+      summary: 'Escalating Chaos Knights dread abilities across battle rounds that force Battle-shock and penalize enemy attacks.',
+      description: 'Chaos Knights Army Rule: Unlock escalating Dread abilities each battle round, imposing Battle-shock penalties, -1 to Hit auras, and lethal buffs against Battle-shocked enemies.',
+      beginnerTip: 'Toggle Harbingers — Darkness / Dread (-1 Hit Def) in Dice Arena to test Knight durability.'
+    },
+    'battle focus': {
+      label: 'Battle Focus',
+      summary: 'Spend Agile Manoeuvre tokens each battle round for lightning-fast Aeldari movement, fade-back, and sudden strikes.',
+      description: 'Aeldari Army Rule: Gain Battle Focus tokens each battle round to perform Agile Manoeuvres like Swift as the Wind, Fade Back, Flitting Shadows, or Star Engines.',
+      beginnerTip: 'Core Aeldari speed & positioning toolkit — lets fragile Eldar strike hard and slip back behind cover.'
+    },
+    'power from pain': {
+      label: 'Power from Pain',
+      summary: 'Spend Pain Tokens (gained from kills & Battle-shock) to Empower Drukhari units with full Hit re-rolls and special bonuses.',
+      description: 'Drukhari Army Rule: Earn Pain tokens when enemy units are destroyed or fail Battle-shock, then spend them to Empower your units for full Hit re-rolls and datasheet Pain abilities.',
+      beginnerTip: 'Toggle Power from Pain — Empowered in Dice Arena to model Pain Token spikes!'
+    },
+    'synapse': {
+      label: 'Synapse',
+      summary: 'Tyranids within 6" of Synapse creatures roll 3D6 for Battle-shock tests and gain +1 Strength to melee attacks.',
+      description: 'Tyranids Army Rule: While a Tyranids unit is within 6" of one or more friendly SYNAPSE models, it takes Battle-shock tests on 3D6 and adds 1 to the Strength of its melee weapons.',
+      beginnerTip: 'Toggle Synapse Range (+1 S Melee) in Dice Arena — +1 Strength often jumps your wound roll from 5+ to 4+ or 4+ to 3+!'
+    },
+    'shadow in the warp': {
+      label: 'Shadow in the Warp',
+      summary: 'Once per battle, force EVERY enemy unit on the battlefield to take a Battle-shock test.',
+      description: 'Tyranids Army Rule: Once per battle, in either player\'s Command phase, unleash the Shadow in the Warp — every enemy unit on the battlefield must immediately take a Battle-shock test.',
+      beginnerTip: 'Devastating turn-swing ability that shuts off enemy Stratagems and primary Objective scoring across the whole board.'
+    },
+    'reanimation protocols': {
+      label: 'Reanimation Protocols',
+      summary: 'At the end of your Command phase, Necron units heal D3 lost wounds and stand destroyed models back up!',
+      description: 'Necrons Army Rule: At the end of your Command phase, each damaged Necrons unit activates Reanimation Protocols and recovers D3 wounds (first healing a wounded model, then returning destroyed models to the unit).',
+      beginnerTip: 'Makes Necron squads insanely resilient unless you wipe the entire unit out in one turn!'
+    },
+    'for the greater good': {
+      label: 'For the Greater Good',
+      summary: 'Observer units Spot an enemy so Guided T\'au units shooting it gain +1 BS and [IGNORES COVER].',
+      description: 'T\'au Empire Army Rule: Pair Observer and Guided units in your Shooting phase — Guided units targeting their Spotted enemy improve Ballistic Skill by 1 (and gain [IGNORES COVER] if the Observer has a Markerlight).',
+      beginnerTip: 'Toggle For the Greater Good — Guided in Dice Arena to see standard BS 4+ T\'au fire at lethal BS 3+!'
+    },
+    'prioritised efficiency': {
+      label: 'Prioritised Efficiency',
+      summary: 'Leagues of Votann Yield Points unlock Hostile Acquisition (+1 Hit vs objectives) or Fortify Takeover (-1 Wound if S > T).',
+      description: 'Leagues of Votann Army Rule: Track Yield Points to shift between Hostile Acquisition (<7 YP: aggressive +1 Hit & re-roll Advance/Charge) and Fortify Takeover (7+ YP: defensive -1 to Wound when S > T).',
+      beginnerTip: 'Toggle Hostile Acquisition or Fortify Takeover right inside Dice Arena!'
+    },
+    'cult ambush': {
+      label: 'Cult Ambush',
+      summary: 'Destroyed Genestealer Cults units can respawn via hidden Ambush markers using Resurgence points.',
+      description: 'Genestealer Cults Army Rule: Spend Resurgence points to place Cult Ambush markers when units are destroyed, returning fresh ambush squads onto the battlefield from Reserves.',
+      beginnerTip: 'Gives GSC relentless waves of returning infantry.'
+    },
+    'the shadow of chaos': {
+      label: 'The Shadow of Chaos',
+      summary: 'Control board zones to heal Daemons on passed Battle-shock, inflict mortal wounds on enemies, and Deep Strike within 6".',
+      description: 'Chaos Daemons Army Rule: Controlling objectives projects the Shadow of Chaos across No Man\'s Land, buffing Daemon Battle-shock tests (healing D3 wounds on success) and allowing 6" Deep Strike arrivals.',
+      beginnerTip: 'Hold the center of the board to let your Greater Daemons drop closer and regenerate wounds.'
+    },
+    'thrill seekers': {
+      label: 'Thrill Seekers',
+      summary: 'Emperor\'s Children units can still shoot and declare charges even after Advancing or Falling Back!',
+      description: 'Emperor\'s Children Army Rule: Units with Thrill Seekers are eligible to shoot and declare a charge in a turn in which they Advanced or Fell Back (with target restrictions against already-targeted enemies).',
+      beginnerTip: 'Gives Slaanesh Marines blistering speed to close the gap and stay locked in combat.'
+    },
+    'assigned agents': {
+      label: 'Assigned Agents',
+      summary: 'Imperial Agents retinues, Assassins, and Requisitioned units that can ally into any Imperium army.',
+      description: 'Imperial Agents Army Rule: Allows Imperial Agents units (Assassins, Inquisitors, Grey Knights/Sisters/Deathwatch allies) to be included inside any Imperium detachment up to battle-size limits.',
+      beginnerTip: 'Drop a Vindicare, Callidus, or Inquisitor into any Space Marine, Guard, Custodes, or Knight list!'
+    },
+    'aegis of the emperor': {
+      label: 'Aegis of the Emperor',
+      summary: 'Custodes & Sisters of Silence elite protection against mortal wounds and psychic attacks.',
+      description: 'Adeptus Custodes Faction Rule: Confers legendary resilience against warp sorcery and mortal wounds.',
+      beginnerTip: 'Keeps golden guardians standing strong against psychic armies.'
+    },
+    'daughters of the abyss': {
+      label: 'Daughters of the Abyss',
+      summary: 'Sisters of Silence blanks have 3+ Feel No Pain against Psychic Attacks and mortal wounds.',
+      description: 'Anathema Psykana Faction Rule: Models with Daughters of the Abyss have Feel No Pain 3+ against Psychic Attacks and mortal wounds.',
+      beginnerTip: 'Hard counter to Thousand Sons, Grey Knights, and Tyranid psykers!'
+    },
+    'disparate paths': {
+      label: 'Disparate Paths',
+      summary: 'Harlequin / Corsair / Ynnari Aeldari detachment & ally rules.',
+      description: 'Aeldari Faction Rule governing how specialized Aeldari hosts (Harlequins, Corsairs, Ynnari) integrate into your army.',
+      beginnerTip: 'Check your chosen Aeldari Detachment in Battle Forge for specific synergies.'
+    },
+    'curse of the wulfen': {
+      label: 'Curse of the Wulfen',
+      summary: 'Space Wolves feral warrior rule impacting Objective Control and savage melee ferocity.',
+      description: 'Space Wolves Faction Rule: Wulfen units have OC 0 unless within range of a Space Wolves Character, reflecting their feral, unstoppable berserker fury.',
+      beginnerTip: 'Keep a Wolf Priest or Space Wolves Character nearby so Wulfen can still hold objectives!'
+    },
+    'da boss': {
+      label: 'Da Boss',
+      summary: 'Ork Warboss command authority governing Waaagh! and Mob leadership.',
+      description: '11th Ed Orks Faction Rule marking premier Ork Warbosses who anchor Mob morale and drive the Waaagh!.',
+      beginnerTip: 'Attach Da Boss to Boyz, Nobz, or Meganobz to supercharge their melee charge!'
+    },
+    'strategic commander': {
+      label: 'Strategic Commander',
+      summary: 'Supreme tactical commander granting command-phase flexibility and strategic presence.',
+      description: '11th Ed Faction Rule designating high-command leaders who anchor army strategy and Command Point economy.',
+      beginnerTip: 'Usually your prime Warlord choice in Battle Forge.'
+    },
+    'aquila commander': {
+      label: 'Aquila Commander',
+      summary: 'Deathwatch / Imperium Watch-Master tactical command authority.',
+      description: '11th Ed Faction Rule designating elite Imperial Watch Commanders with mission-tactic leadership.',
+      beginnerTip: 'Pair with Deathwatch Veterans or Kill Teams for maximum tactical efficiency.'
+    },
+    'transhuman strategist': {
+      label: 'Transhuman Strategist',
+      summary: 'Adeptus Astartes master tactician rule conferring battlefield stratagem & command mastery.',
+      description: '11th Ed Space Marines Faction Rule designating elite Chapter tactical commanders.',
+      beginnerTip: 'Check the unit\'s Datasheet Abilities below for exact CP discount or tactical triggers.'
+    },
+    'librarius': {
+      label: 'Librarius',
+      summary: 'Space Marine Psyker discipline unlocking psychic powers and psychic-focused detachment synergies.',
+      description: 'Space Marines Faction Rule marking Astartes Librarians who channel the Librarius psychic discipline.',
+      beginnerTip: 'Synergizes with Librarius Conclave detachment rules and psychic enhancements.'
+    },
+    'unstable energies': {
+      label: 'Unstable Energies',
+      summary: 'Volatile warp/alien power source capable of surging for extra output at risk of backlash.',
+      description: 'Faction Rule governing volatile power cores and unstable weapons — check the unit\'s Datasheet Abilities for exact triggers.',
+      beginnerTip: 'High risk, high reward — weigh Feel No Pain protection against potential self-damage.'
+    },
+    'pact of blood': {
+      label: 'Pact of Blood',
+      summary: 'Allows Khorne Chaos Daemons to be fielded alongside World Eaters or Khorne Chaos legions.',
+      description: 'Chaos Faction Rule permitting allied Khorne Legiones Daemonica units inside matching Chaos armies.',
+      beginnerTip: 'Lets you bring Skarbrand, Bloodthirsters, or Bloodletters alongside World Eaters!'
+    },
+    'pact of decay': {
+      label: 'Pact of Decay',
+      summary: 'Allows Nurgle Chaos Daemons to be fielded alongside Death Guard armies.',
+      description: 'Chaos Faction Rule permitting allied Nurgle Legiones Daemonica units inside matching Chaos armies.',
+      beginnerTip: 'Lets you ally Great Unclean Ones, Nurglings, or Beasts of Nurgle into Death Guard!'
+    },
+    'pact of excess': {
+      label: 'Pact of Excess',
+      summary: 'Allows Slaanesh Chaos Daemons to be fielded alongside Emperor\'s Children armies.',
+      description: 'Chaos Faction Rule permitting allied Slaanesh Legiones Daemonica units inside matching Chaos armies.',
+      beginnerTip: 'Lets you ally Keepers of Secrets, Daemonettes, or Fiends into Emperor\'s Children!'
+    },
+    'pact of sorcery': {
+      label: 'Pact of Sorcery',
+      summary: 'Allows Tzeentch Chaos Daemons to be fielded alongside Thousand Sons armies.',
+      description: 'Chaos Faction Rule permitting allied Tzeentch Legiones Daemonica units inside matching Chaos armies.',
+      beginnerTip: 'Lets you ally Kairos Fateweaver, Lords of Change, or Flamers into Thousand Sons!'
+    }
+  };
+
+  /**
+   * Resolves ANY Core or Faction ability pill tag (including dynamic parameters like
+   * "Deadly Demise D6", "Feel No Pain 5+", "Scouts 6\"", "Firing Deck 12", "Damaged 4")
+   * into a complete, parameter-aware explanation + beginner tip for hover & click popups!
+   */
+  function explainUnitRuleTag(rawTag, kind, codex) {
+    const tag = String(rawTag || '').trim();
+    const low = tag.toLowerCase();
+    const cleanStem = low.replace(/\s*\([^)]*\)\s*/g, '').trim();
+
+    // 1. Check Core Unit Abilities (with exact parameter interpolation!)
+    if (cleanStem.startsWith('deadly demise')) {
+      const param = tag.replace(/^deadly demise\s*/i, '').trim() || 'X';
+      const base = CORE_UNIT_ABILITIES['DEADLY DEMISE'];
+      return {
+        id: 'DEADLY DEMISE', kind: 'core', title: tag, section: base.section,
+        summary: `When destroyed, roll 1D6: on a 6, every unit within 6" suffers ${param} mortal wounds.`,
+        description: `When this model is destroyed, roll one D6 before removing it from play. On a 6, it explodes, and each unit within 6" (friendly and enemy) suffers ${param} mortal wounds.`,
+        beginnerTip: base.beginnerTip
+      };
+    }
+    if (cleanStem.startsWith('feel no pain')) {
+      const param = tag.replace(/^feel no pain\s*/i, '').trim() || '5+';
+      const base = CORE_UNIT_ABILITIES['FEEL NO PAIN'];
+      return {
+        id: 'FEEL NO PAIN', kind: 'core', title: tag, section: base.section,
+        summary: `Roll 1D6 for each wound lost (including Mortal Wounds): on a ${param}, that wound is ignored.`,
+        description: `Each time this model would lose a wound (even from Devastating Wounds, Hazardous, or Deadly Demise mortal wounds), roll one D6: on a ${param}, that wound is not lost.`,
+        beginnerTip: base.beginnerTip
+      };
+    }
+    if (cleanStem.startsWith('firing deck')) {
+      const param = tag.replace(/^firing deck\s*/i, '').trim() || 'X';
+      const base = CORE_UNIT_ABILITIES['FIRING DECK'];
+      return {
+        id: 'FIRING DECK', kind: 'core', title: tag, section: base.section,
+        summary: `Up to ${param} embarked passenger models can shoot 1 ranged weapon each from inside this Transport.`,
+        description: `Each time this Transport is selected to shoot, select up to ${param} embarked models (excluding [ONE SHOT] weapons) and shoot 1 ranged weapon each as if equipped by the Transport. Any [HAZARDOUS] fails damage the Transport.`,
+        beginnerTip: base.beginnerTip
+      };
+    }
+    if (cleanStem.startsWith('scouts')) {
+      const param = tag.replace(/^scouts\s*/i, '').trim() || '6"';
+      const base = CORE_UNIT_ABILITIES['SCOUTS'];
+      return {
+        id: 'SCOUTS', kind: 'core', title: tag, section: base.section,
+        summary: `Before Turn 1 starts, make a free Normal move of up to ${param} (ending >9" from enemies).`,
+        description: `At the start of the first battle round, before the first turn begins, this unit can make a free Normal move of up to ${param}, provided it ends more than 9" horizontally away from all enemy models.`,
+        beginnerTip: base.beginnerTip
+      };
+    }
+    if (cleanStem.startsWith('damaged')) {
+      const m = tag.match(/(\d+)/);
+      const val = m ? m[1] : 'X';
+      const base = CORE_UNIT_ABILITIES['DAMAGED'];
+      return {
+        id: 'DAMAGED', kind: 'core', title: `Damaged: 1–${val} Wounds Remaining`, section: base.section,
+        summary: `While reduced to 1–${val} wounds remaining, this model suffers -1 to its Hit rolls.`,
+        description: `While this model has 1–${val} wounds remaining, each time this model makes an attack, subtract 1 from the Hit roll.`,
+        beginnerTip: base.beginnerTip
+      };
+    }
+    if (cleanStem.startsWith('lone operative')) {
+      const m = tag.match(/(\d+")/);
+      const dist = m ? m[1] : '12"';
+      const base = CORE_UNIT_ABILITIES['LONE OPERATIVE'];
+      return {
+        id: 'LONE OPERATIVE', kind: 'core', title: tag, section: base.section,
+        summary: `Cannot be targeted by ranged attacks from more than ${dist} away (unless in an Attached unit).`,
+        description: `Unless part of an Attached unit, this unit can only be selected as the target of a ranged attack if the attacking model is within ${dist}.`,
+        beginnerTip: base.beginnerTip
+      };
+    }
+    const coreKey = Object.keys(CORE_UNIT_ABILITIES).find((k) => cleanStem === k.toLowerCase() || cleanStem.startsWith(k.toLowerCase()));
+    if (coreKey) {
+      const base = CORE_UNIT_ABILITIES[coreKey];
+      return {
+        id: base.id, kind: 'core', title: tag, section: base.section,
+        summary: base.summary, description: base.description, beginnerTip: base.beginnerTip
+      };
+    }
+
+    // 2. Check Faction Unit Abilities (built-in dictionary + CODEX.ARMY_RULES live fallback!)
+    const facKey = Object.keys(FACTION_UNIT_ABILITIES).find((k) => cleanStem === k || cleanStem.startsWith(k) || low.includes(k));
+    if (facKey) {
+      const f = FACTION_UNIT_ABILITIES[facKey];
+      return {
+        id: facKey.toUpperCase(), kind: 'faction', title: tag, section: 'Faction Army Rule',
+        summary: f.summary, description: f.description, beginnerTip: f.beginnerTip
+      };
+    }
+
+    if (codex && codex.ARMY_RULES) {
+      for (const rulesArr of Object.values(codex.ARMY_RULES)) {
+        for (const ar of (rulesArr || [])) {
+          if (ar && ar.name && (ar.name.toLowerCase() === cleanStem || cleanStem.includes(ar.name.toLowerCase()))) {
+            return {
+              id: ar.name.toUpperCase(), kind: 'faction', title: tag, section: 'Faction Army Rule',
+              summary: (ar.text || '').slice(0, 150) + ((ar.text || '').length > 150 ? '…' : ''),
+              description: ar.text || ar.name,
+              beginnerTip: 'Open the Battle Forge & Codex tab to read the full faction Army Rule and matching Detachments.'
+            };
+          }
+        }
+      }
+    }
+
+    return {
+      id: tag.toUpperCase(),
+      kind: kind === 'faction' ? 'faction' : 'core',
+      title: tag,
+      section: kind === 'faction' ? 'Faction Rule' : '11th Ed Core Rule',
+      summary: `Official 11th Edition ${kind === 'faction' ? 'Faction' : 'Core'} unit ability.`,
+      description: `Official 11th Edition Warhammer 40,000 ${kind === 'faction' ? 'Faction' : 'Core'} rule: ${tag}.`,
+      beginnerTip: 'Check the 11th Edition Rules Glossary or Codex tab for full interaction details.'
+    };
+  }
+
   const ALL_KEYWORDS = [
     'INFANTRY', 'BATTLELINE', 'CHARACTER', 'EPIC HERO', 'MONSTER', 'VEHICLE',
     'WALKER', 'TITANIC', 'TOWERING', 'FLY', 'PSYKER', 'SWARM', 'BEAST',
@@ -338,7 +831,10 @@
   return {
     RULES_VERSION,
     WEAPON_ABILITIES,
+    CORE_UNIT_ABILITIES,
+    FACTION_UNIT_ABILITIES,
     CORE_RULES_11TH,
-    ALL_KEYWORDS
+    ALL_KEYWORDS,
+    explainUnitRuleTag
   };
 }));

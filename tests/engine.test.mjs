@@ -2646,6 +2646,32 @@ test('34. 323 Bespoke HD-2D Sprites (Sheets 30–33), Full 1,006-Unit Abilities 
 
   const totalMultiUnits = fullRoster.filter((u) => (u.weapons || []).some((w) => w.profileGroup)).length;
   assert.ok(totalMultiUnits >= 330, `Expected >=330 datasheets with multi-profile weapons, got ${totalMultiUnits}`);
+
+  // 4. 100% of ALL Core & Faction ability pills across all 1,006 units resolve rich explanations + dynamic parameters!
+  assert.equal(Object.keys(RULES.CORE_UNIT_ABILITIES).length, 14, 'All 14 official 11th Ed Core Unit Abilities must be defined');
+  const allCoreTags = new Set();
+  const allFacTags = new Set();
+  for (const u of ROSTER.ROSTER_DATASHEETS) {
+    (u.coreAbilities || []).forEach((t) => allCoreTags.add(t));
+    (u.factionAbilities || []).forEach((t) => allFacTags.add(t));
+  }
+  for (const v of Object.values(ROSTER.FLAGSHIP_SYNC || {})) {
+    (v.coreAbilities || []).forEach((t) => allCoreTags.add(t));
+    (v.factionAbilities || []).forEach((t) => allFacTags.add(t));
+  }
+  for (const t of allCoreTags) {
+    const ex = RULES.explainUnitRuleTag(t, 'core', CODEX);
+    assert.ok(ex && ex.summary.length > 25 && ex.description.length > 40 && !ex.summary.includes('Official 11th Edition Core unit ability'), `Core tag "${t}" must have bespoke explanation`);
+  }
+  for (const t of allFacTags) {
+    const ex = RULES.explainUnitRuleTag(t, 'faction', CODEX);
+    assert.ok(ex && ex.summary.length > 25 && ex.description.length > 40 && !ex.summary.includes('Official 11th Edition Faction unit ability'), `Faction tag "${t}" must have bespoke explanation`);
+  }
+  assert.ok(RULES.explainUnitRuleTag('Deadly Demise D6', 'core', CODEX).summary.includes('D6'));
+  assert.ok(RULES.explainUnitRuleTag('Scouts 6"', 'core', CODEX).summary.includes('6"'));
+  assert.ok(RULES.explainUnitRuleTag('Feel No Pain 5+', 'core', CODEX).summary.includes('5+'));
+  assert.ok(RULES.explainUnitRuleTag('Firing Deck 12', 'core', CODEX).summary.includes('12'));
+  assert.ok(RULES.explainUnitRuleTag('Damaged 4', 'core', CODEX).summary.includes('1–4'));
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

@@ -6173,16 +6173,124 @@ html, body {
 .w40k-core-pill {
   font-size: 11px;
   font-weight: 750;
-  padding: 1.5px 7px;
+  font-family: inherit;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(56, 189, 248, 0.1);
+  background: rgba(56, 189, 248, 0.12);
   color: var(--info);
-  border: 1px solid rgba(56, 189, 248, 0.32);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.w40k-core-pill:hover,
+.w40k-core-pill:focus-visible {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: var(--info);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22);
+  transform: translateY(-1px);
+  outline: none;
 }
 .w40k-core-pill.fac {
   background: rgba(234, 179, 8, 0.12);
   color: var(--primary);
-  border-color: rgba(234, 179, 8, 0.38);
+  border-color: rgba(234, 179, 8, 0.4);
+}
+.w40k-core-pill.fac:hover,
+.w40k-core-pill.fac:focus-visible {
+  background: rgba(234, 179, 8, 0.24);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.24);
+}
+.w40k-core-hint {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+/* Instant Hover Explanation Card for Core & Faction Abilities */
+.w40k-rule-tooltip {
+  position: fixed;
+  z-index: 9999;
+  max-width: 330px;
+  width: max-content;
+  pointer-events: none;
+  background: linear-gradient(160deg, #0f172a, #172033);
+  color: #f8fafc;
+  border: 1.5px solid var(--brass);
+  border-radius: 10px;
+  padding: 10px 12px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(234, 179, 8, 0.18);
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.w40k-rule-tooltip.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.w40k-rt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.w40k-rt-title {
+  font-size: 13px;
+  font-weight: 850;
+  color: #facc15;
+}
+.w40k-rt-sec {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.18);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  white-space: nowrap;
+}
+.w40k-rt-sec.fac {
+  background: rgba(234, 179, 8, 0.18);
+  color: #facc15;
+  border-color: rgba(234, 179, 8, 0.4);
+}
+.w40k-rt-summary {
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: #e2e8f0;
+  margin-bottom: 6px;
+}
+.w40k-rt-tip {
+  font-size: 11px;
+  line-height: 1.38;
+  color: #cbd5e1;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: rgba(234, 179, 8, 0.1);
+  border-left: 2.5px solid var(--primary);
+  margin-bottom: 6px;
+}
+.w40k-rt-foot {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: #94a3b8;
+  letter-spacing: 0.03em;
+}
+.w40k-featured-rule-card {
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.12), var(--card-subtle));
+  border: 1.5px solid var(--brass);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+}
+.w40k-featured-rule-card.core {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.12), var(--card-subtle));
+  border-color: var(--info);
 }
 
 .w40k-ab-card {

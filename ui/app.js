@@ -1775,8 +1775,14 @@
       <div class="arena-abilities-wrap">
         ${(coreTags.length || facTags.length) ? `
           <div class="w40k-core-strip">
-            ${coreTags.length ? `<div class="w40k-core-line"><span class="w40k-core-lbl">CORE</span>${coreTags.map((t) => `<span class="w40k-core-pill">${esc(t)}</span>`).join('')}</div>` : ''}
-            ${facTags.length ? `<div class="w40k-core-line"><span class="w40k-core-lbl fac">FACTION</span>${facTags.map((t) => `<span class="w40k-core-pill fac">${esc(t)}</span>`).join('')}</div>` : ''}
+            ${coreTags.length ? `<div class="w40k-core-line"><span class="w40k-core-lbl">CORE</span>${coreTags.map((t) => {
+              const ex = RULES.explainUnitRuleTag ? RULES.explainUnitRuleTag(t, 'core', CODEX) : null;
+              return `<button type="button" class="w40k-core-pill" data-unit-rule="${esc(t)}" data-unit-rule-kind="core" title="${esc(ex ? `${ex.title}: ${ex.summary} (Click for full rule)` : t)}">${esc(t)}</button>`;
+            }).join('')}<span class="w40k-core-hint">Hover or click for rule</span></div>` : ''}
+            ${facTags.length ? `<div class="w40k-core-line"><span class="w40k-core-lbl fac">FACTION</span>${facTags.map((t) => {
+              const ex = RULES.explainUnitRuleTag ? RULES.explainUnitRuleTag(t, 'faction', CODEX) : null;
+              return `<button type="button" class="w40k-core-pill fac" data-unit-rule="${esc(t)}" data-unit-rule-kind="faction" title="${esc(ex ? `${ex.title}: ${ex.summary} (Click for full rule)` : t)}">${esc(t)}</button>`;
+            }).join('')}${!coreTags.length ? '<span class="w40k-core-hint">Hover or click for rule</span>' : ''}</div>` : ''}
           </div>
         ` : ''}
 
@@ -4709,13 +4715,31 @@
   // =========================================================================
   // 14. OFFICIAL 11TH EDITION RULES & 22 WEAPON ABILITIES GLOSSARY MODAL
   // =========================================================================
-  function openRulesModal(highlightAbilityId) {
+  function openRulesModal(highlightAbilityId, unitRuleInfo) {
     const body = document.getElementById('rulesModalBody');
-    const allAb = Object.values(RULES.WEAPON_ABILITIES);
+    const allWeaponAb = Object.values(RULES.WEAPON_ABILITIES);
+    const allCoreAb = Object.values(RULES.CORE_UNIT_ABILITIES || {});
+    const featuredRule = (unitRuleInfo && unitRuleInfo.tag && RULES.explainUnitRuleTag)
+      ? RULES.explainUnitRuleTag(unitRuleInfo.tag, unitRuleInfo.kind || 'core', CODEX)
+      : null;
 
     const renderList = (query, filter) => {
       const q = (query || '').trim().toLowerCase();
-      const filtered = allAb.filter((a) => {
+      if (filter === 'core') {
+        const filteredCore = allCoreAb.filter((a) => !q || a.label.toLowerCase().includes(q) || a.description.toLowerCase().includes(q) || (a.beginnerTip || '').toLowerCase().includes(q));
+        return filteredCore.map((a) => `
+          <div class="rule-card ${a.changedIn11th ? 'changed-11th' : ''}" id="rule-core-${esc(a.id)}" style="${featuredRule && featuredRule.id === a.id ? 'border-color:var(--info);box-shadow:0 0 0 2px rgba(56,189,248,0.28);' : ''}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+              <strong style="font-size:13px;color:var(--fg);">${esc(a.label)}</strong>
+              <span style="font-size:10.5px;font-family:var(--font-mono);color:var(--info);">CORE · Sec. ${esc(a.section)}</span>
+            </div>
+            <p style="margin:0 0 5px;font-size:12.5px;color:var(--muted);">${esc(a.description)}</p>
+            ${a.beginnerTip ? `<div style="font-size:11.5px;color:var(--fg);background:rgba(234,179,8,0.09);border-left:2.5px solid var(--primary);padding:4px 7px;border-radius:4px;margin-bottom:4px;"><strong>💡 Beginner Tip:</strong> ${esc(a.beginnerTip)}</div>` : ''}
+            ${a.changedIn11th && a.changeNote ? `<div style="font-size:11.5px;color:var(--primary);font-weight:700;">★ 11th Ed: ${esc(a.changeNote)}</div>` : ''}
+          </div>
+        `).join('');
+      }
+      const filtered = allWeaponAb.filter((a) => {
         if (filter === 'changed' && !a.changedIn11th) return false;
         if (filter === 'shooting' && a.phase !== 'shooting' && a.phase !== 'both') return false;
         if (filter === 'fighting' && a.phase !== 'fighting' && a.phase !== 'both') return false;
@@ -4735,9 +4759,36 @@
       `).join('');
     };
 
+    const initialFilter = (featuredRule && featuredRule.kind === 'core') ? 'core' : 'all';
+
     body.innerHTML = `
+      ${featuredRule ? `
+        <div class="w40k-featured-rule-card ${featuredRule.kind === 'core' ? 'core' : 'faction'}">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+            <strong style="font-size:15px;color:var(--fg);">${featuredRule.kind === 'core' ? '📘' : '🏛️'} ${esc(featuredRule.title)}</strong>
+            <span class="edition-pill" style="font-size:10px;">${featuredRule.kind === 'core' ? `CORE ABILITY · Sec. ${esc(featuredRule.section)}` : esc(featuredRule.section)}</span>
+          </div>
+          <div style="font-size:13px;font-weight:700;color:var(--fg);margin-bottom:5px;">${esc(featuredRule.summary)}</div>
+          <p style="margin:0 0 8px;font-size:12.5px;color:var(--muted);line-height:1.48;">${esc(featuredRule.description)}</p>
+          ${featuredRule.beginnerTip ? `<div style="font-size:12px;color:var(--fg);background:rgba(234,179,8,0.12);border-left:3px solid var(--primary);padding:6px 9px;border-radius:6px;"><strong>💡 Beginner Guide:</strong> ${esc(featuredRule.beginnerTip)}</div>` : ''}
+        </div>
+      ` : ''}
+
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <input type="text" id="inpRuleSearch" placeholder="Search 11th Ed Core &amp; Weapon abilities (e.g. Deep Strike, Deadly Demise, Scouts, Cleave)…" style="flex:1;min-width:220px;" />
+        <div class="tab-strip" id="ruleFilterTabs">
+          <button class="tab-btn ${initialFilter === 'core' ? 'active' : ''}" data-rf="core">Core Unit (${allCoreAb.length})</button>
+          <button class="tab-btn ${initialFilter === 'all' ? 'active' : ''}" data-rf="all">Weapons (23)</button>
+          <button class="tab-btn" data-rf="changed">11th Ed Changes</button>
+          <button class="tab-btn" data-rf="shooting">Shooting</button>
+          <button class="tab-btn" data-rf="fighting">Fighting</button>
+        </div>
+      </div>
+
+      <div class="rules-grid" id="rulesCardsGrid" style="margin-bottom:16px;">${renderList('', initialFilter)}</div>
+
       <div class="section-subhead" style="margin-top:0;"><span>Key 11th Edition Core Rules Updates (June–Dec 2026)</span></div>
-      <div class="rules-grid" style="margin-bottom:16px;">
+      <div class="rules-grid">
         ${RULES.CORE_RULES_11TH.map((c) => `
           <div class="rule-card changed-11th">
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
@@ -4749,21 +4800,9 @@
           </div>
         `).join('')}
       </div>
-
-      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px;">
-        <input type="text" id="inpRuleSearch" placeholder="Search 11th Ed weapon abilities (e.g. Cleave, Cover, Lethal, Devastating)…" style="flex:1;min-width:220px;" />
-        <div class="tab-strip" id="ruleFilterTabs">
-          <button class="tab-btn active" data-rf="all">All (22 Core + 1 Legacy)</button>
-          <button class="tab-btn" data-rf="changed">11th Ed Changes</button>
-          <button class="tab-btn" data-rf="shooting">Shooting</button>
-          <button class="tab-btn" data-rf="fighting">Fighting</button>
-        </div>
-      </div>
-
-      <div class="rules-grid" id="rulesCardsGrid">${renderList('', 'all')}</div>
     `;
 
-    let curFilter = 'all';
+    let curFilter = initialFilter;
     const inp = body.querySelector('#inpRuleSearch');
     const grid = body.querySelector('#rulesCardsGrid');
     const update = () => { grid.innerHTML = renderList(inp.value, curFilter); };
@@ -4783,6 +4822,8 @@
         const target = document.getElementById(`rule-item-${highlightAbilityId}`);
         if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 60);
+    } else if (featuredRule) {
+      body.scrollTop = 0;
     }
   }
 
@@ -6044,6 +6085,74 @@
     document.addEventListener('click', (e) => {
       const gBtn = e.target.closest('[data-open-guide]');
       if (gBtn) openBeginnerGuideModal(gBtn.dataset.openGuide || 'dice');
+    });
+
+    // Global Hover Tooltip & Click Modal for ALL Core & Faction Ability Pills (Dice Arena + Battle Forge!)
+    let ruleTipEl = document.getElementById('w40kRuleTooltip');
+    if (!ruleTipEl) {
+      ruleTipEl = document.createElement('div');
+      ruleTipEl.id = 'w40kRuleTooltip';
+      ruleTipEl.className = 'w40k-rule-tooltip';
+      ruleTipEl.setAttribute('role', 'tooltip');
+      document.body.appendChild(ruleTipEl);
+    }
+    const hideRuleTip = () => {
+      ruleTipEl.classList.remove('visible');
+    };
+    const showRuleTipFor = (el) => {
+      if (!el || !RULES.explainUnitRuleTag) return;
+      const tag = el.dataset.unitRule;
+      const kind = el.dataset.unitRuleKind || 'core';
+      if (!tag) return;
+      const info = RULES.explainUnitRuleTag(tag, kind, CODEX);
+      ruleTipEl.innerHTML = `
+        <div class="w40k-rt-head">
+          <span class="w40k-rt-title">${esc(info.title)}</span>
+          <span class="w40k-rt-sec ${info.kind === 'faction' ? 'fac' : ''}">${info.kind === 'core' ? `CORE · Sec. ${esc(info.section)}` : esc(info.section)}</span>
+        </div>
+        <div class="w40k-rt-summary">${esc(info.summary)}</div>
+        ${info.beginnerTip ? `<div class="w40k-rt-tip"><strong>💡 Tip:</strong> ${esc(info.beginnerTip)}</div>` : ''}
+        <div class="w40k-rt-foot">Click / tap for full official 11th Ed rule</div>
+      `;
+      ruleTipEl.style.left = '-9999px';
+      ruleTipEl.style.top = '-9999px';
+      ruleTipEl.classList.add('visible');
+      const rect = el.getBoundingClientRect();
+      const tipRect = ruleTipEl.getBoundingClientRect();
+      const vw = window.innerWidth || 1200;
+      const vh = window.innerHeight || 800;
+      let left = rect.left + (rect.width / 2) - (tipRect.width / 2);
+      left = Math.max(10, Math.min(vw - tipRect.width - 10, left));
+      let top = rect.top - tipRect.height - 8;
+      if (top < 10) top = rect.bottom + 8;
+      if (top + tipRect.height > vh - 10) top = Math.max(10, vh - tipRect.height - 10);
+      ruleTipEl.style.left = `${Math.round(left)}px`;
+      ruleTipEl.style.top = `${Math.round(top)}px`;
+    };
+    document.addEventListener('mouseover', (e) => {
+      const pill = e.target.closest && e.target.closest('[data-unit-rule]');
+      if (pill) showRuleTipFor(pill);
+    });
+    document.addEventListener('mouseout', (e) => {
+      const pill = e.target.closest && e.target.closest('[data-unit-rule]');
+      if (pill && (!e.relatedTarget || !pill.contains(e.relatedTarget))) hideRuleTip();
+    });
+    document.addEventListener('focusin', (e) => {
+      const pill = e.target.closest && e.target.closest('[data-unit-rule]');
+      if (pill) showRuleTipFor(pill);
+    });
+    document.addEventListener('focusout', (e) => {
+      const pill = e.target.closest && e.target.closest('[data-unit-rule]');
+      if (pill) hideRuleTip();
+    });
+    window.addEventListener('scroll', hideRuleTip, true);
+    document.addEventListener('click', (e) => {
+      const pill = e.target.closest && e.target.closest('[data-unit-rule]');
+      if (pill) {
+        e.preventDefault();
+        hideRuleTip();
+        openRulesModal(null, { tag: pill.dataset.unitRule, kind: pill.dataset.unitRuleKind || 'core' });
+      }
     });
 
     // Modal close buttons & backdrop click

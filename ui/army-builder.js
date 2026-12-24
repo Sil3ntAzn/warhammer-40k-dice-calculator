@@ -3128,8 +3128,14 @@
                                 </div>
                                 ${(coreT.length || facT.length) ? `
                                   <div class="w40k-core-strip" style="margin:6px 8px 2px;">
-                                    ${coreT.length ? `<div class="w40k-core-line"><span class="w40k-core-lbl">CORE</span>${coreT.map((t) => `<span class="w40k-core-pill">${esc(t)}</span>`).join('')}</div>` : ''}
-                                    ${facT.length ? `<div class="w40k-core-line"><span class="w40k-core-lbl fac">FACTION</span>${facT.map((t) => `<span class="w40k-core-pill fac">${esc(t)}</span>`).join('')}</div>` : ''}
+                                    ${coreT.length ? `<div class="w40k-core-line"><span class="w40k-core-lbl">CORE</span>${coreT.map((t) => {
+                                      const ex = window.W40K_RULES && window.W40K_RULES.explainUnitRuleTag ? window.W40K_RULES.explainUnitRuleTag(t, 'core', this.CODEX) : null;
+                                      return `<button type="button" class="w40k-core-pill" data-unit-rule="${esc(t)}" data-unit-rule-kind="core" title="${esc(ex ? `${ex.title}: ${ex.summary} (Click for full rule)` : t)}">${esc(t)}</button>`;
+                                    }).join('')}<span class="w40k-core-hint">Hover or click for rule</span></div>` : ''}
+                                    ${facT.length ? `<div class="w40k-core-line"><span class="w40k-core-lbl fac">FACTION</span>${facT.map((t) => {
+                                      const ex = window.W40K_RULES && window.W40K_RULES.explainUnitRuleTag ? window.W40K_RULES.explainUnitRuleTag(t, 'faction', this.CODEX) : null;
+                                      return `<button type="button" class="w40k-core-pill fac" data-unit-rule="${esc(t)}" data-unit-rule-kind="faction" title="${esc(ex ? `${ex.title}: ${ex.summary} (Click for full rule)` : t)}">${esc(t)}</button>`;
+                                    }).join('')}</div>` : ''}
                                   </div>
                                 ` : ''}
                                 ${dedupAbs.length ? `
