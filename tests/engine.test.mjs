@@ -2462,4 +2462,105 @@ test('32. Dice Arena Complete 11th Ed Abilities (Needed vs Optional + Army Rules
   assert.ok(duelOffB.winBProb > duelBase.winBProb + 0.08, `Offensive Enhancement (+1 A/S/D) on Unit B must boost Unit B win rate in Duel (${(duelBase.winBProb*100).toFixed(1)}% -> ${(duelOffB.winBProb*100).toFixed(1)}%)`);
 });
 
+test('33. Dice Arena Detachment Rules, Combat Stratagems, 58-Flagship Army Rule Parity & Unit B Duel Offense', () => {
+  // 1. Compiled Detachment Rules & Combat Stratagems coverage + intact strat.effect display text
+  let liveDetCount = 0;
+  let liveStratCount = 0;
+  for (const d of CODEX.DETACHMENTS) {
+    if ((d.rules || []).some((r) => r && r.combatEffect && Object.keys(r.combatEffect).length > 0)) liveDetCount++;
+    for (const s of (d.stratagems || [])) {
+      assert.equal(typeof s.effect, 'string', `Stratagem ${s.id} must preserve string strat.effect for Battle Forge/Codex`);
+      if (s.combatEffect && Object.keys(s.combatEffect).length > 0) liveStratCount++;
+    }
+  }
+  assert.ok(liveDetCount >= 130, `Expected >=130 Detachments with live combatEffect rules, got ${liveDetCount}`);
+  assert.ok(liveStratCount >= 400, `Expected >=400 Detachment Stratagems with live combatEffect, got ${liveStratCount}`);
+
+  const coreCombat = (CODEX.CORE_STRATAGEMS || []).filter((s) => s.combatEffect && Object.keys(s.combatEffect).length > 0);
+  assert.ok(coreCombat.length >= 3, `Expected >=3 Core Combat Stratagems, got ${coreCombat.length}`);
+  const epicChallenge = coreCombat.find((s) => s.id === 'core-st-epic-challenge');
+  const smokescreen = coreCombat.find((s) => s.id === 'core-st-smokescreen');
+  const counteroffensive = coreCombat.find((s) => s.id === 'core-st-counteroffensive');
+  assert.ok(epicChallenge && smokescreen && counteroffensive, 'Core Combat Stratagems (Epic Challenge, Smokescreen, Counteroffensive) must exist');
+
+  // 2. 58-Flagship Army Rule Parity (World Eaters, Death Guard, Guard, Custodes, Thousand Sons, Chaos Knights)
+  const byFlagId = (id) => DATA.OFFICIAL_DATASHEETS.find((u) => u.id === id);
+  const angron = DATA.OFFICIAL_DATASHEETS.find((u) => /angron/i.test(u.name));
+  const plagueMarines = DATA.OFFICIAL_DATASHEETS.find((u) => /plague marines/i.test(u.name));
+  const lemanRuss = byFlagId('am-leman-russ');
+  const custGuard = byFlagId('custodes-guard');
+  const magnus = DATA.OFFICIAL_DATASHEETS.find((u) => /magnus/i.test(u.name));
+  const chaosKnight = DATA.OFFICIAL_DATASHEETS.find((u) => u.faction === 'Chaos Knights');
+  assert.ok(angron && angron.abilities.some((a) => a.id === 'khorne-sustained' && a.isArmyRule), 'Flagship Angron must have optional Blessings of Khorne Army Rule');
+  assert.ok(plagueMarines && plagueMarines.abilities.some((a) => a.id === 'nurgles-gift-afflicted' && a.isArmyRule), 'Flagship Plague Marines must have optional Nurgle\'s Gift Army Rule');
+  assert.ok(lemanRuss && lemanRuss.abilities.some((a) => a.id === 'am-order-take-aim' && a.isArmyRule), 'Flagship Leman Russ must have optional Astra Militarum Orders');
+  assert.ok(custGuard && custGuard.abilities.some((a) => /katah/i.test(a.id) && a.isArmyRule), 'Flagship Custodian Guard must have Martial Ka\'tah Army Rule');
+  assert.ok(magnus && magnus.abilities.some((a) => a.id === 'ts-twist-of-fate' && a.isArmyRule), 'Flagship Magnus must have optional Cabal of Sorcerers Rituals');
+  assert.ok(chaosKnight && chaosKnight.abilities.some((a) => a.id === 'ck-harbingers-dread' && a.isArmyRule), 'Flagship Chaos Knight must have optional Harbingers of Dread Army Rule');
+
+  // 3. Live Engine Execution of Detachment Rules + Core & Detachment Stratagems
+  const bofDet = CODEX.DETACHMENTS.find((d) => d.name === 'Bringers of Flame');
+  const hmDet = CODEX.DETACHMENTS.find((d) => d.name === 'Hallowed Martyrs');
+  assert.ok(bofDet && hmDet, 'Bringers of Flame & Hallowed Martyrs detachments must exist');
+  const bofRule = bofDet.rules.find((r) => r.combatEffect);
+  const ritesOfFire = bofDet.stratagems.find((s) => /rites of fire/i.test(s.name));
+  const shieldAversion = bofDet.stratagems.find((s) => /shield of aversion/i.test(s.name));
+  const spiritMartyr = hmDet.stratagems.find((s) => /spirit of the martyr/i.test(s.name));
+  assert.ok(bofRule && ritesOfFire && shieldAversion && spiritMartyr, 'Sample Detachment Rule & Stratagems must exist with combatEffect');
+
+  const inter = byFlagId('sm-intercessor-squad');
+  const boltRifle = inter.weapons.find((w) => w.phase === 'shooting' && w.active);
+  const meleeW = inter.weapons.find((w) => w.phase === 'fighting' && w.active);
+
+  const effShootBase = ENGINE.computeEffectiveWeapon(boltRifle, inter, inter, 'shooting', 5, { attacker: {}, defender: { models: 5 } });
+  const effShootBuff = ENGINE.computeEffectiveWeapon(boltRifle, inter, inter, 'shooting', 5, {
+    attacker: { detachmentRules: [bofRule], stratagems: [ritesOfFire] },
+    defender: { models: 5, stratagems: [smokescreen, shieldAversion] }
+  });
+  assert.equal(effShootBuff.effS, effShootBase.effS + 1, 'Bringers of Flame Detachment Rule must add +1 S to ranged weapons');
+  assert.equal(effShootBuff.netWoundMod, effShootBase.netWoundMod + 1, 'Rites of Fire stratagem must add +1 Wound');
+  assert.equal(effShootBuff.effDef.stealth, true, 'Smokescreen stratagem must grant Stealth defensively in shooting');
+  assert.equal(effShootBuff.effDef.armorOfContempt, true, 'Shield of Aversion stratagem must worsen AP by 1');
+
+  const effMeleeEpic = ENGINE.computeEffectiveWeapon(meleeW, inter, inter, 'fighting', 5, {
+    attacker: { stratagems: [epicChallenge] },
+    defender: { models: 5 }
+  });
+  assert.equal(effMeleeEpic.isPrecision, true, 'Core Stratagem EPIC CHALLENGE must grant melee [PRECISION]');
+
+  // Counteroffensive (Fights First) & Spirit of the Martyr (Fight on Death) live in Duel!
+  const duelCo = ENGINE.simulateDuel({
+    attacker: inter, defender: inter, mode: 'melee-duel', trials: 2000, seed: 202,
+    options: { attacker: { models: 5 }, defender: { models: 5, stratagems: [counteroffensive] } }
+  });
+  const duelBase = ENGINE.simulateDuel({
+    attacker: inter, defender: inter, mode: 'melee-duel', trials: 2000, seed: 202,
+    options: { attacker: { models: 5 }, defender: { models: 5, stratagems: [] } }
+  });
+  assert.ok(duelCo.winBProb > duelBase.winBProb + 0.12, `Unit B Counteroffensive (Fights First) must flip melee duel advantage (${(duelBase.winBProb*100).toFixed(1)}% -> ${(duelCo.winBProb*100).toFixed(1)}%)`);
+
+  const tlFod = ENGINE.rollLiveTimeline({
+    attacker: inter, defender: inter, mode: 'melee-duel', seed: 99,
+    options: { attacker: { models: 5, hitMod: 1, woundMod: 1 }, defender: { models: 5, stratagems: [spiritMartyr] } }
+  });
+  assert.ok(tlFod && Array.isArray(tlFod.events), 'Timeline with Spirit of the Martyr Fight-on-Death stratagem must execute cleanly');
+
+  // 4. Unit B Duel Offensive Symmetry (charged, withinHalfRange, hitMod, detachmentRules, stratagems)
+  const duelBOffBase = ENGINE.simulateDuel({
+    attacker: inter, defender: inter, mode: 'duel', trials: 2000, seed: 303,
+    options: {
+      attacker: { models: 5 },
+      defender: { models: 5, withinHalfRange: false, charged: false, hitMod: 0, detachmentRules: [], stratagems: [] }
+    }
+  });
+  const duelBOffBuff = ENGINE.simulateDuel({
+    attacker: inter, defender: inter, mode: 'duel', trials: 2000, seed: 303,
+    options: {
+      attacker: { models: 5 },
+      defender: { models: 5, withinHalfRange: true, charged: true, hitMod: 1, detachmentRules: [bofRule], stratagems: [ritesOfFire] }
+    }
+  });
+  assert.ok(duelBOffBuff.winBProb > duelBOffBase.winBProb + 0.2, `Unit B Duel offensive toggles + Detachment + Stratagem must dramatically boost Unit B win rate (${(duelBOffBase.winBProb*100).toFixed(1)}% -> ${(duelBOffBuff.winBProb*100).toFixed(1)}%)`);
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

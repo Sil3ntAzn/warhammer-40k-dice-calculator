@@ -212,6 +212,21 @@
       applyDefEffect(en.effect || {}, en.name || 'Enhancement');
     }
 
+    // Active Detachment Rules & Combat Stratagems (defensive or hybrid)
+    const defExtras = [
+      ...((o.detachmentRules || []).map((r) => ({ ...r, _kind: 'Detachment' }))),
+      ...((o.stratagems || []).map((s) => ({ ...s, _kind: 'Stratagem' })))
+    ];
+    for (const item of defExtras) {
+      const eff = item && (item.combatEffect || item.effect);
+      if (!eff || !Object.keys(eff).length) continue;
+      const role = item.combatRole || item.role || 'both';
+      const ph = item.combatPhase || item.phase || 'both';
+      if (role !== 'defender' && role !== 'both') continue;
+      if (ph !== 'both' && ph !== phase) continue;
+      applyDefEffect(eff, item.name || item._kind);
+    }
+
     // Active defender unit abilities (skip requiresLeaderAlive buffs if attached Leader was sniped!)
     const activeAbilities = (defender.abilities || []).filter((ab) => {
       if (!ab) return false;
@@ -432,6 +447,23 @@
     });
     for (const en of atkEnhancements) {
       applyOffEffect(en.effect || {}, en.name);
+    }
+
+    // Apply active Detachment Rules & Combat Stratagems (offensive or hybrid, gating charge & target keywords!)
+    const atkExtras = [
+      ...(atkOpts.detachmentRules || []),
+      ...(atkOpts.stratagems || [])
+    ];
+    for (const item of atkExtras) {
+      const eff = item && (item.combatEffect || item.effect);
+      if (!eff || !Object.keys(eff).length) continue;
+      const role = item.combatRole || item.role || 'both';
+      const ph = item.combatPhase || item.phase || 'both';
+      if (role !== 'attacker' && role !== 'both') continue;
+      if (ph !== 'both' && ph !== phase) continue;
+      if (item.requiresCharge && !atkOpts.charged) continue;
+      if (!passesTargetGate(eff)) continue;
+      applyOffEffect(eff, item.name || 'Detachment/Stratagem');
     }
 
     const allAbilities = mergeAbilityList(weapon.abilities, grantedAbilities);
@@ -1970,10 +2002,15 @@
     }
     const allEnh = [
       ...((atkOpts && atkOpts.enhancements) || []),
-      ...((defOpts && defOpts.enhancements) || [])
+      ...((defOpts && defOpts.enhancements) || []),
+      ...((atkOpts && atkOpts.detachmentRules) || []),
+      ...((defOpts && defOpts.detachmentRules) || []),
+      ...((atkOpts && atkOpts.stratagems) || []),
+      ...((defOpts && defOpts.stratagems) || [])
     ];
     for (const en of allEnh) {
-      if (en && en.effect && en.effect.fightsFirst) return true;
+      const eff = en && (en.combatEffect || en.effect);
+      if (eff && eff.fightsFirst) return true;
     }
     return false;
   }
@@ -2027,10 +2064,15 @@
     }
     const allEnh = [
       ...((atkOpts && atkOpts.enhancements) || []),
-      ...((defOpts && defOpts.enhancements) || [])
+      ...((defOpts && defOpts.enhancements) || []),
+      ...((atkOpts && atkOpts.detachmentRules) || []),
+      ...((defOpts && defOpts.detachmentRules) || []),
+      ...((atkOpts && atkOpts.stratagems) || []),
+      ...((defOpts && defOpts.stratagems) || [])
     ];
     for (const en of allEnh) {
-      if (en && en.effect && en.effect[key]) consider(en.effect[key]);
+      const eff = en && (en.combatEffect || en.effect);
+      if (eff && eff[key]) consider(eff[key]);
     }
     return best;
   }
@@ -2264,7 +2306,9 @@
       critHitOn: Number(baseOpts.critHitOn) || 6,
       critWoundOn: Number(baseOpts.critWoundOn) || 6,
       activeAbilities: baseOpts.activeAbilities || {},
-      enhancements: baseOpts.enhancements || []
+      enhancements: baseOpts.enhancements || [],
+      detachmentRules: baseOpts.detachmentRules || [],
+      stratagems: baseOpts.stratagems || []
     };
     return atk;
   }
@@ -2289,7 +2333,9 @@
       toughnessMod: Number(atkOptsA.toughnessMod) || 0,
       invOverride: atkOptsA.invOverride || null,
       activeAbilities: atkOptsA.activeAbilities || {},
-      enhancements: atkOptsA.enhancements || []
+      enhancements: atkOptsA.enhancements || [],
+      detachmentRules: atkOptsA.detachmentRules || [],
+      stratagems: atkOptsA.stratagems || []
     });
     const effDefB = computeEffectiveDefender(unitB, statPhase, defOptsB);
 
@@ -2377,7 +2423,9 @@
       toughnessMod: Number(atkOptsA.toughnessMod) || 0,
       invOverride: atkOptsA.invOverride || null,
       activeAbilities: atkOptsA.activeAbilities || {},
-      enhancements: atkOptsA.enhancements || []
+      enhancements: atkOptsA.enhancements || [],
+      detachmentRules: atkOptsA.detachmentRules || [],
+      stratagems: atkOptsA.stratagems || []
     };
     const atkOptsForB = {
       withinHalfRange: defOptsB.withinHalfRange !== undefined ? defOptsB.withinHalfRange : true,
@@ -2390,7 +2438,9 @@
       woundReroll: defOptsB.woundReroll || 'none',
       critHitOn: Number(defOptsB.critHitOn) || 6,
       activeAbilities: defOptsB.activeAbilities || {},
-      enhancements: defOptsB.enhancements || []
+      enhancements: defOptsB.enhancements || [],
+      detachmentRules: defOptsB.detachmentRules || [],
+      stratagems: defOptsB.stratagems || []
     };
 
     const firstSide = options.firstSide === 'B' ? 'B' : 'A';
@@ -2593,7 +2643,9 @@
       fnp: atkOpts.fnp || null,
       armorOfContempt: Boolean(atkOpts.armorOfContempt),
       activeAbilities: atkOpts.activeAbilities || {},
-      enhancements: (atkOpts.enhancements || []).filter((e) => e.role === 'defender' || e.role === 'both')
+      enhancements: atkOpts.enhancements || [],
+      detachmentRules: atkOpts.detachmentRules || [],
+      stratagems: atkOpts.stratagems || []
     });
     const effDefB = computeEffectiveDefender(defender, 'shooting', defOpts);
 

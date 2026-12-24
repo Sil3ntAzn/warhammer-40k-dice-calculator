@@ -1790,14 +1790,13 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
             continue
 
         # Update subject context when a new full sentence introduces a subject
-        if re.search(r"(?:ranged |melee )?attacks that target (?:this|that|the bearer'?s?) (?:unit|model|bearer)|when (?:a |an )?(?:ranged |melee )?attacks? (?:is|are) allocated to (?:this|that|the bearer'?s?) (?:unit|model|bearer)|each time (?:a |an )?(?:ranged |melee )?attacks? targets? (?:this|that|the bearer'?s?) (?:unit|model|bearer)", clow):
+        if re.search(r"(?:ranged |melee )?attacks? (?:that )?targets? (?:this|that|your|the bearer'?s?|friendly [^.]{1,40}) (?:unit|model|bearer)|when (?:a |an )?(?:ranged |melee )?attacks? (?:is|are) allocated to (?:this|that|your|the bearer'?s?) (?:unit|model|bearer)|each time (?:a |an )?(?:ranged |melee )?attacks? targets? (?:this|that|your|the bearer'?s?) (?:unit|model|bearer)", clow):
             ctx_mode = "def"
         elif re.search(r"that enemy unit (?:has|suffers|must|is)|enemy units within|enemy models within", clow) and not re.search(r"attacks that target that (?:enemy )?unit", clow):
             ctx_mode = "enemy_debuff"
-        elif re.search(r"(?:this unit's|this model's|the bearer's|that unit's|that model's|that weapon's|models in (?:this|that|the bearer's) unit'?s?)\s+(?:ranged |melee )?(?:attacks|weapons)|each time (?:a model in (?:this|that) unit|the bearer|this model) makes a(?:n)? (?:ranged |melee )?attack|(?:ranged|melee) weapons equipped by", clow):
+        elif re.search(r"(?:this unit's|this model's|the bearer's|that unit's|that model's|your unit's|that weapon's|models in (?:this|that|your|the bearer's) unit'?s?)\s+(?:ranged |melee )?(?:attacks|weapons)|each time (?:a model in (?:this|that|your) unit|the bearer|this model|an? [^.]{1,40} model from your army) makes a(?:n)? (?:ranged |melee )?attack|(?:ranged|melee) weapons equipped by", clow):
             ctx_mode = "off"
-        elif re.search(r"^(?:this unit|this model|the bearer|models in (?:this|that|the bearer's) unit)\s+(?:has|have|can|gains?)\b", clow):
-            # Could be offensive ("this unit has +1 to hit") or defensive ("this unit has Stealth / 4+ InSv / +1 W")
+        elif re.search(r"^(?:this unit|this model|the bearer|your unit|that unit|models in (?:this|that|your|the bearer's) unit)\s+(?:has|have|can|gains?)\b", clow):
             ctx_mode = "neutral"
 
         if ctx_mode == "enemy_debuff":
@@ -1812,7 +1811,7 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
             continue
 
         # --- A. DEFENSIVE PATTERNS (explicitly incoming attacks OR intrinsic defensive stats) ---
-        is_def_clause = ctx_mode == "def" or bool(re.search(r"(?:ranged |melee )?attacks? (?:that )?targets? (?:this|that|the bearer'?s?) (?:unit|model|bearer)", clow))
+        is_def_clause = ctx_mode == "def" or bool(re.search(r"(?:ranged |melee )?attacks? (?:that )?targets? (?:this|that|your|the bearer'?s?) (?:unit|model|bearer)", clow))
 
         if is_def_clause:
             if re.search(r"(?:s(?:trength)?\s+(?:characteristic\s+.*?is\s+)?greater than|higher than).*?(?:-1 to|subtract 1 from)\s+(?:the\s+)?wound rolls?", clow) or re.search(r"(?:-1 to|subtract 1 from)\s+(?:the\s+)?wound rolls?.*?strength.*?greater", clow):
@@ -2304,6 +2303,31 @@ FACTION_ARMY_RULE_TOGGLES = {
             "summary": "RR Hit 1s, RR Wound 1s",
             "description": "Imperial Knights Army Rule: Re-roll Hit rolls of 1 and Wound rolls of 1.",
             "effect": {"hitReroll": "ones", "woundReroll": "ones"},
+        },
+    ],
+    "cabal of sorcerers": [
+        {
+            "id": "ts-twist-of-fate", "name": "Cabal Ritual — Twist of Fate (AP -1)", "role": "attacker", "phase": "both",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "AP -1 (Ritual)",
+            "description": "Thousand Sons Army Rule (Cabal of Sorcerers): Improve AP of attacks targeting the afflicted enemy unit by 1 (or 2 on high roll).",
+            "effect": {"apMod": -1},
+        },
+        {
+            "id": "ts-destinys-ruin", "name": "Cabal Ritual — Destiny's Ruin (RR Hit 1s)", "role": "attacker", "phase": "both",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "RR Hit 1s (Ritual)",
+            "description": "Thousand Sons Army Rule (Cabal of Sorcerers): Re-roll Hit rolls of 1 against the targeted enemy unit.",
+            "effect": {"hitReroll": "ones"},
+        },
+    ],
+    "harbingers of dread": [
+        {
+            "id": "ck-harbingers-dread", "name": "Harbingers — Darkness / Dread (-1 Hit Def)", "role": "defender", "phase": "both",
+            "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
+            "summary": "-1 Hit (Def vs >18\" / Battle-Shocked)",
+            "description": "Chaos Knights Army Rule: Active Dread aura imposes -1 to Hit on incoming attacks from Battle-shocked or distant enemies.",
+            "effect": {"defHitPenalty": -1},
         },
     ],
 }
@@ -3235,6 +3259,70 @@ def compile_transports(cache_dir, factions_map, sources_map):
     return transports, fd_by_ds
 
 
+def _parse_stratagem_combat_effect(name, raw_html, sec, phase_str):
+    """Extract live Dice Arena combat effect from a Core or Detachment Stratagem's EFFECT section."""
+    eff_text = sec.get("effect") or ""
+    if not eff_text:
+        return None
+    # Prefer raw HTML fragment after EFFECT: so <li> bullets survive clause splitting!
+    m_eff = re.search(r"EFFECT\s*:\s*(.*)$", raw_html or "", flags=re.I | re.S)
+    eff_src = m_eff.group(1) if m_eff else eff_text
+    eff_src = re.split(r"RESTRICTIONS?\s*:", eff_src, maxsplit=1, flags=re.I)[0]
+    parsed = parse_11th_combat_effect(name, eff_src, is_enhancement=False)
+    # Explicit official Core Stratagem overrides where exact wording uses concise Core jargon
+    nlow = (name or "").strip().lower()
+    if nlow == "smokescreen":
+        parsed = {
+            "effect": {"grantStealth": True, "grantCover": True},
+            "role": "defender", "phase": "shooting",
+            "summary": "Ranged: Stealth & Benefit of Cover (BS -1)",
+            "requiresCharge": False,
+        }
+    elif nlow == "epic challenge":
+        parsed = {
+            "effect": {"grantAbilities": [{"id": "PRECISION"}]},
+            "role": "attacker", "phase": "fighting",
+            "summary": "Melee: [PRECISION] (Snipe Enemy Leader)",
+            "requiresCharge": False,
+        }
+    elif nlow == "go to ground":
+        parsed = {
+            "effect": {"grantInv": 6, "grantCover": True},
+            "role": "defender", "phase": "shooting",
+            "summary": "Ranged: 6++ Inv & Benefit of Cover",
+            "requiresCharge": False,
+        }
+    elif nlow == "armour of contempt":
+        parsed = {
+            "effect": {"armorOfContempt": True},
+            "role": "defender", "phase": "both",
+            "summary": "Worsen Incoming AP by 1",
+            "requiresCharge": False,
+        }
+
+    if not parsed.get("effect"):
+        return None
+
+    # Refine combatPhase using the Stratagem's official phase metadata when parser left 'both'
+    plow = (phase_str or "").lower()
+    cphase = parsed.get("phase") or "both"
+    if cphase == "both":
+        if "shooting" in plow and "fight" not in plow:
+            cphase = "shooting"
+        elif "fight" in plow and "shooting" not in plow:
+            cphase = "fighting"
+
+    out = {
+        "combatEffect": parsed["effect"],
+        "combatRole": parsed["role"],
+        "combatPhase": cphase,
+        "combatSummary": parsed["summary"] or _format_effect_summary(parsed["effect"], cphase),
+    }
+    if parsed.get("requiresCharge"):
+        out["requiresCharge"] = True
+    return out
+
+
 def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_by_ds, last_updated, enh_elig_map=None, enh_elig_by_waha=None, transports_map=None):
     """Compile all 11th Ed Core Stratagems, Army Rules, Detachments, Detachment Stratagems, Enhancements & Unit Cost Tiers."""
     enh_elig_map = enh_elig_map or {}
@@ -3254,16 +3342,21 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_b
             continue
         seen_core.add(name.lower())
         sec = parse_stratagem_sections(r.get("description") or "")
-        core_strats.append({
+        phase_str = strip_html(r.get("phase") or "Any phase")
+        st_obj = {
             "id": "core-st-" + slugify(name),
             "name": name,
             "cp": max(0, parse_int(r.get("cp_cost"), 1)),
             "type": "Core Stratagem",
             "turn": strip_html(r.get("turn") or "Either player's turn"),
-            "phase": strip_html(r.get("phase") or "Any phase"),
+            "phase": phase_str,
             "legend": strip_html(r.get("legend") or ""),
             **sec,
-        })
+        }
+        ce = _parse_stratagem_combat_effect(name, r.get("description") or "", sec, phase_str)
+        if ce:
+            st_obj.update(ce)
+        core_strats.append(st_obj)
     core_strats.sort(key=lambda x: (x["cp"], x["name"]))
 
     # 2. Stratagems & Enhancements indexed by detachment_id
@@ -3281,16 +3374,21 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_b
         if not name:
             continue
         sec = parse_stratagem_sections(r.get("description") or "")
-        st_by_det[did].append({
+        phase_str = strip_html(r.get("phase") or "Any phase")
+        st_obj = {
             "id": "st-" + slugify(did[-5:] + "-" + name)[:48],
             "name": name,
             "cp": max(0, parse_int(r.get("cp_cost"), 1)),
             "type": re.sub(r"^.*?[—–-]\s*", "", stype).strip() or "Stratagem",
             "turn": strip_html(r.get("turn") or "Either player's turn"),
-            "phase": strip_html(r.get("phase") or "Any phase"),
+            "phase": phase_str,
             "legend": strip_html(r.get("legend") or ""),
             **sec,
-        })
+        }
+        ce = _parse_stratagem_combat_effect(name, r.get("description") or "", sec, phase_str)
+        if ce:
+            st_obj.update(ce)
+        st_by_det[did].append(st_obj)
 
     en_by_det = defaultdict(list)
     for r in load_csv(cache_dir, "Enhancements.csv"):
@@ -3368,7 +3466,16 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_b
         rdesc = format_rich_text(r.get("description") or "")
         rleg = strip_html(r.get("legend") or "")
         if rname and rdesc:
-            da_by_det[did].append({"name": rname, "legend": rleg, "description": rdesc})
+            parsed_dr = parse_11th_combat_effect(rname, r.get("description") or "", is_enhancement=False)
+            rule_obj = {"name": rname, "legend": rleg, "description": rdesc}
+            if parsed_dr.get("effect"):
+                rule_obj["combatEffect"] = parsed_dr["effect"]
+                rule_obj["combatRole"] = parsed_dr["role"]
+                rule_obj["combatPhase"] = parsed_dr["phase"]
+                rule_obj["combatSummary"] = parsed_dr["summary"]
+                if parsed_dr.get("requiresCharge"):
+                    rule_obj["requiresCharge"] = True
+            da_by_det[did].append(rule_obj)
 
     # Include any Matched Play detachments in Detachments.csv that might not have a row in Detachment_abilities.csv
     for did, info in det_csv_info.items():

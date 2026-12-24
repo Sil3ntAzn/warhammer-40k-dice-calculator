@@ -6032,3 +6032,103 @@ html, body {
 .enh-chip.has-fx {
   border-color: rgba(234, 179, 8, 0.5);
 }
+
+/* =========================================================================
+   DICE ARENA DETACHMENT RULES, COMBAT STRATAGEMS & UNIT B DUEL OFFENSE
+   ========================================================================= */
+.arena-det-box {
+  background: var(--card-subtle);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.arena-det-box.has-active {
+  border-color: rgba(234, 179, 8, 0.45);
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.06), var(--card-subtle));
+}
+.arena-det-select-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.arena-det-select {
+  width: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  padding: 6px 9px;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: inherit;
+}
+.arena-det-rules-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.det-rule-chip {
+  width: 100%;
+  justify-content: flex-start;
+}
+.det-ref-pill {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  width: 100%;
+}
+.det-ref-pill strong {
+  color: var(--fg);
+}
+.strat-chip-group {
+  margin-top: 2px;
+}
+.strat-chip:not(.on):not(.def-on) {
+  border-style: dashed;
+}
+.strat-cp-badge {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.2);
+  color: var(--primary);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+.strat-cp-total {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  color: var(--primary);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+.ab-trig-pill.core-st {
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--info);
+  border-color: rgba(56, 189, 248, 0.35);
+}
+.ab-trig-pill.det-st {
+  background: rgba(249, 115, 22, 0.14);
+  color: #fb923c;
+  border-color: rgba(249, 115, 22, 0.38);
+}
+.arena-duel-off-box {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.06), var(--card-subtle));
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 9px;
+  padding: 8px 10px;
+  margin-top: 10px;
+}

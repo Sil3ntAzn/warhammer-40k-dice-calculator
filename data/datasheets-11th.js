@@ -1028,6 +1028,99 @@
     }
   ];
 
+  // Ensure every single one of the 58 hand-crafted flagship units also exposes its official
+  // optional 11th Edition Faction Army Rule toggles (matching all 948 Wahapedia roster units!).
+  const FLAGSHIP_ARMY_RULES_BY_FACTION = {
+    'Space Marines': [
+      { id: 'oath-of-moment', name: 'Oath of Moment (Hit Re-roll)', role: 'attacker', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'RR Hits', description: 'Space Marines Army Rule: Re-roll Hit rolls targeting your Oath of Moment target.', effect: { hitReroll: 'failed' } },
+      { id: 'oath-codex-wound', name: 'Oath of Moment (+1 Wound)', role: 'attacker', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: '+1 Wound', description: 'Space Marines Army Rule: +1 to Wound rolls against your Oath of Moment target.', effect: { woundMod: 1 } },
+      { id: 'sm-devastator-doctrine', name: 'Devastator Doctrine ([ASSAULT])', role: 'attacker', phase: 'shooting', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'Ranged: [ASSAULT]', description: '11th Ed Combat Doctrines: This unit\'s ranged attacks gain [ASSAULT].', effect: { grantAbilities: [{ id: 'ASSAULT' }] } }
+    ],
+    'Orks': [
+      { id: 'waaagh-riled-up', name: 'Waaagh! — Riled Up (5++ Inv)', role: 'both', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: '5++ Inv, Ranged [ASSAULT]', description: '11th Ed Orks Army Rule: While Riled Up, this unit has 5+ Invulnerable Save and ranged attacks have [ASSAULT].', effect: { grantInv: 5, grantAbilities: [{ id: 'ASSAULT' }] } }
+    ],
+    'Chaos Space Marines': [
+      { id: 'dark-pacts-sustained', name: 'Dark Pacts — Sustained Hits 1', role: 'attacker', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: '[SUSTAINED HITS 1]', description: 'Chaos Space Marines Army Rule: Weapons gain [SUSTAINED HITS 1] until end of phase.', effect: { grantAbilities: [{ id: 'SUSTAINED HITS', value: 1 }] } },
+      { id: 'dark-pacts-lethal', name: 'Dark Pacts — Lethal Hits', role: 'attacker', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: '[LETHAL HITS]', description: 'Chaos Space Marines Army Rule: Weapons gain [LETHAL HITS] until end of phase.', effect: { grantAbilities: [{ id: 'LETHAL HITS' }] } }
+    ],
+    'World Eaters': [
+      { id: 'khorne-sustained', name: 'Blessings — Martial Excellence', role: 'attacker', phase: 'fighting', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'Melee: [SUSTAINED HITS 1]', description: 'World Eaters Army Rule: Melee weapons gain [SUSTAINED HITS 1].', effect: { grantAbilities: [{ id: 'SUSTAINED HITS', value: 1 }] } },
+      { id: 'khorne-lethal', name: 'Blessings — Warp Blades', role: 'attacker', phase: 'fighting', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'Melee: [LETHAL HITS]', description: 'World Eaters Army Rule: Melee weapons gain [LETHAL HITS].', effect: { grantAbilities: [{ id: 'LETHAL HITS' }] } },
+      { id: 'khorne-fod', name: 'Blessings — Total Carnage', role: 'both', phase: 'fighting', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'Fight on Death 4+', description: 'World Eaters Army Rule: Destroyed models that have not fought can Fight on Death on a 4+.', effect: { fightOnDeathOn: 4 } }
+    ],
+    'Death Guard': [
+      { id: 'nurgles-gift-afflicted', name: 'Nurgle\'s Gift — Afflicted (-1 T)', role: 'attacker', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: '-1 Target T', description: 'Death Guard Army Rule: Afflicted enemy units within Contagion Range suffer -1 Toughness.', effect: { targetToughnessMod: -1 } },
+      { id: 'nurgles-gift-skullsquirm', name: 'Nurgle\'s Gift — Rattlejoint (AP -1)', role: 'attacker', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'AP -1 vs Afflicted', description: 'Death Guard Army Rule (Rattlejoint Ague): Worsen Afflicted target\'s Save by 1 (AP -1).', effect: { apMod: -1 } }
+    ],
+    'Thousand Sons': [
+      { id: 'ts-twist-of-fate', name: 'Cabal Ritual — Twist of Fate (AP -1)', role: 'attacker', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'AP -1 (Ritual)', description: 'Thousand Sons Army Rule (Cabal of Sorcerers): Improve AP of attacks targeting the afflicted enemy unit by 1.', effect: { apMod: -1 } },
+      { id: 'ts-destinys-ruin', name: 'Cabal Ritual — Destiny\'s Ruin (RR Hit 1s)', role: 'attacker', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'RR Hit 1s (Ritual)', description: 'Thousand Sons Army Rule (Cabal of Sorcerers): Re-roll Hit rolls of 1 against the targeted enemy unit.', effect: { hitReroll: 'ones' } }
+    ],
+    'Adeptus Custodes': [
+      { id: 'katah-dacatarai', name: 'Martial Ka\'tah — Dacatarai', role: 'attacker', phase: 'fighting', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'Melee: [SUSTAINED HITS 1]', description: 'Adeptus Custodes Army Rule: Melee weapons gain [SUSTAINED HITS 1] while in Dacatarai stance.', effect: { grantAbilities: [{ id: 'SUSTAINED HITS', value: 1 }] } },
+      { id: 'katah-rendax', name: 'Martial Ka\'tah — Rendax', role: 'attacker', phase: 'fighting', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'Melee: [LETHAL HITS]', description: 'Adeptus Custodes Army Rule: Melee weapons gain [LETHAL HITS] while in Rendax stance.', effect: { grantAbilities: [{ id: 'LETHAL HITS' }] } }
+    ],
+    'Astra Militarum': [
+      { id: 'am-order-take-aim', name: 'Order: Take Aim! (+1 BS)', role: 'attacker', phase: 'shooting', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'Ranged: +1 BS', description: 'Astra Militarum Order: Improve Ballistic Skill of ranged weapons by 1.', effect: { bsImprove: 1 } },
+      { id: 'am-order-fix-bayonets', name: 'Order: Fix Bayonets! (+1 WS)', role: 'attacker', phase: 'fighting', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'Melee: +1 WS', description: 'Astra Militarum Order: Improve Weapon Skill of melee weapons by 1.', effect: { wsImprove: 1 } }
+    ],
+    'Adeptus Mechanicus': [
+      { id: 'adm-protector', name: 'Protector Imperative (+1 BS, Heavy)', role: 'both', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: '+1 BS, [HEAVY]', description: 'Adeptus Mechanicus Army Rule: Ranged weapons improve BS by 1 and gain [HEAVY].', effect: { bsImprove: 1, grantAbilities: [{ id: 'HEAVY' }] } },
+      { id: 'adm-conqueror', name: 'Conqueror Imperative (+1 WS, AP -1)', role: 'attacker', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: '+1 WS, AP -1, [ASSAULT]', description: 'Adeptus Mechanicus Army Rule: Melee improves WS by 1, ranged gains [ASSAULT], and attacks improve AP by 1.', effect: { wsImprove: 1, apMod: -1, grantAbilities: [{ id: 'ASSAULT' }] } }
+    ],
+    'Drukhari': [
+      { id: 'dru-pfp-empowered', name: 'Power from Pain — Empowered', role: 'attacker', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'RR Hits', description: 'Drukhari Army Rule: Spend a Pain Token to Empower this unit and re-roll Hit rolls.', effect: { hitReroll: 'failed' } }
+    ],
+    'Tyranids': [
+      { id: 'tyranid-synapse', name: 'Synapse Range (+1 S Melee)', role: 'attacker', phase: 'fighting', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'Melee: +1 S', description: 'Tyranids Army Rule: While within 6" of a friendly Synapse model, add 1 to melee Strength.', effect: { strengthMod: 1 } }
+    ],
+    'T\'au Empire': [
+      { id: 'tau-ftgg-guided', name: 'For the Greater Good — Guided', role: 'attacker', phase: 'shooting', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'Ranged: +1 BS, [IGNORES COVER]', description: 'T\'au Empire Army Rule: Guided unit shooting a Spotted enemy improves BS by 1 and gains [IGNORES COVER].', effect: { bsImprove: 1, grantAbilities: [{ id: 'IGNORES COVER' }] } }
+    ],
+    'Leagues of Votann': [
+      { id: 'lov-hostile-acq', name: 'Hostile Acquisition (+1 Hit)', role: 'attacker', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: '+1 Hit', description: 'Leagues of Votann Army Rule (<7 YP): +1 to Hit rolls against enemy units within range of an objective.', effect: { hitMod: 1 } },
+      { id: 'lov-fortify-takeover', name: 'Fortify Takeover (-1 Wound if S>T)', role: 'defender', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: '-1 Wound if S>T', description: 'Leagues of Votann Army Rule (7+ YP): Incoming attacks with S > T suffer -1 to Wound rolls.', effect: { woundModIfSGtT: -1 } }
+    ],
+    'Imperial Knights': [
+      { id: 'ik-lay-low', name: 'Code Chivalric — Lay Low the Tyrants', role: 'attacker', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'RR Hit 1s, RR Wound 1s', description: 'Imperial Knights Army Rule: Re-roll Hit rolls of 1 and Wound rolls of 1.', effect: { hitReroll: 'ones', woundReroll: 'ones' } }
+    ],
+    'Chaos Knights': [
+      { id: 'ck-harbingers-dread', name: 'Harbingers — Darkness / Dread (-1 Hit Def)', role: 'defender', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: '-1 Hit (Def)', description: 'Chaos Knights Army Rule: Active Dread aura imposes -1 to Hit on incoming attacks from Battle-shocked or distant enemies.', effect: { defHitPenalty: -1 } }
+    ]
+  };
+
+  for (const u of OFFICIAL_DATASHEETS) {
+    const tmpls = FLAGSHIP_ARMY_RULES_BY_FACTION[u.faction];
+    if (!tmpls || !tmpls.length) continue;
+    u.abilities = u.abilities || [];
+    const existingIds = new Set(u.abilities.map((a) => a.id));
+    const existingNames = u.abilities.map((a) => String(a.name || '').toLowerCase());
+    for (const t of tmpls) {
+      if (existingIds.has(t.id)) {
+        const match = u.abilities.find((a) => a.id === t.id);
+        if (match) match.isArmyRule = true;
+        continue;
+      }
+      // Avoid duplicating semantically identical hand-crafted flagship army toggles (e.g. tau-guided, tyranid-synapse, custodes-katah, adm-protector)
+      const tKey = t.name.split('—')[0].split('(')[0].trim().toLowerCase();
+      const tFullPrefix = t.name.split('(')[0].trim().toLowerCase();
+      const matchedExisting = u.abilities.find((a) => {
+        const nm = String(a.name || '').toLowerCase();
+        if (nm.includes(tFullPrefix)) return true;
+        if (tKey.length >= 6 && nm.includes(tKey) && !t.id.startsWith('oath-') && !t.id.startsWith('dark-pacts-') && !t.id.startsWith('khorne-') && !t.id.startsWith('katah-') && !t.id.startsWith('nurgles-gift') && !t.id.startsWith('am-order-') && !t.id.startsWith('ts-')) {
+          return true;
+        }
+        return false;
+      });
+      if (matchedExisting) {
+        matchedExisting.isArmyRule = true;
+        continue;
+      }
+      u.abilities.push(JSON.parse(JSON.stringify(t)));
+      existingIds.add(t.id);
+    }
+  }
+
   return {
     FACTION_META,
     OFFICIAL_DATASHEETS

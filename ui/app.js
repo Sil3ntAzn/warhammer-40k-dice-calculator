@@ -143,11 +143,30 @@
         critWoundOn: 6,
         fightOnDeathOn: null,
         activeAbilities: {},
-        enhancements: []
+        enhancements: [],
+        detachmentId: null,
+        detachmentRuleOn: true,
+        detachmentRules: [],
+        activeStratagemIds: [],
+        stratagems: []
       },
       defender: {
         models: 1,
         woundedFirstModelHp: null,
+        withinHalfRange: true,
+        movedLe3: false,
+        charged: true,
+        indirectFire: false,
+        indirectSpotted: true,
+        lethalMode: 'optimal',
+        hitMod: 0,
+        woundMod: 0,
+        strengthMod: 0,
+        apMod: 0,
+        hitReroll: 'none',
+        woundReroll: 'none',
+        critHitOn: 6,
+        critWoundOn: 6,
         inCover: false,
         stealth: false,
         armorOfContempt: false,
@@ -158,7 +177,12 @@
         invOverride: null,
         fightOnDeathOn: null,
         activeAbilities: {},
-        enhancements: []
+        enhancements: [],
+        detachmentId: null,
+        detachmentRuleOn: true,
+        detachmentRules: [],
+        activeStratagemIds: [],
+        stratagems: []
       },
       charge: {
         enabled: false,
@@ -203,6 +227,7 @@
   }
 
   function loadAttacker(id, preserveOptions) {
+    const prevFaction = state.attacker ? state.attacker.faction : null;
     const unit = deepClone(getCatalogUnit(id));
     unit._baseModels = Math.max(1, Number(unit.models) || 1);
     (unit.weapons || []).forEach((w) => {
@@ -218,6 +243,12 @@
     if (!preserveOptions) {
       state.options.attacker.activeAbilities = initAbilityMap(unit, 'attacker');
       state.options.attacker.enhancements = [];
+      if (prevFaction && prevFaction !== unit.faction) {
+        state.options.attacker.detachmentId = null;
+        state.options.attacker.detachmentRuleOn = true;
+        state.options.attacker.detachmentRules = [];
+        state.options.attacker.activeStratagemIds = (state.options.attacker.activeStratagemIds || []).filter((sid) => String(sid).startsWith('core-st-'));
+      }
     }
   }
 
@@ -321,6 +352,7 @@
   }
 
   function loadDefender(id, preserveOptions) {
+    const prevFaction = state.defender ? state.defender.faction : null;
     const unit = deepClone(getCatalogUnit(id));
     state.defenderId = unit.id;
     state.defenderLeaderId = null;
@@ -334,6 +366,12 @@
       state.options.defender.woundedFirstModelHp = unit.stats.W;
       state.options.defender.activeAbilities = initAbilityMap(unit, 'defender');
       state.options.defender.enhancements = [];
+      if (prevFaction && prevFaction !== unit.faction) {
+        state.options.defender.detachmentId = null;
+        state.options.defender.detachmentRuleOn = true;
+        state.options.defender.detachmentRules = [];
+        state.options.defender.activeStratagemIds = (state.options.defender.activeStratagemIds || []).filter((sid) => String(sid).startsWith('core-st-'));
+      }
     } else {
       state.options.defender.models = Math.max(1, Number(unit.models) || 1);
       state.options.defender.woundedFirstModelHp = unit.stats.W;
@@ -636,6 +674,8 @@
   }
 
   function recomputeAndRender(autoPlayArena) {
+    syncSideDetachmentAndStratagems('attacker');
+    syncSideDetachmentAndStratagems('defender');
     const isDuel = isDuelMode(state.mode);
     const volleyMode = getVolleyMode(state.mode);
     state.simResults = ENGINE.simulateCombat({
@@ -694,6 +734,8 @@
       recomputeAndRender(true);
       return;
     }
+    syncSideDetachmentAndStratagems('attacker');
+    syncSideDetachmentAndStratagems('defender');
     const isDuel = isDuelMode(state.mode);
     const volleyMode = getVolleyMode(state.mode);
     state.lastRoll = ENGINE.rollLiveCombat({
@@ -1571,7 +1613,7 @@
   const ARMY_RULE_ID_PREFIXES = [
     'oath-', 'dark-pacts-', 'waaagh-', 'katah-', 'khorne-', 'nurgles-gift',
     'tyranid-synapse', 'tau-ftgg', 'adm-protector', 'adm-conqueror', 'am-order-',
-    'dru-pfp', 'lov-', 'ik-lay-low', 'sm-devastator'
+    'dru-pfp', 'lov-', 'ik-lay-low', 'sm-devastator', 'ts-', 'ck-'
   ];
 
   function isArmyRuleAbility(ab) {
@@ -1682,7 +1724,7 @@
       const isDefRole = role === 'defender';
       const isOffRole = role === 'attacker';
       const duelOnlyInOneWay = !isDuel && ((isAtk && isDefRole) || (!isAtk && isOffRole));
-      const chargedState = isAtk ? Boolean(opts && opts.charged) : true;
+      const chargedState = opts && opts.charged !== undefined ? Boolean(opts.charged) : true;
       const disabledByCharge = Boolean(ab.requiresCharge && !chargedState);
       const effPill = formatAbilityEffectPill(ab);
       const showPill = effPill && !ab.name.toLowerCase().includes(effPill.toLowerCase().slice(0, 12));
@@ -1759,6 +1801,254 @@
   }
 
   // =========================================================================
+  // 5D. DETACHMENT RULES & COMBAT STRATAGEMS FOR DICE ARENA
+  // =========================================================================
+  function getArenaDetachmentsForFaction(faction) {
+    const all = (CODEX && CODEX.DETACHMENTS) || [];
+    const isSmCh = SM_CHAPTER_NAMES.has(faction);
+    const matching = all.filter((d) => d && (d.faction === faction || (isSmCh && d.isSpaceMarineCodex)));
+    matching.sort((a, b) => {
+      const ownA = a.faction === faction ? 0 : 1;
+      const ownB = b.faction === faction ? 0 : 1;
+      if (ownA !== ownB) return ownA - ownB;
+      const liveA = ((a.rules || []).some((r) => r && r.combatEffect) ? 0 : 1);
+      const liveB = ((b.rules || []).some((r) => r && r.combatEffect) ? 0 : 1);
+      if (liveA !== liveB) return liveA - liveB;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+    return matching;
+  }
+
+  function getArenaCoreCombatStratagems() {
+    return ((CODEX && CODEX.CORE_STRATAGEMS) || []).filter((s) => s && s.combatEffect && Object.keys(s.combatEffect).length > 0);
+  }
+
+  function syncSideDetachmentAndStratagems(side) {
+    const unit = side === 'attacker' ? state.attacker : state.defender;
+    const opts = side === 'attacker' ? state.options.attacker : state.options.defender;
+    if (!unit || !opts) return;
+
+    const dets = getArenaDetachmentsForFaction(unit.faction);
+    const det = opts.detachmentId ? dets.find((d) => d.id === opts.detachmentId) : null;
+    if (!det) {
+      opts.detachmentId = null;
+      opts.detachmentRules = [];
+    } else if (opts.detachmentRuleOn === false) {
+      opts.detachmentRules = [];
+    } else {
+      opts.detachmentRules = (det.rules || []).filter((r) => r && r.combatEffect && Object.keys(r.combatEffect).length > 0);
+    }
+
+    const coreLive = getArenaCoreCombatStratagems();
+    const detLive = det ? (det.stratagems || []).filter((s) => s && s.combatEffect && Object.keys(s.combatEffect).length > 0) : [];
+    const stratById = new Map([...detLive, ...coreLive].map((s) => [s.id, s]));
+    const keptIds = [];
+    const activeStrats = [];
+    for (const sid of (opts.activeStratagemIds || [])) {
+      const found = stratById.get(sid);
+      if (found && !keptIds.includes(sid)) {
+        keptIds.push(sid);
+        activeStrats.push(found);
+      }
+    }
+    opts.activeStratagemIds = keptIds;
+    opts.stratagems = activeStrats;
+  }
+
+  function formatStratagemLabel(name) {
+    const s = String(name || '').trim();
+    if (!s) return 'Stratagem';
+    if (s === s.toUpperCase() && s.length > 4) {
+      return s.toLowerCase().replace(/(^|[\s\-/'])([a-z])/g, (_, sep, ch) => sep + ch.toUpperCase());
+    }
+    return s;
+  }
+
+  function renderDetachmentAndStratagemsHTML(side, unit, opts) {
+    if (!unit || !opts) return '';
+    const isAtk = side === 'attacker';
+    const isDuel = isDuelMode(state.mode);
+    const dets = getArenaDetachmentsForFaction(unit.faction);
+    const activeDet = opts.detachmentId ? dets.find((d) => d.id === opts.detachmentId) : null;
+    const ownDets = dets.filter((d) => d.faction === unit.faction);
+    const sharedSmDets = dets.filter((d) => d.faction !== unit.faction);
+
+    const coreLive = getArenaCoreCombatStratagems();
+    const detAllStrats = activeDet ? (activeDet.stratagems || []) : [];
+    const detLiveStrats = detAllStrats.filter((s) => s && s.combatEffect && Object.keys(s.combatEffect).length > 0);
+    const detRefStrats = detAllStrats.filter((s) => s && (!s.combatEffect || !Object.keys(s.combatEffect).length));
+    const activeSet = new Set(opts.activeStratagemIds || []);
+    const activeCpTotal = (opts.stratagems || []).reduce((sum, s) => sum + (Number(s.cp) || 1), 0);
+
+    const buildOptText = (d) => {
+      const liveRule = (d.rules || []).find((r) => r && r.combatSummary);
+      const liveStratCnt = (d.stratagems || []).filter((s) => s && s.combatEffect && Object.keys(s.combatEffect).length > 0).length;
+      const tail = liveRule
+        ? ` · ⚡ ${liveRule.combatSummary}`
+        : (liveStratCnt ? ` · ${liveStratCnt} combat strat${liveStratCnt === 1 ? '' : 's'}` : '');
+      return `${d.name} (${d.dp || 1} DP)${tail}`;
+    };
+
+    const renderStratChip = (s, isCore) => {
+      const on = activeSet.has(s.id);
+      const role = s.combatRole || 'both';
+      const isDefRole = role === 'defender';
+      const isOffRole = role === 'attacker';
+      const duelOnlyInOneWay = !isDuel && ((isAtk && isDefRole) || (!isAtk && isOffRole));
+      const roleIcon = isDefRole ? '🛡️' : (isOffRole ? '⚔️' : '⚔️🛡️');
+      const onCls = on ? (isDefRole || (!isAtk && !isOffRole) ? 'def-on' : 'on') : '';
+      const tipParts = [
+        `${s.name} (${s.cp || 1} CP · ${s.type || 'Stratagem'})`,
+        s.when ? `WHEN: ${s.when}` : '',
+        s.target ? `TARGET: ${s.target}` : '',
+        s.effect ? `EFFECT: ${s.effect}` : '',
+        s.combatSummary ? `Live Dice Effect: ${s.combatSummary}` : ''
+      ].filter(Boolean);
+      return `
+        <button type="button" class="toggle-chip ab-chip-rich strat-chip ${onCls} ${duelOnlyInOneWay ? 'ab-duel-tag' : ''}" data-arena-strat="${esc(s.id)}" data-arena-side="${side}" title="${esc(tipParts.join(' · '))}">
+          <span class="dot"></span>
+          <span class="strat-cp-badge">${Number(s.cp) || 1}CP</span>
+          <span class="ab-role-ico" aria-hidden="true">${roleIcon}</span>
+          <span class="ab-chip-name">${esc(formatStratagemLabel(s.name))}</span>
+          ${s.combatSummary ? `<span class="ab-eff-pill">${esc(s.combatSummary)}</span>` : ''}
+          <span class="ab-trig-pill ${isCore ? 'core-st' : 'det-st'}">${isCore ? 'CORE' : 'DET'}</span>
+          ${duelOnlyInOneWay ? `<span class="ab-duel-mini">Duel</span>` : ''}
+        </button>
+      `;
+    };
+
+    const liveRules = activeDet ? (activeDet.rules || []).filter((r) => r && r.combatEffect && Object.keys(r.combatEffect).length > 0) : [];
+    const refRules = activeDet ? (activeDet.rules || []).filter((r) => r && (!r.combatEffect || !Object.keys(r.combatEffect).length)) : [];
+
+    return `
+      <div class="arena-det-box ${activeDet || activeCpTotal > 0 ? 'has-active' : ''}">
+        <div class="section-subhead ab-band-head" style="margin-top:0 !important;">
+          <span>🏛️ Detachment Rule &amp; Combat Stratagems</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            ${activeCpTotal > 0 ? `<span class="strat-cp-total">⚡ ${activeCpTotal} CP Active</span>` : '<span class="ab-band-hint">11th Ed Detachments + Core &amp; Detachment Stratagems</span>'}
+            ${(activeDet || activeCpTotal > 0) ? `<button type="button" class="btn btn-xs" data-arena-det-clear="${side}" style="color:var(--danger);">Clear</button>` : ''}
+          </div>
+        </div>
+
+        <div class="arena-det-select-row">
+          <select class="arena-det-select" data-arena-det-select="${side}" aria-label="Select ${esc(unit.faction)} Detachment for ${isAtk ? 'Unit A' : 'Unit B'}">
+            <option value="">None (Core Stratagems Only)</option>
+            ${ownDets.length ? `
+              <optgroup label="★ ${esc(unit.faction)} Detachments (${ownDets.length})">
+                ${ownDets.map((d) => `<option value="${esc(d.id)}" ${d.id === opts.detachmentId ? 'selected' : ''}>${esc(buildOptText(d))}</option>`).join('')}
+              </optgroup>
+            ` : ''}
+            ${sharedSmDets.length ? `
+              <optgroup label="Codex: Space Marines Detachments (${sharedSmDets.length})">
+                ${sharedSmDets.map((d) => `<option value="${esc(d.id)}" ${d.id === opts.detachmentId ? 'selected' : ''}>${esc(buildOptText(d))}</option>`).join('')}
+              </optgroup>
+            ` : ''}
+          </select>
+        </div>
+
+        ${activeDet ? `
+          <div class="arena-det-rules-row">
+            ${liveRules.map((r) => {
+              const on = opts.detachmentRuleOn !== false;
+              const role = r.combatRole || 'both';
+              const isDefRole = role === 'defender';
+              const isOffRole = role === 'attacker';
+              const roleIcon = isDefRole ? '🛡️' : (isOffRole ? '⚔️' : '⚔️🛡️');
+              const onCls = on ? (isDefRole || (!isAtk && !isOffRole) ? 'def-on' : 'on') : '';
+              return `
+                <button type="button" class="toggle-chip ab-chip-rich det-rule-chip ${onCls}" data-arena-det-rule-toggle="${side}" title="${esc(`${r.name}: ${r.text || ''}${r.combatSummary ? ` · Live Dice Effect: ${r.combatSummary}` : ''}`)}">
+                  <span class="dot"></span>
+                  <span class="ab-role-ico" aria-hidden="true">${roleIcon}</span>
+                  <span class="ab-chip-name">${esc(r.name)}</span>
+                  ${r.combatSummary ? `<span class="ab-eff-pill">${esc(r.combatSummary)}</span>` : ''}
+                  <span class="ab-trig-pill army">DETACHMENT RULE</span>
+                </button>
+              `;
+            }).join('')}
+            ${refRules.map((r) => `
+              <div class="det-ref-pill" title="${esc(r.text || '')}">
+                📖 <strong>${esc(r.name)}:</strong> <span>${esc((r.text || '').slice(0, 150))}${(r.text || '').length > 150 ? '…' : ''}</span>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+
+        <div class="toggle-group ab-toggle-group strat-chip-group">
+          ${detLiveStrats.map((s) => renderStratChip(s, false)).join('')}
+          ${coreLive.map((s) => renderStratChip(s, true)).join('')}
+        </div>
+
+        ${detRefStrats.length ? `
+          <details class="ab-ref-drawer" style="margin-top:4px;">
+            <summary>
+              <span>📖 Other ${esc(activeDet.name)} Stratagems (${detRefStrats.length})</span>
+              <span class="ab-band-hint">Movement, Deep Strike &amp; tactical utility</span>
+            </summary>
+            <div class="ab-ref-list">
+              ${detRefStrats.map((s) => `
+                <div class="ab-ref-item">
+                  <strong>${esc(formatStratagemLabel(s.name))} (${Number(s.cp) || 1} CP)</strong>
+                  <span>${esc(s.effect || s.when || '')}</span>
+                </div>
+              `).join('')}
+            </div>
+          </details>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function bindDetachmentAndStratagemsEvents(panel, side) {
+    const opts = side === 'attacker' ? state.options.attacker : state.options.defender;
+    const unit = side === 'attacker' ? state.attacker : state.defender;
+    const sel = panel.querySelector(`[data-arena-det-select="${side}"]`);
+    if (sel) {
+      sel.addEventListener('change', (e) => {
+        const nextId = e.target.value || null;
+        opts.detachmentId = nextId;
+        opts.detachmentRuleOn = true;
+        opts.activeStratagemIds = (opts.activeStratagemIds || []).filter((sid) => String(sid).startsWith('core-st-'));
+        syncSideDetachmentAndStratagems(side);
+        recomputeAndRender(false);
+        if (nextId) {
+          const det = getArenaDetachmentsForFaction(unit.faction).find((d) => d.id === nextId);
+          if (det) showToast(`🏛️ Active Detachment (${side === 'attacker' ? 'Unit A' : 'Unit B'}): ${det.name}`);
+        }
+      });
+    }
+    panel.querySelectorAll(`[data-arena-det-rule-toggle="${side}"]`).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        opts.detachmentRuleOn = opts.detachmentRuleOn === false;
+        recomputeAndRender(false);
+      });
+    });
+    panel.querySelectorAll(`[data-arena-strat][data-arena-side="${side}"]`).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sid = btn.dataset.arenaStrat;
+        const cur = Array.isArray(opts.activeStratagemIds) ? opts.activeStratagemIds : [];
+        if (cur.includes(sid)) {
+          opts.activeStratagemIds = cur.filter((x) => x !== sid);
+        } else {
+          opts.activeStratagemIds = [...cur, sid];
+        }
+        recomputeAndRender(false);
+      });
+    });
+    const clearBtn = panel.querySelector(`[data-arena-det-clear="${side}"]`);
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        opts.detachmentId = null;
+        opts.detachmentRuleOn = true;
+        opts.detachmentRules = [];
+        opts.activeStratagemIds = [];
+        opts.stratagems = [];
+        recomputeAndRender(false);
+        showToast(`Cleared Detachment & Stratagems on ${side === 'attacker' ? 'Unit A' : 'Unit B'}`);
+      });
+    }
+  }
+
+  // =========================================================================
   // 6. ATTACKER DATASHEET PANEL (LIVE MODEL + LIVE WEAPON PROFILE DIFFS)
   // =========================================================================
   function renderAttackerPanel() {
@@ -1775,7 +2065,9 @@
       fnp: o.fnp || null,
       armorOfContempt: Boolean(o.armorOfContempt),
       activeAbilities: o.activeAbilities || {},
-      enhancements: o.enhancements || []
+      enhancements: o.enhancements || [],
+      detachmentRules: o.detachmentRules || [],
+      stratagems: o.stratagems || []
     });
     const aTChg = effDefA.effT !== effDefA.baseT;
     const aSvChg = effDefA.effSv !== effDefA.baseSv;
@@ -1906,6 +2198,9 @@
           ? `<span style="font-size:12px;color:var(--dim);">No enhancements equipped — click <strong>＋ Add Enhancement</strong> (${atkEnhElig.eligibleCount} official 11th Ed eligible${isDuel ? ' · Off + Def' : ''}).</span>`
           : `<span class="enh-inelig-note">🚫 ${esc(atkEnhElig.reason)}</span>`)}
       </div>
+
+      <!-- 11th Edition Detachment Rule & Combat Stratagems (Unit A) -->
+      ${renderDetachmentAndStratagemsHTML('attacker', u, o)}
 
       <!-- Tactical Conditions Bar (Clean Beginner-Friendly Essentials + Dual-Unit 11th Ed Cover!) -->
       <div class="section-subhead">
@@ -2272,6 +2567,7 @@
 
     bindArenaWargearEvents(panel, 'attacker');
     bindFiringDeckEvents(panel, 'attacker');
+    bindDetachmentAndStratagemsEvents(panel, 'attacker');
 
     panel.querySelectorAll('[data-w-toggle]').forEach((cb) => {
       cb.addEventListener('change', () => {
@@ -2481,6 +2777,9 @@
       </div>`;
       })()}
 
+      <!-- 11th Edition Detachment Rule & Combat Stratagems (Unit B) -->
+      ${renderDetachmentAndStratagemsHTML('defender', u, o)}
+
       <!-- 11th Edition Defensive Rules & Modifiers -->
       <div class="section-subhead">
         <span>11th Edition Defensive Rules</span>
@@ -2603,10 +2902,92 @@
         }).join('')}
       </div>
 
+      ${isDuelMode(state.mode) ? (() => {
+        const showShootCond = state.mode !== 'melee-duel';
+        const showMeleeCond = state.mode !== 'shoot-duel';
+        const advDefOffOpen = o.hitMod !== 0 || o.woundMod !== 0 || o.hitReroll !== 'none' || o.woundReroll !== 'none' || o.critHitOn !== 6 || o.lethalMode !== 'optimal';
+        return `
+        <div class="arena-duel-off-box">
+          <div class="section-subhead" style="margin-top:0;">
+            <span>⚔️ Unit B Offensive Conditions (${esc(state.mode === 'shoot-duel' ? 'Shoot Duel' : (state.mode === 'melee-duel' ? 'Fight Duel' : 'Full Duel'))})</span>
+            <span style="font-size:11px;color:var(--info);font-weight:700;">Live return-fire &amp; counter-attack buffs</span>
+          </div>
+          <div class="toggle-group">
+            ${showShootCond ? `
+              <button type="button" class="toggle-chip ${o.withinHalfRange ? 'def-on' : ''}" data-def-toggle="withinHalfRange" title="Triggers Unit B [RAPID FIRE X] (+Attacks) and [MELTA X] (+Damage)">
+                <span class="dot"></span> Within ½ Range (Rapid Fire / Melta)
+              </button>
+              <button type="button" class="toggle-chip ${o.movedLe3 ? 'def-on' : ''}" data-def-toggle="movedLe3" title="11th Ed [HEAVY] (Sec 24.16): +1 to Hit if unengaged &amp; moved ≤ 3&quot;">
+                <span class="dot"></span> Moved ≤ 3" (Heavy +1 Hit)
+              </button>
+            ` : ''}
+            ${showMeleeCond ? `
+              <button type="button" class="toggle-chip ${o.charged ? 'def-on' : ''}" data-def-toggle="charged" title="Triggers Unit B [LANCE] (+1 Wound) and On-Charge abilities/enhancements">
+                <span class="dot"></span> Charged This Turn (Lance)
+              </button>
+            ` : ''}
+          </div>
+          <details class="adv-drawer" style="margin-top:6px;" ${advDefOffOpen ? 'open' : ''}>
+            <summary>
+              <span>⚙ Unit B Offensive Modifiers (Hit/Wound Mod, Re-rolls, Crit 5+)</span>
+              <span style="font-size:11px;">${advDefOffOpen ? 'Active overrides' : 'Optional'}</span>
+            </summary>
+            <div class="adv-inner">
+              <div class="control-bar" style="margin-bottom:0;">
+                <label class="field-inline">Hit Mod
+                  <select data-def-select="hitMod">
+                    <option value="-1" ${o.hitMod === -1 ? 'selected' : ''}>-1</option>
+                    <option value="0" ${o.hitMod === 0 ? 'selected' : ''}>0</option>
+                    <option value="1" ${o.hitMod === 1 ? 'selected' : ''}>+1</option>
+                  </select>
+                </label>
+                <label class="field-inline">Wound Mod
+                  <select data-def-select="woundMod">
+                    <option value="-1" ${o.woundMod === -1 ? 'selected' : ''}>-1</option>
+                    <option value="0" ${o.woundMod === 0 ? 'selected' : ''}>0</option>
+                    <option value="1" ${o.woundMod === 1 ? 'selected' : ''}>+1</option>
+                  </select>
+                </label>
+                <label class="field-inline">Hit RR
+                  <select data-def-select="hitReroll">
+                    <option value="none" ${o.hitReroll === 'none' ? 'selected' : ''}>None</option>
+                    <option value="ones" ${o.hitReroll === 'ones' ? 'selected' : ''}>RR 1s</option>
+                    <option value="failed" ${o.hitReroll === 'failed' ? 'selected' : ''}>RR Failed</option>
+                    <option value="fish" ${o.hitReroll === 'fish' ? 'selected' : ''}>Fish Crits</option>
+                  </select>
+                </label>
+                <label class="field-inline">Wound RR
+                  <select data-def-select="woundReroll">
+                    <option value="none" ${o.woundReroll === 'none' ? 'selected' : ''}>None</option>
+                    <option value="ones" ${o.woundReroll === 'ones' ? 'selected' : ''}>RR 1s</option>
+                    <option value="failed" ${o.woundReroll === 'failed' ? 'selected' : ''}>RR Failed</option>
+                    <option value="fish" ${o.woundReroll === 'fish' ? 'selected' : ''}>Fish Crits</option>
+                  </select>
+                </label>
+                <label class="field-inline">Crit Hit
+                  <select data-def-select="critHitOn">
+                    <option value="6" ${o.critHitOn === 6 ? 'selected' : ''}>6+</option>
+                    <option value="5" ${o.critHitOn === 5 ? 'selected' : ''}>5+</option>
+                  </select>
+                </label>
+                <label class="field-inline" title="11th Ed Optional Lethal Hits">Lethal Hits
+                  <select data-def-select="lethalMode">
+                    <option value="optimal" ${o.lethalMode === 'optimal' ? 'selected' : ''}>Auto-Optimal</option>
+                    <option value="always" ${o.lethalMode === 'always' ? 'selected' : ''}>Always Use</option>
+                    <option value="off" ${o.lethalMode === 'off' ? 'selected' : ''}>Decline (Off)</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+          </details>
+        </div>
+        `;
+      })() : ''}
+
       ${isDuelMode(state.mode) && (u.weapons || []).length ? `
         <div class="section-subhead" style="margin-top:10px;">
-          <span>Unit B Weapons &amp; Legal Wargear (${esc(state.mode === 'shoot-duel' ? 'Shoot Duel' : (state.mode === 'melee-duel' ? 'Fight Duel' : 'Full Duel'))})</span>
-          <span style="font-size:11px;font-weight:600;color:var(--muted);">${u.weapons.filter((w) => w.active).length} active</span>
+          <span>Unit B Weapons (Base → Effective Live)</span>
+          <span style="font-size:11px;font-weight:600;color:var(--muted);">${u.weapons.filter((w) => w.active).length} active · Click [ABILITY] for rule</span>
         </div>
         ${renderArenaWargearBarHTML('defender', u, o.models)}
         <div class="weapon-table-wrap">
@@ -2614,7 +2995,7 @@
             <thead>
               <tr>
                 <th style="width:28px;">Use</th>
-                <th>Weapon</th>
+                <th>Weapon &amp; Abilities</th>
                 <th class="num">Qty</th>
                 <th class="num">A</th>
                 <th class="num">BS/WS</th>
@@ -2624,34 +3005,83 @@
               </tr>
             </thead>
             <tbody>
-              ${u.weapons.map((w) => {
-                const wInfo = (!w.isLeaderWeapon && ENGINE.getWeaponLegalInfo) ? ENGINE.getWeaponLegalInfo(u, w, CODEX, o.models) : null;
-                return `<tr class="${!w.active ? 'inactive-row' : ''}">
-                  <td style="text-align:center;"><input type="checkbox" data-def-w-toggle="${esc(w.id)}" ${w.active ? 'checked' : ''} aria-label="Toggle ${esc(w.name)}" /></td>
-                  <td>
-                    <div class="weapon-name-cell">
-                      <div class="weapon-title-line">
-                        <span class="phase-tag ${w.phase === 'shooting' ? 'shoot' : 'fight'}">${w.phase === 'shooting' ? 'SHOOT' : 'MELEE'}</span>
-                        <span>${esc(w.name)}</span>
-                        <span style="font-size:11px;color:var(--dim);font-family:var(--font-mono)">${esc(w.range)}</span>
+              ${(() => {
+                const defAsAtkOpts = {
+                  attacker: o,
+                  defender: {
+                    models: state.attacker.models,
+                    inCover: Boolean(state.options.attacker.inCover),
+                    stealth: Boolean(state.options.attacker.stealth),
+                    fnp: state.options.attacker.fnp || null,
+                    armorOfContempt: Boolean(state.options.attacker.armorOfContempt),
+                    activeAbilities: state.options.attacker.activeAbilities || {},
+                    enhancements: state.options.attacker.enhancements || [],
+                    detachmentRules: state.options.attacker.detachmentRules || [],
+                    stratagems: state.options.attacker.stratagems || []
+                  }
+                };
+                const renderStatCellB = (baseStr, effStr, dirClass, tip) => {
+                  if (String(baseStr) === String(effStr)) {
+                    return `<span title="${esc(tip || '')}">${esc(effStr)}</span>`;
+                  }
+                  return `<span class="stat-changed" title="${esc(tip || '')}">
+                    <span class="base-strike">${esc(baseStr)}</span>
+                    <span class="${dirClass}">${esc(effStr)}</span>
+                  </span>`;
+                };
+                return u.weapons.map((w) => {
+                  const eff = ENGINE.computeEffectiveWeapon(w, u, state.attacker, w.phase, state.attacker.models, defAsAtkOpts);
+                  const phaseActive = state.mode === 'duel'
+                    || (state.mode === 'melee-duel' && w.phase === 'fighting')
+                    || (state.mode === 'shoot-duel' && w.phase === 'shooting');
+                  const wInfo = (!w.isLeaderWeapon && !w.isFiringDeckWeapon && ENGINE.getWeaponLegalInfo) ? ENGINE.getWeaponLegalInfo(u, w, CODEX, o.models) : null;
+                  const baseSkillStr = eff.isTorrent ? 'N/A' : `${eff.baseSkill}+`;
+                  const effSkillStr = eff.isTorrent ? 'Auto' : (eff.effSkill >= 7 ? '6+*' : `${eff.effSkill}+`);
+                  const skillDir = eff.effSkill > eff.baseSkill ? 'eff-worse' : 'eff-better';
+                  const apStr = (v) => (v === 0 ? '0' : String(v));
+                  const apDir = eff.effAP < eff.baseAP ? 'eff-better' : 'eff-worse';
+                  const sDir = eff.effS > eff.baseS ? 'eff-better' : 'eff-worse';
+                  return `<tr class="${!w.active ? 'inactive-row' : ''} ${!phaseActive ? 'phase-muted' : ''} ${w.isFiringDeckWeapon ? 'weapon-fd-row' : ''}">
+                    <td style="text-align:center;"><input type="checkbox" data-def-w-toggle="${esc(w.id)}" ${w.active ? 'checked' : ''} aria-label="Toggle ${esc(w.name)}" /></td>
+                    <td>
+                      <div class="weapon-name-cell">
+                        <div class="weapon-title-line">
+                          <span class="phase-tag ${w.isFiringDeckWeapon ? 'fd' : (w.phase === 'shooting' ? 'shoot' : 'fight')}">${w.isFiringDeckWeapon ? '🔥 FD' : (w.phase === 'shooting' ? 'SHOOT' : 'MELEE')}</span>
+                          <span>${esc(w.name)}</span>
+                          <span style="font-size:11px;color:var(--dim);font-family:var(--font-mono)">${esc(w.range)}</span>
+                        </div>
+                        ${w.isFiringDeckWeapon ? `<div class="weapon-rule-tag tag-fd">🔥 Embarked via Firing Deck (Rule 24.14 · Shooting Only)</div>` : (wInfo && wInfo.badge ? `<div class="weapon-rule-tag tag-${wInfo.status}" title="${esc(wInfo.rulesText)}">${wInfo.status === 'replace' ? '🔄 ' : (wInfo.status === 'addon' ? '＋ ' : '')}${esc(wInfo.badge)}</div>` : '')}
+                        ${eff.abilityStatus.length ? `
+                          <div class="ability-pills">
+                            ${eff.abilityStatus.map((ab) => {
+                              let pCls = 'ab-pill';
+                              if (ab.id === 'HAZARDOUS') pCls += ' warn-pill';
+                              else if (ab.id === 'IGNORES COVER' && !ab.active && eff.effDef.stealth) pCls += ' blocked-pill';
+                              else if (ab.id === 'DEVASTATING WOUNDS' && ab.active) pCls += ' dev-pill';
+                              else if (ab.active) pCls += ' active';
+                              return `<button type="button" class="${pCls}" data-rule-id="${esc(ab.id)}" title="${esc(ab.reason)} — Click for official 11th Ed rule">
+                                [${esc(formatAbilityLabel(ab))}]
+                              </button>`;
+                            }).join('')}
+                          </div>
+                        ` : ''}
                       </div>
-                      ${wInfo && wInfo.badge ? `<div class="weapon-rule-tag tag-${wInfo.status}" title="${esc(wInfo.rulesText)}">${wInfo.status === 'replace' ? '🔄 ' : (wInfo.status === 'addon' ? '＋ ' : '')}${esc(wInfo.badge)}</div>` : ''}
-                    </div>
-                  </td>
-                  <td class="num">
-                    <div class="stepper" style="transform:scale(0.92);">
-                      <button type="button" data-def-w-qty="${esc(w.id)}" data-delta="-1">−</button>
-                      <span>${w.count}</span>
-                      <button type="button" data-def-w-qty="${esc(w.id)}" data-delta="1">+</button>
-                    </div>
-                  </td>
-                  <td class="num">${esc(w.A)}</td>
-                  <td class="num">${w.skill ? w.skill + '+' : 'Auto'}</td>
-                  <td class="num">${w.S}</td>
-                  <td class="num">${w.AP}</td>
-                  <td class="num">${esc(w.D)}</td>
-                </tr>`;
-              }).join('')}
+                    </td>
+                    <td class="num">
+                      <div class="stepper" style="transform:scale(0.92);">
+                        <button type="button" data-def-w-qty="${esc(w.id)}" data-delta="-1">−</button>
+                        <span>${w.count}</span>
+                        <button type="button" data-def-w-qty="${esc(w.id)}" data-delta="1">+</button>
+                      </div>
+                    </td>
+                    <td class="num">${renderStatCellB(eff.baseA, eff.effectiveA, 'eff-better', eff.aReasons.join(', '))}</td>
+                    <td class="num">${renderStatCellB(baseSkillStr, effSkillStr, skillDir, eff.skillReasons.join(', '))}</td>
+                    <td class="num">${renderStatCellB(eff.baseS, eff.effS, sDir, eff.effS !== eff.baseS ? 'Modified Strength' : '')}</td>
+                    <td class="num">${renderStatCellB(apStr(eff.baseAP), apStr(eff.effAP), apDir, eff.apReasons.join(', '))}</td>
+                    <td class="num">${renderStatCellB(eff.baseD, eff.effectiveD, 'eff-better', eff.meltaBonus ? `+${eff.meltaBonus} Melta at ½ range` : '')}</td>
+                  </tr>`;
+                }).join('');
+              })()}
             </tbody>
           </table>
         </div>
@@ -2662,6 +3092,10 @@
     panel.innerHTML = html;
 
     bindFiringDeckEvents(panel, 'defender');
+    bindDetachmentAndStratagemsEvents(panel, 'defender');
+    panel.querySelectorAll('[data-rule-id]').forEach((btn) => {
+      btn.addEventListener('click', () => openRulesModal(btn.dataset.ruleId));
+    });
     if (isDuelMode(state.mode) && (u.weapons || []).length) {
       bindArenaWargearEvents(panel, 'defender');
       panel.querySelectorAll('[data-def-w-toggle]').forEach((cb) => {
@@ -2805,7 +3239,7 @@
         const val = e.target.value;
         if (key === 'fnp' || key === 'invOverride' || key === 'fightOnDeathOn') {
           o[key] = val ? Number(val) : null;
-        } else if (key === 'toughnessMod') {
+        } else if (key === 'toughnessMod' || key === 'hitMod' || key === 'woundMod' || key === 'critHitOn' || key === 'critWoundOn') {
           o[key] = Number(val);
         } else {
           o[key] = val;
@@ -4251,11 +4685,21 @@
         }
         return true;
       });
-      // Sort: 1) Eligible first, 2) Live Dice Combat Effect first, 3) Matching side role first, 4) Name
+      // Sort: 1) Eligible first, 2) Active Detachment first, 3) Live Dice Combat Effect first, 4) Matching side role first, 5) Name
+      const sideOpts = side === 'attacker' ? state.options.attacker : state.options.defender;
+      const activeDetObj = sideOpts && sideOpts.detachmentId
+        ? ((CODEX && CODEX.DETACHMENTS) || []).find((d) => d.id === sideOpts.detachmentId)
+        : null;
+      const activeDetNameLc = activeDetObj ? String(activeDetObj.name || '').toLowerCase() : '';
       matchingCatalog.sort((a, b) => {
         const ea = ENGINE.canUnitTakeEnhancement(unit, a, CODEX).eligible ? 0 : 1;
         const eb = ENGINE.canUnitTakeEnhancement(unit, b, CODEX).eligible ? 0 : 1;
         if (ea !== eb) return ea - eb;
+        if (activeDetNameLc) {
+          const da = String(a.detachment || '').toLowerCase() === activeDetNameLc ? 0 : 1;
+          const db = String(b.detachment || '').toLowerCase() === activeDetNameLc ? 0 : 1;
+          if (da !== db) return da - db;
+        }
         const fa = hasCombatEffect(a) ? 0 : 1;
         const fb = hasCombatEffect(b) ? 0 : 1;
         if (fa !== fb) return fa - fb;
@@ -4342,6 +4786,7 @@
                       </div>
                       <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">
                         ${roleBadge} · ${esc(en.faction)} · ${esc(en.detachment || 'Detachment')} · ${esc((en.phase || 'both').toUpperCase())}
+                        ${activeDetNameLc && String(en.detachment || '').toLowerCase() === activeDetNameLc ? ' · <strong style="color:var(--success);">★ ACTIVE DET</strong>' : ''}
                         ${chk.isUpgrade ? ' · <strong style="color:#38bdf8;">11TH ED UPGRADE</strong>' : ''}
                       </div>
                       ${chk.restriction ? `<div class="enh-card-restr ${chk.eligible ? 'ok' : 'no'}">${chk.eligible ? '✓' : '🚫'} ${esc(chk.restriction)}</div>` : ''}
@@ -5222,8 +5667,24 @@
         const prevDModels = state.options.defender.models;
         const prevEnhA = deepClone(state.options.attacker.enhancements || []);
         const prevEnhB = deepClone(state.options.defender.enhancements || []);
-        const prevDefA = { inCover: state.options.attacker.inCover, stealth: state.options.attacker.stealth, fnp: state.options.attacker.fnp, armorOfContempt: state.options.attacker.armorOfContempt, fightOnDeathOn: state.options.attacker.fightOnDeathOn };
-        const prevDefB = { inCover: state.options.defender.inCover, stealth: state.options.defender.stealth, fnp: state.options.defender.fnp, armorOfContempt: state.options.defender.armorOfContempt, fightOnDeathOn: state.options.defender.fightOnDeathOn };
+        const prevDefA = {
+          inCover: state.options.attacker.inCover, stealth: state.options.attacker.stealth, fnp: state.options.attacker.fnp,
+          armorOfContempt: state.options.attacker.armorOfContempt, fightOnDeathOn: state.options.attacker.fightOnDeathOn,
+          withinHalfRange: state.options.attacker.withinHalfRange, movedLe3: state.options.attacker.movedLe3, charged: state.options.attacker.charged,
+          hitMod: state.options.attacker.hitMod, woundMod: state.options.attacker.woundMod, hitReroll: state.options.attacker.hitReroll,
+          woundReroll: state.options.attacker.woundReroll, critHitOn: state.options.attacker.critHitOn,
+          detachmentId: state.options.attacker.detachmentId, detachmentRuleOn: state.options.attacker.detachmentRuleOn,
+          activeStratagemIds: [...(state.options.attacker.activeStratagemIds || [])]
+        };
+        const prevDefB = {
+          inCover: state.options.defender.inCover, stealth: state.options.defender.stealth, fnp: state.options.defender.fnp,
+          armorOfContempt: state.options.defender.armorOfContempt, fightOnDeathOn: state.options.defender.fightOnDeathOn,
+          withinHalfRange: state.options.defender.withinHalfRange, movedLe3: state.options.defender.movedLe3, charged: state.options.defender.charged,
+          hitMod: state.options.defender.hitMod, woundMod: state.options.defender.woundMod, hitReroll: state.options.defender.hitReroll,
+          woundReroll: state.options.defender.woundReroll, critHitOn: state.options.defender.critHitOn,
+          detachmentId: state.options.defender.detachmentId, detachmentRuleOn: state.options.defender.detachmentRuleOn,
+          activeStratagemIds: [...(state.options.defender.activeStratagemIds || [])]
+        };
         loadAttacker(prevD, false);
         setAttackerModelCount(prevDModels);
         if (prevLdrD || prevSupD) attachAttackerLeader(prevLdrD, prevSupD);
@@ -5306,8 +5767,24 @@
       const prevDModels = state.options.defender.models;
       const prevEnhA = deepClone(state.options.attacker.enhancements || []);
       const prevEnhB = deepClone(state.options.defender.enhancements || []);
-      const prevDefA = { inCover: state.options.attacker.inCover, stealth: state.options.attacker.stealth, fnp: state.options.attacker.fnp, armorOfContempt: state.options.attacker.armorOfContempt, fightOnDeathOn: state.options.attacker.fightOnDeathOn };
-      const prevDefB = { inCover: state.options.defender.inCover, stealth: state.options.defender.stealth, fnp: state.options.defender.fnp, armorOfContempt: state.options.defender.armorOfContempt, fightOnDeathOn: state.options.defender.fightOnDeathOn };
+      const prevDefA = {
+        inCover: state.options.attacker.inCover, stealth: state.options.attacker.stealth, fnp: state.options.attacker.fnp,
+        armorOfContempt: state.options.attacker.armorOfContempt, fightOnDeathOn: state.options.attacker.fightOnDeathOn,
+        withinHalfRange: state.options.attacker.withinHalfRange, movedLe3: state.options.attacker.movedLe3, charged: state.options.attacker.charged,
+        hitMod: state.options.attacker.hitMod, woundMod: state.options.attacker.woundMod, hitReroll: state.options.attacker.hitReroll,
+        woundReroll: state.options.attacker.woundReroll, critHitOn: state.options.attacker.critHitOn,
+        detachmentId: state.options.attacker.detachmentId, detachmentRuleOn: state.options.attacker.detachmentRuleOn,
+        activeStratagemIds: [...(state.options.attacker.activeStratagemIds || [])]
+      };
+      const prevDefB = {
+        inCover: state.options.defender.inCover, stealth: state.options.defender.stealth, fnp: state.options.defender.fnp,
+        armorOfContempt: state.options.defender.armorOfContempt, fightOnDeathOn: state.options.defender.fightOnDeathOn,
+        withinHalfRange: state.options.defender.withinHalfRange, movedLe3: state.options.defender.movedLe3, charged: state.options.defender.charged,
+        hitMod: state.options.defender.hitMod, woundMod: state.options.defender.woundMod, hitReroll: state.options.defender.hitReroll,
+        woundReroll: state.options.defender.woundReroll, critHitOn: state.options.defender.critHitOn,
+        detachmentId: state.options.defender.detachmentId, detachmentRuleOn: state.options.defender.detachmentRuleOn,
+        activeStratagemIds: [...(state.options.defender.activeStratagemIds || [])]
+      };
       loadAttacker(prevD, false);
       setAttackerModelCount(prevDModels);
       if (prevLdrD || prevSupD) attachAttackerLeader(prevLdrD, prevSupD);
@@ -5541,6 +6018,10 @@
             rebuildSideWithFiringDeck('defender');
           }
           if (enhObj) state.options.defender.enhancements = [deepClone(enhObj)];
+          if (activeDet && activeDet.id) {
+            state.options.defender.detachmentId = activeDet.id;
+            state.options.defender.detachmentRuleOn = true;
+          }
         } else {
           state.attackerFilter = { faction: 'ALL', query: '' };
           loadAttacker(unit.id, false);
@@ -5558,6 +6039,10 @@
             rebuildSideWithFiringDeck('attacker');
           }
           if (enhObj) state.options.attacker.enhancements = [deepClone(enhObj)];
+          if (activeDet && activeDet.id) {
+            state.options.attacker.detachmentId = activeDet.id;
+            state.options.attacker.detachmentRuleOn = true;
+          }
         }
         switchAppView('arena');
         recomputeAndRender(true);
