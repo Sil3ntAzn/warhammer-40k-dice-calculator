@@ -3246,81 +3246,89 @@
         const showShootCond = state.mode !== 'melee-duel';
         const showMeleeCond = state.mode !== 'shoot-duel';
         const advDefOffOpen = o.hitMod !== 0 || o.woundMod !== 0 || o.hitReroll !== 'none' || o.woundReroll !== 'none' || o.critHitOn !== 6 || o.lethalMode !== 'optimal';
+        const duelOffDrawerOpen = state.uiMode === 'full' || advDefOffOpen;
+        const activeCondBadges = [
+          showShootCond && o.withinHalfRange ? '½ Range' : '',
+          showShootCond && o.movedLe3 ? 'Heavy' : '',
+          showMeleeCond && o.charged ? 'Charged' : ''
+        ].filter(Boolean).join(' · ') || 'Default';
         return `
-        <div class="arena-duel-off-box">
-          <div class="section-subhead" style="margin-top:0;">
-            <span>⚔️ Unit B Offensive Conditions (${esc(state.mode === 'shoot-duel' ? 'Shoot Duel' : (state.mode === 'melee-duel' ? 'Fight Duel' : 'Full Duel'))})</span>
-            <span style="font-size:11px;color:var(--info);font-weight:700;">Live return-fire &amp; counter-attack buffs</span>
-          </div>
-          <div class="toggle-group">
-            ${showShootCond ? `
-              <button type="button" class="toggle-chip ${o.withinHalfRange ? 'def-on' : ''}" data-def-toggle="withinHalfRange" title="Triggers Unit B [RAPID FIRE X] (+Attacks) and [MELTA X] (+Damage)">
-                <span class="dot"></span> Within ½ Range (Rapid Fire / Melta)
-              </button>
-              <button type="button" class="toggle-chip ${o.movedLe3 ? 'def-on' : ''}" data-def-toggle="movedLe3" title="11th Ed [HEAVY] (Sec 24.16): +1 to Hit if unengaged &amp; moved ≤ 3&quot;">
-                <span class="dot"></span> Moved ≤ 3" (Heavy +1 Hit)
-              </button>
-            ` : ''}
-            ${showMeleeCond ? `
-              <button type="button" class="toggle-chip ${o.charged ? 'def-on' : ''}" data-def-toggle="charged" title="Triggers Unit B [LANCE] (+1 Wound) and On-Charge abilities/enhancements">
-                <span class="dot"></span> Charged This Turn (Lance)
-              </button>
-            ` : ''}
-          </div>
-          <details class="adv-drawer" style="margin-top:6px;" ${advDefOffOpen ? 'open' : ''}>
-            <summary>
-              <span>⚙ Unit B Offensive Modifiers (Hit/Wound Mod, Re-rolls, Crit 5+)</span>
-              <span style="font-size:11px;">${advDefOffOpen ? 'Active overrides' : 'Optional'}</span>
-            </summary>
-            <div class="adv-inner">
-              <div class="control-bar" style="margin-bottom:0;">
-                <label class="field-inline">Hit Mod
-                  <select data-def-select="hitMod">
-                    <option value="-1" ${o.hitMod === -1 ? 'selected' : ''}>-1</option>
-                    <option value="0" ${o.hitMod === 0 ? 'selected' : ''}>0</option>
-                    <option value="1" ${o.hitMod === 1 ? 'selected' : ''}>+1</option>
-                  </select>
-                </label>
-                <label class="field-inline">Wound Mod
-                  <select data-def-select="woundMod">
-                    <option value="-1" ${o.woundMod === -1 ? 'selected' : ''}>-1</option>
-                    <option value="0" ${o.woundMod === 0 ? 'selected' : ''}>0</option>
-                    <option value="1" ${o.woundMod === 1 ? 'selected' : ''}>+1</option>
-                  </select>
-                </label>
-                <label class="field-inline">Hit RR
-                  <select data-def-select="hitReroll">
-                    <option value="none" ${o.hitReroll === 'none' ? 'selected' : ''}>None</option>
-                    <option value="ones" ${o.hitReroll === 'ones' ? 'selected' : ''}>RR 1s</option>
-                    <option value="failed" ${o.hitReroll === 'failed' ? 'selected' : ''}>RR Failed</option>
-                    <option value="fish" ${o.hitReroll === 'fish' ? 'selected' : ''}>Fish Crits</option>
-                  </select>
-                </label>
-                <label class="field-inline">Wound RR
-                  <select data-def-select="woundReroll">
-                    <option value="none" ${o.woundReroll === 'none' ? 'selected' : ''}>None</option>
-                    <option value="ones" ${o.woundReroll === 'ones' ? 'selected' : ''}>RR 1s</option>
-                    <option value="failed" ${o.woundReroll === 'failed' ? 'selected' : ''}>RR Failed</option>
-                    <option value="fish" ${o.woundReroll === 'fish' ? 'selected' : ''}>Fish Crits</option>
-                  </select>
-                </label>
-                <label class="field-inline">Crit Hit
-                  <select data-def-select="critHitOn">
-                    <option value="6" ${o.critHitOn === 6 ? 'selected' : ''}>6+</option>
-                    <option value="5" ${o.critHitOn === 5 ? 'selected' : ''}>5+</option>
-                  </select>
-                </label>
-                <label class="field-inline" title="11th Ed Optional Lethal Hits">Lethal Hits
-                  <select data-def-select="lethalMode">
-                    <option value="optimal" ${o.lethalMode === 'optimal' ? 'selected' : ''}>Auto-Optimal</option>
-                    <option value="always" ${o.lethalMode === 'always' ? 'selected' : ''}>Always Use</option>
-                    <option value="off" ${o.lethalMode === 'off' ? 'selected' : ''}>Decline (Off)</option>
-                  </select>
-                </label>
-              </div>
+        <details class="w40k-drawer arena-duel-off-drawer" ${duelOffDrawerOpen ? 'open' : ''}>
+          <summary>
+            <span>⚔️ Unit B Attack Conditions (${esc(state.mode === 'shoot-duel' ? 'Shoot Duel' : (state.mode === 'melee-duel' ? 'Fight Duel' : 'Full Duel'))})</span>
+            <span class="w40k-drawer-meta">${esc(activeCondBadges)} ▾</span>
+          </summary>
+          <div class="arena-duel-off-box" style="border:none;margin:0;border-radius:0;">
+            <div class="toggle-group">
+              ${showShootCond ? `
+                <button type="button" class="toggle-chip ${o.withinHalfRange ? 'def-on' : ''}" data-def-toggle="withinHalfRange" title="Triggers Unit B [RAPID FIRE X] (+Attacks) and [MELTA X] (+Damage)">
+                  <span class="dot"></span> Within ½ Range (Rapid Fire / Melta)
+                </button>
+                <button type="button" class="toggle-chip ${o.movedLe3 ? 'def-on' : ''}" data-def-toggle="movedLe3" title="11th Ed [HEAVY] (Sec 24.16): +1 to Hit if unengaged &amp; moved ≤ 3&quot;">
+                  <span class="dot"></span> Moved ≤ 3" (Heavy +1 Hit)
+                </button>
+              ` : ''}
+              ${showMeleeCond ? `
+                <button type="button" class="toggle-chip ${o.charged ? 'def-on' : ''}" data-def-toggle="charged" title="Triggers Unit B [LANCE] (+1 Wound) and On-Charge abilities/enhancements">
+                  <span class="dot"></span> Charged This Turn (Lance)
+                </button>
+              ` : ''}
             </div>
-          </details>
-        </div>
+            <details class="adv-drawer" style="margin-top:6px;margin-bottom:0;" ${advDefOffOpen ? 'open' : ''}>
+              <summary>
+                <span>⚙ Unit B Offensive Modifiers (Hit/Wound Mod, Re-rolls, Crit 5+)</span>
+                <span style="font-size:11px;">${advDefOffOpen ? 'Active overrides' : 'Optional'}</span>
+              </summary>
+              <div class="adv-inner">
+                <div class="control-bar" style="margin-bottom:0;">
+                  <label class="field-inline">Hit Mod
+                    <select data-def-select="hitMod">
+                      <option value="-1" ${o.hitMod === -1 ? 'selected' : ''}>-1</option>
+                      <option value="0" ${o.hitMod === 0 ? 'selected' : ''}>0</option>
+                      <option value="1" ${o.hitMod === 1 ? 'selected' : ''}>+1</option>
+                    </select>
+                  </label>
+                  <label class="field-inline">Wound Mod
+                    <select data-def-select="woundMod">
+                      <option value="-1" ${o.woundMod === -1 ? 'selected' : ''}>-1</option>
+                      <option value="0" ${o.woundMod === 0 ? 'selected' : ''}>0</option>
+                      <option value="1" ${o.woundMod === 1 ? 'selected' : ''}>+1</option>
+                    </select>
+                  </label>
+                  <label class="field-inline">Hit RR
+                    <select data-def-select="hitReroll">
+                      <option value="none" ${o.hitReroll === 'none' ? 'selected' : ''}>None</option>
+                      <option value="ones" ${o.hitReroll === 'ones' ? 'selected' : ''}>RR 1s</option>
+                      <option value="failed" ${o.hitReroll === 'failed' ? 'selected' : ''}>RR Failed</option>
+                      <option value="fish" ${o.hitReroll === 'fish' ? 'selected' : ''}>Fish Crits</option>
+                    </select>
+                  </label>
+                  <label class="field-inline">Wound RR
+                    <select data-def-select="woundReroll">
+                      <option value="none" ${o.woundReroll === 'none' ? 'selected' : ''}>None</option>
+                      <option value="ones" ${o.woundReroll === 'ones' ? 'selected' : ''}>RR 1s</option>
+                      <option value="failed" ${o.woundReroll === 'failed' ? 'selected' : ''}>RR Failed</option>
+                      <option value="fish" ${o.woundReroll === 'fish' ? 'selected' : ''}>Fish Crits</option>
+                    </select>
+                  </label>
+                  <label class="field-inline">Crit Hit
+                    <select data-def-select="critHitOn">
+                      <option value="6" ${o.critHitOn === 6 ? 'selected' : ''}>6+</option>
+                      <option value="5" ${o.critHitOn === 5 ? 'selected' : ''}>5+</option>
+                    </select>
+                  </label>
+                  <label class="field-inline" title="11th Ed Optional Lethal Hits">Lethal Hits
+                    <select data-def-select="lethalMode">
+                      <option value="optimal" ${o.lethalMode === 'optimal' ? 'selected' : ''}>Auto-Optimal</option>
+                      <option value="always" ${o.lethalMode === 'always' ? 'selected' : ''}>Always Use</option>
+                      <option value="off" ${o.lethalMode === 'off' ? 'selected' : ''}>Decline (Off)</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+            </details>
+          </div>
+        </details>
         `;
       })() : ''}
 
