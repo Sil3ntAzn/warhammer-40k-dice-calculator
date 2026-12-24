@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import unicodedata
 import urllib.parse
 import urllib.request
 
@@ -90,6 +91,12 @@ TH_FACTION_MAP = {
     "tyranids": "Tyranids",
     "world eaters": "World Eaters",
     "world-eaters": "World Eaters",
+    # Age of Sigmar Chaos Daemon ranges (identical plastic kits shared with Warhammer 40K!)
+    "maggotkin of nurgle": "Chaos Daemons",
+    "blades of khorne": "Chaos Daemons",
+    "disciples of tzeentch": "Chaos Daemons",
+    "hedonites of slaanesh": "Chaos Daemons",
+    "forces of the emperor": "Adeptus Custodes",
 }
 
 SM_CHAPTERS = {"Space Marines", "Blood Angels", "Dark Angels", "Space Wolves", "Black Templars", "Deathwatch"}
@@ -126,7 +133,7 @@ MULTI_BUILD_ALIASES = [
     (r"^predator (annihilator|destructor)$", "predator"),
     (r"^land raider (crusader|redeemer)$", "land raider crusader"),
     (r"^storm speeder (hailstrike|hammerstrike|thunderstrike)$", "storm speeder"),
-    (r"^stormhawk interceptor$|^stormtalon gunship$", "stormhawk interceptor"),
+    (r"^stormhawk interceptor$|^stormtalon gunship$", "stormtalon gunship"),
     (r"^vindicator$", "vindicator"),
     (r"^whirlwind$", "whirlwind"),
     (r"^razorback$", "razorback"),
@@ -154,24 +161,35 @@ MULTI_BUILD_ALIASES = [
     (r"^devastator squad$", "devastator squad"),
     (r"^grey hunters$|^blood claws$", "blood claws"),
     (r"^wulfen dreadnought$|^bjorn the fell-handed$|^murderfang$", "space wolves venerable dreadnought"),
-    (r"^death company marines with jump packs$", "death company marines with jump packs"),
+    (r"^death company marines with jump packs$", "assault intercessors with jump packs"),
+    (r"^death company marines$", "assault intercessors"),
+    (r"^death company captain with jump pack$", "captain with jump pack"),
+    (r"^death company dreadnought$", "brutalis dreadnought"),
+    (r"^bladeguard ancient$", "ancient"),
+    (r"^judiciar$", "honoured of the chapter"),
+    (r"^lieutenant in phobos armour$", "lieutenant in reiver armour"),
+    (r"^lieutenant with combi-weapon$", "heroes of the chapter"),
     (r"^ravenwing (black knights|command squad)$", "ravenwing command squad"),
     # Imperial Knights & Chaos Knights multi-build kits
-    (r"^armiger (warglaive|helverin)$", "armiger"),
-    (r"^knight (paladin|errant|gallant|warden|crusader|preceptor|defender)$|^canis rex$", "knight questoris"),
+    (r"^armiger (warglaive|helverin)$", "armigers"),
+    (r"^knight (paladin|errant|gallant|warden|crusader|preceptor|defender)$|^canis rex$|^sir hekhtur$", "knight questoris"),
     (r"^knight (castellan|valiant)$", "knight dominus"),
     (r"^cerastus knight (lancer|castigator|acheron)$", "cerastus knight lancer"),
     (r"^war dog (brigand|karnivore|stalker)$", "war dog"),
-    (r"^war dog (executioner|huntsman)$", "armiger"),
-    (r"^knight (abominant|desecrator|rampager|ruinator)$", "knight abominant"),
-    (r"^knight despoiler$", "knight questoris"),
-    (r"^knight tyrant$", "knight dominus"),
-    # Custodes & Sisters
+    (r"^war dog (executioner|huntsman)$", "armigers"),
+    (r"^knight (abominant|desecrator|rampager|ruinator)$", "knight ruinator"),
+    (r"^knight despoiler$", "knight despoiler"),
+    (r"^knight tyrant$", "knight tyrant"),
+    # Custodes & Sisters & Imperial Agents
     (r"^allarus custodians$|^shield-captain in allarus", "allarus custodians"),
     (r"^custodian guard$", "custodian guard"),
     (r"^custodian wardens$", "custodian wardens"),
     (r"^vertus praetors$|^shield-captain on dawneagle", "vertus praetors"),
-    (r"^prosecutors$|^vigilators$|^witchseekers$", "sisters of silence"),
+    (r"^aquilon terminators with", "aquilon terminators with infernus firepikes"),
+    (r"^venatari with", "venatari sodality"),
+    (r"^prosecutors$|^vigilators$|^witchseekers$|^knight-centura$", "prosecutor squad"),
+    (r"^subductor squad$|^vigilant squad$", "exaction squad"),
+    (r"^aquila kill team$", "deathwatch kill team"),
     (r"^battle sisters squad$|^dominion squad$", "battle sisters squad"),
     (r"^seraphim squad$|^zephyrim squad$", "seraphim squad"),
     (r"^penitent engines$|^mortifiers$", "penitent engines"),
@@ -199,15 +217,25 @@ MULTI_BUILD_ALIASES = [
     (r"^mutalith vortex beast$", "mutalith vortex beast"),
     (r"^daemon prince", "daemon prince"),
     # Chaos Daemons
+    (r"^skarbrand$", "skarbrand the bloodthirster"),
     (r"^bloodthirster$", "bloodthirster"),
     (r"^great unclean one$|^rotigus$", "great unclean one"),
     (r"^lord of change$|^kairos fateweaver$", "lord of change"),
     (r"^keeper of secrets$|^shalaxi helbane$", "keeper of secrets"),
     (r"^pink horrors$", "pink horrors"),
-    (r"^blue horrors$", "blue horrors"),
+    (r"^blue horrors$", "blue horrors and brimstone horrors"),
+    (r"^rendmaster on blood throne$", "rendmaster herald of khorne on blood throne"),
+    (r"^fateskimmer$", "fateskimmer herald of tzeentch on burning chariot"),
+    (r"^fluxmaster$", "changecaster"),
+    (r"^skullmaster$", "bloodmaster herald of khorne"),
+    (r"^spoilpox scrivener$", "spoilpox scrivener"),
     # Orks
     (r"^ork boyz$|^boyz$", "boyz"),
     (r"^lootas$|^burna boyz$", "lootas"),
+    (r"^tankbustas$|^breaka boyz$", "wrecka krew"),
+    (r"^runtherd$", "gretchin"),
+    (r"^bigboss$", "warboss"),
+    (r"^rukkatrukk squigbugg", "rukkatrukk squigbuggy"),
     (r"^gorkanaut$|^morkanaut$", "gorkanaut"),
     (r"^kill rig$|^hunta rig$", "kill rig"),
     (r"^mozrog skragbad$|^beastboss on squigosaur$", "mozrog skragbad"),
@@ -229,6 +257,10 @@ MULTI_BUILD_ALIASES = [
     (r"^hive guard$|^tyrant guard$", "hive guard"),
     (r"^trygon$|^mawloc$", "trygon"),
     (r"^harpy$|^hive crone$", "harpy"),
+    (r"^gargoyles$", "gargoyle"),
+    (r"^hyperadapted raveners$", "raveners"),
+    (r"^neurotyrant$", "horrors of the hive"),
+    (r"^ripper swarms$", "termagants"),
     (r"^norn emissary$|^norn assimilator$", "norn emissary"),
     (r"^biovores?$|^pyrovores?$", "biovore"),
     (r"^carnifexes$|^old one eye$", "carnifex brood"),
@@ -240,6 +272,11 @@ MULTI_BUILD_ALIASES = [
     (r"^triarch praetorians$|^lychguard$", "lychguard"),
     (r"^immortals$|^deathmarks$", "immortals"),
     (r"^lokhust heavy destroyers?$", "lokhust heavy destroyer"),
+    (r"^lokhust destroyers?$|^lokhust lord$", "lokhust destroyer"),
+    (r"^technomancer$", "cryptek"),
+    (r"^overlord with translocation shroud$", "overlord"),
+    (r"^canoptek scarab swarms$", "necron warriors"),
+    (r"^canoptek macrocytes$|^canoptek tomb crawlers$|^geomancer$", "canoptek circle"),
     (r"^canoptek wraiths$", "canoptek wraiths"),
     (r"^canoptek doomstalker$", "canoptek doomstalker"),
     (r"^monolith$", "monolith"),
@@ -255,8 +292,11 @@ MULTI_BUILD_ALIASES = [
     (r"^ghostkeel battlesuit$", "ghostkeel battlesuit"),
     (r"^stormsurge$", "stormsurge"),
     (r"^devilfish$", "devilfish"),
+    (r"^tidewall gunrig$", "tidewall shieldline"),
     # Aeldari & Drukhari
     (r"^guardian defenders$|^storm guardians$", "guardians"),
+    (r"^striking scorpions$", "blades of khaine"),
+    (r"^troupe master$", "harlequin troupe"),
     (r"^wraithguard$|^wraithblades$", "wraithguard"),
     (r"^fire prism$|^night spinner$", "fire prism"),
     (r"^crimson hunter$|^hemlock wraithfighter$", "crimson hunter"),
@@ -270,6 +310,8 @@ MULTI_BUILD_ALIASES = [
     (r"^talos$|^cronos$", "talos"),
     # AdMech, GSC, Votann
     (r"^skitarii (rangers|vanguard)$", "skitarii"),
+    (r"^corpuscarii electro-priests$", "fulgurite electro-priests"),
+    (r"^cybernetica datasmith$", "kastelan robots"),
     (r"^kataphron (breachers|destroyers)$", "kataphron"),
     (r"^sicarian (infiltrators|ruststalkers)$", "sicarians"),
     (r"^pteraxii (skystalkers|sterylizors)$", "pteraxii"),
@@ -282,6 +324,7 @@ MULTI_BUILD_ALIASES = [
     (r"^hernkyn pioneers$", "hernkyn pioneers"),
     (r"^hearthkyn warriors$", "hearthkyn warriors"),
     (r"^einhyr hearthguard$", "einhyr hearthguard"),
+    (r"^cthonian beserks$", "cthonian berserks"),
     (r"^hekaton land fortress$", "hekaton land fortress"),
     (r"^sagitaur$", "sagitaur"),
 ]
@@ -328,26 +371,31 @@ def fetch_html(url, timeout=25):
         return resp.read().decode("utf-8", errors="replace")
 
 
+def strip_accents(s):
+    return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii")
+
+
 def norm_name(s):
-    s = html.unescape(str(s or "")).lower()
+    s = strip_accents(html.unescape(str(s or ""))).lower()
     s = s.replace("\u2019", "'").replace("\u2018", "'").replace("\u2014", " ").replace("\u2013", " ")
     s = re.sub(r"^(warhammer\s*40,?000:?\s*|wh40k:?\s*|40k:?\s*|kill team:?\s*)", "", s)
     s = re.sub(
-        r"^(space marines|ultramarines|blood angels|dark angels|space wolves|black templars|deathwatch|"
-        r"adepta sororitas|sisters of battle|adeptus custodes|adeptus mechanicus|astra militarum|"
-        r"imperial knights|imperial agents|agents of the imperium|grey knights|"
-        r"chaos space marines|chaos knights|chaos daemons|death guard|thousand sons|world eaters|emperor'?s children|"
-        r"aeldari|craftworlds|drukhari|orks?|ork|tyranids|necrons|t'?au empire|tau empire|leagues of votann|genestealer cults)\s*[:\-–—]?\s+",
+        r"^(space marines?|ultramarines?|blood angels?|dark angels?|space wolves|black templars?|deathwatch|"
+        r"adepta sororitas|sisters of battle|adeptus custodes|legio custodes|custodes|adeptus mechanicus|astra militarum|"
+        r"imperial knights?|imperial agents?|agents of the imperium|grey knights?|"
+        r"chaos space marines?|chaos knights?|chaos daemons?|death guard|thousand sons|world eaters|emperor'?s children|"
+        r"maggotkin of nurgle|blades of khorne|disciples of tzeentch|hedonites of slaanesh|"
+        r"aeldari|craftworlds?|drukhari|orks?|tyranids?|necrons?|t'?au empire|tau empire|leagues of votann|genestealer cults?)\s*[:\-–—]?\s+",
         "",
         s,
     )
-    s = re.sub(r"\b(squad|brood|pack|team|coven|mob|kill team|2024|2025|2026|new|plastic|kit|miniature|miniatures|model|models)\b", " ", s)
+    s = re.sub(r"\b(squadron|squad|brood|pack|team|coven|mob|kill team|2024|2025|2026|new|plastic|kit|miniature|miniatures|model|models)\b", " ", s)
     s = re.sub(r"[^a-z0-9]+", " ", s).strip()
     return s
 
 
 def norm_raw(s):
-    s = html.unescape(str(s or "")).lower()
+    s = strip_accents(html.unescape(str(s or ""))).lower()
     s = s.replace("\u2019", "'").replace("\u2018", "'")
     return re.sub(r"[^a-z0-9]+", " ", s).strip()
 
@@ -511,6 +559,13 @@ def faction_compatible(unit_fac, prod_fac):
     chaos_set = {"Chaos Space Marines", "World Eaters", "Death Guard", "Thousand Sons", "Emperor's Children", "Chaos Daemons"}
     if unit_fac in chaos_set and prod_fac in chaos_set:
         return True
+    # Imperial Knights & Chaos Knights share Armiger / Questoris / Dominus / Cerastus / Acastus kits
+    knight_set = {"Imperial Knights", "Chaos Knights"}
+    if unit_fac in knight_set and prod_fac in knight_set:
+        return True
+    # Imperial Agents share kits with Deathwatch / Sisters / Grey Knights
+    if unit_fac == "Imperial Agents" and prod_fac in {"Deathwatch", "Space Marines", "Adepta Sororitas", "Grey Knights"}:
+        return True
     return False
 
 
@@ -523,8 +578,9 @@ def match_unit(unit, products, ac_items):
 
     # Determine optional multi-build retail alias
     alias_norm = None
+    u_ascii = strip_accents(u_name).lower().strip()
     for pat, target in MULTI_BUILD_ALIASES:
-        if re.search(pat, u_name.lower().strip(), flags=re.I):
+        if re.search(pat, u_ascii, flags=re.I):
             alias_norm = norm_name(target)
             break
 
@@ -542,7 +598,12 @@ def match_unit(unit, products, ac_items):
             score = 0.0
             if p_norm == target_norm:
                 score = 100.0
-            elif target_norm and (p_norm == target_norm + "s" or p_norm + "s" == target_norm):
+            elif target_norm and (
+                p_norm == target_norm + "s"
+                or p_norm + "s" == target_norm
+                or (p_norm.endswith("y") and target_norm == p_norm[:-1] + "ies")
+                or (target_norm.endswith("y") and p_norm == target_norm[:-1] + "ies")
+            ):
                 score = 96.0
             elif target_norm and target_norm in p_norm and len(target_norm) >= 6:
                 score = 72.0 - min(20.0, abs(len(p_norm) - len(target_norm)) * 0.6)
@@ -622,10 +683,10 @@ def bump_service_worker():
         return
     txt = SW_JS.read_text(encoding="utf-8")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M")
-    new_txt = re.sub(r"const CACHE_NAME = '[^']+';", f"const CACHE_NAME = 'w40k-arena-hd2d-v150-{stamp}';", txt, count=1)
+    new_txt = re.sub(r"const CACHE_NAME = '[^']+';", f"const CACHE_NAME = 'w40k-arena-hd2d-v160-{stamp}';", txt, count=1)
     if new_txt != txt:
         SW_JS.write_text(new_txt, encoding="utf-8")
-        print(f"  Bumped sw.js cache name -> w40k-arena-hd2d-v150-{stamp}")
+        print(f"  Bumped sw.js cache name -> w40k-arena-hd2d-v160-{stamp}")
 
 
 def main():
@@ -638,7 +699,11 @@ def main():
     products_40k = fetch_all_products("warhammer-40000", max_pages=40)
     products_kt = fetch_all_products("kill-team", max_pages=6)
     products_hh = fetch_all_products("horus-heresy", max_pages=10)
-    products = products_40k + products_kt + products_hh
+    # Include Chaos Daemons kits listed under Age of Sigmar (Maggotkin/Blades/Disciples/Hedonites)
+    products_aos_all = fetch_all_products("age-of-sigmar", max_pages=25)
+    products_aos = [p for p in products_aos_all if p["faction"] == "Chaos Daemons"]
+    print(f"  [ThriftHammer /age-of-sigmar/] Kept {len(products_aos)} shared Chaos Daemons plastic kits")
+    products = products_40k + products_kt + products_hh + products_aos
 
     # Deduplicate products by URL
     seen_u = set()

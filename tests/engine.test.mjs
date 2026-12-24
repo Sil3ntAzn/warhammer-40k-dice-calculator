@@ -612,9 +612,9 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 166 
     assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
   }
 
-  // Verify ALL 352 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  // Verify ALL 421 HD-2D PNG sprite files exist on disk with valid PNG signatures
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 352, `Expected 352 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 421, `Expected 421 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const key of catalogKeys) {
     const m = MODELS.MODEL_CATALOG[key];
     const p = path.join(PROJECT_ROOT, m.sprite);
@@ -981,9 +981,9 @@ test('Verbatim 11th Ed Core Rules: Dual-Unit Cover/Stealth, Anti-Monster/Vehicle
 
 test('Strict Sprite Archetype & Scale Integrity Across All 1,010 Units (Zero Aircraft-as-Dreadnought / Tank-as-Walker / Infantry-as-Vehicle Mismatches)', () => {
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
-  const airKeys = new Set(['custodes-dropship', 'sm-gunship', 'sm-thunderhawk', 'am-valkyrie', 'chaos-heldrake', 'admech-archaeopter', 'ork-dakkajet', 'aeldari-jetfighter', 'dru-jetfighter', 'tau-aircraft', 'tau-manta', 'necron-scythe', 'tyr-harpy', 'tyr-harridan']);
-  const tankKeys = new Set(['custodes-grav-tank', 'sm-land-raider', 'sm-astraeus', 'gladiator-tank', 'sororitas-tank', 'as-exorcist', 'as-immolator', 'chaos-tank', 'csm-predator', 'csm-vindicator', 'csm-land-raider', 'dg-plagueburst', 'admech-dunecrawler', 'ork-battlewagon', 'ork-kill-rig', 'aeldari-grav-tank', 'ael-fire-prism', 'ael-wave-serpent', 'dru-raider', 'tau-hammerhead', 'necron-monolith', 'doomsday-ark', 'votann-hekaton', 'gsc-goliath', 'gsc-ridgerunner', 'leman-russ', 'rogal-dorn', 'am-baneblade', 'sm-drop-pod']);
-  const walkerKeys = new Set(['redemptor-dreadnought', 'ballistus-dreadnought', 'custodes-dreadnought', 'dreadknight', 'paragon-warsuit', 'as-morvenn-vahl', 'as-penitent-engine', 'am-sentinel', 'armiger-warglaive', 'knight-paladin', 'war-dog', 'chaos-knight', 'deff-dread', 'ork-killa-kan', 'ork-gorkanaut', 'ork-stompa', 'wraithlord', 'ael-wraithknight', 'necron-doomstalker', 'nec-seraptek', 'warhound-titan', 'titan-reaver', 'titan-warlord', 'tau-stormsurge', 'tau-taunar', 'forgefiend', 'csm-maulerfiend', 'csm-defiler', 'csm-lord-of-skulls', 'admech-ironstrider', 'admech-kastelan', 'sw-bjorn', 'tau-ghostkeel']);
+  const airKeys = new Set(['custodes-dropship', 'sm-gunship', 'sm-thunderhawk', 'sm-stormhawk', 'sm-stormtalon', 'dw-corvus-blackstar', 'am-valkyrie', 'chaos-heldrake', 'admech-archaeopter', 'ork-dakkajet', 'aeldari-jetfighter', 'dru-jetfighter', 'tau-aircraft', 'tau-manta', 'necron-scythe', 'tyr-harpy', 'tyr-hive-crone', 'tyr-harridan']);
+  const tankKeys = new Set(['custodes-grav-tank', 'sm-land-raider', 'sm-astraeus', 'gladiator-tank', 'sm-razorback', 'sm-storm-speeder-hailstrike', 'sm-storm-speeder-hammerstrike', 'sm-storm-speeder-thunderstrike', 'da-darkshroud', 'sororitas-tank', 'as-exorcist', 'as-immolator', 'chaos-tank', 'csm-predator', 'csm-vindicator', 'csm-land-raider', 'dg-plagueburst', 'dg-blight-hauler', 'admech-dunecrawler', 'ork-battlewagon', 'ork-kill-rig', 'ork-hunta-rig', 'aeldari-grav-tank', 'ael-fire-prism', 'ael-night-spinner', 'ael-wave-serpent', 'dru-raider', 'dru-venom', 'tau-hammerhead', 'tau-piranha', 'necron-monolith', 'doomsday-ark', 'nec-ghost-ark', 'nec-catacomb-barge', 'votann-hekaton', 'votann-sagitaur', 'gsc-goliath', 'gsc-ridgerunner', 'leman-russ', 'rogal-dorn', 'am-baneblade', 'sm-drop-pod']);
+  const walkerKeys = new Set(['redemptor-dreadnought', 'ballistus-dreadnought', 'custodes-dreadnought', 'dreadknight', 'paragon-warsuit', 'as-morvenn-vahl', 'as-penitent-engine', 'am-sentinel', 'armiger-warglaive', 'ik-helverin', 'ik-armiger-moirax', 'knight-paladin', 'ik-canis-rex', 'ik-castellan', 'ik-valiant', 'ik-errant', 'ik-gallant', 'ik-warden', 'ik-crusader', 'ik-defender', 'ik-destrier', 'ik-preceptor', 'ik-magaera', 'ik-styrix', 'ik-cerastus-lancer', 'ik-cerastus-acheron', 'ik-cerastus-castigator', 'ik-cerastus-atrapos', 'ik-acastus-porphyrion', 'ik-acastus-asterius', 'war-dog', 'ck-karnivore', 'ck-wardog-executioner', 'ck-wardog-huntsman', 'ck-wardog-stalker', 'ck-wardog-moirax', 'chaos-knight', 'ck-abominant', 'ck-rampager', 'ck-tyrant', 'ck-desecrator', 'ck-ruinator', 'ck-magaera', 'ck-styrix', 'ck-cerastus-lancer', 'ck-cerastus-acheron', 'ck-cerastus-castigator', 'ck-cerastus-atrapos', 'ck-acastus-porphyrion', 'ck-acastus-asterius', 'deff-dread', 'ork-killa-kan', 'ork-gorkanaut', 'ork-morkanaut', 'ork-stompa', 'wraithlord', 'ael-wraithknight', 'necron-doomstalker', 'nec-seraptek', 'warhound-titan', 'titan-reaver', 'titan-warlord', 'tau-stormsurge', 'tau-taunar', 'forgefiend', 'csm-maulerfiend', 'csm-defiler', 'csm-soul-grinder', 'csm-lord-of-skulls', 'admech-ironstrider', 'admech-kastelan', 'sw-bjorn', 'ba-dc-dread', 'tau-ghostkeel']);
   const mountedKeys = new Set(['custodes-jetbike', 'sm-outrider-bike', 'chaos-juggernaut', 'ork-warbiker', 'ork-squighog', 'ork-mozrog', 'aeldari-jetbike', 'ael-shining-spears', 'necron-lokhust', 'am-cavalry', 'outlaw-bike', 'gsc-atalan-jackal', 'lov-pioneer', 'csm-lord-discordant', 'admech-serberys', 'daemon-plague-drone', 'sw-thunderwolf']);
 
   for (const u of fullRoster) {
@@ -1978,7 +1978,7 @@ test('Suite 28: Official 11th Ed Enhancement Eligibility, 166 Accurate Army Buil
   assert.equal(byNameFac('Aeldari', 'Farseer').modelKey, 'aeldari-farseer', 'Aeldari Farseer must use bespoke Farseer sprite');
   assert.equal(byNameFac('Tyranids', 'Lictor').modelKey, 'tyr-lictor', 'Tyranid Lictor must use bespoke Lictor sprite');
   assert.equal(byNameFac('Orks', 'Trukk').modelKey, 'ork-trukk', 'Ork Trukk must use bespoke Trukk sprite');
-  assert.equal(byNameFac("T'au Empire", 'Commander in Coldstar Battlesuit').modelKey, 'tau-commander', 'Coldstar Commander must use bespoke Coldstar sprite');
+  assert.equal(byNameFac("T'au Empire", 'Commander in Coldstar Battlesuit').modelKey, 'tau-coldstar', 'Coldstar Commander must use bespoke Coldstar sprite');
 
   // 3. Meta Stats Diverse Winning Detachments (>=4 distinct winning detachments across major factions + filter support)
   const META_LISTS = require('../data/meta-lists-11th.js');
@@ -2675,22 +2675,22 @@ test('34. 323 Bespoke HD-2D Sprites (Sheets 30–33), Full 1,006-Unit Abilities 
   assert.ok(RULES.explainUnitRuleTag('Damaged 4', 'core', CODEX).summary.includes('1–4'));
 });
 
-test('35. 352 Hand-Inked HD-2D Sprites (Sheets 34–40), Accurate Silhouette Remaps & Weapon-Profile Combat Animations', () => {
+test('35. 421 Hand-Inked HD-2D Sprites (Sheets 34–48), Accurate Silhouette Remaps & Weapon-Profile Combat Animations', () => {
   const crypto = require('crypto');
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   const byNm = (nm) => fullRoster.find((u) => u.name.toLowerCase() === nm.toLowerCase());
 
-  // 1. All 352 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=1.4.0
+  // 1. All 421 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=1.6.0
   const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
   const pngFiles = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
-  assert.equal(pngFiles.length, 352, `Expected 352 PNGs in assets/sprites, got ${pngFiles.length}`);
+  assert.equal(pngFiles.length, 421, `Expected 421 PNGs in assets/sprites, got ${pngFiles.length}`);
   const hashes = new Set();
   for (const f of pngFiles) {
     const h = crypto.createHash('md5').update(fs.readFileSync(path.join(spriteDir, f))).digest('hex');
     assert.ok(!hashes.has(h), `Duplicate PNG hash detected on ${f}`);
     hashes.add(h);
   }
-  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=1.4.1'), 'getSpriteUrl must append v=1.4.1 cache buster');
+  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=1.6.0'), 'getSpriteUrl must append v=1.6.0 cache buster');
   assert.equal(MODELS.MODEL_CATALOG['csm-defiler'].heightMm, 150, 'Updated 2026 Chaos Defiler must use 150mm miniature height');
   const csmDefiler = fullRoster.find((u) => u.faction === 'Chaos Space Marines' && u.name === 'Defiler');
   const weDefiler = fullRoster.find((u) => u.faction === 'World Eaters' && u.name === 'Defiler');
@@ -2813,6 +2813,123 @@ test('36. Full Untruncated Ability Descriptions (Angron Reborn in Blood) & Live 
   assert.equal(armyCost.pricedUnits, 3, 'All 3 sample units must be priced');
   assert.ok(armyCost.totalBest > 200 && armyCost.totalMsrp >= armyCost.totalBest, 'Army cost totals must compute best street vs GW MSRP cleanly');
   assert.equal(armyCost.totalSavings, Math.round((armyCost.totalMsrp - armyCost.totalBest) * 100) / 100);
+});
+
+test('37. 100% Unique Knights (23/23 IK + 20/20 CK), 69 New Variant Sprites, Visible Fight-on-Death & Fixed Diacritic ThriftHammer Prices', () => {
+  const PRICES = require('../data/unit-prices-thrifthammer.js');
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const byNm = (nm, fac) => fullRoster.find((u) => u.name.toLowerCase() === nm.toLowerCase() && (!fac || u.faction === fac));
+
+  // 1. 100% UNIQUE sprites for ALL 23 Imperial Knights and ALL 20 Chaos Knights!
+  const ikUnits = fullRoster.filter((u) => u.faction === 'Imperial Knights');
+  const ckUnits = fullRoster.filter((u) => u.faction === 'Chaos Knights');
+  assert.equal(ikUnits.length, 23, `Expected 23 Imperial Knights, got ${ikUnits.length}`);
+  assert.equal(ckUnits.length, 20, `Expected 20 Chaos Knights, got ${ckUnits.length}`);
+  const ikKeys = new Set(ikUnits.map((u) => u.modelKey));
+  const ckKeys = new Set(ckUnits.map((u) => u.modelKey));
+  assert.equal(ikKeys.size, 23, `Every single Imperial Knight must have its own unique sprite (got ${ikKeys.size}/23)`);
+  assert.equal(ckKeys.size, 20, `Every single Chaos Knight must have its own unique sprite (got ${ckKeys.size}/20)`);
+  assert.equal(byNm('Cerastus Knight Lancer', 'Imperial Knights').modelKey, 'ik-cerastus-lancer');
+  assert.equal(byNm('Knight Ruinator', 'Chaos Knights').modelKey, 'ck-ruinator');
+  assert.equal(byNm('Sir Hekhtur', 'Imperial Knights').modelKey, 'ik-sir-hekhtur');
+
+  // 2. Spot-check all major newly illustrated vehicle, monster, daemon & hero variants
+  const spotV16 = [
+    ['Soul Grinder', 'Chaos Daemons', 'csm-soul-grinder'],
+    ['Screamer-Killer', 'Tyranids', 'tyr-screamer-killer'],
+    ['Haruspex', 'Tyranids', 'tyr-haruspex'],
+    ['Norn Assimilator', 'Tyranids', 'tyr-norn-assimilator'],
+    ['Storm Speeder Hailstrike', 'Space Marines', 'sm-storm-speeder-hailstrike'],
+    ['Storm Speeder Hammerstrike', 'Space Marines', 'sm-storm-speeder-hammerstrike'],
+    ['Storm Speeder Thunderstrike', 'Space Marines', 'sm-storm-speeder-thunderstrike'],
+    ['Stormhawk Interceptor', 'Grey Knights', 'sm-stormhawk'],
+    ['Stormtalon Gunship', 'Grey Knights', 'sm-stormtalon'],
+    ['Razorback', 'Grey Knights', 'sm-razorback'],
+    ['Ravenwing Darkshroud', 'Dark Angels', 'da-darkshroud'],
+    ['Corvus Blackstar', 'Deathwatch', 'dw-corvus-blackstar'],
+    ['Ghost Ark', 'Necrons', 'nec-ghost-ark'],
+    ['Catacomb Command Barge', 'Necrons', 'nec-catacomb-barge'],
+    ["C'tan Shard of the Deceiver", 'Necrons', 'nec-ctan-deceiver'],
+    ["Transcendent C'tan", 'Necrons', 'nec-ctan-transcendent'],
+    ['Piranhas', "T'au Empire", 'tau-piranha'],
+    ['Commander in Coldstar Battlesuit', "T'au Empire", 'tau-coldstar'],
+    ['Commander in Enforcer Battlesuit', "T'au Empire", 'tau-enforcer'],
+    ['Night Spinner', 'Aeldari', 'ael-night-spinner'],
+    ['Venom', 'Drukhari', 'dru-venom'],
+    ['Myphitic Blight-Hauler', 'Death Guard', 'dg-blight-hauler'],
+    ['Maleceptor', 'Tyranids', 'tyr-maleceptor'],
+    ['Mawloc', 'Tyranids', 'tyr-mawloc'],
+    ['Hive Crone', 'Tyranids', 'tyr-hive-crone'],
+    ['Morkanaut', 'Orks', 'ork-morkanaut'],
+    ['Hunta Rig', 'Orks', 'ork-hunta-rig'],
+    ['Sagitaur', 'Leagues of Votann', 'votann-sagitaur'],
+    ['Kairos Fateweaver', 'Chaos Daemons', 'daemon-kairos'],
+    ['Rotigus', 'Chaos Daemons', 'daemon-rotigus'],
+    ['Shalaxi Helbane', 'Chaos Daemons', 'daemon-shalaxi'],
+    ['Captain in Gravis Armour', 'Space Marines', 'sm-captain-gravis'],
+    ['Captain in Terminator Armour', 'Space Marines', 'sm-captain-terminator'],
+    ['Captain in Phobos Armour', 'Space Marines', 'sm-captain-phobos'],
+    ["Vulkan He'stan", 'Space Marines', 'sm-vulkan-hestan'],
+    ["Kor'sarro Khan", 'Space Marines', 'sm-korsarro-khan'],
+    ['Tor Garadon', 'Space Marines', 'sm-tor-garadon']
+  ];
+  for (const [nm, fac, expectedKey] of spotV16) {
+    const u = byNm(nm, fac);
+    assert.ok(u, `Missing unit ${nm} (${fac})`);
+    assert.equal(u.modelKey, expectedKey, `${nm} (${fac}) must map to ${expectedKey}, got ${u.modelKey}`);
+  }
+
+  // 3. Fight on Death (Direct Override, Active Ability & Active Stratagem) + Visible UI Controls
+  const berzerkers = byId('we-berzerkers');
+  const intercessors = byId('sm-intercessor-squad');
+  const meleeBase = ENGINE.simulateDuel({
+    attacker: berzerkers, defender: berzerkers, mode: 'melee-duel', trials: 2500, seed: 777,
+    options: { firstSide: 'A', attacker: { models: 10, charged: true }, defender: { models: 10, fightOnDeathOn: null } }
+  });
+  const meleeFodAlways = ENGINE.simulateDuel({
+    attacker: berzerkers, defender: berzerkers, mode: 'melee-duel', trials: 2500, seed: 777,
+    options: { firstSide: 'A', attacker: { models: 10, charged: true }, defender: { models: 10, fightOnDeathOn: 1 } }
+  });
+  const meleeFod4Plus = ENGINE.simulateDuel({
+    attacker: berzerkers, defender: berzerkers, mode: 'melee-duel', trials: 2500, seed: 777,
+    options: { firstSide: 'A', attacker: { models: 10, charged: true }, defender: { models: 10, fightOnDeathOn: 4 } }
+  });
+  assert.ok(meleeFodAlways.avgRemHpA < meleeBase.avgRemHpA - 2.0, `Always Fight on Death must dramatically lower surviving Unit A HP (${meleeBase.avgRemHpA.toFixed(2)} -> ${meleeFodAlways.avgRemHpA.toFixed(2)})`);
+  assert.ok(meleeFod4Plus.avgRemHpA < meleeBase.avgRemHpA - 0.8, `4+ Fight on Death must lower surviving Unit A HP (${meleeBase.avgRemHpA.toFixed(2)} -> ${meleeFod4Plus.avgRemHpA.toFixed(2)})`);
+  assert.ok(meleeFodAlways.winBProb > meleeBase.winBProb + 0.15, `Always Fight on Death must boost Unit B duel win odds (${(meleeBase.winBProb * 100).toFixed(1)}% -> ${(meleeFodAlways.winBProb * 100).toFixed(1)}%)`);
+
+  // Verify World Eaters 'Blessings — Total Carnage' army ability activates 4+ Fight on Death automatically
+  const kharn = byNm('Khârn the Betrayer', 'World Eaters');
+  assert.ok(kharn && (kharn.abilities || []).some((a) => a.effect && a.effect.fightOnDeathOn === 4), 'Khârn the Betrayer must carry 4+ Fight on Death ability');
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  const arenaSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'arena.js'), 'utf8');
+  assert.ok(appSrc.includes('renderFightOnDeathControlHTML') && appSrc.includes('data-atk-select="fightOnDeathOn"') && appSrc.includes('data-def-select="fightOnDeathOn"'), 'ui/app.js must render visible Fight on Death control on main Battlefield Conditions bar for both units');
+  assert.ok(arenaSrc.includes('fod-hud-pill') && arenaSrc.includes('☠️ FOD'), 'ui/arena.js must render live ☠️ FOD badge in Arena Wounds HUD');
+
+  // 4. Fixed ThriftHammer Diacritics, AoS Daemons & Multi-Build Retail Pricing (Khârn, Skarbrand, Kâhl, Abominant, etc.)
+  assert.ok(PRICES.MATCHED_UNITS >= 965, `Expected >=965 ThriftHammer priced units after diacritic & kit-alias upgrade, got ${PRICES.MATCHED_UNITS}`);
+  const mustHavePrice = [
+    'world--kh-rn-the-betrayer',
+    'chaos--skarbrand',
+    'league-k-hl',
+    'league-br-khyr-thunderkyn',
+    'league-br-khyr-iron-master',
+    'league-berehk-stornbr-w',
+    'chaos--knight-abominant',
+    'chaos--knight-desecrator',
+    'chaos--knight-rampager',
+    'chaos--war-dog-huntsman',
+    'blood--death-company-dreadnought',
+    'aeldar-striking-scorpions',
+    'orks-tankbustas',
+    'necron-technomancer',
+    'tyrani-gargoyles',
+    'tyrani-harpy'
+  ];
+  for (const uid of mustHavePrice) {
+    const p = PRICES.getUnitPrice(uid, 1);
+    assert.ok(p && p.totalPrice > 0 && p.url.startsWith('https://thrifthammer.com/'), `Unit ${uid} must resolve a real live ThriftHammer USD price instead of Deals fallback`);
+  }
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

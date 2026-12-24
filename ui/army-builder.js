@@ -2881,7 +2881,7 @@
                           if (pi) {
                             return `<a href="${esc(pi.url)}" target="_blank" rel="noopener noreferrer" class="bf-rc-usd" title="ThriftHammer Best: ${P.formatUsd(pi.totalPrice)} (${pi.boxes} box${pi.boxes > 1 ? 'es' : ''} of ${pi.modelsPerBox} · GW MSRP ${P.formatUsd(pi.totalMsrp)}${pi.pctOff > 0 ? ` · Save ${pi.pctOff}%` : ''}) — Click for deals">${P.formatUsd(pi.totalPrice)}${pi.boxes > 1 ? ` <span>${pi.boxes}×</span>` : ''} ↗</a>`;
                           }
-                          return P ? `<a href="${esc(P.getSearchUrl(u.name))}" target="_blank" rel="noopener noreferrer" class="bf-rc-usd muted" title="Check ${esc(u.name)} price on ThriftHammer.com">Deals ↗</a>` : '';
+                          return P ? `<a href="${esc(P.getSearchUrl(u.name))}" target="_blank" rel="noopener noreferrer" class="bf-rc-usd muted" title="Forge World / GW Direct-Only or not yet listed on ThriftHammer — click to search ${esc(u.name)}">Check Price ↗</a>` : '';
                         })()}
                       </div>
                     </div>

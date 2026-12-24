@@ -2708,13 +2708,30 @@
           : (sideOpts.inCover
             ? `<span class="cover-hud-pill" title="11th Ed Benefit of Cover (Sec. 13.08): Worsens incoming ranged BS by 1">🛡️ COVER</span>`
             : '');
+        let fodVal = sideOpts.fightOnDeathOn ? Number(sideOpts.fightOnDeathOn) : null;
+        const abMap = sideOpts.activeAbilities || {};
+        for (const ab of (unit.abilities || [])) {
+          const v = ab && ab.effect && ab.effect.fightOnDeathOn;
+          if (!v) continue;
+          const isOn = ab.id in abMap ? Boolean(abMap[ab.id]) : Boolean(ab.defaultActive);
+          if (isOn && (fodVal === null || v < fodVal)) fodVal = v;
+        }
+        for (const list of [sideOpts.enhancements || [], sideOpts.detachmentRules || [], sideOpts.stratagems || []]) {
+          for (const it of list) {
+            const v = it && (it.combatEffect || it.effect) && (it.combatEffect || it.effect).fightOnDeathOn;
+            if (v && (fodVal === null || v < fodVal)) fodVal = v;
+          }
+        }
+        const fodBadge = fodVal
+          ? `<span class="fod-hud-pill" title="Fight on Death active: Slain models that have not fought strike back in melee (${fodVal === 1 ? 'Always' : `${fodVal}+`})">☠️ FOD ${fodVal === 1 ? 'ALWAYS' : `${fodVal}+`}</span>`
+          : '';
 
         return `
           <div class="arena-unit-hud ${isDead ? 'dead' : ''}" style="border-color:${isDead ? 'var(--danger)' : fCol + '55'}">
             <div class="arena-hud-top">
               <div>
                 <div class="arena-hud-faction" style="color:${fCol}">${esc(unit.faction)} · ${unit.pts ? unit.pts + ' PTS' : '11TH ED'}</div>
-                <div class="arena-hud-name">${esc(unit.baseName || unit.name)}${leaderBadge}${firstBadge}${coverBadge}</div>
+                <div class="arena-hud-name">${esc(unit.baseName || unit.name)}${leaderBadge}${firstBadge}${coverBadge}${fodBadge}</div>
               </div>
               <div class="arena-hud-def">${esc(defLine)}</div>
             </div>

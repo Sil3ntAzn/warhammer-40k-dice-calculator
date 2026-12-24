@@ -9,6 +9,62 @@
   const ENH = window.W40K_ENHANCEMENTS;
   const PRICES = window.W40K_PRICES || null;
 
+  function resolveSideFightOnDeathInfo(unit, opts) {
+    let best = null;
+    let source = null;
+    const consider = (val, src) => {
+      const n = Number(val);
+      if (n >= 1 && n <= 6 && (best === null || n < best)) {
+        best = n;
+        source = src;
+      }
+    };
+    if (opts && opts.fightOnDeathOn) {
+      consider(opts.fightOnDeathOn, 'Manual / Stratagem');
+    }
+    const activeMap = (opts && opts.activeAbilities) || {};
+    for (const ab of ((unit && unit.abilities) || [])) {
+      const eff = ab && ab.effect;
+      if (!eff || !eff.fightOnDeathOn) continue;
+      const isOn = ab.id in activeMap ? Boolean(activeMap[ab.id]) : Boolean(ab.defaultActive);
+      if (isOn) consider(eff.fightOnDeathOn, ab.name || 'Ability');
+    }
+    for (const srcList of [
+      (opts && opts.enhancements) || [],
+      (opts && opts.detachmentRules) || [],
+      (opts && opts.stratagems) || []
+    ]) {
+      for (const item of srcList) {
+        const eff = item && (item.combatEffect || item.effect);
+        if (eff && eff.fightOnDeathOn) consider(eff.fightOnDeathOn, item.name || 'Stratagem');
+      }
+    }
+    return { threshold: best, source };
+  }
+
+  function renderFightOnDeathControlHTML(side, unit, opts) {
+    const attr = side === 'attacker' ? 'data-atk-select="fightOnDeathOn"' : 'data-def-select="fightOnDeathOn"';
+    const info = resolveSideFightOnDeathInfo(unit, opts);
+    const active = info.threshold !== null;
+    const manualVal = opts && opts.fightOnDeathOn ? Number(opts.fightOnDeathOn) : 0;
+    const autoLabel = !manualVal && info.threshold
+      ? `Auto: ${info.threshold === 1 ? 'Always' : `${info.threshold}+`} (${info.source})`
+      : 'Off (Auto if Ability/Strat)';
+    const badgeTxt = active ? (info.threshold === 1 ? 'ALWAYS' : `${info.threshold}+`) : '';
+    return `
+      <label class="field-inline fod-control ${active ? 'fod-active' : ''}" title="11th Ed Fight on Death: Dead models that have not fought yet strike back in melee when enabled by an Ability, Stratagem, or this override (Full Duel / Fight Duel).">
+        <span>☠️ Fight on Death${badgeTxt ? ` <strong class="fod-live-pill">${esc(badgeTxt)}</strong>` : ''}</span>
+        <select ${attr}>
+          <option value="" ${!manualVal ? 'selected' : ''}>${esc(autoLabel)}</option>
+          <option value="4" ${manualVal === 4 ? 'selected' : ''}>4+ (Ability / Stratagem)</option>
+          <option value="3" ${manualVal === 3 ? 'selected' : ''}>3+ (Ability / Stratagem)</option>
+          <option value="2" ${manualVal === 2 ? 'selected' : ''}>2+ (Ability / Stratagem)</option>
+          <option value="1" ${manualVal === 1 ? 'selected' : ''}>Always (Auto Fight on Death)</option>
+        </select>
+      </label>
+    `;
+  }
+
   function renderUnitPriceBadgeHTML(unit, modelsOverride) {
     if (!PRICES || !unit) return '';
     const info = PRICES.getUnitPrice(unit, modelsOverride || unit.models || 1);
@@ -33,7 +89,7 @@
       const tip = `ThriftHammer Live Best Price: ${PRICES.formatUsd(info.totalPrice)} (GW MSRP ${PRICES.formatUsd(info.totalMsrp)}${discTxt}${boxTxt}) — ${info.boxName}. Click to view live US deals on ThriftHammer.com${comboTip}`;
       return `<a href="${esc(info.url)}" target="_blank" rel="noopener noreferrer" class="th-price-pill" title="${esc(tip)}">💵 ${PRICES.formatUsd(info.totalPrice)}${info.pctOff > 0 ? ` <span class="th-pill-off">-${info.pctOff}%</span>` : ''}${info.boxes > 1 ? ` <span class="th-pill-box">${info.boxes}×</span>` : ''} ↗</a>`;
     }
-    return `<a href="${esc(PRICES.getSearchUrl(unit.baseName || unit.name))}" target="_blank" rel="noopener noreferrer" class="th-price-pill th-price-search" title="Search ${esc(unit.baseName || unit.name)} deals on ThriftHammer.com">💵 Deals ↗</a>`;
+    return `<a href="${esc(PRICES.getSearchUrl(unit.baseName || unit.name))}" target="_blank" rel="noopener noreferrer" class="th-price-pill th-price-search" title="Forge World / GW Direct-Only or not yet listed in ThriftHammer US retailer feed — click to search ${esc(unit.baseName || unit.name)} on ThriftHammer.com">💵 Check Price ↗</a>`;
   }
   const CODEX = window.W40K_CODEX;
   const MODELS = window.W40K_MODELS;
@@ -2859,6 +2915,7 @@
         <button class="toggle-chip ${o.stealth ? 'def-on' : ''}" data-atk-toggle="stealth" title="11th Ed Sec 24.18 &amp; Dec 2026 Errata: Grants Unit A Benefit of Cover AND blocks Unit B's [IGNORES COVER]!">
           <span class="dot"></span> Unit A Stealth (Blocks Ignores Cover)
         </button>
+        ${renderFightOnDeathControlHTML('attacker', u, o)}
       </div>
 
       <details class="adv-drawer" ${advAtkOpen ? 'open' : ''}>
@@ -2930,15 +2987,6 @@
                 <option value="6" ${o.fnp === 6 ? 'selected' : ''}>6+</option>
                 <option value="5" ${o.fnp === 5 ? 'selected' : ''}>5+</option>
                 <option value="4" ${o.fnp === 4 ? 'selected' : ''}>4+</option>
-              </select>
-            </label>
-            <label class="field-inline" title="Dead models do not fight back unless an ability or stratagem lets them fight on death">Fight on Death
-              <select data-atk-select="fightOnDeathOn">
-                <option value="" ${!o.fightOnDeathOn ? 'selected' : ''}>Off (Datasheet Only)</option>
-                <option value="4" ${o.fightOnDeathOn === 4 ? 'selected' : ''}>4+</option>
-                <option value="3" ${o.fightOnDeathOn === 3 ? 'selected' : ''}>3+</option>
-                <option value="2" ${o.fightOnDeathOn === 2 ? 'selected' : ''}>2+</option>
-                <option value="1" ${o.fightOnDeathOn === 1 ? 'selected' : ''}>Always</option>
               </select>
             </label>
           </div>
@@ -3334,6 +3382,7 @@
             <option value="4" ${o.fnp === 4 ? 'selected' : ''}>4+</option>
           </select>
         </label>
+        ${renderFightOnDeathControlHTML('defender', u, o)}
       </div>
 
       <details class="adv-drawer" ${advDefOpen ? 'open' : ''}>
@@ -3378,15 +3427,6 @@
                 <option value="0" ${o.toughnessMod === 0 ? 'selected' : ''}>0</option>
                 <option value="1" ${o.toughnessMod === 1 ? 'selected' : ''}>+1</option>
                 <option value="2" ${o.toughnessMod === 2 ? 'selected' : ''}>+2</option>
-              </select>
-            </label>
-            <label class="field-inline" title="Dead models do not fight back unless an ability or stratagem lets them fight on death">Fight on Death
-              <select data-def-select="fightOnDeathOn">
-                <option value="" ${!o.fightOnDeathOn ? 'selected' : ''}>Off (Datasheet Only)</option>
-                <option value="4" ${o.fightOnDeathOn === 4 ? 'selected' : ''}>4+</option>
-                <option value="3" ${o.fightOnDeathOn === 3 ? 'selected' : ''}>3+</option>
-                <option value="2" ${o.fightOnDeathOn === 2 ? 'selected' : ''}>2+</option>
-                <option value="1" ${o.fightOnDeathOn === 1 ? 'selected' : ''}>Always</option>
               </select>
             </label>
           </div>
