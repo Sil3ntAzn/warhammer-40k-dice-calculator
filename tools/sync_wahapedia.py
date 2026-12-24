@@ -410,7 +410,11 @@ def estimate_height_mm(name, faction, keywords, base_size, wounds):
             return 185
         return 175
 
-    # Primarchs & Greater Daemons
+    # Primarchs, Greater Daemons & 2026 Defiler
+    if "defiler" in n or "soul grinder" in n:
+        return 150
+    if "triumph of saint katherine" in n:
+        return 82
     if "PRIMARCH" in kw or any(x in n for x in ("bloodthirster", "great unclean", "lord of change", "keeper of secrets", "be'lakor", "shalaxi", "skari", "rotigus", "kairos", "fulgrim", "angron", "mortarion", "magnus", "guilliman", "lion el", "silent king")):
         return 145
 
@@ -2611,7 +2615,7 @@ def parse_unit_abilities(ds_ab_rows, abils_ref, display_faction="", keywords=Non
                             "defaultActive": False,
                             "optionalReason": "Choose Stance",
                             "summary": p_opt["summary"],
-                            "description": desc[:280] + ("…" if len(desc) > 280 else ""),
+                            "description": desc,
                             "effect": p_opt["effect"],
                         })
                 if emitted_any:
@@ -2629,7 +2633,7 @@ def parse_unit_abilities(ds_ab_rows, abils_ref, display_faction="", keywords=Non
                 "phase": parsed["phase"],
                 "category": parsed["category"],
                 "defaultActive": parsed["defaultActive"],
-                "description": desc[:320] + ("…" if len(desc) > 320 else ""),
+                "description": desc,
                 "effect": parsed["effect"],
             }
             if parsed["summary"]:
@@ -2824,7 +2828,7 @@ def compile_enhancements(enh_rows, factions_map, elig_by_waha=None, ba_det_ids=N
             "role": role,
             "phase": phase,
             "summary": summary,
-            "description": desc[:280] + ("…" if len(desc) > 280 else ""),
+            "description": desc,
             "effect": eff,
         }
         if parsed.get("requiresCharge"):
@@ -3815,7 +3819,7 @@ def parse_leading_buff_effect(name, raw_html_or_desc):
         "role": parsed["role"],
         "phase": parsed["phase"],
         "summary": parsed["summary"] or "Leader Ability",
-        "description": desc[:260] + ("…" if len(desc) > 260 else ""),
+        "description": desc,
         "effect": parsed["effect"],
         "category": parsed["category"],
         "defaultActive": parsed["defaultActive"],

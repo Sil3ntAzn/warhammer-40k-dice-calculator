@@ -1258,7 +1258,7 @@
     'tau-taunar':              { label: "T'au KX139 Ta'unar Supremacy Armour",    heightMm: 240, sprite: 'assets/sprites/tau-taunar.png',            proj: 'railgun',     p: '#f8fafc', s: '#d97706', t: '#334155', g: '#38bdf8', draw: (u) => drawTauMecha(u, { heavy: true }) },
     'sm-thunderhawk':          { label: 'Space Marine Thunderhawk Gunship',       heightMm: 210, sprite: 'assets/sprites/sm-thunderhawk.png',        proj: 'lascannon',   p: '#1d4ed8', s: '#0f172a', t: '#eab308', g: '#38bdf8', draw: (u) => drawGladiatorHoverTank(u) },
     'sm-astraeus':             { label: 'Space Marine Astraeus Super-Heavy',      heightMm: 145, sprite: 'assets/sprites/sm-astraeus.png',           proj: 'gatling',     p: '#1d4ed8', s: '#1e293b', t: '#eab308', g: '#38bdf8', draw: (u) => drawGladiatorHoverTank(u) },
-    'csm-defiler':             { label: 'Chaos Defiler Crab Daemon Engine',       heightMm: 122, sprite: 'assets/sprites/csm-defiler.png',           proj: 'missile',     p: '#18181b', s: '#450a0a', t: '#d97706', g: '#ef4444', draw: (u) => drawForgefiend(u) },
+    'csm-defiler':             { label: 'Chaos Defiler (2026 Daemon Engine)',     heightMm: 150, sprite: 'assets/sprites/csm-defiler.png',           proj: 'missile',     p: '#18181b', s: '#450a0a', t: '#d97706', g: '#ef4444', draw: (u) => drawForgefiend(u) },
     'ts-mutalith':             { label: 'Thousand Sons Mutalith Vortex Beast',    heightMm: 132, sprite: 'assets/sprites/ts-mutalith.png',           proj: 'psychic',     p: '#4338ca', s: '#581c87', t: '#eab308', g: '#38bdf8', draw: (u) => drawTyranidMonster(u, {}) },
     'daemon-prince':           { label: 'Winged Chaos Daemon Prince',             heightMm: 108, sprite: 'assets/sprites/daemon-prince.png',         proj: 'psychic',     p: '#18181b', s: '#7f1d1d', t: '#d97706', g: '#f97316', draw: (u) => drawDaemonPrimarch(u, { glowHex: '#f97316', blade: '#ef4444' }) },
     'ts-tzaangor':             { label: 'Thousand Sons Tzaangor Mutant',          heightMm: 38,  sprite: 'assets/sprites/ts-tzaangor.png',           proj: 'psychic',     p: '#0284c7', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawLightInfantry(u, {}) },
@@ -1273,7 +1273,7 @@
     'tau-manta':               { label: "T'au Manta Super-Heavy Dropship",        heightMm: 260, sprite: 'assets/sprites/tau-manta.png',             proj: 'railgun',     p: '#d97706', s: '#f8fafc', t: '#334155', g: '#38bdf8', draw: (u) => drawGladiatorHoverTank(u) }
   };
 
-  const SPRITE_ASSET_VER = '1.4.0';
+  const SPRITE_ASSET_VER = '1.4.1';
 
   let svgCounter = 0;
 

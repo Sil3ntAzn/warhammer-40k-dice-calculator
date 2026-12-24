@@ -1,0 +1,76 @@
+name: Auto-Sync ThriftHammer Retail Prices
+
+on:
+  schedule:
+    # Auto-sync live Warhammer 40K retail prices & MSRP from ThriftHammer daily at 09:00 UTC
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Force refresh and commit updated ThriftHammer prices'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: sync-thrifthammer
+  cancel-in-progress: false
+
+jobs:
+  sync-prices:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Fetch Latest Live ThriftHammer Retail Prices
+        run: |
+          python3 tools/sync_thrifthammer.py --force --bump-sw
+
+      - name: Detect Price Changes
+        id: diff
+        run: |
+          if git diff --quiet -- data/unit-prices-thrifthammer.js; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No ThriftHammer price changes detected."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            PRICE_DATE=$(node -e "console.log(require('./data/unit-prices-thrifthammer.js').LAST_UPDATED_DATE)")
+            echo "price_date=$PRICE_DATE" >> "$GITHUB_OUTPUT"
+            git status -s -- data/unit-prices-thrifthammer.js sw.js
+          fi
+
+      - name: Verify Syntax & Full Automated Test Suite
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          node --check data/unit-prices-thrifthammer.js
+          node --check sw.js
+          node tests/engine.test.mjs
+
+      - name: Commit, Push & Deploy Updated Prices
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/unit-prices-thrifthammer.js sw.js
+          git commit -m "Auto-sync ThriftHammer live 40K model prices (${{ steps.diff.outputs.price_date }})"
+          git push origin main
+          gh api --method POST "repos/${{ github.repository }}/pages/builds" || true

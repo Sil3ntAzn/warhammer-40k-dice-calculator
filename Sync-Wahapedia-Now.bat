@@ -32,7 +32,16 @@ if errorlevel 1 (
 )
 
 echo.
-echo   Running automated 11th Edition rules ^& meta verification suite...
+echo   Downloading latest live model retail prices ^& GW MSRP deals from
+echo   https://thrifthammer.com/ ...
+python tools\sync_thrifthammer.py --force --bump-sw
+if errorlevel 1 (
+  echo.
+  echo   [WARNING] ThriftHammer price sync failed. Other data synced successfully.
+)
+
+echo.
+echo   Running automated 11th Edition rules, meta ^& pricing verification suite...
 node tests\engine.test.mjs
 if errorlevel 1 (
   echo.

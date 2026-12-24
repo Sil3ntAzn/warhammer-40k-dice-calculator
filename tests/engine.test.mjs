@@ -2690,7 +2690,14 @@ test('35. 352 Hand-Inked HD-2D Sprites (Sheets 34–40), Accurate Silhouette Rem
     assert.ok(!hashes.has(h), `Duplicate PNG hash detected on ${f}`);
     hashes.add(h);
   }
-  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=1.4.0'), 'getSpriteUrl must append v=1.4.0 cache buster');
+  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=1.4.1'), 'getSpriteUrl must append v=1.4.1 cache buster');
+  assert.equal(MODELS.MODEL_CATALOG['csm-defiler'].heightMm, 150, 'Updated 2026 Chaos Defiler must use 150mm miniature height');
+  const csmDefiler = fullRoster.find((u) => u.faction === 'Chaos Space Marines' && u.name === 'Defiler');
+  const weDefiler = fullRoster.find((u) => u.faction === 'World Eaters' && u.name === 'Defiler');
+  const murderForged = [...ENH.OFFICIAL_ENHANCEMENTS, ...ENH_ROSTER.ROSTER_ENHANCEMENTS].find((e) => /murder-forged entity/i.test(e.name));
+  assert.ok(csmDefiler && weDefiler && murderForged, 'CSM Defiler, World Eaters Defiler & Murder-Forged Entity must exist');
+  assert.equal(ENGINE.canUnitTakeEnhancement(weDefiler, murderForged, CODEX).eligible, true, 'World Eaters Defiler MUST be eligible for World Eaters Brazen Engines upgrade Murder-Forged Entity');
+  assert.equal(ENGINE.canUnitTakeEnhancement(csmDefiler, murderForged, CODEX).eligible, false, 'Chaos Space Marines Defiler must NOT falsely match World Eaters-only Murder-Forged Entity');
 
   // 2. All 29 newly illustrated + remapped iconic units map to their exact silhouette (including Gargantuan Squiggoth!)
   const spotV14 = {
@@ -2756,6 +2763,56 @@ test('35. 352 Hand-Inked HD-2D Sprites (Sheets 34–40), Accurate Silhouette Rem
       }
     }
   }
+});
+
+test('36. Full Untruncated Ability Descriptions (Angron Reborn in Blood) & Live ThriftHammer Model/Army Buy Pricing', () => {
+  const PRICES = require('../data/unit-prices-thrifthammer.js');
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+
+  // 1. ZERO truncated ability descriptions across all 1,006 datasheets & FLAGSHIP_SYNC (Angron Reborn in Blood complete!)
+  const angronSync = ROSTER.FLAGSHIP_SYNC['we-angron'];
+  const reborn = angronSync && (angronSync.extraAbilities || []).find((a) => /reborn in blood/i.test(a.name));
+  assert.ok(reborn, 'Angron must expose Reborn in Blood ability');
+  assert.ok(!reborn.description.endsWith('…'), 'Reborn in Blood must NOT be truncated with ellipsis');
+  assert.ok(/with 8 wounds remaining/i.test(reborn.description), 'Reborn in Blood must include full Deep Strike / 8 wounds remaining wording');
+
+  let truncCount = 0;
+  for (const u of ROSTER.ROSTER_DATASHEETS) {
+    for (const ab of (u.abilities || [])) {
+      if (ab.description && ab.description.endsWith('…')) truncCount++;
+    }
+  }
+  for (const v of Object.values(ROSTER.FLAGSHIP_SYNC || {})) {
+    for (const ab of (v.extraAbilities || [])) {
+      if (ab.description && ab.description.endsWith('…')) truncCount++;
+    }
+  }
+  assert.equal(truncCount, 0, `Expected 0 truncated ability descriptions across all 1,006 units, got ${truncCount}`);
+
+  // 2. Live ThriftHammer Retail Prices cover >=900 datasheets with accurate box-scaling & full Army Cost math
+  assert.equal(PRICES.SOURCE_URL, 'https://thrifthammer.com/');
+  assert.ok(PRICES.MATCHED_UNITS >= 900, `Expected >=900 ThriftHammer matched datasheets, got ${PRICES.MATCHED_UNITS}`);
+
+  const defilerP = PRICES.getUnitPrice('chaos--defiler', 1);
+  assert.ok(defilerP && defilerP.totalPrice > 50 && defilerP.url.startsWith('https://thrifthammer.com/'), 'Defiler must resolve live ThriftHammer price & deal URL');
+
+  const boyz10 = PRICES.getUnitPrice('ork-boyz', 10);
+  const boyz20 = PRICES.getUnitPrice('ork-boyz', 20);
+  assert.ok(boyz10 && boyz20, 'Ork Boyz must resolve live ThriftHammer price');
+  assert.equal(boyz10.boxes, 1, '10 Ork Boyz = 1 retail box');
+  assert.equal(boyz20.boxes, 2, '20 Ork Boyz = 2 retail boxes');
+  assert.equal(boyz20.totalPrice, Math.round(boyz10.boxPrice * 2 * 100) / 100, '20 Ork Boyz must cost exactly 2 boxes');
+
+  const catMap = new Map(fullRoster.map((u) => [u.id, u]));
+  const sampleEntries = [
+    { unitId: 'sm-intercessor-squad', models: 10 },
+    { unitId: 'sm-redemptor-dreadnought', models: 1 },
+    { unitId: 'we-angron', models: 1 }
+  ];
+  const armyCost = PRICES.computeArmyCost(sampleEntries, catMap);
+  assert.equal(armyCost.pricedUnits, 3, 'All 3 sample units must be priced');
+  assert.ok(armyCost.totalBest > 200 && armyCost.totalMsrp >= armyCost.totalBest, 'Army cost totals must compute best street vs GW MSRP cleanly');
+  assert.equal(armyCost.totalSavings, Math.round((armyCost.totalMsrp - armyCost.totalBest) * 100) / 100);
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

@@ -705,6 +705,13 @@
         lines.push('');
       }
     }
+    const P = (typeof window !== 'undefined' && window.W40K_PRICES) ? window.W40K_PRICES : null;
+    if (P && (army.entries || []).length) {
+      const cost = P.computeArmyCost(army.entries, catalogById);
+      if (cost.pricedUnits > 0) {
+        lines.push(`ESTIMATED BUY COST (ThriftHammer): ${P.formatUsd(cost.totalBest)} (GW MSRP ${P.formatUsd(cost.totalMsrp)} · Save ${P.formatUsd(cost.totalSavings)} / ${cost.avgPctOff}% · ${cost.totalBoxes} kits)`);
+      }
+    }
     return lines.join('\n').trim();
   }
 
@@ -2133,13 +2140,40 @@
               if (!pu) return null;
               return { unit: buildConfiguredUnitForEntry(x, pu, this.CODEX).unit, models: x.models };
             }).filter(Boolean);
-            const enhOwner = attachedEntries.find((x) => x.enhancementId) || bgEntry;
-            const detEnh = enhOwner.enhancementId
-              ? allSelectedEnh.find((x) => x.id === enhOwner.enhancementId)
-              : null;
-            const resolvedEnh = this._resolveEnhancementForArena(detEnh, army.faction);
-            this.onSendToArena(side, configuredBg, bgEntry.models, resolvedEnh, selectedDets[0] || null, attachedUnits, embarkedPassengers);
+            const enhOwners = [bgEntry, ...attachedEntries].filter((x) => x && x.enhancementId);
+            const resolvedEnhs = [];
+            for (const eo of enhOwners) {
+              const detEnh = allSelectedEnh.find((x) => x.id === eo.enhancementId);
+              const res = this._resolveEnhancementForArena(detEnh, army.faction);
+              if (res && !resolvedEnhs.some((r) => r.id === res.id)) resolvedEnhs.push(res);
+            }
+            this.onSendToArena(side, configuredBg, bgEntry.models, resolvedEnhs.length ? resolvedEnhs : null, selectedDets[0] || null, attachedUnits, embarkedPassengers);
           }
+          return;
+        }
+
+        // Direct Detachment-tab Enhancement unequip & eligible-unit catalog jump!
+        const detUnequipBtn = e.target.closest('[data-bf-det-unequip]');
+        if (detUnequipBtn) {
+          const enhId = detUnequipBtn.dataset.bfDetUnequip;
+          const holder = (army.entries || []).find((x) => x.enhancementId === enhId);
+          if (holder) {
+            const hu = catMap.get(holder.unitId);
+            holder.enhancementId = null;
+            this._saveArmies();
+            this.render();
+            this.onToast(`Removed Enhancement from ${hu ? hu.name : 'unit'}`);
+          }
+          return;
+        }
+        const findEnhBtn = e.target.closest('[data-bf-find-enh-units]');
+        if (findEnhBtn) {
+          const isUp = findEnhBtn.dataset.bfFindEnhUpgrade === '1';
+          this.subTab = 'roster';
+          this.catalogRole = isUp ? 'all' : 'character';
+          this.catalogSearch = findEnhBtn.dataset.bfFindEnhQuery || '';
+          this.render();
+          this.onToast(isUp ? '📜 Showing eligible units in Catalog — click ＋ Add to attach this Upgrade!' : '👑 Showing Characters in Catalog — add a non-Epic Character to equip Enhancements!');
           return;
         }
 
@@ -2252,6 +2286,49 @@
             this._saveArmies();
             this.render();
           }
+          return;
+        }
+        if (e.target.dataset && e.target.dataset.bfDetAssign) {
+          const enhId = e.target.dataset.bfDetAssign;
+          const targetEntryId = e.target.value || null;
+          const selectedDets = getSelectedDetachments(army, this.CODEX);
+          const allSelectedEnh = getAllSelectedEnhancements(selectedDets);
+          const enhObj = allSelectedEnh.find((x) => x.id === enhId);
+          if (!enhObj) return;
+          // Clear previous holder of this exact enhancement first
+          for (const x of (army.entries || [])) {
+            if (x.enhancementId === enhId) x.enhancementId = null;
+          }
+          if (targetEntryId) {
+            const entry = army.entries.find((x) => x.entryId === targetEntryId);
+            const catMap = this._getCatalogMap();
+            const u = entry && catMap.get(entry.unitId);
+            const eng = getEngine();
+            if (entry && u) {
+              if (eng && eng.canUnitTakeEnhancement) {
+                const check = eng.canUnitTakeEnhancement(u, enhObj, this.CODEX);
+                if (!check.eligible) {
+                  this.onToast(`🚫 ${u.name} cannot take ${enhObj.name}: ${check.reason}`);
+                  this.render();
+                  return;
+                }
+              }
+              const validation = validateArmy(army, catMap, this.CODEX);
+              const addingNewSlot = !entry.enhancementId;
+              if (addingNewSlot && validation.enhCount >= validation.maxEnh) {
+                this.onToast(`🚫 Army already has ${validation.enhCount}/${validation.maxEnh} Enhancements — unequip one first.`);
+                this.render();
+                return;
+              }
+              entry.enhancementId = enhId;
+              this._saveArmies();
+              this.render();
+              this.onToast(`★ Attached ${enhObj.name} (+${enhObj.pts} pts) to ${u.name}!`);
+              return;
+            }
+          }
+          this._saveArmies();
+          this.render();
           return;
         }
         if (e.target.dataset && e.target.dataset.bfEnh) {
@@ -2562,6 +2639,13 @@
               <div class="bf-cat-meta">
                 <span class="bf-role-tag role-${role}">${roleTag}</span>
                 <span>${startM}m · <strong>${startPts} pts</strong></span>
+                ${(() => {
+                  const P = (typeof window !== 'undefined' && window.W40K_PRICES) ? window.W40K_PRICES : null;
+                  const pi = P ? P.getUnitPrice(u, startM) : null;
+                  return pi
+                    ? `<a href="${esc(pi.url)}" target="_blank" rel="noopener noreferrer" class="th-cat-price" title="ThriftHammer Best: ${P.formatUsd(pi.totalPrice)} (GW MSRP ${P.formatUsd(pi.totalMsrp)}${pi.pctOff > 0 ? ` · -${pi.pctOff}%` : ''}) — ${esc(pi.boxName)}">💵 ${P.formatUsd(pi.totalPrice)}${pi.pctOff > 0 ? ` <small>-${pi.pctOff}%</small>` : ''}</a>`
+                    : '';
+                })()}
                 <span class="bf-mini-stats">T${u.stats.T} · ${u.stats.Sv}+${u.stats.Inv ? `/${u.stats.Inv}++` : ''} · ${u.stats.W}W</span>
               </div>
               ${uniqueSigWeapons.length ? `
@@ -2757,7 +2841,7 @@
                           ` : `<span class="bf-size-static">${e.models} model${e.models > 1 ? 's' : ''}</span>`}
 
                           ${canTakeEnh ? `
-                            <label class="bf-inline-lbl">${eligibleEnhForUnit.some((x) => x.isUpgrade) && !isChar ? 'Unit Upgrade' : 'Enhancement'}
+                            <label class="bf-inline-lbl bf-enh-inline-lbl">${eligibleEnhForUnit.some((x) => x.isUpgrade) && !isChar ? '★ Unit Upgrade' : '★ Enhancement'}
                               <select data-bf-enh="${esc(e.entryId)}" class="${activeEnhCheck && !activeEnhCheck.eligible ? 'bf-select-invalid' : ''}">${enhOptionsHtml}</select>
                             </label>
                           ` : (isChar && isEpicHero(u) ? `<span class="bf-enh-locked" title="11th Ed Core Rules: Epic Heroes cannot take Enhancements unless a Detachment has an Enhancement specifically naming them.">🚫 Epic Hero (No Enhancements)</span>` : (isChar && allEnh.length > 0 ? `<span class="bf-enh-locked" title="None of your active Detachment Enhancements match ${esc(u.name)}'s model/keyword restrictions.">🚫 No Eligible Detachment Enhancements</span>` : ''))}
@@ -2791,6 +2875,14 @@
                       </div>
                       <div class="bf-rc-pts-col">
                         <div class="bf-rc-pts">${totalPts} <span>PTS</span></div>
+                        ${(() => {
+                          const P = (typeof window !== 'undefined' && window.W40K_PRICES) ? window.W40K_PRICES : null;
+                          const pi = P ? P.getUnitPrice(u, e.models) : null;
+                          if (pi) {
+                            return `<a href="${esc(pi.url)}" target="_blank" rel="noopener noreferrer" class="bf-rc-usd" title="ThriftHammer Best: ${P.formatUsd(pi.totalPrice)} (${pi.boxes} box${pi.boxes > 1 ? 'es' : ''} of ${pi.modelsPerBox} · GW MSRP ${P.formatUsd(pi.totalMsrp)}${pi.pctOff > 0 ? ` · Save ${pi.pctOff}%` : ''}) — Click for deals">${P.formatUsd(pi.totalPrice)}${pi.boxes > 1 ? ` <span>${pi.boxes}×</span>` : ''} ↗</a>`;
+                          }
+                          return P ? `<a href="${esc(P.getSearchUrl(u.name))}" target="_blank" rel="noopener noreferrer" class="bf-rc-usd muted" title="Check ${esc(u.name)} price on ThriftHammer.com">Deals ↗</a>` : '';
+                        })()}
                       </div>
                     </div>
 
@@ -2804,19 +2896,38 @@
                           const lIsSup = Boolean(lRule && (lRule.isSupport || lRule.canCoLead || lRule.role === 'support'));
                           const lAbils = (lRule && lRule.abilities && lRule.abilities.length) ? lRule.abilities : ((lRule && lRule.leadBuffs) || []);
                           const lEnh = le.enhancementId ? allEnh.find((x) => x.id === le.enhancementId) : null;
+                          const lEligEnhs = allEnh.filter((en) => (eng && eng.canUnitTakeEnhancement) ? eng.canUnitTakeEnhancement(lu, en, this.CODEX).eligible : (!isEpicHero(lu)));
+                          const lCanEnh = lEligEnhs.length > 0 || Boolean(le.enhancementId);
                           return `
                             <div class="bf-ab-row">
                               <div class="bf-thumb" style="width:36px;height:36px;border-color:${lIsSup ? '#10b981' : 'var(--brass)'};">${lSpr ? `<img src="${esc(lSpr)}" alt="${esc(lu.name)}" />` : ''}</div>
                               <div class="bf-ab-info">
                                 <div>
                                   <span class="bf-attach-role-tag ${lIsSup ? 'support' : 'leader'}">${lIsSup ? '✚ SUPPORT' : '👑 LEADER'}</span>
-                                  <strong>${esc(lu.name)}</strong>${lEnh ? ` <span class="bf-enh-tag">★ ${esc(lEnh.name)}</span>` : ''}
+                                  <strong>${esc(lu.name)}</strong>${lEnh ? ` <span class="bf-enh-tag">★ ${esc(lEnh.name)} (+${lEnh.pts}pts)</span>` : ''}
                                 </div>
                                 <div class="bf-ab-buffs">
                                   ${lAbils.length
                                     ? lAbils.slice(0, 2).map((a) => `<div><strong>★ ${esc(a.name)}:</strong> ${esc(a.beginnerTip || a.summary || a.description)}</div>`).join('')
                                     : 'Combined weapons, keywords &amp; Bodyguard wound screen'}
                                 </div>
+                                ${lCanEnh ? `
+                                  <div class="bf-ab-enh-row">
+                                    <label class="bf-inline-lbl bf-enh-inline-lbl">★ Enhancement
+                                      <select data-bf-enh="${esc(le.entryId)}" class="bf-ab-enh-select">
+                                        <option value="">None</option>
+                                        ${allEnh.map((en) => {
+                                          const lChk = (eng && eng.canUnitTakeEnhancement) ? eng.canUnitTakeEnhancement(lu, en, this.CODEX) : { eligible: !isEpicHero(lu), restriction: '' };
+                                          const takenElse = usedEnhIds.has(en.id) && le.enhancementId !== en.id;
+                                          const capFull = validation.enhCount >= validation.maxEnh && !le.enhancementId;
+                                          const dis = !lChk.eligible || takenElse || capFull;
+                                          const tag = !lChk.eligible ? ` [Ineligible${lChk.restriction ? ': ' + lChk.restriction : ''}]` : (takenElse ? ' [Used]' : '');
+                                          return `<option value="${esc(en.id)}" ${le.enhancementId === en.id ? 'selected' : ''} ${dis ? 'disabled' : ''}>${esc(en.name)} (+${en.pts} pts)${esc(tag)}</option>`;
+                                        }).join('')}
+                                      </select>
+                                    </label>
+                                  </div>
+                                ` : ''}
                               </div>
                               <button type="button" class="btn btn-sm" data-bf-detach-leader="${esc(le.entryId)}" style="color:var(--danger);">✕ Detach</button>
                             </div>
@@ -2869,6 +2980,45 @@
                           <span><strong>Ld</strong> ${esc(u.stats.Ld)}</span>
                           <span><strong>OC</strong> ${u.stats.OC}</span>
                         </div>
+
+                        ${(() => {
+                          const enhCards = [];
+                          if (activeEnh) {
+                            const fullFx = this._resolveEnhancementForArena(activeEnh, army.faction);
+                            enhCards.push({ enh: activeEnh, fullFx, bearer: u.name, isAttached: false });
+                          }
+                          for (const le of myAttachedLeaders) {
+                            if (le.enhancementId) {
+                              const lu = catMap.get(le.unitId);
+                              const lEn = allEnh.find((x) => x.id === le.enhancementId);
+                              if (lEn) {
+                                const fullFx = this._resolveEnhancementForArena(lEn, army.faction);
+                                enhCards.push({ enh: lEn, fullFx, bearer: lu ? lu.name : 'Attached Leader', isAttached: true });
+                              }
+                            }
+                          }
+                          if (!enhCards.length) return '';
+                          return `
+                            <div class="bf-wg-enh-panel">
+                              <div class="bf-wg-enh-head">★ Equipped Enhancement${enhCards.length > 1 ? 's' : ''} — Official 11th Ed Rules</div>
+                              ${enhCards.map(({ enh, fullFx, bearer, isAttached }) => {
+                                const hasLive = fullFx && fullFx.effect && Object.keys(fullFx.effect).length > 0;
+                                return `
+                                  <div class="bf-wg-enh-card">
+                                    <div class="bf-wg-enh-top">
+                                      <strong>★ ${esc(enh.name)}</strong>
+                                      <span class="bf-pts-badge">+${enh.pts} PTS</span>
+                                      ${isAttached ? `<span class="bf-chap-pill">👑 ${esc(bearer)}</span>` : ''}
+                                      ${hasLive && fullFx.summary ? `<span class="enh-fx-mini">⚡ ${esc(fullFx.summary)}</span>` : ''}
+                                    </div>
+                                    ${enh.restriction ? `<div class="bf-wg-enh-restr">✓ ${esc(enh.restriction)}</div>` : ''}
+                                    <div class="bf-wg-enh-desc">${formatRichHtml(enh.description || '')}</div>
+                                  </div>
+                                `;
+                              }).join('')}
+                            </div>
+                          `;
+                        })()}
 
                         ${wgRule ? `
                           <div class="bf-wg-editor">
@@ -3290,7 +3440,7 @@
 
           <div class="bf-subhead" style="margin-top:14px;">
             <span>★ Detachment Enhancements (${(det.enhancements || []).length})</span>
-            <span style="font-size:11px;color:var(--muted);">Equip on Characters in Battle Forge</span>
+            <span style="font-size:11px;color:var(--muted);">${isArmyActive ? 'Attach directly to any eligible unit in your roster below' : 'Select this Detachment to attach Enhancements'}</span>
           </div>
           <div class="bf-enh-grid">
             ${(det.enhancements || []).length ? det.enhancements.map((en) => {
@@ -3298,6 +3448,18 @@
               const who = (eng && eng.getEnhancementWhoCanTake)
                 ? eng.getEnhancementWhoCanTake(en, this.CODEX, facCatalog, isArmyActive && army ? army.entries : [])
                 : null;
+              const catMap = this._getCatalogMap();
+              const holderEntry = (isArmyActive && army) ? (army.entries || []).find((x) => x.enhancementId === en.id) : null;
+              const eligibleRosterEntries = (isArmyActive && army)
+                ? (army.entries || []).filter((x) => {
+                    const u = catMap.get(x.unitId);
+                    if (!u) return false;
+                    return (eng && eng.canUnitTakeEnhancement)
+                      ? eng.canUnitTakeEnhancement(u, en, this.CODEX).eligible
+                      : (classifyUnitRole(u) === 'character' && !isEpicHero(u));
+                  })
+                : [];
+              const firstSug = (who && who.eligibleUnits && who.eligibleUnits.length === 1) ? who.eligibleUnits[0] : '';
               return `
                 <div class="bf-enh-codex-card ${holder ? 'equipped' : ''}">
                   <div class="bf-enh-codex-top">
@@ -3312,7 +3474,27 @@
                       ${who.rosterEligible.length ? `<div class="bf-enh-who-roster">✓ In your roster: <strong>${esc(who.rosterEligible.join(', '))}</strong></div>` : ''}
                     </div>
                   ` : ''}
-                  ${holder ? `<div class="bf-enh-holder">Equipped on: <strong>${esc(holder)}</strong></div>` : ''}
+                  ${isArmyActive ? `
+                    <div class="bf-enh-attach-row">
+                      ${eligibleRosterEntries.length ? `
+                        <label class="bf-inline-lbl bf-enh-inline-lbl" style="flex:1;">
+                          <span>${holderEntry ? '✓ Attached to' : '★ Attach to'}</span>
+                          <select data-bf-det-assign="${esc(en.id)}" style="flex:1;">
+                            <option value="">Unassigned (None)</option>
+                            ${eligibleRosterEntries.map((re) => {
+                              const ru = catMap.get(re.unitId);
+                              const otherNote = re.enhancementId && re.enhancementId !== en.id ? ' [Swap Current]' : '';
+                              return `<option value="${esc(re.entryId)}" ${holderEntry && holderEntry.entryId === re.entryId ? 'selected' : ''}>${esc(ru.name)}${otherNote}</option>`;
+                            }).join('')}
+                          </select>
+                        </label>
+                        ${holderEntry ? `<button type="button" class="btn btn-xs bf-rm-btn" data-bf-det-unequip="${esc(en.id)}">✕ Remove</button>` : ''}
+                      ` : `
+                        <span class="bf-enh-none-note">No eligible unit in roster yet</span>
+                        <button type="button" class="btn btn-xs" data-bf-find-enh-units="${esc(en.id)}" data-bf-find-enh-upgrade="${en.isUpgrade ? '1' : '0'}" data-bf-find-enh-query="${esc(firstSug)}">＋ Add Eligible Unit</button>
+                      `}
+                    </div>
+                  ` : (holder ? `<div class="bf-enh-holder">Equipped on: <strong>${esc(holder)}</strong></div>` : '')}
                   <div class="bf-rule-body sm">${formatRichHtml(en.description)}</div>
                 </div>
               `;
@@ -3760,6 +3942,56 @@
                   ` : (army.entries.length ? `
                     <div class="bf-validation-box ok">✓ Valid 11th Edition Muster · ${validation.usedDp}/${validation.dpLimit} Detachment Points · Ready for Battle!</div>
                   ` : '')}
+                  ${(() => {
+                    const P = (typeof window !== 'undefined' && window.W40K_PRICES) ? window.W40K_PRICES : null;
+                    if (!P || !army.entries.length) return '';
+                    const cost = P.computeArmyCost(army.entries, this._getCatalogMap());
+                    if (!cost.totalEntries) return '';
+                    const ptsPerUsd = cost.totalBest > 0 ? (validation.totalPts / cost.totalBest).toFixed(2) : null;
+                    return `
+                      <div class="bf-army-cost-banner">
+                        <div class="bf-army-cost-top">
+                          <div class="bf-army-cost-headline">
+                            <span class="bf-cost-kicker">💵 ENTIRE ARMY BUY COST (THRIFTHAMMER LIVE)</span>
+                            <div class="bf-cost-nums">
+                              <strong class="th-price-val lg">${P.formatUsd(cost.totalBest)}</strong>
+                              ${cost.totalMsrp > cost.totalBest ? `<span class="th-msrp-strike">GW MSRP ${P.formatUsd(cost.totalMsrp)}</span><span class="th-save-pill">Save ${P.formatUsd(cost.totalSavings)} (${cost.avgPctOff}% off)</span>` : ''}
+                            </div>
+                          </div>
+                          <div class="bf-army-cost-meta">
+                            <span>📦 <strong>${cost.totalBoxes}</strong> kit${cost.totalBoxes === 1 ? '' : 's'} · ${cost.pricedUnits}/${cost.totalEntries} priced${ptsPerUsd ? ` · <strong>${ptsPerUsd} pts/$</strong>` : ''}</span>
+                            <a href="${esc(P.SOURCE_URL)}" target="_blank" rel="noopener noreferrer" class="th-ext-link">ThriftHammer.com ↗</a>
+                          </div>
+                        </div>
+                        <details class="bf-shopping-drawer">
+                          <summary>
+                            <span>🛒 View Shopping List &amp; Per-Kit Deals (${cost.breakdown.length} units)</span>
+                            <span style="font-size:10.5px;color:var(--muted);">Updated ${esc(P.LAST_UPDATED_DATE)} ▾</span>
+                          </summary>
+                          <div class="bf-shopping-list">
+                            ${cost.breakdown.map((row) => row.unpriced ? `
+                              <div class="bf-shop-row unpriced">
+                                <span class="bf-shop-name">${row.models}× ${esc(row.unit.name)} <small>(Forge World / OOP / Unlisted)</small></span>
+                                <a href="${esc(row.url)}" target="_blank" rel="noopener noreferrer" class="th-ext-link">Search ↗</a>
+                              </div>
+                            ` : `
+                              <div class="bf-shop-row">
+                                <span class="bf-shop-name">
+                                  <strong>${row.boxes}×</strong> ${esc(row.unit.name)}
+                                  <small>(${row.models}m · ${esc(row.boxName)})</small>
+                                </span>
+                                <span class="bf-shop-price">
+                                  <strong>${P.formatUsd(row.totalPrice)}</strong>
+                                  ${row.totalMsrp > row.totalPrice ? `<span class="th-msrp-strike">${P.formatUsd(row.totalMsrp)}</span>` : ''}
+                                  <a href="${esc(row.url)}" target="_blank" rel="noopener noreferrer" class="th-ext-link">Deal ↗</a>
+                                </span>
+                              </div>
+                            `).join('')}
+                          </div>
+                        </details>
+                      </div>
+                    `;
+                  })()}
                   <div class="bf-roster-scroll">
                     ${this._renderRosterPaneHTML(army, validation)}
                   </div>
@@ -3789,6 +4021,14 @@
               <div class="bf-points-box ${(overBudget || validation.dpOverBudget) ? 'over' : ''}">
                 <div class="bf-points-row">
                   <span class="bf-points-num">${validation.totalPts.toLocaleString()} / ${validation.limit.toLocaleString()} <span>PTS</span></span>
+                  ${(() => {
+                    const P = (typeof window !== 'undefined' && window.W40K_PRICES) ? window.W40K_PRICES : null;
+                    if (!P || !army.entries.length) return '';
+                    const c = P.computeArmyCost(army.entries, this._getCatalogMap());
+                    return c.pricedUnits > 0
+                      ? `<span class="bf-cost-header-pill" title="Estimated entire army buy cost on ThriftHammer (GW MSRP ${P.formatUsd(c.totalMsrp)} · Save ${c.avgPctOff}%)">💵 ${P.formatUsd(c.totalBest)}</span>`
+                      : '';
+                  })()}
                   <span class="bf-dp-header-pill ${validation.dpOverBudget ? 'over' : ''}" title="11th Edition Detachment Points spent / allowed for ${esc(validation.sizeLabel)}">
                     ${validation.usedDp}/${validation.dpLimit} DP
                   </span>

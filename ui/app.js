@@ -7,6 +7,34 @@
   const RULES = window.W40K_RULES;
   const DATA = window.W40K_DATASHEETS;
   const ENH = window.W40K_ENHANCEMENTS;
+  const PRICES = window.W40K_PRICES || null;
+
+  function renderUnitPriceBadgeHTML(unit, modelsOverride) {
+    if (!PRICES || !unit) return '';
+    const info = PRICES.getUnitPrice(unit, modelsOverride || unit.models || 1);
+    const attached = (Array.isArray(unit.attachedLeaders) && unit.attachedLeaders.length)
+      ? unit.attachedLeaders
+      : (unit.attachedLeader ? [unit.attachedLeader] : []);
+    let ldrPriceSum = 0;
+    const ldrNames = [];
+    for (const ch of attached) {
+      const ci = PRICES.getUnitPrice(ch, ch.models || 1);
+      if (ci) {
+        ldrPriceSum += ci.totalPrice;
+        ldrNames.push(`${ch.name} ${PRICES.formatUsd(ci.totalPrice)}`);
+      }
+    }
+    if (info) {
+      const boxTxt = info.boxes > 1 ? ` · ${info.boxes} boxes` : '';
+      const discTxt = info.pctOff > 0 ? ` · -${info.pctOff}%` : '';
+      const comboTip = ldrPriceSum > 0
+        ? ` | With attached ${ldrNames.join(' + ')}: ${PRICES.formatUsd(info.totalPrice + ldrPriceSum)}`
+        : '';
+      const tip = `ThriftHammer Live Best Price: ${PRICES.formatUsd(info.totalPrice)} (GW MSRP ${PRICES.formatUsd(info.totalMsrp)}${discTxt}${boxTxt}) — ${info.boxName}. Click to view live US deals on ThriftHammer.com${comboTip}`;
+      return `<a href="${esc(info.url)}" target="_blank" rel="noopener noreferrer" class="th-price-pill" title="${esc(tip)}">💵 ${PRICES.formatUsd(info.totalPrice)}${info.pctOff > 0 ? ` <span class="th-pill-off">-${info.pctOff}%</span>` : ''}${info.boxes > 1 ? ` <span class="th-pill-box">${info.boxes}×</span>` : ''} ↗</a>`;
+    }
+    return `<a href="${esc(PRICES.getSearchUrl(unit.baseName || unit.name))}" target="_blank" rel="noopener noreferrer" class="th-price-pill th-price-search" title="Search ${esc(unit.baseName || unit.name)} deals on ThriftHammer.com">💵 Deals ↗</a>`;
+  }
   const CODEX = window.W40K_CODEX;
   const MODELS = window.W40K_MODELS;
   const ENGINE = window.W40K_ENGINE;
@@ -2240,6 +2268,189 @@
     return s;
   }
 
+  function resolveCatalogEnhancementForDet(detEnh, faction) {
+    if (!detEnh) return null;
+    const byId = state.enhancementCatalog.find((e) => e.id === detEnh.id);
+    if (byId) return byId;
+    const nm = String(detEnh.name || '').toLowerCase();
+    const byNm = state.enhancementCatalog.find((e) => String(e.name || '').toLowerCase() === nm && (e.faction === faction || e.faction === 'Space Marines'));
+    if (byNm) return byNm;
+    return {
+      id: detEnh.id,
+      name: detEnh.name,
+      faction: detEnh.faction || faction,
+      detachment: detEnh.detachment || '',
+      pts: detEnh.pts || 0,
+      role: 'both',
+      phase: 'both',
+      summary: detEnh.summary || 'Detachment Enhancement',
+      description: detEnh.description || '',
+      restriction: detEnh.restriction || '',
+      isUpgrade: Boolean(detEnh.isUpgrade),
+      effect: detEnh.effect || {}
+    };
+  }
+
+  function toggleArenaEnhancement(side, enhObj) {
+    if (!enhObj) return false;
+    const unit = side === 'attacker' ? state.attacker : state.defender;
+    const opts = side === 'attacker' ? state.options.attacker : state.options.defender;
+    const equippedList = opts.enhancements;
+    const idx = equippedList.findIndex((e) => e.id === enhObj.id);
+    if (idx >= 0) {
+      equippedList.splice(idx, 1);
+      if (side === 'defender') state.options.defender.woundedFirstModelHp = null;
+      recomputeAndRender(false);
+      showToast(`Removed ★ ${enhObj.name}`);
+      return true;
+    }
+    const chk = ENGINE.canUnitTakeEnhancement(unit, enhObj, CODEX);
+    if (!chk.eligible) {
+      showToast(`🚫 ${unit.name} cannot take ${enhObj.name}: ${chk.reason}`);
+      return false;
+    }
+    if (ENGINE.validateUnitEnhancements) {
+      const capChk = ENGINE.validateUnitEnhancements(unit, [...equippedList, enhObj], CODEX);
+      if (!capChk.valid) {
+        if (!chk.isUpgrade && equippedList.length === 1 && capChk.maxCharBearers === 1) {
+          const prevName = equippedList[0].name;
+          equippedList.splice(0, 1, deepClone(enhObj));
+          if (side === 'defender') state.options.defender.woundedFirstModelHp = null;
+          recomputeAndRender(false);
+          showToast(`🔄 Swapped ★ ${prevName} → ★ ${enhObj.name} (max 1 Enhancement per Character)`);
+          return true;
+        }
+        showToast(`🚫 ${capChk.issues[0]}`);
+        return false;
+      }
+      equippedList.push(deepClone(enhObj));
+      const assigned = capChk.assignments.find((a) => a.enh.id === enhObj.id);
+      if (side === 'defender') state.options.defender.woundedFirstModelHp = null;
+      recomputeAndRender(false);
+      showToast(`Equipped ★ ${enhObj.name}${assigned && assigned.bearerName ? ` on ${assigned.bearerName}` : ''}`);
+      return true;
+    }
+    equippedList.push(deepClone(enhObj));
+    if (side === 'defender') state.options.defender.woundedFirstModelHp = null;
+    recomputeAndRender(false);
+    showToast(`Equipped ★ ${enhObj.name}${chk.bearerName ? ` on ${chk.bearerName}` : ''}`);
+    return true;
+  }
+
+  function renderUnitEnhancementsBoxHTML(side, u, o) {
+    const isAtk = side === 'attacker';
+    const btnAddId = isAtk ? 'btnAddAtkEnh' : 'btnAddDefEnh';
+    const btnClearId = isAtk ? 'btnClearAtkEnh' : 'btnClearDefEnh';
+    const rmAttr = isAtk ? 'data-rm-atk-enh' : 'data-rm-def-enh';
+    const elig = ENGINE.getUnitEnhancementEligibility(u, CODEX, state.enhancementCatalog);
+    const equippedIds = new Set((o.enhancements || []).map((e) => e.id));
+
+    // Build sorted eligible enhancements list for 1-click inline dropdown!
+    let quickSelectHtml = '';
+    if (elig.canTakeAny) {
+      const activeDet = o.detachmentId
+        ? ((CODEX && CODEX.DETACHMENTS) || []).find((d) => d.id === o.detachmentId)
+        : null;
+      const activeDetLc = activeDet ? String(activeDet.name || '').toLowerCase() : '';
+      const eligList = state.enhancementCatalog.filter((en) => ENGINE.canUnitTakeEnhancement(u, en, CODEX).eligible);
+      const detGroup = [];
+      const liveGroup = [];
+      const utilGroup = [];
+      for (const en of eligList) {
+        if (activeDetLc && String(en.detachment || '').toLowerCase() === activeDetLc) detGroup.push(en);
+        else if (hasCombatEffect(en)) liveGroup.push(en);
+        else utilGroup.push(en);
+      }
+      const sortByNm = (a, b) => a.name.localeCompare(b.name);
+      detGroup.sort(sortByNm);
+      liveGroup.sort(sortByNm);
+      utilGroup.sort(sortByNm);
+      const fmtOpt = (en) => {
+        const eq = equippedIds.has(en.id);
+        const fxTag = hasCombatEffect(en) && en.summary ? ` · ${en.summary}` : '';
+        const detTag = en.detachment ? ` [${en.detachment}]` : '';
+        return `<option value="${esc(en.id)}">${eq ? '✓ ' : '★ '}${esc(en.name)}${en.pts ? ` (+${en.pts}pts)` : ''}${esc(fxTag)}${!activeDetLc || String(en.detachment || '').toLowerCase() !== activeDetLc ? esc(detTag) : ''}</option>`;
+      };
+      quickSelectHtml = `
+        <select class="enh-quick-select" data-arena-quick-enh="${side}" aria-label="Attach Enhancement to ${esc(u.name)}">
+          <option value="">＋ Quick Attach Enhancement (${eligList.length} eligible)…</option>
+          ${detGroup.length ? `<optgroup label="🏛️ Active Detachment: ${esc(activeDet.name)} (${detGroup.length})">${detGroup.map(fmtOpt).join('')}</optgroup>` : ''}
+          ${liveGroup.length ? `<optgroup label="⚡ Live Dice Combat Enhancements (${liveGroup.length})">${liveGroup.map(fmtOpt).join('')}</optgroup>` : ''}
+          ${utilGroup.length ? `<optgroup label="📖 Tactical &amp; Utility Enhancements (${utilGroup.length})">${utilGroup.map(fmtOpt).join('')}</optgroup>` : ''}
+        </select>
+      `;
+    }
+
+    if (o.enhancements.length) {
+      return `
+        <div class="enh-active-box">
+          <div class="section-subhead" style="margin-top:0;">
+            <span>★ Detachment Enhancements (${o.enhancements.length})${elig.canTakeAny && elig.charBearerNames.length ? ` <span class="enh-elig-pill">★ ${esc(elig.charBearerNames.join(' / '))}</span>` : ''}</span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button type="button" class="btn btn-sm" id="${btnClearId}" style="color:var(--danger);padding:2px 7px;">Clear</button>
+              <button type="button" class="btn btn-sm" id="${btnAddId}" ${elig.canTakeAny ? 'style="border-color:var(--both);color:var(--both);"' : 'disabled title="' + esc(elig.reason) + '" style="opacity:0.55;cursor:not-allowed;"'}>★ Browse / Custom</button>
+            </div>
+          </div>
+          <div class="enh-bar">
+            ${o.enhancements.map((en) => `
+              <span class="enh-chip ${hasCombatEffect(en) ? 'has-fx' : ''}" title="${esc(en.description)}">
+                <span>★ ${esc(en.name)}</span>
+                <span style="font-size:11px;color:${hasCombatEffect(en) ? 'var(--primary)' : 'var(--muted)'};font-weight:700;">(${esc(en.summary)})</span>
+                ${en.pts ? `<span class="enh-pts">${en.pts}pts</span>` : ''}
+                <button type="button" class="enh-rm" ${rmAttr}="${esc(en.id)}" title="Remove ${esc(en.name)}" aria-label="Remove ${esc(en.name)}">×</button>
+              </span>
+            `).join('')}
+          </div>
+          <div class="enh-equipped-details">
+            ${o.enhancements.map((en) => `
+              <div class="enh-equipped-rule">
+                <div class="enh-equipped-rule-head">
+                  <strong>★ ${esc(en.name)}</strong>
+                  ${en.pts ? `<span class="enh-pts">+${en.pts} pts</span>` : ''}
+                  ${en.detachment ? `<span class="enh-det-tag">${esc(en.detachment)}</span>` : ''}
+                  ${hasCombatEffect(en) ? `<span class="enh-fx-mini">⚡ ${esc(en.summary)}</span>` : ''}
+                </div>
+                ${en.description ? `<div class="enh-equipped-rule-desc">${esc(en.description)}</div>` : ''}
+              </div>
+            `).join('')}
+          </div>
+          ${quickSelectHtml ? `<div class="enh-quick-row">${quickSelectHtml}</div>` : ''}
+        </div>
+      `;
+    }
+
+    if (elig.canTakeAny) {
+      return `
+        <div class="enh-compact-bar has-quick">
+          <div class="enh-compact-info">
+            <strong>★ Enhancements</strong>
+            <span>${elig.eligibleCount} eligible${elig.charBearerNames.length ? ` · <strong style="color:var(--primary);text-transform:none;">${esc(elig.charBearerNames.join(' / '))}</strong>` : (elig.upgradeCount ? ' · <strong style="color:#38bdf8;text-transform:none;">11th Ed Unit Upgrade</strong>' : '')}</span>
+          </div>
+          <div class="enh-quick-controls">
+            ${quickSelectHtml}
+            <button type="button" class="btn btn-sm" id="${btnAddId}" style="border-color:var(--both);color:var(--both);">★ Browse / Custom</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // Check if this non-Character unit CAN be led by a Character Leader to unlock Enhancements!
+    const canBeLed = !elig.isEpicHero && !elig.isCharacter && ENGINE.getEligibleAttachmentsForBodyguard
+      && (() => {
+        const att = ENGINE.getEligibleAttachmentsForBodyguard(CODEX, state.catalog, u);
+        return (att.leaders && att.leaders.length > 0) || (att.supports && att.supports.length > 0);
+      })();
+
+    return `
+      <div class="enh-inelig-inline" title="${esc(elig.reason)}">
+        <span>🚫 <strong>Enhancements:</strong> ${esc(elig.reason)}</span>
+        ${canBeLed
+          ? `<button type="button" class="btn btn-xs enh-attach-ldr-btn" data-focus-leader="${side}">👑 Attach Leader</button>`
+          : `<button type="button" class="btn btn-xs" id="${btnAddId}" disabled title="${esc(elig.reason)}" style="opacity:0.5;cursor:not-allowed;">Ineligible</button>`}
+      </div>
+    `;
+  }
+
   function renderDetachmentAndStratagemsHTML(side, unit, opts) {
     if (!unit || !opts) return '';
     const isAtk = side === 'attacker';
@@ -2350,9 +2561,36 @@
               }).join('')}
               ${refRules.map((r) => `
                 <div class="det-ref-pill" title="${esc(r.text || '')}">
-                  📖 <strong>${esc(r.name)}:</strong> <span>${esc((r.text || '').slice(0, 150))}${(r.text || '').length > 150 ? '…' : ''}</span>
+                  📖 <strong>${esc(r.name)}:</strong> <span>${esc(r.text || '')}</span>
                 </div>
               `).join('')}
+            </div>
+          ` : ''}
+
+          ${activeDet && (activeDet.enhancements || []).length ? `
+            <div class="enh-det-strip">
+              <div class="enh-det-strip-head">
+                <span>★ ${esc(activeDet.name)} Enhancements (${activeDet.enhancements.length})</span>
+                <span class="ab-band-hint">Click any eligible Enhancement to attach/remove</span>
+              </div>
+              <div class="toggle-group ab-toggle-group">
+                ${activeDet.enhancements.map((detEn) => {
+                  const fullEn = resolveCatalogEnhancementForDet(detEn, unit.faction);
+                  const chk = ENGINE.canUnitTakeEnhancement(unit, fullEn, CODEX);
+                  const eq = (opts.enhancements || []).some((x) => x.id === fullEn.id);
+                  const hasFx = hasCombatEffect(fullEn);
+                  const tip = `${fullEn.name} (${fullEn.pts || 0} pts)${chk.restriction ? ` · ${chk.restriction}` : ''}${hasFx ? ` · Live Dice: ${fullEn.summary}` : ''} · ${fullEn.description || ''}${!chk.eligible ? ` [Ineligible: ${chk.reason}]` : ''}`;
+                  return `
+                    <button type="button" class="toggle-chip ab-chip-rich enh-det-chip ${eq ? 'on' : ''} ${!chk.eligible && !eq ? 'enh-det-locked' : ''}" data-arena-det-enh="${esc(fullEn.id)}" data-arena-side="${side}" ${!chk.eligible && !eq ? 'disabled' : ''} title="${esc(tip)}">
+                      <span class="dot"></span>
+                      <span class="ab-chip-name">${chk.eligible || eq ? '★' : '🚫'} ${esc(fullEn.name)}</span>
+                      ${fullEn.pts ? `<span class="strat-cp-badge">${fullEn.pts}pts</span>` : ''}
+                      ${hasFx ? `<span class="ab-eff-pill">${esc(fullEn.summary)}</span>` : ''}
+                      ${!chk.eligible && !eq ? `<span class="ab-trig-pill" style="opacity:0.75;">${esc(chk.restriction ? chk.restriction.slice(0, 26) : 'Ineligible')}</span>` : ''}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
             </div>
           ` : ''}
 
@@ -2418,6 +2656,37 @@
         recomputeAndRender(false);
       });
     });
+    panel.querySelectorAll(`[data-arena-det-enh][data-arena-side="${side}"]`).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const enhId = btn.dataset.arenaDetEnh;
+        const activeDet = opts.detachmentId ? getArenaDetachmentsForFaction(unit.faction).find((d) => d.id === opts.detachmentId) : null;
+        const detEn = activeDet && (activeDet.enhancements || []).find((x) => x.id === enhId);
+        const fullEn = state.enhancementCatalog.find((x) => x.id === enhId) || (detEn ? resolveCatalogEnhancementForDet(detEn, unit.faction) : null);
+        if (fullEn) toggleArenaEnhancement(side, fullEn);
+      });
+    });
+    const quickEnhSel = panel.querySelector(`[data-arena-quick-enh="${side}"]`);
+    if (quickEnhSel) {
+      quickEnhSel.addEventListener('change', (e) => {
+        const enhId = e.target.value;
+        if (!enhId) return;
+        const fullEn = state.enhancementCatalog.find((x) => x.id === enhId);
+        e.target.value = '';
+        if (fullEn) toggleArenaEnhancement(side, fullEn);
+      });
+    }
+    const focusLdrBtn = panel.querySelector(`[data-focus-leader="${side}"]`);
+    if (focusLdrBtn) {
+      focusLdrBtn.addEventListener('click', () => {
+        const selId = side === 'attacker' ? '#selAtkLeader' : '#selDefLeader';
+        const ldrEl = panel.querySelector(selId);
+        if (ldrEl) {
+          ldrEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          ldrEl.focus();
+          showToast('👑 Pick a non-Epic Hero Leader above to unlock Detachment Enhancements!');
+        }
+      });
+    }
     const clearBtn = panel.querySelector(`[data-arena-det-clear="${side}"]`);
     if (clearBtn) {
       clearBtn.addEventListener('click', () => {
@@ -2501,6 +2770,7 @@
           <div class="faction-strip">
             <span class="faction-badge" style="background:${fCol}">${esc(u.faction)}</span>
             ${u.pts ? `<span class="edition-pill" style="font-size:10.5px;">${u.pts} PTS</span>` : ''}
+            ${renderUnitPriceBadgeHTML(u, u.models)}
             <span class="source-tag">${esc(u.editionTag || '11th Ed')}</span>
             ${u.isCustomUpdated ? `<span class="updated-badge">Updated ${esc(u.lastUpdated || '')}</span>` : ''}
           </div>
@@ -2562,39 +2832,8 @@
       <!-- Needed (Built-In) & Optional Unit / Faction Abilities -->
       ${renderUnitAbilitiesSectionHTML('attacker', u, o)}
 
-      <!-- Enhancements (Official 11th Ed Eligibility Enforced — Compact when empty or ineligible!) -->
-      ${o.enhancements.length ? `
-        <div class="section-subhead">
-          <span>★ Detachment Enhancements (${o.enhancements.length})${atkEnhElig.canTakeAny && atkEnhElig.charBearerNames.length ? ` <span class="enh-elig-pill">★ ${esc(atkEnhElig.charBearerNames.join(' / '))}</span>` : ''}</span>
-          <div style="display:flex;gap:6px;align-items:center;">
-            <button type="button" class="btn btn-sm" id="btnClearAtkEnh" style="color:var(--danger);padding:2px 7px;">Clear</button>
-            <button type="button" class="btn btn-sm" id="btnAddAtkEnh" ${atkEnhElig.canTakeAny ? 'style="border-color:var(--both);color:var(--both);"' : 'disabled title="' + esc(atkEnhElig.reason) + '" style="opacity:0.55;cursor:not-allowed;"'}>＋ Add Enhancement</button>
-          </div>
-        </div>
-        <div class="enh-bar">
-          ${o.enhancements.map((en) => `
-            <span class="enh-chip ${hasCombatEffect(en) ? 'has-fx' : ''}" title="${esc(en.description)}">
-              <span>★ ${esc(en.name)}</span>
-              <span style="font-size:11px;color:${hasCombatEffect(en) ? 'var(--primary)' : 'var(--muted)'};font-weight:700;">(${esc(en.summary)})</span>
-              ${en.pts ? `<span class="enh-pts">${en.pts}pts</span>` : ''}
-              <button type="button" class="enh-rm" data-rm-atk-enh="${esc(en.id)}" title="Remove ${esc(en.name)}" aria-label="Remove ${esc(en.name)}">×</button>
-            </span>
-          `).join('')}
-        </div>
-      ` : (atkEnhElig.canTakeAny ? `
-        <div class="enh-compact-bar">
-          <div class="enh-compact-info">
-            <strong>★ Enhancements</strong>
-            <span>${atkEnhElig.eligibleCount} official eligible${atkEnhElig.charBearerNames.length ? ` · ${esc(atkEnhElig.charBearerNames.join(' / '))}` : ''}</span>
-          </div>
-          <button type="button" class="btn btn-sm" id="btnAddAtkEnh" style="border-color:var(--both);color:var(--both);">＋ Add Enhancement</button>
-        </div>
-      ` : `
-        <div class="enh-inelig-inline" title="${esc(atkEnhElig.reason)}">
-          <span>🚫 <strong>Enhancements:</strong> ${esc(atkEnhElig.reason)}</span>
-          <button type="button" class="btn btn-xs" id="btnAddAtkEnh" disabled title="${esc(atkEnhElig.reason)}" style="opacity:0.5;cursor:not-allowed;">Ineligible</button>
-        </div>
-      `)}
+      <!-- Enhancements (Official 11th Ed Eligibility Enforced — 1-Click Quick Attach + Full Modal!) -->
+      ${renderUnitEnhancementsBoxHTML('attacker', u, o)}
 
       <!-- 11th Edition Detachment Rule & Combat Stratagems (Unit A) -->
       ${renderDetachmentAndStratagemsHTML('attacker', u, o)}
@@ -2978,6 +3217,7 @@
           <div class="faction-strip">
             <span class="faction-badge" style="background:${fCol}">${esc(u.faction)}</span>
             ${u.pts ? `<span class="edition-pill" style="font-size:10.5px;">${u.pts} PTS</span>` : ''}
+            ${renderUnitPriceBadgeHTML(u, o.models)}
             <span class="source-tag">${esc(u.editionTag || '11th Ed')}</span>
             ${u.isCustomUpdated ? `<span class="updated-badge">Updated ${esc(u.lastUpdated || '')}</span>` : ''}
           </div>
@@ -3068,48 +3308,8 @@
       <!-- Needed (Built-In) & Optional Defender / Unit B Abilities -->
       ${renderUnitAbilitiesSectionHTML('defender', u, o)}
 
-      <!-- Unit B / Defender Enhancements (Compact when empty or ineligible!) -->
-      ${(() => {
-        const defEnhElig = ENGINE.getUnitEnhancementEligibility(u, CODEX, state.enhancementCatalog);
-        if (o.enhancements.length) {
-          return `
-            <div class="section-subhead">
-              <span>★ Detachment Enhancements (${o.enhancements.length})${defEnhElig.canTakeAny && defEnhElig.charBearerNames.length ? ` <span class="enh-elig-pill">★ ${esc(defEnhElig.charBearerNames.join(' / '))}</span>` : ''}</span>
-              <div style="display:flex;gap:6px;align-items:center;">
-                <button type="button" class="btn btn-sm" id="btnClearDefEnh" style="color:var(--danger);padding:2px 7px;">Clear</button>
-                <button type="button" class="btn btn-sm" id="btnAddDefEnh" ${defEnhElig.canTakeAny ? 'style="border-color:var(--both);color:var(--both);"' : 'disabled title="' + esc(defEnhElig.reason) + '" style="opacity:0.55;cursor:not-allowed;"'}>＋ Add Enhancement</button>
-              </div>
-            </div>
-            <div class="enh-bar">
-              ${o.enhancements.map((en) => `
-                <span class="enh-chip ${hasCombatEffect(en) ? 'has-fx' : ''}" title="${esc(en.description)}">
-                  <span>★ ${esc(en.name)}</span>
-                  <span style="font-size:11px;color:${hasCombatEffect(en) ? 'var(--primary)' : 'var(--muted)'};font-weight:700;">(${esc(en.summary)})</span>
-                  ${en.pts ? `<span class="enh-pts">${en.pts}pts</span>` : ''}
-                  <button type="button" class="enh-rm" data-rm-def-enh="${esc(en.id)}" title="Remove ${esc(en.name)}" aria-label="Remove ${esc(en.name)}">×</button>
-                </span>
-              `).join('')}
-            </div>
-          `;
-        }
-        if (defEnhElig.canTakeAny) {
-          return `
-            <div class="enh-compact-bar">
-              <div class="enh-compact-info">
-                <strong>★ Enhancements</strong>
-                <span>${defEnhElig.eligibleCount} official eligible${defEnhElig.charBearerNames.length ? ` · ${esc(defEnhElig.charBearerNames.join(' / '))}` : ''}</span>
-              </div>
-              <button type="button" class="btn btn-sm" id="btnAddDefEnh" style="border-color:var(--both);color:var(--both);">＋ Add Enhancement</button>
-            </div>
-          `;
-        }
-        return `
-          <div class="enh-inelig-inline" title="${esc(defEnhElig.reason)}">
-            <span>🚫 <strong>Enhancements:</strong> ${esc(defEnhElig.reason)}</span>
-            <button type="button" class="btn btn-xs" id="btnAddDefEnh" disabled title="${esc(defEnhElig.reason)}" style="opacity:0.5;cursor:not-allowed;">Ineligible</button>
-          </div>
-        `;
-      })()}
+      <!-- Unit B / Defender Enhancements (1-Click Quick Attach + Full Modal!) -->
+      ${renderUnitEnhancementsBoxHTML('defender', u, o)}
 
       <!-- 11th Edition Detachment Rule & Combat Stratagems (Unit B) -->
       ${renderDetachmentAndStratagemsHTML('defender', u, o)}
@@ -6421,7 +6621,8 @@
             });
             rebuildSideWithFiringDeck('defender');
           }
-          if (enhObj) state.options.defender.enhancements = [deepClone(enhObj)];
+          const enhArrB = Array.isArray(enhObj) ? enhObj.filter(Boolean) : (enhObj ? [enhObj] : []);
+          if (enhArrB.length) state.options.defender.enhancements = enhArrB.map((x) => deepClone(x));
           if (activeDet && activeDet.id) {
             state.options.defender.detachmentId = activeDet.id;
             state.options.defender.detachmentRuleOn = true;
@@ -6442,7 +6643,8 @@
             });
             rebuildSideWithFiringDeck('attacker');
           }
-          if (enhObj) state.options.attacker.enhancements = [deepClone(enhObj)];
+          const enhArrA = Array.isArray(enhObj) ? enhObj.filter(Boolean) : (enhObj ? [enhObj] : []);
+          if (enhArrA.length) state.options.attacker.enhancements = enhArrA.map((x) => deepClone(x));
           if (activeDet && activeDet.id) {
             state.options.attacker.detachmentId = activeDet.id;
             state.options.attacker.detachmentRuleOn = true;
@@ -6456,7 +6658,8 @@
           return `${isSup ? '✚' : '👑'} ${c.name}`;
         }).join(' + ')}` : '';
         const embMsg = embList.length ? ` [🔥 Firing Deck: ${embList.map((p) => `${p.models}× ${p.unit.name}`).join(' + ')}]` : '';
-        const enhMsg = enhObj ? ` + ★ ${enhObj.name}` : '';
+        const sentEnhs = Array.isArray(enhObj) ? enhObj.filter(Boolean) : (enhObj ? [enhObj] : []);
+        const enhMsg = sentEnhs.length ? ` + ★ ${sentEnhs.map((x) => x.name).join(' + ')}` : '';
         const detMsg = activeDet ? ` (${activeDet.name})` : '';
         showToast(`⚔️ Loaded ${models}× ${unit.name}${ldrMsg}${embMsg}${enhMsg}${detMsg} as Unit ${side} in the Arena!`);
       }

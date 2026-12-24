@@ -419,6 +419,37 @@
       if (this.modalTitleEl) {
         this.modalTitleEl.innerHTML = `${rk.icon} ${esc(item.player)} · ${esc(item.faction)} <span style="opacity:0.75;font-weight:600;font-size:13px;">(${esc(item.record || rk.text)})</span>`;
       }
+      // Estimate real-world street buy cost of this winning GT list via ThriftHammer live pricing!
+      let gtCostHtml = '';
+      try {
+        const P = window.W40K_PRICES;
+        const AB = window.W40K_ARMY_BUILDER;
+        const cat = (this.getCatalog && this.getCatalog()) || [];
+        if (P && AB && AB.parseArmyFromText && cat.length && item.text) {
+          const parsed = AB.parseArmyFromText(item.text, cat, this.CODEX, {
+            faction: item.faction,
+            detachmentHint: item.detachment
+          });
+          const pArmy = parsed && parsed.armies && parsed.armies[0];
+          if (pArmy && pArmy.entries && pArmy.entries.length) {
+            const cMap = new Map(cat.map((u) => [u.id, u]));
+            const cost = P.computeArmyCost(pArmy.entries, cMap);
+            if (cost.pricedUnits > 0) {
+              gtCostHtml = `
+                <div class="th-gt-cost-bar">
+                  <div class="th-gt-cost-main">
+                    <span>💵 <strong>Est. Buy Cost (ThriftHammer):</strong> <strong class="th-price-val">${P.formatUsd(cost.totalBest)}</strong></span>
+                    ${cost.totalMsrp > cost.totalBest ? `<span class="th-msrp-strike">GW ${P.formatUsd(cost.totalMsrp)}</span><span class="th-save-pill">Save ${P.formatUsd(cost.totalSavings)} (${cost.avgPctOff}%)</span>` : ''}
+                    <span class="th-box-note">${cost.totalBoxes} kit${cost.totalBoxes === 1 ? '' : 's'} · ${cost.pricedUnits}/${cost.totalEntries} units priced</span>
+                  </div>
+                  <a href="${esc(P.SOURCE_URL)}" target="_blank" rel="noopener noreferrer" class="th-ext-link">ThriftHammer.com ↗</a>
+                </div>
+              `;
+            }
+          }
+        }
+      } catch (_) {}
+
       this.modalBodyEl.innerHTML = `
         <div class="meta-modal-banner" style="border-left: 3px solid ${fCol};">
           <img class="meta-modal-sprite" src="${this._factionSprite(item.faction)}" alt="${esc(item.faction)}" />
@@ -436,6 +467,7 @@
             ${item.detachment ? `<div class="meta-det-pill" style="margin-top:6px;">📜 ${esc(item.detachment)}</div>` : ''}
           </div>
         </div>
+        ${gtCostHtml}
         <div class="meta-modal-tip">
           Click <strong>🛡️ Play in Battle Forge</strong> below to auto-import all 11th Edition Detachments, Units, Enhancements &amp; Attached Leaders so you can tweak the list, browse its Stratagems, share it on mobile, or duel any squad in the HD-2D Arena!
         </div>

@@ -2828,6 +2828,22 @@
       if (rec.blocked) {
         return { eligible: false, reason: 'This Detachment forbids Enhancements.', restriction: restriction || 'Cannot be given Enhancements', isUpgrade };
       }
+      // Enforce faction match so cross-faction homonyms (e.g. World Eaters vs CSM Defiler) never leak across armies!
+      const enhFac = String(enh.faction || '');
+      const uFac = String(singleUnit.faction || '');
+      if (enhFac && enhFac !== 'Universal' && !enh.isCustom && uFac) {
+        const facMatch = enhFac === uFac
+          || (ENH_SM_CHAPTERS.has(uFac) && enhFac === 'Space Marines')
+          || (ENH_SM_CHAPTERS.has(enhFac) && uFac === 'Space Marines');
+        if (!facMatch) {
+          return {
+            eligible: false,
+            reason: `Requires a ${enhFac} unit${restriction ? ` (${restriction})` : ''}.`,
+            restriction: restriction || `${enhFac} only`,
+            isUpgrade
+          };
+        }
+      }
       const allowedList = Array.isArray(rec.u) ? rec.u : [];
       if (allowedList.length > 0) {
         const matched = allowedList.some((nm) => {
