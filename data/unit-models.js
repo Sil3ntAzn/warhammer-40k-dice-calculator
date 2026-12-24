@@ -1239,15 +1239,48 @@
     'tyr-deathleaper':         { label: 'Deathleaper (Vanguard Lictor)',          heightMm: 74,  sprite: 'assets/sprites/tyr-deathleaper.png',       proj: 'psychic',     p: '#e2d9f3', s: '#6b21a8', t: '#c084fc', g: '#facc15', draw: (u) => drawTyranidMonster(u, {}) },
     'am-kasrkin':              { label: 'Cadian Kasrkin (Hot-shot Lasgun)',       heightMm: 34,  sprite: 'assets/sprites/am-kasrkin.png',            proj: 'lascannon',   p: '#4d7c0f', s: '#365314', t: '#a3e635', g: '#f59e0b', draw: (u) => drawLightInfantry(u, {}) },
     'am-yarrick':              { label: 'Commissar Yarrick (Power Klaw)',         heightMm: 36,  sprite: 'assets/sprites/am-yarrick.png',            proj: 'bolter',      p: '#18181b', s: '#991b1b', t: '#eab308', g: '#ef4444', draw: (u) => drawLightInfantry(u, { cloak: true }) },
-    'daemon-skarbrand':        { label: 'Skarbrand (Exiled Bloodthirster)',       heightMm: 146, sprite: 'assets/sprites/daemon-skarbrand.png',      proj: 'flamer',      p: '#b91c1c', s: '#450a0a', t: '#f59e0b', g: '#f97316', draw: (u) => drawDaemonPrimarch(u, { glowHex: '#f97316', blade: '#ef4444' }) }
+    'daemon-skarbrand':        { label: 'Skarbrand (Exiled Bloodthirster)',       heightMm: 146, sprite: 'assets/sprites/daemon-skarbrand.png',      proj: 'flamer',      p: '#b91c1c', s: '#450a0a', t: '#f59e0b', g: '#f97316', draw: (u) => drawDaemonPrimarch(u, { glowHex: '#f97316', blade: '#ef4444' }) },
+
+    // ---- SHEETS 34–40: 29 NEW BESPOKE HAND-INKED HD-2D TITANS, SQUIGGOTH, MONSTERS & HEROES (352 TOTAL!) ----
+    'ork-squiggoth':           { label: 'Ork Gargantuan Squiggoth (Howdah)',      heightMm: 185, sprite: 'assets/sprites/ork-squiggoth.png',         proj: 'missile',     p: '#4d7c0f', s: '#78350f', t: '#d97706', g: '#f59e0b', draw: (u) => drawTyranidMonster(u, { boss: true }) },
+    'ork-kill-rig':            { label: 'Ork Kill Rig (Tramplasquig Chariot)',    heightMm: 112, sprite: 'assets/sprites/ork-kill-rig.png',          proj: 'psychic',     p: '#b91c1c', s: '#78350f', t: '#f59e0b', g: '#22c55e', draw: (u) => drawTankChassis(u, {}) },
+    'ork-gorkanaut':           { label: 'Ork Gorkanaut / Morkanaut Walker',       heightMm: 158, sprite: 'assets/sprites/ork-gorkanaut.png',         proj: 'gatling',     p: '#dc2626', s: '#3f3f46', t: '#eab308', g: '#f97316', draw: (u) => drawDeffDread(u) },
+    'ork-deffkopta':           { label: 'Ork Deffkopta Rotor-Bike',               heightMm: 74,  sprite: 'assets/sprites/ork-deffkopta.png',         proj: 'missile',     p: '#dc2626', s: '#4d7c0f', t: '#facc15', g: '#f97316', draw: (u) => drawOrkModel(u, {}) },
+    'tyr-hierophant':          { label: 'Tyranid Hierophant Bio-Titan',           heightMm: 245, sprite: 'assets/sprites/tyr-hierophant.png',        proj: 'acidplasma',  p: '#6d28d9', s: '#e7e5e4', t: '#be123c', g: '#a855f7', draw: (u) => drawTyranidMonster(u, { boss: true }) },
+    'tyr-trygon':              { label: 'Tyranid Trygon / Mawloc Wyrm',           heightMm: 145, sprite: 'assets/sprites/tyr-trygon.png',            proj: 'arc',         p: '#6d28d9', s: '#e7e5e4', t: '#be123c', g: '#38bdf8', draw: (u) => drawTyranidMonster(u, {}) },
+    'tyr-psychophage':         { label: 'Tyranid Psychophage / Haruspex',         heightMm: 98,  sprite: 'assets/sprites/tyr-psychophage.png',       proj: 'acidflamer',  p: '#6d28d9', s: '#e7e5e4', t: '#be123c', g: '#84cc16', draw: (u) => drawTyranidMonster(u, {}) },
+    'nec-silent-king':         { label: 'The Silent King (Szarekh Dais)',         heightMm: 140, sprite: 'assets/sprites/nec-silent-king.png',       proj: 'gauss',       p: '#334155', s: '#0f172a', t: '#eab308', g: '#22c55e', draw: (u) => drawNecronChassis(u, { ark: true }) },
+    'nec-void-dragon':         { label: "C'tan Shard of the Void Dragon",         heightMm: 152, sprite: 'assets/sprites/nec-void-dragon.png',       proj: 'arc',         p: '#94a3b8', s: '#0f172a', t: '#22c55e', g: '#4ade80', draw: (u) => drawDaemonPrimarch(u, { glowHex: '#22c55e', blade: '#4ade80' }) },
+    'titan-warlord':           { label: 'Adeptus Titanicus Warlord Titan',        heightMm: 290, sprite: 'assets/sprites/titan-warlord.png',         proj: 'lascannon',   p: '#1d4ed8', s: '#1e293b', t: '#eab308', g: '#38bdf8', draw: (u) => drawKnightPaladin(u) },
+    'titan-reaver':            { label: 'Adeptus Titanicus Reaver Titan',         heightMm: 235, sprite: 'assets/sprites/titan-reaver.png',          proj: 'gatling',     p: '#b91c1c', s: '#1e293b', t: '#eab308', g: '#f97316', draw: (u) => drawKnightPaladin(u) },
+    'ael-wraithknight':        { label: 'Aeldari Wraithknight / Eldar Titan',     heightMm: 225, sprite: 'assets/sprites/ael-wraithknight.png',      proj: 'brightlance', p: '#f5f5f4', s: '#991b1b', t: '#eab308', g: '#38bdf8', draw: (u) => drawWraithlord(u) },
+    'tau-stormsurge':          { label: "T'au KV128 Stormsurge Ballistic Suit",   heightMm: 168, sprite: 'assets/sprites/tau-stormsurge.png',        proj: 'railgun',     p: '#f8fafc', s: '#d97706', t: '#334155', g: '#38bdf8', draw: (u) => drawTauMecha(u, { heavy: true }) },
+    'tau-taunar':              { label: "T'au KX139 Ta'unar Supremacy Armour",    heightMm: 240, sprite: 'assets/sprites/tau-taunar.png',            proj: 'railgun',     p: '#f8fafc', s: '#d97706', t: '#334155', g: '#38bdf8', draw: (u) => drawTauMecha(u, { heavy: true }) },
+    'sm-thunderhawk':          { label: 'Space Marine Thunderhawk Gunship',       heightMm: 210, sprite: 'assets/sprites/sm-thunderhawk.png',        proj: 'lascannon',   p: '#1d4ed8', s: '#0f172a', t: '#eab308', g: '#38bdf8', draw: (u) => drawGladiatorHoverTank(u) },
+    'sm-astraeus':             { label: 'Space Marine Astraeus Super-Heavy',      heightMm: 145, sprite: 'assets/sprites/sm-astraeus.png',           proj: 'gatling',     p: '#1d4ed8', s: '#1e293b', t: '#eab308', g: '#38bdf8', draw: (u) => drawGladiatorHoverTank(u) },
+    'csm-defiler':             { label: 'Chaos Defiler Crab Daemon Engine',       heightMm: 122, sprite: 'assets/sprites/csm-defiler.png',           proj: 'missile',     p: '#18181b', s: '#450a0a', t: '#d97706', g: '#ef4444', draw: (u) => drawForgefiend(u) },
+    'ts-mutalith':             { label: 'Thousand Sons Mutalith Vortex Beast',    heightMm: 132, sprite: 'assets/sprites/ts-mutalith.png',           proj: 'psychic',     p: '#4338ca', s: '#581c87', t: '#eab308', g: '#38bdf8', draw: (u) => drawTyranidMonster(u, {}) },
+    'daemon-prince':           { label: 'Winged Chaos Daemon Prince',             heightMm: 108, sprite: 'assets/sprites/daemon-prince.png',         proj: 'psychic',     p: '#18181b', s: '#7f1d1d', t: '#d97706', g: '#f97316', draw: (u) => drawDaemonPrimarch(u, { glowHex: '#f97316', blade: '#ef4444' }) },
+    'ts-tzaangor':             { label: 'Thousand Sons Tzaangor Mutant',          heightMm: 38,  sprite: 'assets/sprites/ts-tzaangor.png',           proj: 'psychic',     p: '#0284c7', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawLightInfantry(u, {}) },
+    'daemon-plague-drone':     { label: 'Nurgle Plague Drone Rot-Fly',            heightMm: 86,  sprite: 'assets/sprites/daemon-plague-drone.png',   proj: 'acidflamer',  p: '#4d7c0f', s: '#365314', t: '#a3e635', g: '#84cc16', draw: (u) => drawTyranidMonster(u, {}) },
+    'sw-fenrisian-wolf':       { label: 'Space Wolves Fenrisian Wolf',            heightMm: 34,  sprite: 'assets/sprites/sw-fenrisian-wolf.png',     proj: 'bolter',      p: '#64748b', s: '#334155', t: '#e2e8f0', g: '#38bdf8', draw: (u) => drawTermagant(u) },
+    'as-triumph':              { label: 'Triumph of Saint Katherine Shrine',      heightMm: 82,  sprite: 'assets/sprites/as-triumph.png',            proj: 'flamer',      p: '#18181b', s: '#991b1b', t: '#eab308', g: '#fbbf24', draw: (u) => drawLightInfantry(u, { cloak: true }) },
+    'admech-serberys':         { label: 'AdMech Serberys Cyber-Hound Raider',     heightMm: 56,  sprite: 'assets/sprites/admech-serberys.png',       proj: 'lasgun',      p: '#991b1b', s: '#78350f', t: '#d97706', g: '#38bdf8', draw: (u) => drawLightInfantry(u, { cloak: true }) },
+    'dru-jetfighter':          { label: 'Drukhari Razorwing / Voidraven Jet',     heightMm: 108, sprite: 'assets/sprites/dru-jetfighter.png',        proj: 'lascannon',   p: '#1e1b4b', s: '#312e81', t: '#a855f7', g: '#c084fc', draw: (u) => drawGladiatorHoverTank(u) },
+    'nec-seraptek':            { label: 'Necron Seraptek Heavy Construct',        heightMm: 195, sprite: 'assets/sprites/nec-seraptek.png',          proj: 'gauss',       p: '#78716c', s: '#1c1917', t: '#eab308', g: '#22c55e', draw: (u) => drawKnightPaladin(u) },
+    'ael-yvraine':             { label: 'Yvraine & Gyrinx (Emissary of Ynnead)',  heightMm: 46,  sprite: 'assets/sprites/ael-yvraine.png',           proj: 'psychic',     p: '#9f1239', s: '#18181b', t: '#f59e0b', g: '#e879f9', draw: (u) => drawLightInfantry(u, { cloak: true }) },
+    'tyr-harridan':            { label: 'Tyranid Harridan Bio-Dragon',            heightMm: 220, sprite: 'assets/sprites/tyr-harridan.png',          proj: 'bio',         p: '#6d28d9', s: '#991b1b', t: '#e7e5e4', g: '#f43f5e', draw: (u) => drawTyranidMonster(u, { boss: true }) },
+    'tau-manta':               { label: "T'au Manta Super-Heavy Dropship",        heightMm: 260, sprite: 'assets/sprites/tau-manta.png',             proj: 'railgun',     p: '#d97706', s: '#f8fafc', t: '#334155', g: '#38bdf8', draw: (u) => drawGladiatorHoverTank(u) }
   };
+
+  const SPRITE_ASSET_VER = '1.4.0';
 
   let svgCounter = 0;
 
   function getSpriteUrl(modelKey, customPhotoUrl) {
     if (customPhotoUrl) return customPhotoUrl;
     const m = MODEL_CATALOG[modelKey] || MODEL_CATALOG['intercessor'];
-    return m.sprite || null;
+    return m.sprite ? `${m.sprite}?v=${SPRITE_ASSET_VER}` : null;
   }
 
   /**

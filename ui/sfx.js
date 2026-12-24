@@ -209,12 +209,13 @@
 
       // Single continuous or heavy weapons play 1–2 layered blasts; squad guns play a crisp staggered volley!
       const isCone = st === 'flamer' || st === 'warpflamer' || st === 'acidflamer';
-      const isHeavyBeam = st === 'lascannon' || st === 'railgun' || st === 'brightlance' || st === 'melta';
+      const isHeavyBeam = st === 'lascannon' || st === 'railgun' || st === 'brightlance' || st === 'melta' || st === 'titanicbeam';
       const bursts = isCone ? 1
         : isHeavyBeam ? Math.min(2, qty)
           : st === 'gatling' || st === 'dakka' ? Math.min(6, Math.max(3, qty + 2))
-            : st === 'missile' ? Math.min(3, qty)
-              : Math.min(4, Math.max(1, Math.min(qty, 3)));
+            : st === 'missile' || st === 'artillery' ? Math.min(3, qty)
+              : st === 'sniper' || st === 'sonic' ? Math.min(2, qty)
+                : Math.min(4, Math.max(1, Math.min(qty, 3)));
 
       const stepGap = st === 'gatling' || st === 'dakka' ? 0.055 : (st === 'shuriken' ? 0.048 : 0.075);
 
@@ -244,11 +245,33 @@
             break;
 
           case 'lascannon':
-            // Capacitor hum -> searing heavy lance blast + sub-bass boom
-            this._tone(ctx, t, { type: 'sine', f0: 280, f1: 920, dur: 0.07, gain: 0.14 });
-            this._tone(ctx, t + 0.055, { type: 'sawtooth', f0: 1150 * detune, f1: 95, dur: 0.34, gain: 0.30, filterFreq: 2400, filterFreqEnd: 280 });
-            this._tone(ctx, t + 0.055, { type: 'sine', f0: 150, f1: 36, dur: 0.36, gain: 0.38 });
-            this._noise(ctx, t + 0.055, { pink: true, filterType: 'bandpass', f0: 1400, f1: 300, dur: 0.28, gain: 0.25 });
+          case 'titanicbeam':
+            // Capacitor hum -> searing heavy/titanic lance blast + deep sub-bass boom
+            this._tone(ctx, t, { type: 'sine', f0: st === 'titanicbeam' ? 180 : 280, f1: st === 'titanicbeam' ? 760 : 920, dur: 0.08, gain: st === 'titanicbeam' ? 0.20 : 0.14 });
+            this._tone(ctx, t + 0.055, { type: 'sawtooth', f0: (st === 'titanicbeam' ? 920 : 1150) * detune, f1: 72, dur: st === 'titanicbeam' ? 0.48 : 0.34, gain: st === 'titanicbeam' ? 0.36 : 0.30, filterFreq: 2400, filterFreqEnd: 240 });
+            this._tone(ctx, t + 0.055, { type: 'sine', f0: st === 'titanicbeam' ? 115 : 150, f1: 28, dur: st === 'titanicbeam' ? 0.50 : 0.36, gain: st === 'titanicbeam' ? 0.46 : 0.38 });
+            this._noise(ctx, t + 0.055, { pink: true, filterType: 'bandpass', f0: 1400, f1: 240, dur: st === 'titanicbeam' ? 0.38 : 0.28, gain: 0.28 });
+            break;
+
+          case 'sniper':
+            // Crisp laser lock ping -> supersonic rifle whip-crack!
+            this._tone(ctx, t, { type: 'sine', f0: 2800, f1: 2200, dur: 0.03, gain: 0.09 });
+            this._noise(ctx, t + 0.025, { filterType: 'highpass', f0: 2600, dur: 0.065, gain: 0.30 });
+            this._tone(ctx, t + 0.025, { type: 'sawtooth', f0: 1900 * detune, f1: 110, dur: 0.12, gain: 0.24 });
+            break;
+
+          case 'sonic':
+            // Warped harmonic resonant bass-wobble sonic blast!
+            this._tone(ctx, t, { type: 'sawtooth', f0: 260 * detune, f1: 580 * detune, dur: 0.28, gain: 0.24, filterFreq: 1600, filterFreqEnd: 600 });
+            this._tone(ctx, t + 0.02, { type: 'sine', f0: 130 * detune, f1: 290 * detune, dur: 0.32, gain: 0.28 });
+            this._tone(ctx, t + 0.04, { type: 'triangle', f0: 840 * detune, f1: 310, dur: 0.24, gain: 0.16 });
+            break;
+
+          case 'artillery':
+            // Heavy booming siege cannon firing thump + whistling descending shell!
+            this._tone(ctx, t, { type: 'sine', f0: 140 * detune, f1: 28, dur: 0.38, gain: 0.44 });
+            this._noise(ctx, t, { pink: true, filterType: 'lowpass', f0: 900, f1: 140, dur: 0.32, gain: 0.34 });
+            this._tone(ctx, t + 0.09, { type: 'sine', f0: 760, f1: 260, dur: 0.24, gain: 0.09 });
             break;
 
           case 'railgun':
@@ -434,6 +457,20 @@
             // Sharp supersonic whip snap crack!
             this._noise(ctx, t, { filterType: 'highpass', f0: 2200, dur: 0.055, gain: 0.30 });
             this._tone(ctx, t, { type: 'sawtooth', f0: 2400 * det, f1: 360, dur: 0.10, gain: 0.20 });
+            break;
+
+          case 'bite':
+            // Primal beast roar + bone-crunching twin jaw snap!
+            this._tone(ctx, t, { type: 'sawtooth', f0: 115 * det, f1: 52, dur: 0.22, gain: 0.28, filterFreq: 540 });
+            this._noise(ctx, t + 0.05, { filterType: 'bandpass', f0: 1650 * det, f1: 420, Q: 2.0, dur: 0.12, gain: 0.32 });
+            this._tone(ctx, t + 0.06, { type: 'sine', f0: 185 * det, f1: 44, dur: 0.18, gain: 0.36 });
+            break;
+
+          case 'thrust':
+            // Piercing supersonic spear/lance lunge whoosh + bright metallic strike!
+            this._noise(ctx, t, { filterType: 'highpass', f0: 1900, dur: 0.11, gain: 0.24 });
+            this._tone(ctx, t + 0.02, { type: 'triangle', f0: 1680 * det, f1: 620 * det, dur: 0.18, gain: 0.20 });
+            this._tone(ctx, t + 0.04, { type: 'sine', f0: 2150 * det, f1: 1180 * det, dur: 0.16, gain: 0.14 });
             break;
 
           case 'ram':

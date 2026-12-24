@@ -459,10 +459,10 @@ test('Web Audio SFX Engine synthesizes all shooting, charge, melee, dice, deflec
   assert.equal(SFX.getVolume(), 0.7);
   SFX.unlock();
 
-  const rangedStyles = ['bolter', 'gatling', 'dakka', 'lasgun', 'lascannon', 'railgun', 'brightlance', 'plasma', 'violetplasma', 'acidplasma', 'melta', 'arc', 'flamer', 'warpflamer', 'acidflamer', 'gauss', 'psychic', 'acidpsychic', 'missile', 'shuriken', 'bio'];
+  const rangedStyles = ['bolter', 'gatling', 'dakka', 'lasgun', 'lascannon', 'titanicbeam', 'railgun', 'brightlance', 'plasma', 'violetplasma', 'acidplasma', 'melta', 'arc', 'flamer', 'warpflamer', 'acidflamer', 'gauss', 'psychic', 'acidpsychic', 'missile', 'artillery', 'sonic', 'sniper', 'shuriken', 'bio'];
   for (const st of rangedStyles) SFX.playRanged(st, 3);
 
-  const meleeStyles = ['chainsaw', 'hammer', 'fist', 'scythe', 'claws', 'whip', 'ram', 'powerblade'];
+  const meleeStyles = ['chainsaw', 'hammer', 'fist', 'scythe', 'bite', 'thrust', 'claws', 'whip', 'ram', 'powerblade'];
   for (const st of meleeStyles) SFX.playMelee(st, 2);
 
   SFX.playCharge(true);
@@ -612,9 +612,9 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 166 
     assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
   }
 
-  // Verify ALL 323 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  // Verify ALL 352 HD-2D PNG sprite files exist on disk with valid PNG signatures
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 323, `Expected 323 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 352, `Expected 352 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const key of catalogKeys) {
     const m = MODELS.MODEL_CATALOG[key];
     const p = path.join(PROJECT_ROOT, m.sprite);
@@ -981,10 +981,10 @@ test('Verbatim 11th Ed Core Rules: Dual-Unit Cover/Stealth, Anti-Monster/Vehicle
 
 test('Strict Sprite Archetype & Scale Integrity Across All 1,010 Units (Zero Aircraft-as-Dreadnought / Tank-as-Walker / Infantry-as-Vehicle Mismatches)', () => {
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
-  const airKeys = new Set(['custodes-dropship', 'sm-gunship', 'am-valkyrie', 'chaos-heldrake', 'admech-archaeopter', 'ork-dakkajet', 'aeldari-jetfighter', 'tau-aircraft', 'necron-scythe', 'tyr-harpy']);
-  const tankKeys = new Set(['custodes-grav-tank', 'sm-land-raider', 'gladiator-tank', 'sororitas-tank', 'as-exorcist', 'as-immolator', 'chaos-tank', 'csm-predator', 'csm-vindicator', 'csm-land-raider', 'dg-plagueburst', 'admech-dunecrawler', 'ork-battlewagon', 'aeldari-grav-tank', 'ael-fire-prism', 'ael-wave-serpent', 'dru-raider', 'tau-hammerhead', 'necron-monolith', 'doomsday-ark', 'votann-hekaton', 'gsc-goliath', 'gsc-ridgerunner', 'leman-russ', 'rogal-dorn', 'sm-drop-pod']);
-  const walkerKeys = new Set(['redemptor-dreadnought', 'ballistus-dreadnought', 'custodes-dreadnought', 'dreadknight', 'paragon-warsuit', 'as-morvenn-vahl', 'as-penitent-engine', 'am-sentinel', 'armiger-warglaive', 'knight-paladin', 'war-dog', 'chaos-knight', 'deff-dread', 'ork-killa-kan', 'ork-stompa', 'wraithlord', 'necron-doomstalker', 'warhound-titan', 'forgefiend', 'csm-maulerfiend', 'csm-lord-of-skulls', 'admech-ironstrider', 'admech-kastelan', 'sw-bjorn', 'tau-ghostkeel']);
-  const mountedKeys = new Set(['custodes-jetbike', 'sm-outrider-bike', 'chaos-juggernaut', 'ork-warbiker', 'ork-squighog', 'ork-mozrog', 'aeldari-jetbike', 'ael-shining-spears', 'necron-lokhust', 'am-cavalry', 'outlaw-bike', 'gsc-atalan-jackal', 'lov-pioneer', 'csm-lord-discordant']);
+  const airKeys = new Set(['custodes-dropship', 'sm-gunship', 'sm-thunderhawk', 'am-valkyrie', 'chaos-heldrake', 'admech-archaeopter', 'ork-dakkajet', 'aeldari-jetfighter', 'dru-jetfighter', 'tau-aircraft', 'tau-manta', 'necron-scythe', 'tyr-harpy', 'tyr-harridan']);
+  const tankKeys = new Set(['custodes-grav-tank', 'sm-land-raider', 'sm-astraeus', 'gladiator-tank', 'sororitas-tank', 'as-exorcist', 'as-immolator', 'chaos-tank', 'csm-predator', 'csm-vindicator', 'csm-land-raider', 'dg-plagueburst', 'admech-dunecrawler', 'ork-battlewagon', 'ork-kill-rig', 'aeldari-grav-tank', 'ael-fire-prism', 'ael-wave-serpent', 'dru-raider', 'tau-hammerhead', 'necron-monolith', 'doomsday-ark', 'votann-hekaton', 'gsc-goliath', 'gsc-ridgerunner', 'leman-russ', 'rogal-dorn', 'am-baneblade', 'sm-drop-pod']);
+  const walkerKeys = new Set(['redemptor-dreadnought', 'ballistus-dreadnought', 'custodes-dreadnought', 'dreadknight', 'paragon-warsuit', 'as-morvenn-vahl', 'as-penitent-engine', 'am-sentinel', 'armiger-warglaive', 'knight-paladin', 'war-dog', 'chaos-knight', 'deff-dread', 'ork-killa-kan', 'ork-gorkanaut', 'ork-stompa', 'wraithlord', 'ael-wraithknight', 'necron-doomstalker', 'nec-seraptek', 'warhound-titan', 'titan-reaver', 'titan-warlord', 'tau-stormsurge', 'tau-taunar', 'forgefiend', 'csm-maulerfiend', 'csm-defiler', 'csm-lord-of-skulls', 'admech-ironstrider', 'admech-kastelan', 'sw-bjorn', 'tau-ghostkeel']);
+  const mountedKeys = new Set(['custodes-jetbike', 'sm-outrider-bike', 'chaos-juggernaut', 'ork-warbiker', 'ork-squighog', 'ork-mozrog', 'aeldari-jetbike', 'ael-shining-spears', 'necron-lokhust', 'am-cavalry', 'outlaw-bike', 'gsc-atalan-jackal', 'lov-pioneer', 'csm-lord-discordant', 'admech-serberys', 'daemon-plague-drone', 'sw-thunderwolf']);
 
   for (const u of fullRoster) {
     const kw = new Set((u.keywords || []).map((k) => k.toUpperCase()));
@@ -1591,7 +1591,8 @@ test('Suite 25: 40kstats Meta Stats, Goldilocks Balance Analytics & 144 Playable
     assert.ok(catalogFactions.has(fac), `Meta Stats faction "${fac}" must match canonical datasheets catalog`);
     const spriteKey = ARMY_BUILDER.FACTION_ICON_SPRITE[fac];
     const spriteUrl = MODELS.getSpriteUrl(spriteKey);
-    assert.ok(spriteUrl && fs.existsSync(path.join(PROJECT_ROOT, spriteUrl)), `Faction "${fac}" sprite "${spriteKey}" -> "${spriteUrl}" must exist on disk`);
+    const spritePath = String(spriteUrl || '').split('?')[0];
+    assert.ok(spritePath && fs.existsSync(path.join(PROJECT_ROOT, spritePath)), `Faction "${fac}" sprite "${spriteKey}" -> "${spriteUrl}" must exist on disk`);
   }
 
   // Verify 11th Ed "(Upgrade)" enhancement parsing (e.g. Derek Apsche's Runtherd + Minefield Detail (Upgrade))
@@ -2037,7 +2038,7 @@ test('Suite 29: Zero Duplicate Unit Names, Zero Duplicate Sprites, Zero Enhancem
     assert.ok(!md5Map.has(hash), `Duplicate PNG image bytes detected: ${fn} === ${md5Map.get(hash)}`);
     md5Map.set(hash, fn);
   }
-  const catalogPngs = new Set(Object.keys(MODELS.MODEL_CATALOG).map((k) => path.basename(MODELS.getSpriteUrl(k))));
+  const catalogPngs = new Set(Object.keys(MODELS.MODEL_CATALOG).map((k) => path.basename(String(MODELS.getSpriteUrl(k) || '').split('?')[0])));
   assert.equal(diskPngs.length, catalogPngs.size, `Every disk PNG (${diskPngs.length}) must map 1-to-1 to MODEL_CATALOG (${catalogPngs.size})`);
   const metaSprites = Object.values(META_STATS.WINDOWS['90d'].factions).map((f) => f.sprite);
   assert.equal(new Set(metaSprites).size, metaSprites.length, 'Every competitive faction in Meta Stats must have a distinct faction sprite');
@@ -2672,6 +2673,89 @@ test('34. 323 Bespoke HD-2D Sprites (Sheets 30–33), Full 1,006-Unit Abilities 
   assert.ok(RULES.explainUnitRuleTag('Feel No Pain 5+', 'core', CODEX).summary.includes('5+'));
   assert.ok(RULES.explainUnitRuleTag('Firing Deck 12', 'core', CODEX).summary.includes('12'));
   assert.ok(RULES.explainUnitRuleTag('Damaged 4', 'core', CODEX).summary.includes('1–4'));
+});
+
+test('35. 352 Hand-Inked HD-2D Sprites (Sheets 34–40), Accurate Silhouette Remaps & Weapon-Profile Combat Animations', () => {
+  const crypto = require('crypto');
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const byNm = (nm) => fullRoster.find((u) => u.name.toLowerCase() === nm.toLowerCase());
+
+  // 1. All 352 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=1.4.0
+  const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
+  const pngFiles = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
+  assert.equal(pngFiles.length, 352, `Expected 352 PNGs in assets/sprites, got ${pngFiles.length}`);
+  const hashes = new Set();
+  for (const f of pngFiles) {
+    const h = crypto.createHash('md5').update(fs.readFileSync(path.join(spriteDir, f))).digest('hex');
+    assert.ok(!hashes.has(h), `Duplicate PNG hash detected on ${f}`);
+    hashes.add(h);
+  }
+  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=1.4.0'), 'getSpriteUrl must append v=1.4.0 cache buster');
+
+  // 2. All 29 newly illustrated + remapped iconic units map to their exact silhouette (including Gargantuan Squiggoth!)
+  const spotV14 = {
+    'Gargantuan Squiggoth': 'ork-squiggoth',
+    'Kill Rig': 'ork-kill-rig',
+    'Gorkanaut': 'ork-gorkanaut',
+    'Deffkoptas': 'ork-deffkopta',
+    'Hierophant': 'tyr-hierophant',
+    'Harridan': 'tyr-harridan',
+    'Trygon': 'tyr-trygon',
+    'Psychophage': 'tyr-psychophage',
+    'The Silent King': 'nec-silent-king',
+    'Seraptek Heavy Construct': 'nec-seraptek',
+    'Warlord Titan': 'titan-warlord',
+    'Reaver Titan': 'titan-reaver',
+    'Wraithknight': 'ael-wraithknight',
+    'Yvraine': 'ael-yvraine',
+    'Stormsurge': 'tau-stormsurge',
+    "Ta'unar Supremacy Armour": 'tau-taunar',
+    'Manta': 'tau-manta',
+    'Thunderhawk Gunship': 'sm-thunderhawk',
+    'Astraeus': 'sm-astraeus',
+    'Defiler': 'csm-defiler',
+    'Mutalith Vortex Beast': 'ts-mutalith',
+    'Fenrisian Wolves': 'sw-fenrisian-wolf',
+    'Thunderwolf Cavalry': 'sw-thunderwolf',
+    'Triumph of Saint Katherine': 'as-triumph',
+    'Serberys Raiders': 'admech-serberys',
+    'Razorwing Jetfighter': 'dru-jetfighter',
+    'Tzaangors': 'ts-tzaangor',
+    'Plague Drones': 'daemon-plague-drone',
+    'Foul Blightspawn': 'plague-marine'
+  };
+  for (const [uname, expectedKey] of Object.entries(spotV14)) {
+    const u = byNm(uname);
+    assert.ok(u, `Missing expected unit ${uname}`);
+    assert.equal(u.modelKey, expectedKey, `${uname} must use accurate sprite ${expectedKey}, got ${u.modelKey}`);
+  }
+  const voidDragon = fullRoster.find((u) => /void dragon/i.test(u.name));
+  assert.ok(voidDragon && voidDragon.modelKey === 'nec-void-dragon', 'C\'tan Shard of the Void Dragon must use nec-void-dragon');
+
+  // 3. Weapon-profile-accurate HD-2D animation classifiers cover all 1,006 units & new archetypes
+  assert.equal(ARENA.classifyRangedWeapon('Supa-kannon', false, null, ['BLAST'], 12), 'artillery');
+  assert.equal(ARENA.classifyRangedWeapon('Earthshaker cannon', false, null, ['BLAST', 'INDIRECT FIRE'], 8), 'artillery');
+  assert.equal(ARENA.classifyRangedWeapon('Volcano cannon', false, null, ['BLAST'], 24), 'titanicbeam');
+  assert.equal(ARENA.classifyRangedWeapon('Belicosa volcano cannon', false, null, ['BLAST'], 32), 'titanicbeam');
+  assert.equal(ARENA.classifyRangedWeapon('Blastmaster', false, null, [], 10), 'sonic');
+  assert.equal(ARENA.classifyRangedWeapon('Exitus rifle', false, null, ['PRECISION'], 8), 'sniper');
+  assert.equal(ARENA.classifyMeleeWeapon('Massive tusks', false, [], 14).style, 'bite');
+  assert.equal(ARENA.classifyMeleeWeapon('Saw blades and squig jaws', false, [], 10).style, 'bite');
+  assert.equal(ARENA.classifyMeleeWeapon('Guardian Spear', false, [], 7).style, 'thrust');
+  assert.equal(ARENA.classifyMeleeWeapon('Hunting lance', false, ['LANCE'], 6).style, 'thrust');
+
+  for (const ds of fullRoster) {
+    for (const w of (ds.weapons || [])) {
+      const abIds = (w.abilities || []).map((a) => a.id);
+      if (w.phase === 'shooting') {
+        const st = ARENA.classifyRangedWeapon(w.name, abIds.includes('TORRENT'), null, abIds, w.S);
+        assert.ok(typeof st === 'string' && st.length > 0, `No ranged animation style for ${ds.name} -> ${w.name}`);
+      } else {
+        const m = ARENA.classifyMeleeWeapon(w.name, abIds.includes('DEVASTATING WOUNDS'), abIds, w.S);
+        assert.ok(m && m.style && m.color, `No melee animation style for ${ds.name} -> ${w.name}`);
+      }
+    }
+  }
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

@@ -42,6 +42,24 @@
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  function clamp01(t) {
+    return t <= 0 ? 0 : (t >= 1 ? 1 : t);
+  }
+  function easeOutCubic(t) {
+    const u = 1 - clamp01(t);
+    return 1 - u * u * u;
+  }
+  function easeInOutCubic(t) {
+    const x = clamp01(t);
+    return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  }
+  function easeOutBack(t) {
+    const x = clamp01(t);
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+  }
+
   /**
    * Computes balanced, centered battlefield formation row counts summing to EXACTLY `n` models.
    * Examples: 1->[1], 3->[3], 5->[3,2], 10->[5,5], 15->[5,5,5], 20->[7,7,6], 30->[8,8,7,7].
@@ -60,123 +78,225 @@
   }
 
   /**
-   * Classifies every ranged weapon across all 58 datasheets into its exact HD-2D animation profile.
+   * Classifies every ranged weapon across all 1,006 datasheets into its exact HD-2D animation profile
+   * using weapon name, Torrent/Blast/Indirect/Melta/Precision/Psychic keywords, and Strength caliber.
    */
-  function classifyRangedWeapon(weaponName, isTorrent, modelProj, abilities) {
+  function classifyRangedWeapon(weaponName, isTorrent, modelProj, abilities, weaponS) {
     const n = String(weaponName || '').toLowerCase();
     const abs = Array.isArray(abilities) ? abilities : [];
 
-    // 1. Torrent / Flamers / Sprays
-    if (n.includes('warpflamer')) return 'warpflamer';
-    if (n.includes('plague spewer') || n.includes('acid spray')) return 'acidflamer';
+    // 1. Sonic / Noise / Screaming Shockwave Weapons (Emperor's Children, Daemons, Tyranids)
+    if (!n.includes("mork's roar") && (
+      n.includes('blastmaster') || n.includes('sonic') || n.includes('doom siren') ||
+      n.includes('cacophon') || n.includes('bio-scream') || n.includes('psychic scream') ||
+      n.includes('screamer') || n.includes('warp-scream') || n.includes('siren')
+    )) return 'sonic';
+
+    // 2. Torrent / Flamers / Warpflamers / Acid Sprays
+    if (n.includes('warpflamer') || n.includes('baleflamer') || n.includes('warpfire')) return 'warpflamer';
+    if (n.includes('plague spewer') || n.includes('acid spray') || n.includes('plaguespurt') ||
+        n.includes('plaguesprayer') || n.includes('liquefier') || n.includes('chem cannon') ||
+        n.includes('foul blight') || n.includes('bile')) return 'acidflamer';
     if (n.includes('d-scythe')) return 'brightlance';
-    if (isTorrent || n.includes('flamer') || n.includes('skorcha') || n.includes('heavy incinerator')) return 'flamer';
+    if (isTorrent || n.includes('flamer') || n.includes('skorcha') || n.includes('incinerator') ||
+        n.includes('pyreblaster') || n.includes('pyrecannon') || n.includes('pyre pistol') ||
+        n.includes('inferno cannon') || n.includes('immolation') || n.includes('flame')) return 'flamer';
 
-    // 2. Melta / Thermal / Fusion superheated beams
-    if (n.includes('melta') || n.includes('thermal') || n.includes('fusion') || n.includes('daemonbreath') || n.includes('wailing doom')) return 'melta';
+    // 3. Titanic & Super-Heavy Hyper-Beams (Titans, Shadowsword, Ta'unar, Manta, Seraptek, Wraithknight)
+    if (n.includes('volcano') || n.includes('belicosa') || n.includes('sunfury') || n.includes('turbolaser') ||
+        n.includes('turbo-laser') || n.includes('plasma blastgun') || n.includes('plasma annihilator') ||
+        n.includes('heavy rail cannon') || n.includes('pulse blastcannon') || n.includes('pulse ordnance') ||
+        n.includes('heavy pulsar') || n.includes('suncannon') || n.includes('conversion beam') ||
+        n.includes('neutron laser') || n.includes('eradication beamer') || n.includes('laser blaster') ||
+        n.includes('volkite destructor') || n.includes('heavy ion cannon') || n.includes('synaptic obliterator') ||
+        n.includes('transdimensional projector')) return 'titanicbeam';
 
-    // 3. Electric Arc Lightning (AdMech Arc Rifles)
-    if (n.includes('arc rifle')) return 'arc';
+    // 4. Melta / Thermal / Fusion / Magma / Volkite superheated beams
+    if (n.includes('melta') || n.includes('thermal') || n.includes('fusion') || n.includes('daemonbreath') ||
+        n.includes('wailing doom') || n.includes('magma') || n.includes('heat lance') || n.includes('firepike') ||
+        n.includes('volkite') || abs.includes('MELTA')) return 'melta';
 
-    // 4. Necron Gauss & Doomsday emerald beams
-    if (n.includes('gauss') || n.includes('doomsday') || n.includes('gaze of death')) return 'gauss';
+    // 5. Electric Arc / Tesla / Haywire Lightning
+    if (n.includes('arc rifle') || n.includes('arc cannon') || n.includes('arc pistol') || n.includes('arc blaster') ||
+        n.includes('tesla') || n.includes('haywire') || n.includes('lightning') || n.includes('shokk') ||
+        n.includes('zzap') || n.includes('electro')) return 'arc';
 
-    // 5. Hypersonic Railgun & High-Powered Beam Lances
-    if (n.includes('rail rifle')) return 'railgun';
-    if (n.includes('bright lance') || n.includes('wraithcannon') || n.includes('volkanite')) return 'brightlance';
-    if (n.includes('lascannon') || n.includes('laser destroyer') || n.includes('rupture cannon') || n.includes('arquebus') || n.includes('the lantern')) return 'lascannon';
-    if (n.includes('lasgun') || n.includes('galvanic')) return 'lasgun';
+    // 6. Necron Gauss, Doomsday, Death Ray & Enmitic Emerald Beams
+    if (n.includes('gauss') || n.includes('doomsday') || n.includes('gaze of death') ||
+        n.includes('death ray') || n.includes('enmitic') || n.includes('staff of light') ||
+        n.includes('tachyon')) return 'gauss';
 
-    // 6. Psychic / Warp / Nurgle Miasma
-    if (n.includes('rotwind')) return 'acidpsychic';
-    if (n.includes('gaze of magnus') || n.includes('firestorm') || n.includes('malefic') || n.includes('psycannon') || n.includes('inferno boltgun') || abs.includes('PSYCHIC')) return 'psychic';
+    // 7. Precision Sniper Rifles (Vindicare Exitus, Eliminators, Rangers, Deathmarks)
+    if (n.includes('exitus') || n.includes('sniper') || n.includes('long-las') || n.includes('long las') ||
+        n.includes('synaptic disintegrator') || n.includes('ranger long') || n.includes('marksman') ||
+        (abs.includes('PRECISION') && !n.includes('plasma') && !n.includes('laser') && !n.includes('lascannon') &&
+         !n.includes('rail') && !n.includes('psychic') && !n.includes('arquebus'))) return 'sniper';
 
-    // 7. Plasma / Ion / Ectoplasma / Bio-Plasmic / Venom Cannon orbs
-    if (n.includes('heavy venom')) return 'acidplasma';
-    if (n.includes('ectoplasma') || n.includes('bio-plasmic')) return 'violetplasma';
-    if (n.includes('plasma') || n.includes('ion accelerator') || n.includes('mega-blasta')) return 'plasma';
+    // 8. Hypersonic Railgun & High-Powered Beam Lances
+    if (n.includes('rail rifle') || n.includes('railgun') || n.includes('rail cannon') || n.includes('magna-rail')) return 'railgun';
+    if (n.includes('bright lance') || n.includes('wraithcannon') || n.includes('volkanite') ||
+        n.includes('dark lance') || n.includes('prism cannon') || n.includes('starcannon') ||
+        n.includes('pulse laser') || n.includes('disintegrator')) return 'brightlance';
+    if (n.includes('lascannon') || n.includes('laser') || n.includes('las-talon') || n.includes('las fusil') ||
+        n.includes('rupture cannon') || n.includes('arquebus') || n.includes('the lantern') ||
+        n.includes('vanquisher')) return 'lascannon';
+    if (n.includes('lasgun') || n.includes('laspistol') || n.includes('lascarbine') ||
+        n.includes('hot-shot') || n.includes('hellgun') || n.includes('galvanic') ||
+        n.includes('radium') || n.includes('phosphor')) return 'lasgun';
 
-    // 8. Parabolic Arcing Ordnance: Missiles, Rokkits, Grenades, Battle Cannons, Blight Launchers
+    // 9. Psychic / Warp / Nurgle Miasma
+    if (n.includes('rotwind') || n.includes('plague wind') || n.includes('pestilent')) return 'acidpsychic';
+    if (n.includes('gaze of magnus') || n.includes('firestorm') || n.includes('malefic') ||
+        n.includes('psycannon') || n.includes('psilencer') || n.includes('inferno boltgun') ||
+        n.includes('witchfire') || n.includes('doombolt') || n.includes('eldritch') ||
+        abs.includes('PSYCHIC')) return 'psychic';
+
+    // 10. Heavy Siege Artillery & Indirect Ordnance (Supa-Kannon, Earthshaker, Demolisher, Whirlwind, Plagueburst, Mortars)
+    if (n.includes('supa-kannon') || n.includes('earthshaker') || n.includes('medusa') || n.includes('mortar') ||
+        n.includes('tremor') || n.includes('demolisher') || n.includes('quake') || n.includes('killkannon') ||
+        n.includes('lobba') || n.includes('plagueburst') || n.includes('defiler cannon') || n.includes('whirlwind') ||
+        n.includes('stormshard') || n.includes('hellhammer cannon') || n.includes('stormsword') ||
+        n.includes('banesword') || n.includes('siege cannon') || n.includes('bombard') ||
+        n.includes('d-cannon') || n.includes('night spinner') || n.includes('shadow weaver') ||
+        n.includes('spore mine') || n.includes('bio-plasmic cannon') || n.includes('exocrine') ||
+        (abs.includes('INDIRECT FIRE') && !n.includes('missile') && !n.includes('grenade') && !n.includes('battle cannon'))) {
+      return 'artillery';
+    }
+
+    // 11. Plasma / Ion / Ectoplasma / Bio-Plasmic / Venom Cannon orbs
+    if (n.includes('heavy venom') || n.includes('venom cannon') || n.includes('stranglethorn') || n.includes('barbed strangler')) return 'acidplasma';
+    if (n.includes('ectoplasma') || n.includes('bio-plasmic') || n.includes('bio-plasma') || n.includes('graviton') || n.includes('grav-')) return 'violetplasma';
+    if (n.includes('plasma') || n.includes('ion') || n.includes('mega-blasta') || n.includes('kustom mega') ||
+        n.includes('pulse rifle') || n.includes('pulse carbine') || n.includes('pulse blaster') || n.includes('pulse pistol')) return 'plasma';
+
+    // 12. Parabolic Arcing Ordnance: Missiles, Rokkits, Grenades, Battle Cannons, Blight Launchers
     if (n.includes('missile') || n.includes('rokkit') || n.includes('grenade') || n.includes('blight launcher') ||
-        n.includes('battle cannon') || n.includes('oppressor') || n.includes('pulveriser') || n.includes('multi-launcher')) return 'missile';
+        n.includes('battle cannon') || n.includes('oppressor') || n.includes('pulveriser') ||
+        n.includes('multi-launcher') || n.includes('havoc launcher') || n.includes('seeker') ||
+        n.includes('hunter-killer') || n.includes('frag') || n.includes('krak')) return 'missile';
 
-    // 9. Shuriken Discs & Tyranid Organic Bio-Barbs
-    if (n.includes('shuriken')) return 'shuriken';
-    if (n.includes('fleshborer') || n.includes('spinefist') || n.includes('strangleweb')) return 'bio';
+    // 13. Shuriken Discs / Splinters & Tyranid Organic Bio-Barbs
+    if (n.includes('shuriken') || n.includes('splinter') || n.includes('shredder') || n.includes('death spinner')) return 'shuriken';
+    if (n.includes('fleshborer') || n.includes('spinefist') || n.includes('strangleweb') ||
+        n.includes('devourer') || n.includes('deathspitter') || n.includes('impaler') ||
+        n.includes('spike rifle') || n.includes('borer') || n.includes('stinger')) return 'bio';
 
-    // 10. Rapid-Fire Gatling / Autocannon / Dakka / Storm Bolter hails
+    // 14. Rapid-Fire Gatling / Autocannon / Dakka / Storm Bolter hails
     if (n.includes('gatling') || n.includes('assault cannon') || n.includes('chaincannon') || n.includes('burst cannon') ||
         n.includes('soulreaper') || n.includes('autocannon') || n.includes('snazzgun') || n.includes("mork's roar") ||
-        n.includes('storm bolter') || n.includes('shoota') || n.includes('slugga') || n.includes('stubber') || n.includes('defensive array')) return 'gatling';
+        n.includes('storm bolter') || n.includes('shoota') || n.includes('slugga') || n.includes('stubber') ||
+        n.includes('defensive array') || n.includes('punisher') || n.includes('exterminator') || n.includes('hurricane') ||
+        n.includes('rotary') || n.includes('dakka') || n.includes('deffgun') || n.includes('mega-bolter') ||
+        n.includes('heavy bolter') || n.includes('supa-gatler') || n.includes('hydra') || n.includes('icarus') ||
+        n.includes('fragstorm') || n.includes('grot blasta') || n.includes('autogun') || n.includes('shotgun')) return 'gatling';
 
-    // 11. Classic Bolter / Gyrojet shells
+    // 15. Classic Bolter / Gyrojet shells
     if (n.includes('bolt') || n.includes('combi') || n.includes('kombi') || n.includes('guardian spear') || n.includes('talon of horus')) return 'bolter';
+
+    // Profile-driven fallback using Blast / high-Strength caliber
+    if (abs.includes('BLAST')) return 'missile';
+    if (Number(weaponS) >= 12) return 'lascannon';
 
     return modelProj || 'bolter';
   }
 
   /**
-   * Classifies every melee weapon across all 58 datasheets into its exact Dawn of War
-   * animation archetype (visual slash/shockwave + unit body motion + faction color).
+   * Classifies every melee weapon across all 1,006 datasheets into its exact Dawn of War HD-2D
+   * animation archetype (visual slash/jaw/lance/shockwave + unit body motion + faction color).
    */
-  function classifyMeleeWeapon(weaponName, isDevastating) {
+  function classifyMeleeWeapon(weaponName, isDevastating, abilities, weaponS) {
     const n = String(weaponName || '').toLowerCase();
+    const abs = Array.isArray(abilities) ? abilities : [];
 
-    // 1. Chainsaw / Chainblade / Chain-Cleaver / Eviscerator / Killsaw
-    if (n.includes('chainsword') || n.includes('chainblade') || n.includes('chain-cleaver') ||
-        n.includes('chainfist') || n.includes('eviscerator') || n.includes('killsaw') || n.includes('spinegrinder')) {
+    // 1. Chainsaw / Chainblade / Chain-Cleaver / Chainaxe / Eviscerator / Killsaw
+    if (n.includes('chainsword') || n.includes('chainblade') || n.includes('chain-cleaver') || n.includes('chainaxe') ||
+        n.includes('chain-axe') || n.includes('chainfist') || n.includes('eviscerator') || n.includes('killsaw') ||
+        n.includes('spinegrinder') || n.includes('buzzsaw') || (n.includes('saw blade') && !n.includes('jaw') && !n.includes('squig')) || n.includes('drill')) {
       return { style: 'chainsaw', color: n.includes('spinegrinder') ? '#ef4444' : '#f97316', core: '#fef08a' };
     }
 
     // 2. Scythes & Wide Sweep Profiles
     if (n.includes('silence')) return { style: 'scythe', color: '#84cc16', core: '#ecfccb' };
     if (n.includes('scythe of the nightbringer')) return { style: 'scythe', color: '#10b981', core: '#d1fae5' };
-    if (n.includes('— sweep') || n.includes('sweep')) {
+    if (n.includes('— sweep') || n.includes('sweep') || n.includes('warscythe') || n.includes('manreaper')) {
       const col = n.includes('wailing doom') ? '#f97316'
-        : (n.includes('magnus') || n.includes('ghostglaive') || n.includes('nemesis')) ? '#38bdf8'
-          : '#fb7185';
+        : (n.includes('warscythe') ? '#10b981'
+          : (n.includes('manreaper') ? '#84cc16'
+            : (n.includes('magnus') || n.includes('ghostglaive') || n.includes('nemesis')) ? '#38bdf8'
+              : '#fb7185'));
       return { style: 'scythe', color: col, core: '#ffffff' };
     }
 
-    // 3. Heavy Overhead Leaping Slam (Hammers, Maces, Great Axes, Big Choppas, Heavy Plague Weapons)
-    if (n.includes('hammer') || n.includes('mace') || n.includes('castellan axe') ||
-        n.includes('heavy plague') || n.includes('big choppa') || n.includes('kustom choppa') || n.includes('heavy melee')) {
+    // 3. Monster Bite / Tusks / Jaws / Fangs / Maw / Squig Chomp (Gargantuan Squiggoth, Kill Rig, Carnifex, Psychophage)
+    if (n.includes('tusk') || n.includes('jaw') || n.includes('fang') || n.includes('maw') || n.includes('bite') ||
+        n.includes('chomp') || n.includes('gnaw') || n.includes('horn') || n.includes('gore') || n.includes('squig') ||
+        n.includes('mandible') || n.includes('beak')) {
+      const col = (n.includes('tyranid') || n.includes('maw') || n.includes('mandible')) ? '#f43f5e' : '#f97316';
+      return { style: 'bite', color: col, core: '#fef08a' };
+    }
+
+    // 4. Heavy Overhead Leaping Slam (Hammers, Maces, Crozius, Great Axes, Big Choppas, Heavy Plague Weapons)
+    if (n.includes('hammer') || n.includes('mace') || n.includes('crozius') || n.includes('maul') ||
+        n.includes('castellan axe') || n.includes('heavy plague') || n.includes('big choppa') ||
+        n.includes('kustom choppa') || n.includes('heavy melee') || n.includes('greataxe') ||
+        n.includes('great axe') || n.includes('power axe') || n.includes('daemon axe') ||
+        n.includes('wrecking') || n.includes('crushing club')) {
       const col = n.includes('plague') ? '#84cc16'
         : (n.includes('nemesis') || n.includes('castellan')) ? '#38bdf8'
-          : (n.includes('mace') ? '#f59e0b' : '#f97316');
+          : (n.includes('mace') || n.includes('crozius') ? '#f59e0b' : '#f97316');
       return { style: 'hammer', color: col, core: '#fef08a' };
     }
 
-    // 4. Power Fist / Power Klaw / Dread Klaw / Talon / Hydraulic Claw / Gauntlet
+    // 5. Power Fist / Power Klaw / Dread Klaw / Talon / Hydraulic Claw / Gauntlet
     if (n.includes('fist') || n.includes('klaw') || n.includes('talon of horus') ||
-        n.includes('hydraulic claw') || n.includes('gauntlet')) {
+        n.includes('hydraulic claw') || n.includes('gauntlet') || n.includes('dreadnought combat') ||
+        n.includes('seismic') || n.includes('siege') || n.includes('thunderstrike')) {
       const col = n.includes('klaw') ? '#f59e0b'
         : (n.includes('talon') ? '#ef4444' : '#38bdf8');
       return { style: 'fist', color: col, core: '#e0f2fe' };
     }
 
-    // 5. Vehicle / Monster Ram & Stomp ('Eadbutt, Tracks, Hull, Bulk, Armoured Feet)
-    if (n.includes('tracks') || n.includes('hull') || n.includes('bulk') || n.includes('feet') || n.includes('eadbutt')) {
+    // 6. Vehicle / Titanic / Monster Ram & Stomp ('Eadbutt, Tracks, Hull, Bulk, Armoured Feet, Trample)
+    if (n.includes('tracks') || n.includes('hull') || n.includes('bulk') || n.includes('feet') ||
+        n.includes('eadbutt') || n.includes('trample') || n.includes('stomp') || n.includes('treads') ||
+        n.includes('dozer') || n.includes('spiked wheels') || n.includes('hooves')) {
       return { style: 'ram', color: '#f59e0b', core: '#fef3c7' };
     }
 
-    // 6. Feral Claws / Talons / Teeth / Lash Whip / Limbs / Ork Choppa
-    if (n.includes('lash whip')) return { style: 'whip', color: '#e879f9', core: '#fdf4ff' };
-    if (n.includes('claw') || n.includes('talon') || n.includes('teeth') || n.includes('limbs') || n.includes('choppa')) {
+    // 7. Piercing Spears, Lances & Halberds (Guardian Spear, Hunting Lance, Shining Spear, Nemesis Halberd, [LANCE])
+    if (!n.includes('ghostglaive') && (
+      n.includes('spear') || n.includes('lance') || n.includes('halberd') || n.includes('pike') ||
+      n.includes('trident') || n.includes('glaive') || n.includes('bayonet') || abs.includes('LANCE')
+    )) {
+      const col = (n.includes('guardian') || n.includes('sentinel') || n.includes('castellan') || n.includes('paragon') || n.includes('sanguinary')) ? '#fbbf24'
+        : (n.includes('necron') || n.includes('hyperphase')) ? '#10b981'
+          : (n.includes('chaos') || n.includes('hell') || n.includes('khorne')) ? '#ef4444'
+            : '#38bdf8';
+      return { style: 'thrust', color: col, core: '#ffffff' };
+    }
+
+    // 8. Feral Claws / Talons / Teeth / Lash Whip / Tentacles / Limbs / Ork Choppa
+    if (n.includes('lash whip') || n.includes('whip') || n.includes('tentacle') || n.includes('tendril') || n.includes('flail')) {
+      return { style: 'whip', color: '#e879f9', core: '#fdf4ff' };
+    }
+    if (n.includes('claw') || n.includes('talon') || n.includes('teeth') || n.includes('limbs') || n.includes('choppa') || n.includes('rending')) {
       const col = n.includes('choppa') ? '#fb923c' : '#f43f5e';
       return { style: 'claws', color: col, core: '#ffe4e6' };
     }
 
-    // 7. Energy Blades / Force Weapons / Spears / Hyperphase / Daemon Swords / Close Combat
+    // 9. Energy Blades / Force Weapons / Hyperphase / Daemon Swords / Close Combat
     let col = '#38bdf8';
     let core = '#e0f2fe';
     if (n.includes('hyperphase')) { col = '#10b981'; core = '#d1fae5'; }
     else if (n.includes('wailing doom')) { col = '#f97316'; core = '#fef08a'; }
-    else if (n.includes("drach'nyen") || n.includes('klaive') || n.includes('accursed')) { col = '#c084fc'; core = '#f5d0fe'; }
-    else if (n.includes('bubotic')) { col = '#84cc16'; core = '#ecfccb'; }
-    else if (n.includes('paragon war blade')) { col = '#fbbf24'; core = '#fef9c3'; }
+    else if (n.includes("drach'nyen") || n.includes('klaive') || n.includes('accursed') || n.includes('daemon')) { col = '#c084fc'; core = '#f5d0fe'; }
+    else if (n.includes('bubotic') || n.includes('plague')) { col = '#84cc16'; core = '#ecfccb'; }
+    else if (n.includes('paragon war blade') || n.includes('fealty') || n.includes('emperor')) { col = '#fbbf24'; core = '#fef9c3'; }
     else if (n.includes('knives') || n.includes('close combat')) { col = '#cbd5e1'; core = '#ffffff'; }
     if (isDevastating) { col = '#c084fc'; }
+    if (Number(weaponS) >= 12 && n.includes('close combat')) {
+      return { style: 'ram', color: '#f59e0b', core: '#fef3c7' };
+    }
     return { style: 'powerblade', color: col, core };
   }
 
@@ -186,6 +306,7 @@
     dakka:        { core: '#fde047', glow: '#ea580c' },
     lasgun:       { core: '#fecaca', glow: '#ef4444' },
     lascannon:    { core: '#fff1f2', glow: '#ef4444' },
+    titanicbeam:  { core: '#ffffff', glow: '#f97316' },
     railgun:      { core: '#ffffff', glow: '#38bdf8' },
     brightlance:  { core: '#f0f9ff', glow: '#38bdf8' },
     plasma:       { core: '#e0f2fe', glow: '#38bdf8' },
@@ -200,6 +321,9 @@
     psychic:      { core: '#f5d0fe', glow: '#c084fc' },
     acidpsychic:  { core: '#ecfccb', glow: '#84cc16' },
     missile:      { core: '#fef08a', glow: '#f97316' },
+    artillery:    { core: '#fef08a', glow: '#ef4444' },
+    sonic:        { core: '#fdf4ff', glow: '#ec4899' },
+    sniper:       { core: '#fff1f2', glow: '#f43f5e' },
     shuriken:     { core: '#f8fafc', glow: '#38bdf8' },
     bio:          { core: '#fbcfe8', glow: '#a855f7' }
   };
@@ -255,8 +379,12 @@
       this.reticles = [];
       this.floatTexts = [];
       this.sparks = [];
+      this.casings = [];
       this.embers = [];
       this.pendingMeleeStrike = null;
+      this.hitStopTimer = 0;
+      this.screenFlash = 0;
+      this.screenFlashColor = '#fef08a';
 
       // Chronological Battle Dice Log & Persistent Session Roll History
       this.history = [];
@@ -456,6 +584,9 @@
       this.reticles = [];
       this.floatTexts = [];
       this.sparks = [];
+      this.casings = [];
+      this.hitStopTimer = 0;
+      this.screenFlash = 0;
 
       if (this.timeline) {
         const ldrsA = (this.unitA && Array.isArray(this.unitA.attachedLeaders) && this.unitA.attachedLeaders.length)
@@ -532,6 +663,9 @@
       this.muzzleFlashes = [];
       this.slashes = [];
       this.shockwaves = [];
+      this.casings = [];
+      this.hitStopTimer = 0;
+      this.screenFlash = 0;
       this.chargeAnim = null;
       this.meleeAnim = null;
       this.pendingMeleeStrike = null;
@@ -727,77 +861,109 @@
     // ---------- WEAPON-ACCURATE MELEE STRIKE VFX ----------
     launchMeleeStrike(ev) {
       const fromA = ev.side === 'A';
-      const meleeInfo = classifyMeleeWeapon(ev.rawWeaponName, ev.devWounds > 0);
+      const abs = Array.isArray(ev.abilities) ? ev.abilities : [];
+      const S = Number(ev.weaponS) || 4;
+      const isSweep = /sweep/i.test(ev.rawWeaponName || '');
+      const isStrike = /strike/i.test(ev.rawWeaponName || '');
+      const meleeInfo = classifyMeleeWeapon(ev.rawWeaponName, (ev.devWounds || 0) > 0, abs, S);
       const style = meleeInfo.style;
       if (this.SFX) this.SFX.playMelee(style, ev.weaponCount || 1);
+
+      const powerScale = Math.max(0.82, Math.min(1.85, 0.78 + (S / 12) * 0.72 + (isStrike ? 0.18 : 0)));
+      const isHeavyStyle = style === 'hammer' || style === 'fist' || style === 'ram' || style === 'bite' || S >= 10 || isStrike;
 
       this.meleeAnim = {
         side: ev.side,
         style,
         t: 0,
-        duration: style === 'hammer' || style === 'ram' ? 0.56 : 0.46,
+        duration: style === 'hammer' || style === 'ram' || style === 'bite' ? 0.58 : (style === 'thrust' ? 0.44 : 0.48),
         jump: style === 'hammer' || style === 'claws',
-        heavy: style === 'hammer' || style === 'fist' || style === 'ram'
+        heavy: isHeavyStyle,
+        thrust: style === 'thrust',
+        bite: style === 'bite'
       };
 
       const targets = this.getAliveSlots(fromA ? 'B' : 'A');
       const targetCenter = this.getSideCentroid(fromA ? 'B' : 'A');
-      const strikeCount = Math.min(Math.max(1, ev.weaponCount || 1), style === 'scythe' ? 2 : (style === 'claws' ? 3 : 5));
+      const strikeCount = Math.min(
+        Math.max(1, isSweep ? Math.max(2, ev.weaponCount || 2) : (ev.weaponCount || 1)),
+        style === 'scythe' || isSweep ? 3 : (style === 'bite' ? 2 : (style === 'claws' ? 4 : 5))
+      );
 
       for (let i = 0; i < strikeCount; i++) {
         const tgt = targets[i % targets.length];
         const tx = tgt.nx + (Math.random() - 0.5) * 0.04;
-        const ty = tgt.ny + (Math.random() - 0.5) * 0.08;
+        const ty = tgt.ny + (Math.random() - 0.5) * 0.07;
         this.slashes.push({
           style,
           fromA,
           x: tx,
           y: ty,
           groundY: tgt.nGroundY,
-          angle: (fromA ? -0.55 : 0.55) + (Math.random() - 0.5) * 0.55,
-          delay: i * 0.055,
+          angle: (fromA ? -0.55 : 0.55) + (Math.random() - 0.5) * 0.48,
+          delay: i * (isSweep ? 0.045 : 0.06),
           life: 0,
-          maxLife: style === 'hammer' || style === 'scythe' ? 0.52 : 0.42,
+          maxLife: style === 'hammer' || style === 'scythe' || style === 'bite' ? 0.54 : 0.44,
           color: meleeInfo.color,
           core: meleeInfo.core,
-          scale: Math.max(0.85, Math.min(1.55, tgt.nH * 2.6))
+          scale: Math.max(0.85, Math.min(1.85, tgt.nH * 2.55 * powerScale))
         });
       }
 
-      // Weapon-specific secondary impact choreography (hammer crater, fist shockwave, chainsaw sparks, ram dust)
-      if (style === 'hammer' || style === 'fist' || style === 'ram') {
-        this.shockwaves.push({
-          x: targetCenter.x,
-          y: style === 'fist' ? targetCenter.y : targetCenter.groundY,
-          life: 0,
-          maxLife: 0.50,
-          maxRx: style === 'hammer' || style === 'ram' ? 0.13 : 0.09,
-          color: meleeInfo.color,
-          ground: style !== 'fist'
-        });
-        this.shakeTime = Math.max(this.shakeTime, 0.24);
-        this.shakeIntensity = style === 'hammer' || style === 'ram' ? 9 : 7;
-      }
-
-      if (style === 'chainsaw' || style === 'ram') {
-        for (let i = 0; i < 14; i++) {
-          const ang = (fromA ? -0.8 : Math.PI + 0.8) + (Math.random() - 0.5) * 1.4;
-          const spd = 0.10 + Math.random() * 0.22;
-          this.sparks.push({
-            x: targetCenter.x,
-            y: targetCenter.y,
-            vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd - 0.08,
+      // Lance / Thrust speed streaks!
+      if (style === 'thrust' || abs.includes('LANCE')) {
+        for (let i = 0; i < 6; i++) {
+          this.speedLines.push({
+            x: targetCenter.x + (fromA ? -0.10 : 0.10) + (Math.random() - 0.5) * 0.04,
+            y: targetCenter.y + (Math.random() - 0.5) * 0.14,
+            len: 0.08 + Math.random() * 0.08,
+            dir: fromA ? 1 : -1,
             life: 0,
-            maxLife: 0.38 + Math.random() * 0.20,
-            color: i % 2 === 0 ? '#fef08a' : '#f97316'
+            maxLife: 0.28 + Math.random() * 0.12,
+            color: meleeInfo.color
           });
         }
       }
 
-      // Target flinches back on clash
-      if (fromA) this.knockbackB = Math.max(this.knockbackB, 0.75);
-      else this.knockbackA = Math.max(this.knockbackA, 0.75);
+      // Weapon-specific secondary impact choreography (hammer crater, fist/bite/ram shockwave, chainsaw sparks, hit-stop!)
+      if (isHeavyStyle) {
+        this.shockwaves.push({
+          x: targetCenter.x,
+          y: (style === 'fist' || style === 'bite') ? targetCenter.y : targetCenter.groundY,
+          life: 0,
+          maxLife: 0.50,
+          maxRx: (style === 'hammer' || style === 'ram' || style === 'bite') ? Math.min(0.16, 0.11 * powerScale) : 0.095,
+          color: meleeInfo.color,
+          ground: style !== 'fist' && style !== 'bite'
+        });
+        this.shakeTime = Math.max(this.shakeTime, 0.25);
+        this.shakeIntensity = Math.min(12, (style === 'hammer' || style === 'ram' || style === 'bite' ? 8.5 : 6.5) * Math.min(1.3, powerScale));
+        this.hitStopTimer = Math.max(this.hitStopTimer, style === 'hammer' || style === 'bite' || S >= 12 ? 0.05 : 0.03);
+        this.screenFlash = Math.max(this.screenFlash, 0.14);
+        this.screenFlashColor = meleeInfo.color;
+      }
+
+      if (style === 'chainsaw' || style === 'ram' || style === 'bite' || style === 'hammer') {
+        const scnt = style === 'chainsaw' ? 18 : 12;
+        for (let i = 0; i < scnt; i++) {
+          const ang = (fromA ? -0.8 : Math.PI + 0.8) + (Math.random() - 0.5) * 1.6;
+          const spd = 0.10 + Math.random() * 0.24;
+          this.sparks.push({
+            x: targetCenter.x + (Math.random() - 0.5) * 0.04,
+            y: targetCenter.y + (Math.random() - 0.5) * 0.04,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 0.09,
+            life: 0,
+            maxLife: 0.38 + Math.random() * 0.22,
+            color: i % 2 === 0 ? meleeInfo.core : meleeInfo.color
+          });
+        }
+      }
+
+      // Target flinches back proportionally to weapon Strength!
+      const kb = Math.min(1.15, 0.65 + (S / 16) * 0.45);
+      if (fromA) this.knockbackB = Math.max(this.knockbackB, kb);
+      else this.knockbackA = Math.max(this.knockbackA, kb);
     }
 
     // ---------- DAWN OF WAR HD-2D COMBAT VFX TRIGGERS ----------
@@ -819,39 +985,71 @@
         return;
       }
 
-      // RANGED SHOOTING — Weapon-accurate projectiles fired from LIVE attacking models!
-      if (fromA) this.recoilA = 1.0; else this.recoilB = 1.0;
+      // RANGED SHOOTING — Weapon-profile-accurate projectiles fired from LIVE attacking models!
+      const abs = Array.isArray(ev.abilities) ? ev.abilities : [];
+      const S = Number(ev.weaponS) || 4;
+      const caliber = Math.max(0.76, Math.min(2.05, 0.72 + (S / 12) * 0.85));
+      const isBlast = abs.includes('BLAST');
+      const isIndirect = abs.includes('INDIRECT FIRE');
+      const isTwin = abs.includes('TWIN-LINKED') || /\btwin\b/i.test(ev.rawWeaponName || '');
+      const isHazardous = abs.includes('HAZARDOUS');
+      const isPrecision = abs.includes('PRECISION');
+
+      const recoilAmt = Math.min(1.45, 0.72 + (S / 14) * 0.65);
+      if (fromA) this.recoilA = Math.max(this.recoilA, recoilAmt);
+      else this.recoilB = Math.max(this.recoilB, recoilAmt);
+
       const modelMeta = this.MODELS.MODEL_CATALOG[fromA ? this.unitA.modelKey : this.unitB.modelKey] || {};
-      const style = classifyRangedWeapon(ev.rawWeaponName, ev.isTorrent, modelMeta.proj, ev.abilities);
+      const style = classifyRangedWeapon(ev.rawWeaponName, ev.isTorrent, modelMeta.proj, abs, S);
       const colors = PROJ_COLORS[style] || PROJ_COLORS.bolter;
 
-      const shooters = this.getAliveSlots(ev.side);
-      const targets = this.getAliveSlots(fromA ? 'B' : 'A');
+      const allShooters = this.getAliveSlots(ev.side);
+      const leaderShooters = ev.isLeaderWeapon ? allShooters.filter((s) => s.isLeaderSlot) : [];
+      const shooters = leaderShooters.length ? leaderShooters : allShooters;
+      const allTargets = this.getAliveSlots(fromA ? 'B' : 'A');
+      const leaderTargets = isPrecision ? allTargets.filter((s) => s.isLeaderSlot) : [];
+      const targets = leaderTargets.length ? leaderTargets : allTargets;
+
       const activeGuns = Math.max(1, Math.min(shooters.length, ev.weaponCount || 1));
       if (this.SFX) this.SFX.playRanged(style, activeGuns);
 
       const isCone = style === 'flamer' || style === 'warpflamer' || style === 'acidflamer';
-      const isBeam = style === 'lascannon' || style === 'railgun' || style === 'brightlance' || style === 'melta' || style === 'gauss' || style === 'arc';
+      const isBeam = style === 'lascannon' || style === 'titanicbeam' || style === 'railgun' ||
+        style === 'brightlance' || style === 'melta' || style === 'gauss' || style === 'arc' || style === 'sniper';
+      const isArcing = style === 'missile' || style === 'artillery' || isIndirect;
+      const ejectsBrass = style === 'bolter' || style === 'gatling' || style === 'dakka' || style === 'sniper';
+
       const shotCount = isCone
         ? Math.min(3, activeGuns)
-        : isBeam
-          ? Math.min(6, Math.max(1, Math.min(ev.attacks || 1, activeGuns * 2)))
-          : style === 'gatling'
-            ? Math.min(18, Math.max(5, ev.attacks || 6))
-            : style === 'missile'
-              ? Math.min(6, Math.max(1, ev.weaponCount || 1))
-              : Math.min(14, Math.max(activeGuns, Math.min(12, ev.attacks || 2)));
+        : style === 'titanicbeam'
+          ? Math.min(3, Math.max(1, ev.weaponCount || 1))
+          : isBeam
+            ? Math.min(6, Math.max(1, Math.min(ev.attacks || 1, activeGuns * 2)))
+            : style === 'gatling'
+              ? Math.min(20, Math.max(6, ev.attacks || 8))
+              : style === 'artillery' || style === 'missile'
+                ? Math.min(6, Math.max(1, Math.min(ev.attacks || 2, Math.max(activeGuns, 3))))
+                : style === 'sonic'
+                  ? Math.min(5, Math.max(2, activeGuns))
+                  : Math.min(14, Math.max(activeGuns, Math.min(12, ev.attacks || 2)));
+
+      if (style === 'titanicbeam' || style === 'artillery' || S >= 14) {
+        this.shakeTime = Math.max(this.shakeTime, 0.24);
+        this.shakeIntensity = Math.max(this.shakeIntensity, style === 'titanicbeam' ? 9.5 : 7);
+        this.screenFlash = Math.max(this.screenFlash, style === 'titanicbeam' ? 0.20 : 0.12);
+        this.screenFlashColor = colors.glow;
+      }
 
       for (let i = 0; i < shotCount; i++) {
         const sh = shooters[i % activeGuns];
         const tg = targets[i % targets.length];
         const muzzleX = sh.nx + (fromA ? sh.nW * 0.34 : -sh.nW * 0.34);
-        const muzzleY = sh.ny - sh.nH * 0.06 + (Math.random() - 0.5) * 0.03;
-        const aimX = tg.nx + (Math.random() - 0.5) * Math.max(0.03, tg.nW * 0.5);
-        const aimY = tg.ny + (Math.random() - 0.5) * Math.max(0.04, tg.nH * 0.4);
-        const delay = i * (style === 'gatling' ? 0.028 : (isBeam ? 0.06 : 0.042));
+        const muzzleY = sh.ny - sh.nH * 0.06 + (Math.random() - 0.5) * 0.025;
+        const aimX = tg.nx + (Math.random() - 0.5) * Math.max(0.025, tg.nW * 0.45);
+        const aimY = tg.ny + (Math.random() - 0.5) * Math.max(0.035, tg.nH * 0.38);
+        const delay = i * (style === 'gatling' ? 0.024 : (isBeam ? 0.055 : (style === 'artillery' ? 0.075 : 0.038)));
 
-        // Muzzle flash directly on the firing model!
+        // Muzzle flash directly on the firing model scaled to weapon Strength!
         if (i < Math.max(activeGuns, 6)) {
           this.muzzleFlashes.push({
             x: muzzleX,
@@ -859,31 +1057,87 @@
             fromA,
             delay,
             life: 0,
-            maxLife: isBeam ? 0.24 : 0.16,
-            r: isBeam || style === 'missile' ? 14 : (style === 'gatling' ? 10 : 8),
+            maxLife: style === 'titanicbeam' ? 0.34 : (isBeam ? 0.24 : 0.16),
+            r: (style === 'titanicbeam' ? 24 : (isBeam || isArcing ? 15 : (style === 'gatling' ? 10 : 8.5))) * Math.min(1.45, caliber),
             core: colors.core,
             glow: colors.glow
           });
         }
 
-        // Pre-generate jagged lightning segments for Arc / Gauss / Psychic weapons
-        const jitterSeed = Math.random() * 100;
-        this.projectiles.push({
-          style,
-          fromA,
-          startX: muzzleX,
-          startY: muzzleY,
-          endX: aimX,
-          endY: aimY,
-          arcHeight: style === 'missile' ? (0.14 + Math.random() * 0.09) : 0,
-          delay,
-          t: 0,
-          duration: isCone ? 0.55 : (isBeam ? 0.36 : (style === 'missile' ? 0.48 : (style === 'gatling' ? 0.28 : 0.38))),
-          core: colors.core,
-          glow: colors.glow,
-          seed: jitterSeed,
-          exploded: false
-        });
+        // Eject spinning HD-2D brass shell casings from kinetic guns!
+        if (ejectsBrass && i < 12) {
+          this.casings.push({
+            x: muzzleX - (fromA ? 0.012 : -0.012),
+            y: muzzleY,
+            groundY: sh.nGroundY,
+            vx: (fromA ? -1 : 1) * (0.045 + Math.random() * 0.06),
+            vy: -0.14 - Math.random() * 0.11,
+            rot: Math.random() * Math.PI * 2,
+            vrot: (Math.random() > 0.5 ? 1 : -1) * (12 + Math.random() * 14),
+            delay,
+            life: 0,
+            maxLife: 0.72 + Math.random() * 0.25,
+            bounced: false
+          });
+        }
+
+        // Hazardous overheated plasma vent sparks on firing model!
+        if (isHazardous && i < 3) {
+          for (let h = 0; h < 4; h++) {
+            this.sparks.push({
+              x: muzzleX,
+              y: muzzleY,
+              vx: (Math.random() - 0.5) * 0.08,
+              vy: -0.09 - Math.random() * 0.10,
+              life: -delay,
+              maxLife: 0.35 + Math.random() * 0.15,
+              color: '#38bdf8'
+            });
+          }
+        }
+
+        // Precision sniper targeting reticle lock-on!
+        if ((isPrecision || style === 'sniper') && i === 0) {
+          this.reticles.push({ x: aimX, y: aimY, life: 0, maxLife: 0.52, color: '#f43f5e' });
+        }
+
+        const arcH = style === 'artillery' || isIndirect
+          ? (0.24 + Math.random() * 0.10)
+          : (style === 'missile' ? (0.14 + Math.random() * 0.08) : 0);
+
+        const pushShot = (yOff) => {
+          this.projectiles.push({
+            style,
+            fromA,
+            startX: muzzleX,
+            startY: muzzleY + yOff,
+            endX: aimX,
+            endY: aimY + yOff * 0.6,
+            arcHeight: arcH,
+            delay,
+            t: 0,
+            duration: isCone ? 0.56
+              : style === 'titanicbeam' ? 0.48
+                : isBeam ? 0.36
+                  : style === 'artillery' ? 0.54
+                    : style === 'missile' ? 0.46
+                      : style === 'sonic' ? 0.44
+                        : style === 'gatling' ? 0.26 : 0.36,
+            core: colors.core,
+            glow: colors.glow,
+            caliber,
+            isBlast: isBlast || style === 'missile' || style === 'artillery',
+            seed: Math.random() * 100,
+            exploded: false
+          });
+        };
+
+        if (isTwin && !isCone) {
+          pushShot(-0.012);
+          pushShot(0.012);
+        } else {
+          pushShot(0);
+        }
       }
     }
 
@@ -911,18 +1165,31 @@
         }
         if (ev.side === 'A') {
           this.hitFlashB = 1.0;
-          this.knockbackB = Math.max(this.knockbackB, 1.0);
+          this.knockbackB = Math.max(this.knockbackB, Math.min(1.25, 0.85 + ev.damageDealt * 0.04));
         } else {
           this.hitFlashA = 1.0;
-          this.knockbackA = Math.max(this.knockbackA, 1.0);
+          this.knockbackA = Math.max(this.knockbackA, Math.min(1.25, 0.85 + ev.damageDealt * 0.04));
         }
-        if (ev.damageDealt >= 3 || ev.modelsSlain >= 2) {
-          this.shakeTime = Math.max(this.shakeTime, 0.28);
-          this.shakeIntensity = Math.min(11, 6 + ev.damageDealt * 0.4);
+        if (ev.damageDealt >= 3 || ev.modelsSlain >= 2 || ev.devWounds > 0) {
+          this.shakeTime = Math.max(this.shakeTime, 0.30);
+          this.shakeIntensity = Math.min(12.5, 6 + ev.damageDealt * 0.45);
+          if (ev.damageDealt >= 6 || ev.devWounds > 0 || (prevHpTarget > 0 && newHpTarget <= 0)) {
+            this.hitStopTimer = Math.max(this.hitStopTimer, 0.045);
+            this.screenFlash = Math.max(this.screenFlash, 0.16);
+            this.screenFlashColor = ev.devWounds > 0 ? '#c084fc' : '#f97316';
+          }
         }
 
-        // Hivemind-style targeting reticle + shockwave ring!
+        // Hivemind-style targeting reticle + impact shockwave ring!
         this.reticles.push({ x: targetX, y: targetY, life: 0, maxLife: 0.65, color: ev.devWounds > 0 ? '#c084fc' : '#ef4444' });
+        if (ev.damageDealt >= 4 || ev.devWounds > 0) {
+          this.shockwaves.push({
+            x: targetX, y: targetY, life: 0, maxLife: 0.42,
+            maxRx: Math.min(0.14, 0.065 + ev.damageDealt * 0.005),
+            color: ev.devWounds > 0 ? '#c084fc' : '#f97316',
+            ground: false
+          });
+        }
 
         // Floating damage popup
         const txt = ev.modelsSlain > 0 && (ev.side === 'A' ? this.dispB.maxModels > 1 : this.dispA.maxModels > 1)
@@ -931,10 +1198,10 @@
         this.spawnFloatText(targetX, Math.max(0.20, targetY - 0.16), txt, ev.devWounds > 0 ? '#e879f9' : '#f87171');
 
         // Burst hit sparks
-        const sparkCount = Math.min(28, 14 + ev.damageDealt * 2);
+        const sparkCount = Math.min(32, 14 + ev.damageDealt * 2);
         for (let i = 0; i < sparkCount; i++) {
           const ang = Math.random() * Math.PI * 2;
-          const spd = 0.08 + Math.random() * 0.24;
+          const spd = 0.08 + Math.random() * 0.25;
           this.sparks.push({
             x: targetX + (Math.random() - 0.5) * 0.05,
             y: targetY + (Math.random() - 0.5) * 0.05,
@@ -947,6 +1214,7 @@
         if (this.SFX) this.SFX.playDeflect();
         // Saved / deflected shield flash!
         this.reticles.push({ x: targetX, y: targetY, life: 0, maxLife: 0.45, color: '#38bdf8' });
+        this.shockwaves.push({ x: targetX, y: targetY, life: 0, maxLife: 0.34, maxRx: 0.065, color: '#38bdf8', ground: false });
         this.spawnFloatText(targetX, Math.max(0.20, targetY - 0.14), 'DEFLECTED!', '#38bdf8');
       }
     }
@@ -968,16 +1236,25 @@
     }
 
     updateVFX(dt) {
-      this.recoilA = Math.max(0, this.recoilA - dt * 4.5);
-      this.recoilB = Math.max(0, this.recoilB - dt * 4.5);
-      this.knockbackA = Math.max(0, this.knockbackA - dt * 3.8);
-      this.knockbackB = Math.max(0, this.knockbackB - dt * 3.8);
+      // Brief arcade HD-2D hit-stop micro-freeze on massive slams / devastating hits!
+      if (this.hitStopTimer > 0) {
+        this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+        this.shakeTime = Math.max(0, this.shakeTime - dt * 0.4);
+        this.screenFlash = Math.max(0, this.screenFlash - dt * 0.6);
+        return;
+      }
+
+      this.recoilA = Math.max(0, this.recoilA - dt * 4.2);
+      this.recoilB = Math.max(0, this.recoilB - dt * 4.2);
+      this.knockbackA = Math.max(0, this.knockbackA - dt * 3.6);
+      this.knockbackB = Math.max(0, this.knockbackB - dt * 3.6);
       this.hitFlashA = Math.max(0, this.hitFlashA - dt * 2.8);
       this.hitFlashB = Math.max(0, this.hitFlashB - dt * 2.8);
       this.shakeTime = Math.max(0, this.shakeTime - dt);
+      this.screenFlash = Math.max(0, this.screenFlash - dt * 1.15);
 
       // Smooth melee engagement sprint interpolation
-      const lerpSpeed = 3.6;
+      const lerpSpeed = 3.8;
       if (this.engageLerp < this.engageTarget) {
         this.engageLerp = Math.min(this.engageTarget, this.engageLerp + dt * lerpSpeed);
       } else if (this.engageLerp > this.engageTarget) {
@@ -1019,18 +1296,31 @@
       this.projectiles = this.projectiles.filter((p) => {
         if (p.delay > 0) { p.delay -= dt; return true; }
         p.t += dt / p.duration;
-        // Trigger blast shockwave + fiery sparks when parabolic missiles/artillery land!
-        if (p.t >= 1 && p.style === 'missile' && !p.exploded) {
+        // Trigger cel-shaded blast shockwave + fiery debris when BLAST / missiles / artillery land!
+        if (p.t >= 1 && p.isBlast && !p.exploded) {
           p.exploded = true;
-          this.shockwaves.push({ x: p.endX, y: p.endY, life: 0, maxLife: 0.42, maxRx: 0.085, color: '#f97316', ground: false });
-          for (let k = 0; k < 10; k++) {
+          const isArt = p.style === 'artillery';
+          this.shockwaves.push({
+            x: p.endX, y: p.endY, life: 0,
+            maxLife: isArt ? 0.52 : 0.42,
+            maxRx: (isArt ? 0.125 : 0.085) * Math.min(1.4, p.caliber || 1),
+            color: p.glow || '#f97316',
+            ground: false
+          });
+          if (isArt) {
+            this.dustClouds.push({
+              x: p.endX, y: p.endY + 0.02, vx: 0, vy: -0.05, r: 10, life: 0, maxLife: 0.65
+            });
+          }
+          const sparkN = isArt ? 16 : 10;
+          for (let k = 0; k < sparkN; k++) {
             const ang = Math.random() * Math.PI * 2;
-            const spd = 0.06 + Math.random() * 0.16;
+            const spd = 0.06 + Math.random() * (isArt ? 0.22 : 0.16);
             this.sparks.push({
               x: p.endX, y: p.endY,
-              vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 0.06,
-              life: 0, maxLife: 0.36 + Math.random() * 0.18,
-              color: k % 2 === 0 ? '#fef08a' : '#ef4444'
+              vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - (isArt ? 0.10 : 0.06),
+              life: 0, maxLife: 0.36 + Math.random() * 0.22,
+              color: k % 2 === 0 ? '#fef08a' : (p.glow || '#ef4444')
             });
           }
         }
@@ -1055,8 +1345,26 @@
       this.reticles = this.reticles.filter((r) => { r.life += dt; return r.life < r.maxLife; });
       this.floatTexts = this.floatTexts.filter((f) => { f.life += dt; f.y -= dt * 0.075; return f.life < f.maxLife; });
       this.sparks = this.sparks.filter((s) => {
-        s.life += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 0.45 * dt;
+        s.life += dt;
+        if (s.life < 0) return true;
+        s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 0.48 * dt;
         return s.life < s.maxLife;
+      });
+      this.casings = this.casings.filter((c) => {
+        if (c.delay > 0) { c.delay -= dt; return true; }
+        c.life += dt;
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        c.vy += 0.65 * dt;
+        c.rot += c.vrot * dt;
+        if (c.y >= c.groundY && !c.bounced) {
+          c.y = c.groundY;
+          c.vy = -Math.abs(c.vy) * 0.42;
+          c.vx *= 0.6;
+          c.vrot *= 0.5;
+          c.bounced = true;
+        }
+        return c.life < c.maxLife;
       });
     }
 
@@ -1220,13 +1528,23 @@
       this.drawSquadSide(ctx, W, H, time, 'A', this.unitA, this.dispA, fColA);
       this.drawSquadSide(ctx, W, H, time, 'B', this.unitB, this.dispB, fColB);
 
-      // 5. Draw Muzzle Flashes & Weapon-Accurate Projectiles
+      // 5. Draw Ejected Brass Casings, Muzzle Flashes & Weapon-Accurate HD-2D Projectiles
+      this.drawCasings(ctx, W, H);
       this.drawMuzzleFlashes(ctx, W, H);
       this.drawProjectiles(ctx, W, H, time);
 
       // 6. Draw Weapon-Accurate Dawn of War Melee Slashes & Aerial Shockwaves
       this.drawMeleeSlashes(ctx, W, H);
       this.drawShockwaves(ctx, W, H, false);
+
+      // 6b. Subtle HD-2D Impact Screen Lighting Flash (titanic beams, heavy slams, devastating wounds)
+      if (this.screenFlash > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(0.22, this.screenFlash);
+        ctx.fillStyle = this.screenFlashColor || '#fef08a';
+        ctx.fillRect(-16, -16, W + 32, H + 32);
+        ctx.restore();
+      }
 
       // 7. Draw Hivemind Targeting Reticles & Impact Rings
       for (const r of this.reticles) {
@@ -1250,9 +1568,15 @@
 
       // 8. Draw Sparks & Ambient Drifting Embers
       for (const sp of this.sparks) {
+        if (sp.life < 0) continue;
+        const a = 1 - sp.life / sp.maxLife;
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.fillStyle = '#090d16';
+        ctx.fillRect(sp.x * W - 3, sp.y * H - 3, 6, 6);
         ctx.fillStyle = sp.color;
-        ctx.globalAlpha = 1 - sp.life / sp.maxLife;
         ctx.fillRect(sp.x * W - 2, sp.y * H - 2, 4, 4);
+        ctx.restore();
       }
       ctx.globalAlpha = 1;
       for (const e of this.embers) {
@@ -1383,30 +1707,62 @@
       }
     }
 
+    drawCasings(ctx, W, H) {
+      for (const c of this.casings) {
+        if (c.delay > 0) continue;
+        const alpha = Math.min(1, (1 - c.life / c.maxLife) * 2.2);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(c.x * W, c.y * H);
+        ctx.rotate(c.rot);
+        ctx.fillStyle = '#090d16';
+        ctx.fillRect(-3.5, -2.1, 7, 4.2);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(-2.5, -1.2, 5, 2.4);
+        ctx.fillStyle = '#fef9c3';
+        ctx.fillRect(-1.8, -0.9, 2.2, 1.0);
+        ctx.restore();
+      }
+    }
+
     drawMuzzleFlashes(ctx, W, H) {
       for (const m of this.muzzleFlashes) {
         if (m.delay > 0) continue;
-        const prog = m.life / m.maxLife;
+        const prog = easeOutCubic(m.life / m.maxLife);
         const alpha = 1 - prog;
         const mx = m.x * W, my = m.y * H;
-        const rad = m.r * (0.7 + (1 - prog) * 0.6);
+        const rad = m.r * (0.75 + (1 - prog) * 0.65);
         ctx.save();
         ctx.globalAlpha = alpha;
-        const g = ctx.createRadialGradient(mx, my, 1, mx, my, rad * 1.6);
+        const g = ctx.createRadialGradient(mx, my, 1, mx, my, rad * 1.7);
         g.addColorStop(0, m.core);
         g.addColorStop(0.45, m.glow);
         g.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(mx, my, rad * 1.6, 0, Math.PI * 2);
+        ctx.arc(mx, my, rad * 1.7, 0, Math.PI * 2);
         ctx.fill();
 
-        // Crisp 4-point starburst flash
-        ctx.strokeStyle = m.core;
-        ctx.lineWidth = 2;
+        // Hand-inked HD-2D 6-point comic starburst muzzle cone!
+        ctx.translate(mx, my);
+        const dir = m.fromA ? 1 : -1;
+        ctx.fillStyle = m.glow;
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(mx - rad, my); ctx.lineTo(mx + rad, my);
-        ctx.moveTo(mx, my - rad * 0.75); ctx.lineTo(mx, my + rad * 0.75);
+        ctx.moveTo(-dir * rad * 0.3, 0);
+        ctx.lineTo(dir * rad * 1.45, -rad * 0.28);
+        ctx.lineTo(dir * rad * 0.72, 0);
+        ctx.lineTo(dir * rad * 1.45, rad * 0.28);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = m.core;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-rad * 0.9, 0); ctx.lineTo(rad * 1.15, 0);
+        ctx.moveTo(0, -rad * 0.8); ctx.lineTo(0, rad * 0.8);
         ctx.stroke();
         ctx.restore();
       }
@@ -1417,28 +1773,30 @@
         if (p.delay > 0) continue;
         const sx = p.startX * W, sy = p.startY * H;
         const ex = p.endX * W, ey = p.endY * H;
-        const cx = sx + (ex - sx) * p.t;
-        const cy = sy + (ey - sy) * p.t;
+        const cal = p.caliber || 1;
+        const easedT = (p.style === 'missile' || p.style === 'artillery') ? p.t : easeOutCubic(Math.min(1, p.t * 1.05));
+        const cx = sx + (ex - sx) * easedT;
+        const cy = sy + (ey - sy) * easedT;
 
         ctx.save();
         if (p.style === 'flamer' || p.style === 'warpflamer' || p.style === 'acidflamer') {
-          // Billowing weapon-colored flame/warp/acid cone + rolling puffs
+          // Hand-inked billowing HD-2D flame / warpfire / acid spray stream!
           const grad = ctx.createLinearGradient(sx, sy, cx, cy);
           if (p.style === 'warpflamer') {
-            grad.addColorStop(0, 'rgba(224, 242, 254, 0.94)');
-            grad.addColorStop(0.45, 'rgba(56, 189, 248, 0.78)');
-            grad.addColorStop(0.8, 'rgba(168, 85, 247, 0.55)');
-            grad.addColorStop(1, 'rgba(168, 85, 247, 0.05)');
+            grad.addColorStop(0, 'rgba(224, 242, 254, 0.96)');
+            grad.addColorStop(0.45, 'rgba(56, 189, 248, 0.82)');
+            grad.addColorStop(0.8, 'rgba(168, 85, 247, 0.58)');
+            grad.addColorStop(1, 'rgba(168, 85, 247, 0.06)');
           } else if (p.style === 'acidflamer') {
-            grad.addColorStop(0, 'rgba(236, 252, 203, 0.94)');
-            grad.addColorStop(0.5, 'rgba(132, 204, 22, 0.78)');
-            grad.addColorStop(1, 'rgba(22, 163, 74, 0.06)');
+            grad.addColorStop(0, 'rgba(236, 252, 203, 0.96)');
+            grad.addColorStop(0.5, 'rgba(132, 204, 22, 0.82)');
+            grad.addColorStop(1, 'rgba(22, 163, 74, 0.08)');
           } else {
-            grad.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
-            grad.addColorStop(0.5, 'rgba(249, 115, 22, 0.78)');
-            grad.addColorStop(1, 'rgba(220, 38, 38, 0.06)');
+            grad.addColorStop(0, 'rgba(254, 240, 138, 0.96)');
+            grad.addColorStop(0.5, 'rgba(249, 115, 22, 0.82)');
+            grad.addColorStop(1, 'rgba(220, 38, 38, 0.08)');
           }
-          const spread = 28 * Math.min(1, p.t * 1.35);
+          const spread = (26 + cal * 6) * Math.min(1, p.t * 1.35);
           ctx.fillStyle = grad;
           ctx.beginPath();
           ctx.moveTo(sx, sy);
@@ -1447,22 +1805,47 @@
           ctx.closePath();
           ctx.fill();
 
-          // Billowing flame puffs along stream
-          for (let k = 1; k <= 4; k++) {
-            const ft = (k / 4) * p.t;
+          // Cel-shaded dark-inked billowing flame puffs along stream
+          for (let k = 1; k <= 5; k++) {
+            const ft = (k / 5) * p.t;
             const px = sx + (ex - sx) * ft;
-            const py = sy + (ey - sy) * ft + Math.sin(time * 24 + k + p.seed) * 6;
-            ctx.globalAlpha = (1 - p.t) * 0.65;
+            const py = sy + (ey - sy) * ft + Math.sin(time * 24 + k * 1.4 + p.seed) * 7;
+            const pr = (6 + ft * 13) * Math.min(1.3, cal);
+            ctx.globalAlpha = (1 - p.t) * 0.78;
             ctx.fillStyle = k % 2 === 0 ? p.core : p.glow;
+            ctx.strokeStyle = 'rgba(9, 13, 22, 0.72)';
+            ctx.lineWidth = 1.8;
             ctx.beginPath();
-            ctx.arc(px, py, 6 + ft * 12, 0, Math.PI * 2);
+            ctx.arc(px, py, pr, 0, Math.PI * 2);
             ctx.fill();
+            ctx.stroke();
+          }
+        } else if (p.style === 'sonic') {
+          // Concentric pulsating Slaanesh / Noise Marine sonic shock-rings!
+          const ang = Math.atan2(ey - sy, ex - sx);
+          ctx.translate(cx, cy);
+          ctx.rotate(ang);
+          const alpha = 1 - p.t * 0.75;
+          for (let r = 0; r < 3; r++) {
+            const offX = -r * 16;
+            const ry = (10 + p.t * 20 - r * 3) * Math.min(1.4, cal);
+            const rx = Math.max(3, ry * 0.34);
+            ctx.globalAlpha = alpha * (1 - r * 0.22);
+            ctx.strokeStyle = '#090d16';
+            ctx.lineWidth = 6.5 - r;
+            ctx.beginPath(); ctx.ellipse(offX, 0, rx, ry, 0, -1.25, 1.25); ctx.stroke();
+            ctx.strokeStyle = p.glow;
+            ctx.lineWidth = 4.0 - r * 0.6;
+            ctx.beginPath(); ctx.ellipse(offX, 0, rx, ry, 0, -1.25, 1.25); ctx.stroke();
+            ctx.strokeStyle = p.core;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.ellipse(offX, 0, rx, ry, 0, -1.1, 1.1); ctx.stroke();
           }
         } else if (p.style === 'arc' || p.style === 'gauss' || p.style === 'psychic' || p.style === 'acidpsychic') {
-          // Jagged crackling lightning / Necron gauss flayer / warp energy arcs!
-          const alpha = 1 - p.t * 0.85;
-          const segs = 8;
-          const jitter = p.style === 'arc' ? 14 : (p.style === 'gauss' ? 7 : 11);
+          // Jagged crackling lightning / Necron gauss flayer / warp energy arcs with dark cel-outline!
+          const alpha = 1 - p.t * 0.82;
+          const segs = 9;
+          const jitter = p.style === 'arc' ? 15 : (p.style === 'gauss' ? 7 : 12);
           const drawBolt = (width, color, op, phaseShift) => {
             ctx.strokeStyle = color;
             ctx.globalAlpha = alpha * op;
@@ -1474,94 +1857,176 @@
             for (let s = 1; s < segs; s++) {
               const f = s / segs;
               const bx = sx + (ex - sx) * f;
-              const by = sy + (ey - sy) * f + Math.sin(f * 18 + time * 40 + p.seed + phaseShift) * jitter;
+              const by = sy + (ey - sy) * f + Math.sin(f * 18 + time * 42 + p.seed + phaseShift) * jitter;
               ctx.lineTo(bx, by);
             }
             ctx.lineTo(ex, ey);
             ctx.stroke();
           };
-          drawBolt(p.style === 'gauss' ? 8 : 7, p.glow, 0.58, 0);
-          drawBolt(2.6, p.core, 1.0, 0.3);
-          if (p.style === 'gauss' || p.style === 'psychic') {
-            drawBolt(1.8, p.glow, 0.7, 2.2);
+          drawBolt((p.style === 'gauss' ? 11 : 10) * Math.min(1.3, cal), '#090d16', 0.55, 0);
+          drawBolt((p.style === 'gauss' ? 8 : 7) * Math.min(1.3, cal), p.glow, 0.72, 0);
+          drawBolt(2.8, p.core, 1.0, 0.3);
+          if (p.style === 'gauss' || p.style === 'psychic' || p.style === 'arc') {
+            drawBolt(1.9, p.glow, 0.78, 2.2);
           }
-        } else if (p.style === 'lascannon' || p.style === 'railgun' || p.style === 'brightlance' || p.style === 'melta') {
-          // High-energy beam weapons (Lascannon, Hypersonic Railgun, Bright Lance, Superheated Melta)
-          const alpha = 1 - p.t;
+        } else if (p.style === 'titanicbeam') {
+          // Cataclysmic Titan / Super-Heavy Hyper-Beam (Volcano Cannon, Sunfury, Heavy Rail Cannon)!
+          const alpha = 1 - p.t * 0.88;
+          const pulse = 1 + Math.sin(time * 55 + p.seed) * 0.14;
+          const beamW = (20 + cal * 7) * pulse * (1 - p.t * 0.35);
           ctx.lineCap = 'round';
-          // Outer thermal/energy bloom
+          // Dark ink framing border
+          ctx.strokeStyle = '#090d16';
+          ctx.globalAlpha = alpha * 0.72;
+          ctx.lineWidth = beamW + 7;
+          ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+          // Outer searing energy bloom
           ctx.strokeStyle = p.glow;
-          ctx.globalAlpha = alpha * 0.65;
-          ctx.lineWidth = p.style === 'melta' ? 14 : (p.style === 'railgun' ? 12 : 9);
+          ctx.globalAlpha = alpha * 0.85;
+          ctx.lineWidth = beamW;
+          ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+          // Blinding white core
+          ctx.strokeStyle = '#ffffff';
+          ctx.globalAlpha = alpha;
+          ctx.lineWidth = beamW * 0.42;
+          ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+          // Expanding energy collar rings along hyper-beam!
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 2.2;
+          for (let k = 1; k <= 4; k++) {
+            const f = (k * 0.20 + p.t * 0.25) % 0.95;
+            const rx = sx + (ex - sx) * f;
+            const ry = sy + (ey - sy) * f;
+            ctx.beginPath();
+            ctx.ellipse(rx, ry, 5, 16 + p.t * 10, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        } else if (p.style === 'sniper') {
+          // Razor-sharp crimson laser sightline + hypersonic precision tracer!
+          const alpha = 1 - p.t * 0.85;
+          ctx.strokeStyle = 'rgba(244, 63, 94, 0.35)';
+          ctx.globalAlpha = alpha;
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+          ctx.setLineDash([]);
+          const tailT = Math.max(0, easedT - 0.30);
+          const tx = sx + (ex - sx) * tailT;
+          const ty = sy + (ey - sy) * tailT;
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 5.5;
+          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(cx, cy); ctx.stroke();
+          ctx.strokeStyle = p.glow;
+          ctx.lineWidth = 3.2;
+          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(cx, cy); ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(cx, cy); ctx.stroke();
+        } else if (p.style === 'lascannon' || p.style === 'railgun' || p.style === 'brightlance' || p.style === 'melta') {
+          // High-energy beam weapons with cel-shaded dark-ink halo!
+          const alpha = 1 - p.t;
+          const bw = (p.style === 'melta' ? 14 : (p.style === 'railgun' ? 12 : 9)) * Math.min(1.4, cal);
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = '#090d16';
+          ctx.globalAlpha = alpha * 0.55;
+          ctx.lineWidth = bw + 4.5;
           ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
 
-          // White-hot core beam
+          ctx.strokeStyle = p.glow;
+          ctx.globalAlpha = alpha * 0.78;
+          ctx.lineWidth = bw;
+          ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+
           ctx.strokeStyle = p.core;
           ctx.globalAlpha = alpha;
-          ctx.lineWidth = p.style === 'melta' ? 4.5 : 3.2;
+          ctx.lineWidth = Math.max(3, bw * 0.36);
           ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
 
-          // Hypersonic shock-cones along Railgun beam / rippling heat rings on Melta!
           if (p.style === 'railgun' || p.style === 'melta') {
             ctx.strokeStyle = p.style === 'railgun' ? '#e0f2fe' : '#fed7aa';
-            ctx.lineWidth = 1.6;
-            ctx.globalAlpha = alpha * 0.85;
+            ctx.lineWidth = 1.8;
+            ctx.globalAlpha = alpha * 0.88;
             for (let k = 1; k <= 3; k++) {
               const f = k * 0.25;
               const rx = sx + (ex - sx) * f;
               const ry = sy + (ey - sy) * f;
               ctx.beginPath();
-              ctx.ellipse(rx, ry, 4, 11 + p.t * 6, 0, 0, Math.PI * 2);
+              ctx.ellipse(rx, ry, 4.5, 11 + p.t * 7, 0, 0, Math.PI * 2);
               ctx.stroke();
             }
           }
-        } else if (p.style === 'missile') {
-          // Parabolic arcing shell / rocket with billowing smoke trail!
+        } else if (p.style === 'missile' || p.style === 'artillery' || p.arcHeight > 0) {
+          // Parabolic arcing siege shell / rocket / mortar with billowing dark-inked smoke trail!
+          const isArt = p.style === 'artillery';
           const arcY = (t) => (sy + (ey - sy) * t) - Math.sin(t * Math.PI) * (p.arcHeight * H);
+          const curX = sx + (ex - sx) * p.t;
           const curY = arcY(p.t);
-          // Smoke trail
-          ctx.strokeStyle = 'rgba(203, 213, 225, 0.55)';
-          ctx.lineWidth = 3.5;
+          const prevT = Math.max(0, p.t - 0.03);
+          const heading = Math.atan2(curY - arcY(prevT), curX - (sx + (ex - sx) * prevT));
+
+          // Smoke ribbon
+          ctx.strokeStyle = isArt ? 'rgba(148, 163, 184, 0.70)' : 'rgba(203, 213, 225, 0.62)';
+          ctx.lineWidth = isArt ? 5.2 : 3.8;
           ctx.lineCap = 'round';
           ctx.beginPath();
-          const trailStart = Math.max(0, p.t - 0.32);
-          for (let s = 0; s <= 6; s++) {
-            const ft = trailStart + (p.t - trailStart) * (s / 6);
+          const trailStart = Math.max(0, p.t - 0.36);
+          for (let s = 0; s <= 7; s++) {
+            const ft = trailStart + (p.t - trailStart) * (s / 7);
             const fx = sx + (ex - sx) * ft;
             const fy = arcY(ft);
             if (s === 0) ctx.moveTo(fx, fy); else ctx.lineTo(fx, fy);
           }
           ctx.stroke();
-          // Glowing rocket warhead
+
+          // Oriented HD-2D dark-inked shell / rocket warhead
+          ctx.translate(curX, curY);
+          ctx.rotate(heading);
+          const rx = (isArt ? 9.5 : 7.5) * Math.min(1.35, cal);
+          const ry = (isArt ? 5.2 : 4.0) * Math.min(1.35, cal);
           ctx.fillStyle = p.glow;
-          ctx.beginPath(); ctx.arc(cx, curY, 6, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
           ctx.fillStyle = p.core;
-          ctx.beginPath(); ctx.arc(cx, curY, 3, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(rx * 0.25, 0, rx * 0.45, ry * 0.5, 0, 0, Math.PI * 2);
+          ctx.fill();
         } else if (p.style === 'plasma' || p.style === 'violetplasma' || p.style === 'acidplasma') {
-          // Pulsing ionized plasma orb + energy wake
-          const tailT = Math.max(0, p.t - 0.20);
+          // Pulsing cel-shaded ionized plasma orb + energy wake
+          const tailT = Math.max(0, easedT - 0.22);
           const tx = sx + (ex - sx) * tailT;
           const ty = sy + (ey - sy) * tailT;
-          ctx.strokeStyle = p.glow;
-          ctx.globalAlpha = 0.72;
-          ctx.lineWidth = 7.5;
+          const rOrb = 7.2 * Math.min(1.45, cal);
           ctx.lineCap = 'round';
+          ctx.strokeStyle = '#090d16';
+          ctx.globalAlpha = 0.55;
+          ctx.lineWidth = rOrb * 1.4;
+          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(cx, cy); ctx.stroke();
+          ctx.strokeStyle = p.glow;
+          ctx.globalAlpha = 0.78;
+          ctx.lineWidth = rOrb * 1.0;
           ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(cx, cy); ctx.stroke();
           ctx.globalAlpha = 1;
           ctx.fillStyle = p.glow;
-          ctx.beginPath(); ctx.arc(cx, cy, 7.5, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(cx, cy, rOrb, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
           ctx.fillStyle = p.core;
-          ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(cx, cy, rOrb * 0.55, 0, Math.PI * 2); ctx.fill();
         } else if (p.style === 'shuriken') {
-          // Spinning razor-sharp Aeldari shuriken star discs!
+          // Spinning razor-sharp Aeldari shuriken star discs with dark ink rim!
           ctx.translate(cx, cy);
-          ctx.rotate(time * 28 + p.seed);
+          ctx.rotate(time * 30 + p.seed);
           ctx.fillStyle = p.core;
-          ctx.strokeStyle = p.glow;
-          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 2.2;
           ctx.beginPath();
           for (let k = 0; k < 8; k++) {
-            const r = k % 2 === 0 ? 6.5 : 2.2;
+            const r = k % 2 === 0 ? 7.2 : 2.5;
             const a = (k * Math.PI) / 4;
             if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
             else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
@@ -1569,29 +2034,41 @@
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
+          ctx.strokeStyle = p.glow;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
         } else if (p.style === 'bio') {
           // Swarming Tyranid bio-barbs / fleshborer beetles
-          const tailT = Math.max(0, p.t - 0.14);
+          const tailT = Math.max(0, easedT - 0.16);
           const tx = sx + (ex - sx) * tailT;
           const ty = sy + (ey - sy) * tailT;
-          ctx.strokeStyle = p.glow;
-          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 6;
           ctx.lineCap = 'round';
           ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(cx, cy); ctx.stroke();
+          ctx.strokeStyle = p.glow;
+          ctx.lineWidth = 3.8;
+          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(cx, cy); ctx.stroke();
           ctx.fillStyle = p.core;
-          ctx.beginPath(); ctx.ellipse(cx, cy, 5, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.ellipse(cx, cy, 5.5, 2.8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         } else {
-          // Bolter / Gatling / Dakka / Lasgun streaks
+          // Bolter / Gatling / Dakka / Lasgun streaks with crisp HD-2D cel-outline!
           const isThin = p.style === 'lasgun' || p.style === 'gatling';
-          const tailT = Math.max(0, p.t - (p.style === 'lasgun' ? 0.24 : 0.16));
+          const tailT = Math.max(0, easedT - (p.style === 'lasgun' ? 0.25 : 0.18));
           const tx = sx + (ex - sx) * tailT;
           const ty = sy + (ey - sy) * tailT;
-          ctx.strokeStyle = p.glow;
-          ctx.lineWidth = isThin ? 3.2 : 5;
+          const wCore = (isThin ? 3.2 : 5.2) * Math.min(1.4, cal);
           ctx.lineCap = 'round';
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = wCore + 2.8;
+          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(cx, cy); ctx.stroke();
+          ctx.strokeStyle = p.glow;
+          ctx.lineWidth = wCore;
           ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(cx, cy); ctx.stroke();
           ctx.fillStyle = p.core;
-          ctx.beginPath(); ctx.arc(cx, cy, isThin ? 2.2 : 3.1, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(cx, cy, Math.max(2.2, wCore * 0.58), 0, Math.PI * 2); ctx.fill();
         }
         ctx.restore();
       }
@@ -1600,113 +2077,193 @@
     drawMeleeSlashes(ctx, W, H) {
       for (const s of this.slashes) {
         if (s.delay > 0) continue;
-        const prog = s.life / s.maxLife;
+        const prog = easeOutCubic(s.life / s.maxLife);
         const sx = s.x * W, sy = s.y * H;
         const sc = s.scale || 1;
         ctx.save();
-        ctx.globalAlpha = 1 - prog;
+        ctx.globalAlpha = Math.max(0, 1 - Math.pow(s.life / s.maxLife, 1.4));
 
         if (s.style === 'chainsaw') {
-          // Jagged roaring saw-tooth chain-tear arc!
+          // Jagged roaring saw-tooth chain-tear arc with dark-ink HD-2D outline!
           ctx.translate(sx, sy);
           ctx.rotate(s.angle);
-          const rad = (28 + prog * 18) * sc;
+          const rad = (28 + prog * 20) * sc;
+          const buildSaw = () => {
+            ctx.beginPath();
+            for (let i = 0; i <= 12; i++) {
+              const a = -1.15 + (2.3 * i) / 12;
+              const r = rad + (i % 2 === 0 ? 6 : -4.5);
+              const px = Math.cos(a) * r, py = Math.sin(a) * r;
+              if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+          };
+          buildSaw();
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 10 * (1 - prog * 0.35);
+          ctx.stroke();
           ctx.strokeStyle = s.color;
-          ctx.lineWidth = 6 * (1 - prog * 0.4);
-          ctx.beginPath();
-          for (let i = 0; i <= 10; i++) {
-            const a = -1.1 + (2.2 * i) / 10;
-            const r = rad + (i % 2 === 0 ? 5 : -4);
-            const px = Math.cos(a) * r, py = Math.sin(a) * r;
-            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-          }
+          ctx.lineWidth = 6.5 * (1 - prog * 0.35);
           ctx.stroke();
           ctx.strokeStyle = s.core;
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+        } else if (s.style === 'bite') {
+          // Massive HD-2D snapping monster jaws / serrated tusks clamping shut!
+          ctx.translate(sx, sy);
+          const snap = Math.sin(Math.min(1, prog * 1.5) * Math.PI * 0.5);
+          const gap = (34 * (1 - snap * 0.78) + 4) * sc;
+          const span = 30 * sc;
+          const drawJaw = (flipY) => {
+            ctx.save();
+            ctx.scale(1, flipY);
+            ctx.translate(0, -gap * 0.55);
+            ctx.fillStyle = s.core;
+            ctx.strokeStyle = '#090d16';
+            ctx.lineWidth = 2.8;
+            ctx.beginPath();
+            ctx.moveTo(-span, -6 * sc);
+            ctx.lineTo(-span * 0.65, 16 * sc);
+            ctx.lineTo(-span * 0.32, -2 * sc);
+            ctx.lineTo(0, 19 * sc);
+            ctx.lineTo(span * 0.32, -2 * sc);
+            ctx.lineTo(span * 0.65, 16 * sc);
+            ctx.lineTo(span, -6 * sc);
+            ctx.quadraticCurveTo(0, -16 * sc, -span, -6 * sc);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.strokeStyle = s.color;
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+            ctx.restore();
+          };
+          drawJaw(1);
+          drawJaw(-1);
+        } else if (s.style === 'thrust') {
+          // Blazing piercing spear / halberd / lance thrust + shock-cone rings!
+          ctx.translate(sx, sy);
+          const dir = s.fromA ? 1 : -1;
+          const len = (54 + prog * 36) * sc;
+          ctx.lineCap = 'round';
+          // Dark ink framing
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 11 * (1 - prog * 0.45);
+          ctx.beginPath(); ctx.moveTo(-dir * len * 0.55, 0); ctx.lineTo(dir * len * 0.55, 0); ctx.stroke();
+          // Main lance streak
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = 7.5 * (1 - prog * 0.45);
+          ctx.beginPath(); ctx.moveTo(-dir * len * 0.55, 0); ctx.lineTo(dir * len * 0.55, 0); ctx.stroke();
+          // White-hot piercing tip
+          ctx.strokeStyle = s.core;
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(-dir * len * 0.35, 0); ctx.lineTo(dir * len * 0.62, 0); ctx.stroke();
+          // Kinetic shock ring at point of penetration
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.ellipse(dir * len * 0.18, 0, 5, (14 + prog * 18) * sc, 0, 0, Math.PI * 2);
           ctx.stroke();
         } else if (s.style === 'hammer') {
-          // Heavy vertical overhead cleave flash down to ground + crater crack burst
-          const topY = sy - 58 * sc;
+          // Heavy vertical overhead cleave flash down to ground + dark-inked crater burst
+          const topY = sy - 62 * sc;
           const botY = s.groundY * H;
-          ctx.strokeStyle = s.color;
-          ctx.lineWidth = 10 * (1 - prog * 0.5);
           ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.moveTo(sx + (s.fromA ? -22 : 22), topY);
-          ctx.quadraticCurveTo(sx + (s.fromA ? 26 : -26), sy - 10, sx, botY);
+          ctx.moveTo(sx + (s.fromA ? -24 : 24), topY);
+          ctx.quadraticCurveTo(sx + (s.fromA ? 28 : -28), sy - 10, sx, botY);
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 15 * (1 - prog * 0.45);
+          ctx.stroke();
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = 10.5 * (1 - prog * 0.45);
           ctx.stroke();
           ctx.strokeStyle = s.core;
-          ctx.lineWidth = 3.5;
+          ctx.lineWidth = 3.8;
           ctx.stroke();
         } else if (s.style === 'fist' || s.style === 'ram') {
           // Blistering blunt impact star burst + shock rings!
-          const rad = (14 + prog * 36) * sc;
+          const rad = (14 + prog * 38) * sc;
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 7.5 * (1 - prog * 0.45);
+          ctx.beginPath(); ctx.arc(sx, sy, rad, 0, Math.PI * 2); ctx.stroke();
           ctx.strokeStyle = s.color;
-          ctx.lineWidth = 4 * (1 - prog * 0.5);
+          ctx.lineWidth = 4.5 * (1 - prog * 0.45);
           ctx.beginPath(); ctx.arc(sx, sy, rad, 0, Math.PI * 2); ctx.stroke();
           ctx.strokeStyle = s.core;
-          ctx.lineWidth = 2.5;
+          ctx.lineWidth = 2.6;
           for (let k = 0; k < 6; k++) {
             const a = (k * Math.PI) / 3 + prog * 0.4;
             ctx.beginPath();
             ctx.moveTo(sx + Math.cos(a) * rad * 0.35, sy + Math.sin(a) * rad * 0.35);
-            ctx.lineTo(sx + Math.cos(a) * rad * 1.25, sy + Math.sin(a) * rad * 1.25);
+            ctx.lineTo(sx + Math.cos(a) * rad * 1.28, sy + Math.sin(a) * rad * 1.28);
             ctx.stroke();
           }
         } else if (s.style === 'scythe') {
-          // Huge wide twin-arc sweeping reaper crescent!
+          // Huge wide twin-arc sweeping reaper crescent with HD-2D ink rim!
           ctx.translate(sx, sy);
           ctx.rotate(s.angle * 0.5);
-          const rad = (44 + prog * 28) * sc;
-          ctx.strokeStyle = s.color;
-          ctx.lineWidth = 9 * (1 - prog * 0.45);
+          const rad = (44 + prog * 30) * sc;
           ctx.lineCap = 'round';
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 13.5 * (1 - prog * 0.42);
+          ctx.beginPath(); ctx.arc(0, 0, rad, -1.35, 1.35); ctx.stroke();
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = 9.5 * (1 - prog * 0.42);
           ctx.beginPath(); ctx.arc(0, 0, rad, -1.35, 1.35); ctx.stroke();
           ctx.strokeStyle = s.core;
-          ctx.lineWidth = 3;
+          ctx.lineWidth = 3.2;
           ctx.beginPath(); ctx.arc(0, 0, rad * 0.86, -1.15, 1.15); ctx.stroke();
         } else if (s.style === 'claws') {
-          // Three parallel feral claw rake marks!
+          // Three parallel dark-inked feral claw rake marks!
           ctx.translate(sx, sy);
           ctx.rotate(s.fromA ? -0.65 : 0.65);
-          const len = (30 + prog * 22) * sc;
+          const len = (32 + prog * 24) * sc;
+          ctx.lineCap = 'round';
           for (let c = -1; c <= 1; c++) {
-            ctx.strokeStyle = s.color;
-            ctx.lineWidth = 4.2 * (1 - prog * 0.4);
-            ctx.lineCap = 'round';
             ctx.beginPath();
-            ctx.moveTo(-len * 0.5, c * 10);
-            ctx.lineTo(len * 0.5, c * 10);
+            ctx.moveTo(-len * 0.5, c * 10.5);
+            ctx.lineTo(len * 0.5, c * 10.5);
+            ctx.strokeStyle = '#090d16';
+            ctx.lineWidth = 7.2 * (1 - prog * 0.38);
+            ctx.stroke();
+            ctx.strokeStyle = s.color;
+            ctx.lineWidth = 4.4 * (1 - prog * 0.38);
             ctx.stroke();
             ctx.strokeStyle = s.core;
-            ctx.lineWidth = 1.5;
+            ctx.lineWidth = 1.6;
             ctx.stroke();
           }
         } else if (s.style === 'whip') {
           // Coiling glowing lash-whip S-curve snap!
           ctx.translate(sx, sy);
-          const span = (40 + prog * 20) * sc;
-          ctx.strokeStyle = s.color;
-          ctx.lineWidth = 5 * (1 - prog * 0.4);
+          const span = (42 + prog * 22) * sc;
           ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.moveTo(s.fromA ? -span : span, 14);
-          ctx.bezierCurveTo(s.fromA ? -span * 0.3 : span * 0.3, -28, s.fromA ? span * 0.2 : -span * 0.2, 26, s.fromA ? span * 0.5 : -span * 0.5, -10);
+          ctx.bezierCurveTo(s.fromA ? -span * 0.3 : span * 0.3, -30, s.fromA ? span * 0.2 : -span * 0.2, 28, s.fromA ? span * 0.55 : -span * 0.55, -10);
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 8.5 * (1 - prog * 0.4);
+          ctx.stroke();
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = 5.2 * (1 - prog * 0.4);
           ctx.stroke();
           ctx.strokeStyle = s.core;
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 2.1;
           ctx.stroke();
         } else {
-          // Luminous energy power-blade crescent arc!
+          // Luminous energy power-blade crescent arc with dark cel-outline!
           ctx.translate(sx, sy);
           ctx.rotate(s.angle);
-          const rad = (32 + prog * 18) * sc;
-          ctx.strokeStyle = s.color;
-          ctx.lineWidth = 7 * (1 - prog * 0.45);
+          const rad = (32 + prog * 20) * sc;
           ctx.lineCap = 'round';
-          ctx.beginPath(); ctx.arc(0, 0, rad, -1.15, 1.15); ctx.stroke();
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 11 * (1 - prog * 0.42);
+          ctx.beginPath(); ctx.arc(0, 0, rad, -1.18, 1.18); ctx.stroke();
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = 7.2 * (1 - prog * 0.42);
+          ctx.beginPath(); ctx.arc(0, 0, rad, -1.18, 1.18); ctx.stroke();
           ctx.strokeStyle = s.core;
-          ctx.lineWidth = 2.5;
+          ctx.lineWidth = 2.6;
           ctx.beginPath(); ctx.arc(0, 0, rad, -0.95, 0.95); ctx.stroke();
         }
         ctx.restore();
@@ -1716,13 +2273,18 @@
     drawShockwaves(ctx, W, H, groundOnly) {
       for (const sw of this.shockwaves) {
         if (Boolean(sw.ground) !== groundOnly) continue;
-        const prog = sw.life / sw.maxLife;
+        const prog = easeOutCubic(sw.life / sw.maxLife);
         const rx = (0.015 + prog * sw.maxRx) * W;
         const ry = sw.ground ? rx * 0.28 : rx;
         ctx.save();
-        ctx.globalAlpha = (1 - prog) * 0.85;
+        ctx.globalAlpha = Math.max(0, (1 - sw.life / sw.maxLife) * 0.88);
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 6.2 * (1 - prog * 0.45);
+        ctx.beginPath();
+        ctx.ellipse(sw.x * W, sw.y * H, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.strokeStyle = sw.color;
-        ctx.lineWidth = 3.5 * (1 - prog * 0.5);
+        ctx.lineWidth = 3.5 * (1 - prog * 0.45);
         ctx.beginPath();
         ctx.ellipse(sw.x * W, sw.y * H, rx, ry, 0, 0, Math.PI * 2);
         ctx.stroke();
@@ -1793,12 +2355,16 @@
         cr.w = Math.min(cr.h * cAsp, W * 0.30);
       }
 
-      // Compute dynamic Charge Rush, Melee Lunge, Vertical Slam Hop, Recoil & Knockback offsets!
+      // Compute smooth eased Charge Rush, Melee Lunge, Squash-and-Stretch, Recoil & Knockback offsets!
       const engageSpan = totalModels >= 10 ? 0.095 : (totalModels >= 4 ? 0.115 : 0.13);
-      let engageOffset = this.engageLerp * (isA ? W * engageSpan : -W * engageSpan);
+      const smoothEngage = easeInOutCubic(this.engageLerp);
+      let engageOffset = smoothEngage * (isA ? W * engageSpan : -W * engageSpan);
       let chargeBounceX = 0;
       let chargeHop = 0;
       let leanAngle = 0;
+      let squashX = 1;
+      let squashY = 1;
+      let motionTrailDx = 0;
 
       if (this.chargeAnim && this.chargeAnim.side === side) {
         const t = this.chargeAnim.t;
@@ -1806,12 +2372,19 @@
           // Failed charge: sprint partway out then skid/stumble back!
           const rush = Math.sin(t * Math.PI);
           chargeBounceX = (isA ? 1 : -1) * rush * W * 0.11;
-          leanAngle = (isA ? 1 : -1) * (t < 0.55 ? 0.16 : -0.10) * rush;
-          chargeHop = Math.abs(Math.sin(t * Math.PI * 5)) * 7 * (1 - t);
+          leanAngle = (isA ? 1 : -1) * (t < 0.55 ? 0.17 : -0.11) * rush;
+          chargeHop = Math.abs(Math.sin(t * Math.PI * 5)) * 7.5 * (1 - t);
+          squashX = 1 + 0.06 * rush;
+          squashY = 1 - 0.04 * rush;
+          motionTrailDx = -(isA ? 1 : -1) * 14 * rush;
         } else {
-          // Successful charge: leaning forward sprint with running footsteps!
-          leanAngle = (isA ? 1 : -1) * 0.16 * (1 - t);
-          chargeHop = Math.abs(Math.sin(t * Math.PI * 6)) * 8 * (1 - t);
+          // Successful charge: leaning forward sprint with kinetic afterimage trails!
+          const sprint = 1 - easeOutCubic(t);
+          leanAngle = (isA ? 1 : -1) * 0.17 * sprint;
+          chargeHop = Math.abs(Math.sin(t * Math.PI * 6)) * 8.5 * sprint;
+          squashX = 1 + 0.07 * sprint;
+          squashY = 1 - 0.05 * sprint;
+          motionTrailDx = -(isA ? 1 : -1) * 18 * sprint;
         }
       }
 
@@ -1820,33 +2393,49 @@
       if (this.meleeAnim && this.meleeAnim.side === side) {
         const t = this.meleeAnim.t;
         const dir = isA ? 1 : -1;
+        const strikeDist = this.meleeAnim.thrust ? 62 : (this.meleeAnim.heavy ? 54 : 42);
         if (t < 0.22) {
-          // Wind-up pullback
-          const p = t / 0.22;
-          meleeX = -dir * 12 * p;
-          leanAngle += -dir * 0.10 * p;
-        } else if (t < 0.55) {
-          // Explosive forward strike lunge (with vertical leaping arc for hammers/axes/claws!)
-          const p = (t - 0.22) / 0.33;
-          const swing = Math.sin(p * Math.PI * 0.5);
-          meleeX = dir * (this.meleeAnim.heavy ? 50 : 38) * swing;
-          leanAngle += dir * (this.meleeAnim.heavy ? 0.20 : 0.14) * swing;
+          // Coiled wind-up pullback + anticipation squash!
+          const p = easeOutCubic(t / 0.22);
+          meleeX = -dir * 14 * p;
+          leanAngle += -dir * 0.12 * p;
+          squashX = 1 - 0.07 * p;
+          squashY = 1 + 0.06 * p;
+        } else if (t < 0.54) {
+          // Explosive forward strike lunge with smooth easeOutBack + kinetic stretch + afterimage!
+          const p = (t - 0.22) / 0.32;
+          const swing = easeOutBack(p);
+          meleeX = dir * strikeDist * swing;
+          leanAngle += dir * (this.meleeAnim.heavy ? 0.22 : 0.15) * Math.min(1.1, swing);
+          squashX = 1 + 0.10 * Math.sin(p * Math.PI);
+          squashY = 1 - 0.07 * Math.sin(p * Math.PI);
+          motionTrailDx = -dir * 20 * (1 - p * 0.5);
           if (this.meleeAnim.jump) {
-            meleeY = -Math.sin(p * Math.PI) * 26;
+            meleeY = -Math.sin(p * Math.PI) * 28;
+          } else if (this.meleeAnim.bite) {
+            meleeY = -Math.sin(p * Math.PI) * 10;
           }
         } else {
-          // Recovery back into combat stance
-          const p = 1 - (t - 0.55) / 0.45;
-          meleeX = dir * (this.meleeAnim.heavy ? 50 : 38) * p;
+          // Smooth eased recovery back into combat stance
+          const p = 1 - easeInOutCubic((t - 0.54) / 0.46);
+          meleeX = dir * strikeDist * p;
           leanAngle += dir * 0.12 * p;
         }
       }
 
-      const recoilPx = isA ? -this.recoilA * 10 : this.recoilB * 10;
-      const knockPx = isA ? -this.knockbackA * 14 : this.knockbackB * 14;
+      const sideRecoil = isA ? this.recoilA : this.recoilB;
+      const sideKnock = isA ? this.knockbackA : this.knockbackB;
+      if (sideRecoil > 0.02) {
+        const rEase = easeOutCubic(Math.min(1, sideRecoil));
+        squashX *= (1 - 0.055 * rEase);
+        squashY *= (1 + 0.045 * rEase);
+        leanAngle += (isA ? -0.06 : 0.06) * rEase;
+      }
+      const recoilPx = isA ? -easeOutCubic(Math.min(1, this.recoilA)) * 11 : easeOutCubic(Math.min(1, this.recoilB)) * 11;
+      const knockPx = isA ? -easeOutCubic(Math.min(1, this.knockbackA)) * 15 : easeOutCubic(Math.min(1, this.knockbackB)) * 15;
       const hitFlash = isA ? this.hitFlashA : this.hitFlashB;
-      if (hitFlash > 0.15) {
-        leanAngle += (isA ? -0.10 : 0.10) * hitFlash;
+      if (hitFlash > 0.12) {
+        leanAngle += (isA ? -0.11 : 0.11) * hitFlash;
       }
 
       const baseCenterX = (isA ? W * 0.23 : W * 0.77) + engageOffset + chargeBounceX + meleeX + recoilPx + knockPx;
@@ -1975,12 +2564,30 @@
         ctx.restore();
 
         if (curSpr) {
+          // HD-2D kinetic afterimage ghost trails during Charge Rush & Melee Lunge!
+          if (alive && Math.abs(motionTrailDx) > 3 && totalModels <= 12) {
+            for (let g = 2; g >= 1; g--) {
+              ctx.save();
+              ctx.translate(sl.x + motionTrailDx * (g * 0.52), sl.groundY + bob - modelHop + modelMeleeY);
+              if (leanAngle !== 0) ctx.rotate(leanAngle * 0.85);
+              ctx.scale((isA ? 1 : -1) * squashX, squashY);
+              ctx.globalAlpha = g === 1 ? 0.24 : 0.11;
+              ctx.filter = `brightness(1.35) drop-shadow(0 0 6px ${factionColor})`;
+              ctx.drawImage(curSpr, -curW / 2, -curH * 0.965, curW, curH);
+              ctx.restore();
+            }
+          }
+
           ctx.save();
           ctx.translate(sl.x, sl.groundY + bob - modelHop + modelMeleeY);
           if (alive && leanAngle !== 0) {
             ctx.rotate(leanAngle);
           }
-          if (!isA) ctx.scale(-1, 1);
+          if (alive) {
+            ctx.scale((isA ? 1 : -1) * squashX, squashY);
+          } else if (!isA) {
+            ctx.scale(-1, 1);
+          }
           if (!alive) {
             ctx.filter = 'grayscale(100%) brightness(0.55)';
             ctx.globalAlpha = 0.36;
