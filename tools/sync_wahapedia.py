@@ -3657,6 +3657,128 @@ def _parse_stratagem_combat_effect(name, raw_html, sec, phase_str):
     return out
 
 
+def extract_detachment_battleline_grants(rules):
+    """Extract official 11th Ed Detachment Rules that grant the BATTLELINE keyword (expanding max copies from 3 -> 6)."""
+    grants = []
+    seen = set()
+
+    def split_targets(raw):
+        txt = re.sub(r"^[•\-\*\s]+", "", raw or "").strip()
+        # Strip leading conditional / boilerplate clauses if they leaked into capture
+        txt = re.sub(r"^.*?(?:if you select this detachment,?\s*|while using [^,]+,\s*)", "", txt, flags=re.I)
+        txt = re.sub(r"^(?:friendly\s+)+", "", txt, flags=re.I).strip()
+        parts = re.split(r"\s*/\s*|\s+\band\b\s+|\s*,\s*", txt, flags=re.I)
+        out = []
+        for p in parts:
+            p = re.sub(r"^(?:friendly\s+)+", "", p.strip(), flags=re.I).strip(" .;:•-")
+            if not p or len(p) < 3 or len(p) > 60:
+                continue
+            if re.match(r"^(?:when|while|each|if|your|that|this|in|at)\b", p, flags=re.I):
+                continue
+            out.append(p)
+        return out
+
+    def parse_warlord_req(cond_txt):
+        if not cond_txt:
+            return []
+        m = re.search(r"if\s+(?:a\s+)?(?:friendly\s+)?([A-Za-z0-9'\-\s]+?)\s+model\s+is\s+your\s+warlord", cond_txt, flags=re.I)
+        if not m:
+            return []
+        phrase = m.group(1).strip().upper()
+        # Split composite requirement like "MILITARUM TEMPESTUS OFFICER" -> ["MILITARUM TEMPESTUS", "OFFICER"]
+        reqs = []
+        if phrase.endswith(" OFFICER"):
+            reqs.append(phrase[:-len(" OFFICER")].strip())
+            reqs.append("OFFICER")
+        elif phrase.endswith(" CHARACTER"):
+            reqs.append(phrase[:-len(" CHARACTER")].strip())
+            reqs.append("CHARACTER")
+        else:
+            reqs.append(phrase)
+        return [r for r in reqs if r]
+
+    def clean_label(raw_t):
+        low = raw_t.strip().lower()
+        if low == "kroot carnivore":
+            return "Kroot Carnivores"
+        words = raw_t.strip().split()
+        out_w = []
+        for idx, w in enumerate(words):
+            if idx > 0 and w.lower() in ("with", "of", "the", "and", "in", "on"):
+                out_w.append(w.lower())
+            elif "-" in w:
+                out_w.append("-".join(seg.capitalize() for seg in w.split("-")))
+            else:
+                out_w.append(w.capitalize())
+        return " ".join(out_w)
+
+    for r in (rules or []):
+        desc = r.get("description") or ""
+        rname = r.get("name") or ""
+        if "battleline" not in desc.lower():
+            continue
+
+        # Normalize bullet/line breaks for multi-bullet patterns (e.g., Bridgehead Strike & Warrior Bioform Onslaught)
+        # 1. Multi-bullet form: "<Clause> <TARGETS> units have:\n• ...\n• BATTLELINE."
+        for m in re.finditer(
+            r"(?:^|[\n\.])([^\n\.]*?)\b([A-Za-z0-9'\-/\s]{3,110}?)\s+(?:units?|models?)\s+(?:from your army\s+)?(?:have|gain)\s*:\s*((?:\n+\s*[•\-]\s*[^\n]+)+)",
+            desc,
+            flags=re.I,
+        ):
+            prefix, raw_tgt, bullets = m.group(1), m.group(2), m.group(3)
+            if not re.search(r"[•\-]\s*(?:the\s+)?battleline(?:\s+keyword)?\s*\.?(?:\n|$)", bullets, flags=re.I):
+                continue
+            wl_reqs = parse_warlord_req(prefix + " " + raw_tgt)
+            # Clean raw_tgt after last comma if conditional clause preceded it
+            clean_tgt = raw_tgt.split(",")[-1] if "," in raw_tgt else raw_tgt
+            targets = split_targets(clean_tgt)
+            if targets:
+                norm_t = [t.lower() for t in targets]
+                sig = (tuple(norm_t), tuple(wl_reqs))
+                if sig not in seen:
+                    seen.add(sig)
+                    g = {
+                        "targets": norm_t,
+                        "labels": [clean_label(t) for t in targets],
+                        "ruleName": rname,
+                    }
+                    if wl_reqs:
+                        g["requiresWarlordKeywords"] = wl_reqs
+                    grants.append(g)
+
+        # 2. Inline form: "[Friendly] <TARGETS> units/models [from your army] have/gain [the] BATTLELINE [keyword]"
+        for line in re.split(r"[\n]+", desc):
+            if "battleline" not in line.lower():
+                continue
+            for m in re.finditer(
+                r"(?:^|[.;•])\s*([^.;•\n]*?)\b([A-Za-z0-9'\-/\s]{3,110}?)\s+(?:units?|models?)\s+(?:from your army\s+)?(?:have|gain)\s+(?:the\s+)?battleline(?:\s+keyword)?\b",
+                line,
+                flags=re.I,
+            ):
+                prefix, raw_tgt = m.group(1), m.group(2)
+                # Guard against false matches like "while a friendly BATTLELINE unit..."
+                if re.search(r"\b(?:when|while|each time)\b", raw_tgt, flags=re.I):
+                    continue
+                wl_reqs = parse_warlord_req(prefix + " " + raw_tgt)
+                clean_tgt = raw_tgt.split(",")[-1] if "," in raw_tgt else raw_tgt
+                targets = split_targets(clean_tgt)
+                if targets:
+                    norm_t = [t.lower() for t in targets]
+                    sig = (tuple(norm_t), tuple(wl_reqs))
+                    if sig not in seen:
+                        seen.add(sig)
+                        g = {
+                            "targets": norm_t,
+                            "labels": [clean_label(t) for t in targets],
+                            "ruleName": rname,
+                        }
+                        if wl_reqs:
+                            g["requiresWarlordKeywords"] = wl_reqs
+                        grants.append(g)
+
+    return grants
+
+
 def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_by_ds, last_updated, enh_elig_map=None, enh_elig_by_waha=None, transports_map=None):
     """Compile all 11th Ed Core Stratagems, Army Rules, Detachments, Detachment Stratagems, Enhancements & Unit Cost Tiers."""
     enh_elig_map = enh_elig_map or {}
@@ -3843,6 +3965,7 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_b
         total_strats += len(sts)
 
         dp_val = csv_row.get("dp") or (3 if len(sts) >= 6 else (2 if len(sts) >= 4 else 1))
+        bl_grants = extract_detachment_battleline_grants(rules)
         det_obj = {
             "id": "det-" + slugify(out_faction[:6] + "-" + dname)[:50],
             "wahaId": did,
@@ -3856,6 +3979,8 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_b
             "stratagems": sts,
             "enhancements": ens,
         }
+        if bl_grants:
+            det_obj["battlelineGrants"] = bl_grants
         detachments.append(det_obj)
 
     detachments.sort(key=lambda x: (x["faction"], -x["dp"], -len(x["stratagems"]), x["name"]))

@@ -174,6 +174,104 @@
     return 'other';
   }
 
+  function unitMatchesBattlelineTarget(unit, target) {
+    if (!unit || !target) return false;
+    const t = String(target).toLowerCase().trim().replace(/\s+/g, ' ');
+    if (!t) return false;
+    const uName = String(unit.name || '').toLowerCase().trim().replace(/\s+/g, ' ');
+    if (uName === t || uName === `${t}s` || `${uName}s` === t) return true;
+    const kwSet = new Set((unit.keywords || []).map((k) => String(k).toUpperCase().trim()));
+    const tUp = t.toUpperCase();
+    if (kwSet.has(tUp)) return true;
+    if (tUp.endsWith('S') && kwSet.has(tUp.slice(0, -1))) return true;
+    if (!tUp.endsWith('S') && kwSet.has(`${tUp}S`)) return true;
+    return false;
+  }
+
+  function getArmyWarlordUnit(army, catalogById) {
+    if (!army || !catalogById) return null;
+    for (const e of (army.entries || [])) {
+      if (e.isWarlord) {
+        return typeof catalogById.get === 'function' ? catalogById.get(e.unitId) : catalogById[e.unitId];
+      }
+    }
+    return null;
+  }
+
+  function getUnitBattlelineGrant(unit, selectedDets, army, catalogById) {
+    if (!unit || !Array.isArray(selectedDets) || !selectedDets.length) return null;
+    let conditionalFallback = null;
+    for (const det of selectedDets) {
+      const grants = (det && Array.isArray(det.battlelineGrants)) ? det.battlelineGrants : [];
+      for (const g of grants) {
+        const matched = (g.targets || []).some((t) => unitMatchesBattlelineTarget(unit, t));
+        if (!matched) continue;
+        const reqs = Array.isArray(g.requiresWarlordKeywords) ? g.requiresWarlordKeywords : [];
+        if (!reqs.length) {
+          return {
+            active: true,
+            detachmentName: det.name,
+            detachmentId: det.id,
+            ruleName: g.ruleName || det.name,
+            conditional: false,
+            conditionMet: true
+          };
+        }
+        const wlUnit = getArmyWarlordUnit(army, catalogById);
+        const wlKw = new Set(((wlUnit && wlUnit.keywords) || []).map((k) => String(k).toUpperCase().trim()));
+        const wlName = String((wlUnit && wlUnit.name) || '').toUpperCase();
+        const met = Boolean(wlUnit) && reqs.every((rk) => wlKw.has(rk) || wlName.includes(rk));
+        if (met) {
+          return {
+            active: true,
+            detachmentName: det.name,
+            detachmentId: det.id,
+            ruleName: g.ruleName || det.name,
+            conditional: true,
+            conditionMet: true,
+            requiresWarlordKeywords: reqs
+          };
+        }
+        if (!conditionalFallback) {
+          conditionalFallback = {
+            active: false,
+            detachmentName: det.name,
+            detachmentId: det.id,
+            ruleName: g.ruleName || det.name,
+            conditional: true,
+            conditionMet: false,
+            requiresWarlordKeywords: reqs
+          };
+        }
+      }
+    }
+    return conditionalFallback;
+  }
+
+  function classifyEffectiveUnitRole(unit, army, codex, catalogById, selectedDetsOverride) {
+    const base = classifyUnitRole(unit);
+    if (base !== 'other') return base;
+    const dets = Array.isArray(selectedDetsOverride) ? selectedDetsOverride : getSelectedDetachments(army, codex);
+    const grant = getUnitBattlelineGrant(unit, dets, army, catalogById);
+    if (grant && grant.active) return 'battleline';
+    return base;
+  }
+
+  function getUnitMaxCopies(unit, army, codex, catalogById, selectedDetsOverride) {
+    if (!unit) return { max: 3, role: 'other', grant: null };
+    if (isEpicHero(unit)) return { max: 1, role: classifyUnitRole(unit), grant: null };
+    const base = classifyUnitRole(unit);
+    const dets = Array.isArray(selectedDetsOverride) ? selectedDetsOverride : getSelectedDetachments(army, codex);
+    const grant = getUnitBattlelineGrant(unit, dets, army, catalogById);
+    if (base === 'battleline' || base === 'transport') {
+      return { max: 6, role: base, grant: null };
+    }
+    if (grant && grant.active) {
+      return { max: 6, role: base === 'character' ? 'character' : 'battleline', grant };
+    }
+    return { max: 3, role: base, grant };
+  }
+
   function isEpicHero(unit) {
     return (unit.keywords || []).some((k) => String(k).toUpperCase() === 'EPIC HERO');
   }
@@ -517,13 +615,19 @@
     for (const [uid, cnt] of copyCounts.entries()) {
       const unit = catalogById.get(uid);
       if (!unit) continue;
-      const role = classifyUnitRole(unit);
+      const copyInfo = getUnitMaxCopies(unit, army, codex, catalogById, selectedDets);
       if (isEpicHero(unit) && cnt > 1) {
         issues.push(`Epic Hero "${unit.name}" may only be included once (${cnt} in roster).`);
-      } else if (role === 'battleline' || role === 'transport') {
-        if (cnt > 6) issues.push(`"${unit.name}" exceeds the max 6 Battleline/Transport limit (${cnt}/6).`);
+      } else if (copyInfo.max === 6) {
+        if (cnt > 6) {
+          const viaTxt = copyInfo.grant && copyInfo.grant.active ? ` (${copyInfo.grant.detachmentName} Battleline)` : '';
+          issues.push(`"${unit.name}" exceeds the max 6 Battleline/Transport limit${viaTxt} (${cnt}/6).`);
+        }
       } else if (cnt > 3) {
-        issues.push(`"${unit.name}" exceeds the Rule of 3 limit (${cnt}/3).`);
+        const condHint = copyInfo.grant && copyInfo.grant.conditional && !copyInfo.grant.conditionMet
+          ? ` — assign a ${(copyInfo.grant.requiresWarlordKeywords || []).join(' ')} Warlord (${copyInfo.grant.detachmentName}) to unlock Battleline (max 6).`
+          : '';
+        issues.push(`"${unit.name}" exceeds the Rule of 3 limit (${cnt}/3)${condHint}`);
       }
     }
 
@@ -670,7 +774,7 @@
     for (const sec of sections) {
       const items = (army.entries || []).filter((e) => {
         const u = catalogById.get(e.unitId);
-        return u && classifyUnitRole(u) === sec.key;
+        return u && classifyEffectiveUnitRole(u, army, codex, catalogById, v.detachments) === sec.key;
       });
       if (!items.length) continue;
       lines.push(sec.title);
@@ -2564,11 +2668,14 @@
     _renderCatalogItemsHTML(army) {
       const units = this._getAvailableUnitsForFaction(army.faction);
       const q = (this.catalogSearch || '').trim().toLowerCase();
+      const catMap = this._getCatalogMap();
+      const selectedDets = getSelectedDetachments(army, this.CODEX);
       const countMap = new Map();
       for (const e of (army.entries || [])) countMap.set(e.unitId, (countMap.get(e.unitId) || 0) + 1);
 
       const filtered = units.filter((u) => {
-        if (this.catalogRole !== 'all' && classifyUnitRole(u) !== this.catalogRole) return false;
+        const effRole = classifyEffectiveUnitRole(u, army, this.CODEX, catMap, selectedDets);
+        if (this.catalogRole !== 'all' && effRole !== this.catalogRole) return false;
         if (q) {
           return u.name.toLowerCase().includes(q)
             || (u.faction || '').toLowerCase().includes(q)
@@ -2579,8 +2686,8 @@
 
       const roleOrder = { character: 0, battleline: 1, transport: 2, other: 3 };
       filtered.sort((a, b) => {
-        const ra = roleOrder[classifyUnitRole(a)];
-        const rb = roleOrder[classifyUnitRole(b)];
+        const ra = roleOrder[classifyEffectiveUnitRole(a, army, this.CODEX, catMap, selectedDets)];
+        const rb = roleOrder[classifyEffectiveUnitRole(b, army, this.CODEX, catMap, selectedDets)];
         if (ra !== rb) return ra - rb;
         return a.name.localeCompare(b.name);
       });
@@ -2596,11 +2703,18 @@
         const tiers = getCostTiersForUnit(this.CODEX, u);
         const startM = tiers[0] ? tiers[0].models : (u.models || 1);
         const startPts = tiers[0] ? tiers[0].pts : (u.pts || 0);
-        const role = classifyUnitRole(u);
+        const copyInfo = getUnitMaxCopies(u, army, this.CODEX, catMap, selectedDets);
+        const role = copyInfo.role;
+        const blGrant = copyInfo.grant;
+        const isDetGrantedBl = Boolean(blGrant && blGrant.active);
         const roleTag = role === 'character' ? (isEpicHero(u) ? 'EPIC HERO' : 'CHARACTER')
-          : (role === 'battleline' ? 'BATTLELINE' : (role === 'transport' ? 'TRANSPORT' : 'UNIT'));
+          : (isDetGrantedBl ? `BATTLELINE · ${blGrant.detachmentName}` : (role === 'battleline' ? 'BATTLELINE' : (role === 'transport' ? 'TRANSPORT' : 'UNIT')));
+        const roleTitle = isDetGrantedBl
+          ? `Granted BATTLELINE by ${blGrant.detachmentName} (${blGrant.ruleName}) — up to 6 units allowed!`
+          : `Max ${copyInfo.max} cop${copyInfo.max === 1 ? 'y' : 'ies'} per army`;
         const spriteUrl = this.MODELS ? this.MODELS.getSpriteUrl(u.modelKey, u.customPhotoUrl) : null;
         const inArmy = countMap.get(u.id) || 0;
+        const qtyCls = inArmy > copyInfo.max ? 'over-cap' : (inArmy === copyInfo.max ? 'at-cap' : '');
         const isExternalFac = u.faction !== army.faction;
         const catLdrRule = role === 'character' ? findLeaderRule(this.CODEX, u) : null;
         const catIsSup = Boolean(catLdrRule && (catLdrRule.isSupport || catLdrRule.canCoLead || catLdrRule.role === 'support'));
@@ -2631,13 +2745,14 @@
             <div class="bf-cat-info">
               <div class="bf-cat-name">
                 <span>${esc(u.name)}</span>
-                ${inArmy ? `<span class="bf-qty-pill">×${inArmy}</span>` : ''}
+                ${inArmy ? `<span class="bf-qty-pill ${qtyCls}" title="In roster: ${inArmy} of max ${copyInfo.max}">×${inArmy}/${copyInfo.max}</span>` : ''}
                 ${u.firingDeck ? `<span class="fd-badge" style="font-size:9.5px;padding:1px 6px;" title="Official 11th Ed Firing Deck ${u.firingDeck} (Cap ${u.transportCap || u.firingDeck})">🔥 FD ${u.firingDeck}</span>` : ''}
                 ${catLdrRule ? `<span class="bf-attach-role-tag ${catIsSup ? 'support' : 'leader'}" title="${esc(catLdrRule.coLeadNote || '')}">${catIsSup ? '✚ SUPPORT' : '👑 LEADER'}</span>` : ''}
                 ${isExternalFac ? `<span class="bf-chap-pill">${esc(u.faction)}</span>` : ''}
               </div>
               <div class="bf-cat-meta">
-                <span class="bf-role-tag role-${role}">${roleTag}</span>
+                <span class="bf-role-tag role-${role}${isDetGrantedBl ? ' role-battleline-grant' : ''}" title="${esc(roleTitle)}">${esc(roleTag)}</span>
+                ${blGrant && !blGrant.active && blGrant.conditional ? `<span class="bf-det-bl-cond" title="${esc(blGrant.detachmentName)}: Assign a ${esc((blGrant.requiresWarlordKeywords || []).join(' '))} Warlord to unlock BATTLELINE (max 6)">🔒 Max 6 w/ Warlord</span>` : ''}
                 <span>${startM}m · <strong>${startPts} pts</strong></span>
                 ${(() => {
                   const P = (typeof window !== 'undefined' && window.W40K_PRICES) ? window.W40K_PRICES : null;
@@ -2708,7 +2823,7 @@
       return groups.map((g) => {
         const rows = army.entries.filter((e) => {
           const u = catMap.get(e.unitId);
-          return u && classifyUnitRole(u) === g.key;
+          return u && classifyEffectiveUnitRole(u, army, this.CODEX, catMap, selectedDets) === g.key;
         });
         if (!rows.length) return '';
         const grpPts = rows.reduce((acc, e) => acc + computeEntryPoints(e, catMap.get(e.unitId), this.CODEX, selectedDets), 0);
@@ -2730,6 +2845,7 @@
                 const totalPts = computeEntryPoints(e, u, this.CODEX, selectedDets);
                 const spriteUrl = this.MODELS ? this.MODELS.getSpriteUrl(u.modelKey, u.customPhotoUrl) : null;
                 const isChar = g.key === 'character';
+                const rcBlGrant = getUnitBattlelineGrant(u, selectedDets, army, catMap);
                 const eng = getEngine();
                 const enhCheckFor = (enObj) => (eng && eng.canUnitTakeEnhancement)
                   ? eng.canUnitTakeEnhancement(u, enObj, this.CODEX)
@@ -2822,6 +2938,7 @@
                         <div class="bf-rc-title-row">
                           <strong class="bf-rc-name">${esc(u.name)}</strong>
                           ${u.faction !== army.faction ? `<span class="bf-chap-pill">${esc(u.faction)}</span>` : ''}
+                          ${rcBlGrant && rcBlGrant.active ? `<span class="bf-det-bl-pill" title="Granted BATTLELINE by ${esc(rcBlGrant.detachmentName)} (${esc(rcBlGrant.ruleName)}) — up to 6 units allowed">⚔️ BATTLELINE · ${esc(rcBlGrant.detachmentName)} (Max 6)</span>` : ''}
                           ${e.isWarlord ? `<span class="bf-warlord-pill">👑 WARLORD</span>` : ''}
                           ${ldrRule ? `<span class="bf-attach-role-tag ${isSupportChar ? 'support' : 'leader'}" title="${esc(ldrRule.coLeadNote || '')}">${isSupportChar ? '✚ SUPPORT' : '👑 LEADER'}</span>` : ''}
                           ${activeEnh ? `<span class="bf-enh-tag">★ ${esc(activeEnh.name)} (+${activeEnh.pts}pts)</span>` : ''}
@@ -3418,6 +3535,7 @@
                 <h3 class="bf-codex-title">${esc(det.name)}</h3>
                 <span class="bf-dp-badge dp-${dp}">${dp} DP</span>
                 ${det.forceDisposition ? `<span class="bf-disp-pill">🎯 ${esc(det.forceDisposition)}</span>` : ''}
+                ${(det.battlelineGrants || []).length ? `<span class="bf-det-bl-pill" title="Grants BATTLELINE (up to 6 units per datasheet instead of 3)">⚔️ Battleline (Max 6): ${esc((det.battlelineGrants || []).flatMap((g) => g.labels || g.targets || []).join(', '))}${(det.battlelineGrants || []).some((g) => (g.requiresWarlordKeywords || []).length) ? ' (w/ Warlord)' : ''}</span>` : ''}
               </div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -3635,6 +3753,7 @@
                       </div>
                     </div>
                     <div class="bf-dp-rule">${esc(firstRule)}${d.forceDisposition ? ` · <em>${esc(d.forceDisposition)}</em>` : ''}</div>
+                    ${(d.battlelineGrants || []).length ? `<div class="bf-dp-bl-line"><span class="bf-det-bl-pill">⚔️ Battleline (Max 6): ${esc((d.battlelineGrants || []).flatMap((g) => g.labels || g.targets || []).join(', '))}</span></div>` : ''}
                     <div class="bf-dp-foot">
                       <span class="bf-dp-counts">⚡ ${(d.stratagems || []).length} Strats · ★ ${(d.enhancements || []).length} Enh</span>
                       ${isActiveArmyFac ? (
@@ -4103,6 +4222,9 @@
     FACTION_ICON_SPRITE,
     DEFAULT_PUBLIC_SHARE_URL,
     classifyUnitRole,
+    classifyEffectiveUnitRole,
+    getUnitBattlelineGrant,
+    getUnitMaxCopies,
     getDetachmentDp,
     getDetachmentsForFaction,
     getSelectedDetachments,

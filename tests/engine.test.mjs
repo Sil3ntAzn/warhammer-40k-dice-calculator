@@ -2932,4 +2932,117 @@ test('37. 100% Unique Knights (23/23 IK + 20/20 CK), 69 New Variant Sprites, Vis
   }
 });
 
+test('38. Official 11th Ed Detachment Battleline Grants (Runt Swarm 6x Gretchin, All 20 Detachments & Warlord-Conditional Grants)', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const catMap = new Map(fullRoster.map((u) => [u.id, u]));
+  const byFacName = (fac, nm) => fullRoster.find((u) => u.faction === fac && u.name.toLowerCase() === nm.toLowerCase());
+  const detByFacName = (fac, nm) => CODEX.DETACHMENTS.find((d) => d.faction === fac && d.name.toLowerCase() === nm.toLowerCase());
+
+  // 1. All 20 official Battleline-granting detachments parsed cleanly into CODEX.DETACHMENTS
+  const blDets = CODEX.DETACHMENTS.filter((d) => Array.isArray(d.battlelineGrants) && d.battlelineGrants.length > 0);
+  assert.equal(blDets.length, 20, `Expected 20 official 11th Ed Battleline-granting detachments, got ${blDets.length}`);
+
+  // 2. Orks — Runt Swarm: Gretchin gains BATTLELINE (max 6 valid, 7 invalid; non-Runt Swarm max 3!)
+  const runtSwarm = detByFacName('Orks', 'Runt Swarm');
+  const warHorde = detByFacName('Orks', 'War Horde');
+  const taktikal = detByFacName('Orks', 'Taktikal Brigade');
+  const gretchin = byFacName('Orks', 'Gretchin');
+  const stormboyz = byFacName('Orks', 'Stormboyz');
+  const warboss = byFacName('Orks', 'Warboss');
+  assert.ok(runtSwarm && warHorde && taktikal && gretchin && stormboyz && warboss, 'Ork test detachments & units must exist');
+
+  const mkGretchinArmy = (detIds, count, extraEntries = []) => ({
+    id: 'test-runt-swarm', name: 'Runt Swarm Test', faction: 'Orks', battleSize: 'strike-force',
+    detachmentId: detIds[0], detachmentIds: detIds,
+    entries: [
+      { entryId: 'e-wl', unitId: warboss.id, models: 1, isWarlord: true, enhancementId: null, attachedToEntryId: null },
+      ...Array.from({ length: count }, (_, i) => ({
+        entryId: `e-grot-${i}`, unitId: gretchin.id, models: 11, isWarlord: false, enhancementId: null, attachedToEntryId: null
+      })),
+      ...extraEntries
+    ]
+  });
+
+  // 6x Gretchin in Runt Swarm = 100% VALID!
+  const army6Runt = mkGretchinArmy([runtSwarm.id], 6);
+  const v6Runt = ARMY_BUILDER.validateArmy(army6Runt, catMap, CODEX);
+  assert.equal(v6Runt.valid, true, `6x Gretchin in Runt Swarm must be 100% valid (got issues: ${v6Runt.issues.join('; ')})`);
+  assert.equal(ARMY_BUILDER.classifyEffectiveUnitRole(gretchin, army6Runt, CODEX, catMap), 'battleline', 'Gretchin must classify as battleline in Runt Swarm');
+  assert.equal(ARMY_BUILDER.getUnitMaxCopies(gretchin, army6Runt, CODEX, catMap).max, 6, 'Gretchin max copies in Runt Swarm must be 6');
+  const txtExport = ARMY_BUILDER.formatArmyExportText(army6Runt, catMap, CODEX);
+  assert.ok(txtExport.includes('BATTLELINE\n\nGretchin'), 'Exported 40K list must group Gretchin under BATTLELINE in Runt Swarm');
+
+  // 7x Gretchin in Runt Swarm = INVALID (>6)!
+  const v7Runt = ARMY_BUILDER.validateArmy(mkGretchinArmy([runtSwarm.id], 7), catMap, CODEX);
+  assert.equal(v7Runt.valid, false, '7x Gretchin in Runt Swarm must fail max 6 Battleline limit');
+  assert.ok(v7Runt.issues.some((x) => /7\/6/.test(x) && /Runt Swarm/i.test(x)), `Expected 7/6 Runt Swarm limit message, got: ${v7Runt.issues.join('; ')}`);
+
+  // 4x Gretchin in War Horde (no Runt Swarm) = INVALID (>3)!
+  const v4Horde = ARMY_BUILDER.validateArmy(mkGretchinArmy([warHorde.id], 4), catMap, CODEX);
+  assert.equal(v4Horde.valid, false, '4x Gretchin in War Horde must fail Rule of 3');
+  assert.ok(v4Horde.issues.some((x) => /4\/3/.test(x)), `Expected 4/3 Rule of 3 message, got: ${v4Horde.issues.join('; ')}`);
+
+  // Multi-Detachment 11th Ed stacking: Runt Swarm + Taktikal Brigade grants Battleline (max 6) to BOTH Gretchin AND Stormboyz!
+  const stormEntries = Array.from({ length: 5 }, (_, i) => ({
+    entryId: `e-sb-${i}`, unitId: stormboyz.id, models: 5, isWarlord: false, enhancementId: null, attachedToEntryId: null
+  }));
+  const vStacked = ARMY_BUILDER.validateArmy(mkGretchinArmy([runtSwarm.id, taktikal.id], 6, stormEntries), catMap, CODEX);
+  assert.equal(vStacked.valid, true, `6x Gretchin + 5x Stormboyz in Runt Swarm + Taktikal Brigade must be valid (got: ${vStacked.issues.join('; ')})`);
+
+  // 3. Conditional Warlord Grant: Astra Militarum — Bridgehead Strike (Tempestus Scions max 6 ONLY with Militarum Tempestus Officer Warlord!)
+  const bridgehead = detByFacName('Astra Militarum', 'Bridgehead Strike');
+  const scions = byFacName('Astra Militarum', 'Tempestus Scions');
+  const mtCmd = byFacName('Astra Militarum', 'Militarum Tempestus Command Squad');
+  const castellan = byFacName('Astra Militarum', 'Cadian Castellan');
+  assert.ok(bridgehead && scions && mtCmd && castellan, 'Bridgehead Strike test units must exist');
+
+  const mkBridge = (wlUnit, scionCnt) => ({
+    id: 'test-bridge', name: 'Bridgehead Test', faction: 'Astra Militarum', battleSize: 'strike-force',
+    detachmentId: bridgehead.id, detachmentIds: [bridgehead.id],
+    entries: [
+      { entryId: 'e-wl', unitId: wlUnit.id, models: wlUnit.models || 1, isWarlord: true, enhancementId: null, attachedToEntryId: null },
+      ...Array.from({ length: scionCnt }, (_, i) => ({
+        entryId: `e-sc-${i}`, unitId: scions.id, models: 5, isWarlord: false, enhancementId: null, attachedToEntryId: null
+      }))
+    ]
+  });
+  const vBridgeOk = ARMY_BUILDER.validateArmy(mkBridge(mtCmd, 6), catMap, CODEX);
+  assert.equal(vBridgeOk.valid, true, `6x Tempestus Scions with Militarum Tempestus Command Squad Warlord must be valid (got: ${vBridgeOk.issues.join('; ')})`);
+  const vBridgeNoWl = ARMY_BUILDER.validateArmy(mkBridge(castellan, 4), catMap, CODEX);
+  assert.equal(vBridgeNoWl.valid, false, '4x Tempestus Scions with non-Tempestus Warlord must fail Rule of 3');
+  assert.ok(vBridgeNoWl.issues.some((x) => /Bridgehead Strike/i.test(x) && /Warlord/i.test(x)), `Must give Bridgehead Strike Warlord guidance, got: ${vBridgeNoWl.issues.join('; ')}`);
+
+  // 4. Keyword-Based Grants (Armigers in Spearhead-At-Arms, War Dogs in Houndpack Lance) & Exact Name Guard (Troupe vs Troupe Master!)
+  const spearhead = detByFacName('Imperial Knights', 'Spearhead-At-Arms');
+  const warglaive = byFacName('Imperial Knights', 'Armiger Warglaive');
+  const paladin = byFacName('Imperial Knights', 'Knight Paladin');
+  const ikArmy = {
+    id: 'test-ik-arm', name: 'Armiger Spam', faction: 'Imperial Knights', battleSize: 'strike-force',
+    detachmentId: spearhead.id, detachmentIds: [spearhead.id],
+    entries: [
+      { entryId: 'e-wl', unitId: paladin.id, models: 1, isWarlord: true },
+      ...Array.from({ length: 6 }, (_, i) => ({ entryId: `e-arm-${i}`, unitId: warglaive.id, models: 1 }))
+    ]
+  };
+  assert.equal(ARMY_BUILDER.getUnitMaxCopies(warglaive, ikArmy, CODEX, catMap).max, 6, 'Armiger Warglaive must get max 6 in Spearhead-At-Arms');
+  assert.equal(ARMY_BUILDER.getUnitMaxCopies(paladin, ikArmy, CODEX, catMap).max, 3, 'Knight Paladin must remain max 3 in Spearhead-At-Arms');
+
+  const houndpack = detByFacName('Chaos Knights', 'Houndpack Lance');
+  const brigand = byFacName('Chaos Knights', 'War Dog Brigand');
+  const ckArmy = { id: 'test-ck-hd', faction: 'Chaos Knights', detachmentId: houndpack.id, detachmentIds: [houndpack.id], entries: [] };
+  assert.equal(ARMY_BUILDER.getUnitMaxCopies(brigand, ckArmy, CODEX, catMap).max, 6, 'War Dog Brigand must get max 6 in Houndpack Lance');
+
+  const ghosts = detByFacName('Aeldari', 'Ghosts of the Webway');
+  const troupe = byFacName('Aeldari', 'Troupe');
+  const troupeMaster = byFacName('Aeldari', 'Troupe Master');
+  const aelArmy = { id: 'test-ael-gw', faction: 'Aeldari', detachmentId: ghosts.id, detachmentIds: [ghosts.id], entries: [] };
+  assert.equal(ARMY_BUILDER.getUnitMaxCopies(troupe, aelArmy, CODEX, catMap).max, 6, 'Troupe must get max 6 in Ghosts of the Webway');
+  assert.equal(ARMY_BUILDER.getUnitMaxCopies(troupeMaster, aelArmy, CODEX, catMap).max, 3, 'Troupe Master must NOT falsely inherit Troupe Battleline max 6');
+
+  const krootPack = detByFacName("T'au Empire", 'Kroot Hunting Pack');
+  const krootCarn = byFacName("T'au Empire", 'Kroot Carnivores');
+  const tauArmy = { id: 'test-tau-khp', faction: "T'au Empire", detachmentId: krootPack.id, detachmentIds: [krootPack.id], entries: [] };
+  assert.equal(ARMY_BUILDER.getUnitMaxCopies(krootCarn, tauArmy, CODEX, catMap).max, 6, 'Kroot Carnivores must get max 6 in Kroot Hunting Pack');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);
