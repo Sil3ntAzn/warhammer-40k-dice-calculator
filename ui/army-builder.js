@@ -2971,15 +2971,184 @@
                           </div>
                         ` : ''}
 
-                        <div class="bf-mini-weapons">
-                          ${(displayUnit.weapons || []).filter((w) => w.active && w.count > 0).map((w) => `
-                            <div class="bf-mw-row">
-                              <span class="phase-tag ${w.phase === 'shooting' ? 'shoot' : 'fight'}">${w.phase === 'shooting' ? 'R' : 'M'}</span>
-                              <strong>${w.count > 1 ? `${w.count}× ` : ''}${esc(w.name)}</strong>
-                              <span class="bf-mw-nums">${esc(w.range)} · A${esc(w.A)} · ${w.skill ? w.skill + '+' : 'Auto'} · S${w.S} · AP${w.AP} · D${esc(w.D)}</span>
+                        ${(() => {
+                          const allWs = displayUnit.weapons || [];
+                          const splitProf = (nm) => {
+                            const m = String(nm || '').trim().match(/^(.+?)\s+[—–-]\s+(.+)$/);
+                            return (!m || m[1].trim().length < 3) ? { base: String(nm || '').trim(), profile: null } : { base: m[1].trim(), profile: m[2].trim() };
+                          };
+                          const isDiceStr = (v) => /\d*D\d+/i.test(String(v == null ? '' : v));
+                          const fmtStat = (v, kind) => {
+                            const s = String(v == null ? '' : v);
+                            if (isDiceStr(s)) {
+                              return `<span class="w40k-dice-chip" title="Random dice roll (${esc(s)}) — NOT a flat number!">${esc(s)}</span>`;
+                            }
+                            return `<span class="w40k-flat-num" title="${kind === 'D' ? `Flat ${esc(s)} Damage` : ''}">${esc(s)}</span>`;
+                          };
+                          const fmtAbil = (a) => {
+                            if (!a || !a.id) return '';
+                            if (a.id === 'ANTI') return `ANTI-${a.keyword || ''} ${a.value || 4}+`;
+                            return `${a.id}${a.value != null && a.value !== '' ? ' ' + a.value : ''}${a.condition ? ' (' + a.condition + ')' : ''}`;
+                          };
+                          // Keep every active equipped weapon PLUS all alternate Strike/Sweep / Standard/Supercharge profiles sharing the same base weapon!
+                          const activeBaseSet = new Set();
+                          for (const w of allWs) {
+                            if (w.active && w.count > 0) {
+                              const sp = splitProf(w.name);
+                              if (sp.profile) activeBaseSet.add(`${w.phase}|${sp.base.toLowerCase()}`);
+                            }
+                          }
+                          const shownWs = allWs.filter((w) => {
+                            if (w.active && w.count > 0) return true;
+                            const sp = splitProf(w.name);
+                            return Boolean(sp.profile && activeBaseSet.has(`${w.phase}|${sp.base.toLowerCase()}`));
+                          });
+
+                          const renderBfPhaseTable = (phase) => {
+                            const list = shownWs.filter((w) => w.phase === phase);
+                            if (!list.length) return '';
+                            const isRanged = phase === 'shooting';
+                            // Group Strike/Sweep & Standard/Supercharge siblings cleanly
+                            const parsed = list.map((w) => ({ w, ...splitProf(w.name) }));
+                            const used = new Set();
+                            const blocks = [];
+                            for (let i = 0; i < parsed.length; i++) {
+                              if (used.has(i)) continue;
+                              const cur = parsed[i];
+                              if (cur.profile) {
+                                const sibs = [cur];
+                                used.add(i);
+                                for (let j = i + 1; j < parsed.length; j++) {
+                                  if (!used.has(j) && parsed[j].profile && parsed[j].base.toLowerCase() === cur.base.toLowerCase()) {
+                                    sibs.push(parsed[j]);
+                                    used.add(j);
+                                  }
+                                }
+                                if (sibs.length >= 2) {
+                                  blocks.push({ isGroup: true, title: cur.base, items: sibs });
+                                  continue;
+                                }
+                              }
+                              used.add(i);
+                              blocks.push({ isGroup: false, item: cur });
+                            }
+                            return `
+                              <div class="w40k-sheet-section bf-sheet-section">
+                                <div class="w40k-sheet-bar ${isRanged ? 'ranged' : 'melee'}">
+                                  <span class="w40k-sheet-bar-title">${isRanged ? '🎯 RANGED WEAPONS' : '⚔️ MELEE WEAPONS'}</span>
+                                  <span class="w40k-sheet-bar-hint">Flat <strong>3</strong> ≠ Dice <span class="w40k-dice-chip mini">D3</span></span>
+                                </div>
+                                <div class="weapon-table-wrap w40k-table-wrap">
+                                  <table class="weapon-table w40k-weapon-table bf-w40k-table">
+                                    <thead>
+                                      <tr>
+                                        <th>Weapon</th>
+                                        <th class="num">Range</th>
+                                        <th class="num">A</th>
+                                        <th class="num">${isRanged ? 'BS' : 'WS'}</th>
+                                        <th class="num">S</th>
+                                        <th class="num">AP</th>
+                                        <th class="num">D</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      ${blocks.map((blk) => {
+                                        if (blk.isGroup) {
+                                          const qty = Math.max(1, Number((blk.items.find((x) => x.w.active) || blk.items[0]).w.count) || 1);
+                                          return `
+                                            <tr class="w40k-pg-header is-equipped">
+                                              <td colspan="7">
+                                                <div class="w40k-pg-title-row">
+                                                  <strong class="w40k-pg-name">${qty > 1 ? `${qty}× ` : ''}${esc(blk.title)}</strong>
+                                                  <span class="w40k-pg-pill">MULTI-PROFILE</span>
+                                                </div>
+                                              </td>
+                                            </tr>
+                                            ${blk.items.map(({ w, profile }) => `
+                                              <tr class="w40k-pg-subrow is-selected">
+                                                <td>
+                                                  <div class="bf-w40k-name"><span class="w40k-arrow">➤</span> <strong>${esc(profile)}</strong></div>
+                                                  ${(w.abilities && w.abilities.length) ? `<div class="bf-w40k-abs">${w.abilities.map((a) => `<span class="bf-w40k-ab-tag">[${esc(fmtAbil(a))}]</span>`).join('')}</div>` : ''}
+                                                </td>
+                                                <td class="num w40k-rng-cell">${esc(w.range)}</td>
+                                                <td class="num">${fmtStat(w.A, 'A')}</td>
+                                                <td class="num">${w.skill ? `${w.skill}+` : 'N/A'}</td>
+                                                <td class="num">${w.S}</td>
+                                                <td class="num">${w.AP}</td>
+                                                <td class="num">${fmtStat(w.D, 'D')}</td>
+                                              </tr>
+                                            `).join('')}
+                                          `;
+                                        }
+                                        const w = blk.item.w;
+                                        return `
+                                          <tr>
+                                            <td>
+                                              <div class="bf-w40k-name"><strong>${w.count > 1 ? `${w.count}× ` : ''}${esc(w.name)}</strong></div>
+                                              ${(w.abilities && w.abilities.length) ? `<div class="bf-w40k-abs">${w.abilities.map((a) => `<span class="bf-w40k-ab-tag">[${esc(fmtAbil(a))}]</span>`).join('')}</div>` : ''}
+                                            </td>
+                                            <td class="num w40k-rng-cell">${esc(w.range)}</td>
+                                            <td class="num">${fmtStat(w.A, 'A')}</td>
+                                            <td class="num">${w.skill ? `${w.skill}+` : 'N/A'}</td>
+                                            <td class="num">${w.S}</td>
+                                            <td class="num">${w.AP}</td>
+                                            <td class="num">${fmtStat(w.D, 'D')}</td>
+                                          </tr>
+                                        `;
+                                      }).join('')}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            `;
+                          };
+
+                          // Render ALL unit abilities (Core, Faction & every Datasheet/Wargear Ability!)
+                          const coreT = u.coreAbilities || [];
+                          const facT = u.factionAbilities || [];
+                          const unitAbs = (u.abilities || []).filter((ab) => ab && ab.name && !ab.isArmyRule);
+                          const seenBfAb = new Set();
+                          const dedupAbs = unitAbs.filter((ab) => {
+                            const k = String(ab.name).toLowerCase().trim();
+                            if (seenBfAb.has(k)) return false;
+                            seenBfAb.add(k);
+                            return true;
+                          });
+
+                          return `
+                            <div class="bf-mini-weapons">
+                              ${renderBfPhaseTable('shooting')}
+                              ${renderBfPhaseTable('fighting')}
                             </div>
-                          `).join('')}
-                        </div>
+                            ${(coreT.length || facT.length || dedupAbs.length) ? `
+                              <div class="w40k-ab-card bf-ab-card">
+                                <div class="w40k-ab-card-head">
+                                  <span>📜 ABILITIES (${dedupAbs.length})</span>
+                                  <span class="w40k-ab-card-sub">11th Edition Datasheet</span>
+                                </div>
+                                ${(coreT.length || facT.length) ? `
+                                  <div class="w40k-core-strip" style="margin:6px 8px 2px;">
+                                    ${coreT.length ? `<div class="w40k-core-line"><span class="w40k-core-lbl">CORE</span>${coreT.map((t) => `<span class="w40k-core-pill">${esc(t)}</span>`).join('')}</div>` : ''}
+                                    ${facT.length ? `<div class="w40k-core-line"><span class="w40k-core-lbl fac">FACTION</span>${facT.map((t) => `<span class="w40k-core-pill fac">${esc(t)}</span>`).join('')}</div>` : ''}
+                                  </div>
+                                ` : ''}
+                                ${dedupAbs.length ? `
+                                  <div class="w40k-ab-card-list">
+                                    ${dedupAbs.map((ab) => `
+                                      <div class="w40k-ab-row">
+                                        <div class="w40k-ab-row-title">
+                                          <strong>${esc(ab.name)}</strong>
+                                          ${ab.summary ? `<span class="ab-eff-pill">${esc(ab.summary)}</span>` : ''}
+                                        </div>
+                                        ${ab.description ? `<div class="w40k-ab-row-desc">${esc(ab.description)}</div>` : ''}
+                                      </div>
+                                    `).join('')}
+                                  </div>
+                                ` : ''}
+                              </div>
+                            ` : ''}
+                          `;
+                        })()}
                         ${ldrRule ? `
                           <div class="bf-attach-guide-box">
                             <div style="font-size:11.5px;margin-bottom:4px;">

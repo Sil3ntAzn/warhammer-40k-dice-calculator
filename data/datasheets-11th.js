@@ -109,7 +109,8 @@
       ],
       weapons: [
         { id: 'heavy-bolt-pistol', name: 'Heavy Bolt Pistol', phase: 'shooting', range: '18"', A: '1', skill: 3, S: 5, AP: -1, D: '1', count: 4, active: true, abilities: [{ id: 'CLOSE-QUARTERS' }] },
-        { id: 'sgt-plasma-super', name: 'Plasma Pistol — Supercharge (Sgt)', phase: 'shooting', range: '12"', A: '1', skill: 3, S: 8, AP: -3, D: '2', count: 1, active: true, abilities: [{ id: 'CLOSE-QUARTERS' }, { id: 'HAZARDOUS' }] },
+        { id: 'sgt-plasma-super', name: 'Plasma Pistol — Supercharge (Sgt)', phase: 'shooting', range: '12"', A: '1', skill: 3, S: 8, AP: -3, D: '2', count: 1, active: true, profileGroup: 'sgt-plasma', abilities: [{ id: 'CLOSE-QUARTERS' }, { id: 'HAZARDOUS' }] },
+        { id: 'sgt-plasma-std', name: 'Plasma Pistol — Standard (Sgt)', phase: 'shooting', range: '12"', A: '1', skill: 3, S: 7, AP: -2, D: '1', count: 1, active: false, profileGroup: 'sgt-plasma', abilities: [{ id: 'CLOSE-QUARTERS' }] },
         { id: 'astartes-chainsword', name: 'Astartes Chainsword', phase: 'fighting', range: 'Melee', A: '4', skill: 3, S: 5, AP: -1, D: '1', count: 4, active: true, abilities: [] },
         { id: 'sgt-pf-assault', name: 'Power Fist (Sergeant)', phase: 'fighting', range: 'Melee', A: '3', skill: 3, S: 8, AP: -2, D: '2', count: 1, active: true, abilities: [] }
       ]
@@ -157,9 +158,11 @@
         { id: 'term-storm-bolter', name: 'Storm Bolter', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 4, AP: 0, D: '1', count: 4, active: true, abilities: [{ id: 'RAPID FIRE', value: 2 }] },
         { id: 'term-assault-cannon', name: 'Assault Cannon', phase: 'shooting', range: '24"', A: '6', skill: 3, S: 6, AP: 0, D: '1', count: 1, active: true, abilities: [{ id: 'SUSTAINED HITS', value: 1 }] },
         { id: 'term-heavy-flamer', name: 'Heavy Flamer', phase: 'shooting', range: '12"', A: 'D6', skill: null, S: 5, AP: -1, D: '1', count: 1, active: false, abilities: [{ id: 'IGNORES COVER' }, { id: 'TORRENT' }] },
-        { id: 'term-cyclone-krak', name: 'Cyclone Missile — Krak', phase: 'shooting', range: '36"', A: '2', skill: 3, S: 9, AP: -2, D: 'D3', count: 1, active: false, abilities: [] },
+        { id: 'term-cyclone-krak', name: 'Cyclone Missile Launcher — Krak', phase: 'shooting', range: '36"', A: '2', skill: 3, S: 10, AP: -2, D: 'D3+3', count: 1, active: false, profileGroup: 'term-cyclone', abilities: [] },
+        { id: 'term-cyclone-frag', name: 'Cyclone Missile Launcher — Frag', phase: 'shooting', range: '36"', A: '8', skill: 3, S: 4, AP: -1, D: '1', count: 1, active: false, profileGroup: 'term-cyclone', abilities: [{ id: 'BLAST', value: 2 }] },
         { id: 'term-power-fist', name: 'Power Fist', phase: 'fighting', range: 'Melee', A: '3', skill: 3, S: 8, AP: -2, D: '2', count: 5, active: true, abilities: [] },
-        { id: 'term-chainfist', name: 'Chainfist', phase: 'fighting', range: 'Melee', A: '3', skill: 4, S: 8, AP: -2, D: '2', count: 5, active: false, abilities: [{ id: 'ANTI', keyword: 'VEHICLE', value: 3 }] }
+        { id: 'term-chainfist', name: 'Chainfist — Hunter', phase: 'fighting', range: 'Melee', A: '3', skill: 3, S: 12, AP: -2, D: '3', count: 5, active: false, profileGroup: 'term-chainfist', abilities: [{ id: 'ANTI', keyword: 'VEHICLE', value: 3 }] },
+        { id: 'term-chainfist-std', name: 'Chainfist — Standard', phase: 'fighting', range: 'Melee', A: '2', skill: 4, S: 8, AP: -2, D: '2', count: 5, active: false, profileGroup: 'term-chainfist', abilities: [] }
       ]
     },
     {
@@ -281,7 +284,9 @@
         WAAAGH_DEF_ABILITY
       ],
       weapons: [
-        { id: 'fg-snazzgun', name: 'Snazzgun', phase: 'shooting', range: '24"', A: '3', skill: 4, S: 6, AP: -2, D: '2', count: 5, active: true, abilities: [{ id: 'HEAVY' }, { id: 'SUSTAINED HITS', value: 1 }] },
+        { id: 'fg-snazzgun', name: 'Snazzgun — Dakka', phase: 'shooting', range: '24"', A: '3', skill: 4, S: 6, AP: -1, D: '2', count: 5, active: true, profileGroup: 'fg-snazzgun', abilities: [{ id: 'LETHAL HITS', condition: 'non-MONSTER/VEHICLE' }, { id: 'SUSTAINED HITS', value: 1 }] },
+        { id: 'fg-snazzgun-cutta', name: 'Snazzgun — Cutta', phase: 'shooting', range: '12"', A: '1', skill: 4, S: 9, AP: -3, D: 'D3+2', count: 5, active: false, profileGroup: 'fg-snazzgun', abilities: [{ id: 'HAZARDOUS' }, { id: 'MELTA', value: 2 }] },
+        { id: 'fg-snazzgun-killshot', name: 'Snazzgun — Kill Shot', phase: 'shooting', range: '36"', A: '2', skill: 4, S: 8, AP: -2, D: '2', count: 5, active: false, profileGroup: 'fg-snazzgun', abilities: [{ id: 'HAZARDOUS' }] },
         { id: 'fg-choppa', name: 'Choppa', phase: 'fighting', range: 'Melee', A: '4', skill: 3, S: 5, AP: -1, D: '1', count: 5, active: true, abilities: [] }
       ]
     },
@@ -346,7 +351,8 @@
       weapons: [
         { id: 'csm-boltgun', name: 'Boltgun', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 5, AP: -1, D: '1', count: 0, active: false, abilities: [] },
         { id: 'csm-bolt-pistol', name: 'Bolt Pistol', phase: 'shooting', range: '12"', A: '1', skill: 3, S: 4, AP: 0, D: '1', count: 4, active: true, abilities: [{ id: 'CLOSE-QUARTERS' }] },
-        { id: 'csm-plasma-super', name: 'Plasma Gun — Supercharge', phase: 'shooting', range: '24"', A: '1', skill: 3, S: 8, AP: -3, D: '2', count: 0, active: false, abilities: [{ id: 'HAZARDOUS' }, { id: 'RAPID FIRE', value: 1 }] },
+        { id: 'csm-plasma-super', name: 'Plasma Gun — Supercharge', phase: 'shooting', range: '24"', A: '1', skill: 3, S: 8, AP: -3, D: '2', count: 0, active: false, profileGroup: 'csm-plasma', abilities: [{ id: 'HAZARDOUS' }, { id: 'RAPID FIRE', value: 1 }] },
+        { id: 'csm-plasma-std', name: 'Plasma Gun — Standard', phase: 'shooting', range: '24"', A: '1', skill: 3, S: 7, AP: -2, D: '1', count: 0, active: false, profileGroup: 'csm-plasma', abilities: [{ id: 'RAPID FIRE', value: 1 }] },
         { id: 'csm-lascannon', name: 'Lascannon', phase: 'shooting', range: '48"', A: '1', skill: 4, S: 12, AP: -3, D: 'D6+1', count: 1, active: true, abilities: [{ id: 'HEAVY' }] },
         { id: 'csm-chainsword', name: 'Astartes Chainsword', phase: 'fighting', range: 'Melee', A: '4', skill: 3, S: 5, AP: -1, D: '1', count: 2, active: true, abilities: [] },
         { id: 'csm-heavy-melee', name: 'Heavy Melee Weapon', phase: 'fighting', range: 'Melee', A: '3', skill: 3, S: 8, AP: -2, D: '2', count: 2, active: true, abilities: [] }
@@ -413,7 +419,8 @@
       ],
       weapons: [
         { id: 'we-bp', name: 'Bolt Pistol', phase: 'shooting', range: '12"', A: '1', skill: 4, S: 5, AP: -1, D: '1', count: 4, active: true, abilities: [{ id: 'CLOSE-QUARTERS' }] },
-        { id: 'we-plasma', name: 'Plasma Pistol — Supercharge', phase: 'shooting', range: '12"', A: '1', skill: 4, S: 8, AP: -3, D: '2', count: 1, active: true, abilities: [{ id: 'CLOSE-QUARTERS' }, { id: 'HAZARDOUS' }] },
+        { id: 'we-plasma', name: 'Plasma Pistol — Supercharge', phase: 'shooting', range: '12"', A: '1', skill: 4, S: 8, AP: -3, D: '2', count: 1, active: true, profileGroup: 'we-plasma', abilities: [{ id: 'CLOSE-QUARTERS' }, { id: 'HAZARDOUS' }] },
+        { id: 'we-plasma-std', name: 'Plasma Pistol — Standard', phase: 'shooting', range: '12"', A: '1', skill: 4, S: 7, AP: -2, D: '1', count: 1, active: false, profileGroup: 'we-plasma', abilities: [{ id: 'CLOSE-QUARTERS' }] },
         { id: 'we-chainblade', name: 'Berzerker Chainblade', phase: 'fighting', range: 'Melee', A: '4', skill: 3, S: 5, AP: -1, D: '1', count: 4, active: true, abilities: [] },
         { id: 'we-evisc', name: 'Khornate Eviscerator', phase: 'fighting', range: 'Melee', A: '3', skill: 3, S: 8, AP: -2, D: '2', count: 1, active: true, abilities: [] }
       ]
@@ -584,7 +591,8 @@
       ],
       weapons: [
         { id: 'am-lasgun', name: 'Lasgun', phase: 'shooting', range: '24"', A: '1', skill: 4, S: 3, AP: 0, D: '1', count: 7, active: true, abilities: [{ id: 'RAPID FIRE', value: 1 }] },
-        { id: 'am-plasma', name: 'Plasma Gun — Supercharge', phase: 'shooting', range: '24"', A: '1', skill: 4, S: 8, AP: -3, D: '2', count: 1, active: true, abilities: [{ id: 'HAZARDOUS' }, { id: 'RAPID FIRE', value: 1 }] },
+        { id: 'am-plasma', name: 'Plasma Gun — Supercharge', phase: 'shooting', range: '24"', A: '1', skill: 4, S: 8, AP: -3, D: '2', count: 1, active: true, profileGroup: 'am-plasma', abilities: [{ id: 'HAZARDOUS' }, { id: 'RAPID FIRE', value: 1 }] },
+        { id: 'am-plasma-std', name: 'Plasma Gun — Standard', phase: 'shooting', range: '24"', A: '1', skill: 4, S: 7, AP: -2, D: '1', count: 1, active: false, profileGroup: 'am-plasma', abilities: [{ id: 'RAPID FIRE', value: 1 }] },
         { id: 'am-melta', name: 'Meltagun', phase: 'shooting', range: '12"', A: '1', skill: 4, S: 9, AP: -4, D: 'D6', count: 1, active: true, abilities: [{ id: 'MELTA', value: 2 }] },
         { id: 'am-ccw', name: 'Close Combat Weapon', phase: 'fighting', range: 'Melee', A: '1', skill: 4, S: 3, AP: 0, D: '1', count: 10, active: true, abilities: [] }
       ]
@@ -675,7 +683,8 @@
       weapons: [
         { id: 'sk-galv', name: 'Galvanic Rifle', phase: 'shooting', range: '30"', A: '2', skill: 4, S: 4, AP: 0, D: '1', count: 7, active: true, abilities: [] },
         { id: 'sk-arc', name: 'Arc Rifle', phase: 'shooting', range: '30"', A: '1', skill: 4, S: 8, AP: -1, D: 'D3', count: 1, active: true, abilities: [{ id: 'ANTI', keyword: 'VEHICLE', value: 4 }, { id: 'DEVASTATING WOUNDS' }, { id: 'RAPID FIRE', value: 1 }] },
-        { id: 'sk-plasma', name: 'Plasma Caliver — Supercharge', phase: 'shooting', range: '30"', A: '2', skill: 4, S: 8, AP: -3, D: '2', count: 1, active: true, abilities: [{ id: 'HAZARDOUS' }] },
+        { id: 'sk-plasma', name: 'Plasma Caliver — Supercharge', phase: 'shooting', range: '30"', A: '2', skill: 4, S: 8, AP: -3, D: '2', count: 1, active: true, profileGroup: 'sk-plasma', abilities: [{ id: 'HAZARDOUS' }] },
+        { id: 'sk-plasma-std', name: 'Plasma Caliver — Standard', phase: 'shooting', range: '30"', A: '2', skill: 4, S: 7, AP: -2, D: '1', count: 1, active: false, profileGroup: 'sk-plasma', abilities: [] },
         { id: 'sk-arquebus', name: 'Transuranic Arquebus', phase: 'shooting', range: '36"', A: '1', skill: 4, S: 7, AP: -2, D: 'D3', count: 1, active: true, abilities: [{ id: 'HEAVY' }, { id: 'PRECISION' }] },
         { id: 'sk-ccw', name: 'Close Combat Weapon', phase: 'fighting', range: 'Melee', A: '1', skill: 4, S: 3, AP: 0, D: '1', count: 10, active: true, abilities: [] }
       ]
@@ -726,7 +735,9 @@
         { id: 'ik-rfbc', name: 'Rapid-Fire Battle Cannon', phase: 'shooting', range: '72"', A: 'D6+3', skill: 3, S: 10, AP: -1, D: '3', count: 1, active: true, abilities: [{ id: 'BLAST', value: 1 }, { id: 'RAPID FIRE', value: 'D6+3' }] },
         { id: 'ik-meltagun', name: 'Meltagun (Hull)', phase: 'shooting', range: '12"', A: '1', skill: 3, S: 9, AP: -4, D: 'D6', count: 1, active: true, abilities: [{ id: 'MELTA', value: 2 }] },
         { id: 'ik-chainsword-strike', name: 'Reaper Chainsword — Strike', phase: 'fighting', range: 'Melee', A: '5', skill: 3, S: 14, AP: -4, D: '6', count: 1, active: true, profileGroup: 'ik-m', abilities: [] },
-        { id: 'ik-chainsword-sweep', name: 'Reaper Chainsword — Sweep', phase: 'fighting', range: 'Melee', A: '15', skill: 3, S: 9, AP: -3, D: '2', count: 1, active: false, profileGroup: 'ik-m', abilities: [] }
+        { id: 'ik-chainsword-sweep', name: 'Reaper Chainsword — Sweep', phase: 'fighting', range: 'Melee', A: '15', skill: 3, S: 9, AP: -3, D: '2', count: 1, active: false, profileGroup: 'ik-m', abilities: [] },
+        { id: 'ik-gauntlet-strike', name: 'Thunderstrike Gauntlet — Strike', phase: 'fighting', range: 'Melee', A: '5', skill: 3, S: 20, AP: -3, D: '8', count: 1, active: false, profileGroup: 'ik-m', abilities: [] },
+        { id: 'ik-gauntlet-sweep', name: 'Thunderstrike Gauntlet — Sweep', phase: 'fighting', range: 'Melee', A: '10', skill: 3, S: 10, AP: -2, D: '3', count: 1, active: false, profileGroup: 'ik-m', abilities: [] }
       ]
     },
 
@@ -820,7 +831,8 @@
       ],
       weapons: [
         { id: 'inc-klaive', name: 'Klaive', phase: 'fighting', range: 'Melee', A: '3', skill: 3, S: 4, AP: -2, D: '2', count: 4, active: true, abilities: [] },
-        { id: 'inc-demi', name: 'Demiklaives — Dual (Klaivex)', phase: 'fighting', range: 'Melee', A: '6', skill: 3, S: 4, AP: -2, D: '1', count: 1, active: true, abilities: [{ id: 'TWIN-LINKED' }] }
+        { id: 'inc-demi', name: 'Demiklaives — Dual Blades (Klaivex)', phase: 'fighting', range: 'Melee', A: '6', skill: 3, S: 4, AP: -2, D: '1', count: 1, active: true, profileGroup: 'inc-demi', abilities: [{ id: 'TWIN-LINKED' }] },
+        { id: 'inc-demi-single', name: 'Demiklaives — Single Blade (Klaivex)', phase: 'fighting', range: 'Melee', A: '4', skill: 3, S: 5, AP: -2, D: '2', count: 1, active: false, profileGroup: 'inc-demi', abilities: [] }
       ]
     },
 
@@ -984,7 +996,8 @@
         { id: 'rt-nova', name: 'Nova Charge (Devastating Wounds)', role: 'attacker', phase: 'shooting', defaultActive: false, description: 'Once per battle: main weapon gains [DEVASTATING WOUNDS].', effect: { grantAbility: { id: 'DEVASTATING WOUNDS' } } }
       ],
       weapons: [
-        { id: 'rt-ion-over', name: 'Ion Accelerator — Overcharge', phase: 'shooting', range: '72"', A: '6', skill: 4, S: 8, AP: -3, D: '4', count: 1, active: true, profileGroup: 'rt-main', abilities: [{ id: 'HAZARDOUS' }] },
+        { id: 'rt-ion-over', name: 'Ion Accelerator — Supercharge', phase: 'shooting', range: '72"', A: '6', skill: 4, S: 10, AP: -3, D: '4', count: 1, active: true, profileGroup: 'rt-main', abilities: [{ id: 'HAZARDOUS' }] },
+        { id: 'rt-ion-std', name: 'Ion Accelerator — Standard', phase: 'shooting', range: '72"', A: '6', skill: 4, S: 9, AP: -2, D: '3', count: 1, active: false, profileGroup: 'rt-main', abilities: [] },
         { id: 'rt-burst', name: 'Heavy Burst Cannon', phase: 'shooting', range: '36"', A: '12', skill: 4, S: 6, AP: -1, D: '2', count: 1, active: false, profileGroup: 'rt-main', abilities: [] },
         { id: 'rt-plasma', name: 'Twin Plasma Rifle', phase: 'shooting', range: '18"', A: '1', skill: 4, S: 8, AP: -3, D: '3', count: 1, active: true, abilities: [{ id: 'TWIN-LINKED' }] },
         { id: 'rt-fists', name: 'Riptide Fists', phase: 'fighting', range: 'Melee', A: '6', skill: 5, S: 6, AP: 0, D: '2', count: 1, active: true, abilities: [] }
@@ -1107,6 +1120,7 @@
       const matchedExisting = u.abilities.find((a) => {
         const nm = String(a.name || '').toLowerCase();
         if (nm.includes(tFullPrefix)) return true;
+        if (t.id === 'tyranid-synapse' && nm.startsWith('synapse')) return true;
         if (tKey.length >= 6 && nm.includes(tKey) && !t.id.startsWith('oath-') && !t.id.startsWith('dark-pacts-') && !t.id.startsWith('khorne-') && !t.id.startsWith('katah-') && !t.id.startsWith('nurgles-gift') && !t.id.startsWith('am-order-') && !t.id.startsWith('ts-')) {
           return true;
         }

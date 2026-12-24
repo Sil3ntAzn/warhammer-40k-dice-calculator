@@ -6132,3 +6132,352 @@ html, body {
   padding: 8px 10px;
   margin-top: 10px;
 }
+
+/* =========================================================================
+   OFFICIAL WARHAMMER 40K APP DATASHEET STYLING (RANGED/MELEE, ➤ PROFILES,
+   UNAMBIGUOUS FLAT 3 VS DICE D3 CHIPS, CORE/FACTION & DATASHEET ABILITIES)
+   ========================================================================= */
+.w40k-core-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.8), var(--card-subtle));
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--brass);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+.w40k-core-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.w40k-core-lbl {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.18);
+  color: var(--fg);
+  border: 1px solid var(--border-strong);
+}
+.w40k-core-lbl.fac {
+  background: rgba(212, 166, 74, 0.2);
+  color: var(--primary);
+  border-color: rgba(212, 166, 74, 0.5);
+}
+.w40k-core-pill {
+  font-size: 11px;
+  font-weight: 750;
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.1);
+  color: var(--info);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+}
+.w40k-core-pill.fac {
+  background: rgba(234, 179, 8, 0.12);
+  color: var(--primary);
+  border-color: rgba(234, 179, 8, 0.38);
+}
+
+.w40k-ab-card {
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+.w40k-ab-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, rgba(30, 41, 59, 0.92), rgba(15, 23, 42, 0.85));
+  border-bottom: 1.5px solid var(--brass-dim);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: var(--primary);
+}
+.w40k-ab-card-sub {
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.w40k-ab-card-list {
+  display: flex;
+  flex-direction: column;
+  divide-y: 1px solid var(--border);
+  max-height: 240px;
+  overflow-y: auto;
+}
+.w40k-ab-row {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.w40k-ab-row:last-child { border-bottom: none; }
+.w40k-ab-row-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--fg);
+}
+.w40k-ab-row-desc {
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: var(--muted);
+}
+
+/* Official 40K App Ranged / Melee Weapon Sections */
+.w40k-sheet-section {
+  margin-bottom: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.w40k-sheet-section.phase-muted {
+  opacity: 0.62;
+}
+.w40k-sheet-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  border-bottom: 1.5px solid var(--brass-dim);
+}
+.w40k-sheet-bar.ranged {
+  background: linear-gradient(90deg, rgba(14, 116, 144, 0.34), rgba(15, 23, 42, 0.92));
+  color: #38bdf8;
+}
+.w40k-sheet-bar.melee {
+  background: linear-gradient(90deg, rgba(159, 18, 57, 0.34), rgba(15, 23, 42, 0.92));
+  color: #fb7185;
+}
+.w40k-sheet-bar-hint {
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.w40k-table-wrap {
+  border: none !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+}
+.w40k-weapon-table thead th {
+  background: rgba(15, 23, 42, 0.72);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 6px 5px;
+}
+.w40k-rng-cell {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Unambiguous Flat Number vs Dice Roll (D3 / D6) Chip! */
+.w40k-flat-num {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  color: var(--fg);
+}
+.w40k-dice-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  white-space: nowrap;
+  cursor: help;
+}
+.w40k-dice-chip.mini {
+  font-size: 9.5px;
+  padding: 0 4px;
+}
+
+/* Multi-Profile Weapon Group Header + ➤ Strike / Sweep Switcher Rows */
+.w40k-weapon-table tr.w40k-pg-header td {
+  background: linear-gradient(90deg, rgba(212, 166, 74, 0.14), rgba(30, 41, 59, 0.45));
+  border-top: 1px solid var(--border-strong);
+  border-bottom: 1px dashed var(--border);
+  padding: 6px 6px;
+}
+.w40k-weapon-table tr.w40k-pg-header.is-unequipped td {
+  opacity: 0.72;
+}
+.w40k-pg-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.w40k-pg-name {
+  font-size: 12.5px;
+  color: var(--fg);
+}
+.w40k-pg-pill {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(234, 179, 8, 0.16);
+  color: var(--primary);
+  border: 1px solid rgba(234, 179, 8, 0.4);
+}
+.w40k-pg-hint-cell {
+  font-size: 10.5px;
+  color: var(--muted);
+  text-align: right;
+  padding-right: 8px !important;
+}
+.w40k-weapon-table tr.w40k-pg-subrow td {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.w40k-weapon-table tr.w40k-pg-subrow.is-selected {
+  background: rgba(234, 179, 8, 0.07);
+}
+.w40k-weapon-table tr.w40k-pg-subrow.is-alt {
+  background: rgba(15, 23, 42, 0.35);
+  opacity: 0.92;
+}
+.w40k-weapon-table tr.w40k-pg-subrow.is-alt:hover {
+  background: rgba(56, 189, 248, 0.09);
+  opacity: 1;
+}
+.w40k-weapon-table tr.w40k-pg-subrow.is-group-off {
+  opacity: 0.56;
+}
+.w40k-profile-radio {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.w40k-profile-radio.active {
+  color: var(--primary);
+}
+.w40k-profile-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+.w40k-profile-btn:hover .w40k-prof-lbl {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.w40k-arrow {
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 900;
+}
+.w40k-active-tag {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(34, 197, 94, 0.18);
+  color: var(--success);
+  border: 1px solid rgba(34, 197, 94, 0.45);
+}
+.w40k-switch-tag {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+.w40k-qty-mirror {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Battle Forge 40K App Table Polish */
+.bf-sheet-section { margin-bottom: 6px; }
+.bf-w40k-table td { padding: 5px 5px !important; font-size: 11.5px; }
+.bf-w40k-name { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.bf-w40k-abs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.bf-w40k-ab-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 750;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.1);
+  color: var(--info);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+.bf-ab-card { margin-top: 6px; }
+
+/* Light Theme Refinements for 40K Datasheet Headers */
+:root[data-theme="light"] .w40k-ab-card-head,
+:root[data-theme="light"] .w40k-sheet-bar.ranged,
+:root[data-theme="light"] .w40k-sheet-bar.melee {
+  background: linear-gradient(90deg, #1e293b, #334155);
+}
+:root[data-theme="light"] .w40k-weapon-table thead th {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+:root[data-theme="light"] .w40k-dice-chip {
+  background: rgba(217, 119, 6, 0.16);
+  color: #b45309;
+  border-color: rgba(217, 119, 6, 0.5);
+}
+:root[data-theme="light"] .w40k-weapon-table tr.w40k-pg-subrow.is-alt {
+  background: rgba(241, 245, 249, 0.85);
+}

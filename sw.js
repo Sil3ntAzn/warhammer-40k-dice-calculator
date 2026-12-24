@@ -2,9 +2,9 @@
  * Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge
  * Offline-First Progressive Web App Service Worker
  * - Core app shell (HTML/CSS/JS/data): Network-First with cache fallback so updates apply immediately when online AND run 100% offline on phones!
- * - HD-2D PNG sprites & icons: Cache-First so 287 sprites load instantaneously on mobile after first view.
+ * - HD-2D PNG sprites & icons: Cache-First so 323 sprites load instantaneously on mobile after first view.
  */
-const CACHE_NAME = 'w40k-arena-detachments-strats-20261223';
+const CACHE_NAME = 'w40k-arena-323-sprites-20261224';
 
 const CORE_ASSETS = [
   './',
@@ -82,10 +82,10 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Navigation requests (including shared query URLs like ?v=arena&... or ?v=army&...):
-  // Network-first, falling back to cached ./index.html when offline!
+  // Network-first (revalidating HTTP cache), falling back to cached ./index.html when offline!
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((resp) => {
           if (resp && resp.ok) {
             const copy = resp.clone();
@@ -93,14 +93,14 @@ self.addEventListener('fetch', (event) => {
           }
           return resp;
         })
-        .catch(() => caches.match('./index.html').then((r) => r || caches.match('./')))
+        .catch(() => caches.match('./index.html', { ignoreSearch: true }).then((r) => r || caches.match('./')))
     );
     return;
   }
 
-  // Core scripts & CSS: Network-first with cache fallback
+  // Core scripts & CSS: Network-first (revalidating HTTP cache) with offline cache fallback
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then((resp) => {
         if (resp && resp.ok) {
           const copy = resp.clone();
@@ -108,6 +108,6 @@ self.addEventListener('fetch', (event) => {
         }
         return resp;
       })
-      .catch(() => caches.match(req))
+      .catch(() => caches.match(req, { ignoreSearch: true }))
   );
 });

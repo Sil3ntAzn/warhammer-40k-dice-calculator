@@ -507,7 +507,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "forgefiend"
         if "be'lakor" in n:
             return "daemon-belakor"
-        if "bloodthirster" in n or "skarbrand" in n or ("KHORNE" in kw and is_mon and wounds >= 12):
+        if "skarbrand" in n:
+            return "daemon-skarbrand"
+        if "bloodthirster" in n or ("KHORNE" in kw and is_mon and wounds >= 12):
             return "daemon-bloodthirster"
         if "great unclean" in n or "rotigus" in n or ("NURGLE" in kw and is_mon and wounds >= 12):
             return "daemon-great-unclean"
@@ -561,6 +563,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "daemon-fiend"
         if any(x in n for x in ("daemonette", "seeker")):
             return "daemon-daemonette"
+        if "lucius" in n:
+            return "ec-lucius"
         if any(x in n for x in ("noise", "kakophonist", "tormentor")):
             return "ec-noise-marine"
         return "ec-flawless-blade"
@@ -579,7 +583,15 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "sm-rhino"
         if is_veh:
             return "gladiator-tank"
-        if any(x in n for x in ("assassin", "vindicare", "eversor", "callidus", "culexus")):
+        if "vindicare" in n:
+            return "ia-vindicare"
+        if "eversor" in n:
+            return "ia-eversor"
+        if "callidus" in n:
+            return "ia-callidus"
+        if "culexus" in n:
+            return "ia-culexus"
+        if "assassin" in n:
             return "ia-assassin"
         if "grey knight" in n:
             return "grey-knight-term"
@@ -663,13 +675,21 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "da-azrael"
         if "dante" in n:
             return "ba-dante"
+        if "sanguinor" in n:
+            return "ba-sanguinor"
         if "mephiston" in n:
             return "ba-mephiston"
         if "helbrecht" in n:
             return "bt-helbrecht"
+        if "grimaldus" in n:
+            return "bt-grimaldus"
         if "logan grimnar" in n or "grimnar" in n:
             return "sw-logan-grimnar"
-        if is_walk or "dreadnought" in n or "invictor" in n:
+        if "ragnar" in n:
+            return "sm-ragnar"
+        if is_walk or "dreadnought" in n or "invictor" in n or "bjorn" in n:
+            if "bjorn" in n:
+                return "sw-bjorn"
             if "death company" in n:
                 return "ba-dc-dread"
             if "wulfen" in n or (faction == "Space Wolves" and "dreadnought" in n):
@@ -796,7 +816,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "ork-killa-kan"
         if is_walk or any(x in n for x in ("deff dread", "mega dread", "meka-dread")):
             return "deff-dread"
-        if any(x in n for x in ("squighog", "squigosaur", "mozrog")):
+        if "mozrog" in n or "beastboss on squigosaur" in n:
+            return "ork-mozrog"
+        if any(x in n for x in ("squighog", "squigosaur")):
             return "ork-squighog"
         if is_mounted or any(x in n for x in ("warbiker", "wartrike", "deffkopta", "wartrakk", "squigmobile", "wazdakka")):
             return "ork-warbiker"
@@ -846,7 +868,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "chaos-tank"
         if "daemon prince" in n:
             return "daemon-primarch-red"
-        if is_mounted or "biker" in n or "discordant" in n:
+        if "discordant" in n:
+            return "csm-lord-discordant"
+        if is_mounted or "biker" in n:
             return "chaos-juggernaut"
         if is_veh or is_mon or is_walk or any(x in n for x in ("fiend", "venomcrawler")):
             return "forgefiend"
@@ -870,7 +894,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
     if faction == "World Eaters":
         if is_air or "heldrake" in n:
             return "chaos-heldrake"
-        if "bloodthirster" in n or "skarbrand" in n:
+        if "skarbrand" in n:
+            return "daemon-skarbrand"
+        if "bloodthirster" in n:
             return "daemon-bloodthirster"
         if "lord of skulls" in n:
             return "csm-lord-of-skulls"
@@ -894,7 +920,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "forgefiend"
         if is_term or "terminator" in n:
             return "csm-terminator"
-        if any(x in n for x in ("eightbound", "slaughterbound", "master of executions", "kharn", "khârn")):
+        if "kharn" in n or "khârn" in n:
+            return "we-kharn"
+        if any(x in n for x in ("eightbound", "slaughterbound", "master of executions")):
             return "we-eightbound"
         if "spawn" in n:
             return "csm-chaos-spawn"
@@ -924,7 +952,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "csm-predator"
         if is_veh or any(x in n for x in ("plagueburst", "rhino")):
             return "dg-plagueburst"
-        if "deathshroud" in n or "typhus" in n:
+        if "typhus" in n:
+            return "dg-typhus"
+        if "deathshroud" in n:
             return "dg-deathshroud"
         if is_term or any(x in n for x in ("blightlord", "lord of contagion", "lord of virulence")):
             return "dg-blightlord"
@@ -962,7 +992,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "chaos-tank"
         if is_veh or is_walk:
             return "forgefiend"
-        if any(x in n for x in ("ahriman", "sorcerer", "infernal master")):
+        if "ahriman" in n:
+            return "ts-ahriman"
+        if any(x in n for x in ("sorcerer", "infernal master")):
             return "ts-sorcerer"
         if "spawn" in n:
             return "csm-chaos-spawn"
@@ -1043,6 +1075,10 @@ def assign_model_key(name, faction, keywords, role, wounds):
         if "ogryn" in n or "bullgryn" in n or "nork" in n:
             return "am-ogryn"
         # Distinct Regiments (Death Korps of Krieg, Catachan Jungle Fighters, Officers, Cadians)
+        if "yarrick" in n:
+            return "am-yarrick"
+        if "kasrkin" in n or "tempestus" in n:
+            return "am-kasrkin"
         if "krieg" in n and "command" not in n:
             return "am-krieg"
         if "catachan" in n and "command" not in n:
@@ -1069,6 +1105,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "as-celestine"
         if is_jump or any(x in n for x in ("seraphim", "zephyrim")):
             return "as-seraphim"
+        if "sacresant" in n:
+            return "as-sacresants"
         if "repentia" in n:
             return "as-repentia"
         if "flagellant" in n:
@@ -1081,7 +1119,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
     if faction == "Adeptus Mechanicus":
         if is_air or "archaeopter" in n:
             return "admech-archaeopter"
-        if any(x in n for x in ("tech-priest", "dominus", "manipulus", "enginseer", "technoarcheologist", "datasmith", "cawl")):
+        if "cawl" in n:
+            return "admech-cawl"
+        if any(x in n for x in ("tech-priest", "dominus", "manipulus", "enginseer", "technoarcheologist", "datasmith")):
             return "admech-tech-priest"
         if any(x in n for x in ("ironstrider", "sydonian dragoon", "dragoon")):
             return "admech-ironstrider"
@@ -1095,6 +1135,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "am-cavalry"
         if "kataphron" in n:
             return "kataphron"
+        if "electro-priest" in n:
+            return "admech-electro-priest"
         if any(x in n for x in ("sicarian", "ruststalker", "infiltrator", "pteraxii", "skystalker", "sterilizer", "sterylizor")):
             return "admech-sicarian"
         return "skitarii"
@@ -1131,10 +1173,14 @@ def assign_model_key(name, faction, keywords, role, wounds):
     if faction == "Aeldari":
         if is_air:
             return "aeldari-jetfighter"
-        if "avatar" in n or "yncarne" in n:
+        if "yncarne" in n:
+            return "ael-yncarne"
+        if "avatar" in n:
             return "avatar-khaine"
         if is_walk or any(x in n for x in ("wraithlord", "wraithknight", "wraithseer", "phantom titan", "revenant titan")):
             return "wraithlord"
+        if "shining spear" in n:
+            return "ael-shining-spears"
         if is_mounted:
             return "aeldari-jetbike"
         if "fire prism" in n:
@@ -1175,10 +1221,14 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "aeldari-jetfighter"
         if is_mounted:
             return "aeldari-jetbike"
-        if is_veh or is_mon or any(x in n for x in ("raider", "ravager", "venom", "talos", "cronos", "tantalus")):
+        if "talos" in n or "cronos" in n:
+            return "dru-talos"
+        if is_veh or is_mon or any(x in n for x in ("raider", "ravager", "venom", "tantalus")):
             return "dru-raider"
         if is_jump or "scourge" in n:
             return "dru-scourge"
+        if "drazhar" in n:
+            return "dru-drazhar"
         if any(x in n for x in ("wych", "lelith", "succubus", "hellion")):
             return "dru-wych"
         if any(x in n for x in ("kabalite", "archon", "hand of the archon")):
@@ -1193,7 +1243,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "tyr-norn-emissary"
         if any(x in n for x in ("zoanthrope", "neurotyrant", "venomthrope", "neurothrope", "maleceptor")):
             return "tyr-zoanthrope"
-        if any(x in n for x in ("lictor", "deathleaper", "leaper", "parasite")):
+        if "deathleaper" in n:
+            return "tyr-deathleaper"
+        if any(x in n for x in ("lictor", "leaper", "parasite")):
             return "tyr-lictor"
         if any(x in n for x in ("tyrannofex", "tervigon", "hierophant")):
             return "tyrannofex"
@@ -1227,9 +1279,17 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "necron-lokhust"
         if is_veh or (not is_inf and any(x in n for x in ("doomsday ark", "ghost ark", "barge"))):
             return "doomsday-ark"
+        if "szeras" in n:
+            return "necron-szeras"
+        if "imotekh" in n:
+            return "necron-imotekh"
+        if "trazyn" in n:
+            return "necron-trazyn"
+        if "deathmark" in n:
+            return "necron-deathmark"
         if any(x in n for x in ("plasmancer", "technomancer", "chronomancer", "psychomancer", "geomancer", "orikan", "illuminor", "cryptek")):
             return "necron-cryptek"
-        if any(x in n for x in ("overlord", "imotekh", "trazyn", "royal warden", "lychguard", "praetorian")) or ("lord" in n and "destroyer" not in n):
+        if any(x in n for x in ("overlord", "royal warden", "lychguard", "praetorian")) or ("lord" in n and "destroyer" not in n):
             return "necron-overlord"
         if any(x in n for x in ("skorpekh", "hexmark", "flayed")):
             return "skorpekh"
@@ -1245,7 +1305,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "tau-hammerhead"
         if is_air:
             return "tau-aircraft"
-        if any(x in n for x in ("riptide", "stormsurge", "ta'unar", "ghostkeel", "r'varna", "y'vahra")):
+        if "ghostkeel" in n:
+            return "tau-ghostkeel"
+        if any(x in n for x in ("riptide", "stormsurge", "ta'unar", "r'varna", "y'vahra")):
             return "riptide-battlesuit"
         if "broadside" in n:
             return "broadside-battlesuit"
@@ -1253,16 +1315,24 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "tau-devilfish"
         if "farsight" in n:
             return "tau-farsight"
-        if any(x in n for x in ("commander", "shadowsun")):
+        if "shadowsun" in n:
+            return "tau-shadowsun"
+        if "commander" in n:
             return "tau-commander"
         if "sunforge" in n:
             return "tau-crisis-sunforge"
         if "fireknife" in n:
             return "tau-crisis-fireknife"
-        if "BATTLESUIT" in kw or any(x in n for x in ("crisis", "stealth")):
+        if "stealth" in n:
+            return "tau-stealth-suit"
+        if "BATTLESUIT" in kw or "crisis" in n:
             return "crisis-battlesuit"
+        if "krootox" in n:
+            return "tau-krootox"
         if "kroot" in n:
             return "tau-kroot"
+        if "vespid" in n:
+            return "tau-vespid"
         return "tau-fire-warrior"
 
     # Leagues of Votann
@@ -1275,6 +1345,10 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "lov-thunderkyn"
         if any(x in n for x in ("beserk", "cthonian")):
             return "lov-beserk"
+        if "einhyr champion" in n:
+            return "lov-einhyr-champ"
+        if "grimnyr" in n:
+            return "lov-grimnyr"
         if any(x in n for x in ("hearthkyn", "yaegir")):
             return "lov-hearthkyn"
         return "votann-hearthguard"
@@ -2336,12 +2410,16 @@ FACTION_ARMY_RULE_TOGGLES = {
 def parse_unit_abilities(ds_ab_rows, abils_ref, display_faction="", keywords=None):
     """
     Extract ALL functional 11th Ed combat abilities (Needed/Built-In vs Optional/Situational),
-    official optional Faction Army Rules, and concise non-dice Reference abilities!
+    official Core & Faction tags, official optional Faction Army Rules, and ALL Datasheet/Wargear abilities!
     """
     abilities = []
     seen = set()
     damaged_at = None
     faction_rule_keys = set()
+    core_tags = []
+    core_seen = set()
+    faction_tags = []
+    faction_seen = set()
     ref_count = 0
 
     for r in ds_ab_rows:
@@ -2358,7 +2436,17 @@ def parse_unit_abilities(ds_ab_rows, abils_ref, display_faction="", keywords=Non
 
         if atype == "Faction":
             faction_rule_keys.add(low)
+            flbl = f"{aname} {param}".strip() if param else aname
+            if flbl.lower() not in faction_seen:
+                faction_seen.add(flbl.lower())
+                faction_tags.append(flbl)
             continue
+
+        if atype == "Core":
+            clbl = f"{aname} {param}".strip() if param else aname
+            if clbl.lower() not in core_seen:
+                core_seen.add(clbl.lower())
+                core_tags.append(clbl)
 
         if low == "damaged" and param:
             m = re.search(r"(\d+)", param)
@@ -2441,7 +2529,7 @@ def parse_unit_abilities(ds_ab_rows, abils_ref, display_faction="", keywords=Non
 
             parsed = parse_11th_combat_effect(aname, raw_desc, is_enhancement=False)
             if not parsed["effect"]:
-                if ref_count >= 5:
+                if ref_count >= 8:
                     continue
                 ref_count += 1
             ab_obj = {
@@ -2451,7 +2539,7 @@ def parse_unit_abilities(ds_ab_rows, abils_ref, display_faction="", keywords=Non
                 "phase": parsed["phase"],
                 "category": parsed["category"],
                 "defaultActive": parsed["defaultActive"],
-                "description": desc[:280] + ("…" if len(desc) > 280 else ""),
+                "description": desc[:320] + ("…" if len(desc) > 320 else ""),
                 "effect": parsed["effect"],
             }
             if parsed["summary"]:
@@ -2476,7 +2564,7 @@ def parse_unit_abilities(ds_ab_rows, abils_ref, display_faction="", keywords=Non
                 added_ids.add(tmpl["id"])
                 abilities.append(json.loads(json.dumps(tmpl)))
 
-    return abilities, damaged_at
+    return abilities, damaged_at, core_tags, faction_tags
 
 
 def extract_enhancement_restriction(desc):
@@ -3970,7 +4058,8 @@ def main():
 
         norm_key = (display_faction.lower(), re.sub(r"[^a-z0-9]+", "", name.lower()))
         if norm_key in flagship_fn_map:
-            # Keep flagship profile hand-crafted while syncing its exact model-count live Wahapedia MFM points!
+            # Keep flagship profile hand-crafted while syncing its exact model-count live Wahapedia MFM points
+            # AND enriching its official Core, Faction, and Datasheet abilities from Wahapedia!
             fid_match = flagship_fn_map[norm_key]
             want_models = flagship_models.get(fid_match, 1)
             tiers_match = parse_cost_tiers(costs_by_ds.get(ds_id, []))
@@ -3979,8 +4068,20 @@ def main():
                 live_pts = exact_tier["pts"]
             else:
                 _, live_pts = parse_starting_models_and_pts(costs_by_ds.get(ds_id, []), comp_by_ds.get(ds_id, []))
-            if live_pts > 0 and fid_match not in flagship_sync:
-                flagship_sync[fid_match] = {"pts": live_pts, "editionTag": f"11th Ed ({last_updated})"}
+            flag_kws = [strip_html(kr.get("keyword") or "").upper() for kr in kw_by_ds.get(ds_id, []) if kr.get("keyword")]
+            flag_abs, _, flag_core, flag_fac = parse_unit_abilities(ab_by_ds.get(ds_id, []), abils_ref, display_faction, flag_kws)
+            extra_ds_abs = [a for a in flag_abs if not a.get("isArmyRule")]
+            if fid_match not in flagship_sync:
+                fs_obj = {"editionTag": f"11th Ed ({last_updated})"}
+                if live_pts > 0:
+                    fs_obj["pts"] = live_pts
+                if flag_core:
+                    fs_obj["coreAbilities"] = flag_core
+                if flag_fac:
+                    fs_obj["factionAbilities"] = flag_fac
+                if extra_ds_abs:
+                    fs_obj["extraAbilities"] = extra_ds_abs
+                flagship_sync[fid_match] = fs_obj
             continue
         if norm_key in seen_fn:
             continue
@@ -4028,7 +4129,7 @@ def main():
         if not weapons:
             continue
 
-        abilities, damaged_at = parse_unit_abilities(ab_by_ds.get(ds_id, []), abils_ref, display_faction, kws)
+        abilities, damaged_at, core_tags, faction_tags = parse_unit_abilities(ab_by_ds.get(ds_id, []), abils_ref, display_faction, kws)
         if damaged_at is None and row.get("damaged_w"):
             m_dw = re.search(r"(\d+)\s*WOUND", row.get("damaged_w"), re.I)
             if m_dw:
@@ -4068,6 +4169,10 @@ def main():
         }
         if inv_ranged_only:
             entry["stats"]["invRangedOnly"] = True
+        if core_tags:
+            entry["coreAbilities"] = core_tags
+        if faction_tags:
+            entry["factionAbilities"] = faction_tags
         if damaged_at:
             entry["damagedAt"] = damaged_at
         fd_v = fd_by_ds.get(ds_id, 0)
@@ -4094,11 +4199,32 @@ def main():
         "    module.exports = extra;\n"
         "  } else if (root.W40K_DATASHEETS && Array.isArray(root.W40K_DATASHEETS.OFFICIAL_DATASHEETS)) {\n"
         "    if (extra.FLAGSHIP_SYNC) {\n"
+        "      const normAbStem = (s) => String(s || '').split('(')[0].split('—')[0].toLowerCase().replace(/[^a-z0-9]+/g, '');\n"
         "      for (const u of root.W40K_DATASHEETS.OFFICIAL_DATASHEETS) {\n"
         "        const up = extra.FLAGSHIP_SYNC[u.id];\n"
         "        if (up) {\n"
         "          if (up.pts) u.pts = up.pts;\n"
         "          if (up.editionTag) u.editionTag = up.editionTag;\n"
+        "          if (up.coreAbilities && up.coreAbilities.length) u.coreAbilities = up.coreAbilities;\n"
+        "          if (up.factionAbilities && up.factionAbilities.length) u.factionAbilities = up.factionAbilities;\n"
+        "          if (up.extraAbilities && up.extraAbilities.length) {\n"
+        "            u.abilities = u.abilities || [];\n"
+        "            const existingStems = new Set(u.abilities.map((a) => normAbStem(a.name)));\n"
+        "            const existingIds = new Set(u.abilities.map((a) => a.id));\n"
+        "            for (const ab of up.extraAbilities) {\n"
+        "              const st = normAbStem(ab.name);\n"
+        "              if (existingIds.has(ab.id) || (st && existingStems.has(st))) continue;\n"
+        "              const copy = JSON.parse(JSON.stringify(ab));\n"
+        "              if (copy.effect && Object.keys(copy.effect).length > 0 && copy.defaultActive) {\n"
+        "                copy.defaultActive = false;\n"
+        "                copy.category = 'optional';\n"
+        "                copy.optionalReason = copy.optionalReason || 'Datasheet';\n"
+        "              }\n"
+        "              u.abilities.push(copy);\n"
+        "              existingIds.add(copy.id);\n"
+        "              if (st) existingStems.add(st);\n"
+        "            }\n"
+        "          }\n"
         "        }\n"
         "      }\n"
         "    }\n"

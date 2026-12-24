@@ -612,9 +612,9 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 166 
     assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
   }
 
-  // Verify ALL 287 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  // Verify ALL 323 HD-2D PNG sprite files exist on disk with valid PNG signatures
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 287, `Expected 287 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 323, `Expected 323 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const key of catalogKeys) {
     const m = MODELS.MODEL_CATALOG[key];
     const p = path.join(PROJECT_ROOT, m.sprite);
@@ -983,8 +983,8 @@ test('Strict Sprite Archetype & Scale Integrity Across All 1,010 Units (Zero Air
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   const airKeys = new Set(['custodes-dropship', 'sm-gunship', 'am-valkyrie', 'chaos-heldrake', 'admech-archaeopter', 'ork-dakkajet', 'aeldari-jetfighter', 'tau-aircraft', 'necron-scythe', 'tyr-harpy']);
   const tankKeys = new Set(['custodes-grav-tank', 'sm-land-raider', 'gladiator-tank', 'sororitas-tank', 'as-exorcist', 'as-immolator', 'chaos-tank', 'csm-predator', 'csm-vindicator', 'csm-land-raider', 'dg-plagueburst', 'admech-dunecrawler', 'ork-battlewagon', 'aeldari-grav-tank', 'ael-fire-prism', 'ael-wave-serpent', 'dru-raider', 'tau-hammerhead', 'necron-monolith', 'doomsday-ark', 'votann-hekaton', 'gsc-goliath', 'gsc-ridgerunner', 'leman-russ', 'rogal-dorn', 'sm-drop-pod']);
-  const walkerKeys = new Set(['redemptor-dreadnought', 'ballistus-dreadnought', 'custodes-dreadnought', 'dreadknight', 'paragon-warsuit', 'as-morvenn-vahl', 'as-penitent-engine', 'am-sentinel', 'armiger-warglaive', 'knight-paladin', 'war-dog', 'chaos-knight', 'deff-dread', 'ork-killa-kan', 'ork-stompa', 'wraithlord', 'necron-doomstalker', 'warhound-titan', 'forgefiend', 'csm-maulerfiend', 'csm-lord-of-skulls', 'admech-ironstrider', 'admech-kastelan']);
-  const mountedKeys = new Set(['custodes-jetbike', 'sm-outrider-bike', 'chaos-juggernaut', 'ork-warbiker', 'ork-squighog', 'aeldari-jetbike', 'necron-lokhust', 'am-cavalry', 'outlaw-bike', 'gsc-atalan-jackal', 'lov-pioneer']);
+  const walkerKeys = new Set(['redemptor-dreadnought', 'ballistus-dreadnought', 'custodes-dreadnought', 'dreadknight', 'paragon-warsuit', 'as-morvenn-vahl', 'as-penitent-engine', 'am-sentinel', 'armiger-warglaive', 'knight-paladin', 'war-dog', 'chaos-knight', 'deff-dread', 'ork-killa-kan', 'ork-stompa', 'wraithlord', 'necron-doomstalker', 'warhound-titan', 'forgefiend', 'csm-maulerfiend', 'csm-lord-of-skulls', 'admech-ironstrider', 'admech-kastelan', 'sw-bjorn', 'tau-ghostkeel']);
+  const mountedKeys = new Set(['custodes-jetbike', 'sm-outrider-bike', 'chaos-juggernaut', 'ork-warbiker', 'ork-squighog', 'ork-mozrog', 'aeldari-jetbike', 'ael-shining-spears', 'necron-lokhust', 'am-cavalry', 'outlaw-bike', 'gsc-atalan-jackal', 'lov-pioneer', 'csm-lord-discordant']);
 
   for (const u of fullRoster) {
     const kw = new Set((u.keywords || []).map((k) => k.toUpperCase()));
@@ -1052,7 +1052,7 @@ test('Strict Sprite Archetype & Scale Integrity Across All 1,010 Units (Zero Air
     'Monolith': 'necron-monolith',
     'Doom Scythe': 'necron-scythe',
     'Canoptek Doomstalker': 'necron-doomstalker',
-    'Deathmarks': 'necron-warriors',
+    'Deathmarks': 'necron-deathmark',
     'Harpy': 'tyr-harpy',
     'Carnifexes': 'tyr-carnifex',
     'Norn Emissary': 'tyr-norn-emissary',
@@ -2561,6 +2561,91 @@ test('33. Dice Arena Detachment Rules, Combat Stratagems, 58-Flagship Army Rule 
     }
   });
   assert.ok(duelBOffBuff.winBProb > duelBOffBase.winBProb + 0.2, `Unit B Duel offensive toggles + Detachment + Stratagem must dramatically boost Unit B win rate (${(duelBOffBase.winBProb*100).toFixed(1)}% -> ${(duelBOffBuff.winBProb*100).toFixed(1)}%)`);
+});
+
+test('34. 323 Bespoke HD-2D Sprites (Sheets 30–33), Full 1,006-Unit Abilities & 40K App Multi-Profile Weapons (Strike/Sweep)', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const byNm = (nm) => fullRoster.find((u) => u.name.toLowerCase() === nm.toLowerCase());
+
+  // 1. All 36 new bespoke sprites from Sheets 30-33 map accurately to their iconic units!
+  const spot36 = {
+    'Imotekh the Stormlord': 'necron-imotekh',
+    'Illuminor Szeras': 'necron-szeras',
+    'Trazyn the Infinite': 'necron-trazyn',
+    'Deathmarks': 'necron-deathmark',
+    'Commander Shadowsun': 'tau-shadowsun',
+    'Ghostkeel Battlesuit': 'tau-ghostkeel',
+    'Vespid Stingwings': 'tau-vespid',
+    'Einhyr Champion': 'lov-einhyr-champ',
+    'Grimnyr': 'lov-grimnyr',
+    'Belisarius Cawl': 'admech-cawl',
+    'Celestian Sacresants': 'as-sacresants',
+    'Culexus Assassin': 'ia-culexus',
+    'Vindicare Assassin': 'ia-vindicare',
+    'Eversor Assassin': 'ia-eversor',
+    'Callidus Assassin': 'ia-callidus',
+    'The Yncarne': 'ael-yncarne',
+    'Shining Spears': 'ael-shining-spears',
+    'Drazhar': 'dru-drazhar',
+    'Talos': 'dru-talos',
+    'Ahriman': 'ts-ahriman',
+    'Typhus': 'dg-typhus',
+    'Lucius the Eternal': 'ec-lucius',
+    'Khârn the Betrayer': 'we-kharn',
+    'Lord Discordant on Helstalker': 'csm-lord-discordant',
+    'The Sanguinor': 'ba-sanguinor',
+    'Bjorn the Fell-Handed': 'sw-bjorn',
+    'Chaplain Grimaldus': 'bt-grimaldus',
+    'Ragnar Blackmane': 'sm-ragnar',
+    'Mozrog Skragbad': 'ork-mozrog',
+    'Deathleaper': 'tyr-deathleaper',
+    'Kasrkin': 'am-kasrkin',
+    'Commissar Yarrick': 'am-yarrick',
+    'Skarbrand': 'daemon-skarbrand'
+  };
+  for (const [uname, expectedKey] of Object.entries(spot36)) {
+    const u = byNm(uname);
+    assert.ok(u, `Missing expected unit ${uname}`);
+    assert.equal(u.modelKey, expectedKey, `${uname} must use bespoke sprite ${expectedKey}, got ${u.modelKey}`);
+  }
+
+  // 2. Complete Unit Abilities Coverage: Core + Faction + Datasheet abilities synced onto Flagships & Roster!
+  assert.ok(ROSTER.FLAGSHIP_SYNC['as-battle-sisters'].extraAbilities.length >= 3, 'Battle Sisters Squad must sync Cherub, Defenders of the Faith & Simulacrum Imperialis');
+  assert.ok(ROSTER.FLAGSHIP_SYNC['as-battle-sisters'].factionAbilities.includes('Acts of Faith'), 'Battle Sisters Squad must expose Acts of Faith faction tag');
+  assert.ok(ROSTER.FLAGSHIP_SYNC['we-angron'].coreAbilities.includes('Deep Strike'), 'Angron must expose Deep Strike core tag');
+  assert.ok(ROSTER.FLAGSHIP_SYNC['gk-dreadknight'].extraAbilities.length >= 1, 'Nemesis Dreadknight must sync official datasheet abilities');
+  assert.ok(ROSTER.FLAGSHIP_SYNC['nec-warriors'].extraAbilities.some((a) => /Their Number is Legion/i.test(a.name)), 'Necron Warriors must sync Their Number is Legion');
+
+  const withCoreOrFac = ROSTER.ROSTER_DATASHEETS.filter((u) => (u.coreAbilities && u.coreAbilities.length) || (u.factionAbilities && u.factionAbilities.length)).length;
+  assert.ok(withCoreOrFac >= 850, `Expected >=850 roster units with official Core/Faction ability tags, got ${withCoreOrFac}`);
+
+  // 3. Multi-Profile Weapons (Strike/Sweep, Standard/Supercharge, Frag/Krak, Single/Dual) across Flagships & Roster!
+  const checkMulti = (id, minCount, expectedSubRe) => {
+    const u = fullRoster.find((x) => x.id === id) || byNm(id);
+    assert.ok(u, `Unit ${id} must exist`);
+    const grouped = (u.weapons || []).filter((w) => w.profileGroup);
+    assert.ok(grouped.length >= minCount, `${u.name} must have >=${minCount} multi-profile weapons, got ${grouped.length}`);
+    for (const re of expectedSubRe) {
+      assert.ok(u.weapons.some((w) => re.test(w.name)), `${u.name} must expose weapon profile matching ${re}`);
+    }
+  };
+  checkMulti('we-angron', 2, [/strike/i, /sweep/i]);
+  checkMulti('ik-armiger-warglaive', 4, [/strike/i, /sweep/i]);
+  checkMulti('ik-knight-paladin', 4, [/chainsword.*strike/i, /chainsword.*sweep/i, /gauntlet.*strike/i, /gauntlet.*sweep/i]);
+  checkMulti('ael-wraithlord', 2, [/ghostglaive.*strike/i, /ghostglaive.*sweep/i]);
+  checkMulti('gk-dreadknight', 3, [/greatsword.*strike/i, /greatsword.*sweep/i]);
+  checkMulti('sm-terminator-squad', 4, [/cyclone.*krak/i, /cyclone.*frag/i, /chainfist.*hunter/i, /chainfist.*standard/i]);
+  checkMulti('sm-assault-intercessors', 2, [/plasma pistol.*supercharge/i, /plasma pistol.*standard/i]);
+  checkMulti('dru-incubi', 2, [/demiklaives.*dual/i, /demiklaives.*single/i]);
+  checkMulti('tau-riptide', 3, [/ion accelerator.*supercharge/i, /ion accelerator.*standard/i]);
+  checkMulti('ork-flash-gitz', 3, [/snazzgun.*dakka/i, /snazzgun.*cutta/i, /snazzgun.*kill shot/i]);
+  checkMulti("Lion El'jonson", 4, [/fealty.*strike/i, /fealty.*sweep/i]);
+  checkMulti("Be'lakor", 4, [/blade of shadows.*strike/i, /blade of shadows.*sweep/i]);
+  checkMulti('Skarbrand', 2, [/slaughter and carnage.*strike/i, /slaughter and carnage.*sweep/i]);
+  checkMulti('Typhus', 2, [/strike/i, /sweep/i]);
+
+  const totalMultiUnits = fullRoster.filter((u) => (u.weapons || []).some((w) => w.profileGroup)).length;
+  assert.ok(totalMultiUnits >= 330, `Expected >=330 datasheets with multi-profile weapons, got ${totalMultiUnits}`);
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

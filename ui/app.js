@@ -1700,7 +1700,9 @@
 
   function renderUnitAbilitiesSectionHTML(side, unit, opts) {
     const allAbs = (unit && unit.abilities) || [];
-    if (!allAbs.length) return '';
+    const coreTags = (unit && unit.coreAbilities) || [];
+    const facTags = (unit && unit.factionAbilities) || [];
+    if (!allAbs.length && !coreTags.length && !facTags.length) return '';
     const isAtk = side === 'attacker';
     const isDuel = isDuelMode(state.mode);
     const dataAttr = isAtk ? 'data-atk-ab' : 'data-def-ab';
@@ -1758,11 +1760,29 @@
     const reqActiveCount = requiredList.filter((ab) => (ab.id in activeMap ? Boolean(activeMap[ab.id]) : Boolean(ab.defaultActive))).length;
     const optActiveCount = optionalList.filter((ab) => (ab.id in activeMap ? Boolean(activeMap[ab.id]) : Boolean(ab.defaultActive))).length;
 
+    // Build always-visible 40K App Datasheet Abilities list (every unit-specific ability with its rule text — excluding generic repeated Faction Army Rules already toggled above!)
+    const unitSheetAbilities = [];
+    const seenSheetAb = new Set();
+    for (const ab of [...requiredList, ...optionalList, ...refList]) {
+      if (!ab || !ab.name || isArmyRuleAbility(ab)) continue;
+      const key = String(ab.name).toLowerCase().trim();
+      if (seenSheetAb.has(key)) continue;
+      seenSheetAb.add(key);
+      unitSheetAbilities.push(ab);
+    }
+
     return `
       <div class="arena-abilities-wrap">
+        ${(coreTags.length || facTags.length) ? `
+          <div class="w40k-core-strip">
+            ${coreTags.length ? `<div class="w40k-core-line"><span class="w40k-core-lbl">CORE</span>${coreTags.map((t) => `<span class="w40k-core-pill">${esc(t)}</span>`).join('')}</div>` : ''}
+            ${facTags.length ? `<div class="w40k-core-line"><span class="w40k-core-lbl fac">FACTION</span>${facTags.map((t) => `<span class="w40k-core-pill fac">${esc(t)}</span>`).join('')}</div>` : ''}
+          </div>
+        ` : ''}
+
         ${requiredList.length ? `
           <div class="section-subhead ab-band-head">
-            <span>🔒 Built-In / Needed Abilities (${reqActiveCount}/${requiredList.length} on)</span>
+            <span>🔒 Built-In / Needed Combat Abilities (${reqActiveCount}/${requiredList.length} on)</span>
             <span class="ab-band-hint">Always-on datasheet &amp; leader rules · click to test off</span>
           </div>
           <div class="toggle-group ab-toggle-group">
@@ -1772,7 +1792,7 @@
 
         ${optionalList.length ? `
           <div class="section-subhead ab-band-head">
-            <span>⚡ Optional &amp; Situational Abilities (${optActiveCount}/${optionalList.length} active)</span>
+            <span>⚡ Optional &amp; Faction Army Abilities (${optActiveCount}/${optionalList.length} active)</span>
             <span class="ab-band-hint">Once-per-battle, situational &amp; Faction Army Rules</span>
           </div>
           <div class="toggle-group ab-toggle-group">
@@ -1780,24 +1800,347 @@
           </div>
         ` : ''}
 
-        ${refList.length ? `
-          <details class="ab-ref-drawer">
-            <summary>
-              <span>📖 Other Datasheet Rules (${refList.length})</span>
-              <span class="ab-band-hint">Movement, OC, CP &amp; utility rules (non-dice)</span>
-            </summary>
-            <div class="ab-ref-list">
-              ${refList.map((ab) => `
-                <div class="ab-ref-item">
-                  <strong>${esc(ab.name)}</strong>
-                  <span>${esc(ab.description || '')}</span>
-                </div>
-              `).join('')}
+        ${unitSheetAbilities.length ? `
+          <div class="w40k-ab-card">
+            <div class="w40k-ab-card-head">
+              <span>📜 DATASHEET ABILITIES (${unitSheetAbilities.length})</span>
+              <span class="w40k-ab-card-sub">Official 11th Edition Unit Rules</span>
             </div>
-          </details>
+            <div class="w40k-ab-card-list">
+              ${unitSheetAbilities.map((ab) => {
+                const effPill = formatAbilityEffectPill(ab);
+                return `
+                  <div class="w40k-ab-row">
+                    <div class="w40k-ab-row-title">
+                      <strong>${esc(ab.name)}</strong>
+                      ${effPill ? `<span class="ab-eff-pill">${esc(effPill)}</span>` : ''}
+                      ${ab.fromLeader ? `<span class="ab-trig-pill">LEADER</span>` : ''}
+                    </div>
+                    ${ab.description ? `<div class="w40k-ab-row-desc">${esc(ab.description)}</div>` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
         ` : ''}
       </div>
     `;
+  }
+
+  // =========================================================================
+  // 5C-2. OFFICIAL WARHAMMER 40K APP WEAPON TABLES (RANGED / MELEE + ➤ STRIKE/SWEEP + D3 VS 3)
+  // =========================================================================
+  function isDiceNotation(val) {
+    return /\d*D\d+/i.test(String(val == null ? '' : val));
+  }
+
+  function describeDiceTooltip(val, statKind) {
+    const s = String(val == null ? '' : val).trim().toUpperCase();
+    const m = s.match(/^(\d*)D(\d+)([+-]\d+)?$/);
+    if (!m) return statKind === 'D' ? `Flat ${s} Damage (fixed)` : (statKind === 'A' ? `Flat ${s} Attacks (fixed)` : '');
+    const cnt = m[1] ? parseInt(m[1], 10) : 1;
+    const sides = parseInt(m[2], 10);
+    const flat = m[3] ? parseInt(m[3], 10) : 0;
+    const lo = cnt + flat;
+    const hi = cnt * sides + flat;
+    const avg = (cnt * (sides + 1) / 2 + flat).toFixed(1).replace(/\.0$/, '');
+    const kindLbl = statKind === 'D' ? 'Damage' : 'Attacks';
+    return `Roll ${s} ${kindLbl} (${lo}–${hi}, avg ${avg}) — random dice roll, NOT flat ${sides}!`;
+  }
+
+  function format40kStatValueHTML(valStr, statKind, extraTip) {
+    const s = String(valStr == null ? '' : valStr);
+    if (isDiceNotation(s)) {
+      const tip = [describeDiceTooltip(s, statKind), extraTip].filter(Boolean).join(' · ');
+      return `<span class="w40k-dice-chip" title="${esc(tip)}">${esc(s)}</span>`;
+    }
+    const baseTip = (statKind === 'D' && /^\d+$/.test(s))
+      ? `Flat ${s} Damage (fixed value)`
+      : ((statKind === 'A' && /^\d+$/.test(s)) ? `Flat ${s} Attacks` : '');
+    const tip = [baseTip, extraTip].filter(Boolean).join(' · ');
+    return `<span class="w40k-flat-num" ${tip ? `title="${esc(tip)}"` : ''}>${esc(s)}</span>`;
+  }
+
+  function splitWeaponProfileName(name) {
+    const raw = String(name || '').trim();
+    const m = raw.match(/^(.+?)\s+[—–-]\s+(.+)$/);
+    if (!m || m[1].trim().length < 3) return { base: raw, profile: null };
+    return { base: m[1].trim(), profile: m[2].trim() };
+  }
+
+  function groupWeaponsBy40kProfile(weapons) {
+    const out = [];
+    const seenIdx = new Set();
+    const parsed = weapons.map((w) => ({ w, ...splitWeaponProfileName(w.name) }));
+
+    for (let i = 0; i < parsed.length; i++) {
+      if (seenIdx.has(i)) continue;
+      const cur = parsed[i];
+      if (cur.profile) {
+        const baseKey = cur.base.toLowerCase();
+        const siblings = [cur];
+        seenIdx.add(i);
+        for (let j = i + 1; j < parsed.length; j++) {
+          if (seenIdx.has(j)) continue;
+          const cand = parsed[j];
+          if (cand.profile && cand.base.toLowerCase() === baseKey && cand.w.phase === cur.w.phase) {
+            siblings.push(cand);
+            seenIdx.add(j);
+          }
+        }
+        if (siblings.length >= 2) {
+          out.push({ isGroup: true, groupTitle: cur.base, phase: cur.w.phase, items: siblings });
+          continue;
+        }
+      }
+      seenIdx.add(i);
+      out.push({ isGroup: false, item: cur });
+    }
+    return out;
+  }
+
+  function render40kAppWeaponTablesHTML(side, unit, effMap, modelCount, badNames) {
+    const isAtk = side === 'attacker';
+    const toggleAttr = isAtk ? 'data-w-toggle' : 'data-def-w-toggle';
+    const qtyAttr = isAtk ? 'data-w-qty' : 'data-def-w-qty';
+    const pickAttr = isAtk ? 'data-w-profile-pick' : 'data-def-w-profile-pick';
+    const grpQtyAttr = isAtk ? 'data-w-group-qty' : 'data-def-w-group-qty';
+
+    const rangedList = (unit.weapons || []).filter((w) => w.phase === 'shooting');
+    const meleeList = (unit.weapons || []).filter((w) => w.phase === 'fighting');
+
+    const renderStatCell = (baseStr, effStr, dirClass, statKind, tip) => {
+      if (String(baseStr) === String(effStr)) {
+        return format40kStatValueHTML(effStr, statKind, tip);
+      }
+      return `<span class="stat-changed" title="${esc(tip || '')}">
+        <span class="base-strike">${esc(baseStr)}</span>
+        <span class="${dirClass}">${format40kStatValueHTML(effStr, statKind, '')}</span>
+      </span>`;
+    };
+
+    const renderAbilityPills = (eff) => {
+      if (!eff || !eff.abilityStatus || !eff.abilityStatus.length) return '';
+      return `
+        <div class="ability-pills">
+          ${eff.abilityStatus.map((ab) => {
+            let pCls = 'ab-pill';
+            if (ab.id === 'HAZARDOUS') pCls += ' warn-pill';
+            else if (ab.id === 'IGNORES COVER' && !ab.active && eff.effDef.stealth) pCls += ' blocked-pill';
+            else if (ab.id === 'DEVASTATING WOUNDS' && ab.active) pCls += ' dev-pill';
+            else if (ab.active) pCls += ' active';
+            return `<button type="button" class="${pCls}" data-rule-id="${esc(ab.id)}" title="${esc(ab.reason)} — Click for official 11th Ed rule">
+              [${esc(formatAbilityLabel(ab))}]
+            </button>`;
+          }).join('')}
+        </div>
+      `;
+    };
+
+    const renderPhaseTable = (phase, list) => {
+      if (!list.length) return '';
+      const isRanged = phase === 'shooting';
+      const phaseActive = isAtk
+        ? (state.mode === 'both' || state.mode === 'duel' || (state.mode === 'melee-duel' && !isRanged) || (state.mode === 'shoot-duel' && isRanged) || state.mode === phase)
+        : (state.mode === 'duel' || (state.mode === 'melee-duel' && !isRanged) || (state.mode === 'shoot-duel' && isRanged));
+      const grouped = groupWeaponsBy40kProfile(list);
+
+      return `
+        <div class="w40k-sheet-section ${!phaseActive ? 'phase-muted' : ''}">
+          <div class="w40k-sheet-bar ${isRanged ? 'ranged' : 'melee'}">
+            <span class="w40k-sheet-bar-title">${isRanged ? '🎯 RANGED WEAPONS' : '⚔️ MELEE WEAPONS'}</span>
+            <span class="w40k-sheet-bar-hint">${list.filter((w) => w.active).length} active · Flat <strong>3</strong> ≠ Dice <span class="w40k-dice-chip mini">D3</span></span>
+          </div>
+          <div class="weapon-table-wrap w40k-table-wrap">
+            <table class="weapon-table w40k-weapon-table">
+              <thead>
+                <tr>
+                  <th style="width:28px;">Use</th>
+                  <th>Weapon</th>
+                  <th class="num">Range</th>
+                  <th class="num">Qty</th>
+                  <th class="num">A</th>
+                  <th class="num">${isRanged ? 'BS' : 'WS'}</th>
+                  <th class="num">S</th>
+                  <th class="num">AP</th>
+                  <th class="num">D</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${grouped.map((entry) => {
+                  if (entry.isGroup) {
+                    const activeItem = entry.items.find((x) => x.w.active) || entry.items[0];
+                    const anyActive = entry.items.some((x) => x.w.active);
+                    const grpQty = Math.max(0, Number(activeItem.w.count) || 0);
+                    const grpIds = entry.items.map((x) => x.w.id).join(',');
+                    const w0 = activeItem.w;
+                    const wLegalInfo = (!w0.isLeaderWeapon && !w0.isFiringDeckWeapon && ENGINE.getWeaponLegalInfo) ? ENGINE.getWeaponLegalInfo(unit, w0, CODEX, modelCount) : null;
+                    const isGrpBad = anyActive && !w0.isFiringDeckWeapon && badNames && badNames.has(ENGINE.normWargearName(w0.name));
+
+                    const headerRow = `
+                      <tr class="w40k-pg-header ${anyActive ? 'is-equipped' : 'is-unequipped'} ${isGrpBad ? 'weapon-illegal-row' : ''}">
+                        <td style="text-align:center;">
+                          <input type="checkbox" ${toggleAttr}="${esc(activeItem.w.id)}" ${anyActive ? 'checked' : ''} aria-label="Toggle ${esc(entry.groupTitle)}" title="${anyActive ? 'Uncheck to disable weapon' : 'Check to equip weapon'}" />
+                        </td>
+                        <td colspan="2">
+                          <div class="w40k-pg-title-row">
+                            <strong class="w40k-pg-name">${esc(entry.groupTitle)}</strong>
+                            <span class="w40k-pg-pill">MULTI-PROFILE · SELECT 1</span>
+                            ${wLegalInfo && wLegalInfo.ptsEach > 0 ? `<span class="wg-pts-mini">+${wLegalInfo.ptsEach}pts</span>` : ''}
+                          </div>
+                          ${w0.isFiringDeckWeapon ? `<div class="weapon-rule-tag tag-fd">🔥 Embarked via Firing Deck (Rule 24.14)</div>` : (wLegalInfo && wLegalInfo.badge ? `<div class="weapon-rule-tag tag-${wLegalInfo.status}" title="${esc(wLegalInfo.rulesText)}">${wLegalInfo.status === 'replace' ? '🔄 ' : (wLegalInfo.status === 'addon' ? '＋ ' : '')}${esc(wLegalInfo.badge)}</div>` : '')}
+                        </td>
+                        <td class="num">
+                          <div class="stepper" style="transform:scale(0.9);">
+                            <button type="button" ${grpQtyAttr}="${esc(grpIds)}" data-delta="-1">−</button>
+                            <span>${grpQty}</span>
+                            <button type="button" ${grpQtyAttr}="${esc(grpIds)}" data-delta="1">+</button>
+                          </div>
+                        </td>
+                        <td colspan="5" class="w40k-pg-hint-cell">Click any <strong>➤ profile</strong> below to switch</td>
+                      </tr>
+                    `;
+
+                    const subRows = entry.items.map(({ w, profile }) => {
+                      const eff = effMap.get(w.id);
+                      const baseSkillStr = eff.isTorrent ? 'N/A' : `${eff.baseSkill}+`;
+                      const effSkillStr = eff.isTorrent ? 'Auto' : (eff.effSkill >= 7 ? '6+*' : `${eff.effSkill}+`);
+                      const skillDir = eff.effSkill > eff.baseSkill ? 'eff-worse' : 'eff-better';
+                      const apStr = (v) => (v === 0 ? '0' : String(v));
+                      const apDir = eff.effAP < eff.baseAP ? 'eff-better' : 'eff-worse';
+                      const sDir = eff.effS > eff.baseS ? 'eff-better' : 'eff-worse';
+                      return `
+                        <tr class="w40k-pg-subrow ${w.active ? 'is-selected' : 'is-alt'} ${!anyActive ? 'is-group-off' : ''}">
+                          <td style="text-align:center;">
+                            <button type="button" class="w40k-profile-radio ${w.active ? 'active' : ''}" ${pickAttr}="${esc(w.id)}" data-group-ids="${esc(grpIds)}" aria-label="Select ${esc(w.name)}" title="Switch to ${esc(profile)} profile">${w.active ? '●' : '○'}</button>
+                          </td>
+                          <td>
+                            <div class="weapon-name-cell">
+                              <button type="button" class="w40k-profile-btn ${w.active ? 'active' : ''}" ${pickAttr}="${esc(w.id)}" data-group-ids="${esc(grpIds)}">
+                                <span class="w40k-arrow">➤</span>
+                                <span class="w40k-prof-lbl">${esc(profile)}</span>
+                                ${w.active ? '<span class="w40k-active-tag">ACTIVE</span>' : '<span class="w40k-switch-tag">Switch</span>'}
+                              </button>
+                              ${renderAbilityPills(eff)}
+                            </div>
+                          </td>
+                          <td class="num w40k-rng-cell">${esc(w.range)}</td>
+                          <td class="num w40k-qty-mirror">${w.active ? `×${w.count}` : '—'}</td>
+                          <td class="num">${renderStatCell(eff.baseA, eff.effectiveA, 'eff-better', 'A', eff.aReasons.join(', '))}</td>
+                          <td class="num">${renderStatCell(baseSkillStr, effSkillStr, skillDir, 'SK', eff.skillReasons.join(', '))}</td>
+                          <td class="num">${renderStatCell(eff.baseS, eff.effS, sDir, 'S', eff.effS !== eff.baseS ? 'Modified Strength' : '')}</td>
+                          <td class="num">${renderStatCell(apStr(eff.baseAP), apStr(eff.effAP), apDir, 'AP', eff.apReasons.join(', '))}</td>
+                          <td class="num">${renderStatCell(eff.baseD, eff.effectiveD, 'eff-better', 'D', eff.meltaBonus ? `+${eff.meltaBonus} Melta at ½ range` : '')}</td>
+                        </tr>
+                      `;
+                    }).join('');
+
+                    return headerRow + subRows;
+                  }
+
+                  const w = entry.item.w;
+                  const eff = effMap.get(w.id);
+                  const isRowBad = w.active && !w.isFiringDeckWeapon && badNames && badNames.has(ENGINE.normWargearName(w.name));
+                  const wLegalInfo = (!w.isLeaderWeapon && !w.isFiringDeckWeapon && ENGINE.getWeaponLegalInfo) ? ENGINE.getWeaponLegalInfo(unit, w, CODEX, modelCount) : null;
+                  const rowCls = `${!w.active ? 'inactive-row' : ''} ${isRowBad ? 'weapon-illegal-row' : ''} ${w.isFiringDeckWeapon ? 'weapon-fd-row' : ''}`;
+                  const baseSkillStr = eff.isTorrent ? 'N/A' : `${eff.baseSkill}+`;
+                  const effSkillStr = eff.isTorrent ? 'Auto' : (eff.effSkill >= 7 ? '6+*' : `${eff.effSkill}+`);
+                  const skillDir = eff.effSkill > eff.baseSkill ? 'eff-worse' : 'eff-better';
+                  const apStr = (v) => (v === 0 ? '0' : String(v));
+                  const apDir = eff.effAP < eff.baseAP ? 'eff-better' : 'eff-worse';
+                  const sDir = eff.effS > eff.baseS ? 'eff-better' : 'eff-worse';
+
+                  return `
+                    <tr class="${rowCls}">
+                      <td style="text-align:center;">
+                        <input type="checkbox" ${toggleAttr}="${esc(w.id)}" ${w.active ? 'checked' : ''} aria-label="Toggle ${esc(w.name)}" />
+                      </td>
+                      <td>
+                        <div class="weapon-name-cell">
+                          <div class="weapon-title-line">
+                            ${w.isFiringDeckWeapon ? '<span class="phase-tag fd">🔥 FD</span>' : ''}
+                            <span>${esc(w.name)}</span>
+                            ${wLegalInfo && wLegalInfo.ptsEach > 0 ? `<span class="wg-pts-mini">+${wLegalInfo.ptsEach}pts</span>` : ''}
+                          </div>
+                          ${w.isFiringDeckWeapon ? `<div class="weapon-rule-tag tag-fd">🔥 Embarked via Firing Deck (Rule 24.14 · Shooting Only)</div>` : (wLegalInfo && wLegalInfo.badge ? `<div class="weapon-rule-tag tag-${wLegalInfo.status}" title="${esc(wLegalInfo.rulesText)}">${wLegalInfo.status === 'replace' ? '🔄 ' : (wLegalInfo.status === 'addon' ? '＋ ' : '')}${esc(wLegalInfo.badge)}</div>` : '')}
+                          ${renderAbilityPills(eff)}
+                        </div>
+                      </td>
+                      <td class="num w40k-rng-cell">${esc(w.range)}</td>
+                      <td class="num">
+                        <div class="stepper" style="transform:scale(0.9);">
+                          <button type="button" ${qtyAttr}="${esc(w.id)}" data-delta="-1">−</button>
+                          <span>${w.count}</span>
+                          <button type="button" ${qtyAttr}="${esc(w.id)}" data-delta="1">+</button>
+                        </div>
+                      </td>
+                      <td class="num">${renderStatCell(eff.baseA, eff.effectiveA, 'eff-better', 'A', eff.aReasons.join(', '))}</td>
+                      <td class="num">${renderStatCell(baseSkillStr, effSkillStr, skillDir, 'SK', eff.skillReasons.join(', '))}</td>
+                      <td class="num">${renderStatCell(eff.baseS, eff.effS, sDir, 'S', eff.effS !== eff.baseS ? 'Modified Strength' : '')}</td>
+                      <td class="num">${renderStatCell(apStr(eff.baseAP), apStr(eff.effAP), apDir, 'AP', eff.apReasons.join(', '))}</td>
+                      <td class="num">${renderStatCell(eff.baseD, eff.effectiveD, 'eff-better', 'D', eff.meltaBonus ? `+${eff.meltaBonus} Melta at ½ range` : '')}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    };
+
+    return `${renderPhaseTable('shooting', rangedList)}${renderPhaseTable('fighting', meleeList)}`;
+  }
+
+  function bind40kProfileSwitchEvents(panel, side) {
+    const isAtk = side === 'attacker';
+    const u = isAtk ? state.attacker : state.defender;
+    const modelCount = isAtk ? u.models : state.options.defender.models;
+    const pickAttr = isAtk ? 'data-w-profile-pick' : 'data-def-w-profile-pick';
+    const grpQtyAttr = isAtk ? 'data-w-group-qty' : 'data-def-w-group-qty';
+
+    panel.querySelectorAll(`[${pickAttr}]`).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const wid = btn.getAttribute(pickAttr);
+        const grpIds = (btn.dataset.groupIds || '').split(',').filter(Boolean);
+        const target = (u.weapons || []).find((x) => x.id === wid);
+        if (!target) return;
+        const siblings = (u.weapons || []).filter((x) => grpIds.includes(x.id) || (target.profileGroup && x.profileGroup === target.profileGroup));
+        const activeSib = siblings.find((x) => x.active);
+        const sharedCount = Math.max(1, (activeSib && activeSib.count) || target.count || 1);
+        if (state.strictWargear && ENGINE.applySmartWeaponEdit && !activeSib) {
+          const res = ENGINE.applySmartWeaponEdit(u, target.id, 'toggle', true, CODEX, modelCount);
+          if (res && res.note) showToast(res.note);
+        }
+        siblings.forEach((x) => {
+          x.active = x.id === target.id;
+          if (x.id === target.id && (!x.count || x.count <= 0)) x.count = sharedCount;
+          else if (x.id === target.id && activeSib && activeSib.count > 0) x.count = activeSib.count;
+        });
+        recomputeAndRender(false);
+      });
+    });
+
+    panel.querySelectorAll(`[${grpQtyAttr}]`).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const grpIds = (btn.getAttribute(grpQtyAttr) || '').split(',').filter(Boolean);
+        const delta = Number(btn.dataset.delta) || 0;
+        const siblings = (u.weapons || []).filter((x) => grpIds.includes(x.id));
+        if (!siblings.length) return;
+        const activeSib = siblings.find((x) => x.active) || siblings[0];
+        if (state.strictWargear && ENGINE.applySmartWeaponEdit) {
+          const res = ENGINE.applySmartWeaponEdit(u, activeSib.id, 'qty', delta, CODEX, modelCount);
+          if (res && res.note) showToast(res.note);
+        } else {
+          activeSib.count = Math.max(0, Math.min(30, (Number(activeSib.count) || 0) + delta));
+          if (activeSib.count === 0) activeSib.active = false;
+        }
+        siblings.forEach((x) => {
+          if (x.id !== activeSib.id) x.count = activeSib.count;
+        });
+        recomputeAndRender(false);
+      });
+    });
   }
 
   // =========================================================================
@@ -2329,106 +2672,17 @@
         </div>
       ` : ''}
 
-      <!-- Live Weapon Profiles Table -->
+      <!-- Live Official 40K App Weapon Profiles (Ranged / Melee + ➤ Multi-Profile Switcher) -->
       <div class="section-subhead">
-        <span>Weapon Profiles (Base → Effective Live)</span>
+        <span>Weapon Profiles (40K Datasheet · Base → Effective Live)</span>
         <span style="font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap;">Click [ABILITY] for rule</span>
       </div>
       ${renderArenaWargearBarHTML('attacker', u, u.models)}
-      <div class="weapon-table-wrap">
-        <table class="weapon-table">
-          <thead>
-            <tr>
-              <th style="width:28px;">Use</th>
-              <th>Weapon &amp; Abilities</th>
-              <th class="num">Qty</th>
-              <th class="num">A</th>
-              <th class="num">BS/WS</th>
-              <th class="num">S</th>
-              <th class="num">AP</th>
-              <th class="num">D</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${(() => {
-              const atkWgVal = ENGINE.validateUnitLoadout ? ENGINE.validateUnitLoadout(u, u.models, CODEX, state.atkWargearChoices) : { valid: true, issues: [] };
-              const badNames = new Set((atkWgVal.issues || []).map((x) => ENGINE.normWargearName(x.weaponName || '')).filter(Boolean));
-              return u.weapons.map((w) => {
-              const eff = effMap.get(w.id);
-              const phaseActive = state.mode === 'both'
-                || state.mode === 'duel'
-                || (state.mode === 'melee-duel' && w.phase === 'fighting')
-                || (state.mode === 'shoot-duel' && w.phase === 'shooting')
-                || state.mode === w.phase;
-              const isRowBad = w.active && !w.isFiringDeckWeapon && badNames.has(ENGINE.normWargearName(w.name));
-              const wLegalInfo = (!w.isLeaderWeapon && !w.isFiringDeckWeapon && ENGINE.getWeaponLegalInfo) ? ENGINE.getWeaponLegalInfo(u, w, CODEX, u.models) : null;
-              const rowCls = `${!w.active ? 'inactive-row' : ''} ${!phaseActive ? 'phase-muted' : ''} ${isRowBad ? 'weapon-illegal-row' : ''} ${w.isFiringDeckWeapon ? 'weapon-fd-row' : ''}`;
-
-              const renderStatCell = (baseStr, effStr, dirClass, tip) => {
-                if (String(baseStr) === String(effStr)) {
-                  return `<span title="${esc(tip || '')}">${esc(effStr)}</span>`;
-                }
-                return `<span class="stat-changed" title="${esc(tip || '')}">
-                  <span class="base-strike">${esc(baseStr)}</span>
-                  <span class="${dirClass}">${esc(effStr)}</span>
-                </span>`;
-              };
-
-              const baseSkillStr = eff.isTorrent ? 'N/A' : `${eff.baseSkill}+`;
-              const effSkillStr = eff.isTorrent ? 'Auto' : (eff.effSkill >= 7 ? '6+*' : `${eff.effSkill}+`);
-              const skillDir = eff.effSkill > eff.baseSkill ? 'eff-worse' : 'eff-better';
-
-              const apStr = (v) => (v === 0 ? '0' : String(v));
-              const apDir = eff.effAP < eff.baseAP ? 'eff-better' : 'eff-worse';
-              const sDir = eff.effS > eff.baseS ? 'eff-better' : 'eff-worse';
-
-              return `<tr class="${rowCls}">
-                <td style="text-align:center;">
-                  <input type="checkbox" data-w-toggle="${esc(w.id)}" ${w.active ? 'checked' : ''} aria-label="Toggle ${esc(w.name)}" />
-                </td>
-                <td>
-                  <div class="weapon-name-cell">
-                    <div class="weapon-title-line">
-                      <span class="phase-tag ${w.isFiringDeckWeapon ? 'fd' : (w.phase === 'shooting' ? 'shoot' : 'fight')}">${w.isFiringDeckWeapon ? '🔥 FD' : (w.phase === 'shooting' ? 'SHOOT' : 'MELEE')}</span>
-                      <span>${esc(w.name)}</span>
-                      <span style="font-size:11px;color:var(--dim);font-family:var(--font-mono)">${esc(w.range)}</span>
-                      ${wLegalInfo && wLegalInfo.ptsEach > 0 ? `<span class="wg-pts-mini">+${wLegalInfo.ptsEach}pts</span>` : ''}
-                    </div>
-                    ${w.isFiringDeckWeapon ? `<div class="weapon-rule-tag tag-fd">🔥 Embarked via Firing Deck (Rule 24.14 · Shooting Only · Hazardous hits Transport)</div>` : (wLegalInfo && wLegalInfo.badge ? `<div class="weapon-rule-tag tag-${wLegalInfo.status}" title="${esc(wLegalInfo.rulesText)}">${wLegalInfo.status === 'replace' ? '🔄 ' : (wLegalInfo.status === 'addon' ? '＋ ' : '')}${esc(wLegalInfo.badge)}</div>` : '')}
-                    ${eff.abilityStatus.length ? `
-                      <div class="ability-pills">
-                        ${eff.abilityStatus.map((ab) => {
-                          let pCls = 'ab-pill';
-                          if (ab.id === 'HAZARDOUS') pCls += ' warn-pill';
-                          else if (ab.id === 'IGNORES COVER' && !ab.active && eff.effDef.stealth) pCls += ' blocked-pill';
-                          else if (ab.id === 'DEVASTATING WOUNDS' && ab.active) pCls += ' dev-pill';
-                          else if (ab.active) pCls += ' active';
-                          return `<button type="button" class="${pCls}" data-rule-id="${esc(ab.id)}" title="${esc(ab.reason)} — Click for official 11th Ed rule">
-                            [${esc(formatAbilityLabel(ab))}]
-                          </button>`;
-                        }).join('')}
-                      </div>
-                    ` : ''}
-                  </div>
-                </td>
-                <td class="num">
-                  <div class="stepper" style="transform:scale(0.92);">
-                    <button type="button" data-w-qty="${esc(w.id)}" data-delta="-1">−</button>
-                    <span>${w.count}</span>
-                    <button type="button" data-w-qty="${esc(w.id)}" data-delta="1">+</button>
-                  </div>
-                </td>
-                <td class="num">${renderStatCell(eff.baseA, eff.effectiveA, 'eff-better', eff.aReasons.join(', '))}</td>
-                <td class="num">${renderStatCell(baseSkillStr, effSkillStr, skillDir, eff.skillReasons.join(', '))}</td>
-                <td class="num">${renderStatCell(eff.baseS, eff.effS, sDir, eff.effS !== eff.baseS ? 'Modified Strength' : '')}</td>
-                <td class="num">${renderStatCell(apStr(eff.baseAP), apStr(eff.effAP), apDir, eff.apReasons.join(', '))}</td>
-                <td class="num">${renderStatCell(eff.baseD, eff.effectiveD, 'eff-better', eff.meltaBonus ? `+${eff.meltaBonus} Melta at ½ range` : '')}</td>
-              </tr>`;
-            }).join('');
-            })()}
-          </tbody>
-        </table>
-      </div>
+      ${(() => {
+        const atkWgVal = ENGINE.validateUnitLoadout ? ENGINE.validateUnitLoadout(u, u.models, CODEX, state.atkWargearChoices) : { valid: true, issues: [] };
+        const badNames = new Set((atkWgVal.issues || []).map((x) => ENGINE.normWargearName(x.weaponName || '')).filter(Boolean));
+        return render40kAppWeaponTablesHTML('attacker', u, effMap, u.models, badNames);
+      })()}
     `;
 
     const panel = document.getElementById('attackerPanel');
@@ -2568,6 +2822,7 @@
     bindArenaWargearEvents(panel, 'attacker');
     bindFiringDeckEvents(panel, 'attacker');
     bindDetachmentAndStratagemsEvents(panel, 'attacker');
+    bind40kProfileSwitchEvents(panel, 'attacker');
 
     panel.querySelectorAll('[data-w-toggle]').forEach((cb) => {
       cb.addEventListener('change', () => {
@@ -2986,105 +3241,33 @@
 
       ${isDuelMode(state.mode) && (u.weapons || []).length ? `
         <div class="section-subhead" style="margin-top:10px;">
-          <span>Unit B Weapons (Base → Effective Live)</span>
+          <span>Unit B Weapons (40K Datasheet · Base → Effective Live)</span>
           <span style="font-size:11px;font-weight:600;color:var(--muted);">${u.weapons.filter((w) => w.active).length} active · Click [ABILITY] for rule</span>
         </div>
         ${renderArenaWargearBarHTML('defender', u, o.models)}
-        <div class="weapon-table-wrap">
-          <table class="weapon-table">
-            <thead>
-              <tr>
-                <th style="width:28px;">Use</th>
-                <th>Weapon &amp; Abilities</th>
-                <th class="num">Qty</th>
-                <th class="num">A</th>
-                <th class="num">BS/WS</th>
-                <th class="num">S</th>
-                <th class="num">AP</th>
-                <th class="num">D</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${(() => {
-                const defAsAtkOpts = {
-                  attacker: o,
-                  defender: {
-                    models: state.attacker.models,
-                    inCover: Boolean(state.options.attacker.inCover),
-                    stealth: Boolean(state.options.attacker.stealth),
-                    fnp: state.options.attacker.fnp || null,
-                    armorOfContempt: Boolean(state.options.attacker.armorOfContempt),
-                    activeAbilities: state.options.attacker.activeAbilities || {},
-                    enhancements: state.options.attacker.enhancements || [],
-                    detachmentRules: state.options.attacker.detachmentRules || [],
-                    stratagems: state.options.attacker.stratagems || []
-                  }
-                };
-                const renderStatCellB = (baseStr, effStr, dirClass, tip) => {
-                  if (String(baseStr) === String(effStr)) {
-                    return `<span title="${esc(tip || '')}">${esc(effStr)}</span>`;
-                  }
-                  return `<span class="stat-changed" title="${esc(tip || '')}">
-                    <span class="base-strike">${esc(baseStr)}</span>
-                    <span class="${dirClass}">${esc(effStr)}</span>
-                  </span>`;
-                };
-                return u.weapons.map((w) => {
-                  const eff = ENGINE.computeEffectiveWeapon(w, u, state.attacker, w.phase, state.attacker.models, defAsAtkOpts);
-                  const phaseActive = state.mode === 'duel'
-                    || (state.mode === 'melee-duel' && w.phase === 'fighting')
-                    || (state.mode === 'shoot-duel' && w.phase === 'shooting');
-                  const wInfo = (!w.isLeaderWeapon && !w.isFiringDeckWeapon && ENGINE.getWeaponLegalInfo) ? ENGINE.getWeaponLegalInfo(u, w, CODEX, o.models) : null;
-                  const baseSkillStr = eff.isTorrent ? 'N/A' : `${eff.baseSkill}+`;
-                  const effSkillStr = eff.isTorrent ? 'Auto' : (eff.effSkill >= 7 ? '6+*' : `${eff.effSkill}+`);
-                  const skillDir = eff.effSkill > eff.baseSkill ? 'eff-worse' : 'eff-better';
-                  const apStr = (v) => (v === 0 ? '0' : String(v));
-                  const apDir = eff.effAP < eff.baseAP ? 'eff-better' : 'eff-worse';
-                  const sDir = eff.effS > eff.baseS ? 'eff-better' : 'eff-worse';
-                  return `<tr class="${!w.active ? 'inactive-row' : ''} ${!phaseActive ? 'phase-muted' : ''} ${w.isFiringDeckWeapon ? 'weapon-fd-row' : ''}">
-                    <td style="text-align:center;"><input type="checkbox" data-def-w-toggle="${esc(w.id)}" ${w.active ? 'checked' : ''} aria-label="Toggle ${esc(w.name)}" /></td>
-                    <td>
-                      <div class="weapon-name-cell">
-                        <div class="weapon-title-line">
-                          <span class="phase-tag ${w.isFiringDeckWeapon ? 'fd' : (w.phase === 'shooting' ? 'shoot' : 'fight')}">${w.isFiringDeckWeapon ? '🔥 FD' : (w.phase === 'shooting' ? 'SHOOT' : 'MELEE')}</span>
-                          <span>${esc(w.name)}</span>
-                          <span style="font-size:11px;color:var(--dim);font-family:var(--font-mono)">${esc(w.range)}</span>
-                        </div>
-                        ${w.isFiringDeckWeapon ? `<div class="weapon-rule-tag tag-fd">🔥 Embarked via Firing Deck (Rule 24.14 · Shooting Only)</div>` : (wInfo && wInfo.badge ? `<div class="weapon-rule-tag tag-${wInfo.status}" title="${esc(wInfo.rulesText)}">${wInfo.status === 'replace' ? '🔄 ' : (wInfo.status === 'addon' ? '＋ ' : '')}${esc(wInfo.badge)}</div>` : '')}
-                        ${eff.abilityStatus.length ? `
-                          <div class="ability-pills">
-                            ${eff.abilityStatus.map((ab) => {
-                              let pCls = 'ab-pill';
-                              if (ab.id === 'HAZARDOUS') pCls += ' warn-pill';
-                              else if (ab.id === 'IGNORES COVER' && !ab.active && eff.effDef.stealth) pCls += ' blocked-pill';
-                              else if (ab.id === 'DEVASTATING WOUNDS' && ab.active) pCls += ' dev-pill';
-                              else if (ab.active) pCls += ' active';
-                              return `<button type="button" class="${pCls}" data-rule-id="${esc(ab.id)}" title="${esc(ab.reason)} — Click for official 11th Ed rule">
-                                [${esc(formatAbilityLabel(ab))}]
-                              </button>`;
-                            }).join('')}
-                          </div>
-                        ` : ''}
-                      </div>
-                    </td>
-                    <td class="num">
-                      <div class="stepper" style="transform:scale(0.92);">
-                        <button type="button" data-def-w-qty="${esc(w.id)}" data-delta="-1">−</button>
-                        <span>${w.count}</span>
-                        <button type="button" data-def-w-qty="${esc(w.id)}" data-delta="1">+</button>
-                      </div>
-                    </td>
-                    <td class="num">${renderStatCellB(eff.baseA, eff.effectiveA, 'eff-better', eff.aReasons.join(', '))}</td>
-                    <td class="num">${renderStatCellB(baseSkillStr, effSkillStr, skillDir, eff.skillReasons.join(', '))}</td>
-                    <td class="num">${renderStatCellB(eff.baseS, eff.effS, sDir, eff.effS !== eff.baseS ? 'Modified Strength' : '')}</td>
-                    <td class="num">${renderStatCellB(apStr(eff.baseAP), apStr(eff.effAP), apDir, eff.apReasons.join(', '))}</td>
-                    <td class="num">${renderStatCellB(eff.baseD, eff.effectiveD, 'eff-better', eff.meltaBonus ? `+${eff.meltaBonus} Melta at ½ range` : '')}</td>
-                  </tr>`;
-                }).join('');
-              })()}
-            </tbody>
-          </table>
-        </div>
+        ${(() => {
+          const defAsAtkOpts = {
+            attacker: o,
+            defender: {
+              models: state.attacker.models,
+              inCover: Boolean(state.options.attacker.inCover),
+              stealth: Boolean(state.options.attacker.stealth),
+              fnp: state.options.attacker.fnp || null,
+              armorOfContempt: Boolean(state.options.attacker.armorOfContempt),
+              activeAbilities: state.options.attacker.activeAbilities || {},
+              enhancements: state.options.attacker.enhancements || [],
+              detachmentRules: state.options.attacker.detachmentRules || [],
+              stratagems: state.options.attacker.stratagems || []
+            }
+          };
+          const defEffMap = new Map();
+          for (const w of u.weapons) {
+            defEffMap.set(w.id, ENGINE.computeEffectiveWeapon(w, u, state.attacker, w.phase, state.attacker.models, defAsAtkOpts));
+          }
+          const defWgVal = ENGINE.validateUnitLoadout ? ENGINE.validateUnitLoadout(u, o.models, CODEX, state.defWargearChoices) : { valid: true, issues: [] };
+          const defBadNames = new Set((defWgVal.issues || []).map((x) => ENGINE.normWargearName(x.weaponName || '')).filter(Boolean));
+          return render40kAppWeaponTablesHTML('defender', u, defEffMap, o.models, defBadNames);
+        })()}
       ` : ''}
     `;
 
@@ -3098,6 +3281,7 @@
     });
     if (isDuelMode(state.mode) && (u.weapons || []).length) {
       bindArenaWargearEvents(panel, 'defender');
+      bind40kProfileSwitchEvents(panel, 'defender');
       panel.querySelectorAll('[data-def-w-toggle]').forEach((cb) => {
         cb.addEventListener('change', () => {
           const w = u.weapons.find((x) => x.id === cb.dataset.defWToggle);
