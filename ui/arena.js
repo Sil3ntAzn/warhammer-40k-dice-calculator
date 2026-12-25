@@ -2783,12 +2783,21 @@
         const activeRegen = (typeof window !== 'undefined' && window.W40K_ENGINE && window.W40K_ENGINE.getBetweenRoundRegenInfo)
           ? window.W40K_ENGINE.getBetweenRoundRegenInfo(unit, sideOpts)
           : ((sideOpts.regenMode && sideOpts.regenMode !== 'off' && sideOpts.regenMode !== 'auto') ? { label: sideOpts.regenMode } : null);
-        const hasStFx = (fxKey) => (sideOpts.stratagems || []).some((s) => s && (s.combatEffect || s.effect) && (s.combatEffect || s.effect)[fxKey]);
+        const hasStFx = (fxKey) => !sideOpts.battleShocked && (sideOpts.stratagems || []).some((s) => s && (s.combatEffect || s.effect) && (s.combatEffect || s.effect)[fxKey]);
+        const loneOpRng = (typeof window !== 'undefined' && window.W40K_ENGINE && window.W40K_ENGINE.getLoneOperativeRange)
+          ? window.W40K_ENGINE.getLoneOperativeRange(unit)
+          : 0;
+        const combatDist = (this.options && this.options.combatDistance != null && Number(this.options.combatDistance) > 0)
+          ? Number(this.options.combatDistance)
+          : null;
         const tacticsBadges = [
-          (sideOpts.useOverwatch || hasStFx('useOverwatch')) ? `<span class="tactic-hud-pill ow" title="Fire Overwatch (1 CP): Fires on unmodified 6+ before incoming Charge (Torrent auto-hits)">🔥 OW 6+</span>` : '',
-          (sideOpts.useGrenades || hasStFx('useGrenades')) ? `<span class="tactic-hud-pill gren" title="Explosives / Grenades (1 CP): 6D6 on 4+ Mortal Wounds in Shooting Phase">💣 GREN</span>` : '',
-          (sideOpts.useTankShock || hasStFx('useTankShock')) ? `<span class="tactic-hud-pill ts" title="Crushing Impact / Tank Shock (1 CP): Roll Toughness D6 on 5+ Mortal Wounds (max 6) on Charge">🚜 TS</span>` : '',
-          (sideOpts.useCommandReroll || hasStFx('commandReroll')) ? `<span class="tactic-hud-pill cprr" title="Command Re-roll (1 CP): 1 free Save / Wound / Charge / Damage re-roll per phase">🎲 CP RR</span>` : '',
+          (side === 'A' && combatDist) ? `<span class="tactic-hud-pill dist" title="Engagement Distance set to ${combatDist}&quot; — auto-enforces Weapon Range, Half-Range (Rapid Fire/Melta), and Lone Operative!">📏 ${combatDist}"</span>` : '',
+          loneOpRng > 0 ? `<span class="tactic-hud-pill loneop" title="Lone Operative (${loneOpRng}&quot;): Cannot be targeted by ranged attacks outside ${loneOpRng}&quot;">👁️ LONE OP ${loneOpRng}"</span>` : '',
+          sideOpts.battleShocked ? `<span class="tactic-hud-pill bshock" title="Battle-shocked: Cannot be targeted by Stratagems &amp; OC is 0!">😱 BATTLE-SHOCK</span>` : '',
+          (!sideOpts.battleShocked && (sideOpts.useOverwatch || hasStFx('useOverwatch'))) ? `<span class="tactic-hud-pill ow" title="Fire Overwatch (1 CP): Fires on unmodified 6+ before incoming Charge (Torrent auto-hits)">🔥 OW 6+</span>` : '',
+          (!sideOpts.battleShocked && (sideOpts.useGrenades || hasStFx('useGrenades'))) ? `<span class="tactic-hud-pill gren" title="Explosives / Grenades (1 CP): 6D6 on 4+ Mortal Wounds in Shooting Phase">💣 GREN</span>` : '',
+          (!sideOpts.battleShocked && (sideOpts.useTankShock || hasStFx('useTankShock'))) ? `<span class="tactic-hud-pill ts" title="Crushing Impact / Tank Shock (1 CP): Roll Toughness D6 on 5+ Mortal Wounds (max 6) on Charge">🚜 TS</span>` : '',
+          (!sideOpts.battleShocked && (sideOpts.useCommandReroll || hasStFx('commandReroll'))) ? `<span class="tactic-hud-pill cprr" title="Command Re-roll (1 CP): 1 free Save / Wound / Charge / Damage re-roll per phase">🎲 CP RR</span>` : '',
           activeRegen ? `<span class="tactic-hud-pill regen" title="Between-Round Regeneration active: ${esc(activeRegen.label)}">💚 ${activeRegen.kind === 'narthecium' ? 'NARTHECIUM' : (activeRegen.kind === 'reanimation' ? 'REANIM' : 'REGEN')}</span>` : ''
         ].filter(Boolean).join('');
 

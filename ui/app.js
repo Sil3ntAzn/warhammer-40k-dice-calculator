@@ -79,15 +79,51 @@
     const showAll = state.uiMode === 'full';
     const chips = [];
 
-    const hasStratEffectOn = (fxKey) => (opts.stratagems || []).some((s) => s && (s.combatEffect || s.effect) && (s.combatEffect || s.effect)[fxKey]);
-    const grenOn = Boolean(opts.useGrenades || hasStratEffectOn('useGrenades'));
-    const tsOn = Boolean(opts.useTankShock || hasStratEffectOn('useTankShock'));
-    const owOn = Boolean(opts.useOverwatch || hasStratEffectOn('useOverwatch'));
-    const cpRrOn = Boolean(opts.useCommandReroll || hasStratEffectOn('commandReroll'));
+    const hasStratEffectOn = (fxKey) => !opts.battleShocked && (opts.stratagems || []).some((s) => s && (s.combatEffect || s.effect) && (s.combatEffect || s.effect)[fxKey]);
+    const grenOn = Boolean(!opts.battleShocked && (opts.useGrenades || hasStratEffectOn('useGrenades')));
+    const tsOn = Boolean(!opts.battleShocked && (opts.useTankShock || hasStratEffectOn('useTankShock')));
+    const owOn = Boolean(!opts.battleShocked && (opts.useOverwatch || hasStratEffectOn('useOverwatch')));
+    const cpRrOn = Boolean(!opts.battleShocked && (opts.useCommandReroll || hasStratEffectOn('commandReroll')));
+    const bsOn = Boolean(opts.battleShocked);
+
+    if (isAtk) {
+      const distVal = state.options.combatDistance != null ? String(state.options.combatDistance) : '';
+      const defLo = ENGINE && ENGINE.getLoneOperativeRange ? ENGINE.getLoneOperativeRange(state.defender) : 0;
+      const atkLo = ENGINE && ENGINE.getLoneOperativeRange ? ENGINE.getLoneOperativeRange(state.attacker) : 0;
+      const loHint = defLo || atkLo ? ` · Lone Op (${defLo || atkLo}") active` : '';
+      chips.push(`
+        <label class="field-inline fod-control ${distVal ? 'regen-active' : ''}" title="Optional Engagement Distance (inches): Auto-checks weapon Max Range, Half-Range (Rapid Fire / Melta), and Lone Operative (12&quot;/15&quot;)! Leave on Auto for classic manual Half-Range.">
+          <span>📏 Range</span>
+          <select data-global-select="combatDistance">
+            <option value="" ${!distVal ? 'selected' : ''}>Auto (Classic${esc(loHint)})</option>
+            <option value="6" ${distVal === '6' ? 'selected' : ''}>6" (Point-Blank / Melta)</option>
+            <option value="9" ${distVal === '9' ? 'selected' : ''}>9" (Deep Strike / Close)</option>
+            <option value="12" ${distVal === '12' ? 'selected' : ''}>12" (Rapid Fire / Lone Op)</option>
+            <option value="18" ${distVal === '18' ? 'selected' : ''}>18" (Mid Range — Lone Op Blocks!)</option>
+            <option value="24" ${distVal === '24' ? 'selected' : ''}>24" (Long — Lone Op Blocks!)</option>
+            <option value="36" ${distVal === '36' ? 'selected' : ''}>36" (Heavy Weapons Only)</option>
+            <option value="48" ${distVal === '48' ? 'selected' : ''}>48" (Extreme Range)</option>
+          </select>
+        </label>
+      `);
+    }
+
+    chips.push(`
+      <button type="button" class="toggle-chip ${bsOn ? 'bshock-on' : ''}" ${togAttr}="battleShocked" title="11th Ed Battle-shocked: Sets Objective Control (OC) to 0 and forbids ALL Stratagems (Grenades, Tank Shock, Overwatch, Command Re-roll, Detachment Stratagems) until cleared!">
+        <span class="dot"></span> ${bsOn ? '😱 Battle-shocked (No Strats · OC 0)' : '😱 Battle-shocked'}
+      </button>
+    `);
+    if (bsOn) {
+      chips.push(`
+        <button type="button" class="toggle-chip on" ${togAttr}="battleShocked" title="Core Stratagem — Insane Bravery (1 CP): Pass Battle-shock test and clear Battle-shocked immediately!">
+          🛡️ Insane Bravery (1 CP — Clear)
+        </button>
+      `);
+    }
 
     if (hasGrenadesKw || grenOn || showAll) {
       chips.push(`
-        <button type="button" class="toggle-chip ${grenOn ? onCls : ''}" ${togAttr}="useGrenades" title="11th Ed Core Stratagem — Explosives / Grenades (1 CP): Roll 6D6 in the Shooting Phase; each 4+ inflicts 1 Mortal Wound!">
+        <button type="button" class="toggle-chip ${grenOn ? onCls : ''}" ${togAttr}="useGrenades" ${bsOn ? 'disabled' : ''} title="${bsOn ? 'Blocked while Battle-shocked!' : '11th Ed Core Stratagem — Explosives / Grenades (1 CP): Roll 6D6 in the Shooting Phase; each 4+ inflicts 1 Mortal Wound!'}">
           <span class="dot"></span> 💣 Explosives / Grenades (6D6 4+ MW)
         </button>
       `);
@@ -95,20 +131,20 @@
     if (hasVehicleKw || tsOn || showAll) {
       const tVal = Number(unit && unit.stats && unit.stats.T) || 8;
       chips.push(`
-        <button type="button" class="toggle-chip ${tsOn ? onCls : ''}" ${togAttr}="useTankShock" title="11th Ed Core Stratagem — Crushing Impact / Tank Shock (1 CP): On Charge, roll ${tVal}D6 (Toughness); each 5+ deals 1 Mortal Wound (max 6)!">
+        <button type="button" class="toggle-chip ${tsOn ? onCls : ''}" ${togAttr}="useTankShock" ${bsOn ? 'disabled' : ''} title="${bsOn ? 'Blocked while Battle-shocked!' : `11th Ed Core Stratagem — Crushing Impact / Tank Shock (1 CP): On Charge, roll ${tVal}D6 (Toughness); each 5+ deals 1 Mortal Wound (max 6)!`}">
           <span class="dot"></span> 🚜 Crushing Impact (${tVal}D6 5+ MW)
         </button>
       `);
     }
     if (isDuel && state.mode !== 'melee-duel' && state.mode !== 'shoot-duel') {
       chips.push(`
-        <button type="button" class="toggle-chip ${owOn ? onCls : ''}" ${togAttr}="useOverwatch" title="Core Stratagem (1 CP): Fire Overwatch before an enemy Charge! Hits only on unmodified 6+ ([TORRENT] weapons still auto-hit!).">
+        <button type="button" class="toggle-chip ${owOn ? onCls : ''}" ${togAttr}="useOverwatch" ${bsOn ? 'disabled' : ''} title="${bsOn ? 'Blocked while Battle-shocked!' : 'Core Stratagem (1 CP): Fire Overwatch before an enemy Charge! Hits only on unmodified 6+ ([TORRENT] weapons still auto-hit!).'}">
           <span class="dot"></span> 🔥 Fire Overwatch (6+)
         </button>
       `);
     }
     chips.push(`
-      <button type="button" class="toggle-chip ${cpRrOn ? onCls : ''}" ${togAttr}="useCommandReroll" title="Core Stratagem — Command Re-roll (1 CP): Re-roll 1 failed Save, Wound, Charge, or low random Damage die per phase!">
+      <button type="button" class="toggle-chip ${cpRrOn ? onCls : ''}" ${togAttr}="useCommandReroll" ${bsOn ? 'disabled' : ''} title="${bsOn ? 'Blocked while Battle-shocked!' : 'Core Stratagem — Command Re-roll (1 CP): Re-roll 1 failed Save, Wound, Charge, or low random Damage die per phase!'}">
         <span class="dot"></span> 🎲 Command Re-roll (1 CP)
       </button>
     `);
@@ -280,6 +316,7 @@
     options: {
       battleFrenzy: false,
       deadlyDemise: true,
+      combatDistance: null,
       firstSide: 'A',
       attacker: {
         withinHalfRange: true,
@@ -287,6 +324,7 @@
         charged: true,
         inCover: false,
         stealth: false,
+        battleShocked: false,
         fnp: null,
         armorOfContempt: false,
         indirectFire: false,
@@ -333,6 +371,7 @@
         critWoundOn: 6,
         inCover: false,
         stealth: false,
+        battleShocked: false,
         armorOfContempt: false,
         fnp: null,
         damageMod: 'none',
@@ -359,7 +398,9 @@
         reroll: false
       }
     },
-    activeDeck: 'd6', // 'd6' | 'chart' | 'squad'
+    activeDeck: 'd6', // 'd6' | 'chart' | 'squad' | 'benchmark'
+    benchmarkDefCover: false,
+    benchmarkDefAoc: false,
     chartMetric: 'slain', // 'slain' | 'damage' | 'phases'
     squadView: 'expected', // 'expected' | 'rolled'
     simResults: null,
@@ -973,6 +1014,174 @@
     renderTargetSquadAndFunnel();
     renderChart();
     renderLiveDiceTray();
+    if (state.activeDeck === 'benchmark') renderTargetBenchmarkMatrix();
+  }
+
+  function renderSavedArmyUnitPickerHTML(side) {
+    if (!state.armyBuilder || !Array.isArray(state.armyBuilder.armies)) return '';
+    const armiesWithUnits = state.armyBuilder.armies.filter((a) => a && Array.isArray(a.entries) && a.entries.length > 0);
+    if (!armiesWithUnits.length) return '';
+    const selId = side === 'attacker' ? 'selAtkSavedArmyUnit' : 'selDefSavedArmyUnit';
+    const catMap = new Map(state.catalog.map((u) => [u.id, u]));
+    const optGroups = armiesWithUnits.map((army) => {
+      const opts = army.entries.map((entry) => {
+        const u = catMap.get(entry.unitId);
+        if (!u) return '';
+        const attached = army.entries.filter((x) => x.attachedToEntryId === entry.entryId).map((x) => catMap.get(x.unitId)).filter(Boolean);
+        const ldrTxt = attached.length ? ` + ${attached.map((c) => c.name).join(' + ')}` : '';
+        return `<option value="${esc(army.id)}::${esc(entry.entryId)}">${entry.models}× ${esc(u.name)}${esc(ldrTxt)}</option>`;
+      }).filter(Boolean).join('');
+      if (!opts) return '';
+      return `<optgroup label="🛡️ ${esc(army.name || 'Saved Army')} (${esc(army.faction)})">${opts}</optgroup>`;
+    }).filter(Boolean).join('');
+    if (!optGroups) return '';
+    return `
+      <div class="saved-army-pick-row">
+        <select id="${selId}" aria-label="Load Unit ${side === 'attacker' ? 'A' : 'B'} from Saved Battle Forge Army" title="Load a configured unit (with custom wargear, enhancements, Leaders &amp; Detachment) straight from your Battle Forge armies">
+          <option value="">🛡️ Load from Saved Army…</option>
+          ${optGroups}
+        </select>
+      </div>
+    `;
+  }
+
+  function loadSavedArmyEntryIntoArena(side, armyId, entryId) {
+    if (!state.armyBuilder || !window.W40K_ARMY_BUILDER) return;
+    const AB = window.W40K_ARMY_BUILDER;
+    const army = (state.armyBuilder.armies || []).find((a) => a.id === armyId);
+    if (!army) return;
+    const entry = (army.entries || []).find((e) => e.entryId === entryId);
+    if (!entry) return;
+    const catMap = new Map(state.catalog.map((u) => [u.id, u]));
+    const u = catMap.get(entry.unitId);
+    if (!u) return;
+    const cfg = AB.buildConfiguredUnitForEntry(entry, u, CODEX);
+    const sendUnit = cfg.unit || u;
+    const selectedDets = AB.getSelectedDetachments(army, CODEX);
+    const allEnh = AB.getAllSelectedEnhancements(selectedDets);
+    const activeDet = selectedDets[0] || null;
+    const attachedEntries = (army.entries || []).filter((x) => x.attachedToEntryId === entry.entryId);
+    const attachedUnits = attachedEntries.map((x) => catMap.get(x.unitId)).filter(Boolean);
+    const embarkedEntries = (army.entries || []).filter((x) => x.embarkedInEntryId === entry.entryId);
+    const embarkedList = embarkedEntries.map((x) => {
+      const pu = catMap.get(x.unitId);
+      return pu ? { unit: pu, models: x.models || pu.models || 1 } : null;
+    }).filter(Boolean);
+    const enhIds = [entry.enhancementId, ...attachedEntries.map((x) => x.enhancementId)].filter(Boolean);
+    const enhObjs = enhIds.map((eid) => {
+      const detEn = allEnh.find((x) => x.id === eid);
+      return state.enhancementCatalog.find((x) => x.id === eid) || (detEn ? resolveCatalogEnhancementForDet(detEn, u.faction) : null);
+    }).filter(Boolean);
+    if (typeof state.armyBuilder.onSendToArena === 'function') {
+      state.armyBuilder.onSendToArena(side === 'attacker' ? 'A' : 'B', sendUnit, entry.models, enhObjs, activeDet, attachedUnits, embarkedList);
+    }
+  }
+
+  function renderTargetBenchmarkMatrix() {
+    const root = document.getElementById('targetBenchmarkRoot');
+    if (!root || !state.attacker || !ENGINE.runTargetBenchmark) return;
+    const volleyMode = getVolleyMode(state.mode);
+    const modeLbl = volleyMode === 'shooting' ? 'Shooting' : (volleyMode === 'fighting' ? 'Fighting' : 'Shoot → Fight');
+    const rows = ENGINE.runTargetBenchmark({
+      attacker: state.attacker,
+      mode: volleyMode,
+      options: state.options,
+      trials: 2500,
+      seed: 40900,
+      defenderConditions: {
+        inCover: state.benchmarkDefCover,
+        armorOfContempt: state.benchmarkDefAoc
+      }
+    });
+    const atkPts = Math.max(1, Number(state.attacker.pts) || 100);
+    const benchUnitMap = {
+      'bench-geq': 'am-cadian-shock-troops',
+      'bench-meq': 'sm-intercessor-squad',
+      'bench-teq': 'sm-terminator-squad',
+      'bench-cust': 'custodes-guard',
+      'bench-light-veh': 'space--impulsor',
+      'bench-tank': 'am-leman-russ',
+      'bench-knight': 'ik-knight-paladin'
+    };
+
+    root.innerHTML = `
+      <div class="bench-head">
+        <div class="bench-title-wrap">
+          <strong>🎯 ${esc(state.attacker.models)}× ${esc(state.attacker.name)} (${atkPts} pts) vs 7 Standard 40K Target Profiles · ${esc(modeLbl)}</strong>
+          <span>Includes your active Leaders, Enhancements, Detachment, Stratagems, Firing Deck &amp; Range${state.options.combatDistance ? ` (${state.options.combatDistance}")` : ''}.</span>
+        </div>
+        <div class="bench-controls">
+          <button type="button" class="toggle-chip ${state.benchmarkDefCover ? 'def-on' : ''}" id="btnBenchCover">
+            <span class="dot"></span> Targets in Cover (BS -1)
+          </button>
+          <button type="button" class="toggle-chip ${state.benchmarkDefAoc ? 'def-on' : ''}" id="btnBenchAoc">
+            <span class="dot"></span> Targets w/ AoC (-1 AP)
+          </button>
+        </div>
+      </div>
+      <div class="bench-table-wrap">
+        <table class="bench-table">
+          <thead>
+            <tr>
+              <th>Target Profile</th>
+              <th>Avg Damage</th>
+              <th>Avg Slain</th>
+              <th>Wipe %</th>
+              <th>Pts Value Killed</th>
+              <th>Pts Efficiency</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((r) => {
+              const effCls = r.efficiency >= 0.85 ? 'great' : (r.efficiency >= 0.45 ? 'ok' : 'low');
+              const barCol = r.wipeProb >= 0.65 ? 'var(--success)' : (r.dmgPct >= 50 ? 'var(--primary)' : 'var(--shoot)');
+              const testId = benchUnitMap[r.target.id] || '';
+              return `
+                <tr>
+                  <td>
+                    <div><span class="bench-code">${esc(r.target.code)}</span><strong>${esc(r.target.label)}</strong></div>
+                    <div class="bench-sub">${esc(r.target.subtitle)} · ${r.target.pts} pts</div>
+                  </td>
+                  <td class="mono">
+                    <strong>${fmt(r.meanDmg, 1)}</strong> / ${r.totalHp} W <span style="color:var(--muted);">(${Math.round(r.dmgPct)}%)</span>
+                    <div class="bench-bar-track"><div class="bench-bar-fill" style="width:${Math.round(r.dmgPct)}%;background:${barCol};"></div></div>
+                  </td>
+                  <td class="mono"><strong>${fmt(r.meanSlain, 1)}</strong> / ${r.target.models}</td>
+                  <td class="mono"><strong>${pct(r.wipeProb, 0)}</strong></td>
+                  <td class="mono">~${Math.round(r.ptsValue)} pts</td>
+                  <td><span class="bench-eff-pill ${effCls}">${r.efficiency.toFixed(2)}×</span></td>
+                  <td>
+                    ${testId ? `<button type="button" class="btn btn-xs" data-bench-test="${esc(testId)}" data-bench-models="${r.target.models}" title="Load a real matching ${esc(r.target.label)} datasheet as Unit B">⚔️ Test</button>` : ''}
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    const cBtn = root.querySelector('#btnBenchCover');
+    if (cBtn) cBtn.addEventListener('click', () => { state.benchmarkDefCover = !state.benchmarkDefCover; renderTargetBenchmarkMatrix(); });
+    const aBtn = root.querySelector('#btnBenchAoc');
+    if (aBtn) aBtn.addEventListener('click', () => { state.benchmarkDefAoc = !state.benchmarkDefAoc; renderTargetBenchmarkMatrix(); });
+    root.querySelectorAll('[data-bench-test]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const uid = btn.dataset.benchTest;
+        const m = parseInt(btn.dataset.benchModels, 10) || 1;
+        const found = state.catalog.find((x) => x.id === uid) || state.catalog.find((x) => x.id.includes(uid.split('-').slice(-1)[0]));
+        if (found) {
+          state.defenderFilter = { faction: 'ALL', query: '' };
+          loadDefender(found.id, false);
+          state.options.defender.models = Math.max(1, Math.min(30, m));
+          state.options.defender.inCover = state.benchmarkDefCover;
+          state.options.defender.armorOfContempt = state.benchmarkDefAoc;
+          recomputeAndRender(true);
+          showToast(`⚔️ Loaded ${m}× ${found.name} as Unit B for live battle!`);
+        }
+      });
+    });
   }
 
   // =========================================================================
@@ -2600,7 +2809,7 @@
                   const sDir = eff.effS > eff.baseS ? 'eff-better' : 'eff-worse';
 
                   return `
-                    <tr class="${rowCls}">
+                    <tr class="${rowCls}${eff.outOfRange ? ' w-out-of-range' : ''}">
                       <td class="w40k-col-use" style="text-align:center;">
                         <input type="checkbox" ${toggleAttr}="${esc(w.id)}" ${w.active ? 'checked' : ''} aria-label="Toggle ${esc(w.name)}" />
                       </td>
@@ -2611,6 +2820,7 @@
                             <span>${esc(w.name)}</span>
                             ${wLegalInfo && wLegalInfo.ptsEach > 0 ? `<span class="wg-pts-mini">+${wLegalInfo.ptsEach}pts</span>` : ''}
                           </div>
+                          ${eff.outOfRange ? `<div class="w-oor-tag">${eff.blockedByLoneOp ? '👁️ ' : '📏 '}${esc(eff.outOfRangeReason)}</div>` : ''}
                           ${w.isFiringDeckWeapon ? `<div class="weapon-rule-tag tag-fd">🔥 Embarked via Firing Deck (Rule 24.14 · Shooting Only)</div>` : (wLegalInfo && wLegalInfo.badge ? `<div class="weapon-rule-tag tag-${wLegalInfo.status}" title="${esc(wLegalInfo.rulesText)}">${wLegalInfo.status === 'replace' ? '🔄 ' : (wLegalInfo.status === 'addon' ? '＋ ' : '')}${esc(wLegalInfo.badge)}</div>` : '')}
                           ${renderAbilityPills(eff)}
                         </div>
@@ -3203,6 +3413,7 @@
       models: u.models,
       inCover: Boolean(o.inCover),
       stealth: Boolean(o.stealth),
+      battleShocked: Boolean(o.battleShocked),
       fnp: o.fnp || null,
       armorOfContempt: Boolean(o.armorOfContempt),
       activeAbilities: o.activeAbilities || {},
@@ -3255,6 +3466,7 @@
               ${buildUnitOptionsHTML(u.id, state.attackerFilter)}
             </select>
           </div>
+          ${renderSavedArmyUnitPickerHTML('attacker')}
           <div class="faction-strip">
             <span class="faction-badge" style="background:${fCol}">${esc(u.faction)}</span>
             ${u.pts ? `<span class="edition-pill" style="font-size:10.5px;">${u.pts} PTS</span>` : ''}
@@ -3281,7 +3493,10 @@
               ${aWChg ? `<div class="stat-diff">base ${effDefA.baseW}</div>` : ''}
             </div>
             <div class="stat-cell" title="Leadership (Battle-Shock test)"><div class="stat-label">Ld</div><div class="stat-val">${esc(u.stats.Ld)}</div></div>
-            <div class="stat-cell" title="Objective Control per model"><div class="stat-label">OC</div><div class="stat-val">${u.stats.OC}</div></div>
+            <div class="stat-cell ${effDefA.battleShocked ? 'modified' : ''}" title="${effDefA.battleShocked ? 'Battle-shocked: Objective Control reduced to 0!' : 'Objective Control per model'}">
+              <div class="stat-label">OC</div><div class="stat-val">${effDefA.effOC}</div>
+              ${effDefA.battleShocked ? `<div class="stat-diff">base ${u.stats.OC}</div>` : ''}
+            </div>
           </div>
         </div>
       </div>
@@ -3477,6 +3692,15 @@
       loadAttacker(e.target.value, false);
       recomputeAndRender(false);
     });
+    const selAtkSaved = panel.querySelector('#selAtkSavedArmyUnit');
+    if (selAtkSaved) {
+      selAtkSaved.addEventListener('change', (e) => {
+        if (!e.target.value) return;
+        const [aId, eId] = e.target.value.split('::');
+        e.target.value = '';
+        loadSavedArmyEntryIntoArena('attacker', aId, eId);
+      });
+    }
 
     panel.querySelector('#btnAtkModDec').addEventListener('click', () => {
       setAttackerModelCount(u.models - 1);
@@ -3561,6 +3785,17 @@
       btn.addEventListener('click', () => {
         const key = btn.dataset.globalToggle;
         state.options[key] = !(state.options[key] !== false);
+        recomputeAndRender(false);
+      });
+    });
+    panel.querySelectorAll('[data-global-select]').forEach((sel) => {
+      sel.addEventListener('change', (e) => {
+        const key = sel.dataset.globalSelect;
+        if (key === 'combatDistance') {
+          state.options.combatDistance = e.target.value ? Number(e.target.value) : null;
+        } else {
+          state.options[key] = e.target.value || null;
+        }
         recomputeAndRender(false);
       });
     });
@@ -3704,6 +3939,7 @@
               ${buildUnitOptionsHTML(u.id, state.defenderFilter)}
             </select>
           </div>
+          ${renderSavedArmyUnitPickerHTML('defender')}
           <div class="faction-strip">
             <span class="faction-badge" style="background:${fCol}">${esc(u.faction)}</span>
             ${u.pts ? `<span class="edition-pill" style="font-size:10.5px;">${u.pts} PTS</span>` : ''}
@@ -3734,7 +3970,10 @@
               ${wChanged ? `<div class="stat-diff">base ${effDef.baseW}</div>` : ''}
             </div>
             <div class="stat-cell"><div class="stat-label">Ld</div><div class="stat-val">${esc(u.stats.Ld)}</div></div>
-            <div class="stat-cell"><div class="stat-label">OC</div><div class="stat-val">${u.stats.OC}</div></div>
+            <div class="stat-cell ${effDef.battleShocked ? 'modified' : ''}" title="${effDef.battleShocked ? 'Battle-shocked: Objective Control reduced to 0!' : 'Objective Control per model'}">
+              <div class="stat-label">OC</div><div class="stat-val">${effDef.effOC}</div>
+              ${effDef.battleShocked ? `<div class="stat-diff">base ${u.stats.OC}</div>` : ''}
+            </div>
           </div>
         </div>
       </div>
@@ -4025,11 +4264,13 @@
         ${renderArenaWargearBarHTML('defender', u, o.models)}
         ${(() => {
           const defAsAtkOpts = {
+            combatDistance: state.options.combatDistance,
             attacker: o,
             defender: {
               models: state.attacker.models,
               inCover: Boolean(state.options.attacker.inCover),
               stealth: Boolean(state.options.attacker.stealth),
+              battleShocked: Boolean(state.options.attacker.battleShocked),
               fnp: state.options.attacker.fnp || null,
               armorOfContempt: Boolean(state.options.attacker.armorOfContempt),
               activeAbilities: state.options.attacker.activeAbilities || {},
@@ -4106,6 +4347,15 @@
       loadDefender(e.target.value, false);
       recomputeAndRender(false);
     });
+    const selDefSaved = panel.querySelector('#selDefSavedArmyUnit');
+    if (selDefSaved) {
+      selDefSaved.addEventListener('change', (e) => {
+        if (!e.target.value) return;
+        const [aId, eId] = e.target.value.split('::');
+        e.target.value = '';
+        loadSavedArmyEntryIntoArena('defender', aId, eId);
+      });
+    }
 
     panel.querySelector('#btnDefModDec').addEventListener('click', () => {
       o.models = Math.max(1, o.models - 1);
@@ -4198,6 +4448,17 @@
       btn.addEventListener('click', () => {
         const key = btn.dataset.globalToggle;
         state.options[key] = !(state.options[key] !== false);
+        recomputeAndRender(false);
+      });
+    });
+    panel.querySelectorAll('[data-global-select]').forEach((sel) => {
+      sel.addEventListener('change', (e) => {
+        const key = sel.dataset.globalSelect;
+        if (key === 'combatDistance') {
+          state.options.combatDistance = e.target.value ? Number(e.target.value) : null;
+        } else {
+          state.options[key] = e.target.value || null;
+        }
         recomputeAndRender(false);
       });
     });
@@ -6167,6 +6428,9 @@
     if (oa.regenMode && oa.regenMode !== 'auto') params.set('ra', oa.regenMode);
     if (ob.regenMode && ob.regenMode !== 'auto') params.set('rb', ob.regenMode);
     if (state.options.deadlyDemise === false) params.set('dd', '0');
+    if (state.options.combatDistance != null && Number(state.options.combatDistance) > 0) params.set('dist', String(state.options.combatDistance));
+    if (oa.battleShocked) params.set('bsa', '1');
+    if (ob.battleShocked) params.set('bsb', '1');
     const encodeFd = (list) => (list || []).map((x) => `${x.unitId}:${x.models || 1}:${x.fdModels !== undefined ? x.fdModels : ''}`).join('|');
     const fda = encodeFd(state.attackerEmbarked);
     const fdb = encodeFd(state.defenderEmbarked);
@@ -6263,6 +6527,10 @@
       if (params.get('ra') && validRegen.has(params.get('ra'))) oa.regenMode = params.get('ra');
       if (params.get('rb') && validRegen.has(params.get('rb'))) ob.regenMode = params.get('rb');
       if (params.get('dd') === '0') state.options.deadlyDemise = false;
+      const distP = Number(params.get('dist'));
+      if (Number.isFinite(distP) && distP > 0 && distP <= 96) state.options.combatDistance = distP;
+      if (params.get('bsa') === '1') oa.battleShocked = true;
+      if (params.get('bsb') === '1') ob.battleShocked = true;
 
       const parseFd = (raw) => (raw || '').split('|').filter(Boolean).map((seg, i) => {
         const parts = seg.split(':');
@@ -6283,6 +6551,12 @@
         rebuildSideWithFiringDeck('defender');
       }
 
+      const deckParam = params.get('deck');
+      if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark']).has(deckParam)) {
+        state.activeDeck = deckParam;
+        document.querySelectorAll('#analyticsDeckTabs .tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.deck === deckParam));
+        document.querySelectorAll('.deck-pane').forEach((p) => p.classList.toggle('active', p.id === `deck-${deckParam}`));
+      }
       switchAppView('arena');
       recomputeAndRender(true);
       showToast(`🔗 Loaded shared duel: ${state.attacker.name} vs ${state.defender.name}!`);
@@ -6439,15 +6713,58 @@
     openModal('armyIoModal');
   }
 
+  function showPwaUpdateBanner(message) {
+    const banner = document.getElementById('pwaUpdateBanner');
+    const txt = document.getElementById('pwaUpdateText');
+    if (!banner) return;
+    if (txt && message) txt.textContent = message;
+    banner.hidden = false;
+    const btnReload = document.getElementById('btnPwaReloadNow');
+    const btnDismiss = document.getElementById('btnPwaDismiss');
+    if (btnReload && !btnReload._bound) {
+      btnReload._bound = true;
+      btnReload.addEventListener('click', () => {
+        if ('caches' in window) {
+          caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))).finally(() => window.location.reload());
+        } else {
+          window.location.reload();
+        }
+      });
+    }
+    if (btnDismiss && !btnDismiss._bound) {
+      btnDismiss._bound = true;
+      btnDismiss.addEventListener('click', () => { banner.hidden = true; });
+    }
+  }
+
   function initPwaAndMobileSupport() {
-    // 1. Register Offline-First Service Worker on HTTPS / localhost (never throws on file://)
+    // 1. Register Offline-First Service Worker on HTTPS / localhost + Live Update Toast!
     if (
       'serviceWorker' in navigator &&
       window.location &&
       (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
     ) {
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let swReloadPending = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController && !swReloadPending) {
+          swReloadPending = true;
+          showPwaUpdateBanner('✨ App & 11th Edition data updated — tap to reload!');
+        }
+      });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => { /* ignore */ });
+        navigator.serviceWorker.register('./sw.js').then((reg) => {
+          if (!reg) return;
+          reg.addEventListener('updatefound', () => {
+            const installing = reg.installing;
+            if (!installing) return;
+            installing.addEventListener('statechange', () => {
+              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                showPwaUpdateBanner('✨ New 11th Ed Warhammer 40K update ready — tap to refresh!');
+              }
+            });
+          });
+        }).catch(() => { /* ignore */ });
       });
     }
 
@@ -6525,9 +6842,9 @@
         state.syncMeta = meta;
         const isNewer = Boolean(loadedTs && meta.wahapediaTimestamp > loadedTs);
         if (isNewer) {
-          const msg = `New Wahapedia 11th Ed data (${meta.wahapediaDate}) available — refreshing!`;
+          const msg = `New Wahapedia 11th Ed data (${meta.wahapediaDate}) available — tap Refresh!`;
           if (statusEl) statusEl.textContent = '✓ ' + msg;
-          showToast('🔄 ' + msg);
+          showPwaUpdateBanner(`✨ ${msg}`);
           if ('caches' in window) {
             caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))).finally(() => {
               if (interactive) window.location.reload();
@@ -6846,6 +7163,7 @@
         document.querySelectorAll('#analyticsDeckTabs .tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
         document.querySelectorAll('.deck-pane').forEach((p) => p.classList.toggle('active', p.id === `deck-${state.activeDeck}`));
         if (state.activeDeck === 'chart') renderChart();
+        if (state.activeDeck === 'benchmark') renderTargetBenchmarkMatrix();
       });
     });
 
@@ -7150,6 +7468,8 @@
       state.arena.stopPlayback();
     }
     if (isArena) {
+      renderAttackerPanel();
+      renderDefenderPanel();
       setTimeout(() => {
         renderChart();
         if (state.arena) state.arena.drawArena(performance.now() / 1000);
@@ -7329,6 +7649,10 @@
   }
 
   initPwaAndMobileSupport();
+  if (state.armyBuilder) {
+    renderAttackerPanel();
+    renderDefenderPanel();
+  }
   applyIncomingShareUrl();
   window.W40K_APP_SHARE = { buildArenaShareUrl, applyIncomingShareUrl };
   window.W40K_APP_TOUR = {

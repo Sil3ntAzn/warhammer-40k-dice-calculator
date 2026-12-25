@@ -7838,6 +7838,12 @@ html, body {
 .tactic-hud-pill.ts { background: rgba(234, 179, 8, 0.22); border: 1px solid rgba(234, 179, 8, 0.55); color: #fde047; }
 .tactic-hud-pill.cprr { background: rgba(168, 85, 247, 0.22); border: 1px solid rgba(168, 85, 247, 0.55); color: #d8b4fe; }
 [data-theme="light"] .tactic-hud-pill.cprr { color: #7e22ce; }
+.tactic-hud-pill.dist { background: rgba(56, 189, 248, 0.20); border: 1px solid rgba(56, 189, 248, 0.55); color: #7dd3fc; }
+.tactic-hud-pill.loneop { background: rgba(99, 102, 241, 0.24); border: 1px solid rgba(129, 140, 248, 0.62); color: #c7d2fe; }
+.tactic-hud-pill.bshock { background: rgba(239, 68, 68, 0.26); border: 1px solid rgba(248, 113, 113, 0.68); color: #fecaca; }
+[data-theme="light"] .tactic-hud-pill.dist { color: #0369a1; }
+[data-theme="light"] .tactic-hud-pill.loneop { color: #4338ca; }
+[data-theme="light"] .tactic-hud-pill.bshock { color: #991b1b; }
 .tactic-hud-pill.regen { background: rgba(16, 185, 129, 0.22); border: 1px solid rgba(16, 185, 129, 0.55); color: #6ee7b7; }
 .fod-control.regen-active {
   border-color: rgba(16, 185, 129, 0.55);
@@ -8128,3 +8134,185 @@ html, body {
   width: 18px;
 }
 .tour-nav-btns { display: flex; gap: 6px; align-items: center; }
+
+/* ==========================================================================
+   v1.9.0 — TARGET BENCHMARK MATRIX, SAVED ARMY PICKER, RANGE/BATTLE-SHOCK,
+   LIVE PWA UPDATE BANNER & BATTLE FORGE PRINTABLE GAME-DAY CHEAT SHEET
+   ========================================================================== */
+.saved-army-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.saved-army-pick-row select {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: rgba(234, 179, 8, 0.08);
+  border: 1px solid rgba(234, 179, 8, 0.36);
+  color: var(--fg);
+}
+.w-out-of-range { opacity: 0.52; }
+.w-oor-tag {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  border-radius: 5px;
+  padding: 1px 6px;
+  margin-top: 3px;
+}
+[data-theme="light"] .w-oor-tag { color: #b91c1c; }
+.toggle-chip.bshock-on {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(248, 113, 113, 0.72);
+  color: #fecaca;
+}
+[data-theme="light"] .toggle-chip.bshock-on { color: #991b1b; }
+
+/* Target Benchmark Matrix (GEQ -> Titanic Knight) */
+.bench-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.bench-title-wrap { display: flex; flex-direction: column; gap: 2px; }
+.bench-title-wrap strong { font-size: 13.5px; color: var(--fg); }
+.bench-title-wrap span { font-size: 11.8px; color: var(--muted); }
+.bench-controls { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.bench-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+.bench-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.2px;
+  min-width: 640px;
+}
+.bench-table th {
+  text-align: left;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: rgba(15, 23, 42, 0.55);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+[data-theme="light"] .bench-table th { background: rgba(241, 245, 249, 0.9); }
+.bench-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  vertical-align: middle;
+}
+.bench-table tr:last-child td { border-bottom: none; }
+.bench-code {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(234, 179, 8, 0.16);
+  border: 1px solid rgba(234, 179, 8, 0.42);
+  color: var(--primary);
+  margin-right: 6px;
+}
+.bench-sub { font-size: 11px; color: var(--muted); font-family: var(--font-mono); margin-top: 2px; }
+.bench-bar-track {
+  width: 110px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+  overflow: hidden;
+  margin-top: 3px;
+}
+.bench-bar-fill { height: 100%; border-radius: 999px; }
+.bench-eff-pill {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 850;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.bench-eff-pill.great { background: rgba(16, 185, 129, 0.20); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.48); }
+.bench-eff-pill.ok { background: rgba(234, 179, 8, 0.18); color: #fde047; border: 1px solid rgba(234, 179, 8, 0.45); }
+.bench-eff-pill.low { background: rgba(148, 163, 184, 0.16); color: var(--muted); border: 1px solid var(--border); }
+[data-theme="light"] .bench-eff-pill.great { color: #047857; }
+[data-theme="light"] .bench-eff-pill.ok { color: #92400e; }
+
+/* Live PWA Update Notification Banner */
+.pwa-update-banner {
+  position: fixed;
+  bottom: 18px;
+  right: 18px;
+  z-index: 9800;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #111827, #1e293b);
+  border: 1.5px solid rgba(234, 179, 8, 0.72);
+  color: #f8fafc;
+  font-size: 12.5px;
+  font-weight: 700;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+}
+.pwa-update-banner[hidden] { display: none; }
+
+/* Battle Forge Printable Game-Day Tabletop Cheat Sheet */
+.bf-print-sheet { display: none; }
+@media print {
+  body { background: #ffffff !important; color: #0f172a !important; margin: 0 !important; padding: 0 !important; }
+  body > :not(#bfPrintSheet) { display: none !important; }
+  #bfPrintSheet {
+    display: block !important;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    color: #0f172a;
+    background: #ffffff;
+    padding: 14px 18px;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  .ps-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    border-bottom: 2px solid #0f172a;
+    padding-bottom: 6px;
+    margin-bottom: 8px;
+  }
+  .ps-title { margin: 0; font-size: 18px; font-weight: 900; }
+  .ps-sub { font-size: 11px; color: #334155; }
+  .ps-header-right { text-align: right; }
+  .ps-total-pts { font-size: 15px; font-weight: 900; }
+  .ps-status { font-size: 10.5px; color: #334155; }
+  .ps-army-rules, .ps-det-rules { margin-bottom: 8px; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 5px; background: #f8fafc; }
+  .ps-det-rule + .ps-det-rule { margin-top: 5px; padding-top: 5px; border-top: 1px dashed #cbd5e1; }
+  .ps-section { margin-bottom: 10px; }
+  .ps-sec-title { margin: 8px 0 4px; font-size: 11.5px; font-weight: 900; letter-spacing: 0.06em; border-bottom: 1px solid #64748b; padding-bottom: 2px; }
+  .ps-unit { border: 1px solid #cbd5e1; border-radius: 5px; padding: 6px 8px; margin-bottom: 6px; break-inside: avoid; }
+  .ps-unit-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 3px; }
+  .ps-unit-meta { font-size: 10.5px; color: #475569; margin-left: 4px; }
+  .ps-tag { display: inline-block; margin-left: 4px; padding: 0 5px; border: 1px solid #64748b; border-radius: 3px; font-size: 9.5px; font-weight: 800; }
+  .ps-pts { font-size: 12px; white-space: nowrap; }
+  .ps-stats { display: flex; flex-wrap: wrap; gap: 10px; font-size: 10.5px; padding: 3px 0; border-top: 1px dotted #cbd5e1; border-bottom: 1px dotted #cbd5e1; margin-bottom: 4px; }
+  .ps-core { color: #334155; }
+  .ps-enh-note, .ps-wg-extra { font-size: 10px; color: #1e293b; margin: 3px 0; }
+  .ps-wtable { width: 100%; border-collapse: collapse; font-size: 10px; margin-top: 3px; }
+  .ps-wtable th, .ps-wtable td { border: 1px solid #cbd5e1; padding: 2px 5px; text-align: left; }
+  .ps-wtable th { background: #f1f5f9; font-weight: 800; }
+  .ps-strat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .ps-strat-item { border: 1px solid #cbd5e1; border-radius: 4px; padding: 5px 7px; break-inside: avoid; }
+  .ps-strat-top { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 2px; }
+  .ps-strat-txt { font-size: 9.5px; color: #1e293b; }
+  .ps-foot { margin-top: 10px; padding-top: 5px; border-top: 1px solid #cbd5e1; font-size: 9.5px; color: #64748b; text-align: center; }
+}

@@ -1155,6 +1155,135 @@
     return lines.join('\n').trim();
   }
 
+  function buildPrintableArmySheetHTML(army, catalogById, codex) {
+    const v = validateArmy(army, catalogById, codex);
+    const allEnh = getAllSelectedEnhancements(v.detachments);
+    const detLine = v.detachments.length
+      ? v.detachments.map((d) => `${d.name} (${getDetachmentDp(d)} DP)`).join(' + ')
+      : 'No Detachment';
+    const armyRules = (codex && codex.ARMY_RULES && codex.ARMY_RULES[army.faction]) || [];
+    const P = (typeof window !== 'undefined' && window.W40K_PRICES) ? window.W40K_PRICES : null;
+    const cost = (P && (army.entries || []).length) ? P.computeArmyCost(army.entries, catalogById) : null;
+    const sections = [
+      { key: 'character', title: 'CHARACTERS' },
+      { key: 'battleline', title: 'BATTLELINE' },
+      { key: 'transport', title: 'DEDICATED TRANSPORTS' },
+      { key: 'other', title: 'OTHER DATASHEETS' }
+    ];
+
+    const unitsHtml = sections.map((sec) => {
+      const items = (army.entries || []).filter((e) => {
+        const u = catalogById.get(e.unitId);
+        return u && classifyEffectiveUnitRole(u, army, codex, catalogById, v.detachments) === sec.key;
+      });
+      if (!items.length) return '';
+      const cards = items.map((e) => {
+        const u = catalogById.get(e.unitId);
+        const cfg = buildConfiguredUnitForEntry(e, u, codex);
+        const du = cfg.unit || u;
+        const pts = computeEntryPoints(e, u, codex, v.detachments);
+        const enh = e.enhancementId ? allEnh.find((x) => x.id === e.enhancementId) : null;
+        const bgE = e.attachedToEntryId ? (army.entries || []).find((x) => x.entryId === e.attachedToEntryId) : null;
+        const bgU = bgE && catalogById.get(bgE.unitId);
+        const trE = e.embarkedInEntryId ? (army.entries || []).find((x) => x.entryId === e.embarkedInEntryId) : null;
+        const trU = trE && catalogById.get(trE.unitId);
+        const actWeapons = (du.weapons || []).filter((w) => w.active && w.count > 0);
+        const st = du.stats || {};
+        const coreAbs = (du.coreAbilities || []).map((a) => (typeof a === 'string' ? a : (a.name || ''))).filter(Boolean);
+        return `
+          <div class="ps-unit">
+            <div class="ps-unit-head">
+              <div>
+                <strong>${esc(u.name)}</strong>
+                <span class="ps-unit-meta">(${e.models} model${e.models > 1 ? 's' : ''}${u.faction !== army.faction ? ` · ${esc(u.faction)}` : ''})</span>
+                ${e.isWarlord ? '<span class="ps-tag">WARLORD</span>' : ''}
+                ${enh ? `<span class="ps-tag">★ ${esc(enh.name)} (+${enh.pts} pts)</span>` : ''}
+                ${bgU ? `<span class="ps-tag">Leading: ${esc(bgU.name)}</span>` : ''}
+                ${trU ? `<span class="ps-tag">Embarked in: ${esc(trU.name)}</span>` : ''}
+              </div>
+              <strong class="ps-pts">${pts} PTS</strong>
+            </div>
+            <div class="ps-stats">
+              <span><b>M</b> ${esc(st.M || '6"')}</span>
+              <span><b>T</b> ${st.T || 4}</span>
+              <span><b>Sv</b> ${st.Sv || 3}+</span>
+              ${st.Inv ? `<span><b>Inv</b> ${st.Inv}++</span>` : ''}
+              <span><b>W</b> ${st.W || 1}</span>
+              <span><b>Ld</b> ${esc(st.Ld || '6+')}</span>
+              <span><b>OC</b> ${st.OC != null ? st.OC : 1}</span>
+              ${coreAbs.length ? `<span class="ps-core"><b>Core:</b> ${esc(coreAbs.join(', '))}</span>` : ''}
+            </div>
+            ${enh && (enh.description || enh.summary) ? `<div class="ps-enh-note"><strong>★ ${esc(enh.name)}:</strong> ${esc(enh.description || enh.summary)}</div>` : ''}
+            ${actWeapons.length ? `
+              <table class="ps-wtable">
+                <thead><tr><th>Weapon</th><th>Qty</th><th>Range</th><th>A</th><th>BS/WS</th><th>S</th><th>AP</th><th>D</th><th>Abilities</th></tr></thead>
+                <tbody>
+                  ${actWeapons.map((w) => `
+                    <tr>
+                      <td>${esc(w.name)}</td>
+                      <td>${w.count}×</td>
+                      <td>${esc(w.range || (w.phase === 'fighting' ? 'Melee' : '24"'))}</td>
+                      <td>${esc(String(w.A))}</td>
+                      <td>${w.skill ? `${w.skill}+` : 'N/A'}</td>
+                      <td>${w.S}</td>
+                      <td>${w.AP}</td>
+                      <td>${esc(String(w.D))}</td>
+                      <td>${esc((w.abilities || []).map((a) => a.value ? `${a.id} ${a.value}` : (a.keyword ? `${a.id} ${a.keyword}` : a.id)).join(', ') || '—')}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            ` : ''}
+            ${cfg.nonWeaponWargear && cfg.nonWeaponWargear.length ? `<div class="ps-wg-extra"><strong>Additional Wargear:</strong> ${cfg.nonWeaponWargear.map((x) => `${x.count}× ${esc(x.name)}`).join(', ')}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+      return `<section class="ps-section"><h3 class="ps-sec-title">${esc(sec.title)}</h3>${cards}</section>`;
+    }).join('');
+
+    const detRulesHtml = v.detachments.map((d) => `
+      <div class="ps-det-rule">
+        <strong>${esc(d.name)} (${getDetachmentDp(d)} DP)${d.forceDisposition ? ` · ${esc(d.forceDisposition)}` : ''}</strong>
+        ${(d.rules || []).map((r) => `<div><b>${esc(r.name)}:</b> ${esc(r.description || '')}</div>`).join('')}
+      </div>
+    `).join('');
+
+    const detStrats = v.detachments.flatMap((d) => (d.stratagems || []).map((s) => ({ ...s, detName: d.name })));
+    const stratsHtml = detStrats.length ? `
+      <section class="ps-section ps-strats">
+        <h3 class="ps-sec-title">ACTIVE DETACHMENT STRATAGEMS CHEAT SHEET (${detStrats.length})</h3>
+        <div class="ps-strat-grid">
+          ${detStrats.map((s) => `
+            <div class="ps-strat-item">
+              <div class="ps-strat-top"><strong>${esc(s.name)}</strong> <span>${s.cp} CP · ${esc(s.phase || 'Any')} · ${esc(s.turn || 'Either')}</span></div>
+              <div class="ps-strat-txt">${s.when ? `<b>When:</b> ${esc(s.when)} ` : ''}${s.effect ? `<b>Effect:</b> ${esc(s.effect)}` : ''}</div>
+            </div>
+          `).join('')}
+        </div>
+      </section>
+    ` : '';
+
+    return `
+      <div class="ps-page">
+        <header class="ps-header">
+          <div>
+            <h1 class="ps-title">${esc(army.name || 'Untitled Army')}</h1>
+            <div class="ps-sub">${esc(army.faction)} · ${esc(detLine)} · ${esc(v.sizeLabel)} (${v.usedDp}/${v.dpLimit} DP)</div>
+          </div>
+          <div class="ps-header-right">
+            <div class="ps-total-pts">${v.totalPts.toLocaleString()} / ${v.limit.toLocaleString()} PTS</div>
+            <div class="ps-status">${v.valid ? '✓ Valid 11th Ed Muster' : `⚠ ${v.issues.length} Muster Issue(s)`}${cost && cost.pricedUnits > 0 ? ` · Est. Buy: ${P.formatUsd(cost.totalBest)}` : ''}</div>
+          </div>
+        </header>
+        ${armyRules.length ? `<div class="ps-army-rules"><strong>Army Rule:</strong> ${armyRules.map((r) => `<b>${esc(r.name)}</b>`).join(' · ')}</div>` : ''}
+        ${detRulesHtml ? `<div class="ps-det-rules">${detRulesHtml}</div>` : ''}
+        ${unitsHtml}
+        ${stratsHtml}
+        <footer class="ps-foot">Generated by 40K Visual Dice Arena &amp; Battle Forge (11th Edition) · Printed ${new Date().toLocaleDateString()}</footer>
+      </div>
+    `;
+  }
+
   // =========================================================================
   // ARMY IMPORT / EXPORT (JSON, MULTI-ARMY BACKUP, 40K APP TEXT & SHARE LINKS)
   // =========================================================================
@@ -1224,6 +1353,9 @@
           const attIdx = e.attachedToEntryId && idxById.has(e.attachedToEntryId)
             ? idxById.get(e.attachedToEntryId)
             : null;
+          const embIdx = e.embarkedInEntryId && idxById.has(e.embarkedInEntryId)
+            ? idxById.get(e.embarkedInEntryId)
+            : null;
           return {
             unitId: e.unitId,
             unitName: u ? u.name : '',
@@ -1232,6 +1364,7 @@
             enhancementId: e.enhancementId || null,
             enhancementName: enh ? enh.name : null,
             attachedToIndex: attIdx,
+            ...(embIdx !== null ? { embarkedInIndex: embIdx } : {}),
             ...(hasCustomWargearChoices(e.wargearChoices) ? { wargearChoices: e.wargearChoices } : {})
           };
         })
@@ -1264,13 +1397,20 @@
         const attIdx = e.attachedToEntryId && idxById.has(e.attachedToEntryId)
           ? idxById.get(e.attachedToEntryId)
           : -1;
-        return [
+        const embIdx = e.embarkedInEntryId && idxById.has(e.embarkedInEntryId)
+          ? idxById.get(e.embarkedInEntryId)
+          : -1;
+        const hasWg = hasCustomWargearChoices(e.wargearChoices);
+        const row = [
           e.unitId,
           Math.max(1, Number(e.models) || 1),
           e.isWarlord ? 1 : 0,
           e.enhancementId || '',
           attIdx
         ];
+        if (embIdx >= 0 || hasWg) row.push(embIdx);
+        if (hasWg) row.push(e.wargearChoices);
+        return row;
       })
     };
     return utf8ToBase64Url(JSON.stringify(compact));
@@ -1365,15 +1505,18 @@
     const oldIdToNew = new Map();
     const pendingIndexLinks = [];
     const pendingOldIdLinks = [];
+    const pendingEmbarkIndexLinks = [];
+    const pendingEmbarkOldIdLinks = [];
 
     for (let i = 0; i < rawEntries.length; i++) {
       const item = rawEntries[i];
-      let unitId, unitName, models, isWarlord, enhId, enhName, attIdx, attOldId, oldEntryId;
+      let unitId, unitName, models, isWarlord, enhId, enhName, attIdx, attOldId, embIdx, embOldId, oldEntryId, rawWg;
       if (Array.isArray(item)) {
-        [unitId, models, isWarlord, enhId, attIdx] = item;
+        [unitId, models, isWarlord, enhId, attIdx, embIdx, rawWg] = item;
         unitName = '';
         enhName = '';
         attOldId = null;
+        embOldId = null;
         oldEntryId = null;
       } else if (item && typeof item === 'object') {
         unitId = item.unitId;
@@ -1384,7 +1527,10 @@
         enhName = item.enhancementName || '';
         attIdx = typeof item.attachedToIndex === 'number' ? item.attachedToIndex : -1;
         attOldId = item.attachedToEntryId || null;
+        embIdx = typeof item.embarkedInIndex === 'number' ? item.embarkedInIndex : -1;
+        embOldId = item.embarkedInEntryId || null;
         oldEntryId = item.entryId || null;
+        rawWg = item.wargearChoices || null;
       } else {
         continue;
       }
@@ -1410,14 +1556,15 @@
         isWarlord: Boolean(isWarlord),
         enhancementId: resolvedEnhId,
         attachedToEntryId: null,
-        wargearChoices: (item && typeof item === 'object' && !Array.isArray(item) && hasCustomWargearChoices(item.wargearChoices))
-          ? JSON.parse(JSON.stringify(item.wargearChoices))
-          : null
+        embarkedInEntryId: null,
+        wargearChoices: hasCustomWargearChoices(rawWg) ? JSON.parse(JSON.stringify(rawWg)) : null
       };
       if (oldEntryId) oldIdToNew.set(oldEntryId, newEntry.entryId);
       built.push(newEntry);
       if (typeof attIdx === 'number' && attIdx >= 0) pendingIndexLinks.push({ entry: newEntry, targetIdx: attIdx });
       if (attOldId) pendingOldIdLinks.push({ entry: newEntry, targetOldId: attOldId });
+      if (typeof embIdx === 'number' && embIdx >= 0) pendingEmbarkIndexLinks.push({ entry: newEntry, targetIdx: embIdx });
+      if (embOldId) pendingEmbarkOldIdLinks.push({ entry: newEntry, targetOldId: embOldId });
     }
 
     for (const lnk of pendingIndexLinks) {
@@ -1430,6 +1577,18 @@
       const newId = oldIdToNew.get(lnk.targetOldId);
       if (newId && newId !== lnk.entry.entryId) {
         lnk.entry.attachedToEntryId = newId;
+      }
+    }
+    for (const lnk of pendingEmbarkIndexLinks) {
+      const target = built[lnk.targetIdx];
+      if (target && target.entryId !== lnk.entry.entryId) {
+        lnk.entry.embarkedInEntryId = target.entryId;
+      }
+    }
+    for (const lnk of pendingEmbarkOldIdLinks) {
+      const newId = oldIdToNew.get(lnk.targetOldId);
+      if (newId && newId !== lnk.entry.entryId) {
+        lnk.entry.embarkedInEntryId = newId;
       }
     }
 
@@ -2366,6 +2525,23 @@
           } else {
             fallbackCopy();
           }
+          return;
+        }
+        if (e.target.closest('#btnBfPrintSheet')) {
+          if (!army.entries.length) {
+            this.onToast('Add at least one unit to print your Tabletop Cheat Sheet.');
+            return;
+          }
+          let sheet = document.getElementById('bfPrintSheet');
+          if (!sheet) {
+            sheet = document.createElement('div');
+            sheet.id = 'bfPrintSheet';
+            sheet.className = 'bf-print-sheet';
+            document.body.appendChild(sheet);
+          }
+          sheet.innerHTML = buildPrintableArmySheetHTML(army, catMap, this.CODEX);
+          this.onToast('🖨️ Opening clean Tabletop Army Cheat Sheet (Print or Save as PDF)…');
+          setTimeout(() => { if (typeof window.print === 'function') window.print(); }, 60);
           return;
         }
 
@@ -4510,6 +4686,7 @@
                 <button type="button" id="btnBfImportExport" class="btn btn-sm" title="Import or Export armies as JSON, Backup Bundle, Share Link, or 40K App Text">⇅ Import / Export</button>
                 <button type="button" id="btnBfShareArmy" class="btn btn-sm" title="Share a direct phone-ready link to this army roster">🔗 Share</button>
                 <button type="button" id="btnBfExportList" class="btn btn-sm" title="Quick-copy official Warhammer 40K App formatted text list">📋 Copy List</button>
+                <button type="button" id="btnBfPrintSheet" class="btn btn-sm" title="Print or Save PDF of a clean 1-page Tabletop Game-Day Army &amp; Stratagem Cheat Sheet">🖨️ Print / PDF</button>
                 <button type="button" id="btnBfDeleteArmy" class="btn btn-sm bf-rm-btn" title="${this.armies.length > 1 ? 'Delete current army' : 'Clear all units'}">🗑</button>
               </div>
 
@@ -4615,6 +4792,7 @@
     computeEntryPoints,
     validateArmy,
     formatArmyExportText,
+    buildPrintableArmySheetHTML,
     exportArmyToJson,
     exportAllArmiesToJson,
     encodeArmyForShare,

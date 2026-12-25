@@ -213,9 +213,11 @@
     }
 
     // Active Detachment Rules & Combat Stratagems (defensive or hybrid)
+    // Official 11th Ed Core Rules: Battle-shocked units CANNOT be targeted by Stratagems!
+    const battleShocked = Boolean(o.battleShocked);
     const defExtras = [
       ...((o.detachmentRules || []).map((r) => ({ ...r, _kind: 'Detachment' }))),
-      ...((o.stratagems || []).map((s) => ({ ...s, _kind: 'Stratagem' })))
+      ...(battleShocked ? [] : (o.stratagems || []).map((s) => ({ ...s, _kind: 'Stratagem' })))
     ];
     for (const item of defExtras) {
       const eff = item && (item.combatEffect || item.effect);
@@ -301,6 +303,14 @@
     const leaderTotalHp = attachedCharDefs.reduce((s, c) => s + c.maxHp, 0);
     const leaderW = attachedCharDefs.length > 0 ? attachedCharDefs[0].W : 0;
 
+    const baseOC = Number(defender.stats && defender.stats.OC) || 0;
+    const effOC = battleShocked ? 0 : baseOC;
+    const loneOperativeRange = o.loneOperative === false
+      ? 0
+      : (Number(o.loneOperativeRange) > 0
+        ? Number(o.loneOperativeRange)
+        : (o.loneOperative === true ? 12 : getLoneOperativeRange(defender)));
+
     return {
       baseT,
       effT,
@@ -312,6 +322,10 @@
       invNotes,
       baseW,
       W,
+      baseOC,
+      effOC,
+      battleShocked,
+      loneOperativeRange,
       models,
       woundedFirstModelHp,
       hasLeader: Boolean(ldr),
@@ -435,6 +449,31 @@
 
   function isOneShotWeapon(weapon) {
     return Boolean(weapon && Array.isArray(weapon.abilities) && weapon.abilities.some((a) => String(a.id || '').toUpperCase() === 'ONE SHOT'));
+  }
+
+  function parseWeaponRangeInches(rangeStr) {
+    if (!rangeStr) return 0;
+    const s = String(rangeStr).trim();
+    if (/melee/i.test(s)) return 0;
+    const m = s.match(/(\d+(?:\.\d+)?)/);
+    return m ? Number(m[1]) : 0;
+  }
+
+  function getLoneOperativeRange(unit) {
+    if (!unit) return 0;
+    // Official 11th Ed Core Rules: Lone Operative applies only when NOT part of an Attached Unit
+    if (unit.attachedLeader || (Array.isArray(unit.attachedLeaders) && unit.attachedLeaders.length > 0)) return 0;
+    for (const tag of (unit.coreAbilities || [])) {
+      const s = String(typeof tag === 'string' ? tag : (tag && tag.name) || '');
+      const m = s.match(/lone\s+operative(?:\s+(\d+)"?)?/i);
+      if (m) return m[1] ? Number(m[1]) : 12;
+    }
+    for (const ab of (unit.abilities || [])) {
+      const s = String((ab && ab.name) || '');
+      const m = s.match(/lone\s+operative(?:\s+(\d+)"?)?/i);
+      if (m) return m[1] ? Number(m[1]) : 12;
+    }
+    return 0;
   }
 
   function getDeadlyDemiseExpr(unit) {
@@ -719,10 +758,11 @@
       applyOffEffect(en.effect || {}, en.name);
     }
 
-    // Apply active Detachment Rules & Combat Stratagems (offensive or hybrid, gating charge & target keywords!)
+    // Apply active Detachment Rules & Combat Stratagems (offensive or hybrid, gating charge, Battle-shock & target keywords!)
+    const atkBattleShocked = Boolean(atkOpts.battleShocked);
     const atkExtras = [
       ...(atkOpts.detachmentRules || []),
-      ...(atkOpts.stratagems || [])
+      ...(atkBattleShocked ? [] : (atkOpts.stratagems || []))
     ];
     for (const item of atkExtras) {
       const eff = item && (item.combatEffect || item.effect);
@@ -738,6 +778,21 @@
 
     const allAbilities = mergeAbilityList(weapon.abilities, grantedAbilities);
 
+    const rawDist = (opts && opts.combatDistance != null && opts.combatDistance !== '')
+      ? Number(opts.combatDistance)
+      : ((atkOpts.combatDistance != null && atkOpts.combatDistance !== '') ? Number(atkOpts.combatDistance) : null);
+    const combatDistance = (Number.isFinite(rawDist) && rawDist > 0) ? rawDist : null;
+    const weaponRange = phase === 'shooting' ? parseWeaponRangeInches(weapon.range) : 0;
+    const effectiveWithinHalfRange = (phase === 'shooting' && combatDistance !== null && weaponRange > 0)
+      ? (combatDistance <= (weaponRange / 2))
+      : Boolean(atkOpts.withinHalfRange);
+    const blockedByLoneOp = phase === 'shooting' && combatDistance !== null && effDef.loneOperativeRange > 0 && combatDistance > effDef.loneOperativeRange;
+    const outOfWeaponRange = phase === 'shooting' && combatDistance !== null && weaponRange > 0 && combatDistance > weaponRange;
+    const outOfRange = blockedByLoneOp || outOfWeaponRange;
+    const outOfRangeReason = blockedByLoneOp
+      ? `Blocked by Lone Operative (${combatDistance}" > ${effDef.loneOperativeRange}")`
+      : (outOfWeaponRange ? `Out of range (${combatDistance}" > ${weaponRange}")` : '');
+
     // Evaluate each weapon ability against target keywords & tactical state
     const abilityStatus = allAbilities.map((ab) => {
       const condOk = checkKeywordCondition(ab.condition, effDef.keywords);
@@ -748,11 +803,15 @@
         active = checkKeywordCondition(ab.keyword, effDef.keywords);
         reason = active ? `Active vs ${ab.keyword}` : `Target lacks ${ab.keyword}`;
       } else if (ab.id === 'RAPID FIRE') {
-        active = phase === 'shooting' && Boolean(atkOpts.withinHalfRange);
-        reason = active ? 'Active (within half range)' : 'Requires half range';
+        active = phase === 'shooting' && effectiveWithinHalfRange && !outOfRange;
+        reason = combatDistance !== null && weaponRange > 0
+          ? (active ? `Active (${combatDistance}" ≤ ${weaponRange / 2}" half range)` : `Needs ≤ ${weaponRange / 2}" (at ${combatDistance}")`)
+          : (active ? 'Active (within half range)' : 'Requires half range');
       } else if (ab.id === 'MELTA') {
-        active = phase === 'shooting' && Boolean(atkOpts.withinHalfRange);
-        reason = active ? `Active (+${ab.value || 1} Dmg at half range)` : 'Requires half range';
+        active = phase === 'shooting' && effectiveWithinHalfRange && !outOfRange;
+        reason = combatDistance !== null && weaponRange > 0
+          ? (active ? `Active (+${ab.value || 1} Dmg at ${combatDistance}" ≤ ${weaponRange / 2}")` : `Needs ≤ ${weaponRange / 2}" (at ${combatDistance}")`)
+          : (active ? `Active (+${ab.value || 1} Dmg at half range)` : 'Requires half range');
       } else if (ab.id === 'BLAST') {
         const bonus = Math.floor(targetModelCount / 5) * (Number(ab.value) || 1);
         active = phase === 'shooting' && bonus > 0;
@@ -836,7 +895,7 @@
     const avgAttacksPerWeapon = Math.max(0,
       avgDiceExpr(baseA) + bonusFlatA + bonusDiceExprs.reduce((s, d) => s + avgDiceExpr(d), 0)
     );
-    const weaponCount = Math.max(0, Number(weapon.count) || 0);
+    const weaponCount = outOfRange ? 0 : Math.max(0, Number(weapon.count) || 0);
     const effectiveADisplay = bonusDiceExprs.length > 0
       ? `${formatDiceExprWithFlatAdd(weapon.A, bonusFlatA)}+${bonusDiceExprs.map((d) => d.raw).join('+')}`
       : formatDiceExprWithFlatAdd(weapon.A, bonusFlatA);
@@ -1199,6 +1258,12 @@
       damageReroll,
       atkCommandReroll: hasStratFlag(atkOpts, 'useCommandReroll', 'commandReroll'),
       defCommandReroll: hasStratFlag(defOpts, 'useCommandReroll', 'commandReroll'),
+      weaponRange,
+      combatDistance,
+      effectiveWithinHalfRange,
+      outOfRange,
+      blockedByLoneOp,
+      outOfRangeReason,
       resolveSingleDamageValue,
       avgDmgBeforeFnp,
       avgDmgAfterFnp,
@@ -1329,7 +1394,7 @@
   }
 
   function hasStratFlag(optsObj, directKey, effectKey) {
-    if (!optsObj) return false;
+    if (!optsObj || optsObj.battleShocked) return false;
     if (optsObj[directKey]) return true;
     const list = optsObj.stratagems || [];
     for (let i = 0; i < list.length; i++) {
@@ -2759,7 +2824,8 @@
       activeAbilities: baseOpts.activeAbilities || {},
       enhancements: baseOpts.enhancements || [],
       detachmentRules: baseOpts.detachmentRules || [],
-      stratagems: baseOpts.stratagems || []
+      stratagems: baseOpts.stratagems || [],
+      battleShocked: Boolean(baseOpts.battleShocked)
     };
     return atk;
   }
@@ -2777,6 +2843,7 @@
       models: atkOptsA.models !== undefined ? atkOptsA.models : unitA.models,
       inCover: Boolean(atkOptsA.inCover),
       stealth: Boolean(atkOptsA.stealth),
+      battleShocked: Boolean(atkOptsA.battleShocked),
       fnp: atkOptsA.fnp || null,
       armorOfContempt: Boolean(atkOptsA.armorOfContempt),
       damageMod: atkOptsA.damageMod || 'none',
@@ -2868,11 +2935,14 @@
       // Strictly allocate Bodyguard weapons to surviving Bodyguard models AND Leader weapons only if Leader is alive!
       const allocated = allocateWeaponsForSurvivors(effectiveList, baseModelsForWeapons, startAtkBody, atkState.survivingModels, atkState.leaderModels || 0);
       const phaseCp = { atkUsed: false, defUsed: false };
+      let firedAny = false;
+      let blockedReason = '';
       for (const { weapon: w, count: scaledCount } of allocated) {
         if (totalAlive(defState) <= 0 || totalAlive(atkState) <= 0) break;
-        const isOneShot = isOneShotWeapon(w);
-        if (isOneShot) usedOneShot[side].add(w.id || w.name);
         const localOpts = {
+          combatDistance: (phase === 'shooting' && !isEngaged && !overwatchMode && options.combatDistance != null && options.combatDistance !== '')
+            ? Number(options.combatDistance)
+            : null,
           attacker: {
             ...buildSideOptions(atkUnit, atkBaseOpts, isDamaged, round === 1, isEngaged),
             overwatchMode: Boolean(overwatchMode),
@@ -2888,6 +2958,13 @@
         };
         const scaledW = scaledCount === w.count ? w : { ...w, count: scaledCount };
         const eff = computeEffectiveWeapon(scaledW, atkUnit, defUnit, phase, totalAlive(defState), localOpts);
+        if (eff.outOfRange) {
+          if (!blockedReason) blockedReason = eff.outOfRangeReason || 'Out of range';
+          continue;
+        }
+        firedAny = true;
+        const isOneShot = isOneShotWeapon(w);
+        if (isOneShot) usedOneShot[side].add(w.id || w.name);
         const res = resolveWeaponInstance(eff, defState, rng, recordTimeline, phaseCp);
         // Apply 11th Ed [HAZARDOUS] self-casualties immediately (06.03: 1 MW, or 3 MW Monster/Vehicle)
         const hazardSlain = res.hazardFails > 0
@@ -2907,12 +2984,22 @@
           events.push(ev);
         }
       }
+      if (!firedAny && blockedReason && recordTimeline) {
+        events.push(makeSpecialDuelEvent(
+          round, 'shooting', side, atkUnit, defUnit,
+          `🚫 No Valid Target — ${blockedReason}`,
+          [/lone operative/i.test(blockedReason) ? '👁️ LONE OPERATIVE' : '📏 OUT OF RANGE'],
+          [], 0, 0,
+          stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
+        ));
+      }
     };
 
     const defOptsForA = {
       models: startBodyA,
       inCover: Boolean(atkOptsA.inCover),
       stealth: Boolean(atkOptsA.stealth),
+      battleShocked: Boolean(atkOptsA.battleShocked),
       fnp: atkOptsA.fnp || null,
       armorOfContempt: Boolean(atkOptsA.armorOfContempt),
       damageMod: atkOptsA.damageMod || 'none',
@@ -2929,6 +3016,7 @@
       withinHalfRange: defOptsB.withinHalfRange !== undefined ? defOptsB.withinHalfRange : true,
       movedLe3: Boolean(defOptsB.movedLe3),
       charged: defOptsB.charged !== undefined ? defOptsB.charged : true,
+      battleShocked: Boolean(defOptsB.battleShocked),
       lethalMode: defOptsB.lethalMode || 'optimal',
       hitMod: Number(defOptsB.hitMod) || 0,
       woundMod: Number(defOptsB.woundMod) || 0,
@@ -5151,6 +5239,107 @@
     return clone;
   }
 
+  // =========================================================================
+  // 13. 1-CLICK CANONICAL WARHAMMER 40K TARGET BENCHMARK MATRIX
+  // =========================================================================
+  const BENCHMARK_TARGETS = [
+    {
+      id: 'bench-geq', code: 'GEQ', label: 'Guardsmen / Horde',
+      subtitle: '10× T3 · Sv 5+ · 1W', faction: 'Astra Militarum', pts: 65, models: 10,
+      stats: { M: '6"', T: 3, Sv: 5, Inv: null, W: 1, Ld: '7+', OC: 2 },
+      keywords: ['INFANTRY', 'BATTLELINE'], abilities: [], weapons: []
+    },
+    {
+      id: 'bench-meq', code: 'MEQ', label: 'Space Marines',
+      subtitle: '10× T4 · Sv 3+ · 2W', faction: 'Space Marines', pts: 160, models: 10,
+      stats: { M: '6"', T: 4, Sv: 3, Inv: null, W: 2, Ld: '6+', OC: 2 },
+      keywords: ['INFANTRY', 'BATTLELINE'], abilities: [], weapons: []
+    },
+    {
+      id: 'bench-teq', code: 'TEQ', label: 'Terminators',
+      subtitle: '5× T5 · Sv 2+/4++ · 3W', faction: 'Space Marines', pts: 170, models: 5,
+      stats: { M: '5"', T: 5, Sv: 2, Inv: 4, W: 3, Ld: '6+', OC: 1 },
+      keywords: ['INFANTRY', 'TERMINATOR'], abilities: [], weapons: []
+    },
+    {
+      id: 'bench-cust', code: 'ELITE', label: 'Custodes / Gravis',
+      subtitle: '5× T6 · Sv 2+/4++ · 3W', faction: 'Adeptus Custodes', pts: 225, models: 5,
+      stats: { M: '6"', T: 6, Sv: 2, Inv: 4, W: 3, Ld: '6+', OC: 2 },
+      keywords: ['INFANTRY'], abilities: [], weapons: []
+    },
+    {
+      id: 'bench-light-veh', code: 'TRANS', label: 'Light Vehicle / Rhino',
+      subtitle: '1× T9 · Sv 3+ · 11W', faction: 'Space Marines', pts: 100, models: 1,
+      stats: { M: '12"', T: 9, Sv: 3, Inv: null, W: 11, Ld: '6+', OC: 2 },
+      keywords: ['VEHICLE', 'TRANSPORT'], abilities: [], weapons: []
+    },
+    {
+      id: 'bench-tank', code: 'TANK', label: 'Heavy Battle Tank',
+      subtitle: '1× T11 · Sv 2+ · 16W', faction: 'Astra Militarum', pts: 200, models: 1,
+      stats: { M: '10"', T: 11, Sv: 2, Inv: null, W: 16, Ld: '7+', OC: 3 },
+      keywords: ['VEHICLE'], abilities: [], weapons: []
+    },
+    {
+      id: 'bench-knight', code: 'KNIGHT', label: 'Titanic Knight',
+      subtitle: '1× T12 · Sv 3+/5++ · 26W', faction: 'Imperial Knights', pts: 400, models: 1,
+      stats: { M: '10"', T: 12, Sv: 3, Inv: 5, W: 26, Ld: '6+', OC: 10 },
+      keywords: ['VEHICLE', 'TITANIC', 'WALKER'], abilities: [], weapons: []
+    }
+  ];
+
+  function runTargetBenchmark(config) {
+    const {
+      attacker,
+      mode = 'both', // 'shooting' | 'fighting' | 'both'
+      options = {},
+      trials = 2500,
+      seed = 40900,
+      defenderConditions = {}
+    } = config || {};
+    const simMode = (mode === 'shooting' || mode === 'fighting') ? mode : 'both';
+    const atkPts = Math.max(1, Number(attacker && attacker.pts) || 100);
+    return BENCHMARK_TARGETS.map((tgt, idx) => {
+      const totalHp = tgt.models * tgt.stats.W;
+      const localOpts = {
+        combatDistance: options.combatDistance != null ? options.combatDistance : null,
+        attacker: { ...(options.attacker || {}) },
+        defender: {
+          models: tgt.models,
+          inCover: Boolean(defenderConditions.inCover),
+          stealth: Boolean(defenderConditions.stealth),
+          armorOfContempt: Boolean(defenderConditions.armorOfContempt),
+          fnp: defenderConditions.fnp || null
+        },
+        charge: { enabled: false, distance: 7, reroll: false }
+      };
+      const sim = simulateCombat({
+        attacker,
+        defender: tgt,
+        mode: simMode,
+        options: localOpts,
+        trials,
+        seed: seed + idx * 131
+      });
+      const meanDmg = sim.summary.meanDmg || 0;
+      const meanSlain = sim.summary.meanSlain || 0;
+      const dmgPct = Math.min(100, (meanDmg / Math.max(1, totalHp)) * 100);
+      const ptsValue = tgt.models > 1
+        ? (meanSlain / tgt.models) * tgt.pts
+        : (dmgPct / 100) * tgt.pts;
+      return {
+        target: tgt,
+        totalHp,
+        meanDmg,
+        meanSlain,
+        wipeProb: sim.summary.wipeProb || 0,
+        halfProb: sim.summary.belowHalfProb || 0,
+        dmgPct,
+        ptsValue,
+        efficiency: ptsValue / atkPts
+      };
+    });
+  }
+
   return {
     parseDiceExpr,
     avgDiceExpr,
@@ -5164,8 +5353,12 @@
     createUnitCombatState,
     getStateHpSummary,
     isOneShotWeapon,
+    parseWeaponRangeInches,
+    getLoneOperativeRange,
     getDeadlyDemiseExpr,
     getBetweenRoundRegenInfo,
+    BENCHMARK_TARGETS,
+    runTargetBenchmark,
     computeEffectiveWeapon,
     simulateCombat,
     rollLiveCombat,

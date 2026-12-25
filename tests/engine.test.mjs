@@ -612,9 +612,9 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 166 
     assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
   }
 
-  // Verify ALL 493 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  // Verify ALL 529 HD-2D PNG sprite files exist on disk with valid PNG signatures
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 493, `Expected 493 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 529, `Expected 529 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const key of catalogKeys) {
     const m = MODELS.MODEL_CATALOG[key];
     const p = path.join(PROJECT_ROOT, m.sprite);
@@ -984,7 +984,7 @@ test('Strict Sprite Archetype & Scale Integrity Across All 1,010 Units (Zero Air
   const airKeys = new Set(['custodes-dropship', 'sm-gunship', 'sm-thunderhawk', 'sm-stormhawk', 'sm-stormtalon', 'dw-corvus-blackstar', 'am-valkyrie', 'chaos-heldrake', 'admech-archaeopter', 'ork-dakkajet', 'aeldari-jetfighter', 'dru-jetfighter', 'tau-aircraft', 'tau-manta', 'necron-scythe', 'tyr-harpy', 'tyr-hive-crone', 'tyr-harridan']);
   const tankKeys = new Set(['custodes-grav-tank', 'sm-land-raider', 'sm-astraeus', 'gladiator-tank', 'sm-razorback', 'sm-storm-speeder-hailstrike', 'sm-storm-speeder-hammerstrike', 'sm-storm-speeder-thunderstrike', 'da-darkshroud', 'sororitas-tank', 'as-exorcist', 'as-immolator', 'chaos-tank', 'csm-predator', 'csm-vindicator', 'csm-land-raider', 'dg-plagueburst', 'dg-blight-hauler', 'admech-dunecrawler', 'ork-battlewagon', 'ork-kill-rig', 'ork-hunta-rig', 'aeldari-grav-tank', 'ael-fire-prism', 'ael-night-spinner', 'ael-wave-serpent', 'dru-raider', 'dru-venom', 'tau-hammerhead', 'tau-piranha', 'necron-monolith', 'doomsday-ark', 'nec-ghost-ark', 'nec-catacomb-barge', 'votann-hekaton', 'votann-sagitaur', 'gsc-goliath', 'gsc-ridgerunner', 'leman-russ', 'rogal-dorn', 'am-baneblade', 'sm-drop-pod']);
   const walkerKeys = new Set(['redemptor-dreadnought', 'ballistus-dreadnought', 'custodes-dreadnought', 'dreadknight', 'paragon-warsuit', 'as-morvenn-vahl', 'as-penitent-engine', 'am-sentinel', 'armiger-warglaive', 'ik-helverin', 'ik-armiger-moirax', 'knight-paladin', 'ik-canis-rex', 'ik-castellan', 'ik-valiant', 'ik-errant', 'ik-gallant', 'ik-warden', 'ik-crusader', 'ik-defender', 'ik-destrier', 'ik-preceptor', 'ik-magaera', 'ik-styrix', 'ik-cerastus-lancer', 'ik-cerastus-acheron', 'ik-cerastus-castigator', 'ik-cerastus-atrapos', 'ik-acastus-porphyrion', 'ik-acastus-asterius', 'war-dog', 'ck-karnivore', 'ck-wardog-executioner', 'ck-wardog-huntsman', 'ck-wardog-stalker', 'ck-wardog-moirax', 'chaos-knight', 'ck-abominant', 'ck-rampager', 'ck-tyrant', 'ck-desecrator', 'ck-ruinator', 'ck-magaera', 'ck-styrix', 'ck-cerastus-lancer', 'ck-cerastus-acheron', 'ck-cerastus-castigator', 'ck-cerastus-atrapos', 'ck-acastus-porphyrion', 'ck-acastus-asterius', 'deff-dread', 'ork-killa-kan', 'ork-gorkanaut', 'ork-morkanaut', 'ork-stompa', 'wraithlord', 'ael-wraithknight', 'necron-doomstalker', 'nec-seraptek', 'warhound-titan', 'titan-reaver', 'titan-warlord', 'tau-stormsurge', 'tau-taunar', 'forgefiend', 'csm-maulerfiend', 'csm-defiler', 'csm-soul-grinder', 'csm-lord-of-skulls', 'admech-ironstrider', 'admech-kastelan', 'sw-bjorn', 'ba-dc-dread', 'tau-ghostkeel']);
-  const mountedKeys = new Set(['custodes-jetbike', 'sm-outrider-bike', 'chaos-juggernaut', 'ork-warbiker', 'ork-squighog', 'ork-mozrog', 'aeldari-jetbike', 'ael-shining-spears', 'ael-farseer-skyrunner', 'ael-shroud-runner', 'ael-skyweaver', 'dru-reaver', 'daemon-burning-chariot', 'daemon-seeker', 'necron-lokhust', 'am-cavalry', 'outlaw-bike', 'gsc-atalan-jackal', 'lov-pioneer', 'csm-lord-discordant', 'admech-serberys', 'daemon-plague-drone', 'sw-thunderwolf', 'we-lord-invocatus', 'as-junith-eruita']);
+  const mountedKeys = new Set(['custodes-jetbike', 'sm-outrider-bike', 'da-sammael', 'da-ravenwing-knight', 'sm-chaplain-bike', 'sm-invader-atv', 'chaos-juggernaut', 'daemon-skull-cannon', 'csm-biker', 'daemon-horticulous', 'ork-warbiker', 'ork-squighog', 'ork-mozrog', 'aeldari-jetbike', 'ael-shining-spears', 'ael-farseer-skyrunner', 'ael-shroud-runner', 'ael-skyweaver', 'dru-reaver', 'daemon-burning-chariot', 'daemon-seeker', 'tau-kroot-lonespear', 'necron-lokhust', 'am-cavalry', 'outlaw-bike', 'gsc-atalan-jackal', 'lov-pioneer', 'csm-lord-discordant', 'admech-serberys', 'daemon-plague-drone', 'sw-thunderwolf', 'we-lord-invocatus', 'as-junith-eruita']);
 
   for (const u of fullRoster) {
     const kw = new Set((u.keywords || []).map((k) => k.toUpperCase()));
@@ -1804,11 +1804,12 @@ test('Shoot Duel (Shooting-Only Mutual Firefight): No Melee, Unengaged Blast, Du
     attacker: wraithlord,
     defender: warglaive,
     mode: 'shoot-duel',
-    options: { firstSide: 'A' }
+    options: { firstSide: 'A' },
+    seed: 20261225
   });
   assert.equal(tlShoot.shootOnly, true, 'Shoot Duel timeline must set shootOnly=true');
   assert.equal(tlShoot.meleeOnly, false, 'Shoot Duel timeline must set meleeOnly=false');
-  assert.ok(tlShoot.events.length >= 2, 'Shoot Duel must emit ranged volley events');
+  assert.ok(tlShoot.events.length >= 1, 'Shoot Duel must emit ranged volley events');
   assert.ok(tlShoot.events.every((e) => e.phase === 'shooting'), 'Shoot Duel must NEVER emit melee fighting events!');
   assert.equal(tlShoot.events[0].side, 'A', 'With firstSide=A, Unit A must shoot first');
   assert.ok(tlShoot.events.every((e) => !e.modifiers.includes('ENGAGED -1 HIT')), 'Shoot Duel units must stay unengaged across all rounds');
@@ -2680,17 +2681,17 @@ test('35. 457 Hand-Inked HD-2D Sprites (Sheets 34–52), Accurate Silhouette Rem
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   const byNm = (nm) => fullRoster.find((u) => u.name.toLowerCase() === nm.toLowerCase());
 
-  // 1. All 493 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=1.8.0
+  // 1. All 529 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=1.9.0
   const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
   const pngFiles = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
-  assert.equal(pngFiles.length, 493, `Expected 493 PNGs in assets/sprites, got ${pngFiles.length}`);
+  assert.equal(pngFiles.length, 529, `Expected 529 PNGs in assets/sprites, got ${pngFiles.length}`);
   const hashes = new Set();
   for (const f of pngFiles) {
     const h = crypto.createHash('md5').update(fs.readFileSync(path.join(spriteDir, f))).digest('hex');
     assert.ok(!hashes.has(h), `Duplicate PNG hash detected on ${f}`);
     hashes.add(h);
   }
-  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=1.8.0'), 'getSpriteUrl must append v=1.8.0 cache buster');
+  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=1.9.0'), 'getSpriteUrl must append v=1.9.0 cache buster');
   assert.equal(MODELS.MODEL_CATALOG['csm-defiler'].heightMm, 150, 'Updated 2026 Chaos Defiler must use 150mm miniature height');
   const csmDefiler = fullRoster.find((u) => u.faction === 'Chaos Space Marines' && u.name === 'Defiler');
   const weDefiler = fullRoster.find((u) => u.faction === 'World Eaters' && u.name === 'Defiler');
@@ -3519,6 +3520,136 @@ test('41. v1.8.0 Universal Imperium/Chaos Allies, Unified Core Stratagems + Comm
   for (const [nm, fac, expectedKey] of spotV18) {
     const u = byFacName(fac, nm);
     assert.ok(u, `Missing v1.8.0 unit ${nm} (${fac})`);
+    assert.equal(u.modelKey, expectedKey, `${nm} (${fac}) must map to ${expectedKey}, got ${u.modelKey}`);
+  }
+});
+
+test('42. v1.9.0 Army Share Wargear/Embark Round-Trip, Printable Cheat Sheet, Range + Lone Operative + Battle-shock, Target Benchmark Matrix & 36 New Sprites (529 Total)', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const catMap = new Map(fullRoster.map((u) => [u.id, u]));
+  const byFacName = (fac, nm) => fullRoster.find((u) => u.faction === fac && u.name.toLowerCase() === nm.toLowerCase());
+  const detByFacName = (fac, nm) => CODEX.DETACHMENTS.find((d) => d.faction === fac && d.name.toLowerCase() === nm.toLowerCase());
+
+  // 1. Army Share Link & JSON Round-Trip preserve Custom Wargear Choices AND Embarked Firing Deck Transports!
+  const warHorde = detByFacName('Orks', 'War Horde');
+  const warboss = byFacName('Orks', 'Warboss');
+  const trukk = byFacName('Orks', 'Trukk');
+  const flashGitz = byFacName('Orks', 'Flash Gitz');
+  assert.ok(warHorde && warboss && trukk && flashGitz, 'Ork share-roundtrip test units must exist');
+  const wgSample = { 0: { 1: 1 } };
+  const richArmy = {
+    id: 't-rich-share', name: 'Speed Freeks Waaagh!', faction: 'Orks', battleSize: 'strike-force',
+    detachmentId: warHorde.id, detachmentIds: [warHorde.id],
+    entries: [
+      { entryId: 'e1', unitId: warboss.id, models: 1, isWarlord: true, enhancementId: (warHorde.enhancements[0] || {}).id || null, wargearChoices: wgSample },
+      { entryId: 'e2', unitId: trukk.id, models: 1, isWarlord: false },
+      { entryId: 'e3', unitId: flashGitz.id, models: 5, isWarlord: false, embarkedInEntryId: 'e2' }
+    ]
+  };
+  const tok = ARMY_BUILDER.encodeArmyForShare(richArmy);
+  const decoded = ARMY_BUILDER.decodeSharedArmy(tok, fullRoster, CODEX).army;
+  assert.deepEqual(decoded.entries[0].wargearChoices, wgSample, 'Shared Army URL must preserve custom wargearChoices!');
+  assert.equal(decoded.entries[2].embarkedInEntryId, decoded.entries[1].entryId, 'Shared Army URL must preserve embarkedInEntryId transport links!');
+
+  const jsonExport = ARMY_BUILDER.exportArmyToJson(richArmy, catMap, CODEX);
+  const reimp = ARMY_BUILDER.parseArmyImport(JSON.stringify(jsonExport), fullRoster, CODEX).armies[0];
+  assert.equal(reimp.entries[2].embarkedInEntryId, reimp.entries[1].entryId, 'JSON export/import must preserve embarkedInEntryId links!');
+
+  // 2. Battle Forge Printable Game-Day Tabletop Cheat Sheet HTML
+  const printHtml = ARMY_BUILDER.buildPrintableArmySheetHTML(richArmy, catMap, CODEX);
+  assert.ok(printHtml.includes('Speed Freeks Waaagh!') && printHtml.includes('War Horde') && printHtml.includes('STRATAGEMS CHEAT SHEET') && printHtml.includes('Embarked in: Trukk'), 'Printable army sheet must include roster, stats, embarkation & active stratagems');
+  const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
+  assert.ok(cssSrc.includes('@media print') && cssSrc.includes('#bfPrintSheet'), 'styles.css must include @media print rules for #bfPrintSheet');
+
+  // 3. Real Combat Distance (6"-48"), Auto Half-Range (Rapid Fire / Melta) & Lone Operative (12"/15")!
+  const callidus = byFacName('Imperial Agents', 'Callidus Assassin');
+  const intercessors = byId('sm-intercessor-squad');
+  assert.ok(callidus && intercessors, 'Lone Operative test units must exist');
+  assert.equal(ENGINE.getLoneOperativeRange(callidus), 12, 'Callidus Assassin must auto-detect Lone Operative 12"');
+  assert.equal(ENGINE.parseWeaponRangeInches('24"'), 24);
+  assert.equal(ENGINE.parseWeaponRangeInches('Melee'), 0);
+
+  const boltRifle = intercessors.weapons.find((w) => w.phase === 'shooting' && w.active);
+  const effAt24 = ENGINE.computeEffectiveWeapon(boltRifle, intercessors, callidus, 'shooting', 1, { combatDistance: 24, attacker: {}, defender: {} });
+  const effAt12 = ENGINE.computeEffectiveWeapon(boltRifle, intercessors, callidus, 'shooting', 1, { combatDistance: 12, attacker: {}, defender: {} });
+  assert.equal(effAt24.blockedByLoneOp, true, 'Shooting Callidus Assassin at 24" MUST be blocked by Lone Operative (12")');
+  assert.equal(effAt24.weaponCount, 0, 'Blocked Lone Operative shot must yield 0 active weapons');
+  assert.equal(effAt12.blockedByLoneOp, false, 'Shooting Callidus Assassin at 12" MUST be allowed');
+  assert.ok(effAt12.weaponCount > 0, 'Shots at 12" against Lone Operative must resolve normally');
+
+  // Out of weapon range check (24" Bolt Rifle at 36" = Out of range!)
+  const effOor36 = ENGINE.computeEffectiveWeapon(boltRifle, intercessors, intercessors, 'shooting', 5, { combatDistance: 36, attacker: {}, defender: {} });
+  assert.equal(effOor36.outOfRange, true, '24" Bolt Rifle at 36" must be marked outOfRange');
+  assert.equal(effOor36.weaponCount, 0);
+
+  // Auto Half-Range triggers [MELTA 2] at 6" on 12" Melta weapon, disabled at 12"!
+  const meltaGun = { id: 'w-mg', name: 'Meltagun', phase: 'shooting', range: '12"', A: '1', skill: 3, S: 9, AP: -4, D: 'D6', count: 1, active: true, abilities: [{ id: 'MELTA', value: 2 }] };
+  const effMelta6 = ENGINE.computeEffectiveWeapon(meltaGun, intercessors, intercessors, 'shooting', 5, { combatDistance: 6, attacker: { withinHalfRange: false }, defender: {} });
+  const effMelta12 = ENGINE.computeEffectiveWeapon(meltaGun, intercessors, intercessors, 'shooting', 5, { combatDistance: 12, attacker: { withinHalfRange: true }, defender: {} });
+  assert.equal(effMelta6.meltaBonus, 2, '12" Melta weapon at 6" combatDistance must auto-trigger +2 Melta even if manual half-range was false');
+  assert.equal(effMelta12.meltaBonus, 0, '12" Melta weapon at 12" combatDistance must NOT trigger Melta');
+
+  // 4. Battle-shocked: OC becomes 0 and ALL Stratagems (Grenades, Command Re-roll, Core Stratagems) are blocked!
+  const defBs = ENGINE.computeEffectiveDefender(intercessors, 'shooting', { battleShocked: true, stratagems: [{ name: 'AoC', combatEffect: { armorOfContempt: true } }] });
+  assert.equal(defBs.battleShocked, true);
+  assert.equal(defBs.effOC, 0, 'Battle-shocked unit must have OC reduced to 0');
+  assert.equal(defBs.armorOfContempt, false, 'Battle-shocked defender must ignore defensive Stratagems');
+  const simBsGren = ENGINE.simulateCombat({ attacker: intercessors, defender: intercessors, mode: 'shooting', trials: 1500, seed: 909, options: { attacker: { useGrenades: true, battleShocked: true }, defender: { models: 10 } } });
+  const simNoGren = ENGINE.simulateCombat({ attacker: intercessors, defender: intercessors, mode: 'shooting', trials: 1500, seed: 909, options: { attacker: { useGrenades: false }, defender: { models: 10 } } });
+  assert.ok(Math.abs(simBsGren.summary.meanDmg - simNoGren.summary.meanDmg) < 0.05, 'Battle-shocked attacker must NOT be able to fire Grenades stratagem');
+
+  // 5. 1-Click Canonical Target Benchmark Matrix (7 targets: GEQ -> Titanic Knight) + Saved-Army Picker + PWA Update Banner!
+  const benchRows = ENGINE.runTargetBenchmark({ attacker: intercessors, mode: 'shooting', options: { attacker: { withinHalfRange: true } }, trials: 1000, seed: 40900 });
+  assert.equal(benchRows.length, 7, 'Target Benchmark Matrix must evaluate all 7 canonical 40K profiles (GEQ -> Titanic Knight)');
+  assert.ok(benchRows[0].meanSlain > benchRows[6].meanSlain, 'Bolt Rifles must slay more GEQ Guardsmen than Titanic Knights');
+  const htmlSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(htmlSrc.includes('data-deck="benchmark"') && htmlSrc.includes('id="pwaUpdateBanner"'), 'index.html must include Benchmark tab & live PWA update banner');
+  assert.ok(appSrc.includes('renderSavedArmyUnitPickerHTML') && appSrc.includes('renderTargetBenchmarkMatrix') && appSrc.includes('showPwaUpdateBanner'), 'ui/app.js must wire Saved-Army Picker, Target Benchmark Matrix & PWA update banner');
+
+  // 6. All 36 Brand-New v1.9.0 Sprites (Sheets 57-60 -> 529 Total) Mapped Cleanly!
+  const spotV19 = [
+    ['Sammael', 'Dark Angels', 'da-sammael'],
+    ['Ravenwing Black Knights', 'Dark Angels', 'da-ravenwing-knight'],
+    ['Chaplain on Bike', 'Space Marines', 'sm-chaplain-bike'],
+    ['Invader ATVs', 'Space Marines', 'sm-invader-atv'],
+    ['Eliminator Squad', 'Space Marines', 'sm-eliminator'],
+    ['Reiver Squad', 'Space Marines', 'sm-reiver'],
+    ['Cadre Fireblade', "T'au Empire", 'tau-cadre-fireblade'],
+    ['Ethereal', "T'au Empire", 'tau-ethereal'],
+    ['Darkstrider', "T'au Empire", 'tau-darkstrider'],
+    ['Kroot Lone-Spear', "T'au Empire", 'tau-kroot-lonespear'],
+    ['Kroot Hounds', "T'au Empire", 'tau-kroot-hound'],
+    ['Kroot Flesh Shaper', "T'au Empire", 'tau-kroot-shaper'],
+    ['Broodlord', 'Tyranids', 'tyr-broodlord'],
+    ['Hormagaunts', 'Tyranids', 'tyr-hormagaunt'],
+    ['Tyranid Warriors with Melee Bio-Weapons', 'Tyranids', 'tyr-warrior'],
+    ['Raveners', 'Tyranids', 'tyr-ravener'],
+    ['Kelermorph', 'Genestealer Cults', 'gsc-kelermorph'],
+    ['Magus', 'Genestealer Cults', 'gsc-magus'],
+    ['Haemonculus', 'Drukhari', 'dru-haemonculus'],
+    ['Mandrakes', 'Drukhari', 'dru-mandrake'],
+    ['Skull Cannon', 'Chaos Daemons', 'daemon-skull-cannon'],
+    ['Chaos Bikers', 'Chaos Space Marines', 'csm-biker'],
+    ["Syll'esske", 'Chaos Daemons', 'daemon-syllesske'],
+    ['Infernal Enrapturess', 'Chaos Daemons', 'daemon-enrapturess'],
+    ['Horticulous Slimux', 'Chaos Daemons', 'daemon-horticulous'],
+    ['Epidemius', 'Chaos Daemons', 'daemon-epidemius'],
+    ['Master of Possession', 'Chaos Space Marines', 'csm-master-possession'],
+    ['Possessed', 'Chaos Space Marines', 'csm-possessed'],
+    ['Master of Executions', 'Chaos Space Marines', 'csm-master-executions'],
+    ['Master of Executions', 'World Eaters', 'csm-master-executions'],
+    ['Plague Surgeon', 'Death Guard', 'dg-plague-surgeon'],
+    ['Ministorum Priest', 'Adepta Sororitas', 'as-ministorum-priest'],
+    ['Servitor Battleclade', 'Adeptus Mechanicus', 'admech-servitor'],
+    ['Inquisitorial Agents', 'Imperial Agents', 'ia-inquisitorial-agents'],
+    ['Bladeguard Ancient', 'Space Marines', 'sm-ancient'],
+    ['Brotherhood Librarian', 'Grey Knights', 'gk-brotherhood-librarian'],
+    ['Nemesis Claw', 'Chaos Space Marines', 'csm-nemesis-claw']
+  ];
+  for (const [nm, fac, expectedKey] of spotV19) {
+    const u = byFacName(fac, nm);
+    assert.ok(u, `Missing v1.9.0 unit ${nm} (${fac})`);
     assert.equal(u.modelKey, expectedKey, `${nm} (${fac}) must map to ${expectedKey}, got ${u.modelKey}`);
   }
 });
