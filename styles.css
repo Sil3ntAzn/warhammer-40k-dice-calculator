@@ -7836,6 +7836,8 @@ html, body {
 .tactic-hud-pill.ow { background: rgba(249, 115, 22, 0.22); border: 1px solid rgba(249, 115, 22, 0.55); color: #fdba74; }
 .tactic-hud-pill.gren { background: rgba(239, 68, 68, 0.22); border: 1px solid rgba(239, 68, 68, 0.55); color: #fca5a5; }
 .tactic-hud-pill.ts { background: rgba(234, 179, 8, 0.22); border: 1px solid rgba(234, 179, 8, 0.55); color: #fde047; }
+.tactic-hud-pill.cprr { background: rgba(168, 85, 247, 0.22); border: 1px solid rgba(168, 85, 247, 0.55); color: #d8b4fe; }
+[data-theme="light"] .tactic-hud-pill.cprr { color: #7e22ce; }
 .tactic-hud-pill.regen { background: rgba(16, 185, 129, 0.22); border: 1px solid rgba(16, 185, 129, 0.55); color: #6ee7b7; }
 .fod-control.regen-active {
   border-color: rgba(16, 185, 129, 0.55);

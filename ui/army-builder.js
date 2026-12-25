@@ -812,6 +812,128 @@
       }
     }
 
+    // 3b. Official Universal Imperium & Chaos Ally Rules (Freeblades, Dreadblades, Assigned Agents & Titans!)
+    const armyAlliance = FACTION_ALLIANCE[army.faction] || '';
+    const detAlliedSourceFactions = new Set(activeAlliedRules.flatMap(({ rule }) => rule.sourceFactions || []));
+    const universalAlliesSummary = [];
+
+    const isExternalUniversalEntry = (e) => {
+      const u = catalogById.get(e.unitId);
+      if (!u) return false;
+      if (u.faction === army.faction) return false;
+      if (SM_CHAPTERS.has(army.faction) && u.faction === 'Space Marines') return false;
+      if (detAlliedSourceFactions.has(u.faction)) return false;
+      return true;
+    };
+
+    const extEntries = (army.entries || []).filter(isExternalUniversalEntry);
+
+    // Freeblades (Imperial Knights allied into any non-IK Imperium army: max 1 Titanic Knight OR up to 3 Armigers)
+    const ikAllies = extEntries.filter((e) => (catalogById.get(e.unitId) || {}).faction === 'Imperial Knights');
+    if (ikAllies.length > 0) {
+      if (armyAlliance !== 'Imperium') {
+        issues.push(`Freeblades: Only Imperium armies may ally Imperial Knights (${army.faction} is ${armyAlliance || 'non-Imperium'}).`);
+      } else {
+        let titanicCnt = 0;
+        let armigerCnt = 0;
+        for (const ae of ikAllies) {
+          const au = catalogById.get(ae.unitId);
+          const kw = new Set((au.keywords || []).map((k) => String(k).toUpperCase()));
+          if (ae.isWarlord) issues.push(`Freeblades: Allied Imperial Knight "${au.name}" cannot be your Warlord.`);
+          if (/\bsir\s+hekhtur\b/i.test(au.name || '')) continue;
+          if (kw.has('ARMIGER') || /\barmiger\b/i.test(au.name || '')) armigerCnt++;
+          else titanicCnt++;
+        }
+        if (titanicCnt > 0 && armigerCnt > 0) {
+          issues.push(`Freeblades: You may ally EITHER 1 Titanic Imperial Knight OR up to 3 Armigers — cannot mix both (${titanicCnt} Titanic + ${armigerCnt} Armigers).`);
+        } else if (titanicCnt > 1) {
+          issues.push(`Freeblades: At most 1 allied Titanic Imperial Knight allowed (${titanicCnt}/1).`);
+        } else if (armigerCnt > 3) {
+          issues.push(`Freeblades: At most 3 allied Armiger units allowed (${armigerCnt}/3).`);
+        }
+        universalAlliesSummary.push(
+          titanicCnt > 0 ? `🤝 Freeblades: ${titanicCnt}/1 Titanic Knight` : `🤝 Freeblades: ${armigerCnt}/3 Armigers`
+        );
+      }
+    }
+
+    // Dreadblades (Chaos Knights allied into any non-CK Chaos army: max 1 Titanic Chaos Knight OR up to 3 War Dogs)
+    const ckAllies = extEntries.filter((e) => (catalogById.get(e.unitId) || {}).faction === 'Chaos Knights');
+    if (ckAllies.length > 0) {
+      if (armyAlliance !== 'Chaos') {
+        issues.push(`Dreadblades: Only Chaos armies may ally Chaos Knights (${army.faction} is ${armyAlliance || 'non-Chaos'}).`);
+      } else {
+        let titanicCnt = 0;
+        let warDogCnt = 0;
+        for (const ae of ckAllies) {
+          const au = catalogById.get(ae.unitId);
+          if (ae.isWarlord) issues.push(`Dreadblades: Allied Chaos Knight "${au.name}" cannot be your Warlord.`);
+          if (isUnitWarDog(au)) warDogCnt++;
+          else titanicCnt++;
+        }
+        if (titanicCnt > 0 && warDogCnt > 0) {
+          issues.push(`Dreadblades: You may ally EITHER 1 Titanic Chaos Knight OR up to 3 War Dogs — cannot mix both (${titanicCnt} Titanic + ${warDogCnt} War Dogs).`);
+        } else if (titanicCnt > 1) {
+          issues.push(`Dreadblades: At most 1 allied Titanic Chaos Knight allowed (${titanicCnt}/1).`);
+        } else if (warDogCnt > 3) {
+          issues.push(`Dreadblades: At most 3 allied War Dog units allowed (${warDogCnt}/3).`);
+        }
+        universalAlliesSummary.push(
+          titanicCnt > 0 ? `🤝 Dreadblades: ${titanicCnt}/1 Titanic Chaos Knight` : `🤝 Dreadblades: ${warDogCnt}/3 War Dogs`
+        );
+      }
+    }
+
+    // Assigned Agents (Imperial Agents allied into any non-IA Imperium army: Retinue / Character / Requisitioned caps by Battle Size)
+    const iaAllies = extEntries.filter((e) => (catalogById.get(e.unitId) || {}).faction === 'Imperial Agents');
+    if (iaAllies.length > 0) {
+      if (armyAlliance !== 'Imperium') {
+        issues.push(`Assigned Agents: Only Imperium armies may ally Imperial Agents (${army.faction} is ${armyAlliance || 'non-Imperium'}).`);
+      } else {
+        const iaCaps = sizeObj.id === 'incursion'
+          ? { retinue: 1, character: 1, requisitioned: 1 }
+          : (sizeObj.id === 'onslaught'
+            ? { retinue: 3, character: 3, requisitioned: 2 }
+            : { retinue: 2, character: 2, requisitioned: 1 });
+        let retCnt = 0;
+        let chCnt = 0;
+        let reqCnt = 0;
+        for (const ae of iaAllies) {
+          const au = catalogById.get(ae.unitId);
+          const kw = new Set((au.keywords || []).map((k) => String(k).toUpperCase()));
+          if (ae.isWarlord) issues.push(`Assigned Agents: Allied Imperial Agent "${au.name}" cannot be your Warlord.`);
+          if (kw.has('DEDICATED TRANSPORT')) continue;
+          if (kw.has('REQUISITIONED')) reqCnt++;
+          else if (kw.has('CHARACTER')) chCnt++;
+          else if (kw.has('RETINUE')) retCnt++;
+          else retCnt++;
+        }
+        if (retCnt > iaCaps.retinue) issues.push(`Assigned Agents (${sizeObj.label}): Max ${iaCaps.retinue} Retinue unit${iaCaps.retinue > 1 ? 's' : ''} (${retCnt}/${iaCaps.retinue}).`);
+        if (chCnt > iaCaps.character) issues.push(`Assigned Agents (${sizeObj.label}): Max ${iaCaps.character} Character unit${iaCaps.character > 1 ? 's' : ''} (${chCnt}/${iaCaps.character}).`);
+        if (reqCnt > iaCaps.requisitioned) issues.push(`Assigned Agents (${sizeObj.label}): Max ${iaCaps.requisitioned} Requisitioned unit${iaCaps.requisitioned > 1 ? 's' : ''} (${reqCnt}/${iaCaps.requisitioned}).`);
+        universalAlliesSummary.push(
+          `🤝 Assigned Agents (${sizeObj.label}): ${chCnt}/${iaCaps.character} Char · ${retCnt}/${iaCaps.retinue} Retinue · ${reqCnt}/${iaCaps.requisitioned} Req`
+        );
+      }
+    }
+
+    // Adeptus Titanicus Universal Imperium Ally (max 1 Titan, never Warlord)
+    const titanAllies = extEntries.filter((e) => (catalogById.get(e.unitId) || {}).faction === 'Adeptus Titanicus');
+    if (titanAllies.length > 0) {
+      if (armyAlliance !== 'Imperium') {
+        issues.push(`Adeptus Titanicus: Only Imperium armies may ally Imperial Titans.`);
+      } else {
+        for (const ae of titanAllies) {
+          const au = catalogById.get(ae.unitId);
+          if (ae.isWarlord) issues.push(`Adeptus Titanicus: Allied Titan "${au.name}" cannot be your Warlord.`);
+        }
+        if (titanAllies.length > 1) {
+          issues.push(`Adeptus Titanicus: At most 1 allied Titan unit allowed (${titanAllies.length}/1).`);
+        }
+        universalAlliesSummary.push(`🤝 Titanicus Ally: ${titanAllies.length}/1 Titan`);
+      }
+    }
+
     for (const [uid, cnt] of copyCounts.entries()) {
       const unit = catalogById.get(uid);
       if (!unit) continue;
@@ -939,6 +1061,7 @@
       alliedPtsTotal,
       alliedPtsCap,
       alliedLabel,
+      universalAlliesSummary,
       issues,
       warnings,
       valid: issues.length === 0 && (army.entries || []).length > 0
@@ -4307,6 +4430,12 @@
                     <div class="bf-allied-budget-bar ${validation.alliedPtsTotal > validation.alliedPtsCap ? 'over' : ''}">
                       <span>🤝 <strong>${esc(validation.alliedLabel || 'Allied Units')}</strong>: ${validation.alliedPtsTotal} / ${validation.alliedPtsCap} pts (${esc(validation.sizeLabel)})</span>
                       <button type="button" class="btn btn-sm" data-bf-scope="allies">Browse Allied Units →</button>
+                    </div>
+                  ` : ''}
+                  ${(validation.universalAlliesSummary && validation.universalAlliesSummary.length) ? `
+                    <div class="bf-allied-budget-bar">
+                      <span>${validation.universalAlliesSummary.map((s) => `<strong>${esc(s)}</strong>`).join(' &nbsp;·&nbsp; ')}</span>
+                      <button type="button" class="btn btn-sm" data-bf-scope="allies">Browse Allies →</button>
                     </div>
                   ` : ''}
                   ${(() => {

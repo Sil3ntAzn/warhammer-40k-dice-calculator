@@ -514,7 +514,7 @@ def assign_model_key(name, faction, keywords, role, wounds):
         if "soul grinder" in n:
             return "csm-soul-grinder"
         if "daemon prince" in n:
-            return "daemon-prince"
+            return "daemon-prince-wings" if "wing" in n else "daemon-prince"
         if "be'lakor" in n:
             return "daemon-belakor"
         if "skarbrand" in n:
@@ -543,6 +543,10 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "daemon-changeling"
         if "blue horror" in n:
             return "daemon-blue-horror"
+        if "burning chariot" in n or "fateskimmer" in n:
+            return "daemon-burning-chariot"
+        if "screamer" in n:
+            return "daemon-screamer"
         if "TZEENTCH" in kw or any(x in n for x in ("horror", "screamer", "chariot", "fateskimmer", "fluxmaster", "scribes")):
             return "daemon-pink-horror"
         if "nurgling" in n:
@@ -557,6 +561,10 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "daemon-masque"
         if "fiend" in n:
             return "daemon-fiend"
+        if "epitome" in n:
+            return "daemon-contorted-epitome"
+        if "seeker" in n:
+            return "daemon-seeker"
         if "SLAANESH" in kw or any(x in n for x in ("daemonette", "seeker", "hellflayer", "epitome", "enrapturess", "tormentbringer", "tranceweaver", "syll")):
             return "daemon-daemonette"
         return "daemon-bloodletter"
@@ -570,7 +578,7 @@ def assign_model_key(name, faction, keywords, role, wounds):
         if "keeper of secrets" in n:
             return "daemon-keeper-of-secrets"
         if "daemon prince" in n:
-            return "daemon-prince"
+            return "daemon-prince-slaanesh"
         if "fulgrim" in n or (is_mon and "spawn" not in n):
             return "ec-fulgrim"
         if "defiler" in n:
@@ -591,6 +599,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "forgefiend"
         if "fiend" in n:
             return "daemon-fiend"
+        if "seeker" in n:
+            return "daemon-seeker"
         if any(x in n for x in ("daemonette", "seeker")):
             return "daemon-daemonette"
         if "lucius" in n:
@@ -637,6 +647,10 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "ia-navy-breacher"
         if any(x in n for x in ("exaction", "subductor", "vigilant", "arbites")):
             return "ia-arbites"
+        if "draxus" in n:
+            return "ia-inquisitor-draxus"
+        if "coteaz" in n:
+            return "ia-inquisitor-coteaz"
         if "greyfax" in n:
             return "ia-inquisitor-greyfax"
         return "ia-inquisitor"
@@ -765,6 +779,16 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "da-asmodai"
         if "lemartes" in n:
             return "ba-lemartes"
+        if "lazarus" in n:
+            return "da-lazarus"
+        if "wolf priest" in n:
+            return "sw-wolf-priest"
+        if "execrator" in n:
+            return "bt-execrator"
+        if "marshal" in n and "helbrecht" not in n:
+            return "bt-marshal"
+        if faction == "Blood Angels" and "captain" in n and "jump" not in n and "terminator" not in n and "gravis" not in n and "phobos" not in n:
+            return "ba-captain"
         if "captain in gravis" in n:
             return "sm-captain-gravis"
         if "captain in terminator" in n:
@@ -866,9 +890,13 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "sm-librarian"
         if "lieutenant" in n or "castellan" in n:
             return "sm-lieutenant"
+        if faction == "Blood Angels" and "death company" in n and not is_jump and "dreadnought" not in n:
+            return "ba-marine"
         if faction == "Blood Angels" and (is_jump or any(x in n for x in ("sanguin", "dante", "death company"))):
             return "ba-sanguinary-guard"
-        if faction == "Dark Angels" and (is_term or any(x in n for x in ("deathwing", "lion", "belial", "inner circle"))):
+        if faction == "Dark Angels" and "inner circle" in n:
+            return "da-marine"
+        if faction == "Dark Angels" and (is_term or any(x in n for x in ("deathwing", "lion", "belial"))):
             return "da-deathwing-knight"
         if is_jump or "inceptor" in n or "suppressor" in n or "shrike" in n:
             return "sm-jump-marine"
@@ -979,7 +1007,7 @@ def assign_model_key(name, faction, keywords, role, wounds):
         if any(x in n for x in ("rhino", "spartan", "kratos", "sicaran")):
             return "chaos-tank"
         if "daemon prince" in n:
-            return "daemon-prince"
+            return "daemon-prince-wings" if "wing" in n else "daemon-prince"
         if "discordant" in n:
             return "csm-lord-discordant"
         if is_mounted or "biker" in n:
@@ -1000,6 +1028,14 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "csm-dark-apostle"
         if "spawn" in n:
             return "csm-chaos-spawn"
+        if "accursed cultist" in n:
+            return "csm-accursed-cultist"
+        if "dark commune" in n or "commune" in n:
+            return "csm-dark-commune"
+        if "fellgor" in n:
+            return "csm-fellgor-beastman"
+        if "havoc" in n:
+            return "csm-havoc"
         if any(x in n for x in ("cultist", "traitor", "fellgor", "commune")):
             return "csm-cultist"
         if "chaos lord" in n or "huron" in n:
@@ -1019,7 +1055,7 @@ def assign_model_key(name, faction, keywords, role, wounds):
         if "lord of skulls" in n:
             return "csm-lord-of-skulls"
         if "daemon prince" in n:
-            return "daemon-prince"
+            return "daemon-prince-khorne"
         if "angron" in n or (is_mon and "spawn" not in n):
             return "daemon-primarch-red"
         if "defiler" in n:
@@ -1065,7 +1101,7 @@ def assign_model_key(name, faction, keywords, role, wounds):
         if "great unclean" in n:
             return "daemon-great-unclean"
         if "daemon prince" in n:
-            return "daemon-prince"
+            return "daemon-prince-nurgle"
         if "mortarion" in n or (is_mon and "spawn" not in n):
             return "daemon-primarch-green"
         if "defiler" in n:
@@ -1096,6 +1132,10 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "dg-foul-blightspawn"
         if "biologus" in n or "putrifier" in n:
             return "dg-biologus-putrifier"
+        if "malignant plaguecaster" in n or "plaguecaster" in n:
+            return "dg-malignant-plaguecaster"
+        if "lord of poxes" in n:
+            return "dg-lord-of-poxes"
         if "spawn" in n:
             return "csm-chaos-spawn"
         if "nurgling" in n:
@@ -1119,7 +1159,7 @@ def assign_model_key(name, faction, keywords, role, wounds):
         if "mutalith" in n:
             return "ts-mutalith"
         if "daemon prince" in n:
-            return "daemon-prince"
+            return "daemon-prince-tzeentch"
         if "magnus" in n or (is_mon and "spawn" not in n):
             return "daemon-primarch-blue"
         if "defiler" in n:
@@ -1152,6 +1192,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "daemon-flamer"
         if "blue horror" in n:
             return "daemon-blue-horror"
+        if "screamer" in n:
+            return "daemon-screamer"
         if any(x in n for x in ("horror", "screamer")):
             return "daemon-pink-horror"
         return "rubric-marine"
@@ -1243,6 +1285,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "am-catachan"
         if "tech-priest" in n or "enginseer" in n:
             return "admech-tech-priest"
+        if "command squad" in n:
+            return "am-cadian-command"
         if "CHARACTER" in kw or any(x in n for x in ("commissar", "castellan", "command", "creed", "gaunt", "straken", "marbo", "tempestor", "preacher", "psyker")):
             return "am-commissar"
         return "guardsman"
@@ -1267,6 +1311,10 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "as-celestine"
         if "junith" in n:
             return "as-junith-eruita"
+        if "daemonifuge" in n:
+            return "as-daemonifuge"
+        if "aestred" in n or "agathae" in n:
+            return "as-aestred-thurga"
         if is_jump or any(x in n for x in ("seraphim", "zephyrim")):
             return "as-seraphim"
         if "canoness" in n:
@@ -1309,6 +1357,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "admech-electro-priest"
         if any(x in n for x in ("sicarian", "ruststalker", "infiltrator", "pteraxii", "skystalker", "sterilizer", "sterylizor")):
             return "admech-sicarian"
+        if "skitarii marshal" in n or "marshal" in n:
+            return "admech-skitarii-marshal"
         return "skitarii"
 
     # Imperial Knights — 100% Unique 1-to-1 Bespoke Sprite for ALL 23 Imperial Knights!
@@ -1429,6 +1479,14 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "dru-drazhar"
         if "shining spear" in n:
             return "ael-shining-spears"
+        if "farseer skyrunner" in n or "warlock skyrunner" in n:
+            return "ael-farseer-skyrunner"
+        if "shroud runner" in n:
+            return "ael-shroud-runner"
+        if "skyweaver" in n:
+            return "ael-skyweaver"
+        if "ynnari reaver" in n:
+            return "dru-reaver"
         if is_mounted:
             return "aeldari-jetbike"
         if "fire prism" in n:
@@ -1473,6 +1531,10 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "aeldari-banshee"
         if "wraith" in n:
             return "wraithguard"
+        if "corsair" in n:
+            return "ael-corsair-voidscarred"
+        if any(x in n for x in ("d-cannon", "shadow weaver", "vibro cannon", "support weapon")):
+            return "ael-dcannon-platform"
         return "aeldari-guardian"
 
     # Drukhari
@@ -1480,7 +1542,7 @@ def assign_model_key(name, faction, keywords, role, wounds):
         if is_air:
             return "dru-jetfighter"
         if is_mounted:
-            return "aeldari-jetbike"
+            return "dru-reaver"
         if "talos" in n or "cronos" in n:
             return "dru-talos"
         if "venom" in n:
@@ -1587,6 +1649,10 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "nec-orikan"
         if "hexmark" in n:
             return "nec-hexmark"
+        if "chronomancer" in n:
+            return "nec-chronomancer"
+        if "plasmancer" in n:
+            return "nec-plasmancer"
         if any(x in n for x in ("plasmancer", "technomancer", "chronomancer", "psychomancer", "geomancer", "illuminor", "cryptek")):
             return "necron-cryptek"
         if any(x in n for x in ("skorpekh", "flayed")):
@@ -1667,6 +1733,10 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "lov-einhyr-champ"
         if "grimnyr" in n:
             return "lov-grimnyr"
+        if "steeljack" in n:
+            return "lov-steeljack"
+        if "buri" in n or "aegnirssen" in n:
+            return "lov-buri"
         if any(x in n for x in ("hearthkyn", "yaegir")):
             return "lov-hearthkyn"
         return "votann-hearthguard"
@@ -4036,6 +4106,36 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_b
         ce = _parse_stratagem_combat_effect(name, r.get("description") or "", sec, phase_str)
         if ce:
             st_obj.update(ce)
+        # Ensure all 4 tactical 11th Ed Core Stratagems wire cleanly into live Arena combat mechanics!
+        nl = name.lower()
+        if nl in ("explosives", "grenade", "grenades") and not st_obj.get("combatEffect"):
+            st_obj.update({
+                "combatEffect": {"useGrenades": True},
+                "combatRole": "attacker",
+                "combatPhase": "shooting",
+                "combatSummary": "6D6 4+ MW (Explosives / Grenades)",
+            })
+        elif nl in ("crushing impact", "tank shock") and not st_obj.get("combatEffect"):
+            st_obj.update({
+                "combatEffect": {"useTankShock": True},
+                "combatRole": "attacker",
+                "combatPhase": "fighting",
+                "combatSummary": "T D6 5+ MW max 6 (Crushing Impact)",
+            })
+        elif nl == "fire overwatch" and not st_obj.get("combatEffect"):
+            st_obj.update({
+                "combatEffect": {"useOverwatch": True},
+                "combatRole": "defender",
+                "combatPhase": "shooting",
+                "combatSummary": "Pre-Charge Shoot 6+ (Torrent Auto)",
+            })
+        elif nl == "command re-roll" and not st_obj.get("combatEffect"):
+            st_obj.update({
+                "combatEffect": {"commandReroll": True},
+                "combatRole": "both",
+                "combatPhase": "both",
+                "combatSummary": "1 Free CP Re-roll / Phase (Save/Dmg/Wound/Charge)",
+            })
         core_strats.append(st_obj)
     core_strats.sort(key=lambda x: (x["cp"], x["name"]))
 

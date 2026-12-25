@@ -612,9 +612,9 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 166 
     assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
   }
 
-  // Verify ALL 457 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  // Verify ALL 493 HD-2D PNG sprite files exist on disk with valid PNG signatures
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 457, `Expected 457 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 493, `Expected 493 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const key of catalogKeys) {
     const m = MODELS.MODEL_CATALOG[key];
     const p = path.join(PROJECT_ROOT, m.sprite);
@@ -984,7 +984,7 @@ test('Strict Sprite Archetype & Scale Integrity Across All 1,010 Units (Zero Air
   const airKeys = new Set(['custodes-dropship', 'sm-gunship', 'sm-thunderhawk', 'sm-stormhawk', 'sm-stormtalon', 'dw-corvus-blackstar', 'am-valkyrie', 'chaos-heldrake', 'admech-archaeopter', 'ork-dakkajet', 'aeldari-jetfighter', 'dru-jetfighter', 'tau-aircraft', 'tau-manta', 'necron-scythe', 'tyr-harpy', 'tyr-hive-crone', 'tyr-harridan']);
   const tankKeys = new Set(['custodes-grav-tank', 'sm-land-raider', 'sm-astraeus', 'gladiator-tank', 'sm-razorback', 'sm-storm-speeder-hailstrike', 'sm-storm-speeder-hammerstrike', 'sm-storm-speeder-thunderstrike', 'da-darkshroud', 'sororitas-tank', 'as-exorcist', 'as-immolator', 'chaos-tank', 'csm-predator', 'csm-vindicator', 'csm-land-raider', 'dg-plagueburst', 'dg-blight-hauler', 'admech-dunecrawler', 'ork-battlewagon', 'ork-kill-rig', 'ork-hunta-rig', 'aeldari-grav-tank', 'ael-fire-prism', 'ael-night-spinner', 'ael-wave-serpent', 'dru-raider', 'dru-venom', 'tau-hammerhead', 'tau-piranha', 'necron-monolith', 'doomsday-ark', 'nec-ghost-ark', 'nec-catacomb-barge', 'votann-hekaton', 'votann-sagitaur', 'gsc-goliath', 'gsc-ridgerunner', 'leman-russ', 'rogal-dorn', 'am-baneblade', 'sm-drop-pod']);
   const walkerKeys = new Set(['redemptor-dreadnought', 'ballistus-dreadnought', 'custodes-dreadnought', 'dreadknight', 'paragon-warsuit', 'as-morvenn-vahl', 'as-penitent-engine', 'am-sentinel', 'armiger-warglaive', 'ik-helverin', 'ik-armiger-moirax', 'knight-paladin', 'ik-canis-rex', 'ik-castellan', 'ik-valiant', 'ik-errant', 'ik-gallant', 'ik-warden', 'ik-crusader', 'ik-defender', 'ik-destrier', 'ik-preceptor', 'ik-magaera', 'ik-styrix', 'ik-cerastus-lancer', 'ik-cerastus-acheron', 'ik-cerastus-castigator', 'ik-cerastus-atrapos', 'ik-acastus-porphyrion', 'ik-acastus-asterius', 'war-dog', 'ck-karnivore', 'ck-wardog-executioner', 'ck-wardog-huntsman', 'ck-wardog-stalker', 'ck-wardog-moirax', 'chaos-knight', 'ck-abominant', 'ck-rampager', 'ck-tyrant', 'ck-desecrator', 'ck-ruinator', 'ck-magaera', 'ck-styrix', 'ck-cerastus-lancer', 'ck-cerastus-acheron', 'ck-cerastus-castigator', 'ck-cerastus-atrapos', 'ck-acastus-porphyrion', 'ck-acastus-asterius', 'deff-dread', 'ork-killa-kan', 'ork-gorkanaut', 'ork-morkanaut', 'ork-stompa', 'wraithlord', 'ael-wraithknight', 'necron-doomstalker', 'nec-seraptek', 'warhound-titan', 'titan-reaver', 'titan-warlord', 'tau-stormsurge', 'tau-taunar', 'forgefiend', 'csm-maulerfiend', 'csm-defiler', 'csm-soul-grinder', 'csm-lord-of-skulls', 'admech-ironstrider', 'admech-kastelan', 'sw-bjorn', 'ba-dc-dread', 'tau-ghostkeel']);
-  const mountedKeys = new Set(['custodes-jetbike', 'sm-outrider-bike', 'chaos-juggernaut', 'ork-warbiker', 'ork-squighog', 'ork-mozrog', 'aeldari-jetbike', 'ael-shining-spears', 'necron-lokhust', 'am-cavalry', 'outlaw-bike', 'gsc-atalan-jackal', 'lov-pioneer', 'csm-lord-discordant', 'admech-serberys', 'daemon-plague-drone', 'sw-thunderwolf', 'we-lord-invocatus', 'as-junith-eruita']);
+  const mountedKeys = new Set(['custodes-jetbike', 'sm-outrider-bike', 'chaos-juggernaut', 'ork-warbiker', 'ork-squighog', 'ork-mozrog', 'aeldari-jetbike', 'ael-shining-spears', 'ael-farseer-skyrunner', 'ael-shroud-runner', 'ael-skyweaver', 'dru-reaver', 'daemon-burning-chariot', 'daemon-seeker', 'necron-lokhust', 'am-cavalry', 'outlaw-bike', 'gsc-atalan-jackal', 'lov-pioneer', 'csm-lord-discordant', 'admech-serberys', 'daemon-plague-drone', 'sw-thunderwolf', 'we-lord-invocatus', 'as-junith-eruita']);
 
   for (const u of fullRoster) {
     const kw = new Set((u.keywords || []).map((k) => k.toUpperCase()));
@@ -1700,7 +1700,7 @@ test('Suite 26: 11th Ed Support (Rule 24.34) Dual Attachment, Distinct Dreadnoug
   assert.equal(librarian.modelKey, 'sm-librarian');
   assert.equal(lieutenant.modelKey, 'sm-lieutenant');
   assert.equal(painboy.modelKey, 'ork-painboy');
-  assert.equal(plasmancer.modelKey, 'necron-cryptek');
+  assert.equal(plasmancer.modelKey, 'nec-plasmancer');
   assert.notEqual(captain.modelKey, intercessors.modelKey, 'Captain must use a distinct sprite from Intercessor Squad');
   assert.notEqual(apothecary.modelKey, captain.modelKey, 'Apothecary must use a distinct sprite from Captain');
 
@@ -2680,17 +2680,17 @@ test('35. 457 Hand-Inked HD-2D Sprites (Sheets 34–52), Accurate Silhouette Rem
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   const byNm = (nm) => fullRoster.find((u) => u.name.toLowerCase() === nm.toLowerCase());
 
-  // 1. All 457 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=1.7.0
+  // 1. All 493 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=1.8.0
   const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
   const pngFiles = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
-  assert.equal(pngFiles.length, 457, `Expected 457 PNGs in assets/sprites, got ${pngFiles.length}`);
+  assert.equal(pngFiles.length, 493, `Expected 493 PNGs in assets/sprites, got ${pngFiles.length}`);
   const hashes = new Set();
   for (const f of pngFiles) {
     const h = crypto.createHash('md5').update(fs.readFileSync(path.join(spriteDir, f))).digest('hex');
     assert.ok(!hashes.has(h), `Duplicate PNG hash detected on ${f}`);
     hashes.add(h);
   }
-  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=1.7.0'), 'getSpriteUrl must append v=1.7.0 cache buster');
+  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=1.8.0'), 'getSpriteUrl must append v=1.8.0 cache buster');
   assert.equal(MODELS.MODEL_CATALOG['csm-defiler'].heightMm, 150, 'Updated 2026 Chaos Defiler must use 150mm miniature height');
   const csmDefiler = fullRoster.find((u) => u.faction === 'Chaos Space Marines' && u.name === 'Defiler');
   const weDefiler = fullRoster.find((u) => u.faction === 'World Eaters' && u.name === 'Defiler');
@@ -3320,6 +3320,207 @@ test('40. Separate Bodyguard/Leader/Support Wounds, Core Combat Rules (One Shot,
   const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
   assert.ok(htmlSrc.includes('id="btnNewcomerTour"') && htmlSrc.includes('id="tourOverlay"'), 'index.html must include New to 40K? launcher & tourOverlay');
   assert.ok(appSrc.includes('TOUR_STEPS') && appSrc.includes('startNewcomerTour') && appSrc.includes('window.W40K_APP_TOUR'), 'ui/app.js must implement and expose the interactive New-to-40K Guided Tour');
+});
+
+test('41. v1.8.0 Universal Imperium/Chaos Allies, Unified Core Stratagems + Command Re-roll, Full Share Links & 36 New Sprites (493 Total)', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const catMap = new Map(fullRoster.map((u) => [u.id, u]));
+  const byFacName = (fac, nm) => fullRoster.find((u) => u.faction === fac && u.name.toLowerCase() === nm.toLowerCase());
+  const detByFacName = (fac, nm) => CODEX.DETACHMENTS.find((d) => d.faction === fac && d.name.toLowerCase() === nm.toLowerCase());
+
+  // 1. Universal Imperium & Chaos Allies: Freeblades, Dreadblades, Assigned Agents & Adeptus Titanicus!
+  const gladius = detByFacName('Space Marines', 'Gladius Task Force');
+  const smCap = byFacName('Space Marines', 'Captain');
+  const canis = byFacName('Imperial Knights', 'Canis Rex');
+  const warglaive = byFacName('Imperial Knights', 'Armiger Warglaive');
+  const callidus = byFacName('Imperial Agents', 'Callidus Assassin');
+  const coteaz = byFacName('Imperial Agents', 'Inquisitor Coteaz');
+  const draxus = byFacName('Imperial Agents', 'Inquisitor Draxus');
+  const navyBreachers = byFacName('Imperial Agents', 'Imperial Navy Breachers');
+  const warhound = byFacName('Adeptus Titanicus', 'Warhound Titan');
+  assert.ok(gladius && smCap && canis && warglaive && callidus && coteaz && draxus && navyBreachers && warhound, 'Imperium ally test units must exist');
+
+  const mkSmArmy = (battleSize, extras) => ({
+    id: 't-u-sm', faction: 'Space Marines', battleSize, detachmentId: gladius.id, detachmentIds: [gladius.id],
+    entries: [{ entryId: 'e-wl', unitId: smCap.id, models: 1, isWarlord: true }, ...extras]
+  });
+
+  // Freeblades: 1 Titanic OR up to 3 Armigers valid; mixing Titanic+Armiger or >1 Titanic or >3 Armigers or Allied Warlord invalid!
+  const vFb1 = ARMY_BUILDER.validateArmy(mkSmArmy('strike-force', [{ entryId: 'fb1', unitId: canis.id, models: 1 }]), catMap, CODEX);
+  assert.equal(vFb1.valid, true, `1 Freeblade Titanic Knight in Space Marines must be valid (got: ${vFb1.issues.join('; ')})`);
+  assert.ok(vFb1.universalAlliesSummary && vFb1.universalAlliesSummary.some((s) => /Freeblades/i.test(String(s))), 'Must report Freeblades summary badge');
+
+  const vFb3Arm = ARMY_BUILDER.validateArmy(mkSmArmy('strike-force', [
+    { entryId: 'a1', unitId: warglaive.id, models: 1 },
+    { entryId: 'a2', unitId: warglaive.id, models: 1 },
+    { entryId: 'a3', unitId: warglaive.id, models: 1 }
+  ]), catMap, CODEX);
+  assert.equal(vFb3Arm.valid, true, `3 Freeblade Armigers in Space Marines must be valid (got: ${vFb3Arm.issues.join('; ')})`);
+
+  const vFbMix = ARMY_BUILDER.validateArmy(mkSmArmy('strike-force', [
+    { entryId: 'fb1', unitId: canis.id, models: 1 },
+    { entryId: 'a1', unitId: warglaive.id, models: 1 }
+  ]), catMap, CODEX);
+  assert.equal(vFbMix.valid, false, 'Mixing 1 Titanic Freeblade + 1 Armiger must fail Freeblades rule');
+
+  const vFb4Arm = ARMY_BUILDER.validateArmy(mkSmArmy('strike-force', [
+    { entryId: 'a1', unitId: warglaive.id, models: 1 },
+    { entryId: 'a2', unitId: warglaive.id, models: 1 },
+    { entryId: 'a3', unitId: warglaive.id, models: 1 },
+    { entryId: 'a4', unitId: warglaive.id, models: 1 }
+  ]), catMap, CODEX);
+  assert.equal(vFb4Arm.valid, false, '4 Freeblade Armigers must fail max 3 Armigers cap');
+
+  const vFbWl = ARMY_BUILDER.validateArmy({
+    id: 't-fb-wl', faction: 'Space Marines', battleSize: 'strike-force', detachmentId: gladius.id, detachmentIds: [gladius.id],
+    entries: [{ entryId: 'fb1', unitId: canis.id, models: 1, isWarlord: true }]
+  }, catMap, CODEX);
+  assert.equal(vFbWl.valid, false, 'Allied Freeblade Knight cannot be Warlord');
+
+  // Dreadblades: Chaos Space Marines + 1 Titanic OR 3 War Dogs valid; mixing fails!
+  const csmDet = CODEX.DETACHMENTS.find((d) => d.faction === 'Chaos Space Marines');
+  const csmLord = byFacName('Chaos Space Marines', 'Chaos Lord');
+  const ckRampager = byFacName('Chaos Knights', 'Knight Rampager');
+  const ckBrigand = byFacName('Chaos Knights', 'War Dog Brigand');
+  assert.ok(csmDet && csmLord && ckRampager && ckBrigand, 'Chaos Dreadblade test units must exist');
+  const vDbOk = ARMY_BUILDER.validateArmy({
+    id: 't-db-ok', faction: 'Chaos Space Marines', battleSize: 'strike-force', detachmentId: csmDet.id, detachmentIds: [csmDet.id],
+    entries: [
+      { entryId: 'e1', unitId: csmLord.id, models: 1, isWarlord: true },
+      { entryId: 'db1', unitId: ckBrigand.id, models: 1 },
+      { entryId: 'db2', unitId: ckBrigand.id, models: 1 },
+      { entryId: 'db3', unitId: ckBrigand.id, models: 1 }
+    ]
+  }, catMap, CODEX);
+  assert.equal(vDbOk.valid, true, `3 Dreadblade War Dogs in CSM must be valid (got: ${vDbOk.issues.join('; ')})`);
+  const vDbMix = ARMY_BUILDER.validateArmy({
+    id: 't-db-mix', faction: 'Chaos Space Marines', battleSize: 'strike-force', detachmentId: csmDet.id, detachmentIds: [csmDet.id],
+    entries: [
+      { entryId: 'e1', unitId: csmLord.id, models: 1, isWarlord: true },
+      { entryId: 'db1', unitId: ckRampager.id, models: 1 },
+      { entryId: 'db2', unitId: ckBrigand.id, models: 1 }
+    ]
+  }, catMap, CODEX);
+  assert.equal(vDbMix.valid, false, 'Mixing Dreadblade Titanic + War Dog must fail Dreadblades rule');
+
+  // Assigned Agents: Strike Force allows 2 Characters + 2 Retinue; 3 Characters fails; Incursion allows 1 Character!
+  const vIaOk = ARMY_BUILDER.validateArmy(mkSmArmy('strike-force', [
+    { entryId: 'ia1', unitId: callidus.id, models: 1 },
+    { entryId: 'ia2', unitId: coteaz.id, models: 1 },
+    { entryId: 'ia3', unitId: navyBreachers.id, models: 10 }
+  ]), catMap, CODEX);
+  assert.equal(vIaOk.valid, true, `2 Agents Characters + 1 Retinue in Strike Force must be valid (got: ${vIaOk.issues.join('; ')})`);
+
+  const vIa3Chars = ARMY_BUILDER.validateArmy(mkSmArmy('strike-force', [
+    { entryId: 'ia1', unitId: callidus.id, models: 1 },
+    { entryId: 'ia2', unitId: coteaz.id, models: 1 },
+    { entryId: 'ia3', unitId: draxus.id, models: 1 }
+  ]), catMap, CODEX);
+  assert.equal(vIa3Chars.valid, false, '3 Assigned Agents Characters in Strike Force must exceed max 2 cap');
+
+  const vIaInc2Chars = ARMY_BUILDER.validateArmy(mkSmArmy('incursion', [
+    { entryId: 'ia1', unitId: callidus.id, models: 1 },
+    { entryId: 'ia2', unitId: coteaz.id, models: 1 }
+  ]), catMap, CODEX);
+  assert.equal(vIaInc2Chars.valid, false, '2 Assigned Agents Characters in Incursion must exceed max 1 cap');
+
+  // Adeptus Titanicus: 1 Titan legal in Imperium (Onslaught 3,000 pts), 2 Titans rejected!
+  const vTi1 = ARMY_BUILDER.validateArmy(mkSmArmy('onslaught', [{ entryId: 'ti1', unitId: warhound.id, models: 1 }]), catMap, CODEX);
+  assert.equal(vTi1.valid, true, `1 allied Warhound Titan in Onslaught Space Marines must be valid (got: ${vTi1.issues.join('; ')})`);
+  const vTi2 = ARMY_BUILDER.validateArmy(mkSmArmy('onslaught', [
+    { entryId: 'ti1', unitId: warhound.id, models: 1 },
+    { entryId: 'ti2', unitId: warhound.id, models: 1 }
+  ]), catMap, CODEX);
+  assert.equal(vTi2.valid, false, '2 allied Titans must exceed max 1 Adeptus Titanicus cap');
+
+  // 2. Unified 11th Ed Core Stratagems + Command Re-roll (1 CP)!
+  const findCoreStrat = (nm) => CODEX.CORE_STRATAGEMS.find((s) => s.name.toUpperCase() === nm);
+  const stratExplosives = findCoreStrat('EXPLOSIVES');
+  const stratCrush = findCoreStrat('CRUSHING IMPACT');
+  const stratOw = findCoreStrat('FIRE OVERWATCH');
+  const stratCpRr = findCoreStrat('COMMAND RE-ROLL');
+  assert.ok(stratExplosives && stratExplosives.combatEffect && stratExplosives.combatEffect.useGrenades, 'EXPLOSIVES Core Stratagem must carry combatEffect.useGrenades');
+  assert.ok(stratCrush && stratCrush.combatEffect && stratCrush.combatEffect.useTankShock, 'CRUSHING IMPACT Core Stratagem must carry combatEffect.useTankShock');
+  assert.ok(stratOw && stratOw.combatEffect && stratOw.combatEffect.useOverwatch, 'FIRE OVERWATCH Core Stratagem must carry combatEffect.useOverwatch');
+  assert.ok(stratCpRr && stratCpRr.combatEffect && stratCpRr.combatEffect.commandReroll, 'COMMAND RE-ROLL Core Stratagem must carry combatEffect.commandReroll');
+
+  const intercessors = byId('sm-intercessor-squad');
+  const redemptor = byId('sm-redemptor-dreadnought');
+  const simNoExp = ENGINE.simulateCombat({ attacker: intercessors, defender: intercessors, mode: 'shooting', trials: 2000, seed: 801, options: { defender: { models: 10 } } });
+  const simStratExp = ENGINE.simulateCombat({ attacker: intercessors, defender: intercessors, mode: 'shooting', trials: 2000, seed: 801, options: { attacker: { stratagems: [stratExplosives] }, defender: { models: 10 } } });
+  assert.ok(simStratExp.summary.meanDmg > simNoExp.summary.meanDmg + 2.0, `Activating EXPLOSIVES Core Stratagem must trigger 6D6 4+ MW (+~3 MW: ${simNoExp.summary.meanDmg.toFixed(2)} -> ${simStratExp.summary.meanDmg.toFixed(2)})`);
+
+  // Command Re-roll measurably reduces defender damage taken & raises attacker expected damage!
+  const lascannonHero = {
+    id: 'test-las', name: 'Lascannon Test', faction: 'Space Marines', models: 1,
+    stats: { M: '6"', T: 4, Sv: 3, Inv: null, W: 5, Ld: '6+', OC: 1 }, keywords: ['INFANTRY'], abilities: [],
+    weapons: [{ id: 'w-las', name: 'Lascannon', phase: 'shooting', range: '48"', A: '1', skill: 2, S: 12, AP: -3, D: 'D6', count: 1, active: true, abilities: [{ id: 'TORRENT' }] }]
+  };
+  const invulnTank = {
+    id: 'test-itank', name: 'Invuln Tank', faction: 'Imperial Knights', models: 1,
+    stats: { M: '10"', T: 10, Sv: 3, Inv: 4, W: 20, Ld: '6+', OC: 5 }, keywords: ['VEHICLE'], abilities: [],
+    weapons: [{ id: 'w-stub', name: 'Stubber', phase: 'shooting', range: '24"', A: '1', skill: 4, S: 4, AP: 0, D: '1', count: 1, active: true, abilities: [] }]
+  };
+  const simCpBase = ENGINE.simulateCombat({ attacker: lascannonHero, defender: invulnTank, mode: 'shooting', trials: 3000, seed: 808, options: {} });
+  const simCpDef = ENGINE.simulateCombat({ attacker: lascannonHero, defender: invulnTank, mode: 'shooting', trials: 3000, seed: 808, options: { defender: { useCommandReroll: true } } });
+  const simCpAtkStrat = ENGINE.simulateCombat({ attacker: lascannonHero, defender: invulnTank, mode: 'shooting', trials: 3000, seed: 808, options: { attacker: { stratagems: [stratCpRr] } } });
+  assert.ok(simCpDef.summary.meanDmg < simCpBase.summary.meanDmg - 0.35, `Defender Command Re-roll must measurably cut incoming damage (${simCpBase.summary.meanDmg.toFixed(2)} -> ${simCpDef.summary.meanDmg.toFixed(2)})`);
+  assert.ok(simCpAtkStrat.summary.meanDmg > simCpBase.summary.meanDmg + 0.25, `Attacker COMMAND RE-ROLL stratagem must measurably raise damage (${simCpBase.summary.meanDmg.toFixed(2)} -> ${simCpAtkStrat.summary.meanDmg.toFixed(2)})`);
+
+  // 3. Full Share URL Serialization Coverage (Enhancements, Detachments, Stratagems, FOD, Tactics, Regen, DD, Firing Deck)
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  for (const param of ["'ea'", "'eb'", "'da'", "'db'", "'sta'", "'stb'", "'foda'", "'fodb'", "'ta'", "'tb'", "'ra'", "'rb'", "'dd'", "'fda'", "'fdb'"]) {
+    assert.ok(appSrc.includes(param), `ui/app.js Share URL builder/decoder must support ${param}`);
+  }
+  const arenaSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'arena.js'), 'utf8');
+  assert.ok(arenaSrc.includes('tactic-hud-pill cprr') && arenaSrc.includes('🎲 CP RR'), 'ui/arena.js must render 🎲 CP RR HUD badge');
+
+  // 4. All 36 New v1.8.0 Sprites (Sheets 53-56 -> 493 Total) + Remapped ba-marine & da-marine + ZERO Unused Sprites!
+  const spotV18 = [
+    ['Daemon Prince of Chaos with Wings', 'Chaos Daemons', 'daemon-prince-wings'],
+    ['Daemon Prince of Nurgle', 'Death Guard', 'daemon-prince-nurgle'],
+    ['Daemon Prince of Khorne', 'World Eaters', 'daemon-prince-khorne'],
+    ['Daemon Prince of Tzeentch', 'Thousand Sons', 'daemon-prince-tzeentch'],
+    ['Daemon Prince of Slaanesh', "Emperor's Children", 'daemon-prince-slaanesh'],
+    ['Accursed Cultists', 'Chaos Space Marines', 'csm-accursed-cultist'],
+    ['Dark Commune', 'Chaos Space Marines', 'csm-dark-commune'],
+    ['Havocs', 'Chaos Space Marines', 'csm-havoc'],
+    ['Fellgor Beastmen', 'Chaos Space Marines', 'csm-fellgor-beastman'],
+    ['Malignant Plaguecaster', 'Death Guard', 'dg-malignant-plaguecaster'],
+    ['Lord of Poxes', 'Death Guard', 'dg-lord-of-poxes'],
+    ['Farseer Skyrunner', 'Aeldari', 'ael-farseer-skyrunner'],
+    ['Shroud Runners', 'Aeldari', 'ael-shroud-runner'],
+    ['Skyweavers', 'Aeldari', 'ael-skyweaver'],
+    ['Reavers', 'Drukhari', 'dru-reaver'],
+    ['Corsair Voidscarred', 'Aeldari', 'ael-corsair-voidscarred'],
+    ['D-Cannon Platform', 'Aeldari', 'ael-dcannon-platform'],
+    ['Burning Chariot', 'Chaos Daemons', 'daemon-burning-chariot'],
+    ['Screamers', 'Chaos Daemons', 'daemon-screamer'],
+    ['Seekers', 'Chaos Daemons', 'daemon-seeker'],
+    ['Contorted Epitome', 'Chaos Daemons', 'daemon-contorted-epitome'],
+    ['Inquisitor Draxus', 'Imperial Agents', 'ia-inquisitor-draxus'],
+    ['Inquisitor Coteaz', 'Imperial Agents', 'ia-inquisitor-coteaz'],
+    ['Daemonifuge', 'Adepta Sororitas', 'as-daemonifuge'],
+    ['Aestred Thurga and Agathae Dolan', 'Adepta Sororitas', 'as-aestred-thurga'],
+    ['Marshal', 'Black Templars', 'bt-marshal'],
+    ['Execrator', 'Black Templars', 'bt-execrator'],
+    ['Wolf Priest', 'Space Wolves', 'sw-wolf-priest'],
+    ['Lazarus', 'Dark Angels', 'da-lazarus'],
+    ['Blood Angels Captain', 'Blood Angels', 'ba-captain'],
+    ['Cadian Command Squad', 'Astra Militarum', 'am-cadian-command'],
+    ['Skitarii Marshal', 'Adeptus Mechanicus', 'admech-skitarii-marshal'],
+    ['Ironkin Steeljacks with Heavy Volkanite Disintegrators', 'Leagues of Votann', 'lov-steeljack'],
+    ['Buri Aegnirssen', 'Leagues of Votann', 'lov-buri'],
+    ['Chronomancer', 'Necrons', 'nec-chronomancer'],
+    ['Plasmancer', 'Necrons', 'nec-plasmancer'],
+    ['Death Company Marines', 'Blood Angels', 'ba-marine'],
+    ['Inner Circle Companions', 'Dark Angels', 'da-marine']
+  ];
+  for (const [nm, fac, expectedKey] of spotV18) {
+    const u = byFacName(fac, nm);
+    assert.ok(u, `Missing v1.8.0 unit ${nm} (${fac})`);
+    assert.equal(u.modelKey, expectedKey, `${nm} (${fac}) must map to ${expectedKey}, got ${u.modelKey}`);
+  }
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

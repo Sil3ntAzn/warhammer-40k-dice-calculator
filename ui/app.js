@@ -79,28 +79,39 @@
     const showAll = state.uiMode === 'full';
     const chips = [];
 
-    if (hasGrenadesKw || opts.useGrenades || showAll) {
+    const hasStratEffectOn = (fxKey) => (opts.stratagems || []).some((s) => s && (s.combatEffect || s.effect) && (s.combatEffect || s.effect)[fxKey]);
+    const grenOn = Boolean(opts.useGrenades || hasStratEffectOn('useGrenades'));
+    const tsOn = Boolean(opts.useTankShock || hasStratEffectOn('useTankShock'));
+    const owOn = Boolean(opts.useOverwatch || hasStratEffectOn('useOverwatch'));
+    const cpRrOn = Boolean(opts.useCommandReroll || hasStratEffectOn('commandReroll'));
+
+    if (hasGrenadesKw || grenOn || showAll) {
       chips.push(`
-        <button type="button" class="toggle-chip ${opts.useGrenades ? onCls : ''}" ${togAttr}="useGrenades" title="Core Stratagem (1 CP): Roll 6D6 in the Shooting Phase; each 4+ inflicts 1 Mortal Wound!">
-          <span class="dot"></span> 💣 Grenades (6D6 4+ MW)
+        <button type="button" class="toggle-chip ${grenOn ? onCls : ''}" ${togAttr}="useGrenades" title="11th Ed Core Stratagem — Explosives / Grenades (1 CP): Roll 6D6 in the Shooting Phase; each 4+ inflicts 1 Mortal Wound!">
+          <span class="dot"></span> 💣 Explosives / Grenades (6D6 4+ MW)
         </button>
       `);
     }
-    if (hasVehicleKw || opts.useTankShock || showAll) {
+    if (hasVehicleKw || tsOn || showAll) {
       const tVal = Number(unit && unit.stats && unit.stats.T) || 8;
       chips.push(`
-        <button type="button" class="toggle-chip ${opts.useTankShock ? onCls : ''}" ${togAttr}="useTankShock" title="Core Stratagem (1 CP): On Charge, roll ${tVal}D6 (Toughness); each 5+ deals 1 Mortal Wound (max 6)!">
-          <span class="dot"></span> 🚜 Tank Shock (${tVal}D6 5+ MW)
+        <button type="button" class="toggle-chip ${tsOn ? onCls : ''}" ${togAttr}="useTankShock" title="11th Ed Core Stratagem — Crushing Impact / Tank Shock (1 CP): On Charge, roll ${tVal}D6 (Toughness); each 5+ deals 1 Mortal Wound (max 6)!">
+          <span class="dot"></span> 🚜 Crushing Impact (${tVal}D6 5+ MW)
         </button>
       `);
     }
     if (isDuel && state.mode !== 'melee-duel' && state.mode !== 'shoot-duel') {
       chips.push(`
-        <button type="button" class="toggle-chip ${opts.useOverwatch ? onCls : ''}" ${togAttr}="useOverwatch" title="Core Stratagem (1 CP): Fire Overwatch before an enemy Charge! Hits only on unmodified 6+ ([TORRENT] weapons still auto-hit!).">
+        <button type="button" class="toggle-chip ${owOn ? onCls : ''}" ${togAttr}="useOverwatch" title="Core Stratagem (1 CP): Fire Overwatch before an enemy Charge! Hits only on unmodified 6+ ([TORRENT] weapons still auto-hit!).">
           <span class="dot"></span> 🔥 Fire Overwatch (6+)
         </button>
       `);
     }
+    chips.push(`
+      <button type="button" class="toggle-chip ${cpRrOn ? onCls : ''}" ${togAttr}="useCommandReroll" title="Core Stratagem — Command Re-roll (1 CP): Re-roll 1 failed Save, Wound, Charge, or low random Damage die per phase!">
+        <span class="dot"></span> 🎲 Command Re-roll (1 CP)
+      </button>
+    `);
     if (ddExpr) {
       const ddOn = state.options.deadlyDemise !== false;
       chips.push(`
@@ -293,6 +304,7 @@
         useGrenades: false,
         useTankShock: false,
         useOverwatch: false,
+        useCommandReroll: false,
         regenMode: 'auto',
         activeAbilities: {},
         enhancements: [],
@@ -331,6 +343,7 @@
         useGrenades: false,
         useTankShock: false,
         useOverwatch: false,
+        useCommandReroll: false,
         regenMode: 'auto',
         activeAbilities: {},
         enhancements: [],
@@ -6132,10 +6145,33 @@
     if (state.attackerSupportId) params.set('spa', state.attackerSupportId);
     if (state.defenderLeaderId) params.set('lb', state.defenderLeaderId);
     if (state.defenderSupportId) params.set('spb', state.defenderSupportId);
-    if (state.options.attacker.inCover) params.set('ca', '1');
-    if (state.options.defender.inCover) params.set('cb', '1');
-    if (state.options.attacker.stealth) params.set('sa', '1');
-    if (state.options.defender.stealth) params.set('sb', '1');
+    const oa = state.options.attacker || {};
+    const ob = state.options.defender || {};
+    if (oa.inCover) params.set('ca', '1');
+    if (ob.inCover) params.set('cb', '1');
+    if (oa.stealth) params.set('sa', '1');
+    if (ob.stealth) params.set('sb', '1');
+    if (oa.enhancements && oa.enhancements.length) params.set('ea', oa.enhancements.map((x) => x.id).join(','));
+    if (ob.enhancements && ob.enhancements.length) params.set('eb', ob.enhancements.map((x) => x.id).join(','));
+    if (oa.detachmentId) params.set('da', oa.detachmentId);
+    if (ob.detachmentId) params.set('db', ob.detachmentId);
+    if (oa.activeStratagemIds && oa.activeStratagemIds.length) params.set('sta', oa.activeStratagemIds.join(','));
+    if (ob.activeStratagemIds && ob.activeStratagemIds.length) params.set('stb', ob.activeStratagemIds.join(','));
+    if (oa.fightOnDeathOn) params.set('foda', String(oa.fightOnDeathOn));
+    if (ob.fightOnDeathOn) params.set('fodb', String(ob.fightOnDeathOn));
+    const encodeTactics = (o) => [o.useGrenades ? 'g' : '', o.useTankShock ? 't' : '', o.useOverwatch ? 'o' : '', o.useCommandReroll ? 'c' : ''].join('');
+    const ta = encodeTactics(oa);
+    const tb = encodeTactics(ob);
+    if (ta) params.set('ta', ta);
+    if (tb) params.set('tb', tb);
+    if (oa.regenMode && oa.regenMode !== 'auto') params.set('ra', oa.regenMode);
+    if (ob.regenMode && ob.regenMode !== 'auto') params.set('rb', ob.regenMode);
+    if (state.options.deadlyDemise === false) params.set('dd', '0');
+    const encodeFd = (list) => (list || []).map((x) => `${x.unitId}:${x.models || 1}:${x.fdModels !== undefined ? x.fdModels : ''}`).join('|');
+    const fda = encodeFd(state.attackerEmbarked);
+    const fdb = encodeFd(state.defenderEmbarked);
+    if (fda) params.set('fda', fda);
+    if (fdb) params.set('fdb', fdb);
     return `${getShareBaseUrl()}?${params.toString()}`;
   }
 
@@ -6192,10 +6228,60 @@
         if (validLb || validSpb) attachDefenderLeader(validLb, validSpb);
       }
 
-      if (params.get('ca') === '1') state.options.attacker.inCover = true;
-      if (params.get('cb') === '1') state.options.defender.inCover = true;
-      if (params.get('sa') === '1') state.options.attacker.stealth = true;
-      if (params.get('sb') === '1') state.options.defender.stealth = true;
+      const oa = state.options.attacker;
+      const ob = state.options.defender;
+      if (params.get('ca') === '1') oa.inCover = true;
+      if (params.get('cb') === '1') ob.inCover = true;
+      if (params.get('sa') === '1') oa.stealth = true;
+      if (params.get('sb') === '1') ob.stealth = true;
+
+      // Restore Enhancements, Detachment, Active Stratagems, Fight-on-Death, Core Tactics, Regen & Firing Deck!
+      const parseEnhList = (raw) => (raw || '').split(',').filter(Boolean).map((eid) => {
+        const found = state.enhancementCatalog.find((x) => x.id === eid);
+        return found ? deepClone(found) : null;
+      }).filter(Boolean);
+      if (params.get('ea')) oa.enhancements = parseEnhList(params.get('ea'));
+      if (params.get('eb')) ob.enhancements = parseEnhList(params.get('eb'));
+      if (params.get('da')) { oa.detachmentId = params.get('da'); oa.detachmentRuleOn = true; }
+      if (params.get('db')) { ob.detachmentId = params.get('db'); ob.detachmentRuleOn = true; }
+      if (params.get('sta')) oa.activeStratagemIds = params.get('sta').split(',').filter(Boolean);
+      if (params.get('stb')) ob.activeStratagemIds = params.get('stb').split(',').filter(Boolean);
+      const foda = parseInt(params.get('foda'), 10);
+      const fodb = parseInt(params.get('fodb'), 10);
+      if (foda >= 1 && foda <= 6) oa.fightOnDeathOn = foda;
+      if (fodb >= 1 && fodb <= 6) ob.fightOnDeathOn = fodb;
+      const applyTactics = (o, raw) => {
+        if (!raw) return;
+        if (raw.includes('g')) o.useGrenades = true;
+        if (raw.includes('t')) o.useTankShock = true;
+        if (raw.includes('o')) o.useOverwatch = true;
+        if (raw.includes('c')) o.useCommandReroll = true;
+      };
+      applyTactics(oa, params.get('ta'));
+      applyTactics(ob, params.get('tb'));
+      const validRegen = new Set(['off', 'auto', 'd3', 'model']);
+      if (params.get('ra') && validRegen.has(params.get('ra'))) oa.regenMode = params.get('ra');
+      if (params.get('rb') && validRegen.has(params.get('rb'))) ob.regenMode = params.get('rb');
+      if (params.get('dd') === '0') state.options.deadlyDemise = false;
+
+      const parseFd = (raw) => (raw || '').split('|').filter(Boolean).map((seg, i) => {
+        const parts = seg.split(':');
+        const pid = migrateUnitId(parts[0]);
+        const pu = getCatalogUnit(pid);
+        if (!pu) return null;
+        const m = Math.max(1, Math.min(30, parseInt(parts[1], 10) || pu.models || 1));
+        const fdM = parts[2] !== undefined && parts[2] !== '' ? Math.max(0, Math.min(m, parseInt(parts[2], 10) || 0)) : undefined;
+        const defW = ENGINE.pickDefaultFiringDeckWeapon ? ENGINE.pickDefaultFiringDeckWeapon(pu) : null;
+        return { slotKey: `sh-fd-${i}`, unitId: pu.id, models: m, weaponId: defW ? defW.id : null, fdModels: fdM };
+      }).filter(Boolean);
+      if (params.get('fda')) {
+        state.attackerEmbarked = parseFd(params.get('fda'));
+        rebuildSideWithFiringDeck('attacker');
+      }
+      if (params.get('fdb')) {
+        state.defenderEmbarked = parseFd(params.get('fdb'));
+        rebuildSideWithFiringDeck('defender');
+      }
 
       switchAppView('arena');
       recomputeAndRender(true);

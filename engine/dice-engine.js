@@ -1197,6 +1197,8 @@
       enhDamageBonus,
       meltaBonus,
       damageReroll,
+      atkCommandReroll: hasStratFlag(atkOpts, 'useCommandReroll', 'commandReroll'),
+      defCommandReroll: hasStratFlag(defOpts, 'useCommandReroll', 'commandReroll'),
       resolveSingleDamageValue,
       avgDmgBeforeFnp,
       avgDmgAfterFnp,
@@ -1326,7 +1328,18 @@
     return { totalDamageApplied, bodyguardDamage, bodyguardSlain, leaderDamage, modelsSlainNow, leaderSlainNow, fnpLog };
   }
 
-  function resolveWeaponInstance(eff, state, rng, recordDice) {
+  function hasStratFlag(optsObj, directKey, effectKey) {
+    if (!optsObj) return false;
+    if (optsObj[directKey]) return true;
+    const list = optsObj.stratagems || [];
+    for (let i = 0; i < list.length; i++) {
+      const fx = list[i] && (list[i].combatEffect || list[i].effect);
+      if (fx && fx[effectKey]) return true;
+    }
+    return false;
+  }
+
+  function resolveWeaponInstance(eff, state, rng, recordDice, cpState) {
     const w = eff.weapon;
     const effDef = eff.effDef;
     const baseA = parseDiceExpr(w.A);
@@ -1398,13 +1411,19 @@
     for (let i = 0; i < hitsToWound; i++) {
       let f = rollD(6, rng);
       let orig = null;
+      let cpUsedHere = false;
       if (eff.woundReroll !== 'none' && shouldRerollDie(f, eff.woundFaces, eff.woundReroll, ['success', 'crit', 'dev'], ['crit', 'dev'])) {
         orig = f;
         f = rollD(6, rng);
+      } else if (eff.atkCommandReroll && cpState && !cpState.atkUsed && eff.woundFaces[f].result === 'fail') {
+        orig = f;
+        f = rollD(6, rng);
+        cpState.atkUsed = true;
+        cpUsedHere = true;
       }
       const res = eff.woundFaces[f].result;
       const badges = [];
-      if (orig !== null) badges.push('REROLL');
+      if (orig !== null) badges.push(cpUsedHere ? 'CP RR' : 'REROLL');
 
       if (res === 'dev') {
         devWounds++;
@@ -1433,15 +1452,21 @@
       }
       let f = rollD(6, rng);
       let orig = null;
+      let cpUsedHere = false;
       if (effDef.saveReroll !== 'none' && shouldRerollDie(f, eff.saveFaces, effDef.saveReroll, ['saved'], [])) {
         orig = f;
         f = rollD(6, rng);
+      } else if (eff.defCommandReroll && cpState && !cpState.defUsed && eff.saveFaces[f].result === 'fail') {
+        orig = f;
+        f = rollD(6, rng);
+        cpState.defUsed = true;
+        cpUsedHere = true;
       }
       const res = eff.saveFaces[f].result;
       if (res === 'fail') unsavedNormal++;
       if (recordDice) {
         const badges = [];
-        if (orig !== null) badges.push('REROLL');
+        if (orig !== null) badges.push(cpUsedHere ? 'CP RR' : 'REROLL');
         if (res === 'saved' && eff.usingInvuln) badges.push('INV');
         saveDice.push({ face: f, orig, outcome: res, badges });
       }
@@ -1458,6 +1483,11 @@
         origRaw = raw;
         raw = rollDiceExpr(baseD, rng);
         resolved = eff.resolveSingleDamageValue(raw);
+      } else if (eff.atkCommandReroll && cpState && !cpState.atkUsed && baseD.isRandom && resolved < eff.avgDmgBeforeFnp) {
+        origRaw = raw;
+        raw = rollDiceExpr(baseD, rng);
+        resolved = eff.resolveSingleDamageValue(raw);
+        cpState.atkUsed = true;
       }
       dmgPool.push({ amount: resolved, isDevastating: isDev });
       if (recordDice) {
@@ -1601,8 +1631,11 @@
       let tFightDmg = 0, tFightSlain = 0;
       let tHazard = 0;
 
-      // Optional Round-1 Grenades (1 CP) before Shooting
-      if ((mode === 'shooting' || mode === 'both') && atkOpts.useGrenades) {
+      // Optional Round-1 Grenades / Explosives (1 CP) before Shooting
+      const atkGrenOn = hasStratFlag(atkOpts, 'useGrenades', 'useGrenades');
+      const atkTsOn = hasStratFlag(atkOpts, 'useTankShock', 'useTankShock');
+      const atkCpChargeRR = Boolean(chargeOpts.reroll || hasStratFlag(atkOpts, 'useCommandReroll', 'commandReroll'));
+      if ((mode === 'shooting' || mode === 'both') && atkGrenOn) {
         let gMw = 0;
         for (let g = 0; g < 6; g++) if (rollD(6, rng) >= 4) gMw++;
         if (gMw > 0) {
@@ -1613,9 +1646,10 @@
       }
 
       // Phase 1: Shooting
+      const cpShoot = { atkUsed: false, defUsed: false };
       if (shootEffList.length > 0) {
         for (let i = 0; i < shootEffList.length; i++) {
-          const r = resolveWeaponInstance(shootEffList[i], state, rng, false);
+          const r = resolveWeaponInstance(shootEffList[i], state, rng, false, cpShoot);
           tShootDmg += r.damageDealt;
           tShootSlain += r.modelsSlain;
           tHazard += r.hazardFails;
@@ -1631,15 +1665,15 @@
       let chargeSucceeded = true;
       if (useChargeCheck && aliveAfterShoot > 0) {
         let roll = rollD(6, rng) + rollD(6, rng);
-        if (roll < chargeTarget && chargeOpts.reroll) {
+        if (roll < chargeTarget && atkCpChargeRR) {
           roll = rollD(6, rng) + rollD(6, rng);
         }
         chargeSucceeded = roll >= chargeTarget;
       }
       if (chargeSucceeded) chargeSuccessCount++;
 
-      // Optional Tank Shock (1 CP) on Charge before Fighting
-      if ((mode === 'fighting' || mode === 'both') && atkOpts.useTankShock && aliveAfterShoot > 0 && chargeSucceeded) {
+      // Optional Tank Shock / Crushing Impact (1 CP) on Charge before Fighting
+      if ((mode === 'fighting' || mode === 'both') && atkTsOn && aliveAfterShoot > 0 && chargeSucceeded) {
         const tsDice = Math.max(1, Number(attacker.stats && attacker.stats.T) || 8);
         let tsMw = 0;
         for (let g = 0; g < tsDice; g++) if (rollD(6, rng) >= 5) tsMw++;
@@ -1652,11 +1686,12 @@
       }
 
       // Phase 2: Fighting (only if target models survive & charge succeeded!)
+      const cpFight = { atkUsed: false, defUsed: false };
       if (fightWeapons.length > 0 && aliveAfterShoot > 0 && chargeSucceeded) {
         const bucket = Math.floor(aliveAfterShoot / 5);
         const list = fightEffByModels.get(bucket) || fightEffList;
         for (let i = 0; i < list.length; i++) {
-          const r = resolveWeaponInstance(list[i], state, rng, false);
+          const r = resolveWeaponInstance(list[i], state, rng, false, cpFight);
           tFightDmg += r.damageDealt;
           tFightSlain += r.modelsSlain;
           tHazard += r.hazardFails;
@@ -2832,6 +2867,7 @@
       const baseModelsForWeapons = Math.max(1, Number(atkUnit.models) || startAtkBody || 1);
       // Strictly allocate Bodyguard weapons to surviving Bodyguard models AND Leader weapons only if Leader is alive!
       const allocated = allocateWeaponsForSurvivors(effectiveList, baseModelsForWeapons, startAtkBody, atkState.survivingModels, atkState.leaderModels || 0);
+      const phaseCp = { atkUsed: false, defUsed: false };
       for (const { weapon: w, count: scaledCount } of allocated) {
         if (totalAlive(defState) <= 0 || totalAlive(atkState) <= 0) break;
         const isOneShot = isOneShotWeapon(w);
@@ -2840,17 +2876,19 @@
           attacker: {
             ...buildSideOptions(atkUnit, atkBaseOpts, isDamaged, round === 1, isEngaged),
             overwatchMode: Boolean(overwatchMode),
+            useCommandReroll: hasStratFlag(atkBaseOpts, 'useCommandReroll', 'commandReroll'),
             leaderAlive: (atkState.leaderModels || 0) > 0
           },
           defender: {
             ...defBaseOpts,
+            useCommandReroll: hasStratFlag(defBaseOpts, 'useCommandReroll', 'commandReroll'),
             leaderAlive: (defState.leaderModels || 0) > 0,
             bodyguardDead: defState.survivingModels <= 0
           }
         };
         const scaledW = scaledCount === w.count ? w : { ...w, count: scaledCount };
         const eff = computeEffectiveWeapon(scaledW, atkUnit, defUnit, phase, totalAlive(defState), localOpts);
-        const res = resolveWeaponInstance(eff, defState, rng, recordTimeline);
+        const res = resolveWeaponInstance(eff, defState, rng, recordTimeline, phaseCp);
         // Apply 11th Ed [HAZARDOUS] self-casualties immediately (06.03: 1 MW, or 3 MW Monster/Vehicle)
         const hazardSlain = res.hazardFails > 0
           ? applyHazardousSelfCasualties(atkUnit, atkState, effAtkDef, res.hazardFails, rng)
@@ -2884,7 +2922,8 @@
       activeAbilities: atkOptsA.activeAbilities || {},
       enhancements: atkOptsA.enhancements || [],
       detachmentRules: atkOptsA.detachmentRules || [],
-      stratagems: atkOptsA.stratagems || []
+      stratagems: atkOptsA.stratagems || [],
+      useCommandReroll: Boolean(atkOptsA.useCommandReroll)
     };
     const atkOptsForB = {
       withinHalfRange: defOptsB.withinHalfRange !== undefined ? defOptsB.withinHalfRange : true,
@@ -2900,9 +2939,10 @@
       enhancements: defOptsB.enhancements || [],
       detachmentRules: defOptsB.detachmentRules || [],
       stratagems: defOptsB.stratagems || [],
-      useGrenades: Boolean(defOptsB.useGrenades),
-      useTankShock: Boolean(defOptsB.useTankShock),
-      useOverwatch: Boolean(defOptsB.useOverwatch),
+      useGrenades: hasStratFlag(defOptsB, 'useGrenades', 'useGrenades'),
+      useTankShock: hasStratFlag(defOptsB, 'useTankShock', 'useTankShock'),
+      useOverwatch: hasStratFlag(defOptsB, 'useOverwatch', 'useOverwatch'),
+      useCommandReroll: hasStratFlag(defOptsB, 'useCommandReroll', 'commandReroll'),
       regenMode: defOptsB.regenMode || 'off'
     };
 
@@ -2916,7 +2956,7 @@
     let isEngaged = meleeOnly;
 
     const runGrenadesFor = (round, actor, target) => {
-      if (round !== 1 || !actor.rawOpts.useGrenades || totalAlive(actor.state) <= 0 || totalAlive(target.state) <= 0) return;
+      if (round !== 1 || !hasStratFlag(actor.rawOpts, 'useGrenades', 'useGrenades') || totalAlive(actor.state) <= 0 || totalAlive(target.state) <= 0) return;
       const gDice = [];
       let mw = 0;
       for (let i = 0; i < 6; i++) {
@@ -2940,7 +2980,7 @@
     };
 
     const runTankShockFor = (round, actor, target) => {
-      if (round !== 1 || !actor.rawOpts.useTankShock || totalAlive(actor.state) <= 0 || totalAlive(target.state) <= 0) return;
+      if (round !== 1 || !hasStratFlag(actor.rawOpts, 'useTankShock', 'useTankShock') || totalAlive(actor.state) <= 0 || totalAlive(target.state) <= 0) return;
       const nDice = Math.max(1, Number(actor.unit.stats && actor.unit.stats.T) || 8);
       const tDice = [];
       let mw = 0;
@@ -3041,7 +3081,7 @@
       // Fight Phase (skipped completely in Shoot Duel so units stay at range and never become Engaged!)
       if (!shootOnly) {
         // Pre-Charge Fire Overwatch (Round 1 Full Duel: defender shoots on unmodified 6+ before incoming Charge!)
-        if (!meleeOnly && rounds === 1 && second.rawOpts.useOverwatch && second.shoot.length > 0 && totalAlive(second.state) > 0 && totalAlive(first.state) > 0) {
+        if (!meleeOnly && rounds === 1 && hasStratFlag(second.rawOpts, 'useOverwatch', 'useOverwatch') && second.shoot.length > 0 && totalAlive(second.state) > 0 && totalAlive(first.state) > 0) {
           const firstBeforeOw = totalAlive(first.state);
           fireSide(rounds, 'shooting', second.side, second.unit, first.unit, second.state, first.state, second.shoot, second.startBody, second.atkOpts, first.defOpts, second.effDef, false, null, true);
           const owSlain = firstBeforeOw - totalAlive(first.state);
