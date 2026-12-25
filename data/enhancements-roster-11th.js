@@ -1,6 +1,6 @@
 /**
  * Warhammer 40,000 — Official 11th Edition Detachment Enhancements (808 entries)
- * Compiled from Wahapedia 11th Edition CSV exports (Last Updated: 2026-12-19).
+ * Compiled from Wahapedia 11th Edition CSV exports (Last Updated: 2026-12-25).
  */
 (function (root, factory) {
   const extra = factory();
