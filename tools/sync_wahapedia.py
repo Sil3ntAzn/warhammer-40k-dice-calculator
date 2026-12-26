@@ -698,7 +698,7 @@ def assign_model_key(name, faction, keywords, role, wounds):
         if "blade champion" in n:
             return "custodes-blade-champion"
         if "venatari" in n or is_jump:
-            return "ba-sanguinary-guard"
+            return "custodian-guard"
         if any(x in n for x in ("trajann", "valerian", "shield-captain")):
             return "custodes-trajann"
         if is_term or any(x in n for x in ("allarus", "aquilon", "warden")):

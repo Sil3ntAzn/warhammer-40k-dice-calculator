@@ -1,4 +1,4 @@
-# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v2.0.0`)
+# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v2.1.0`)
 
 An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** HD-2D combat simulator, 20,000-trial Mathhammer & 2-vs-1 Focus Fire calculator, Battle Forge Army Builder across all 29 Codexes, Live Game-Day Tabletop Scoreboard, live ThriftHammer retail pricing tracker, and Competitive GT Meta Stats Hub — running standalone on Windows, iPhone, Android, and desktop browsers (100% offline PWA capable).
 
@@ -15,8 +15,8 @@ An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** 
     - **`[ONE SHOT]`** weapons fire once per battle and are tracked across multi-round duels.
     - **`Deadly Demise X`** triggers D6-on-6 Mortal Wound explosions automatically when Vehicles/Monsters are destroyed.
     - **Combat Distance (`6"`–`48"`), `Lone Operative (12"/15")` & `Battle-shocked`**: Optional Engagement Distance selector auto-enforces weapon Max Range, Half-Range (`[RAPID FIRE]` / `[MELTA]`), and `Lone Operative` across all **41 official Lone Operative datasheets**; `😱 Battle-shocked` enforces `OC = 0` and disables all Stratagems with 1-click `🛡️ Insane Bravery (1 CP)` clear!
-    - **1-Click Canonical Target Benchmark Matrix (`🎯 Target Benchmark`), `🔥 Focus Fire (2-vs-1)` Combined Volley & Saved-Army Unit Picker**: Test your exact configured Unit A (with Leaders, Enhancements, Detachment & Firing Deck) simultaneously against 7 canonical 40K profiles (**GEQ**, **MEQ**, **TEQ**, **Custodes/Gravis**, **Light Vehicle**, **Heavy Tank**, **Titanic Knight**), simulate **2-vs-1 Focus Fire** combined shooting/fighting with exact sequential HP carry-over & live `[BLAST]`/`[CLEAVE]` recalculation, and load configured units directly from your Battle Forge armies!
-    - **🏆 Live Game-Day Tabletop Scoreboard (`🏆 Scoreboard`)**: Phone-first 11th Edition match companion tracking **Rounds 1–5**, all **5 Turn Phases** with auto `+1 CP` Command Phase gain, Quick Spend Core Stratagems, capped **Primary (50) / Secondary (40) / Painted (+10) = 100 VP** grid, chess-clock turn timers, Battle-shocked unit tags, 1-click Battle Forge army load, and clipboard Match Report export!
+    - **1-Click Canonical Target Benchmark Matrix (`🎯 Target Benchmark`), `🔥 Focus Fire (2–3v1)` Combined Volley, `🎲 2D6 Charge & 9" Deep Strike Odds` & Saved-Army Unit Picker**: Test your exact configured Unit A (with Leaders, Enhancements, Detachment & Firing Deck) simultaneously against 7 canonical 40K profiles (**GEQ** → **Titanic Knight**), simulate **2-vs-1 or 3-vs-1 Focus Fire** combined shooting/fighting with exact sequential HP carry-over & shareable URLs, check exact **2D6 / 3D6-drop-lowest Charge & 9" Deep Strike** percentages with modifiers/re-rolls, and load configured units directly from your Battle Forge armies!
+    - **🏆 Live Game-Day Tabletop Scoreboard (`🏆 Scoreboard`)**: Phone-first 11th Edition match companion featuring **8 Official Primary Missions**, a **16-Card Tactical & Fixed Secondary Mission Deck** (1-tap Draw / Score into current round / Discard for `+1 CP`), **15-Step Undo**, **Rounds 1–5 & 5 Turn Phases** with auto `+1 CP` Command Phase gain, Quick Spend Core Stratagems, capped **Primary (50) / Secondary (40) / Painted (+10) = 100 VP** grid, chess-clock turn timers, Battle-shocked unit tags, 1-click Battle Forge army load, and clipboard Match Report export!
     - **Unified 11th Ed Core Stratagems + `🎲 Command Re-roll (1 CP)`**: Toggling `FIRE OVERWATCH (1 CP)`, `EXPLOSIVES (1 CP)` (*Grenades*, `6D6` on `4+` MW), `CRUSHING IMPACT (1 CP)` (*Tank Shock*, `T D6` on `5+` MW, max 6), or **`COMMAND RE-ROLL (1 CP)`** (1 free Save re-roll / Damage-or-Wound re-roll / Charge re-roll per phase) in either the Arena Tactics Strip or the Core Stratagems drawer stays 100% synced and fires identically in live battles & 10,000-trial Mathhammer!
     - **`💚 Between-Round Regeneration`** (auto-detects Necrons *Reanimation Protocols D3* & attached Apothecary *Narthecium +1 Bodyguard* in Round 2+, with manual override).
     - **`☠️ Fight on Death`** (visible condition selector + live HUD badge, auto-detecting abilities, stratagems, or manual `4+ / 3+ / 2+ / Always` override).
@@ -50,7 +50,7 @@ Double-click **`40K Dice Calculator.exe`** (or **`Start-40K-Calculator.bat`**) t
 ```bash
 node tests/engine.test.mjs
 ```
-Runs **43 automated verification test suites** covering 11th Edition combat rules, separate Bodyguard/Leader/Support wound pools, Focus Fire (2-vs-1) sequential damage, Live Game-Day Tabletop Scoreboard VP caps & clocks, Combat Distance & Lone Operative, Battle-shock, Target Benchmark Matrix, unified Core Stratagems + `Command Re-roll`, `[ONE SHOT]`, `Deadly Demise`, `Fire Overwatch`, `Grenades`, `Tank Shock`, Regeneration, Universal Allies, complete Army & Arena Share links, printable Cheat Sheets, all 1,006 datasheets, all 547 sprites (0 duplicate MD5s), ThriftHammer pricing, Meta Stats & 226 GT lists, and the New-to-40K Guided Tour.
+Runs **44 automated verification test suites** covering 11th Edition combat rules, separate Bodyguard/Leader/Support wound pools, Focus Fire (2–3v1) sequential damage & share links, exact 2D6/3D6 Charge & 9" Deep Strike odds, Live Game-Day Tabletop Scoreboard Primary/Secondary Mission Deck, VP caps, Undo & clocks, Combat Distance & Lone Operative, Battle-shock, Target Benchmark Matrix, unified Core Stratagems + `Command Re-roll`, `[ONE SHOT]`, `Deadly Demise`, `Fire Overwatch`, `Grenades`, `Tank Shock`, Regeneration, Universal Allies, complete Army & Arena Share links, printable Cheat Sheets, all 1,006 datasheets, all 547 sprites (0 duplicate MD5s), ThriftHammer pricing, Meta Stats & 226 GT lists, and the New-to-40K Guided Tour.
 
 ## Project Structure
 
@@ -92,5 +92,5 @@ warhammer-40k-dice-calculator/
 │   ├── meta-stats.js               # Competitive Meta Stats & Playable GT Lists UI
 │   └── app.js                      # Interactive UI, Charts, Focus Fire, Tactics, Primer & Guided Tour
 └── tests/
-    └── engine.test.mjs             # 43 automated Node.js verification suites
+    └── engine.test.mjs             # 44 automated Node.js verification suites
 ```

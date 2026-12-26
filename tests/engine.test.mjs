@@ -3704,8 +3704,8 @@ test('43. v2.0.0 Focus Fire (2-vs-1) Combined Volley, Live Game-Day Scoreboard, 
   const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
   const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
-  assert.ok(htmlSrc.includes('id="navBtnScore"') && htmlSrc.includes('id="scoreboardWorkspace"') && htmlSrc.includes('data-deck="focusfire"') && htmlSrc.includes('ui/scoreboard.js?v=2.0.0'), 'index.html must wire Scoreboard workspace, Focus Fire tab & v2.0.0 scripts');
-  assert.ok(swSrc.includes('./ui/scoreboard.js') && swSrc.includes('v200'), 'sw.js must precache ui/scoreboard.js under v200 cache');
+  assert.ok(swSrc.includes('./ui/scoreboard.js') && /v2[01]0/.test(swSrc), 'sw.js must precache ui/scoreboard.js under v200+ cache');
+  assert.ok(htmlSrc.includes('id="navBtnScore"') && htmlSrc.includes('id="scoreboardWorkspace"') && htmlSrc.includes('data-deck="focusfire"') && /ui\/scoreboard\.js\?v=2\./.test(htmlSrc), 'index.html must wire Scoreboard workspace, Focus Fire tab & v2.x scripts');
   assert.ok(appSrc.includes('function renderFocusFirePanel') && appSrc.includes('ScoreboardController') && appSrc.includes("nextView === 'scoreboard'"), 'ui/app.js must wire Focus Fire panel and Scoreboard controller');
   assert.ok(cssSrc.includes('.ff-kpi-grid') && cssSrc.includes('.sb-players-grid') && cssSrc.includes('grid-template-columns: repeat(2, minmax(0, 1fr)) !important'), 'styles.css must include Focus Fire, Scoreboard & 390px 2x2 mobile hardening rules');
 
@@ -3735,6 +3735,72 @@ test('43. v2.0.0 Focus Fire (2-vs-1) Combined Volley, Live Game-Day Scoreboard, 
     const u = byFacName(fac, nm);
     assert.ok(u, `Missing v2.0.0 unit ${nm} (${fac})`);
     assert.equal(u.modelKey, expectedKey, `${nm} (${fac}) must map to ${expectedKey}, got ${u.modelKey}`);
+  }
+});
+
+test('44. v2.1.0 Scoreboard Mission & Tactical/Fixed Secondary Deck + Undo, Focus Fire 3-vs-1 + Share URLs & Exact 2D6/3D6 Charge Odds', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const byFacName = (fac, nm) => fullRoster.find((u) => u.faction === fac && u.name.toLowerCase() === nm.toLowerCase());
+
+  // 1. Exact 2D6 Charge & 9" Deep Strike Odds Math (with modifiers, re-rolls & 3D6 drop lowest)!
+  const chBase = ENGINE.computeChargeOddsTable({ modifier: 0, reroll: false, roll3DropLowest: false });
+  assert.equal(chBase.rows.length, 9, 'Charge table must cover 4" through 12" (9 distances)');
+  const row9 = chBase.rows.find((r) => r.distance === 9);
+  assert.ok(row9 && row9.isDeepStrike === true, '9" row must be flagged as Deep Strike');
+  assert.ok(Math.abs(row9.probBase - (10 / 36)) < 1e-9, `Base 9" Deep Strike must be exactly 10/36 (27.78%), got ${row9.probBase}`);
+  assert.ok(Math.abs(row9.probReroll - (1 - Math.pow(26 / 36, 2))) < 1e-9, 'Command Re-roll 9" Deep Strike must be exactly 47.84%');
+
+  const chPlus1 = ENGINE.computeChargeOddsTable({ modifier: 1, reroll: false, roll3DropLowest: false });
+  const row9p1 = chPlus1.rows.find((r) => r.distance === 9);
+  assert.ok(Math.abs(row9p1.probBase - (15 / 36)) < 1e-9, `+1" Charge at 9" (needs 8+) must be exactly 15/36 (41.67%), got ${row9p1.probBase}`);
+
+  const ch3d6 = ENGINE.computeChargeOddsTable({ modifier: 0, reroll: false, roll3DropLowest: true });
+  const row9_3d6 = ch3d6.rows.find((r) => r.distance === 9);
+  assert.ok(row9_3d6.probBase > 0.50 && row9_3d6.probBase < 0.55, `3D6 drop lowest for 9" must be ~52.3%, got ${(row9_3d6.probBase * 100).toFixed(1)}%`);
+
+  // 2. Focus Fire 3-vs-1 Sequential Volley (3 attackers combine cleanly & beat 2-vs-1)!
+  const intercessors = byId('sm-intercessor-squad');
+  const hellblasters = byId('sm-hellblasters');
+  const eradicators = byId('sm-eradicator-squad');
+  const knight = byId('ik-knight-paladin');
+  assert.ok(intercessors && hellblasters && eradicators && knight, '3-vs-1 Focus Fire test units must exist');
+  const ff2 = ENGINE.simulateFocusFire({
+    attackers: [intercessors, hellblasters],
+    attackerOptions: [{}, {}],
+    defender: knight,
+    defenderOptions: { models: 1 },
+    mode: 'shooting',
+    trials: 2500,
+    seed: 40210
+  });
+  const ff3 = ENGINE.simulateFocusFire({
+    attackers: [intercessors, hellblasters, eradicators],
+    attackerOptions: [{}, {}, {}],
+    defender: knight,
+    defenderOptions: { models: 1 },
+    mode: 'shooting',
+    trials: 2500,
+    seed: 40210
+  });
+  assert.equal(ff3.attackers.length, 3, '3-vs-1 Focus Fire must return breakdown for all 3 attackers');
+  assert.ok(ff3.combined.meanDmg > ff2.combined.meanDmg + 2.0, `Adding Eradicators as #3 must boost damage vs Knight (${ff2.combined.meanDmg.toFixed(1)} -> ${ff3.combined.meanDmg.toFixed(1)})`);
+
+  // 3. Scoreboard Official Primary Missions (8), Tactical/Fixed Secondary Deck (16) & Undo Wiring!
+  assert.ok(Array.isArray(SCOREBOARD.PRIMARY_MISSIONS) && SCOREBOARD.PRIMARY_MISSIONS.length >= 8, 'Scoreboard must include >=8 official Primary Missions');
+  assert.ok(Array.isArray(SCOREBOARD.SECONDARY_DECK) && SCOREBOARD.SECONDARY_DECK.length >= 16, 'Scoreboard must include >=16 Tactical/Fixed Secondary Mission cards');
+  assert.ok(SCOREBOARD.SECONDARY_DECK.filter((c) => c.fixedOk).length >= 6, 'At least 6 Secondary cards must be eligible for Fixed play');
+  const sbGame = SCOREBOARD.createDefaultGameState();
+  assert.equal(sbGame.primaryMissionId, 'take-and-hold');
+  assert.equal(sbGame.players[0].secondaryMode, 'tactical');
+  const sbSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'scoreboard.js'), 'utf8');
+  assert.ok(sbSrc.includes('btnSbUndo') && sbSrc.includes('_drawTacticalCard') && sbSrc.includes('_discardSecondaryForCp'), 'ui/scoreboard.js must wire Tactical draw, Discard +1 CP & Undo');
+
+  // 4. Focus Fire Share URL params (ff2, ff3, ffm) + Charge Odds Card in ui/app.js + Custodes Venatari gold sprite fix!
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(appSrc.includes("'ff2'") && appSrc.includes("'ff3'") && appSrc.includes("'ffm'") && appSrc.includes('renderChargeOddsCardHTML'), 'ui/app.js must wire Focus Fire 3-vs-1 share params & 2D6 Charge Odds card');
+  const venatari = byFacName('Adeptus Custodes', 'Venatari Custodians') || fullRoster.find((u) => u.faction === 'Adeptus Custodes' && /venatari/i.test(u.name));
+  if (venatari) {
+    assert.equal(venatari.modelKey, 'custodian-guard', `Custodes Venatari must use golden Custodes armor (not Blood Angels red), got ${venatari.modelKey}`);
   }
 });
 

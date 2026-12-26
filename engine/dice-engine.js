@@ -5538,6 +5538,56 @@
     };
   }
 
+  // =========================================================================
+  // EXACT 2D6 CHARGE & 9" DEEP STRIKE PROBABILITY TABLE (v2.1.0)
+  // =========================================================================
+  function computeChargeOddsTable(opts) {
+    const mod = Math.max(-2, Math.min(3, Math.round(Number(opts && opts.modifier) || 0)));
+    const reroll = Boolean(opts && opts.reroll);
+    const roll3DropLowest = Boolean(opts && opts.roll3DropLowest);
+    const rows = [];
+
+    // Precompute exact PMF of raw dice sum (2..12)
+    const pmf = new Array(13).fill(0);
+    if (roll3DropLowest) {
+      const total = 216;
+      for (let a = 1; a <= 6; a++) {
+        for (let b = 1; b <= 6; b++) {
+          for (let c = 1; c <= 6; c++) {
+            const sum = a + b + c - Math.min(a, b, c);
+            pmf[sum] += 1 / total;
+          }
+        }
+      }
+    } else {
+      const total = 36;
+      for (let a = 1; a <= 6; a++) {
+        for (let b = 1; b <= 6; b++) {
+          pmf[a + b] += 1 / total;
+        }
+      }
+    }
+
+    for (let dist = 4; dist <= 12; dist++) {
+      const neededRaw = dist - mod;
+      let pBase = 0;
+      if (neededRaw <= 2) pBase = 1;
+      else if (neededRaw <= 12) {
+        for (let s = neededRaw; s <= 12; s++) pBase += pmf[s];
+      }
+      const pReroll = 1 - Math.pow(1 - pBase, 2);
+      rows.push({
+        distance: dist,
+        neededRaw,
+        probBase: pBase,
+        probReroll: pReroll,
+        probActive: reroll ? pReroll : pBase,
+        isDeepStrike: dist === 9
+      });
+    }
+    return { modifier: mod, reroll, roll3DropLowest, rows };
+  }
+
   return {
     parseDiceExpr,
     avgDiceExpr,
@@ -5558,6 +5608,7 @@
     BENCHMARK_TARGETS,
     runTargetBenchmark,
     simulateFocusFire,
+    computeChargeOddsTable,
     computeEffectiveWeapon,
     simulateCombat,
     rollLiveCombat,

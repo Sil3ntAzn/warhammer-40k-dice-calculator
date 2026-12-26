@@ -406,7 +406,16 @@
     focusFireUnit2Models: null,
     focusFireUnit2CustomUnit: null,
     focusFireUnit2Opts: null,
+    focusFireUnit3Enabled: false,
+    focusFireUnit3Id: 'sm-eradicator-squad',
+    focusFireUnit3Faction: 'ALL',
+    focusFireUnit3Models: null,
+    focusFireUnit3CustomUnit: null,
+    focusFireUnit3Opts: null,
     focusFireMode: 'shooting',
+    chargeOddsMod: 0,
+    chargeOddsReroll: false,
+    chargeOdds3d6: false,
     scoreboard: null,
     chartMetric: 'slain', // 'slain' | 'damage' | 'phases'
     squadView: 'expected', // 'expected' | 'rolled'
@@ -1192,10 +1201,13 @@
     });
   }
 
-  function buildScaledFocusFireUnit2() {
-    if (state.focusFireUnit2CustomUnit) {
-      const cu = deepClone(state.focusFireUnit2CustomUnit);
-      const targetModels = Math.max(1, Math.min(30, Number(state.focusFireUnit2Models) || cu.models || 1));
+  function buildScaledFocusFireUnit(slot) {
+    const customU = slot === 3 ? state.focusFireUnit3CustomUnit : state.focusFireUnit2CustomUnit;
+    const unitId = slot === 3 ? state.focusFireUnit3Id : state.focusFireUnit2Id;
+    const modelsPref = slot === 3 ? state.focusFireUnit3Models : state.focusFireUnit2Models;
+    if (customU) {
+      const cu = deepClone(customU);
+      const targetModels = Math.max(1, Math.min(30, Number(modelsPref) || cu.models || 1));
       if (targetModels !== cu.models) {
         const baseM = Math.max(1, Number(cu._baseModels || cu.models) || 1);
         const ratio = targetModels / baseM;
@@ -1209,14 +1221,14 @@
       }
       return cu;
     }
-    const base = deepClone(getCatalogUnit(state.focusFireUnit2Id));
+    const base = deepClone(getCatalogUnit(unitId));
     const baseM = Math.max(1, Number(base.models) || 1);
     const basePts = Number(base.pts) || 0;
     base._baseModels = baseM;
     base._basePts = basePts;
     (base.weapons || []).forEach((w) => { w._baseCount = Math.max(0, Number(w.count) || 0); });
-    const targetModels = state.focusFireUnit2Models != null
-      ? Math.max(1, Math.min(30, Number(state.focusFireUnit2Models) || baseM))
+    const targetModels = modelsPref != null
+      ? Math.max(1, Math.min(30, Number(modelsPref) || baseM))
       : baseM;
     if (targetModels !== baseM) {
       const ratio = targetModels / baseM;
@@ -1234,15 +1246,23 @@
     const root = document.getElementById('focusFireRoot');
     if (!root || !state.attacker || !state.defender || !ENGINE.simulateFocusFire) return;
 
-    const unit2 = buildScaledFocusFireUnit2();
+    const unit2 = buildScaledFocusFireUnit(2);
     const unit2Opts = state.focusFireUnit2Opts
       ? deepClone(state.focusFireUnit2Opts)
       : { activeAbilities: initAbilityMap(unit2) };
+    const use3 = Boolean(state.focusFireUnit3Enabled);
+    const unit3 = use3 ? buildScaledFocusFireUnit(3) : null;
+    const unit3Opts = use3
+      ? (state.focusFireUnit3Opts ? deepClone(state.focusFireUnit3Opts) : { activeAbilities: initAbilityMap(unit3) })
+      : null;
     const ffMode = state.focusFireMode || 'shooting';
 
+    const attackersArr = use3 ? [state.attacker, unit2, unit3] : [state.attacker, unit2];
+    const optsArr = use3 ? [state.options.attacker, unit2Opts, unit3Opts] : [state.options.attacker, unit2Opts];
+
     const res = ENGINE.simulateFocusFire({
-      attackers: [state.attacker, unit2],
-      attackerOptions: [state.options.attacker, unit2Opts],
+      attackers: attackersArr,
+      attackerOptions: optsArr,
       defender: state.defender,
       defenderOptions: state.options.defender,
       mode: ffMode,
@@ -1254,55 +1274,57 @@
 
     const u1 = res.attackers[0];
     const u2 = res.attackers[1];
+    const u3 = res.attackers[2] || null;
     const comb = res.combined;
     const maxHp = Math.max(1, res.maxTotalHp);
     const p1Pct = Math.min(100, (u1.meanDmg / maxHp) * 100);
     const p2Pct = Math.min(100 - p1Pct, (u2.meanDmg / maxHp) * 100);
-    const remPct = Math.max(0, 100 - p1Pct - p2Pct);
+    const p3Pct = u3 ? Math.min(100 - p1Pct - p2Pct, (u3.meanDmg / maxHp) * 100) : 0;
     const wipeLift = Math.max(0, (comb.wipeProb - u1.soloWipeProb) * 100);
 
     const allFactions = Object.keys(DATA.FACTION_META || {}).sort();
-    const filteredUnits = state.focusFireUnit2Faction === 'ALL'
-      ? state.catalog
-      : state.catalog.filter((u) => u.faction === state.focusFireUnit2Faction);
-    const safeList = filteredUnits.length ? filteredUnits : state.catalog;
-    const curSelId = unit2.id;
+    const listForFac = (fac) => {
+      const f = fac === 'ALL' ? state.catalog : state.catalog.filter((u) => u.faction === fac);
+      return f.length ? f : state.catalog;
+    };
+    const safeList2 = listForFac(state.focusFireUnit2Faction);
+    const safeList3 = listForFac(state.focusFireUnit3Faction);
 
-    // Optional Saved Battle Forge Army dropdown for Attacker #2
-    let savedArmyHtml = '';
-    if (state.armyBuilder && Array.isArray(state.armyBuilder.armies)) {
+    const buildSavedArmySelect = (idAttr, slotNum) => {
+      if (!state.armyBuilder || !Array.isArray(state.armyBuilder.armies)) return '';
       const armiesWithUnits = state.armyBuilder.armies.filter((a) => a && Array.isArray(a.entries) && a.entries.length > 0);
-      if (armiesWithUnits.length) {
-        const catMap = new Map(state.catalog.map((u) => [u.id, u]));
-        const groups = armiesWithUnits.map((army) => {
-          const opts = army.entries.map((entry) => {
-            const u = catMap.get(entry.unitId);
-            return u ? `<option value="${esc(army.id)}::${esc(entry.entryId)}">${entry.models}× ${esc(u.name)}</option>` : '';
-          }).filter(Boolean).join('');
-          return opts ? `<optgroup label="🛡️ ${esc(army.name || 'Saved Army')} (${esc(army.faction)})">${opts}</optgroup>` : '';
+      if (!armiesWithUnits.length) return '';
+      const catMap = new Map(state.catalog.map((u) => [u.id, u]));
+      const groups = armiesWithUnits.map((army) => {
+        const opts = army.entries.map((entry) => {
+          const u = catMap.get(entry.unitId);
+          return u ? `<option value="${esc(army.id)}::${esc(entry.entryId)}">${entry.models}× ${esc(u.name)}</option>` : '';
         }).filter(Boolean).join('');
-        if (groups) {
-          savedArmyHtml = `
-            <select id="selFfSavedArmy" class="ff-select" aria-label="Load Attacker 2 from Saved Battle Forge Army">
-              <option value="">🛡️ Or load #2 from Saved Army…</option>
-              ${groups}
-            </select>
-          `;
-        }
-      }
-    }
+        return opts ? `<optgroup label="🛡️ ${esc(army.name || 'Saved Army')} (${esc(army.faction)})">${opts}</optgroup>` : '';
+      }).filter(Boolean).join('');
+      if (!groups) return '';
+      return `
+        <select id="${idAttr}" class="ff-select" aria-label="Load Attacker ${slotNum} from Saved Battle Forge Army">
+          <option value="">🛡️ Load #${slotNum} from Saved Army…</option>
+          ${groups}
+        </select>
+      `;
+    };
 
     root.innerHTML = `
       <div class="ff-panel">
         <div class="ff-head">
           <div class="bench-title-wrap">
-            <strong>🔥 Focus Fire (2-vs-1 Combined Volley) → ${esc(state.options.defender.models)}× ${esc(state.defender.name)} (${res.maxTotalHp} W)</strong>
-            <span>Sequential 40K damage carry-over: <strong>Unit A</strong> hits first, then <strong>Attacker #2</strong> finishes off survivors with live <code>[BLAST]</code> &amp; <code>[CLEAVE]</code> recalculation.</span>
+            <strong>🔥 Focus Fire (${use3 ? '3-vs-1' : '2-vs-1'} Combined Volley) → ${esc(state.options.defender.models)}× ${esc(state.defender.name)} (${res.maxTotalHp} W)</strong>
+            <span>Sequential 40K damage carry-over: <strong>Unit A</strong> hits first, then <strong>Attacker #2${use3 ? ' → #3' : ''}</strong> finish off survivors with live <code>[BLAST]</code> &amp; <code>[CLEAVE]</code> recalculation.</span>
           </div>
           <div class="ff-mode-pills">
             <button type="button" class="preset-pill ${ffMode === 'shooting' ? 'active-pill' : ''}" data-ff-mode="shooting">🎯 Shooting</button>
             <button type="button" class="preset-pill ${ffMode === 'fighting' ? 'active-pill' : ''}" data-ff-mode="fighting">⚔️ Fighting</button>
             <button type="button" class="preset-pill ${ffMode === 'both' ? 'active-pill' : ''}" data-ff-mode="both">💥 Shoot → Fight</button>
+            <button type="button" class="btn btn-xs ${use3 ? 'bf-rm-btn' : 'btn-primary'}" id="btnFfToggleUnit3">
+              ${use3 ? '✕ Remove #3' : '＋ Add 3rd Unit (3v1)'}
+            </button>
           </div>
         </div>
 
@@ -1313,15 +1335,34 @@
             ${allFactions.map((f) => `<option value="${esc(f)}" ${state.focusFireUnit2Faction === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}
           </select>
           <select id="selFfUnit2" class="ff-select ff-select-wide" aria-label="Choose Attacker 2 Unit">
-            ${safeList.map((u) => `<option value="${esc(u.id)}" ${u.id === curSelId ? 'selected' : ''}>${esc(u.name)} (${esc(u.faction)} · ${u.pts || 0} pts)</option>`).join('')}
+            ${safeList2.map((u) => `<option value="${esc(u.id)}" ${u.id === unit2.id ? 'selected' : ''}>${esc(u.name)} (${esc(u.faction)} · ${u.pts || 0} pts)</option>`).join('')}
           </select>
           <div class="ff-model-step">
-            <button type="button" class="btn btn-xs" data-ff-m-step="-1" aria-label="Decrease Attacker 2 models">−</button>
+            <button type="button" class="btn btn-xs" data-ff-m-step="-1" data-ff-slot="2" aria-label="Decrease Attacker 2 models">−</button>
             <span><strong>${unit2.models}</strong>×</span>
-            <button type="button" class="btn btn-xs" data-ff-m-step="1" aria-label="Increase Attacker 2 models">+</button>
+            <button type="button" class="btn btn-xs" data-ff-m-step="1" data-ff-slot="2" aria-label="Increase Attacker 2 models">+</button>
           </div>
-          ${savedArmyHtml}
+          ${buildSavedArmySelect('selFfSavedArmy', 2)}
         </div>
+
+        ${use3 && unit3 ? `
+          <div class="ff-controls ff-controls-3">
+            <span class="ff-lbl" style="color:#c084fc;">Attacker #3:</span>
+            <select id="selFfFaction3" class="ff-select" aria-label="Filter Attacker 3 Faction">
+              <option value="ALL" ${state.focusFireUnit3Faction === 'ALL' ? 'selected' : ''}>All 29 Factions</option>
+              ${allFactions.map((f) => `<option value="${esc(f)}" ${state.focusFireUnit3Faction === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}
+            </select>
+            <select id="selFfUnit3" class="ff-select ff-select-wide" aria-label="Choose Attacker 3 Unit">
+              ${safeList3.map((u) => `<option value="${esc(u.id)}" ${u.id === unit3.id ? 'selected' : ''}>${esc(u.name)} (${esc(u.faction)} · ${u.pts || 0} pts)</option>`).join('')}
+            </select>
+            <div class="ff-model-step">
+              <button type="button" class="btn btn-xs" data-ff-m-step="-1" data-ff-slot="3" aria-label="Decrease Attacker 3 models">−</button>
+              <span><strong>${unit3.models}</strong>×</span>
+              <button type="button" class="btn btn-xs" data-ff-m-step="1" data-ff-slot="3" aria-label="Increase Attacker 3 models">+</button>
+            </div>
+            ${buildSavedArmySelect('selFfSavedArmy3', 3)}
+          </div>
+        ` : ''}
 
         <div class="ff-kpi-grid">
           <div class="ff-kpi">
@@ -1350,11 +1391,13 @@
           <div class="ff-contrib-legend">
             <span><i class="ff-dot ff-dot-1"></i> #1 ${esc(u1.models)}× ${esc(u1.name)}: <strong>${fmt(u1.meanDmg, 1)} W</strong> (${Math.round(p1Pct)}%)</span>
             <span><i class="ff-dot ff-dot-2"></i> #2 ${esc(u2.models)}× ${esc(u2.name)}: <strong>${fmt(u2.meanDmg, 1)} W</strong> (${Math.round(p2Pct)}%)</span>
+            ${u3 ? `<span><i class="ff-dot ff-dot-3"></i> #3 ${esc(u3.models)}× ${esc(u3.name)}: <strong>${fmt(u3.meanDmg, 1)} W</strong> (${Math.round(p3Pct)}%)</span>` : ''}
             <span><i class="ff-dot ff-dot-rem"></i> Target Left: <strong>${fmt(Math.max(0, res.maxTotalHp - comb.meanDmg), 1)} W</strong></span>
           </div>
           <div class="ff-bar-track" role="img" aria-label="Combined damage breakdown bar">
             <div class="ff-bar-seg ff-bar-1" style="width:${p1Pct.toFixed(1)}%;"></div>
             <div class="ff-bar-seg ff-bar-2" style="width:${p2Pct.toFixed(1)}%;"></div>
+            ${u3 ? `<div class="ff-bar-seg ff-bar-3" style="width:${p3Pct.toFixed(1)}%;"></div>` : ''}
           </div>
         </div>
 
@@ -1384,8 +1427,17 @@
                 <td class="mono"><strong>${fmt(u2.meanSlain, 1)}</strong></td>
                 <td class="mono">Finishes Wipe: <strong>+${pct(u2.finishWipeProb, 1)}</strong></td>
               </tr>
+              ${u3 ? `
+                <tr>
+                  <td><span class="bench-code" style="border-color:rgba(168,85,247,0.55);color:#c084fc;background:rgba(168,85,247,0.14);">#3</span><strong>${esc(u3.models)}× ${esc(u3.name)}</strong> <span class="bench-sub" style="display:inline;">(${esc(u3.faction)})</span></td>
+                  <td class="mono">${u3.pts} pts</td>
+                  <td class="mono"><strong>${fmt(u3.meanDmg, 1)} W</strong></td>
+                  <td class="mono"><strong>${fmt(u3.meanSlain, 1)}</strong></td>
+                  <td class="mono">Finishes Wipe: <strong>+${pct(u3.finishWipeProb, 1)}</strong></td>
+                </tr>
+              ` : ''}
               <tr class="ff-total-row">
-                <td><strong>🔥 Combined Focus Fire Total</strong></td>
+                <td><strong>🔥 Combined Focus Fire Total (${use3 ? '3v1' : '2v1'})</strong></td>
                 <td class="mono"><strong>${res.totalAtkPts} pts</strong></td>
                 <td class="mono"><strong>${fmt(comb.meanDmg, 1)} / ${res.maxTotalHp} W</strong></td>
                 <td class="mono"><strong>${fmt(comb.meanSlain, 1)} / ${res.startModels}</strong></td>
@@ -1397,69 +1449,88 @@
       </div>
     `;
 
+    const bindSlotHandlers = (slot, facId, unitSelId, savedId) => {
+      const fKey = slot === 3 ? 'focusFireUnit3Faction' : 'focusFireUnit2Faction';
+      const uKey = slot === 3 ? 'focusFireUnit3Id' : 'focusFireUnit2Id';
+      const mKey = slot === 3 ? 'focusFireUnit3Models' : 'focusFireUnit2Models';
+      const cKey = slot === 3 ? 'focusFireUnit3CustomUnit' : 'focusFireUnit2CustomUnit';
+      const oKey = slot === 3 ? 'focusFireUnit3Opts' : 'focusFireUnit2Opts';
+      const facSel = root.querySelector(`#${facId}`);
+      if (facSel) {
+        facSel.addEventListener('change', () => {
+          state[fKey] = facSel.value;
+          state[cKey] = null;
+          state[oKey] = null;
+          const nextList = listForFac(facSel.value);
+          if (nextList.length && !nextList.some((u) => u.id === state[uKey])) {
+            state[uKey] = nextList[0].id;
+            state[mKey] = null;
+          }
+          renderFocusFirePanel();
+        });
+      }
+      const uSel = root.querySelector(`#${unitSelId}`);
+      if (uSel) {
+        uSel.addEventListener('change', () => {
+          state[uKey] = uSel.value;
+          state[mKey] = null;
+          state[cKey] = null;
+          state[oKey] = null;
+          renderFocusFirePanel();
+        });
+      }
+      const savedSel = root.querySelector(`#${savedId}`);
+      if (savedSel) {
+        savedSel.addEventListener('change', () => {
+          const val = savedSel.value;
+          if (!val || !state.armyBuilder || !window.W40K_ARMY_BUILDER) return;
+          const [aid, eid] = val.split('::');
+          const army = (state.armyBuilder.armies || []).find((a) => a.id === aid);
+          const entry = army && (army.entries || []).find((e) => e.entryId === eid);
+          const baseU = entry && getCatalogUnit(entry.unitId);
+          if (!baseU) return;
+          const AB = window.W40K_ARMY_BUILDER;
+          const cfg = AB.buildConfiguredUnitForEntry(entry, baseU, CODEX);
+          const customU = deepClone(cfg.unit || baseU);
+          customU._baseModels = Math.max(1, Number(customU.models) || 1);
+          customU._basePts = Number(customU.pts) || 0;
+          (customU.weapons || []).forEach((w) => { w._baseCount = Math.max(0, Number(w.count) || 0); });
+          state[fKey] = 'ALL';
+          state[uKey] = customU.id;
+          state[mKey] = entry.models || customU.models || 1;
+          state[cKey] = customU;
+          state[oKey] = { activeAbilities: initAbilityMap(customU) };
+          renderFocusFirePanel();
+          showToast(`🔥 Loaded ${state[mKey]}× ${customU.name} from "${army.name}" as Focus Fire Attacker #${slot}!`);
+        });
+      }
+    };
+
     root.querySelectorAll('[data-ff-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.focusFireMode = btn.dataset.ffMode;
         renderFocusFirePanel();
       });
     });
-    const facSel = root.querySelector('#selFfFaction');
-    if (facSel) {
-      facSel.addEventListener('change', () => {
-        state.focusFireUnit2Faction = facSel.value;
-        state.focusFireUnit2CustomUnit = null;
-        state.focusFireUnit2Opts = null;
-        const nextList = facSel.value === 'ALL' ? state.catalog : state.catalog.filter((u) => u.faction === facSel.value);
-        if (nextList.length && !nextList.some((u) => u.id === state.focusFireUnit2Id)) {
-          state.focusFireUnit2Id = nextList[0].id;
-          state.focusFireUnit2Models = null;
-        }
-        renderFocusFirePanel();
-      });
-    }
-    const u2Sel = root.querySelector('#selFfUnit2');
-    if (u2Sel) {
-      u2Sel.addEventListener('change', () => {
-        state.focusFireUnit2Id = u2Sel.value;
-        state.focusFireUnit2Models = null;
-        state.focusFireUnit2CustomUnit = null;
-        state.focusFireUnit2Opts = null;
+    const tog3 = root.querySelector('#btnFfToggleUnit3');
+    if (tog3) {
+      tog3.addEventListener('click', () => {
+        state.focusFireUnit3Enabled = !state.focusFireUnit3Enabled;
         renderFocusFirePanel();
       });
     }
     root.querySelectorAll('[data-ff-m-step]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const d = parseInt(btn.dataset.ffMStep, 10) || 0;
-        const cur = Number(unit2.models) || 1;
-        state.focusFireUnit2Models = Math.max(1, Math.min(30, cur + d));
+        const sl = parseInt(btn.dataset.ffSlot, 10) === 3 ? 3 : 2;
+        const cur = sl === 3 ? Number(unit3 && unit3.models) || 1 : Number(unit2.models) || 1;
+        if (sl === 3) state.focusFireUnit3Models = Math.max(1, Math.min(30, cur + d));
+        else state.focusFireUnit2Models = Math.max(1, Math.min(30, cur + d));
         renderFocusFirePanel();
       });
     });
-    const savedSel = root.querySelector('#selFfSavedArmy');
-    if (savedSel) {
-      savedSel.addEventListener('change', () => {
-        const val = savedSel.value;
-        if (!val || !state.armyBuilder || !window.W40K_ARMY_BUILDER) return;
-        const [aid, eid] = val.split('::');
-        const army = (state.armyBuilder.armies || []).find((a) => a.id === aid);
-        const entry = army && (army.entries || []).find((e) => e.entryId === eid);
-        const baseU = entry && getCatalogUnit(entry.unitId);
-        if (!baseU) return;
-        const AB = window.W40K_ARMY_BUILDER;
-        const cfg = AB.buildConfiguredUnitForEntry(entry, baseU, CODEX);
-        const customU = deepClone(cfg.unit || baseU);
-        customU._baseModels = Math.max(1, Number(customU.models) || 1);
-        customU._basePts = Number(customU.pts) || 0;
-        (customU.weapons || []).forEach((w) => { w._baseCount = Math.max(0, Number(w.count) || 0); });
-        state.focusFireUnit2Faction = 'ALL';
-        state.focusFireUnit2Id = customU.id;
-        state.focusFireUnit2Models = entry.models || customU.models || 1;
-        state.focusFireUnit2CustomUnit = customU;
-        state.focusFireUnit2Opts = { activeAbilities: initAbilityMap(customU) };
-        renderFocusFirePanel();
-        showToast(`🔥 Loaded ${state.focusFireUnit2Models}× ${customU.name} from "${army.name}" as Focus Fire Attacker #2!`);
-      });
-    }
+    bindSlotHandlers(2, 'selFfFaction', 'selFfUnit2', 'selFfSavedArmy');
+    if (use3) bindSlotHandlers(3, 'selFfFaction3', 'selFfUnit3', 'selFfSavedArmy3');
   }
 
   // =========================================================================
@@ -4930,7 +5001,60 @@
           </div>
         </div>
       `;
-    }).join('');
+    }).join('') + renderChargeOddsCardHTML();
+
+    const chModSel = container.querySelector('#selChargeOddsMod');
+    if (chModSel) chModSel.addEventListener('change', () => { state.chargeOddsMod = parseInt(chModSel.value, 10) || 0; renderD6ProbStrips(); });
+    const chRrBtn = container.querySelector('#btnChargeOddsRr');
+    if (chRrBtn) chRrBtn.addEventListener('click', () => { state.chargeOddsReroll = !state.chargeOddsReroll; renderD6ProbStrips(); });
+    const ch3dBtn = container.querySelector('#btnChargeOdds3d6');
+    if (ch3dBtn) ch3dBtn.addEventListener('click', () => { state.chargeOdds3d6 = !state.chargeOdds3d6; renderD6ProbStrips(); });
+  }
+
+  function renderChargeOddsCardHTML() {
+    if (!ENGINE || !ENGINE.computeChargeOddsTable) return '';
+    const tbl = ENGINE.computeChargeOddsTable({
+      modifier: state.chargeOddsMod,
+      reroll: state.chargeOddsReroll,
+      roll3DropLowest: state.chargeOdds3d6
+    });
+    return `
+      <div class="charge-odds-card">
+        <div class="charge-odds-head">
+          <div>
+            <strong>🎲 2D6 Charge &amp; 9" Deep Strike Odds (Exact Tabletop Math)</strong>
+            <span class="charge-odds-sub">Chance to roll ≥ Distance on ${tbl.roll3DropLowest ? '3D6 (drop lowest)' : '2D6'}${tbl.modifier ? ` with ${tbl.modifier > 0 ? `+${tbl.modifier}` : tbl.modifier} Charge mod` : ''}${tbl.reroll ? ' + Re-roll' : ''}.</span>
+          </div>
+          <div class="charge-odds-ctrls">
+            <select id="selChargeOddsMod" class="ff-select" aria-label="Charge Roll Modifier">
+              <option value="-1" ${state.chargeOddsMod === -1 ? 'selected' : ''}>−1" Charge</option>
+              <option value="0" ${state.chargeOddsMod === 0 ? 'selected' : ''}>+0" (Base)</option>
+              <option value="1" ${state.chargeOddsMod === 1 ? 'selected' : ''}>+1" Charge</option>
+              <option value="2" ${state.chargeOddsMod === 2 ? 'selected' : ''}>+2" Charge</option>
+            </select>
+            <button type="button" id="btnChargeOddsRr" class="toggle-chip ${state.chargeOddsReroll ? 'on' : ''}" style="padding:3px 8px;font-size:11px;">
+              <span class="dot"></span> 🎲 Charge Re-roll
+            </button>
+            <button type="button" id="btnChargeOdds3d6" class="toggle-chip ${state.chargeOdds3d6 ? 'on' : ''}" style="padding:3px 8px;font-size:11px;">
+              <span class="dot"></span> 3D6 Drop Low
+            </button>
+          </div>
+        </div>
+        <div class="charge-odds-grid">
+          ${tbl.rows.map((r) => {
+            const pctVal = (r.probActive * 100).toFixed(1);
+            const cls = r.probActive >= 0.72 ? 'good' : (r.probActive >= 0.45 ? 'mid' : 'hard');
+            return `
+              <div class="charge-odds-cell ${r.isDeepStrike ? 'is-ds' : ''}" title="${r.distance}&quot; Charge: Base ${(r.probBase * 100).toFixed(1)}% · With Re-roll ${(r.probReroll * 100).toFixed(1)}%">
+                <div class="co-dist">${r.distance}"${r.isDeepStrike ? ' <em>DS</em>' : ''}</div>
+                <div class="co-pct ${cls}">${pctVal}%</div>
+                <div class="co-rr">RR ${(r.probReroll * 100).toFixed(0)}%</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
   }
 
   // =========================================================================
@@ -6714,6 +6838,16 @@
     const fdb = encodeFd(state.defenderEmbarked);
     if (fda) params.set('fda', fda);
     if (fdb) params.set('fdb', fdb);
+    if (state.activeDeck === 'focusfire') {
+      params.set('deck', 'focusfire');
+      if (state.focusFireMode && state.focusFireMode !== 'shooting') params.set('ffm', state.focusFireMode);
+      if (state.focusFireUnit2Id) params.set('ff2', state.focusFireUnit2Id);
+      if (state.focusFireUnit2Models) params.set('ff2m', String(state.focusFireUnit2Models));
+      if (state.focusFireUnit3Enabled && state.focusFireUnit3Id) {
+        params.set('ff3', state.focusFireUnit3Id);
+        if (state.focusFireUnit3Models) params.set('ff3m', String(state.focusFireUnit3Models));
+      }
+    }
     return `${getShareBaseUrl()}?${params.toString()}`;
   }
 
@@ -6834,6 +6968,25 @@
         state.activeDeck = deckParam;
         document.querySelectorAll('#analyticsDeckTabs .tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.deck === deckParam));
         document.querySelectorAll('.deck-pane').forEach((p) => p.classList.toggle('active', p.id === `deck-${deckParam}`));
+      }
+      const ffm = params.get('ffm');
+      if (ffm && new Set(['shooting', 'fighting', 'both']).has(ffm)) state.focusFireMode = ffm;
+      const ff2 = migrateUnitId(params.get('ff2'));
+      if (ff2 && state.catalog.some((u) => u.id === ff2)) {
+        state.focusFireUnit2Id = ff2;
+        state.focusFireUnit2CustomUnit = null;
+        state.focusFireUnit2Opts = null;
+        const ff2m = parseInt(params.get('ff2m'), 10);
+        if (ff2m >= 1 && ff2m <= 30) state.focusFireUnit2Models = ff2m;
+      }
+      const ff3 = migrateUnitId(params.get('ff3'));
+      if (ff3 && state.catalog.some((u) => u.id === ff3)) {
+        state.focusFireUnit3Enabled = true;
+        state.focusFireUnit3Id = ff3;
+        state.focusFireUnit3CustomUnit = null;
+        state.focusFireUnit3Opts = null;
+        const ff3m = parseInt(params.get('ff3m'), 10);
+        if (ff3m >= 1 && ff3m <= 30) state.focusFireUnit3Models = ff3m;
       }
       switchAppView('arena');
       recomputeAndRender(true);

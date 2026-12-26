@@ -4998,6 +4998,11 @@ html, body {
   white-space: nowrap;
 }
 
+@media (max-width: 1520px) {
+  .tab-long-suffix {
+    display: none;
+  }
+}
 @media (max-width: 1380px) {
   .top-bar-primary {
     flex-wrap: wrap;
@@ -8356,6 +8361,7 @@ html, body {
 .ff-dot { display: inline-block; width: 9px; height: 9px; border-radius: 999px; margin-right: 4px; vertical-align: middle; }
 .ff-dot-1 { background: #eab308; }
 .ff-dot-2 { background: #f97316; }
+.ff-dot-3 { background: #a855f7; }
 .ff-dot-rem { background: rgba(148, 163, 184, 0.35); }
 .ff-bar-track {
   display: flex;
@@ -8369,7 +8375,109 @@ html, body {
 .ff-bar-seg { height: 100%; transition: width 0.25s ease; }
 .ff-bar-1 { background: linear-gradient(90deg, #ca8a04, #facc15); }
 .ff-bar-2 { background: linear-gradient(90deg, #ea580c, #fb923c); }
+.ff-bar-3 { background: linear-gradient(90deg, #7e22ce, #c084fc); }
+.ff-controls-3 { border-color: rgba(168, 85, 247, 0.4); }
 .ff-total-row td { background: rgba(234, 179, 8, 0.08); border-top: 1.5px solid rgba(234, 179, 8, 0.35); }
+
+/* Exact 2D6 Charge & 9" Deep Strike Odds Card (v2.1.0) */
+.charge-odds-card {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid var(--border);
+}
+[data-theme="light"] .charge-odds-card { background: rgba(248, 250, 252, 0.96); }
+.charge-odds-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 9px;
+}
+.charge-odds-sub { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.charge-odds-ctrls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.charge-odds-grid {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 6px;
+}
+.charge-odds-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 7px 4px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  text-align: center;
+}
+.charge-odds-cell.is-ds {
+  border-color: rgba(234, 179, 8, 0.72);
+  background: rgba(234, 179, 8, 0.11);
+  box-shadow: inset 0 0 0 1px rgba(234, 179, 8, 0.25);
+}
+.co-dist { font-size: 11.5px; font-weight: 850; color: var(--fg); }
+.co-dist em { font-style: normal; font-size: 9px; color: var(--primary); font-weight: 900; }
+.co-pct { font-family: var(--font-mono); font-size: 14px; font-weight: 900; margin: 2px 0; }
+.co-pct.good { color: var(--success); }
+.co-pct.mid { color: var(--primary); }
+.co-pct.hard { color: #f87171; }
+.co-rr { font-size: 9.8px; font-family: var(--font-mono); color: var(--muted); }
+@media (max-width: 768px) {
+  .charge-odds-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* Scoreboard Primary Mission & Tactical/Fixed Secondary Deck (v2.1.0) */
+.sb-mission-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.sb-primary-sel {
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(234, 179, 8, 0.45);
+  background: rgba(234, 179, 8, 0.1);
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 800;
+  max-width: 100%;
+}
+.sb-primary-note { font-size: 11.5px; color: var(--muted); }
+.sb-primary-note strong { color: var(--primary); }
+.sb-sec-deck {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.42);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+[data-theme="light"] .sb-sec-deck { background: rgba(241, 245, 249, 0.85); }
+.sb-sec-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sb-sec-mode-group { display: inline-flex; gap: 3px; }
+.sb-fixed-sel {
+  flex: 1 1 160px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 11.5px;
+}
+.sb-sec-cards { display: flex; flex-direction: column; gap: 6px; }
+.sb-sec-card {
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid rgba(234, 179, 8, 0.36);
+}
+.sb-sec-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.sb-sec-card-top strong { font-size: 12.2px; color: var(--primary); }
+.sb-sec-card-btns { display: flex; gap: 4px; flex-wrap: wrap; }
+.sb-sec-card-hint { font-size: 11px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+.sb-sec-empty { font-size: 11.2px; color: var(--muted); font-style: italic; }
 
 /* Live Game-Day Tabletop Scoreboard */
 .sb-shell { padding: 14px 16px; }
