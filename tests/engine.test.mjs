@@ -3680,7 +3680,7 @@ test('43. v2.0.0 Focus Fire (2-vs-1) Combined Volley, Live Game-Day Scoreboard, 
   assert.ok(ffRes.combined.wipeProb >= ffRes.attackers[0].soloWipeProb, 'Combined wipe probability must be >= Attacker #1 solo wipe probability');
   assert.ok(Math.abs((ffRes.attackers[0].meanDmg + ffRes.attackers[1].meanDmg) - ffRes.combined.meanDmg) < 0.05, 'Per-attacker sequential damages must sum to combined meanDmg');
 
-  // 2. Live Game-Day Tabletop Scoreboard (50 Primary / 40 Secondary / +10 Painted = 100 Max VP, Clocks & Match Report)!
+  // 2. Live Game-Day Tabletop Scoreboard (Official 11th Ed CA 2026-27: 45 Primary / 45 Secondary / +10 Painted = 100 Max VP, Clocks & Match Report)!
   const game = SCOREBOARD.createDefaultGameState();
   assert.equal(game.round, 1);
   assert.equal(game.players.length, 2);
@@ -3693,13 +3693,13 @@ test('43. v2.0.0 Focus Fire (2-vs-1) Combined Volley, Live Game-Day Scoreboard, 
   ];
   game.players[0].painted = true;
   const scCap = SCOREBOARD.computePlayerScore(game.players[0]);
-  assert.equal(scCap.primary, 50, 'Primary VP must hard-cap at 50 per 11th Ed Matched Play rules');
-  assert.equal(scCap.secondary, 40, 'Secondary VP must hard-cap at 40 per 11th Ed Matched Play rules');
+  assert.equal(scCap.primary, 45, 'Primary VP must hard-cap at 45 per official 11th Ed CA 2026-27 rules');
+  assert.equal(scCap.secondary, 45, 'Secondary VP must hard-cap at 45 per official 11th Ed CA 2026-27 rules');
   assert.equal(scCap.painted, 10, 'Battle Ready Painted bonus must add +10 VP');
   assert.equal(scCap.total, 100, 'Total VP must cap at 100');
   assert.equal(SCOREBOARD.formatClock(3665), '1:01:05', 'formatClock must format hours:minutes:seconds cleanly');
   const rep = SCOREBOARD.formatMatchReportText(game);
-  assert.ok(rep.includes('100 VP') && rep.includes('Primary 50/50') && rep.includes('Secondary 40/40'), 'Match report text must include capped VP summary');
+  assert.ok(rep.includes('100 VP') && rep.includes('Primary 45/45') && rep.includes('Secondary 45/45'), 'Match report text must include capped 45/45/10 VP summary');
 
   // 3. UI & Mobile Width Hardening Wiring across index.html, sw.js, styles.css & ui/app.js
   const htmlSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
@@ -3787,12 +3787,12 @@ test('44. v2.1.0 Scoreboard Mission & Tactical/Fixed Secondary Deck + Undo, Focu
   assert.equal(ff3.attackers.length, 3, '3-vs-1 Focus Fire must return breakdown for all 3 attackers');
   assert.ok(ff3.combined.meanDmg > ff2.combined.meanDmg + 2.0, `Adding Eradicators as #3 must boost damage vs Knight (${ff2.combined.meanDmg.toFixed(1)} -> ${ff3.combined.meanDmg.toFixed(1)})`);
 
-  // 3. Scoreboard Official Primary Missions (8), Tactical/Fixed Secondary Deck (16) & Undo Wiring!
-  assert.ok(Array.isArray(SCOREBOARD.PRIMARY_MISSIONS) && SCOREBOARD.PRIMARY_MISSIONS.length >= 8, 'Scoreboard must include >=8 official Primary Missions');
-  assert.ok(Array.isArray(SCOREBOARD.SECONDARY_DECK) && SCOREBOARD.SECONDARY_DECK.length >= 16, 'Scoreboard must include >=16 Tactical/Fixed Secondary Mission cards');
-  assert.ok(SCOREBOARD.SECONDARY_DECK.filter((c) => c.fixedOk).length >= 6, 'At least 6 Secondary cards must be eligible for Fixed play');
+  // 3. Scoreboard Official 11th Ed CA 2026-27 Mission Deck (25 Primary, 18 Secondary / 4 Fixed) & Undo Wiring!
+  assert.ok(Array.isArray(SCOREBOARD.PRIMARY_MISSIONS) && SCOREBOARD.PRIMARY_MISSIONS.length === 25, 'Scoreboard must include all 25 official 11th Ed Primary Missions');
+  assert.ok(Array.isArray(SCOREBOARD.SECONDARY_DECK) && SCOREBOARD.SECONDARY_DECK.length === 18, 'Scoreboard must include all 18 official 11th Ed Secondary Mission cards');
+  assert.equal(SCOREBOARD.SECONDARY_DECK.filter((c) => c.fixedOk).length, 4, 'Strictly 4 Secondary cards must be Fixed-eligible in 11th Ed CA 2026-27');
   const sbGame = SCOREBOARD.createDefaultGameState();
-  assert.equal(sbGame.primaryMissionId, 'take-and-hold');
+  assert.equal(sbGame.players[0].forceDisposition, 'take-and-hold');
   assert.equal(sbGame.players[0].secondaryMode, 'tactical');
   const sbSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'scoreboard.js'), 'utf8');
   assert.ok(sbSrc.includes('btnSbUndo') && sbSrc.includes('_drawTacticalCard') && sbSrc.includes('_discardSecondaryForCp'), 'ui/scoreboard.js must wire Tactical draw, Discard +1 CP & Undo');
@@ -3969,7 +3969,7 @@ test('46. v3.5.0 Army Matchup Heatmap, Opponent Gotcha Briefing Card, 120-D6 Liv
   const sbSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'scoreboard.js'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
   const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
-  assert.ok(/ui\/fast-roller\.js\?v=3\.5\./.test(htmlSrc) && swSrc.includes('./ui/fast-roller.js'), 'index.html & sw.js must load and precache ui/fast-roller.js');
+  assert.ok(/ui\/fast-roller\.js\?v=3\.[56]\./.test(htmlSrc) && swSrc.includes('./ui/fast-roller.js'), 'index.html & sw.js must load and precache ui/fast-roller.js');
   assert.ok(bfSrc.includes('btnBfBriefing') && bfSrc.includes('btnBfMatchup') && bfSrc.includes('btnBfPrintBriefing') && bfSrc.includes('recommendRosterUpgrades'), 'Battle Forge must wire Briefing (+ Print), Matchup Heatmap & Smart Recommender');
   assert.ok(!bfSrc.includes('getEntryPoints('), 'ui/army-builder.js must never reference undefined getEntryPoints (use computeEntryPoints)');
   assert.ok(bfSrc.includes('Anti-Horde (T3–T4)') && bfSrc.includes('Anti-Elite (T5–T6 2+)') && bfSrc.includes('Anti-Armor (T12 2+)'), 'Audit pillar cards must display explicit Anti-Horde / Anti-Elite / Anti-Armor titles');
@@ -3987,6 +3987,57 @@ test('46. v3.5.0 Army Matchup Heatmap, Opponent Gotcha Briefing Card, 120-D6 Liv
   assert.ok(sbSrc.includes('onSpendCp:'), 'Scoreboard must wire onSpendCp into Fast-Roller for automatic -1 CP Command Re-roll deduction');
   assert.ok(cssSrc.includes('[data-theme="light"] .sb-hist-empty') && cssSrc.includes('[data-theme="light"] .mini-snap-btn') && cssSrc.includes('[data-theme="light"] .top-utility-actions .btn'), 'styles.css must include Light-Theme contrast overrides for all v3.x panels and top utility buttons');
   assert.ok(appSrc.includes('data-snap-photo-side') && appSrc.includes('onLaunchMatchupDuel') && appSrc.includes('getArmyWeapons'), 'ui/app.js must wire Painted Mini Upload, Matchup Duel Launch & Fast Roller weapon presets');
+});
+
+test('47. v3.6.0 Official 11th Edition Chapter Approved 2026-27 Mission Deck (18 Secondary Cards, 4 Fixed, 5 Force Dispositions x 25 Primary Missions, 45/45/10 VP)', () => {
+  // 1. Exact 11th Ed Chapter Approved 2026-27 VP caps
+  assert.equal(SCOREBOARD.PRIMARY_CAP, 45);
+  assert.equal(SCOREBOARD.SECONDARY_CAP, 45);
+  assert.equal(SCOREBOARD.ROUND_VP_CAP, 15);
+  assert.equal(SCOREBOARD.FIXED_CARD_CAP, 20);
+  assert.equal(SCOREBOARD.PAINTED_BONUS, 10);
+  assert.equal(SCOREBOARD.MAX_TOTAL_VP, 100);
+
+  // 2. Exact 18 official Secondary Mission cards & strictly 4 Fixed-eligible cards
+  assert.equal(SCOREBOARD.SECONDARY_DECK.length, 18);
+  const fixedIds = SCOREBOARD.SECONDARY_DECK.filter((c) => c.fixedOk).map((c) => c.id).sort();
+  assert.deepEqual(fixedIds, ['a-grievous-blow', 'assassination', 'bring-it-down', 'engage-on-all-fronts'], 'Fixed-eligible cards must be strictly the 4 official CA 2026-27 cards');
+  const expectedNames = [
+    'Assassination', 'Bring It Down', 'A Grievous Blow', 'Engage on All Fronts',
+    'No Prisoners', 'Overwhelming Force', 'Plunder', 'Display of Might', 'Outflank',
+    'Beacon', 'Cleanse', 'Defend Stronghold', "Secure No Man's Land", 'Forward Position',
+    'Centre Ground', 'A Tempting Target', 'Behind Enemy Lines', 'Burden of Trust'
+  ];
+  const actualNames = SCOREBOARD.SECONDARY_DECK.map((c) => c.name);
+  for (const nm of expectedNames) {
+    assert.ok(actualNames.includes(nm), `Missing official 11th Ed Secondary Mission card: ${nm}`);
+  }
+  const dsCard = SCOREBOARD.SECONDARY_DECK.find((c) => c.id === 'defend-stronghold');
+  assert.equal(dsCard.rd1AutoRedraw, true, 'Defend Stronghold must enforce Rd 1 mandatory redraw');
+
+  // 3. All 5 official Force Dispositions & 25-cell Primary Mission Pairing Matrix
+  assert.equal(SCOREBOARD.FORCE_DISPOSITIONS.length, 5);
+  assert.equal(SCOREBOARD.PRIMARY_MISSIONS.length, 25);
+  const resolvedIds = new Set();
+  for (const dA of SCOREBOARD.FORCE_DISPOSITIONS) {
+    for (const dB of SCOREBOARD.FORCE_DISPOSITIONS) {
+      const pm = SCOREBOARD.resolvePrimaryMission(dA.id, dB.id);
+      assert.ok(pm && pm.id && pm.summary.length > 20, `Disposition ${dA.name} vs ${dB.name} must resolve to an official Primary Mission`);
+      resolvedIds.add(pm.id);
+    }
+  }
+  assert.equal(resolvedIds.size, 25, 'All 25 unique 11th Ed Primary Missions must be reachable via the 5x5 Force Disposition matrix');
+  assert.equal(SCOREBOARD.resolvePrimaryMission('take-and-hold', 'purge-the-foe').name, 'Immovable Object');
+  assert.equal(SCOREBOARD.resolvePrimaryMission('purge-the-foe', 'take-and-hold').name, 'Unstoppable Force');
+  assert.equal(SCOREBOARD.resolvePrimaryMission('priority-assets', 'disruption').name, 'Extract Relic');
+  assert.equal(SCOREBOARD.normalizeDispositionId('Priority Assets, Take and Hold'), 'priority-assets');
+
+  // 4. Per-round 15 VP cap enforced cleanly in computePlayerScore
+  const pCap = SCOREBOARD.createPlayerState('Test', 'Space Marines', 'Gladius', 'take-and-hold');
+  pCap.rounds[0] = { primary: 25, secondary: 25 }; // exceeds 15/rd cap!
+  const sc = SCOREBOARD.computePlayerScore(pCap);
+  assert.equal(sc.primary, 15, 'Single round Primary VP must clamp at 15/round');
+  assert.equal(sc.secondary, 15, 'Single round Secondary VP must clamp at 15/round');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

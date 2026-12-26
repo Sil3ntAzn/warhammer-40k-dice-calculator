@@ -1,8 +1,11 @@
 /**
- * Warhammer 40,000 — 11th Edition Live Game-Day Tabletop Scoreboard (v2.1.0)
- * Phone-first CP, Primary/Secondary VP (50/40/10 = 100 max), Official Primary Missions,
- * Tactical & Fixed Secondary Card Deck (Draw / Score / Discard for +1 CP),
- * 5-Round Phase Bar, Chess-Clock Turn Timers, Battle-shock Tracker, Undo & Match Report.
+ * Warhammer 40,000 — 11th Edition Live Game-Day Tabletop Scoreboard (v3.6.0)
+ * Official Chapter Approved 2026–27 Mission Deck:
+ *  - 45 Primary (max 15/rd) / 45 Secondary (max 15/rd, 20 max per Fixed card) / 10 Battle Ready = 100 VP
+ *  - 5 Official Force Dispositions × 25 Asymmetric Primary Missions (auto-resolved from Player vs Opponent)
+ *  - All 18 Official Chapter Approved 2026–27 Secondary Mission Cards (4 Fixed/Tactical + 14 Tactical-Only)
+ *  - Official When-Drawn Redraw Rules (Rd 1 Defend Stronghold auto-redraw, Plunder/Cleanse swap, New Orders 1 CP)
+ *  - 6 Official Deployments, 5-Round Phase Bar, Chess-Clock Timers, Battle-shock Tracker, 15-Step Undo & Match History
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -12,49 +15,412 @@
   }
 }(typeof self !== 'undefined' ? self : this, function () {
 
-  const STORAGE_KEY = 'w40k_11th_scoreboard_v1';
+  const STORAGE_KEY = 'w40k_11th_scoreboard_v2';
+  const LEGACY_STORAGE_KEY = 'w40k_11th_scoreboard_v1';
   const HISTORY_STORAGE_KEY = 'w40k_11th_match_history_v1';
-  const PRIMARY_CAP = 50;
-  const SECONDARY_CAP = 40;
+
+  // Official 11th Edition Chapter Approved 2026–27 VP Caps (Determine Victor)
+  const PRIMARY_CAP = 45;
+  const SECONDARY_CAP = 45;
+  const ROUND_VP_CAP = 15;
+  const FIXED_CARD_CAP = 20;
   const PAINTED_BONUS = 10;
   const MAX_TOTAL_VP = 100;
 
   const PHASES = [
-    { id: 'command', label: '1. Command', short: 'Cmd', tip: 'Gain +1 CP each, test Battle-shock for Below Half-Strength units, score Primary (Rd 2+).' },
+    { id: 'command', label: '1. Command', short: 'Cmd', tip: 'Gain +1 CP each, draw up to 2 Tactical Secondaries, test Battle-shock (<Half Strength), score Primary (Rd 2+).' },
     { id: 'movement', label: '2. Movement', short: 'Move', tip: 'Normal Move, Advance, Fall Back, and Reinforcements / Deep Strike (Rd 2+).' },
-    { id: 'shooting', label: '3. Shooting', short: 'Shoot', tip: 'Select eligible units to fire ranged weapons (Explosives 1 CP / Fire Overwatch 1 CP).' },
+    { id: 'shooting', label: '3. Shooting', short: 'Shoot', tip: 'Fire ranged weapons or start Objective Actions (Plunder / Cleanse). Explosives 1 CP / Fire Overwatch 1 CP.' },
     { id: 'charge', label: '4. Charge', short: 'Charge', tip: 'Declare charges within 12", roll 2D6 (Crushing Impact / Tank Shock 1 CP).' },
-    { id: 'fight', label: '5. Fight', short: 'Fight', tip: 'Fights First (Chargers) then alternating remaining combats (Counter-Offensive 2 CP).' }
+    { id: 'fight', label: '5. Fight', short: 'Fight', tip: 'Fights First (Chargers) then alternating combats (Counter-Offensive 2 CP). Score End-of-Turn Secondaries.' }
   ];
 
+  const DEPLOYMENTS = [
+    { id: 'tipping-point', name: 'Tipping Point' },
+    { id: 'sweeping-engagement', name: 'Sweeping Engagement' },
+    { id: 'search-and-destroy', name: 'Search and Destroy' },
+    { id: 'hammer-and-anvil', name: 'Hammer and Anvil' },
+    { id: 'dawn-of-war', name: 'Dawn of War' },
+    { id: 'crucible-of-battle', name: 'Crucible of Battle' }
+  ];
+
+  // All 5 Official 11th Edition Force Dispositions & Exact 5x5 Pairing Matrix (Chapter Approved 2026–27)
+  const FORCE_DISPOSITIONS = [
+    {
+      id: 'take-and-hold',
+      name: 'Take and Hold',
+      icon: '🏰',
+      summary: 'Press forward and hold objective markers through Command Phases to dominate the warzone.',
+      vs: {
+        'take-and-hold': 'battlefield-dominance',
+        'purge-the-foe': 'immovable-object',
+        'disruption': 'determined-acquisition',
+        'reconnaissance': 'purge-and-secure',
+        'priority-assets': 'inescapable-dominion'
+      }
+    },
+    {
+      id: 'purge-the-foe',
+      name: 'Purge the Foe',
+      icon: '💀',
+      summary: 'Demand bloodshed: score Primary VP by destroying enemy units and breaking their ranks.',
+      vs: {
+        'take-and-hold': 'unstoppable-force',
+        'purge-the-foe': 'meatgrinder',
+        'disruption': 'punishment',
+        'reconnaissance': 'consecrate',
+        'priority-assets': 'destroyers-wrath'
+      }
+    },
+    {
+      id: 'priority-assets',
+      name: 'Priority Assets',
+      icon: '📦',
+      summary: 'Prioritise recovering, defending, or sabotaging strategic objectives and operation markers.',
+      vs: {
+        'take-and-hold': 'secure-asset',
+        'purge-the-foe': 'vital-link',
+        'disruption': 'extract-relic',
+        'reconnaissance': 'vanguard-operation',
+        'priority-assets': 'sabotage-primary'
+      }
+    },
+    {
+      id: 'disruption',
+      name: 'Disruption',
+      icon: '🕸️',
+      summary: 'Sabotage the enemy battle plan with traps, decoys, and raids into opponent territory.',
+      vs: {
+        'take-and-hold': 'death-trap',
+        'purge-the-foe': 'delaying-action',
+        'disruption': 'outmanoeuvre',
+        'reconnaissance': 'smoke-and-mirrors',
+        'priority-assets': 'locate-and-deny'
+      }
+    },
+    {
+      id: 'reconnaissance',
+      name: 'Reconnaissance',
+      icon: '🔭',
+      summary: 'Deploy forward recon units to probe table quarters, triangulate signals, and gather intel.',
+      vs: {
+        'take-and-hold': 'reconnaissance-sweep',
+        'purge-the-foe': 'triangulation',
+        'disruption': 'surveil-the-foe',
+        'reconnaissance': 'gather-intel',
+        'priority-assets': 'search-and-scour'
+      }
+    }
+  ];
+
+  // All 25 Official 11th Edition Chapter Approved 2026–27 Primary Missions (Max 45 VP total, 15 VP/round)
   const PRIMARY_MISSIONS = [
-    { id: 'take-and-hold', name: 'Take and Hold', summary: 'Rd 2–5 Command Phase: 5 VP per objective controlled (max 15 VP/round).' },
-    { id: 'linchpin', name: 'Linchpin', summary: 'Control Home objective for bonus VP; 3–5 VP per other objective controlled (max 15 VP/round).' },
-    { id: 'scorched-earth', name: 'Scorched Earth', summary: 'Hold objectives (5 VP each, max 10) + Raze/Burn No Man\'s Land or Enemy objectives for bonus VP.' },
-    { id: 'terraform', name: 'Terraform', summary: 'Hold objectives (4 VP each, max 12) + Terraformed objectives score extra VP every round.' },
-    { id: 'purge-the-foe', name: 'Purge the Foe', summary: '4 VP kill 1+ enemy unit, 4 VP kill more than opponent, 4 VP hold 1+, 4 VP hold more.' },
-    { id: 'supply-drop', name: 'Supply Drop', summary: 'No Man\'s Land objectives vanish in Rd 4 & 5; final remaining objective is worth up to 15 VP!' },
-    { id: 'burden-of-trust', name: 'Burden of Trust', summary: '4 VP per objective held + guard objectives with a unit at end of turn for +2 VP each.' },
-    { id: 'hidden-supplies', name: 'Hidden Supplies', summary: 'Extra center objective in No Man\'s Land; 5 VP for 1+, 5 VP for 2+, 5 VP for more than opponent.' }
+    // Take and Hold
+    { id: 'battlefield-dominance', disposition: 'take-and-hold', name: 'Battlefield Dominance', summary: 'Rd 1–2 End of turn: 2 VP hold more objectives. Rd 2+ Cmd (Rd 5 end): 3 VP/obj held (+2 VP each non-home if you also control Home).' },
+    { id: 'immovable-object', disposition: 'take-and-hold', name: 'Immovable Object', summary: 'Any Rd End of turn: 3 VP control a central objective. Rd 2–4 Cmd / Rd 5 End: 5 VP per non-home objective controlled.' },
+    { id: 'determined-acquisition', disposition: 'take-and-hold', name: 'Determined Acquisition', summary: 'Any Rd End of turn: 2 VP flip a non-home objective. Rd 2+ Cmd (Rd 5 end): 3 VP/non-home obj (+3 VP each in enemy territory).' },
+    { id: 'purge-and-secure', disposition: 'take-and-hold', name: 'Purge and Secure', summary: 'Any Rd End of turn: 3 VP kill enemy from an obj OR kill enemy on an obj. Rd 2+ Cmd (Rd 5 end): score per non-home obj controlled.' },
+    { id: 'inescapable-dominion', disposition: 'take-and-hold', name: 'Inescapable Dominion', summary: 'Any Rd End: 4 VP hold 3+ obj. Rd 2+ Cmd (Rd 5 end): 5 VP hold 2+ obj, 4 VP hold more. End of battle: 5 VP enemy Home obj.' },
+    // Purge the Foe
+    { id: 'unstoppable-force', disposition: 'purge-the-foe', name: 'Unstoppable Force', summary: 'Any Rd End: 3 VP kill 1+ enemy unit. Rd 2+ Cmd (Rd 5 end): 4 VP/non-home obj. End of turn: 3 VP flip a non-home obj.' },
+    { id: 'meatgrinder', disposition: 'purge-the-foe', name: 'Meatgrinder', summary: 'Any Rd End: 3 VP kill 1+ unit. Rd 2+ Cmd: 4 VP hold 1+ non-home obj. Rd 2+ End of turn: 5 VP kill more units than you lost last turn.' },
+    { id: 'punishment', disposition: 'purge-the-foe', name: 'Punishment', summary: 'Start of turn: Condemn 1–3 enemy units on objs or that killed yours. End of turn: 5 VP if 1+ condemned enemy unit destroyed/removed.' },
+    { id: 'consecrate', disposition: 'purge-the-foe', name: 'Consecrate', summary: 'Units that kill an enemy become Consecration units and place operation markers on non-home objectives at end of turn to score Primary VP.' },
+    { id: 'destroyers-wrath', disposition: 'purge-the-foe', name: "Destroyer's Wrath", summary: 'Any Rd End: 3 VP kill 1+ unit. Rd 2+ Cmd (Rd 5 end): 4 VP hold 1+ non-home obj, 6 VP hold more. End: bonus for killing more.' },
+    // Disruption
+    { id: 'death-trap', disposition: 'disruption', name: 'Death Trap', summary: 'Any Rd End: 2 VP per terrain trapped (+3 VP if objective), 3 VP kill enemy starting in trapped terrain. Rd 2+ Cmd: hold objectives.' },
+    { id: 'delaying-action', disposition: 'disruption', name: 'Delaying Action', summary: 'Any Rd End: 2 VP per enemy destroyed. Rd 2+ Cmd (Rd 5 end): 4 VP hold 1+ NML obj. End: 3 VP hold central + expansion objective.' },
+    { id: 'outmanoeuvre', disposition: 'disruption', name: 'Outmanoeuvre', summary: 'Any Rd End: 10 VP control enemy Home obj! Rd 1 End: 4 VP/non-home obj. Rd 2–3 Cmd: 5 VP/non-home obj. Rd 4+ End: score/non-home obj.' },
+    { id: 'smoke-and-mirrors', disposition: 'disruption', name: 'Smoke and Mirrors', summary: 'Any Rd End: 2 VP/decoyed obj (+2 VP in enemy territory). Rd 2+ Cmd: 4 VP hold 1+ non-home obj. End of battle: 10 VP if 4+ decoyed.' },
+    { id: 'locate-and-deny', disposition: 'disruption', name: 'Locate and Deny', summary: 'Start: place 5 operation markers in terrain outside DZ. Any Rd End: 4 VP kill enemy on an objective + bonus when only 1 marker remains.' },
+    // Reconnaissance
+    { id: 'reconnaissance-sweep', disposition: 'reconnaissance', name: 'Reconnaissance Sweep', summary: 'Any Rd End: 3 VP for 3 quarters / 6 VP for 4 quarters (>6" center) + 1 VP per enemy unit destroyed. Rd 2+ Cmd: objective scoring.' },
+    { id: 'triangulation', disposition: 'reconnaissance', name: 'Triangulation', summary: 'Rd 2+ Cmd: 4 VP hold 1+ non-home obj. Rd 2+ End: 3/6/10 VP for 1/2/3+ triangulated objectives. End of battle: 10 VP control 4+ obj.' },
+    { id: 'surveil-the-foe', disposition: 'reconnaissance', name: 'Surveil the Foe', summary: 'Clear enemy op markers by moving onto objs. Any Rd End: 4 VP if 1+ enemy unit surveilled (not on a marked obj). Rd 2+ Cmd: hold objs.' },
+    { id: 'gather-intel', disposition: 'reconnaissance', name: 'Gather Intel', summary: 'Rd 1 End: 6 VP control central obj. Rd 2+ Cmd: 4 VP hold 1+ non-home obj. Rd 2+ End: 7 VP per unit completing Extract Intelligence.' },
+    { id: 'search-and-scour', disposition: 'reconnaissance', name: 'Search and Scour', summary: 'Any Rd End: 3 VP central obj, 2 VP kill enemy in terrain. Rd 2+ Cmd: 4 VP/non-home obj. End of battle: 5 VP no enemies in territory.' },
+    // Priority Assets
+    { id: 'secure-asset', disposition: 'priority-assets', name: 'Secure Asset', summary: 'Any Rd End: 4 VP secure asset, 2 VP kill enemy on central obj. Rd 2+ Cmd (Rd 5 end): 4 VP hold 1+ non-home obj, 4 VP hold 3+ obj.' },
+    { id: 'vital-link', disposition: 'priority-assets', name: 'Vital Link', summary: 'Any Rd End: 2 VP central obj (+1 VP per op marker on it). Rd 2+ Cmd (Rd 5 end): 4 VP hold 1+ non-home obj (+4 VP if central).' },
+    { id: 'extract-relic', disposition: 'priority-assets', name: 'Extract Relic', summary: 'Any Rd End: 4 VP sensor sweep, 3 VP kill enemy on obj, 4 VP clear last enemy op marker terrain. Rd 2+ Cmd: hold objectives.' },
+    { id: 'vanguard-operation', disposition: 'priority-assets', name: 'Vanguard Operation', summary: 'Any Rd End: 4 VP vanguard operation, 2 VP kill 1+ unit. Rd 2+ Cmd: 4 VP hold 1+ non-home obj. End of battle: 10 VP enemy Home obj.' },
+    { id: 'sabotage-primary', disposition: 'priority-assets', name: 'Sabotage', summary: 'Any Rd End: 3 VP per unit committing Sabotage (+2 VP if on obj in enemy territory). Rd 2+ Cmd: 4 VP hold 1+ non-home objective.' }
   ];
 
+  // ALL 18 Official Warhammer 40,000 11th Edition Chapter Approved 2026–27 Secondary Mission Cards
+  // Strictly 4 Fixed-Eligible cards + 14 Tactical-Only cards!
   const SECONDARY_DECK = [
-    { id: 'assassination', name: 'Assassination', fixedOk: true, vpLow: 4, vpHigh: 5, hint: 'Destroy enemy CHARACTER models (4 VP each / 5 VP Tactical).' },
-    { id: 'bring-it-down', name: 'Bring It Down', fixedOk: true, vpLow: 2, vpHigh: 4, hint: 'Destroy enemy MONSTER or VEHICLE units (2–6 VP by Wounds).' },
-    { id: 'behind-enemy-lines', name: 'Behind Enemy Lines', fixedOk: true, vpLow: 3, vpHigh: 4, hint: '1 unit (3 VP) or 2+ units (4 VP) wholly within opponent\'s Deployment Zone.' },
-    { id: 'cleanse', name: 'Cleanse', fixedOk: true, vpLow: 2, vpHigh: 4, hint: 'Complete Cleanse Action on 1 (2 VP) or 2+ (4 VP) No Man\'s Land / Enemy objectives.' },
-    { id: 'engage-all-fronts', name: 'Engage on All Fronts', fixedOk: true, vpLow: 2, vpHigh: 4, hint: 'Units wholly within 3 (2 VP) or 4 (4 VP) table quarters >6" from center.' },
-    { id: 'establish-locus', name: 'Establish Locus', fixedOk: true, vpLow: 2, vpHigh: 4, hint: 'Complete Action at table center (2 VP) or enemy Deployment Zone (4 VP).' },
-    { id: 'recover-assets', name: 'Recover Assets', fixedOk: true, vpLow: 3, vpHigh: 6, hint: '2 units (3 VP) or 3 units (6 VP) complete Recover Assets in separate areas.' },
-    { id: 'cull-the-horde', name: 'Cull the Horde', fixedOk: true, vpLow: 5, vpHigh: 5, hint: 'Destroy an enemy INFANTRY unit with Starting Strength 20+ (or 25+ Wounds).' },
-    { id: 'extend-battle-lines', name: 'Extend Battle Lines', fixedOk: false, vpLow: 2, vpHigh: 5, hint: 'Control Home + 1 No Man\'s Land objective (5 VP), or 1 NML alone (2 VP).' },
-    { id: 'no-prisoners', name: 'No Prisoners', fixedOk: false, vpLow: 2, vpHigh: 5, hint: '2 VP per enemy unit destroyed this turn (max 5 VP).' },
-    { id: 'sabotage', name: 'Sabotage', fixedOk: false, vpLow: 3, vpHigh: 6, hint: 'Complete Action inside terrain outside your DZ (3 VP; 6 VP in enemy DZ).' },
-    { id: 'defend-stronghold', name: 'Defend Stronghold', fixedOk: false, vpLow: 3, vpHigh: 3, hint: 'Control one or more objectives in your own Deployment Zone.' },
-    { id: 'storm-hostile', name: 'Storm Hostile Objective', fixedOk: false, vpLow: 4, vpHigh: 4, hint: 'Capture an objective your opponent controlled at the start of the turn.' },
-    { id: 'area-denial', name: 'Area Denial', fixedOk: false, vpLow: 2, vpHigh: 5, hint: 'Unit within 3" of center with no enemies within 3" (2 VP) or 6" (5 VP).' },
-    { id: 'tempting-target', name: 'Tempting Target', fixedOk: false, vpLow: 5, vpHigh: 5, hint: 'Opponent picks a NML objective; control it at end of turn for 5 VP.' },
-    { id: 'overwhelming-force', name: 'Overwhelming Force', fixedOk: false, vpLow: 3, vpHigh: 5, hint: '3 VP per enemy unit destroyed that started the turn in range of an objective (max 5).' }
+    // --- 4 DUAL-MODE CARDS (FIXED OR TACTICAL) ---
+    {
+      id: 'assassination',
+      name: 'Assassination',
+      fixedOk: true,
+      vpLow: 3,
+      vpHigh: 5,
+      fixedOpts: [
+        { vp: 3, label: '+3 VP (Char <4W)' },
+        { vp: 4, label: '+4 VP (Char 4+W)' }
+      ],
+      tacticalOpts: [
+        { vp: 5, label: '+5 VP' }
+      ],
+      timing: 'End of a turn',
+      whenDrawn: '',
+      hint: 'Fixed: 3 VP per enemy CHARACTER model destroyed (+1 VP if W 4+ = 4 VP, max 20 VP/card). Tactical: 5 VP if 1+ CHARACTER destroyed this turn (or all enemy CHARACTERs destroyed).'
+    },
+    {
+      id: 'bring-it-down',
+      name: 'Bring It Down',
+      fixedOk: true,
+      vpLow: 4,
+      vpHigh: 5,
+      fixedOpts: [
+        { vp: 4, label: '+4 VP (W 10+)' }
+      ],
+      tacticalOpts: [
+        { vp: 5, label: '+5 VP' }
+      ],
+      timing: 'End of a turn',
+      whenDrawn: 'If no enemy models with W 10+ are on the battlefield, you may discard & draw a new card.',
+      redrawable: true,
+      hint: 'Destroy enemy models with Wounds 10+: 4 VP Fixed / 5 VP Tactical (up to 5 VP/turn; 20 VP max Fixed card).'
+    },
+    {
+      id: 'a-grievous-blow',
+      name: 'A Grievous Blow',
+      fixedOk: true,
+      vpLow: 4,
+      vpHigh: 5,
+      fixedOpts: [
+        { vp: 4, label: '+4 VP (13+ models)' }
+      ],
+      tacticalOpts: [
+        { vp: 5, label: '+5 VP' }
+      ],
+      timing: 'End of a turn',
+      whenDrawn: 'If no enemy units with Starting Strength 13+ are on the battlefield, you may discard & draw a new card.',
+      redrawable: true,
+      hint: 'Destroy an enemy unit with Starting Strength 13+ models: 4 VP Fixed / 5 VP Tactical (up to 5 VP/turn; 20 VP max Fixed card).'
+    },
+    {
+      id: 'engage-on-all-fronts',
+      name: 'Engage on All Fronts',
+      fixedOk: true,
+      vpLow: 2,
+      vpHigh: 5,
+      fixedOpts: [
+        { vp: 2, label: '+2 VP (3 Qtrs)' },
+        { vp: 4, label: '+4 VP (4 Qtrs)' }
+      ],
+      tacticalOpts: [
+        { vp: 3, label: '+3 VP (3 Qtrs)' },
+        { vp: 5, label: '+5 VP (4 Qtrs)' }
+      ],
+      timing: 'End of your turn',
+      whenDrawn: '',
+      hint: 'Friendly units (excl. AIRCRAFT & Battle-shocked) wholly in 3 or 4 table quarters (>6" from center): Fixed 2/4 VP · Tactical 3/5 VP.'
+    },
+
+    // --- 14 TACTICAL-ONLY CARDS ---
+    {
+      id: 'no-prisoners',
+      name: 'No Prisoners',
+      fixedOk: false,
+      vpLow: 2,
+      vpHigh: 5,
+      tacticalOpts: [
+        { vp: 2, label: '+2 VP (1 kill)' },
+        { vp: 4, label: '+4 VP (2 kills)' },
+        { vp: 5, label: '+5 VP (3+ kills)' }
+      ],
+      timing: 'End of a turn',
+      whenDrawn: '',
+      hint: '2 VP for each enemy unit destroyed this turn (up to 5 VP max).'
+    },
+    {
+      id: 'overwhelming-force',
+      name: 'Overwhelming Force',
+      fixedOk: false,
+      vpLow: 3,
+      vpHigh: 5,
+      tacticalOpts: [
+        { vp: 3, label: '+3 VP (1 unit)' },
+        { vp: 5, label: '+5 VP (2+ units)' }
+      ],
+      timing: 'End of a turn',
+      whenDrawn: '',
+      hint: '3 VP for each enemy unit destroyed that started the turn within range of 1+ objectives (up to 5 VP max).'
+    },
+    {
+      id: 'plunder',
+      name: 'Plunder',
+      fixedOk: false,
+      vpLow: 5,
+      vpHigh: 5,
+      tacticalOpts: [
+        { vp: 5, label: '+5 VP' }
+      ],
+      timing: 'Shooting Action → End of your turn',
+      whenDrawn: 'If Cleanse is active, you may draw a new card and shuffle Plunder back into your deck.',
+      conflictCardId: 'cleanse',
+      hint: 'Objective Action (Shooting, once/turn, completes immediately): 1 unit inside a terrain area outside your territory → 5 VP at end of turn.'
+    },
+    {
+      id: 'display-of-might',
+      name: 'Display of Might',
+      fixedOk: false,
+      vpLow: 2,
+      vpHigh: 5,
+      tacticalOpts: [
+        { vp: 2, label: '+2 VP (Your Turn)' },
+        { vp: 5, label: '+5 VP (Opp Turn)' }
+      ],
+      timing: 'End of your OR opponent\'s turn',
+      whenDrawn: '',
+      hint: 'Have more friendly units than enemy units (excl. AIRCRAFT & Battle-shocked) wholly in No Man\'s Land: 2 VP end of your turn OR 5 VP end of opponent\'s turn!'
+    },
+    {
+      id: 'outflank',
+      name: 'Outflank',
+      fixedOk: false,
+      vpLow: 3,
+      vpHigh: 5,
+      tacticalOpts: [
+        { vp: 3, label: '+3 VP (1 Edge)' },
+        { vp: 5, label: '+5 VP (Opposite)' }
+      ],
+      timing: 'End of your turn',
+      whenDrawn: '',
+      hint: '3 VP: 1+ unit within 6" of an edge outside your territory. 5 VP: 2+ units within 6" of opposite (parallel) edges (1+ outside territory). Excl. AIRCRAFT/Battle-shocked.'
+    },
+    {
+      id: 'beacon',
+      name: 'Beacon',
+      fixedOk: false,
+      vpLow: 3,
+      vpHigh: 5,
+      tacticalOpts: [
+        { vp: 3, label: '+3 VP (Out of DZ)' },
+        { vp: 5, label: '+5 VP (Out of Terr.)' }
+      ],
+      timing: 'End of opponent\'s turn (or Rd 5)',
+      whenDrawn: 'Pick 1 friendly unit on the battlefield (or embarked in a TRANSPORT) to be your Beacon unit.',
+      hint: 'End of opponent\'s turn (or Rd 5): Beacon unit alive on battlefield outside your Deployment Zone (3 VP) OR outside your Territory (5 VP).'
+    },
+    {
+      id: 'cleanse',
+      name: 'Cleanse',
+      fixedOk: false,
+      vpLow: 2,
+      vpHigh: 5,
+      tacticalOpts: [
+        { vp: 2, label: '+2 VP (1 Obj)' },
+        { vp: 5, label: '+5 VP (2+ Obj)' }
+      ],
+      timing: 'Shooting Action → End of your turn',
+      whenDrawn: 'If Plunder is active, you may draw a new card and shuffle Cleanse back into your deck.',
+      conflictCardId: 'plunder',
+      hint: 'Objective Action (Shooting, unlimited units on different non-home objectives, completes end of turn if controlled): 2 VP (1 obj) or 5 VP (2+ obj).'
+    },
+    {
+      id: 'defend-stronghold',
+      name: 'Defend Stronghold',
+      fixedOk: false,
+      vpLow: 3,
+      vpHigh: 5,
+      tacticalOpts: [
+        { vp: 3, label: '+3 VP (Home)' },
+        { vp: 5, label: '+5 VP (Home + Clear DZ)' }
+      ],
+      timing: 'Rd 2+ · End of opponent\'s turn (or Rd 5)',
+      whenDrawn: 'Round 1: MUST draw a new card and shuffle Defend Stronghold back into your deck (auto-handled in Rd 1!).',
+      rd1AutoRedraw: true,
+      hint: 'Rd 2+, end of opponent\'s turn (or Rd 5): 3 VP if you control your home objective + 2 VP cumulative (5 VP) if no enemy units are in your DZ.'
+    },
+    {
+      id: 'secure-no-mans-land',
+      name: "Secure No Man's Land",
+      fixedOk: false,
+      vpLow: 5,
+      vpHigh: 5,
+      tacticalOpts: [
+        { vp: 5, label: '+5 VP' }
+      ],
+      timing: 'End of your turn',
+      whenDrawn: '',
+      hint: 'Control two or more objectives within No Man\'s Land (excluding your home objective) at end of your turn → 5 VP.'
+    },
+    {
+      id: 'forward-position',
+      name: 'Forward Position',
+      fixedOk: false,
+      vpLow: 5,
+      vpHigh: 5,
+      tacticalOpts: [
+        { vp: 5, label: '+5 VP' }
+      ],
+      timing: 'End of your turn',
+      whenDrawn: 'Round 1: You may draw a new card and shuffle Forward Position back into your deck.',
+      rd1OptionalRedraw: true,
+      hint: 'Control your opponent\'s home objective and/or each expansion objective at end of your turn → 5 VP.'
+    },
+    {
+      id: 'centre-ground',
+      name: 'Centre Ground',
+      fixedOk: false,
+      vpLow: 3,
+      vpHigh: 5,
+      tacticalOpts: [
+        { vp: 3, label: '+3 VP (No Enemy 3")' },
+        { vp: 5, label: '+5 VP (No Enemy 6")' }
+      ],
+      timing: 'End of your turn',
+      whenDrawn: '',
+      hint: 'Friendly unit (excl. AIRCRAFT/Battle-shocked) within 3" of battlefield center: 3 VP if no enemies within 3", OR 5 VP if no enemies within 6".'
+    },
+    {
+      id: 'a-tempting-target',
+      name: 'A Tempting Target',
+      fixedOk: false,
+      vpLow: 5,
+      vpHigh: 5,
+      tacticalOpts: [
+        { vp: 5, label: '+5 VP' }
+      ],
+      timing: 'End of your turn',
+      whenDrawn: 'Your opponent selects 1 objective (excl. home objectives) in No Man\'s Land as your Tempting Target.',
+      hint: 'Control your Tempting Target objective at the end of your turn → 5 VP.'
+    },
+    {
+      id: 'behind-enemy-lines',
+      name: 'Behind Enemy Lines',
+      fixedOk: false,
+      vpLow: 3,
+      vpHigh: 5,
+      tacticalOpts: [
+        { vp: 3, label: '+3 VP (1 Unit)' },
+        { vp: 5, label: '+5 VP (2+ Units)' }
+      ],
+      timing: 'End of your turn',
+      whenDrawn: 'Round 1: You may draw a new card and shuffle Behind Enemy Lines back into your deck.',
+      rd1OptionalRedraw: true,
+      hint: '3 VP for each friendly unit (excl. AIRCRAFT & Battle-shocked) wholly within your opponent\'s Deployment Zone (up to 5 VP max).'
+    },
+    {
+      id: 'burden-of-trust',
+      name: 'Burden of Trust',
+      fixedOk: false,
+      vpLow: 2,
+      vpHigh: 5,
+      tacticalOpts: [
+        { vp: 2, label: '+2 VP (1 Obj)' },
+        { vp: 4, label: '+4 VP (2 Obj)' },
+        { vp: 5, label: '+5 VP (3+ Obj)' }
+      ],
+      timing: 'End of opponent\'s turn (or Rd 5)',
+      whenDrawn: 'Start of turn / When drawn: pick friendly units on the battlefield to guard objectives they are within range of.',
+      hint: '2 VP for each objective still guarded (controlled & unit in range) at end of opponent\'s turn or Rd 5 (up to 5 VP max).'
+    }
   ];
 
   const QUICK_STRATS = [
@@ -75,16 +441,37 @@
       .replace(/"/g, '&quot;');
   }
 
-  function createPlayerState(name, faction, detachment) {
+  function normalizeDispositionId(val) {
+    const raw = String(val || '').toLowerCase().trim();
+    if (!raw) return 'take-and-hold';
+    // Battle Forge detachments can list comma-separated dispositions like "Priority Assets, Take and Hold" — match first valid one
+    const firstPart = raw.split(',')[0].trim();
+    const byId = FORCE_DISPOSITIONS.find((d) => d.id === firstPart || d.name.toLowerCase() === firstPart);
+    if (byId) return byId.id;
+    const partial = FORCE_DISPOSITIONS.find((d) => raw.includes(d.name.toLowerCase()) || raw.includes(d.id));
+    return partial ? partial.id : 'take-and-hold';
+  }
+
+  function resolvePrimaryMission(myDispId, oppDispId) {
+    const myD = FORCE_DISPOSITIONS.find((d) => d.id === normalizeDispositionId(myDispId)) || FORCE_DISPOSITIONS[0];
+    const oppId = normalizeDispositionId(oppDispId);
+    const primId = (myD.vs && myD.vs[oppId]) || 'battlefield-dominance';
+    return PRIMARY_MISSIONS.find((m) => m.id === primId) || PRIMARY_MISSIONS[0];
+  }
+
+  function createPlayerState(name, faction, detachment, dispositionId) {
     return {
       name: name || 'Player',
       faction: faction || 'Space Marines',
       detachment: detachment || 'Gladius Task Force',
+      forceDisposition: normalizeDispositionId(dispositionId || 'take-and-hold'),
       cp: 1,
       painted: true,
       secondaryMode: 'tactical', // 'tactical' | 'fixed'
       activeSecondaries: [], // array of SECONDARY_DECK ids (max 2)
       usedSecondaries: [], // already drawn/scored tactical card ids
+      fixedCardVp: {}, // { [cardId]: totalVpScored } (official 11th Ed 20 VP max per Fixed card)
+      newOrdersUsed: false, // Once per battle: 1 CP at end of Command Phase to swap 1 Tactical card
       rounds: [
         { primary: 0, secondary: 0 },
         { primary: 0, secondary: 0 },
@@ -97,12 +484,28 @@
     };
   }
 
+  const VALID_SEC_IDS = new Set(SECONDARY_DECK.map((c) => c.id));
+  const FIXED_SEC_IDS = new Set(SECONDARY_DECK.filter((c) => c.fixedOk).map((c) => c.id));
+
   function normalizePlayer(p, idx) {
-    const def = createPlayerState(`Player ${idx + 1}`, idx === 0 ? 'Space Marines' : 'Orks', idx === 0 ? 'Gladius Task Force' : 'War Horde');
+    const def = createPlayerState(
+      `Player ${idx + 1}`,
+      idx === 0 ? 'Space Marines' : 'Orks',
+      idx === 0 ? 'Gladius Task Force' : 'War Horde',
+      idx === 0 ? 'take-and-hold' : 'purge-the-foe'
+    );
     const merged = { ...def, ...(p || {}) };
+    merged.forceDisposition = normalizeDispositionId(merged.forceDisposition);
     if (merged.secondaryMode !== 'fixed') merged.secondaryMode = 'tactical';
     if (!Array.isArray(merged.activeSecondaries)) merged.activeSecondaries = [];
+    // Filter out any legacy retired 10th-Ed card IDs and enforce strict 11th-Ed 4-card Fixed legality
+    merged.activeSecondaries = merged.activeSecondaries.filter((id) =>
+      VALID_SEC_IDS.has(id) && (merged.secondaryMode !== 'fixed' || FIXED_SEC_IDS.has(id))
+    ).slice(0, 2);
     if (!Array.isArray(merged.usedSecondaries)) merged.usedSecondaries = [];
+    merged.usedSecondaries = merged.usedSecondaries.filter((id) => VALID_SEC_IDS.has(id));
+    if (!merged.fixedCardVp || typeof merged.fixedCardVp !== 'object') merged.fixedCardVp = {};
+    merged.newOrdersUsed = Boolean(merged.newOrdersUsed);
     if (!Array.isArray(merged.battleShockedUnits)) merged.battleShockedUnits = [];
     if (!Array.isArray(merged.rounds) || merged.rounds.length !== 5) merged.rounds = def.rounds;
     return merged;
@@ -113,11 +516,12 @@
       round: 1,
       phaseIdx: 0,
       activePlayer: 0,
-      primaryMissionId: 'take-and-hold',
-      missionName: '11th Ed Matched Play · Strike Force (2,000 pts)',
+      deploymentId: 'tipping-point',
+      primaryMissionId: 'immovable-object', // P1 Take and Hold vs P2 Purge the Foe
+      missionName: 'Chapter Approved 2026–27 · Strike Force (2,000 pts)',
       players: [
-        createPlayerState('Player 1 (Attacker)', 'Space Marines', 'Gladius Task Force'),
-        createPlayerState('Player 2 (Defender)', 'Orks', 'War Horde')
+        createPlayerState('Player 1 (Attacker)', 'Space Marines', 'Gladius Task Force', 'take-and-hold'),
+        createPlayerState('Player 2 (Defender)', 'Orks', 'War Horde', 'purge-the-foe')
       ],
       log: []
     };
@@ -125,8 +529,8 @@
 
   function computePlayerScore(player) {
     const rounds = Array.isArray(player && player.rounds) ? player.rounds : [];
-    const rawPrimary = rounds.reduce((s, r) => s + Math.max(0, Number(r && r.primary) || 0), 0);
-    const rawSecondary = rounds.reduce((s, r) => s + Math.max(0, Number(r && r.secondary) || 0), 0);
+    const rawPrimary = rounds.reduce((s, r) => s + Math.min(ROUND_VP_CAP, Math.max(0, Number(r && r.primary) || 0)), 0);
+    const rawSecondary = rounds.reduce((s, r) => s + Math.min(ROUND_VP_CAP, Math.max(0, Number(r && r.secondary) || 0)), 0);
     const primary = Math.min(PRIMARY_CAP, rawPrimary);
     const secondary = Math.min(SECONDARY_CAP, rawSecondary);
     const painted = player && player.painted ? PAINTED_BONUS : 0;
@@ -148,19 +552,23 @@
     const p2 = game.players[1];
     const s1 = computePlayerScore(p1);
     const s2 = computePlayerScore(p2);
-    const pm = PRIMARY_MISSIONS.find((m) => m.id === game.primaryMissionId);
+    const pm1 = resolvePrimaryMission(p1.forceDisposition, p2.forceDisposition);
+    const pm2 = resolvePrimaryMission(p2.forceDisposition, p1.forceDisposition);
+    const dep = DEPLOYMENTS.find((d) => d.id === game.deploymentId) || DEPLOYMENTS[0];
+    const d1 = FORCE_DISPOSITIONS.find((d) => d.id === p1.forceDisposition) || FORCE_DISPOSITIONS[0];
+    const d2 = FORCE_DISPOSITIONS.find((d) => d.id === p2.forceDisposition) || FORCE_DISPOSITIONS[0];
     const winner = s1.total > s2.total
       ? `${p1.name} Wins (+${s1.total - s2.total} VP)`
       : (s2.total > s1.total ? `${p2.name} Wins (+${s2.total - s1.total} VP)` : 'Draw');
     const lines = [
-      `🏆 Warhammer 40,000 (11th Ed) — Match Scoreboard`,
-      `${game.missionName || 'Matched Play'}${pm ? ` · Primary: ${pm.name}` : ''} · Round ${game.round}/5`,
+      `🏆 Warhammer 40,000 (11th Ed · Chapter Approved 2026–27) — Match Scoreboard`,
+      `${game.missionName || 'Chapter Approved 2026–27'} · Deployment: ${dep.name} · Round ${game.round}/5`,
       `Result: ${winner}`,
       '',
-      `• ${p1.name} (${p1.faction}${p1.detachment ? ` — ${p1.detachment}` : ''}): ${s1.total} VP [Primary ${s1.primary}/50 · Secondary ${s1.secondary}/40 (${p1.secondaryMode === 'fixed' ? 'Fixed' : 'Tactical'}) · Painted ${s1.painted}/10] · ${p1.cp} CP · Clock ${formatClock(p1.elapsedSec)}`,
-      `• ${p2.name} (${p2.faction}${p2.detachment ? ` — ${p2.detachment}` : ''}): ${s2.total} VP [Primary ${s2.primary}/50 · Secondary ${s2.secondary}/40 (${p2.secondaryMode === 'fixed' ? 'Fixed' : 'Tactical'}) · Painted ${s2.painted}/10] · ${p2.cp} CP · Clock ${formatClock(p2.elapsedSec)}`,
+      `• ${p1.name} (${p1.faction}${p1.detachment ? ` — ${p1.detachment}` : ''}) [${d1.name} → ${pm1.name}]: ${s1.total} VP [Primary ${s1.primary}/45 · Secondary ${s1.secondary}/45 (${p1.secondaryMode === 'fixed' ? 'Fixed' : 'Tactical'}) · Painted ${s1.painted}/10] · ${p1.cp} CP · Clock ${formatClock(p1.elapsedSec)}`,
+      `• ${p2.name} (${p2.faction}${p2.detachment ? ` — ${p2.detachment}` : ''}) [${d2.name} → ${pm2.name}]: ${s2.total} VP [Primary ${s2.primary}/45 · Secondary ${s2.secondary}/45 (${p2.secondaryMode === 'fixed' ? 'Fixed' : 'Tactical'}) · Painted ${s2.painted}/10] · ${p2.cp} CP · Clock ${formatClock(p2.elapsedSec)}`,
       '',
-      'Round-by-Round (Primary / Secondary):',
+      'Round-by-Round (Primary / Secondary — max 15/rd each):',
       ...Array.from({ length: 5 }, (_, i) => {
         const r1 = p1.rounds[i] || { primary: 0, secondary: 0 };
         const r2 = p2.rounds[i] || { primary: 0, secondary: 0 };
@@ -262,11 +670,12 @@
       const p2 = g.players[1];
       const s1 = computePlayerScore(p1);
       const s2 = computePlayerScore(p2);
-      const pm = PRIMARY_MISSIONS.find((m) => m.id === g.primaryMissionId);
+      const pm1 = resolvePrimaryMission(p1.forceDisposition, p2.forceDisposition);
+      const dep = DEPLOYMENTS.find((d) => d.id === g.deploymentId);
       const rec = {
         id: `m-${Date.now()}`,
         date: new Date().toISOString().slice(0, 10),
-        mission: pm ? pm.name : (g.missionName || 'Matched Play'),
+        mission: `${pm1.name}${dep ? ` (${dep.name})` : ''}`,
         round: g.round,
         p1Name: p1.name,
         p1Faction: p1.faction,
@@ -306,14 +715,17 @@
 
     _load() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
         if (!raw) return createDefaultGameState();
         const parsed = JSON.parse(raw);
         if (!parsed || !Array.isArray(parsed.players) || parsed.players.length !== 2) return createDefaultGameState();
+        const players = [normalizePlayer(parsed.players[0], 0), normalizePlayer(parsed.players[1], 1)];
+        const pm1 = resolvePrimaryMission(players[0].forceDisposition, players[1].forceDisposition);
         return {
           ...createDefaultGameState(),
           ...parsed,
-          players: [normalizePlayer(parsed.players[0], 0), normalizePlayer(parsed.players[1], 1)]
+          primaryMissionId: pm1.id,
+          players
         };
       } catch {
         return createDefaultGameState();
@@ -390,6 +802,18 @@
       this.render();
     }
 
+    _pickRandomTacticalFromDeck(p, extraExcludeIds) {
+      const blocked = new Set([...p.activeSecondaries, ...p.usedSecondaries, ...(extraExcludeIds || [])]);
+      // Official 11th Ed Rule: Defend Stronghold drawn in Round 1 MUST be shuffled back & redrawn!
+      let pool = SECONDARY_DECK.filter((c) => !blocked.has(c.id) && !(this.game.round === 1 && c.rd1AutoRedraw));
+      if (!pool.length) {
+        p.usedSecondaries = [];
+        pool = SECONDARY_DECK.filter((c) => !p.activeSecondaries.includes(c.id) && !(extraExcludeIds || []).includes(c.id) && !(this.game.round === 1 && c.rd1AutoRedraw));
+      }
+      if (!pool.length) return null;
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
     _drawTacticalCard(pi) {
       const p = this.game.players[pi];
       if (!p) return;
@@ -397,15 +821,9 @@
         this.onToast(`🃏 ${p.name} already has 2 active Tactical Secondaries (Score or Discard one first).`);
         return;
       }
-      const blocked = new Set([...p.activeSecondaries, ...p.usedSecondaries]);
-      let pool = SECONDARY_DECK.filter((c) => !blocked.has(c.id));
-      if (!pool.length) {
-        p.usedSecondaries = [];
-        pool = SECONDARY_DECK.filter((c) => !p.activeSecondaries.includes(c.id));
-      }
-      if (!pool.length) return;
+      const picked = this._pickRandomTacticalFromDeck(p, []);
+      if (!picked) return;
       this._pushUndo();
-      const picked = pool[Math.floor(Math.random() * pool.length)];
       p.activeSecondaries.push(picked.id);
       this._pushLog(`${p.name} drew Tactical Secondary: ${picked.name}`);
       this._save();
@@ -413,21 +831,85 @@
       this.onToast(`🃏 ${p.name} drew "${picked.name}"!`);
     }
 
+    _redrawSecondaryFree(pi, cardId, shuffleBack) {
+      const p = this.game.players[pi];
+      const oldCard = SECONDARY_DECK.find((c) => c.id === cardId);
+      if (!p || !oldCard || p.secondaryMode !== 'tactical') return;
+      const replacement = this._pickRandomTacticalFromDeck(p, [cardId]);
+      if (!replacement) return;
+      this._pushUndo();
+      p.activeSecondaries = p.activeSecondaries.filter((id) => id !== cardId);
+      if (!shuffleBack && !p.usedSecondaries.includes(cardId)) {
+        p.usedSecondaries.push(cardId);
+      }
+      p.activeSecondaries.push(replacement.id);
+      this._pushLog(`${p.name} redrew ${oldCard.name} (${shuffleBack ? 'shuffled back' : 'discarded'}) → drew ${replacement.name}`);
+      this._save();
+      this.render();
+      this.onToast(`🔄 ${p.name} swapped "${oldCard.name}" → "${replacement.name}"!`);
+    }
+
+    _newOrdersSwap(pi, cardId) {
+      const p = this.game.players[pi];
+      const oldCard = SECONDARY_DECK.find((c) => c.id === cardId);
+      if (!p || !oldCard || p.secondaryMode !== 'tactical') return;
+      if (p.newOrdersUsed) {
+        this.onToast(`⚠️ ${p.name} already used New Orders (Once per battle in 11th Ed).`);
+        return;
+      }
+      if ((Number(p.cp) || 0) < 1) {
+        this.onToast(`⚠️ ${p.name} needs 1 CP for New Orders.`);
+        return;
+      }
+      const replacement = this._pickRandomTacticalFromDeck(p, [cardId]);
+      if (!replacement) return;
+      this._pushUndo();
+      p.cp -= 1;
+      p.newOrdersUsed = true;
+      p.activeSecondaries = p.activeSecondaries.filter((id) => id !== cardId);
+      if (!p.usedSecondaries.includes(cardId)) p.usedSecondaries.push(cardId);
+      p.activeSecondaries.push(replacement.id);
+      this._pushLog(`${p.name} used New Orders (-1 CP): discarded ${oldCard.name} → drew ${replacement.name}`);
+      this._save();
+      this.render();
+      this.onToast(`⚡ New Orders (-1 CP): "${oldCard.name}" → "${replacement.name}"!`);
+    }
+
     _scoreSecondaryCard(pi, cardId, vp) {
       const p = this.game.players[pi];
       const card = SECONDARY_DECK.find((c) => c.id === cardId);
       if (!p || !card) return;
       const ri = Math.max(0, Math.min(4, (this.game.round || 1) - 1));
+      let addVp = vp;
+      if (p.secondaryMode === 'fixed') {
+        const curCardVp = Number((p.fixedCardVp || {})[cardId]) || 0;
+        const room = Math.max(0, FIXED_CARD_CAP - curCardVp);
+        if (room <= 0) {
+          this.onToast(`⚠️ "${card.name}" already reached the official 20 VP Fixed cap!`);
+          return;
+        }
+        addVp = Math.min(vp, room);
+      }
+      const curRdSec = Number(p.rounds[ri].secondary) || 0;
+      const rdRoom = Math.max(0, ROUND_VP_CAP - curRdSec);
+      if (rdRoom <= 0) {
+        this.onToast(`⚠️ Round ${ri + 1} Secondary VP is already at the official 15 VP/round cap!`);
+        return;
+      }
+      addVp = Math.min(addVp, rdRoom);
       this._pushUndo();
-      p.rounds[ri].secondary = Math.min(20, (Number(p.rounds[ri].secondary) || 0) + vp);
-      if (p.secondaryMode === 'tactical') {
+      p.rounds[ri].secondary = curRdSec + addVp;
+      if (p.secondaryMode === 'fixed') {
+        if (!p.fixedCardVp) p.fixedCardVp = {};
+        p.fixedCardVp[cardId] = (Number(p.fixedCardVp[cardId]) || 0) + addVp;
+      } else {
         p.activeSecondaries = p.activeSecondaries.filter((id) => id !== cardId);
         if (!p.usedSecondaries.includes(cardId)) p.usedSecondaries.push(cardId);
       }
-      this._pushLog(`${p.name} scored ${card.name} (+${vp} Secondary VP in Rd ${ri + 1})`);
+      this._pushLog(`${p.name} scored ${card.name} (+${addVp} Secondary VP in Rd ${ri + 1})`);
       this._save();
       this.render();
-      this.onToast(`✓ ${p.name} scored "${card.name}" (+${vp} VP)!`);
+      this.onToast(`✓ ${p.name} scored "${card.name}" (+${addVp} VP)!`);
     }
 
     _discardSecondaryForCp(pi, cardId, gainCp) {
@@ -436,7 +918,9 @@
       if (!p || !card) return;
       this._pushUndo();
       p.activeSecondaries = p.activeSecondaries.filter((id) => id !== cardId);
-      if (!p.usedSecondaries.includes(cardId)) p.usedSecondaries.push(cardId);
+      if (p.secondaryMode === 'tactical' && !p.usedSecondaries.includes(cardId)) {
+        p.usedSecondaries.push(cardId);
+      }
       if (gainCp) {
         p.cp = Math.min(20, (Number(p.cp) || 0) + 1);
         this._pushLog(`${p.name} discarded ${card.name} (+1 CP → ${p.cp} CP)`);
@@ -579,6 +1063,21 @@
           this._drawTacticalCard(parseInt(drawBtn.dataset.sbDrawSec, 10));
           return;
         }
+        const redrawBtn = e.target.closest('[data-sb-redraw-sec]');
+        if (redrawBtn) {
+          const pi = parseInt(redrawBtn.dataset.sbP, 10);
+          const cid = redrawBtn.dataset.sbRedrawSec;
+          const shuffleBack = redrawBtn.dataset.sbShuffle === '1';
+          this._redrawSecondaryFree(pi, cid, shuffleBack);
+          return;
+        }
+        const newOrdBtn = e.target.closest('[data-sb-new-orders]');
+        if (newOrdBtn) {
+          const pi = parseInt(newOrdBtn.dataset.sbP, 10);
+          const cid = newOrdBtn.dataset.sbNewOrders;
+          this._newOrdersSwap(pi, cid);
+          return;
+        }
         const scoreSecBtn = e.target.closest('[data-sb-score-sec]');
         if (scoreSecBtn) {
           const pi = parseInt(scoreSecBtn.dataset.sbP, 10);
@@ -604,8 +1103,7 @@
           const p = g.players[pi];
           if (p && p.rounds[ri]) {
             this._pushUndo();
-            const maxRound = kind === 'primary' ? 15 : 20;
-            p.rounds[ri][kind] = Math.max(0, Math.min(maxRound, (Number(p.rounds[ri][kind]) || 0) + delta));
+            p.rounds[ri][kind] = Math.max(0, Math.min(ROUND_VP_CAP, (Number(p.rounds[ri][kind]) || 0) + delta));
             this._save();
             this.render();
           }
@@ -636,10 +1134,15 @@
             p.name = info.name || p.name;
             p.faction = info.faction || p.faction;
             p.detachment = info.detachment || '';
-            this._pushLog(`Loaded "${p.name}" (${p.faction}) into Player ${pi + 1}`);
+            if (info.forceDisposition) {
+              p.forceDisposition = normalizeDispositionId(info.forceDisposition);
+            }
+            const pm1 = resolvePrimaryMission(g.players[0].forceDisposition, g.players[1].forceDisposition);
+            g.primaryMissionId = pm1.id;
+            this._pushLog(`Loaded "${p.name}" (${p.faction} · ${FORCE_DISPOSITIONS.find((d) => d.id === p.forceDisposition).name}) into Player ${pi + 1}`);
             this._save();
             this.render();
-            this.onToast(`🛡️ Loaded "${p.name}" into Player ${pi + 1}!`);
+            this.onToast(`🛡️ Loaded "${p.name}" + Force Disposition into Player ${pi + 1}!`);
           }
           return;
         }
@@ -673,7 +1176,7 @@
         if (e.target.closest('#btnSbCopyReport')) {
           const txt = formatMatchReportText(g);
           if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            navigator.clipboard.writeText(txt).then(() => this.onToast('📋 Copied 40K Match Report to clipboard!')).catch(() => {});
+            navigator.clipboard.writeText(txt).then(() => this.onToast('📋 Copied 11th Ed Match Report to clipboard!')).catch(() => {});
           } else {
             this.onToast('Match report generated.');
           }
@@ -685,17 +1188,32 @@
           this.game = createDefaultGameState();
           this._save();
           this.render();
-          this.onToast('↺ Started a fresh 5-Round 11th Edition Game!');
+          this.onToast('↺ Started a fresh 5-Round Chapter Approved 2026–27 Game!');
         }
       });
 
       this.container.addEventListener('change', (e) => {
         const g = this.game;
-        if (e.target.id === 'selSbPrimaryMission') {
+        if (e.target.id === 'selSbDeployment') {
           this._pushUndo();
-          g.primaryMissionId = e.target.value;
+          g.deploymentId = e.target.value;
           this._save();
           this.render();
+          return;
+        }
+        const fdSel = e.target.closest('[data-sb-fd]');
+        if (fdSel) {
+          const pi = parseInt(fdSel.dataset.sbFd, 10);
+          if (g.players[pi]) {
+            this._pushUndo();
+            g.players[pi].forceDisposition = normalizeDispositionId(fdSel.value);
+            const pm1 = resolvePrimaryMission(g.players[0].forceDisposition, g.players[1].forceDisposition);
+            g.primaryMissionId = pm1.id;
+            const myPm = resolvePrimaryMission(g.players[pi].forceDisposition, g.players[1 - pi].forceDisposition);
+            this._pushLog(`${g.players[pi].name} selected Force Disposition → Primary Mission: ${myPm.name}`);
+            this._save();
+            this.render();
+          }
           return;
         }
         if (e.target.id === 'inpSbMission') {
@@ -708,7 +1226,7 @@
           const pi = parseInt(addFixedSel.dataset.sbAddFixed, 10);
           const cid = addFixedSel.value;
           const p = g.players[pi];
-          if (p && cid && !p.activeSecondaries.includes(cid) && p.activeSecondaries.length < 2) {
+          if (p && cid && FIXED_SEC_IDS.has(cid) && !p.activeSecondaries.includes(cid) && p.activeSecondaries.length < 2) {
             this._pushUndo();
             p.activeSecondaries.push(cid);
             const card = SECONDARY_DECK.find((c) => c.id === cid);
@@ -754,7 +1272,7 @@
       const s0 = computePlayerScore(g.players[0]);
       const s1 = computePlayerScore(g.players[1]);
       const curPhase = PHASES[g.phaseIdx] || PHASES[0];
-      const curMission = PRIMARY_MISSIONS.find((m) => m.id === g.primaryMissionId) || PRIMARY_MISSIONS[0];
+      const curDep = DEPLOYMENTS.find((d) => d.id === g.deploymentId) || DEPLOYMENTS[0];
       const factions = this.getFactions();
       this._syncBadge();
 
@@ -762,50 +1280,71 @@
         const isFixed = p.secondaryMode === 'fixed';
         const cards = (p.activeSecondaries || []).map((id) => SECONDARY_DECK.find((c) => c.id === id)).filter(Boolean);
         const fixedChoices = SECONDARY_DECK.filter((c) => c.fixedOk && !p.activeSecondaries.includes(c.id));
+        const remDeck = SECONDARY_DECK.length - (p.usedSecondaries || []).length - cards.length;
         return `
           <div class="sb-sec-deck">
             <div class="sb-sec-head">
-              <span class="sb-mini-lbl">🃏 Secondary Mission Deck</span>
+              <span class="sb-mini-lbl">🃏 11th Ed Secondary Deck (${isFixed ? '4 Official Fixed' : `${Math.max(0, remDeck)}/${SECONDARY_DECK.length} Left`})</span>
               <div class="sb-sec-mode-group">
-                <button type="button" class="preset-pill ${!isFixed ? 'active-pill' : ''}" data-sb-p="${pi}" data-sb-sec-mode="tactical">Tactical</button>
-                <button type="button" class="preset-pill ${isFixed ? 'active-pill' : ''}" data-sb-p="${pi}" data-sb-sec-mode="fixed">Fixed</button>
+                <button type="button" class="preset-pill ${!isFixed ? 'active-pill' : ''}" data-sb-p="${pi}" data-sb-sec-mode="tactical">Tactical (18)</button>
+                <button type="button" class="preset-pill ${isFixed ? 'active-pill' : ''}" data-sb-p="${pi}" data-sb-sec-mode="fixed">Fixed (4)</button>
               </div>
               ${!isFixed
                 ? `<button type="button" class="btn btn-xs btn-primary" data-sb-draw-sec="${pi}" ${cards.length >= 2 ? 'disabled' : ''}>🃏 Draw Card (${cards.length}/2)</button>`
                 : (cards.length < 2
                   ? `<select class="sb-fixed-sel" data-sb-add-fixed="${pi}" aria-label="Pick Fixed Secondary">
                        <option value="">＋ Pick Fixed Secondary (${cards.length}/2)…</option>
-                       ${fixedChoices.map((c) => `<option value="${esc(c.id)}">${esc(c.name)} (${c.vpLow}${c.vpHigh !== c.vpLow ? `–${c.vpHigh}` : ''} VP)</option>`).join('')}
+                       ${fixedChoices.map((c) => `<option value="${esc(c.id)}">${esc(c.name)} (${(c.fixedOpts || []).map((o) => o.vp).join('/')} VP · Max 20)</option>`).join('')}
                      </select>`
                   : `<span class="sb-mini-lbl" style="color:var(--success);">2/2 Fixed Locked</span>`)}
             </div>
             ${cards.length ? `
               <div class="sb-sec-cards">
-                ${cards.map((c) => `
-                  <div class="sb-sec-card">
-                    <div class="sb-sec-card-top">
-                      <strong>${esc(c.name)}</strong>
-                      <div class="sb-sec-card-btns">
-                        <button type="button" class="btn btn-xs btn-primary" data-sb-p="${pi}" data-sb-score-sec="${esc(c.id)}" data-sb-vp-val="${c.vpLow}">✓ +${c.vpLow} VP</button>
-                        ${c.vpHigh !== c.vpLow ? `<button type="button" class="btn btn-xs btn-primary" data-sb-p="${pi}" data-sb-score-sec="${esc(c.id)}" data-sb-vp-val="${c.vpHigh}">✓ +${c.vpHigh} VP</button>` : ''}
-                        ${!isFixed
-                          ? `<button type="button" class="btn btn-xs" data-sb-p="${pi}" data-sb-disc-sec="${esc(c.id)}" data-sb-gain-cp="1" title="Discard at end of turn for +1 CP">♻ +1 CP</button>`
-                          : `<button type="button" class="btn btn-xs" data-sb-p="${pi}" data-sb-disc-sec="${esc(c.id)}" data-sb-gain-cp="0" title="Remove Fixed card">✕</button>`}
+                ${cards.map((c) => {
+                  const opts = isFixed ? (c.fixedOpts || [{ vp: c.vpLow, label: `+${c.vpLow} VP` }]) : (c.tacticalOpts || [{ vp: c.vpHigh, label: `+${c.vpHigh} VP` }]);
+                  const fixedEarned = isFixed ? (Number((p.fixedCardVp || {})[c.id]) || 0) : 0;
+                  const canFreeRedraw = !isFixed && (
+                    (g.round === 1 && (c.rd1OptionalRedraw || c.rd1AutoRedraw)) ||
+                    Boolean(c.redrawable) ||
+                    (c.conflictCardId && p.activeSecondaries.includes(c.conflictCardId))
+                  );
+                  const freeShuffleBack = Boolean((g.round === 1 && (c.rd1OptionalRedraw || c.rd1AutoRedraw)) || c.conflictCardId);
+                  return `
+                    <div class="sb-sec-card">
+                      <div class="sb-sec-card-top">
+                        <div class="sb-sec-title-wrap">
+                          <strong>${esc(c.name)}</strong>
+                          <span class="sb-sec-badge ${c.fixedOk ? 'dual' : 'tac'}">${c.fixedOk ? 'FIXED / TACTICAL' : 'TACTICAL'}</span>
+                          ${isFixed ? `<span class="sb-fixed-cap-pill ${fixedEarned >= FIXED_CARD_CAP ? 'capped' : ''}">${fixedEarned}/${FIXED_CARD_CAP} VP</span>` : ''}
+                        </div>
+                        <div class="sb-sec-card-btns">
+                          ${opts.map((o) => `<button type="button" class="btn btn-xs btn-primary" data-sb-p="${pi}" data-sb-score-sec="${esc(c.id)}" data-sb-vp-val="${o.vp}" ${isFixed && fixedEarned >= FIXED_CARD_CAP ? 'disabled' : ''}>✓ ${esc(o.label)}</button>`).join('')}
+                          ${canFreeRedraw ? `<button type="button" class="btn btn-xs" data-sb-p="${pi}" data-sb-redraw-sec="${esc(c.id)}" data-sb-shuffle="${freeShuffleBack ? '1' : '0'}" title="${esc(c.whenDrawn || 'Official When Drawn redraw rule')}">🔄 Free Redraw</button>` : ''}
+                          ${!isFixed && !p.newOrdersUsed ? `<button type="button" class="btn btn-xs" data-sb-p="${pi}" data-sb-new-orders="${esc(c.id)}" title="Once per battle (End of Command Phase): spend 1 CP to discard & draw a new Tactical card">⚡ New Orders (-1 CP)</button>` : ''}
+                          ${!isFixed
+                            ? `<button type="button" class="btn btn-xs" data-sb-p="${pi}" data-sb-disc-sec="${esc(c.id)}" data-sb-gain-cp="1" title="Discard at end of your turn for +1 CP">♻ +1 CP</button>`
+                            : `<button type="button" class="btn btn-xs" data-sb-p="${pi}" data-sb-disc-sec="${esc(c.id)}" data-sb-gain-cp="0" title="Remove Fixed card">✕</button>`}
+                        </div>
                       </div>
+                      <div class="sb-sec-card-hint"><em>${esc(c.timing)}:</em> ${esc(c.hint)}</div>
+                      ${c.whenDrawn ? `<div class="sb-sec-when-drawn"><strong>When Drawn:</strong> ${esc(c.whenDrawn)}</div>` : ''}
                     </div>
-                    <div class="sb-sec-card-hint">${esc(c.hint)}</div>
-                  </div>
-                `).join('')}
+                  `;
+                }).join('')}
               </div>
-            ` : `<div class="sb-sec-empty">${isFixed ? 'Select up to 2 Fixed Secondary missions above to track all game.' : 'Tap <strong>Draw Card</strong> to draw up to 2 Tactical Secondary cards (score into Rd ' + g.round + ' or discard for +1 CP).'}</div>`}
+            ` : `<div class="sb-sec-empty">${isFixed ? 'Select 2 of the <strong>4 official Fixed Secondary missions</strong> above (max 20 VP each · 45 VP Secondary total).' : 'Tap <strong>Draw Card</strong> to draw up to 2 cards from the <strong>18-card Chapter Approved 2026–27</strong> Tactical deck (score into Rd ' + g.round + ' or discard for +1 CP).'}</div>`}
           </div>
         `;
       };
 
       const renderPlayerCard = (p, pi, sc, oppSc) => {
+        const opp = g.players[1 - pi];
         const isActive = g.activePlayer === pi;
         const isLeading = sc.total > oppSc.total;
         const fCol = this.getFactionColor(p.faction);
+        const myFd = FORCE_DISPOSITIONS.find((d) => d.id === p.forceDisposition) || FORCE_DISPOSITIONS[0];
+        const oppFd = FORCE_DISPOSITIONS.find((d) => d.id === opp.forceDisposition) || FORCE_DISPOSITIONS[0];
+        const myPrim = resolvePrimaryMission(p.forceDisposition, opp.forceDisposition);
         return `
           <article class="sb-player-card ${isActive ? 'is-turn' : ''}" style="--sb-col:${fCol};">
             <div class="sb-card-top">
@@ -816,13 +1355,26 @@
                     ${factions.map((f) => `<option value="${esc(f)}" ${f === p.faction ? 'selected' : ''}>${esc(f)}</option>`).join('')}
                   </select>
                   <input type="text" class="sb-det-inp" data-sb-det="${pi}" value="${esc(p.detachment || '')}" placeholder="Detachment…" aria-label="Player ${pi + 1} Detachment" />
-                  <button type="button" class="btn btn-xs" data-sb-load-bf="${pi}" title="Fill from your active Battle Forge army">🛡️ Load Army</button>
+                  <button type="button" class="btn btn-xs" data-sb-load-bf="${pi}" title="Fill faction, detachment & Force Disposition from your active Battle Forge army">🛡️ Load Army</button>
                 </div>
               </div>
               <div class="sb-total-box ${isLeading ? 'leading' : ''}">
                 <div class="sb-total-num">${sc.total}</div>
                 <div class="sb-total-lbl">TOTAL VP</div>
               </div>
+            </div>
+
+            <!-- Official 11th Ed Asymmetric Force Disposition & Auto-Resolved Primary Mission -->
+            <div class="sb-primary-card">
+              <div class="sb-fd-row">
+                <span class="sb-mini-lbl">🎯 Force Disposition:</span>
+                <select class="sb-fd-sel" data-sb-fd="${pi}" aria-label="Player ${pi + 1} Force Disposition">
+                  ${FORCE_DISPOSITIONS.map((d) => `<option value="${esc(d.id)}" ${d.id === myFd.id ? 'selected' : ''}>${d.icon} ${esc(d.name)}</option>`).join('')}
+                </select>
+                <span class="sb-prim-arrow">vs ${oppFd.icon} ${esc(oppFd.name)} →</span>
+                <strong class="sb-prim-name">${esc(myPrim.name)}</strong>
+              </div>
+              <div class="sb-prim-summary">${esc(myPrim.summary)}</div>
             </div>
 
             <div class="sb-status-strip">
@@ -837,7 +1389,7 @@
                 <button type="button" class="btn btn-xs btn-primary" data-sb-p="${pi}" data-sb-cp="1">+</button>
               </div>
               <button type="button" class="toggle-chip ${p.painted ? 'on' : ''}" data-sb-painted="${pi}" style="padding:3px 8px;font-size:11px;">
-                <span class="dot"></span> 🎨 Painted (+10)
+                <span class="dot"></span> 🎨 Battle Ready (+10)
               </button>
             </div>
 
@@ -851,17 +1403,17 @@
               `).join('')}
             </div>
 
-            <!-- Tactical / Fixed Secondary Mission Deck -->
+            <!-- Official 18-Card Chapter Approved 2026–27 Secondary Deck -->
             ${renderSecondaryDeckBox(p, pi)}
 
-            <!-- Round-by-Round Primary (max 50) & Secondary (max 40) Grid -->
+            <!-- Round-by-Round Primary (max 45, 15/rd) & Secondary (max 45, 15/rd) Grid -->
             <div class="sb-vp-table-wrap">
               <table class="sb-vp-table">
                 <thead>
                   <tr>
                     <th>Rd</th>
-                    <th>Primary (Max 50: <b>${sc.primary}</b>/50)</th>
-                    <th>Secondary (Max 40: <b>${sc.secondary}</b>/40)</th>
+                    <th>Primary (Max 45: <b>${sc.primary}</b>/45)</th>
+                    <th>Secondary (Max 45: <b>${sc.secondary}</b>/45)</th>
                     <th>Rd Tot</th>
                   </tr>
                 </thead>
@@ -921,7 +1473,7 @@
           return `
             <div class="sb-hist-empty">
               <strong>📈 No saved games yet!</strong>
-              <p>Track a live match on the <strong>📊 Live Match</strong> tab and click <strong>💾 Save Match</strong> to build your personal 40K Win Rate, Faction/Detachment stats &amp; Opponent Matchup History (100% offline).</p>
+              <p>Track a live match on the <strong>📊 Live Scoreboard</strong> tab and click <strong>💾 Save Match</strong> to build your personal 40K Win Rate, Faction/Detachment stats &amp; Opponent Matchup History (100% offline).</p>
             </div>
           `;
         }
@@ -1012,14 +1564,14 @@
           ${this.subView === 'map' ? `<div id="sbTabletopMapRoot"></div>` : (this.subView === 'roller' ? `<div id="sbFastRollerRoot"></div>` : (this.subView === 'history' ? renderHistoryHTML() : `
           <div class="sb-header">
             <div class="sb-head-left">
-              <h2 class="card-title" style="margin:0;">🏆 Live Game-Day Tabletop Scoreboard <span class="edition-pill">11th Ed</span></h2>
+              <h2 class="card-title" style="margin:0;">🏆 Live Game-Day Tabletop Scoreboard <span class="edition-pill">CA 2026–27 · 11th Ed</span></h2>
               <div class="sb-mission-row">
-                <select id="selSbPrimaryMission" class="sb-primary-sel" aria-label="Primary Mission">
-                  ${PRIMARY_MISSIONS.map((m) => `<option value="${esc(m.id)}" ${m.id === curMission.id ? 'selected' : ''}>🎯 Primary: ${esc(m.name)}</option>`).join('')}
+                <select id="selSbDeployment" class="sb-primary-sel" aria-label="Official 11th Ed Deployment">
+                  ${DEPLOYMENTS.map((d) => `<option value="${esc(d.id)}" ${d.id === curDep.id ? 'selected' : ''}>🗺️ Deployment: ${esc(d.name)}</option>`).join('')}
                 </select>
                 <input type="text" id="inpSbMission" class="sb-mission-inp" value="${esc(g.missionName || '')}" aria-label="Mission Name" />
               </div>
-              <div class="sb-primary-note"><strong>${esc(curMission.name)}:</strong> ${esc(curMission.summary)}</div>
+              <div class="sb-primary-note"><strong>Official 11th Ed Chapter Approved 2026–27:</strong> 45 Primary (max 15/rd) + 45 Secondary (max 15/rd · 20/Fixed card) + 10 Battle Ready = 100 VP. Pick each player's <strong>Force Disposition</strong> below to auto-resolve both asymmetric Primary Missions!</div>
             </div>
             <div class="sb-head-actions">
               <button type="button" id="btnSbToggleClock" class="btn btn-sm ${this.timerRunning ? 'btn-primary' : ''}">
@@ -1106,12 +1658,18 @@
     ScoreboardController,
     PRIMARY_CAP,
     SECONDARY_CAP,
+    ROUND_VP_CAP,
+    FIXED_CARD_CAP,
     PAINTED_BONUS,
     MAX_TOTAL_VP,
     PHASES,
+    DEPLOYMENTS,
+    FORCE_DISPOSITIONS,
     PRIMARY_MISSIONS,
     SECONDARY_DECK,
     QUICK_STRATS,
+    normalizeDispositionId,
+    resolvePrimaryMission,
     createPlayerState,
     createDefaultGameState,
     computePlayerScore,

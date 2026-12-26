@@ -7915,8 +7915,8 @@
           const url = `${getShareBaseUrl()}?v=scoreboard`;
           shareUrlOrCopy(
             url,
-            '40K Live Game-Day Tabletop Scoreboard — 11th Edition',
-            'Track CP, Primary/Secondary VP (50/40/10 = 100), Rounds 1–5 & chess clock timers right on your phone:',
+            '40K Live Game-Day Tabletop Scoreboard — 11th Edition (Chapter Approved 2026–27)',
+            'Track CP, Force Dispositions, 18 Tactical/Fixed Secondaries, Primary/Secondary VP (45/45/10 = 100), Rounds 1–5 & chess clocks right on your phone:',
             '🔗 Copied phone-ready link to Live 40K Scoreboard!'
           );
         } else if (state.appView === 'meta') {
@@ -8353,11 +8353,14 @@
         const army = state.armyBuilder.getActiveArmy();
         if (!army) return null;
         let detName = '';
+        let forceDisposition = '';
         if (window.W40K_ARMY_BUILDER && typeof window.W40K_ARMY_BUILDER.getSelectedDetachments === 'function') {
           const dets = window.W40K_ARMY_BUILDER.getSelectedDetachments(army, CODEX) || [];
           detName = dets.map((d) => d.name).join(' + ');
+          const firstWithFd = dets.find((d) => d && d.forceDisposition);
+          if (firstWithFd) forceDisposition = firstWithFd.forceDisposition;
         }
-        return { name: army.name, faction: army.faction, detachment: detName };
+        return { name: army.name, faction: army.faction, detachment: detName, forceDisposition };
       },
       getArmyTokens: () => {
         if (!state.armyBuilder || typeof state.armyBuilder.getActiveArmy !== 'function') return [];
