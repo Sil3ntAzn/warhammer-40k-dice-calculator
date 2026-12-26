@@ -1510,10 +1510,32 @@
     'nec-cryptothrall':        { label: 'Necron Cryptothralls (Scouring Claws)',  heightMm: 40,  sprite: 'assets/sprites/nec-cryptothrall.png',      proj: 'gauss',       p: '#475569', s: '#1e293b', t: '#10b981', g: '#22c55e', draw: (u) => drawNecronChassis(u, {}) },
     'gsc-metamorph':           { label: 'Genestealer Cults Hybrid Metamorph',     heightMm: 40,  sprite: 'assets/sprites/gsc-metamorph.png',         proj: 'bio',         p: '#581c87', s: '#334155', t: '#c084fc', g: '#e879f9', draw: (u) => drawLightInfantry(u, {}) },
     'gsc-biophagus':           { label: 'Genestealer Cults Biophagus',            heightMm: 42,  sprite: 'assets/sprites/gsc-biophagus.png',         proj: 'acidflamer',  p: '#d6d3d1', s: '#334155', t: '#22c55e', g: '#22c55e', draw: (u) => drawLightInfantry(u, {}) },
-    'csm-predator-destructor': { label: 'Chaos Predator Destructor (Autocannon)', heightMm: 78,  sprite: 'assets/sprites/csm-predator-destructor.png',proj: 'autocannon', p: '#18181b', s: '#334155', t: '#eab308', g: '#f59e0b', draw: (u) => drawTankChassis(u, { hull: '#18181b' }) }
+    'csm-predator-destructor': { label: 'Chaos Predator Destructor (Autocannon)', heightMm: 78,  sprite: 'assets/sprites/csm-predator-destructor.png',proj: 'autocannon', p: '#18181b', s: '#334155', t: '#eab308', g: '#f59e0b', draw: (u) => drawTankChassis(u, { hull: '#18181b' }) },
+
+    // Sheet 63: Custodes Venatari, BA Death Company Jump, SM Assault Term / Arjac / Victrix & Ork Specialists (9)
+    'custodes-venatari':       { label: 'Adeptus Custodes Venatari Custodian',    heightMm: 56,  sprite: 'assets/sprites/custodes-venatari.png',     proj: 'bolter',      p: '#d97706', s: '#991b1b', t: '#fef08a', g: '#facc15', draw: (u) => drawCustodian(u) },
+    'ba-death-company-jump':   { label: 'Blood Angels Death Company Jump Marine', heightMm: 54,  sprite: 'assets/sprites/ba-death-company-jump.png', proj: 'bolter',      p: '#18181b', s: '#dc2626', t: '#e2e8f0', g: '#ef4444', draw: (u) => drawPowerArmourMarine(u, { weapon: 'chainsword', glowHex: '#ef4444' }) },
+    'sm-assault-terminator':   { label: 'Space Marine Assault Terminator',        heightMm: 50,  sprite: 'assets/sprites/sm-assault-terminator.png', proj: 'bolter',      p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawPowerArmourMarine(u, { gravis: true, weapon: 'shield-sword', glowHex: '#38bdf8' }) },
+    'sw-arjac-rockfist':       { label: 'Space Wolves Arjac Rockfist',            heightMm: 52,  sprite: 'assets/sprites/sw-arjac-rockfist.png',     proj: 'bolter',      p: '#64748b', s: '#78350f', t: '#eab308', g: '#38bdf8', draw: (u) => drawPowerArmourMarine(u, { gravis: true, weapon: 'shield-sword', glowHex: '#38bdf8' }) },
+    'sm-victrix-guard':        { label: 'Ultramarines Victrix Honour Guard',      heightMm: 48,  sprite: 'assets/sprites/sm-victrix-guard.png',      proj: 'bolter',      p: '#2563eb', s: '#991b1b', t: '#eab308', g: '#38bdf8', draw: (u) => drawPowerArmourMarine(u, { weapon: 'shield-sword', glowHex: '#38bdf8' }) },
+    'ork-big-mek-sag':         { label: 'Ork Big Mek with Shokk Attack Gun',      heightMm: 54,  sprite: 'assets/sprites/ork-big-mek-sag.png',       proj: 'psychic',     p: '#4d7c0f', s: '#334155', t: '#eab308', g: '#a855f7', draw: (u) => drawOrkModel(u, { boss: true }) },
+    'ork-beastboss':           { label: 'Ork Beastboss Warlord',                  heightMm: 58,  sprite: 'assets/sprites/ork-beastboss.png',         proj: 'bolter',      p: '#4d7c0f', s: '#78350f', t: '#e7e5e4', g: '#ef4444', draw: (u) => drawOrkModel(u, { boss: true }) },
+    'ork-snikrot':             { label: 'Ork Boss Snikrot (Kommando)',            heightMm: 46,  sprite: 'assets/sprites/ork-snikrot.png',           proj: 'bolter',      p: '#4d7c0f', s: '#1e293b', t: '#dc2626', g: '#ef4444', draw: (u) => drawOrkModel(u, { boss: true }) },
+    'ork-tankbustas':          { label: 'Ork Tankbusta (Rokkit Launcha)',         heightMm: 44,  sprite: 'assets/sprites/ork-tankbustas.png',        proj: 'artillery',   p: '#4d7c0f', s: '#334155', t: '#dc2626', g: '#f97316', draw: (u) => drawOrkModel(u, {}) },
+
+    // Sheet 64: Chaos Venomcrawler/Warpsmith, TS Sekhetar, Harlequins, Drukhari Lelith & Votann Kahl (9)
+    'csm-venomcrawler':        { label: 'Chaos Space Marines Venomcrawler',       heightMm: 95,  sprite: 'assets/sprites/csm-venomcrawler.png',      proj: 'autocannon',  p: '#18181b', s: '#7f1d1d', t: '#d97706', g: '#f97316', draw: (u) => drawDaemonPrimarch(u, { glowHex: '#f97316', blade: '#ef4444' }) },
+    'csm-warpsmith':           { label: 'Chaos Space Marines Warpsmith',          heightMm: 50,  sprite: 'assets/sprites/csm-warpsmith.png',         proj: 'melta',       p: '#18181b', s: '#334155', t: '#d97706', g: '#f97316', draw: (u) => drawPowerArmourMarine(u, { chaos: true, weapon: 'melta', glowHex: '#f97316' }) },
+    'ts-sekhetar-robot':       { label: 'Thousand Sons Sekhetar Robot',           heightMm: 78,  sprite: 'assets/sprites/ts-sekhetar-robot.png',     proj: 'warpflamer',  p: '#1d4ed8', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawDreadnoughtChassis(u, {}) },
+    'ael-harlequin-solitaire': { label: 'Aeldari Harlequin Solitaire',            heightMm: 46,  sprite: 'assets/sprites/ael-harlequin-solitaire.png',proj: 'psychic',    p: '#b91c1c', s: '#18181b', t: '#c084fc', g: '#a855f7', draw: (u) => drawLightInfantry(u, { eldar: true }) },
+    'ael-death-jester':        { label: 'Aeldari Harlequin Death Jester',         heightMm: 46,  sprite: 'assets/sprites/ael-death-jester.png',      proj: 'shuriken',    p: '#18181b', s: '#581c87', t: '#e7e5e4', g: '#a855f7', draw: (u) => drawLightInfantry(u, { eldar: true }) },
+    'ael-shadowseer':          { label: 'Aeldari Harlequin Shadowseer',           heightMm: 48,  sprite: 'assets/sprites/ael-shadowseer.png',        proj: 'psychic',     p: '#4338ca', s: '#1e1b4b', t: '#eab308', g: '#38bdf8', draw: (u) => drawLightInfantry(u, { eldar: true }) },
+    'ael-starweaver':          { label: 'Aeldari Harlequin Starweaver Skiff',     heightMm: 76,  sprite: 'assets/sprites/ael-starweaver.png',        proj: 'shuriken',    p: '#dc2626', s: '#18181b', t: '#eab308', g: '#facc15', draw: (u) => drawGladiatorHoverTank(u) },
+    'dru-lelith-hesperax':     { label: 'Drukhari Lelith Hesperax',               heightMm: 44,  sprite: 'assets/sprites/dru-lelith-hesperax.png',   proj: 'shuriken',    p: '#18181b', s: '#991b1b', t: '#d97706', g: '#ef4444', draw: (u) => drawLightInfantry(u, { eldar: true }) },
+    'lov-kahl':                { label: 'Leagues of Votann Kâhl',                 heightMm: 42,  sprite: 'assets/sprites/lov-kahl.png',              proj: 'plasma',      p: '#0f766e', s: '#334155', t: '#f97316', g: '#f97316', draw: (u) => drawPowerArmourMarine(u, { gravis: true, weapon: 'plasma', glowHex: '#f97316' }) }
   };
 
-  const SPRITE_ASSET_VER = '2.0.0';
+  const SPRITE_ASSET_VER = '2.1.1';
 
   let svgCounter = 0;
 

@@ -613,9 +613,9 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 166 
     assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
   }
 
-  // Verify ALL 547 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  // Verify ALL 565 HD-2D PNG sprite files exist on disk with valid PNG signatures
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 547, `Expected 547 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 565, `Expected 565 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const key of catalogKeys) {
     const m = MODELS.MODEL_CATALOG[key];
     const p = path.join(PROJECT_ROOT, m.sprite);
@@ -983,8 +983,8 @@ test('Verbatim 11th Ed Core Rules: Dual-Unit Cover/Stealth, Anti-Monster/Vehicle
 test('Strict Sprite Archetype & Scale Integrity Across All 1,010 Units (Zero Aircraft-as-Dreadnought / Tank-as-Walker / Infantry-as-Vehicle Mismatches)', () => {
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   const airKeys = new Set(['custodes-dropship', 'sm-gunship', 'sm-thunderhawk', 'sm-stormhawk', 'sm-stormtalon', 'dw-corvus-blackstar', 'am-valkyrie', 'chaos-heldrake', 'admech-archaeopter', 'ork-dakkajet', 'aeldari-jetfighter', 'dru-jetfighter', 'tau-aircraft', 'tau-manta', 'necron-scythe', 'tyr-harpy', 'tyr-hive-crone', 'tyr-harridan']);
-  const tankKeys = new Set(['custodes-grav-tank', 'sm-land-raider', 'sm-astraeus', 'gladiator-tank', 'sm-razorback', 'sm-storm-speeder-hailstrike', 'sm-storm-speeder-hammerstrike', 'sm-storm-speeder-thunderstrike', 'da-darkshroud', 'sororitas-tank', 'as-exorcist', 'as-immolator', 'chaos-tank', 'csm-predator', 'csm-predator-destructor', 'csm-vindicator', 'csm-land-raider', 'dg-plagueburst', 'dg-blight-hauler', 'admech-dunecrawler', 'ork-battlewagon', 'ork-kill-rig', 'ork-hunta-rig', 'aeldari-grav-tank', 'ael-fire-prism', 'ael-night-spinner', 'ael-wave-serpent', 'dru-raider', 'dru-venom', 'tau-hammerhead', 'tau-piranha', 'necron-monolith', 'doomsday-ark', 'nec-ghost-ark', 'nec-catacomb-barge', 'votann-hekaton', 'votann-sagitaur', 'gsc-goliath', 'gsc-ridgerunner', 'leman-russ', 'rogal-dorn', 'am-baneblade', 'sm-drop-pod']);
-  const walkerKeys = new Set(['redemptor-dreadnought', 'ballistus-dreadnought', 'custodes-dreadnought', 'dreadknight', 'paragon-warsuit', 'as-morvenn-vahl', 'as-penitent-engine', 'am-sentinel', 'armiger-warglaive', 'ik-helverin', 'ik-armiger-moirax', 'knight-paladin', 'ik-canis-rex', 'ik-castellan', 'ik-valiant', 'ik-errant', 'ik-gallant', 'ik-warden', 'ik-crusader', 'ik-defender', 'ik-destrier', 'ik-preceptor', 'ik-magaera', 'ik-styrix', 'ik-cerastus-lancer', 'ik-cerastus-acheron', 'ik-cerastus-castigator', 'ik-cerastus-atrapos', 'ik-acastus-porphyrion', 'ik-acastus-asterius', 'war-dog', 'ck-karnivore', 'ck-wardog-executioner', 'ck-wardog-huntsman', 'ck-wardog-stalker', 'ck-wardog-moirax', 'chaos-knight', 'ck-abominant', 'ck-rampager', 'ck-tyrant', 'ck-desecrator', 'ck-ruinator', 'ck-magaera', 'ck-styrix', 'ck-cerastus-lancer', 'ck-cerastus-acheron', 'ck-cerastus-castigator', 'ck-cerastus-atrapos', 'ck-acastus-porphyrion', 'ck-acastus-asterius', 'deff-dread', 'ork-killa-kan', 'ork-gorkanaut', 'ork-morkanaut', 'ork-stompa', 'wraithlord', 'ael-wraithknight', 'necron-doomstalker', 'nec-seraptek', 'warhound-titan', 'titan-reaver', 'titan-warlord', 'tau-stormsurge', 'tau-taunar', 'forgefiend', 'csm-maulerfiend', 'csm-defiler', 'csm-soul-grinder', 'csm-lord-of-skulls', 'admech-ironstrider', 'admech-kastelan', 'sw-bjorn', 'ba-dc-dread', 'tau-ghostkeel']);
+  const tankKeys = new Set(['custodes-grav-tank', 'sm-land-raider', 'sm-astraeus', 'gladiator-tank', 'sm-razorback', 'sm-storm-speeder-hailstrike', 'sm-storm-speeder-hammerstrike', 'sm-storm-speeder-thunderstrike', 'da-darkshroud', 'sororitas-tank', 'as-exorcist', 'as-immolator', 'chaos-tank', 'csm-predator', 'csm-predator-destructor', 'csm-vindicator', 'csm-land-raider', 'dg-plagueburst', 'dg-blight-hauler', 'admech-dunecrawler', 'ork-battlewagon', 'ork-kill-rig', 'ork-hunta-rig', 'aeldari-grav-tank', 'ael-fire-prism', 'ael-night-spinner', 'ael-wave-serpent', 'ael-starweaver', 'dru-raider', 'dru-venom', 'tau-hammerhead', 'tau-piranha', 'necron-monolith', 'doomsday-ark', 'nec-ghost-ark', 'nec-catacomb-barge', 'votann-hekaton', 'votann-sagitaur', 'gsc-goliath', 'gsc-ridgerunner', 'leman-russ', 'rogal-dorn', 'am-baneblade', 'sm-drop-pod']);
+  const walkerKeys = new Set(['redemptor-dreadnought', 'ballistus-dreadnought', 'custodes-dreadnought', 'dreadknight', 'paragon-warsuit', 'as-morvenn-vahl', 'as-penitent-engine', 'am-sentinel', 'armiger-warglaive', 'ik-helverin', 'ik-armiger-moirax', 'knight-paladin', 'ik-canis-rex', 'ik-castellan', 'ik-valiant', 'ik-errant', 'ik-gallant', 'ik-warden', 'ik-crusader', 'ik-defender', 'ik-destrier', 'ik-preceptor', 'ik-magaera', 'ik-styrix', 'ik-cerastus-lancer', 'ik-cerastus-acheron', 'ik-cerastus-castigator', 'ik-cerastus-atrapos', 'ik-acastus-porphyrion', 'ik-acastus-asterius', 'war-dog', 'ck-karnivore', 'ck-wardog-executioner', 'ck-wardog-huntsman', 'ck-wardog-stalker', 'ck-wardog-moirax', 'chaos-knight', 'ck-abominant', 'ck-rampager', 'ck-tyrant', 'ck-desecrator', 'ck-ruinator', 'ck-magaera', 'ck-styrix', 'ck-cerastus-lancer', 'ck-cerastus-acheron', 'ck-cerastus-castigator', 'ck-cerastus-atrapos', 'ck-acastus-porphyrion', 'ck-acastus-asterius', 'deff-dread', 'ork-killa-kan', 'ork-gorkanaut', 'ork-morkanaut', 'ork-stompa', 'wraithlord', 'ael-wraithknight', 'necron-doomstalker', 'nec-seraptek', 'warhound-titan', 'titan-reaver', 'titan-warlord', 'tau-stormsurge', 'tau-taunar', 'forgefiend', 'csm-maulerfiend', 'csm-venomcrawler', 'ts-sekhetar-robot', 'csm-defiler', 'csm-soul-grinder', 'csm-lord-of-skulls', 'admech-ironstrider', 'admech-kastelan', 'sw-bjorn', 'ba-dc-dread', 'tau-ghostkeel']);
   const mountedKeys = new Set(['custodes-jetbike', 'sm-outrider-bike', 'da-sammael', 'da-ravenwing-knight', 'sm-chaplain-bike', 'sm-invader-atv', 'chaos-juggernaut', 'daemon-skull-cannon', 'csm-biker', 'daemon-horticulous', 'ork-warbiker', 'ork-squighog', 'ork-mozrog', 'aeldari-jetbike', 'ael-shining-spears', 'ael-farseer-skyrunner', 'ael-shroud-runner', 'ael-skyweaver', 'dru-reaver', 'daemon-burning-chariot', 'daemon-seeker', 'tau-kroot-lonespear', 'necron-lokhust', 'am-cavalry', 'outlaw-bike', 'gsc-atalan-jackal', 'lov-pioneer', 'csm-lord-discordant', 'admech-serberys', 'daemon-plague-drone', 'sw-thunderwolf', 'we-lord-invocatus', 'as-junith-eruita']);
 
   for (const u of fullRoster) {
@@ -2682,17 +2682,17 @@ test('35. 457 Hand-Inked HD-2D Sprites (Sheets 34–52), Accurate Silhouette Rem
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   const byNm = (nm) => fullRoster.find((u) => u.name.toLowerCase() === nm.toLowerCase());
 
-  // 1. All 547 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=2.0.0
+  // 1. All 565 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=2.1.1
   const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
   const pngFiles = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
-  assert.equal(pngFiles.length, 547, `Expected 547 PNGs in assets/sprites, got ${pngFiles.length}`);
+  assert.equal(pngFiles.length, 565, `Expected 565 PNGs in assets/sprites, got ${pngFiles.length}`);
   const hashes = new Set();
   for (const f of pngFiles) {
     const h = crypto.createHash('md5').update(fs.readFileSync(path.join(spriteDir, f))).digest('hex');
     assert.ok(!hashes.has(h), `Duplicate PNG hash detected on ${f}`);
     hashes.add(h);
   }
-  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=2.0.0'), 'getSpriteUrl must append v=2.0.0 cache buster');
+  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=2.1.1'), 'getSpriteUrl must append v=2.1.1 cache buster');
   assert.equal(MODELS.MODEL_CATALOG['csm-defiler'].heightMm, 150, 'Updated 2026 Chaos Defiler must use 150mm miniature height');
   const csmDefiler = fullRoster.find((u) => u.faction === 'Chaos Space Marines' && u.name === 'Defiler');
   const weDefiler = fullRoster.find((u) => u.faction === 'World Eaters' && u.name === 'Defiler');
@@ -3704,7 +3704,7 @@ test('43. v2.0.0 Focus Fire (2-vs-1) Combined Volley, Live Game-Day Scoreboard, 
   const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
   const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
-  assert.ok(swSrc.includes('./ui/scoreboard.js') && /v2[01]0/.test(swSrc), 'sw.js must precache ui/scoreboard.js under v200+ cache');
+  assert.ok(swSrc.includes('./ui/scoreboard.js') && /v2[01][01]/.test(swSrc), 'sw.js must precache ui/scoreboard.js under v200+ cache');
   assert.ok(htmlSrc.includes('id="navBtnScore"') && htmlSrc.includes('id="scoreboardWorkspace"') && htmlSrc.includes('data-deck="focusfire"') && /ui\/scoreboard\.js\?v=2\./.test(htmlSrc), 'index.html must wire Scoreboard workspace, Focus Fire tab & v2.x scripts');
   assert.ok(appSrc.includes('function renderFocusFirePanel') && appSrc.includes('ScoreboardController') && appSrc.includes("nextView === 'scoreboard'"), 'ui/app.js must wire Focus Fire panel and Scoreboard controller');
   assert.ok(cssSrc.includes('.ff-kpi-grid') && cssSrc.includes('.sb-players-grid') && cssSrc.includes('grid-template-columns: repeat(2, minmax(0, 1fr)) !important'), 'styles.css must include Focus Fire, Scoreboard & 390px 2x2 mobile hardening rules');
@@ -3795,12 +3795,33 @@ test('44. v2.1.0 Scoreboard Mission & Tactical/Fixed Secondary Deck + Undo, Focu
   const sbSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'scoreboard.js'), 'utf8');
   assert.ok(sbSrc.includes('btnSbUndo') && sbSrc.includes('_drawTacticalCard') && sbSrc.includes('_discardSecondaryForCp'), 'ui/scoreboard.js must wire Tactical draw, Discard +1 CP & Undo');
 
-  // 4. Focus Fire Share URL params (ff2, ff3, ffm) + Charge Odds Card in ui/app.js + Custodes Venatari gold sprite fix!
+  // 4. Focus Fire Share URL params (ff2, ff3, ffm) + Charge Odds Card + All 18 New v2.1.1 Sprites (Sheets 63-64 -> 565 Total)!
   const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
   assert.ok(appSrc.includes("'ff2'") && appSrc.includes("'ff3'") && appSrc.includes("'ffm'") && appSrc.includes('renderChargeOddsCardHTML'), 'ui/app.js must wire Focus Fire 3-vs-1 share params & 2D6 Charge Odds card');
-  const venatari = byFacName('Adeptus Custodes', 'Venatari Custodians') || fullRoster.find((u) => u.faction === 'Adeptus Custodes' && /venatari/i.test(u.name));
-  if (venatari) {
-    assert.equal(venatari.modelKey, 'custodian-guard', `Custodes Venatari must use golden Custodes armor (not Blood Angels red), got ${venatari.modelKey}`);
+  const spotV211 = [
+    ['Venatari with Kinetic Destroyers', 'Adeptus Custodes', 'custodes-venatari'],
+    ['Death Company Marines with Jump Packs', 'Blood Angels', 'ba-death-company-jump'],
+    ['Terminator Assault Squad', 'Space Marines', 'sm-assault-terminator'],
+    ['Arjac Rockfist', 'Space Wolves', 'sw-arjac-rockfist'],
+    ['Victrix Honour Guard', 'Space Marines', 'sm-victrix-guard'],
+    ['Big Mek with Shokk Attack Gun', 'Orks', 'ork-big-mek-sag'],
+    ['Beastboss', 'Orks', 'ork-beastboss'],
+    ['Boss Snikrot', 'Orks', 'ork-snikrot'],
+    ['Tankbustas', 'Orks', 'ork-tankbustas'],
+    ['Venomcrawler', 'Chaos Space Marines', 'csm-venomcrawler'],
+    ['Warpsmith', 'Chaos Space Marines', 'csm-warpsmith'],
+    ['Sekhetar Robots', 'Thousand Sons', 'ts-sekhetar-robot'],
+    ['Solitaire', 'Aeldari', 'ael-harlequin-solitaire'],
+    ['Death Jester', 'Aeldari', 'ael-death-jester'],
+    ['Shadowseer', 'Aeldari', 'ael-shadowseer'],
+    ['Starweaver', 'Aeldari', 'ael-starweaver'],
+    ['Lelith Hesperax', 'Drukhari', 'dru-lelith-hesperax'],
+    ['Kâhl', 'Leagues of Votann', 'lov-kahl']
+  ];
+  for (const [nm, fac, expectedKey] of spotV211) {
+    const u = byFacName(fac, nm);
+    assert.ok(u, `Missing v2.1.1 unit ${nm} (${fac})`);
+    assert.equal(u.modelKey, expectedKey, `${nm} (${fac}) must map to ${expectedKey}, got ${u.modelKey}`);
   }
 });
 

@@ -607,6 +607,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "csm-vindicator"
         if "rhino" in n:
             return "chaos-tank"
+        if "sekhetar" in n:
+            return "ts-sekhetar-robot"
         if is_veh or is_walk:
             return "forgefiend"
         if "fiend" in n:
@@ -698,7 +700,7 @@ def assign_model_key(name, faction, keywords, role, wounds):
         if "blade champion" in n:
             return "custodes-blade-champion"
         if "venatari" in n or is_jump:
-            return "custodian-guard"
+            return "custodes-venatari"
         if any(x in n for x in ("trajann", "valerian", "shield-captain")):
             return "custodes-trajann"
         if is_term or any(x in n for x in ("allarus", "aquilon", "warden")):
@@ -759,6 +761,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "da-lion"
         if "calgar" in n:
             return "sm-calgar"
+        if "victrix" in n:
+            return "sm-victrix-guard"
         if "azrael" in n:
             return "da-azrael"
         if "dante" in n:
@@ -775,6 +779,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "sw-logan-grimnar"
         if "ragnar" in n:
             return "sm-ragnar"
+        if "arjac" in n:
+            return "sw-arjac-rockfist"
         if "vulkan" in n or "he'stan" in n or "he’stan" in n:
             return "sm-vulkan-hestan"
         if "kor'sarro" in n or "kor’sarro" in n or "korsarro" in n:
@@ -928,6 +934,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "sm-lieutenant"
         if faction == "Blood Angels" and "death company" in n and not is_jump and "dreadnought" not in n:
             return "ba-marine"
+        if faction == "Blood Angels" and "death company" in n and is_jump and "dreadnought" not in n:
+            return "ba-death-company-jump"
         if faction == "Blood Angels" and (is_jump or any(x in n for x in ("sanguin", "dante", "death company"))):
             return "ba-sanguinary-guard"
         if faction == "Dark Angels" and "inner circle" in n:
@@ -942,6 +950,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "sm-aggressor"
         if "ancient in terminator" in n or "caanok var" in n:
             return "sm-terminator-ancient"
+        if "terminator assault" in n or "assault terminator" in n:
+            return "sm-assault-terminator"
         if is_term:
             return "eradicator" if any(x in n for x in ("eradicator", "gravis")) else "terminator"
         if "eliminator" in n:
@@ -1016,13 +1026,21 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "ork-gretchin"
         if "meganob" in n or "mega armour" in n:
             return "meganob"
-        if any(x in n for x in ("flash git", "loota", "burna", "tankbusta", "mek")):
+        if "shokk attack" in n or "big mek" in n:
+            return "ork-big-mek-sag"
+        if "tankbusta" in n:
+            return "ork-tankbustas"
+        if any(x in n for x in ("flash git", "loota", "burna", "mek")):
             return "flash-git"
         if "painboy" in n or "painboss" in n:
             return "ork-painboy"
         if "weirdboy" in n or "wurrboy" in n:
             return "ork-weirdboy"
-        if any(x in n for x in ("warboss", "boss", "zodgrod", "snikrot")):
+        if "beastboss" in n:
+            return "ork-beastboss"
+        if "snikrot" in n:
+            return "ork-snikrot"
+        if any(x in n for x in ("warboss", "boss", "zodgrod")):
             return "ork-warboss"
         if "nob" in n or "breaka" in n or "runtherd" in n or "CHARACTER" in kw:
             return "ork-nob"
@@ -1060,7 +1078,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "csm-lord-discordant"
         if is_mounted or "biker" in n:
             return "csm-biker"
-        if is_veh or is_mon or is_walk or any(x in n for x in ("fiend", "venomcrawler")):
+        if "venomcrawler" in n:
+            return "csm-venomcrawler"
+        if is_veh or is_mon or is_walk or "fiend" in n:
             return "forgefiend"
         if "haarken" in n:
             return "csm-haarken"
@@ -1106,6 +1126,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "csm-nemesis-claw"
         if any(x in n for x in ("chosen", "possessed", "lord", "master", "sorcerer")):
             return "csm-chosen"
+        if "warpsmith" in n:
+            return "csm-warpsmith"
         return "csm-legionaries"
 
     # World Eaters
@@ -1142,6 +1164,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "we-lord-invocatus"
         if is_mounted or any(x in n for x in ("bloodcrusher", "juggernaut")):
             return "chaos-juggernaut"
+        if "sekhetar" in n:
+            return "ts-sekhetar-robot"
         if is_veh or is_walk:
             return "forgefiend"
         if is_term or "terminator" in n:
@@ -1250,6 +1274,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "csm-vindicator"
         if "rhino" in n:
             return "chaos-tank"
+        if "sekhetar" in n:
+            return "ts-sekhetar-robot"
         if is_veh or is_walk:
             return "forgefiend"
         if "ahriman" in n:
@@ -1581,9 +1607,17 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "ael-night-spinner"
         if "wave serpent" in n:
             return "ael-wave-serpent"
-        if is_veh or (not is_inf and any(x in n for x in ("falcon", "starweaver", "voidweaver", "vyper", "hornet", "lynx", "scorpion", "cobra", "starfang"))):
+        if "starweaver" in n or "voidweaver" in n:
+            return "ael-starweaver"
+        if is_veh or (not is_inf and any(x in n for x in ("falcon", "vyper", "hornet", "lynx", "scorpion", "cobra", "starfang"))):
             return "aeldari-grav-tank"
-        if any(x in n for x in ("harlequin", "troupe", "solitaire", "death jester", "shadowseer")):
+        if "solitaire" in n:
+            return "ael-harlequin-solitaire"
+        if "death jester" in n:
+            return "ael-death-jester"
+        if "shadowseer" in n:
+            return "ael-shadowseer"
+        if any(x in n for x in ("harlequin", "troupe")):
             return "aeldari-harlequin"
         if "eldrad" in n:
             return "ael-eldrad"
@@ -1639,7 +1673,9 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "dru-scourge"
         if "drazhar" in n:
             return "dru-drazhar"
-        if any(x in n for x in ("wych", "lelith", "succubus", "hellion")):
+        if "lelith" in n:
+            return "dru-lelith-hesperax"
+        if any(x in n for x in ("wych", "succubus", "hellion")):
             return "dru-wych"
         if any(x in n for x in ("kabalite", "archon", "hand of the archon")):
             return "dru-kabalite"
@@ -1853,6 +1889,8 @@ def assign_model_key(name, faction, keywords, role, wounds):
             return "lov-buri"
         if any(x in n for x in ("hearthkyn", "yaegir")):
             return "lov-hearthkyn"
+        if "kâhl" in n or "kahl" in n:
+            return "lov-kahl"
         return "votann-hearthguard"
 
     # Genestealer Cults

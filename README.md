@@ -1,4 +1,4 @@
-# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v2.1.0`)
+# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v2.1.1`)
 
 An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** HD-2D combat simulator, 20,000-trial Mathhammer & 2-vs-1 Focus Fire calculator, Battle Forge Army Builder across all 29 Codexes, Live Game-Day Tabletop Scoreboard, live ThriftHammer retail pricing tracker, and Competitive GT Meta Stats Hub — running standalone on Windows, iPhone, Android, and desktop browsers (100% offline PWA capable).
 
@@ -21,8 +21,8 @@ An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** 
     - **`💚 Between-Round Regeneration`** (auto-detects Necrons *Reanimation Protocols D3* & attached Apothecary *Narthecium +1 Bodyguard* in Round 2+, with manual override).
     - **`☠️ Fight on Death`** (visible condition selector + live HUD badge, auto-detecting abilities, stratagems, or manual `4+ / 3+ / 2+ / Always` override).
     - **Dual-Unit Benefit of Cover (Sec. `13.08`, BS `-1`) & Stealth (Sec. `24.18`, blocks `[IGNORES COVER]`)**, **Engaged Close-Quarters Shooting (`10.06`)**, **Fights First (`24.13`)**, **Firing Deck X (`24.14`)** mix-and-match embarked passengers, **Official 40K App Multi-Profile Weapon Switchers (`➤ Strike / Sweep`)**, **Dice (`D3`) vs Flat (`3`) styling**, **Verbatim 11th Ed `[HAZARDOUS]`**, **Optional `[LETHAL HITS]`**, and **All 22 Official 11th Edition Weapon Abilities**.
-- **60 FPS HD-2D Dawn of War Arena, 547 Bespoke Hand-Inked Sprites & Procedural Combat SFX**:
-  - **547 unique hand-inked HD-2D painted transparent PNG sprites** (`assets/sprites/*.png`, 0 duplicates) across all **1,006 official datasheets** — including **100% unique 1-to-1 art for all 23 Imperial Knights & all 20 Chaos Knights**, all 6 Chaos Daemon Prince variants, Astorath, Terminator Chaplain/Ancient, Inceptors, Jump Captain, Deathwatch Watch Master, AdMech Skatros/Dominus/Manipulus, CSM Obliterators/Chaos Lord in Terminator/Predator Destructor/Traitor Guard/Firebrand, Necron Immortals/Cryptothralls, GSC Metamorphs/Biophagus, Ravenwing/SM bikes & Phobos squads, T'au heroes & Kroot, Tyranid Broodlord/Warriors/Hormagaunts/Raveners, all 8 Leman Russ & 8 Baneblade gun variants, and iconic Chapter heroes!
+- **60 FPS HD-2D Dawn of War Arena, 565 Bespoke Hand-Inked Sprites & Procedural Combat SFX**:
+  - **565 unique hand-inked HD-2D painted transparent PNG sprites** (`assets/sprites/*.png`, 0 duplicates) across all **1,006 official datasheets** — including **100% unique 1-to-1 art for all 23 Imperial Knights & all 20 Chaos Knights**, all 6 Chaos Daemon Prince variants, Custodes Venatari, Death Company Jump Marines, Assault Terminators, Arjac Rockfist, Victrix Honour Guard, Ork Big Mek w/ Shokk Attack Gun/Beastboss/Snikrot/Tankbustas, CSM Venomcrawler/Warpsmith/Obliterators/Predator Destructor, Thousand Sons Sekhetar Robots, Harlequin Solitaire/Death Jester/Shadowseer/Starweaver, Drukhari Lelith Hesperax, Votann Kâhl, Astorath, AdMech Skatros/Dominus/Manipulus, Necron Immortals/Cryptothralls, GSC Metamorphs/Biophagus, all 8 Leman Russ & 8 Baneblade gun variants, and iconic Chapter heroes!
   - **6 Combat Modes**: **Full Duel**, **Shoot Duel**, **Fight Duel**, **Shoot → Fight**, **Shooting**, and **Fighting** — with `⇄ 1st` strike-order reversal, step-by-step D6 dice console, Battle Dice Log & Past Battles Replay, and zero-dependency Web Audio SFX.
 - **Battle Forge Army Builder & All 29 Codexes (`🛡️ Army Builder & Codex`)**:
   - Muster armies across **all 29 official 11th Edition Armies** (**1,006 datasheets**, **256 Matched Play Detachments** with 1–3 DP costs & Force Dispositions, **1,213 Stratagems**, **808+ Enhancements** with official per-model eligibility & full readable text in Wargear/Stats!).
@@ -50,7 +50,7 @@ Double-click **`40K Dice Calculator.exe`** (or **`Start-40K-Calculator.bat`**) t
 ```bash
 node tests/engine.test.mjs
 ```
-Runs **44 automated verification test suites** covering 11th Edition combat rules, separate Bodyguard/Leader/Support wound pools, Focus Fire (2–3v1) sequential damage & share links, exact 2D6/3D6 Charge & 9" Deep Strike odds, Live Game-Day Tabletop Scoreboard Primary/Secondary Mission Deck, VP caps, Undo & clocks, Combat Distance & Lone Operative, Battle-shock, Target Benchmark Matrix, unified Core Stratagems + `Command Re-roll`, `[ONE SHOT]`, `Deadly Demise`, `Fire Overwatch`, `Grenades`, `Tank Shock`, Regeneration, Universal Allies, complete Army & Arena Share links, printable Cheat Sheets, all 1,006 datasheets, all 547 sprites (0 duplicate MD5s), ThriftHammer pricing, Meta Stats & 226 GT lists, and the New-to-40K Guided Tour.
+Runs **44 automated verification test suites** covering 11th Edition combat rules, separate Bodyguard/Leader/Support wound pools, Focus Fire (2–3v1) sequential damage & share links, exact 2D6/3D6 Charge & 9" Deep Strike odds, Live Game-Day Tabletop Scoreboard Primary/Secondary Mission Deck, VP caps, Undo & clocks, Combat Distance & Lone Operative, Battle-shock, Target Benchmark Matrix, unified Core Stratagems + `Command Re-roll`, `[ONE SHOT]`, `Deadly Demise`, `Fire Overwatch`, `Grenades`, `Tank Shock`, Regeneration, Universal Allies, complete Army & Arena Share links, printable Cheat Sheets, all 1,006 datasheets, all 565 sprites (0 duplicate MD5s), ThriftHammer pricing, Meta Stats & 226 GT lists, and the New-to-40K Guided Tour.
 
 ## Project Structure
 
@@ -66,11 +66,11 @@ warhammer-40k-dice-calculator/
 │   └── sync-thrifthammer.yml       # Automated ThriftHammer live USD pricing sync
 ├── index.html                      # Main app (PWA, Open Graph tags, New-to-40K Tour overlay)
 ├── manifest.webmanifest            # Installable PWA manifest
-├── sw.js                           # Offline-first Service Worker (precaches core & 547 sprites)
+├── sw.js                           # Offline-first Service Worker (precaches core & 565 sprites)
 ├── styles.css                      # Imperial Cogitator Dark/Light theme + Print & Mobile UI
 ├── assets/
 │   ├── icons/                      # PWA Home Screen icons & Share Preview Card
-│   └── sprites/                    # 547 unique hand-inked HD-2D transparent PNG sprites
+│   └── sprites/                    # 565 unique hand-inked HD-2D transparent PNG sprites
 ├── data/
 │   ├── rules-11th.js               # 22 official 11th Ed weapon abilities & core rules
 │   ├── datasheets-11th.js          # 58 flagship profiles + 29-army FACTION_META
@@ -81,7 +81,7 @@ warhammer-40k-dice-calculator/
 │   ├── unit-prices-thrifthammer.js # Live ThriftHammer best US street vs GW MSRP pricing
 │   ├── meta-stats-11th.js          # Auto-synced 40kstats GT win rates, Top 4s & events
 │   ├── meta-lists-11th.js          # 226 playable Top-Finish GT army lists
-│   └── unit-models.js              # 547 HD-2D sprite mappings, tabletop heights (mm) & SVG fallbacks
+│   └── unit-models.js              # 565 HD-2D sprite mappings, tabletop heights (mm) & SVG fallbacks
 ├── engine/
 │   └── dice-engine.js              # Pure 11th Ed combat, separate-wound-pool, Focus Fire & duel engine
 ├── ui/
