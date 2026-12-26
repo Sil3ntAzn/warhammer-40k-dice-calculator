@@ -398,9 +398,16 @@
         reroll: false
       }
     },
-    activeDeck: 'd6', // 'd6' | 'chart' | 'squad' | 'benchmark'
+    activeDeck: 'd6', // 'd6' | 'chart' | 'squad' | 'benchmark' | 'focusfire'
     benchmarkDefCover: false,
     benchmarkDefAoc: false,
+    focusFireUnit2Id: 'sm-hellblasters',
+    focusFireUnit2Faction: 'ALL',
+    focusFireUnit2Models: null,
+    focusFireUnit2CustomUnit: null,
+    focusFireUnit2Opts: null,
+    focusFireMode: 'shooting',
+    scoreboard: null,
     chartMetric: 'slain', // 'slain' | 'damage' | 'phases'
     squadView: 'expected', // 'expected' | 'rolled'
     simResults: null,
@@ -1015,6 +1022,7 @@
     renderChart();
     renderLiveDiceTray();
     if (state.activeDeck === 'benchmark') renderTargetBenchmarkMatrix();
+    if (state.activeDeck === 'focusfire') renderFocusFirePanel();
   }
 
   function renderSavedArmyUnitPickerHTML(side) {
@@ -1182,6 +1190,276 @@
         }
       });
     });
+  }
+
+  function buildScaledFocusFireUnit2() {
+    if (state.focusFireUnit2CustomUnit) {
+      const cu = deepClone(state.focusFireUnit2CustomUnit);
+      const targetModels = Math.max(1, Math.min(30, Number(state.focusFireUnit2Models) || cu.models || 1));
+      if (targetModels !== cu.models) {
+        const baseM = Math.max(1, Number(cu._baseModels || cu.models) || 1);
+        const ratio = targetModels / baseM;
+        cu.models = targetModels;
+        if (cu.pts) cu.pts = Math.max(10, Math.round((Number(cu._basePts || cu.pts) || 0) * ratio));
+        (cu.weapons || []).forEach((w) => {
+          const bc = w._baseCount != null ? w._baseCount : (Number(w.count) || 0);
+          if (bc <= 0) return;
+          w.count = bc === baseM ? targetModels : Math.max(1, Math.round(bc * ratio));
+        });
+      }
+      return cu;
+    }
+    const base = deepClone(getCatalogUnit(state.focusFireUnit2Id));
+    const baseM = Math.max(1, Number(base.models) || 1);
+    const basePts = Number(base.pts) || 0;
+    base._baseModels = baseM;
+    base._basePts = basePts;
+    (base.weapons || []).forEach((w) => { w._baseCount = Math.max(0, Number(w.count) || 0); });
+    const targetModels = state.focusFireUnit2Models != null
+      ? Math.max(1, Math.min(30, Number(state.focusFireUnit2Models) || baseM))
+      : baseM;
+    if (targetModels !== baseM) {
+      const ratio = targetModels / baseM;
+      base.models = targetModels;
+      if (basePts) base.pts = Math.max(10, Math.round(basePts * ratio));
+      (base.weapons || []).forEach((w) => {
+        if (w._baseCount <= 0) return;
+        w.count = w._baseCount === baseM ? targetModels : Math.max(1, Math.round(w._baseCount * ratio));
+      });
+    }
+    return base;
+  }
+
+  function renderFocusFirePanel() {
+    const root = document.getElementById('focusFireRoot');
+    if (!root || !state.attacker || !state.defender || !ENGINE.simulateFocusFire) return;
+
+    const unit2 = buildScaledFocusFireUnit2();
+    const unit2Opts = state.focusFireUnit2Opts
+      ? deepClone(state.focusFireUnit2Opts)
+      : { activeAbilities: initAbilityMap(unit2) };
+    const ffMode = state.focusFireMode || 'shooting';
+
+    const res = ENGINE.simulateFocusFire({
+      attackers: [state.attacker, unit2],
+      attackerOptions: [state.options.attacker, unit2Opts],
+      defender: state.defender,
+      defenderOptions: state.options.defender,
+      mode: ffMode,
+      combatDistance: state.options.combatDistance,
+      trials: 4000,
+      seed: 40200
+    });
+    if (!res) return;
+
+    const u1 = res.attackers[0];
+    const u2 = res.attackers[1];
+    const comb = res.combined;
+    const maxHp = Math.max(1, res.maxTotalHp);
+    const p1Pct = Math.min(100, (u1.meanDmg / maxHp) * 100);
+    const p2Pct = Math.min(100 - p1Pct, (u2.meanDmg / maxHp) * 100);
+    const remPct = Math.max(0, 100 - p1Pct - p2Pct);
+    const wipeLift = Math.max(0, (comb.wipeProb - u1.soloWipeProb) * 100);
+
+    const allFactions = Object.keys(DATA.FACTION_META || {}).sort();
+    const filteredUnits = state.focusFireUnit2Faction === 'ALL'
+      ? state.catalog
+      : state.catalog.filter((u) => u.faction === state.focusFireUnit2Faction);
+    const safeList = filteredUnits.length ? filteredUnits : state.catalog;
+    const curSelId = unit2.id;
+
+    // Optional Saved Battle Forge Army dropdown for Attacker #2
+    let savedArmyHtml = '';
+    if (state.armyBuilder && Array.isArray(state.armyBuilder.armies)) {
+      const armiesWithUnits = state.armyBuilder.armies.filter((a) => a && Array.isArray(a.entries) && a.entries.length > 0);
+      if (armiesWithUnits.length) {
+        const catMap = new Map(state.catalog.map((u) => [u.id, u]));
+        const groups = armiesWithUnits.map((army) => {
+          const opts = army.entries.map((entry) => {
+            const u = catMap.get(entry.unitId);
+            return u ? `<option value="${esc(army.id)}::${esc(entry.entryId)}">${entry.models}× ${esc(u.name)}</option>` : '';
+          }).filter(Boolean).join('');
+          return opts ? `<optgroup label="🛡️ ${esc(army.name || 'Saved Army')} (${esc(army.faction)})">${opts}</optgroup>` : '';
+        }).filter(Boolean).join('');
+        if (groups) {
+          savedArmyHtml = `
+            <select id="selFfSavedArmy" class="ff-select" aria-label="Load Attacker 2 from Saved Battle Forge Army">
+              <option value="">🛡️ Or load #2 from Saved Army…</option>
+              ${groups}
+            </select>
+          `;
+        }
+      }
+    }
+
+    root.innerHTML = `
+      <div class="ff-panel">
+        <div class="ff-head">
+          <div class="bench-title-wrap">
+            <strong>🔥 Focus Fire (2-vs-1 Combined Volley) → ${esc(state.options.defender.models)}× ${esc(state.defender.name)} (${res.maxTotalHp} W)</strong>
+            <span>Sequential 40K damage carry-over: <strong>Unit A</strong> hits first, then <strong>Attacker #2</strong> finishes off survivors with live <code>[BLAST]</code> &amp; <code>[CLEAVE]</code> recalculation.</span>
+          </div>
+          <div class="ff-mode-pills">
+            <button type="button" class="preset-pill ${ffMode === 'shooting' ? 'active-pill' : ''}" data-ff-mode="shooting">🎯 Shooting</button>
+            <button type="button" class="preset-pill ${ffMode === 'fighting' ? 'active-pill' : ''}" data-ff-mode="fighting">⚔️ Fighting</button>
+            <button type="button" class="preset-pill ${ffMode === 'both' ? 'active-pill' : ''}" data-ff-mode="both">💥 Shoot → Fight</button>
+          </div>
+        </div>
+
+        <div class="ff-controls">
+          <span class="ff-lbl">Attacker #2:</span>
+          <select id="selFfFaction" class="ff-select" aria-label="Filter Attacker 2 Faction">
+            <option value="ALL" ${state.focusFireUnit2Faction === 'ALL' ? 'selected' : ''}>All 29 Factions</option>
+            ${allFactions.map((f) => `<option value="${esc(f)}" ${state.focusFireUnit2Faction === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}
+          </select>
+          <select id="selFfUnit2" class="ff-select ff-select-wide" aria-label="Choose Attacker 2 Unit">
+            ${safeList.map((u) => `<option value="${esc(u.id)}" ${u.id === curSelId ? 'selected' : ''}>${esc(u.name)} (${esc(u.faction)} · ${u.pts || 0} pts)</option>`).join('')}
+          </select>
+          <div class="ff-model-step">
+            <button type="button" class="btn btn-xs" data-ff-m-step="-1" aria-label="Decrease Attacker 2 models">−</button>
+            <span><strong>${unit2.models}</strong>×</span>
+            <button type="button" class="btn btn-xs" data-ff-m-step="1" aria-label="Increase Attacker 2 models">+</button>
+          </div>
+          ${savedArmyHtml}
+        </div>
+
+        <div class="ff-kpi-grid">
+          <div class="ff-kpi">
+            <span class="ff-kpi-lbl">Combined Wipe %</span>
+            <strong class="ff-kpi-val" style="color:${comb.wipeProb >= 0.5 ? 'var(--success)' : 'var(--primary)'};">${pct(comb.wipeProb, 1)}</strong>
+            <span class="ff-kpi-sub">+${wipeLift.toFixed(1)}% vs Unit A solo (${pct(u1.soloWipeProb, 1)})</span>
+          </div>
+          <div class="ff-kpi">
+            <span class="ff-kpi-lbl">Combined Damage</span>
+            <strong class="ff-kpi-val">${fmt(comb.meanDmg, 1)} <small>/ ${res.maxTotalHp} W</small></strong>
+            <span class="ff-kpi-sub">${Math.round(comb.dmgPct)}% of target total HP</span>
+          </div>
+          <div class="ff-kpi">
+            <span class="ff-kpi-lbl">Combined Slain</span>
+            <strong class="ff-kpi-val">${fmt(comb.meanSlain, 1)} <small>/ ${res.startModels}</small></strong>
+            <span class="ff-kpi-sub">Below Half-Strength: ${pct(comb.belowHalfProb, 0)}</span>
+          </div>
+          <div class="ff-kpi">
+            <span class="ff-kpi-lbl">Points Trade</span>
+            <strong class="ff-kpi-val">~${Math.round(comb.ptsKilled)} pts</strong>
+            <span class="ff-kpi-sub">Invested: ${res.totalAtkPts} pts vs ${res.defPts} pts target</span>
+          </div>
+        </div>
+
+        <div class="ff-contrib-wrap">
+          <div class="ff-contrib-legend">
+            <span><i class="ff-dot ff-dot-1"></i> #1 ${esc(u1.models)}× ${esc(u1.name)}: <strong>${fmt(u1.meanDmg, 1)} W</strong> (${Math.round(p1Pct)}%)</span>
+            <span><i class="ff-dot ff-dot-2"></i> #2 ${esc(u2.models)}× ${esc(u2.name)}: <strong>${fmt(u2.meanDmg, 1)} W</strong> (${Math.round(p2Pct)}%)</span>
+            <span><i class="ff-dot ff-dot-rem"></i> Target Left: <strong>${fmt(Math.max(0, res.maxTotalHp - comb.meanDmg), 1)} W</strong></span>
+          </div>
+          <div class="ff-bar-track" role="img" aria-label="Combined damage breakdown bar">
+            <div class="ff-bar-seg ff-bar-1" style="width:${p1Pct.toFixed(1)}%;"></div>
+            <div class="ff-bar-seg ff-bar-2" style="width:${p2Pct.toFixed(1)}%;"></div>
+          </div>
+        </div>
+
+        <div class="bench-table-wrap">
+          <table class="bench-table ff-table">
+            <thead>
+              <tr>
+                <th>Wave / Attacker</th>
+                <th>Points</th>
+                <th>Avg Damage</th>
+                <th>Avg Models Slain</th>
+                <th>Wipe Contribution</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="bench-code">#1</span><strong>${esc(u1.models)}× ${esc(u1.name)}</strong> <span class="bench-sub" style="display:inline;">(${esc(u1.faction)})</span></td>
+                <td class="mono">${u1.pts} pts</td>
+                <td class="mono"><strong>${fmt(u1.meanDmg, 1)} W</strong></td>
+                <td class="mono"><strong>${fmt(u1.meanSlain, 1)}</strong></td>
+                <td class="mono">Solo Wipe: <strong>${pct(u1.soloWipeProb, 1)}</strong></td>
+              </tr>
+              <tr>
+                <td><span class="bench-code" style="border-color:rgba(249,115,22,0.55);color:#fb923c;background:rgba(249,115,22,0.14);">#2</span><strong>${esc(u2.models)}× ${esc(u2.name)}</strong> <span class="bench-sub" style="display:inline;">(${esc(u2.faction)})</span></td>
+                <td class="mono">${u2.pts} pts</td>
+                <td class="mono"><strong>${fmt(u2.meanDmg, 1)} W</strong></td>
+                <td class="mono"><strong>${fmt(u2.meanSlain, 1)}</strong></td>
+                <td class="mono">Finishes Wipe: <strong>+${pct(u2.finishWipeProb, 1)}</strong></td>
+              </tr>
+              <tr class="ff-total-row">
+                <td><strong>🔥 Combined Focus Fire Total</strong></td>
+                <td class="mono"><strong>${res.totalAtkPts} pts</strong></td>
+                <td class="mono"><strong>${fmt(comb.meanDmg, 1)} / ${res.maxTotalHp} W</strong></td>
+                <td class="mono"><strong>${fmt(comb.meanSlain, 1)} / ${res.startModels}</strong></td>
+                <td class="mono"><strong style="color:${comb.wipeProb >= 0.5 ? 'var(--success)' : 'var(--primary)'};">${pct(comb.wipeProb, 1)} Wipe</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll('[data-ff-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.focusFireMode = btn.dataset.ffMode;
+        renderFocusFirePanel();
+      });
+    });
+    const facSel = root.querySelector('#selFfFaction');
+    if (facSel) {
+      facSel.addEventListener('change', () => {
+        state.focusFireUnit2Faction = facSel.value;
+        state.focusFireUnit2CustomUnit = null;
+        state.focusFireUnit2Opts = null;
+        const nextList = facSel.value === 'ALL' ? state.catalog : state.catalog.filter((u) => u.faction === facSel.value);
+        if (nextList.length && !nextList.some((u) => u.id === state.focusFireUnit2Id)) {
+          state.focusFireUnit2Id = nextList[0].id;
+          state.focusFireUnit2Models = null;
+        }
+        renderFocusFirePanel();
+      });
+    }
+    const u2Sel = root.querySelector('#selFfUnit2');
+    if (u2Sel) {
+      u2Sel.addEventListener('change', () => {
+        state.focusFireUnit2Id = u2Sel.value;
+        state.focusFireUnit2Models = null;
+        state.focusFireUnit2CustomUnit = null;
+        state.focusFireUnit2Opts = null;
+        renderFocusFirePanel();
+      });
+    }
+    root.querySelectorAll('[data-ff-m-step]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const d = parseInt(btn.dataset.ffMStep, 10) || 0;
+        const cur = Number(unit2.models) || 1;
+        state.focusFireUnit2Models = Math.max(1, Math.min(30, cur + d));
+        renderFocusFirePanel();
+      });
+    });
+    const savedSel = root.querySelector('#selFfSavedArmy');
+    if (savedSel) {
+      savedSel.addEventListener('change', () => {
+        const val = savedSel.value;
+        if (!val || !state.armyBuilder || !window.W40K_ARMY_BUILDER) return;
+        const [aid, eid] = val.split('::');
+        const army = (state.armyBuilder.armies || []).find((a) => a.id === aid);
+        const entry = army && (army.entries || []).find((e) => e.entryId === eid);
+        const baseU = entry && getCatalogUnit(entry.unitId);
+        if (!baseU) return;
+        const AB = window.W40K_ARMY_BUILDER;
+        const cfg = AB.buildConfiguredUnitForEntry(entry, baseU, CODEX);
+        const customU = deepClone(cfg.unit || baseU);
+        customU._baseModels = Math.max(1, Number(customU.models) || 1);
+        customU._basePts = Number(customU.pts) || 0;
+        (customU.weapons || []).forEach((w) => { w._baseCount = Math.max(0, Number(w.count) || 0); });
+        state.focusFireUnit2Faction = 'ALL';
+        state.focusFireUnit2Id = customU.id;
+        state.focusFireUnit2Models = entry.models || customU.models || 1;
+        state.focusFireUnit2CustomUnit = customU;
+        state.focusFireUnit2Opts = { activeAbilities: initAbilityMap(customU) };
+        renderFocusFirePanel();
+        showToast(`🔥 Loaded ${state.focusFireUnit2Models}× ${customU.name} from "${army.name}" as Focus Fire Attacker #2!`);
+      });
+    }
   }
 
   // =========================================================================
@@ -6552,7 +6830,7 @@
       }
 
       const deckParam = params.get('deck');
-      if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark']).has(deckParam)) {
+      if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark', 'focusfire']).has(deckParam)) {
         state.activeDeck = deckParam;
         document.querySelectorAll('#analyticsDeckTabs .tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.deck === deckParam));
         document.querySelectorAll('.deck-pane').forEach((p) => p.classList.toggle('active', p.id === `deck-${deckParam}`));
@@ -6569,6 +6847,10 @@
     }
     if (params.get('v') === 'meta') {
       switchAppView('meta');
+      return true;
+    }
+    if (params.get('v') === 'scoreboard') {
+      switchAppView('scoreboard');
       return true;
     }
     return false;
@@ -7164,6 +7446,7 @@
         document.querySelectorAll('.deck-pane').forEach((p) => p.classList.toggle('active', p.id === `deck-${state.activeDeck}`));
         if (state.activeDeck === 'chart') renderChart();
         if (state.activeDeck === 'benchmark') renderTargetBenchmarkMatrix();
+        if (state.activeDeck === 'focusfire') renderFocusFirePanel();
       });
     });
 
@@ -7240,7 +7523,15 @@
     const btnShareApp = document.getElementById('btnShareApp');
     if (btnShareApp) {
       btnShareApp.addEventListener('click', () => {
-        if (state.appView === 'meta') {
+        if (state.appView === 'scoreboard') {
+          const url = `${getShareBaseUrl()}?v=scoreboard`;
+          shareUrlOrCopy(
+            url,
+            '40K Live Game-Day Tabletop Scoreboard — 11th Edition',
+            'Track CP, Primary/Secondary VP (50/40/10 = 100), Rounds 1–5 & chess clock timers right on your phone:',
+            '🔗 Copied phone-ready link to Live 40K Scoreboard!'
+          );
+        } else if (state.appView === 'meta') {
           const url = `${getShareBaseUrl()}?v=meta`;
           shareUrlOrCopy(
             url,
@@ -7440,14 +7731,15 @@
     bindChartTooltip();
   }
 
-  // Primary Workspace View Switcher (Dice Arena · Battle Forge & Codex · Competitive Meta Stats)
+  // Primary Workspace View Switcher (Dice Arena · Battle Forge & Codex · Live Scoreboard · Competitive Meta Stats)
   state.appView = 'arena';
   function switchAppView(view) {
-    const nextView = (view === 'army' || view === 'meta') ? view : 'arena';
+    const nextView = (view === 'army' || view === 'meta' || view === 'scoreboard') ? view : 'arena';
     state.appView = nextView;
     const isArena = nextView === 'arena';
     const isArmy = nextView === 'army';
     const isMeta = nextView === 'meta';
+    const isScore = nextView === 'scoreboard';
     document.querySelectorAll('.app-view-tab').forEach((btn) => {
       const on = btn.dataset.appView === nextView;
       btn.classList.toggle('active', on);
@@ -7456,9 +7748,11 @@
     const arenaWs = document.getElementById('arenaWorkspace');
     const armyWs = document.getElementById('armyWorkspace');
     const metaWs = document.getElementById('metaWorkspace');
+    const scoreWs = document.getElementById('scoreboardWorkspace');
     if (arenaWs) arenaWs.classList.toggle('active', isArena);
     if (armyWs) armyWs.classList.toggle('active', isArmy);
     if (metaWs) metaWs.classList.toggle('active', isMeta);
+    if (scoreWs) scoreWs.classList.toggle('active', isScore);
     const cmdRow = document.getElementById('arenaCommandRow');
     if (cmdRow) cmdRow.style.display = isArena ? '' : 'none';
     const phaseBar = document.getElementById('arenaPhaseSwitcher');
@@ -7478,6 +7772,8 @@
       state.armyBuilder.render();
     } else if (isMeta && state.metaStats) {
       state.metaStats.render();
+    } else if (isScore && state.scoreboard) {
+      state.scoreboard.render();
     }
   }
 
@@ -7646,6 +7942,28 @@
       const cnt = window.W40K_META_STATS.BUNDLED_LIST_COUNT || 0;
       metaBadge.textContent = cnt ? `${cnt} GT Lists` : 'GT Live';
     }
+  }
+
+  // Boot 11th Edition Live Game-Day Tabletop Scoreboard!
+  if (window.W40K_SCOREBOARD) {
+    state.scoreboard = new window.W40K_SCOREBOARD.ScoreboardController({
+      container: document.getElementById('scoreboardRoot'),
+      badgeEl: document.getElementById('scoreTabBadge'),
+      getActiveBattleForgeArmy: () => {
+        if (!state.armyBuilder || typeof state.armyBuilder.getActiveArmy !== 'function') return null;
+        const army = state.armyBuilder.getActiveArmy();
+        if (!army) return null;
+        let detName = '';
+        if (window.W40K_ARMY_BUILDER && typeof window.W40K_ARMY_BUILDER.getSelectedDetachments === 'function') {
+          const dets = window.W40K_ARMY_BUILDER.getSelectedDetachments(army, CODEX) || [];
+          detName = dets.map((d) => d.name).join(' + ');
+        }
+        return { name: army.name, faction: army.faction, detachment: detName };
+      },
+      getFactions: () => Object.keys(DATA.FACTION_META || {}).sort(),
+      getFactionColor: (f) => factionColor(f),
+      onToast: showToast
+    });
   }
 
   initPwaAndMobileSupport();

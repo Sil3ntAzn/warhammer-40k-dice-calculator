@@ -19,6 +19,7 @@ const ENGINE = require('../engine/dice-engine.js');
 const SFX = require('../ui/sfx.js');
 const ARENA = require('../ui/arena.js');
 const ARMY_BUILDER = require('../ui/army-builder.js');
+const SCOREBOARD = require('../ui/scoreboard.js');
 
 let passed = 0;
 function test(name, fn) {
@@ -612,9 +613,9 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 166 
     assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
   }
 
-  // Verify ALL 529 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  // Verify ALL 547 HD-2D PNG sprite files exist on disk with valid PNG signatures
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 529, `Expected 529 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 547, `Expected 547 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const key of catalogKeys) {
     const m = MODELS.MODEL_CATALOG[key];
     const p = path.join(PROJECT_ROOT, m.sprite);
@@ -982,7 +983,7 @@ test('Verbatim 11th Ed Core Rules: Dual-Unit Cover/Stealth, Anti-Monster/Vehicle
 test('Strict Sprite Archetype & Scale Integrity Across All 1,010 Units (Zero Aircraft-as-Dreadnought / Tank-as-Walker / Infantry-as-Vehicle Mismatches)', () => {
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   const airKeys = new Set(['custodes-dropship', 'sm-gunship', 'sm-thunderhawk', 'sm-stormhawk', 'sm-stormtalon', 'dw-corvus-blackstar', 'am-valkyrie', 'chaos-heldrake', 'admech-archaeopter', 'ork-dakkajet', 'aeldari-jetfighter', 'dru-jetfighter', 'tau-aircraft', 'tau-manta', 'necron-scythe', 'tyr-harpy', 'tyr-hive-crone', 'tyr-harridan']);
-  const tankKeys = new Set(['custodes-grav-tank', 'sm-land-raider', 'sm-astraeus', 'gladiator-tank', 'sm-razorback', 'sm-storm-speeder-hailstrike', 'sm-storm-speeder-hammerstrike', 'sm-storm-speeder-thunderstrike', 'da-darkshroud', 'sororitas-tank', 'as-exorcist', 'as-immolator', 'chaos-tank', 'csm-predator', 'csm-vindicator', 'csm-land-raider', 'dg-plagueburst', 'dg-blight-hauler', 'admech-dunecrawler', 'ork-battlewagon', 'ork-kill-rig', 'ork-hunta-rig', 'aeldari-grav-tank', 'ael-fire-prism', 'ael-night-spinner', 'ael-wave-serpent', 'dru-raider', 'dru-venom', 'tau-hammerhead', 'tau-piranha', 'necron-monolith', 'doomsday-ark', 'nec-ghost-ark', 'nec-catacomb-barge', 'votann-hekaton', 'votann-sagitaur', 'gsc-goliath', 'gsc-ridgerunner', 'leman-russ', 'rogal-dorn', 'am-baneblade', 'sm-drop-pod']);
+  const tankKeys = new Set(['custodes-grav-tank', 'sm-land-raider', 'sm-astraeus', 'gladiator-tank', 'sm-razorback', 'sm-storm-speeder-hailstrike', 'sm-storm-speeder-hammerstrike', 'sm-storm-speeder-thunderstrike', 'da-darkshroud', 'sororitas-tank', 'as-exorcist', 'as-immolator', 'chaos-tank', 'csm-predator', 'csm-predator-destructor', 'csm-vindicator', 'csm-land-raider', 'dg-plagueburst', 'dg-blight-hauler', 'admech-dunecrawler', 'ork-battlewagon', 'ork-kill-rig', 'ork-hunta-rig', 'aeldari-grav-tank', 'ael-fire-prism', 'ael-night-spinner', 'ael-wave-serpent', 'dru-raider', 'dru-venom', 'tau-hammerhead', 'tau-piranha', 'necron-monolith', 'doomsday-ark', 'nec-ghost-ark', 'nec-catacomb-barge', 'votann-hekaton', 'votann-sagitaur', 'gsc-goliath', 'gsc-ridgerunner', 'leman-russ', 'rogal-dorn', 'am-baneblade', 'sm-drop-pod']);
   const walkerKeys = new Set(['redemptor-dreadnought', 'ballistus-dreadnought', 'custodes-dreadnought', 'dreadknight', 'paragon-warsuit', 'as-morvenn-vahl', 'as-penitent-engine', 'am-sentinel', 'armiger-warglaive', 'ik-helverin', 'ik-armiger-moirax', 'knight-paladin', 'ik-canis-rex', 'ik-castellan', 'ik-valiant', 'ik-errant', 'ik-gallant', 'ik-warden', 'ik-crusader', 'ik-defender', 'ik-destrier', 'ik-preceptor', 'ik-magaera', 'ik-styrix', 'ik-cerastus-lancer', 'ik-cerastus-acheron', 'ik-cerastus-castigator', 'ik-cerastus-atrapos', 'ik-acastus-porphyrion', 'ik-acastus-asterius', 'war-dog', 'ck-karnivore', 'ck-wardog-executioner', 'ck-wardog-huntsman', 'ck-wardog-stalker', 'ck-wardog-moirax', 'chaos-knight', 'ck-abominant', 'ck-rampager', 'ck-tyrant', 'ck-desecrator', 'ck-ruinator', 'ck-magaera', 'ck-styrix', 'ck-cerastus-lancer', 'ck-cerastus-acheron', 'ck-cerastus-castigator', 'ck-cerastus-atrapos', 'ck-acastus-porphyrion', 'ck-acastus-asterius', 'deff-dread', 'ork-killa-kan', 'ork-gorkanaut', 'ork-morkanaut', 'ork-stompa', 'wraithlord', 'ael-wraithknight', 'necron-doomstalker', 'nec-seraptek', 'warhound-titan', 'titan-reaver', 'titan-warlord', 'tau-stormsurge', 'tau-taunar', 'forgefiend', 'csm-maulerfiend', 'csm-defiler', 'csm-soul-grinder', 'csm-lord-of-skulls', 'admech-ironstrider', 'admech-kastelan', 'sw-bjorn', 'ba-dc-dread', 'tau-ghostkeel']);
   const mountedKeys = new Set(['custodes-jetbike', 'sm-outrider-bike', 'da-sammael', 'da-ravenwing-knight', 'sm-chaplain-bike', 'sm-invader-atv', 'chaos-juggernaut', 'daemon-skull-cannon', 'csm-biker', 'daemon-horticulous', 'ork-warbiker', 'ork-squighog', 'ork-mozrog', 'aeldari-jetbike', 'ael-shining-spears', 'ael-farseer-skyrunner', 'ael-shroud-runner', 'ael-skyweaver', 'dru-reaver', 'daemon-burning-chariot', 'daemon-seeker', 'tau-kroot-lonespear', 'necron-lokhust', 'am-cavalry', 'outlaw-bike', 'gsc-atalan-jackal', 'lov-pioneer', 'csm-lord-discordant', 'admech-serberys', 'daemon-plague-drone', 'sw-thunderwolf', 'we-lord-invocatus', 'as-junith-eruita']);
 
@@ -2681,17 +2682,17 @@ test('35. 457 Hand-Inked HD-2D Sprites (Sheets 34–52), Accurate Silhouette Rem
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   const byNm = (nm) => fullRoster.find((u) => u.name.toLowerCase() === nm.toLowerCase());
 
-  // 1. All 529 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=1.9.0
+  // 1. All 547 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=2.0.0
   const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
   const pngFiles = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
-  assert.equal(pngFiles.length, 529, `Expected 529 PNGs in assets/sprites, got ${pngFiles.length}`);
+  assert.equal(pngFiles.length, 547, `Expected 547 PNGs in assets/sprites, got ${pngFiles.length}`);
   const hashes = new Set();
   for (const f of pngFiles) {
     const h = crypto.createHash('md5').update(fs.readFileSync(path.join(spriteDir, f))).digest('hex');
     assert.ok(!hashes.has(h), `Duplicate PNG hash detected on ${f}`);
     hashes.add(h);
   }
-  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=1.9.0'), 'getSpriteUrl must append v=1.9.0 cache buster');
+  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=2.0.0'), 'getSpriteUrl must append v=2.0.0 cache buster');
   assert.equal(MODELS.MODEL_CATALOG['csm-defiler'].heightMm, 150, 'Updated 2026 Chaos Defiler must use 150mm miniature height');
   const csmDefiler = fullRoster.find((u) => u.faction === 'Chaos Space Marines' && u.name === 'Defiler');
   const weDefiler = fullRoster.find((u) => u.faction === 'World Eaters' && u.name === 'Defiler');
@@ -3650,6 +3651,89 @@ test('42. v1.9.0 Army Share Wargear/Embark Round-Trip, Printable Cheat Sheet, Ra
   for (const [nm, fac, expectedKey] of spotV19) {
     const u = byFacName(fac, nm);
     assert.ok(u, `Missing v1.9.0 unit ${nm} (${fac})`);
+    assert.equal(u.modelKey, expectedKey, `${nm} (${fac}) must map to ${expectedKey}, got ${u.modelKey}`);
+  }
+});
+
+test('43. v2.0.0 Focus Fire (2-vs-1) Combined Volley, Live Game-Day Scoreboard, 390px Mobile Hardening & 18 New Sprites (547 Total)', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const byFacName = (fac, nm) => fullRoster.find((u) => u.faction === fac && u.name.toLowerCase() === nm.toLowerCase());
+
+  // 1. Focus Fire (2-vs-1) Sequential Combined Volley!
+  const intercessors = byId('sm-intercessor-squad');
+  const hellblasters = byId('sm-hellblasters');
+  const redemptor = byId('sm-redemptor-dreadnought');
+  assert.ok(intercessors && hellblasters && redemptor, 'Focus Fire test units must exist');
+  const ffRes = ENGINE.simulateFocusFire({
+    attackers: [intercessors, hellblasters],
+    attackerOptions: [{}, {}],
+    defender: redemptor,
+    defenderOptions: { models: 1 },
+    mode: 'shooting',
+    trials: 3000,
+    seed: 40200
+  });
+  assert.ok(ffRes && ffRes.attackers.length === 2, 'simulateFocusFire must return breakdown for both attackers');
+  assert.ok(ffRes.combined.meanDmg > ffRes.attackers[0].meanDmg + 1.5, `Combined 2-vs-1 damage (${ffRes.combined.meanDmg.toFixed(1)}) must strictly exceed Attacker #1 solo (${ffRes.attackers[0].meanDmg.toFixed(1)})`);
+  assert.ok(ffRes.combined.wipeProb >= ffRes.attackers[0].soloWipeProb, 'Combined wipe probability must be >= Attacker #1 solo wipe probability');
+  assert.ok(Math.abs((ffRes.attackers[0].meanDmg + ffRes.attackers[1].meanDmg) - ffRes.combined.meanDmg) < 0.05, 'Per-attacker sequential damages must sum to combined meanDmg');
+
+  // 2. Live Game-Day Tabletop Scoreboard (50 Primary / 40 Secondary / +10 Painted = 100 Max VP, Clocks & Match Report)!
+  const game = SCOREBOARD.createDefaultGameState();
+  assert.equal(game.round, 1);
+  assert.equal(game.players.length, 2);
+  game.players[0].rounds = [
+    { primary: 15, secondary: 10 },
+    { primary: 15, secondary: 10 },
+    { primary: 15, secondary: 15 },
+    { primary: 15, secondary: 15 },
+    { primary: 15, secondary: 10 }
+  ];
+  game.players[0].painted = true;
+  const scCap = SCOREBOARD.computePlayerScore(game.players[0]);
+  assert.equal(scCap.primary, 50, 'Primary VP must hard-cap at 50 per 11th Ed Matched Play rules');
+  assert.equal(scCap.secondary, 40, 'Secondary VP must hard-cap at 40 per 11th Ed Matched Play rules');
+  assert.equal(scCap.painted, 10, 'Battle Ready Painted bonus must add +10 VP');
+  assert.equal(scCap.total, 100, 'Total VP must cap at 100');
+  assert.equal(SCOREBOARD.formatClock(3665), '1:01:05', 'formatClock must format hours:minutes:seconds cleanly');
+  const rep = SCOREBOARD.formatMatchReportText(game);
+  assert.ok(rep.includes('100 VP') && rep.includes('Primary 50/50') && rep.includes('Secondary 40/40'), 'Match report text must include capped VP summary');
+
+  // 3. UI & Mobile Width Hardening Wiring across index.html, sw.js, styles.css & ui/app.js
+  const htmlSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(htmlSrc.includes('id="navBtnScore"') && htmlSrc.includes('id="scoreboardWorkspace"') && htmlSrc.includes('data-deck="focusfire"') && htmlSrc.includes('ui/scoreboard.js?v=2.0.0'), 'index.html must wire Scoreboard workspace, Focus Fire tab & v2.0.0 scripts');
+  assert.ok(swSrc.includes('./ui/scoreboard.js') && swSrc.includes('v200'), 'sw.js must precache ui/scoreboard.js under v200 cache');
+  assert.ok(appSrc.includes('function renderFocusFirePanel') && appSrc.includes('ScoreboardController') && appSrc.includes("nextView === 'scoreboard'"), 'ui/app.js must wire Focus Fire panel and Scoreboard controller');
+  assert.ok(cssSrc.includes('.ff-kpi-grid') && cssSrc.includes('.sb-players-grid') && cssSrc.includes('grid-template-columns: repeat(2, minmax(0, 1fr)) !important'), 'styles.css must include Focus Fire, Scoreboard & 390px 2x2 mobile hardening rules');
+
+  // 4. All 18 Brand-New v2.0.0 Sprites (Sheets 61-62 -> 547 Total) Mapped Cleanly!
+  const spotV20 = [
+    ['Astorath', 'Blood Angels', 'ba-astorath'],
+    ['Chaplain in Terminator Armour', 'Space Marines', 'sm-chaplain-term'],
+    ['Inceptor Squad', 'Space Marines', 'sm-inceptor'],
+    ['Captain with Jump Pack', 'Space Marines', 'sm-captain-jump'],
+    ['Watch Master', 'Deathwatch', 'dw-watch-master'],
+    ['Watch Master', 'Imperial Agents', 'dw-watch-master'],
+    ['Sydonian Skatros', 'Adeptus Mechanicus', 'admech-skatros'],
+    ['Tech-Priest Dominus', 'Adeptus Mechanicus', 'admech-dominus'],
+    ['Tech-Priest Manipulus', 'Adeptus Mechanicus', 'admech-manipulus'],
+    ['Ancient in Terminator Armour', 'Space Marines', 'sm-terminator-ancient'],
+    ['Obliterators', 'Chaos Space Marines', 'csm-obliterator'],
+    ['Chaos Lord in Terminator Armour', 'Chaos Space Marines', 'csm-chaos-lord-term'],
+    ['Traitor Guardsmen Squad', 'Chaos Space Marines', 'csm-traitor-guard'],
+    ['Cultist Firebrand', 'Chaos Space Marines', 'csm-cultist-firebrand'],
+    ['Immortals', 'Necrons', 'nec-immortal'],
+    ['Cryptothralls', 'Necrons', 'nec-cryptothrall'],
+    ['Hybrid Metamorphs', 'Genestealer Cults', 'gsc-metamorph'],
+    ['Biophagus', 'Genestealer Cults', 'gsc-biophagus'],
+    ['Chaos Predator Destructor', 'Chaos Space Marines', 'csm-predator-destructor']
+  ];
+  for (const [nm, fac, expectedKey] of spotV20) {
+    const u = byFacName(fac, nm);
+    assert.ok(u, `Missing v2.0.0 unit ${nm} (${fac})`);
     assert.equal(u.modelKey, expectedKey, `${nm} (${fac}) must map to ${expectedKey}, got ${u.modelKey}`);
   }
 });

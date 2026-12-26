@@ -5340,6 +5340,204 @@
     });
   }
 
+  // =========================================================================
+  // 14. FOCUS FIRE (MULTI-UNIT COMBINED VOLLEY INTO ONE TARGET)
+  // =========================================================================
+  function simulateFocusFire(config) {
+    const {
+      attackers = [],
+      attackerOptions = [],
+      defender,
+      defenderOptions = {},
+      mode = 'shooting', // 'shooting' | 'fighting' | 'both'
+      combatDistance = null,
+      trials = 10000,
+      seed = 40200
+    } = config || {};
+
+    const validAttackers = (attackers || []).filter(Boolean);
+    if (!validAttackers.length || !defender) return null;
+
+    const simMode = (mode === 'shooting' || mode === 'fighting') ? mode : 'both';
+    const rng = createRng(seed);
+    const defOpts = { ...(defenderOptions || {}) };
+    const effDefStart = computeEffectiveDefender(defender, simMode === 'fighting' ? 'fighting' : 'shooting', defOpts);
+    const startBodyModels = effDefStart.models;
+    const startLeaderModels = effDefStart.leaderModels || 0;
+    const startModels = startBodyModels + startLeaderModels;
+    const startW = effDefStart.W;
+    const startHpFirst = effDefStart.woundedFirstModelHp;
+    const bodyMaxHp = (startBodyModels - 1) * startW + startHpFirst;
+    const leaderTotalMaxHp = effDefStart.leaderTotalHp || 0;
+    const maxTotalHp = bodyMaxHp + leaderTotalMaxHp;
+    const halfThreshold = Math.floor(startModels / 2);
+
+    // Precompute per-attacker weapon lists & model-count bucket caches for [BLAST]/[CLEAVE]
+    const prepared = validAttackers.map((atk, idx) => {
+      const aOpts = { ...(attackerOptions[idx] || {}) };
+      const shootW = (simMode === 'shooting' || simMode === 'both') ? getActiveWeaponsForPhase(atk, 'shooting') : [];
+      const fightW = (simMode === 'fighting' || simMode === 'both') ? getActiveWeaponsForPhase(atk, 'fighting') : [];
+      const shootCache = new Map();
+      const fightCache = new Map();
+      for (let m = 1; m <= startModels; m++) {
+        const b = Math.floor(m / 5);
+        if (shootW.length && !shootCache.has(b)) {
+          shootCache.set(b, shootW.map((w) => computeEffectiveWeapon(w, atk, defender, 'shooting', m, {
+            combatDistance,
+            attacker: aOpts,
+            defender: defOpts
+          })));
+        }
+        if (fightW.length && !fightCache.has(b)) {
+          fightCache.set(b, fightW.map((w) => computeEffectiveWeapon(w, atk, defender, 'fighting', m, {
+            combatDistance: null,
+            attacker: aOpts,
+            defender: defOpts
+          })));
+        }
+      }
+      return {
+        unit: atk,
+        opts: aOpts,
+        shootW,
+        fightW,
+        shootCache,
+        fightCache,
+        useGren: hasStratFlag(aOpts, 'useGrenades', 'useGrenades'),
+        useTs: hasStratFlag(aOpts, 'useTankShock', 'useTankShock')
+      };
+    });
+
+    const perUnitAcc = prepared.map(() => ({ sumDmg: 0, sumSlain: 0, soloWipeCount: 0, finishWipeCount: 0 }));
+    let sumTotalDmg = 0;
+    let sumTotalSlain = 0;
+    let combinedWipeCount = 0;
+    let belowHalfCount = 0;
+    const dmgCounts = new Int32Array(maxTotalHp + 1);
+    const slainCounts = new Int32Array(startModels + 1);
+
+    for (let t = 0; t < trials; t++) {
+      const state = createUnitCombatState(effDefStart, true);
+      let trialDmg = 0;
+      let trialSlain = 0;
+
+      for (let ai = 0; ai < prepared.length; ai++) {
+        const aliveBefore = state.survivingModels + (state.leaderModels || 0);
+        if (aliveBefore <= 0) break;
+
+        const p = prepared[ai];
+        let uDmg = 0;
+        let uSlain = 0;
+
+        if ((simMode === 'shooting' || simMode === 'both') && p.useGren) {
+          let gMw = 0;
+          for (let g = 0; g < 6; g++) if (rollD(6, rng) >= 4) gMw++;
+          if (gMw > 0) {
+            const gr = applyMortalWoundsToState(gMw, state, effDefStart, rng, false);
+            uDmg += gr.totalDamageApplied;
+            uSlain += gr.modelsSlainNow;
+          }
+        }
+
+        const cpShoot = { atkUsed: false, defUsed: false };
+        if (p.shootW.length) {
+          const aliveNow = state.survivingModels + (state.leaderModels || 0);
+          if (aliveNow > 0) {
+            const effList = p.shootCache.get(Math.floor(aliveNow / 5)) || [];
+            for (let wi = 0; wi < effList.length; wi++) {
+              if (state.survivingModels + (state.leaderModels || 0) <= 0) break;
+              const r = resolveWeaponInstance(effList[wi], state, rng, false, cpShoot);
+              uDmg += r.damageDealt;
+              uSlain += r.modelsSlain;
+            }
+          }
+        }
+
+        if ((simMode === 'fighting' || simMode === 'both') && p.useTs && (state.survivingModels + (state.leaderModels || 0)) > 0) {
+          const tsDice = Math.max(1, Number(p.unit.stats && p.unit.stats.T) || 8);
+          let tsMw = 0;
+          for (let g = 0; g < tsDice; g++) if (rollD(6, rng) >= 5) tsMw++;
+          tsMw = Math.min(6, tsMw);
+          if (tsMw > 0) {
+            const tr = applyMortalWoundsToState(tsMw, state, effDefStart, rng, false);
+            uDmg += tr.totalDamageApplied;
+            uSlain += tr.modelsSlainNow;
+          }
+        }
+
+        const cpFight = { atkUsed: false, defUsed: false };
+        if (p.fightW.length) {
+          const aliveNow = state.survivingModels + (state.leaderModels || 0);
+          if (aliveNow > 0) {
+            const effList = p.fightCache.get(Math.floor(aliveNow / 5)) || [];
+            for (let wi = 0; wi < effList.length; wi++) {
+              if (state.survivingModels + (state.leaderModels || 0) <= 0) break;
+              const r = resolveWeaponInstance(effList[wi], state, rng, false, cpFight);
+              uDmg += r.damageDealt;
+              uSlain += r.modelsSlain;
+            }
+          }
+        }
+
+        perUnitAcc[ai].sumDmg += uDmg;
+        perUnitAcc[ai].sumSlain += uSlain;
+        const aliveAfter = state.survivingModels + (state.leaderModels || 0);
+        if (aliveBefore > 0 && aliveAfter <= 0) {
+          if (ai === 0) perUnitAcc[ai].soloWipeCount++;
+          perUnitAcc[ai].finishWipeCount++;
+        }
+        trialDmg += uDmg;
+        trialSlain += uSlain;
+      }
+
+      const remModels = state.survivingModels + (state.leaderModels || 0);
+      if (remModels <= 0) combinedWipeCount++;
+      if (remModels < startModels / 2 || (startModels === 1 && state.woundedModelHp < startW / 2)) belowHalfCount++;
+      sumTotalDmg += trialDmg;
+      sumTotalSlain += trialSlain;
+      dmgCounts[Math.min(maxTotalHp, trialDmg)]++;
+      slainCounts[Math.min(startModels, trialSlain)]++;
+    }
+
+    const totalAtkPts = validAttackers.reduce((s, u) => s + (Number(u.pts) || 0), 0);
+    const defPts = Number(defender.pts) || 0;
+    const meanDmg = sumTotalDmg / trials;
+    const meanSlain = sumTotalSlain / trials;
+    const wipeProb = combinedWipeCount / trials;
+
+    return {
+      mode: simMode,
+      trials,
+      startModels,
+      maxTotalHp,
+      totalAtkPts,
+      defPts,
+      attackers: prepared.map((p, idx) => ({
+        id: p.unit.id,
+        name: p.unit.name,
+        faction: p.unit.faction,
+        models: p.unit.models,
+        pts: Number(p.unit.pts) || 0,
+        meanDmg: perUnitAcc[idx].sumDmg / trials,
+        meanSlain: perUnitAcc[idx].sumSlain / trials,
+        soloWipeProb: perUnitAcc[idx].soloWipeCount / trials,
+        finishWipeProb: perUnitAcc[idx].finishWipeCount / trials
+      })),
+      combined: {
+        meanDmg,
+        meanSlain,
+        dmgPct: Math.min(100, (meanDmg / Math.max(1, maxTotalHp)) * 100),
+        wipeProb,
+        belowHalfProb: belowHalfCount / trials,
+        ptsKilled: startModels > 1 ? (meanSlain / startModels) * defPts : (Math.min(1, meanDmg / Math.max(1, maxTotalHp)) * defPts)
+      },
+      distributions: {
+        damage: Array.from(dmgCounts, (c) => c / trials),
+        slain: Array.from(slainCounts, (c) => c / trials)
+      }
+    };
+  }
+
   return {
     parseDiceExpr,
     avgDiceExpr,
@@ -5359,6 +5557,7 @@
     getBetweenRoundRegenInfo,
     BENCHMARK_TARGETS,
     runTargetBenchmark,
+    simulateFocusFire,
     computeEffectiveWeapon,
     simulateCombat,
     rollLiveCombat,
