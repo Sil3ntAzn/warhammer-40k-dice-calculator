@@ -44,6 +44,17 @@
     { id: 'crucible-of-battle', name: 'Crucible of Battle' }
   ];
 
+  // All 6 Official 11th Edition Chapter Approved 2026–27 Twist Cards (Optional Casual / Club Rules)
+  const TWIST_DECK = [
+    { id: 'none', name: 'No Twist (Standard Tournament)', summary: 'Standard matched play rules with no active Twist card.' },
+    { id: 'nowhere-to-hide', name: 'Nowhere to Hide', summary: 'Terrain features do not have the Solid rule — models draw true line of sight through gaps in terrain.' },
+    { id: 'mirrored-world', name: 'Mirrored World', summary: 'Both players share the SAME Primary Mission (agree on or roll D6: 1 Battlefield Dominance, 2 Meatgrinder, 3 Outmanoeuvre, 4 Gather Intel, 5 Sabotage, 6 Reroll).' },
+    { id: 'scrambled-communications', name: 'Scrambled Communications', swapsPrimary: true, summary: 'Both players EXCHANGE their Primary Mission cards (auto-swapped below!).' },
+    { id: 'martial-pride', name: 'Martial Pride', summary: 'BATTLELINE units can start an Action in a turn they Advanced, AND can still shoot in a turn they started an Action.' },
+    { id: 'ruinscape', name: 'Ruinscape', summary: 'When a unit makes a Normal or Advance move, models in that unit gain the MOBILE keyword until that move ends.' },
+    { id: 'night-fighting', name: 'Night Fighting', summary: 'Units are NOT visible to enemies unless within 18", and cannot be targeted by [INDIRECT FIRE] unless the attacker is within 18".' }
+  ];
+
   // All 5 Official 11th Edition Force Dispositions & Exact 5x5 Pairing Matrix (Chapter Approved 2026–27)
   const FORCE_DISPOSITIONS = [
     {
@@ -517,6 +528,7 @@
       phaseIdx: 0,
       activePlayer: 0,
       deploymentId: 'tipping-point',
+      twistId: 'none',
       primaryMissionId: 'immovable-object', // P1 Take and Hold vs P2 Purge the Foe
       missionName: 'Chapter Approved 2026–27 · Strike Force (2,000 pts)',
       players: [
@@ -633,6 +645,7 @@
       this.container = opts.container;
       this.badgeEl = opts.badgeEl || null;
       this.getActiveBattleForgeArmy = opts.getActiveBattleForgeArmy || (() => null);
+      this.getStratagemsForDetachment = opts.getStratagemsForDetachment || (() => []);
       this.getArmyTokens = opts.getArmyTokens || (() => []);
       this.getArmyWeapons = opts.getArmyWeapons || (() => []);
       this.getFactions = opts.getFactions || (() => ['Space Marines', 'Orks']);
@@ -964,6 +977,26 @@
           }
           return;
         }
+        if (e.target.closest('#btnSbRollMatch')) {
+          this._pushUndo();
+          const dep = DEPLOYMENTS[Math.floor(Math.random() * DEPLOYMENTS.length)];
+          g.deploymentId = dep.id;
+          const activeTwists = TWIST_DECK.filter((t) => t.id !== 'none');
+          if (g.twistId && g.twistId !== 'none') {
+            const tw = activeTwists[Math.floor(Math.random() * activeTwists.length)];
+            g.twistId = tw.id;
+            this._pushLog(`Rolled Random Match: ${dep.name} + Twist: ${tw.name}`);
+            this._save();
+            this.render();
+            this.onToast(`🎲 Rolled ${dep.name} + Twist: ${tw.name} (synced to 60"×44" Map)!`);
+          } else {
+            this._pushLog(`Rolled Random Deployment: ${dep.name}`);
+            this._save();
+            this.render();
+            this.onToast(`🎲 Rolled Deployment: ${dep.name} (synced to 60"×44" Map)!`);
+          }
+          return;
+        }
         if (e.target.closest('#btnSbUndo')) {
           this._undo();
           return;
@@ -1134,15 +1167,18 @@
             p.name = info.name || p.name;
             p.faction = info.faction || p.faction;
             p.detachment = info.detachment || '';
+            if (Array.isArray(info.detachmentStratagems)) p.detachmentStratagems = info.detachmentStratagems;
+            if (typeof info.allBattleReady === 'boolean') p.painted = info.allBattleReady;
             if (info.forceDisposition) {
               p.forceDisposition = normalizeDispositionId(info.forceDisposition);
             }
             const pm1 = resolvePrimaryMission(g.players[0].forceDisposition, g.players[1].forceDisposition);
             g.primaryMissionId = pm1.id;
-            this._pushLog(`Loaded "${p.name}" (${p.faction} · ${FORCE_DISPOSITIONS.find((d) => d.id === p.forceDisposition).name}) into Player ${pi + 1}`);
+            const paintNote = info.battleReadyPct ? ` · 🎨 ${info.battleReadyPct}% Battle Ready` : '';
+            this._pushLog(`Loaded "${p.name}" (${p.faction} · ${FORCE_DISPOSITIONS.find((d) => d.id === p.forceDisposition).name}${paintNote}) into Player ${pi + 1}`);
             this._save();
             this.render();
-            this.onToast(`🛡️ Loaded "${p.name}" + Force Disposition into Player ${pi + 1}!`);
+            this.onToast(`🛡️ Loaded "${p.name}" + Force Disposition & Detachment Stratagems into Player ${pi + 1}!`);
           }
           return;
         }
@@ -1199,6 +1235,33 @@
           g.deploymentId = e.target.value;
           this._save();
           this.render();
+          return;
+        }
+        if (e.target.id === 'selSbTwist') {
+          this._pushUndo();
+          g.twistId = e.target.value || 'none';
+          const tw = TWIST_DECK.find((t) => t.id === g.twistId) || TWIST_DECK[0];
+          this._pushLog(`Twist Card set to: ${tw.name}`);
+          this._save();
+          this.render();
+          return;
+        }
+        const pickTacSel = e.target.closest('[data-sb-pick-tac]');
+        if (pickTacSel) {
+          const pi = parseInt(pickTacSel.dataset.sbPickTac, 10);
+          const cid = pickTacSel.value;
+          const p = g.players[pi];
+          if (p && cid && VALID_SEC_IDS.has(cid) && !p.activeSecondaries.includes(cid) && p.activeSecondaries.length < 2) {
+            this._pushUndo();
+            p.activeSecondaries.push(cid);
+            const card = SECONDARY_DECK.find((c) => c.id === cid);
+            if (card) {
+              this._pushLog(`${p.name} logged physical Tactical card: ${card.name}`);
+              this.onToast(`🃏 Logged physical Tactical card "${card.name}"!`);
+            }
+            this._save();
+            this.render();
+          }
           return;
         }
         const fdSel = e.target.closest('[data-sb-fd]');
@@ -1273,6 +1336,7 @@
       const s1 = computePlayerScore(g.players[1]);
       const curPhase = PHASES[g.phaseIdx] || PHASES[0];
       const curDep = DEPLOYMENTS.find((d) => d.id === g.deploymentId) || DEPLOYMENTS[0];
+      const curTwist = TWIST_DECK.find((t) => t.id === g.twistId) || TWIST_DECK[0];
       const factions = this.getFactions();
       this._syncBadge();
 
@@ -1280,6 +1344,8 @@
         const isFixed = p.secondaryMode === 'fixed';
         const cards = (p.activeSecondaries || []).map((id) => SECONDARY_DECK.find((c) => c.id === id)).filter(Boolean);
         const fixedChoices = SECONDARY_DECK.filter((c) => c.fixedOk && !p.activeSecondaries.includes(c.id));
+        const usedSet = new Set([...(p.activeSecondaries || []), ...(p.usedSecondaries || [])]);
+        const tacChoices = SECONDARY_DECK.filter((c) => !usedSet.has(c.id));
         const remDeck = SECONDARY_DECK.length - (p.usedSecondaries || []).length - cards.length;
         return `
           <div class="sb-sec-deck">
@@ -1290,7 +1356,13 @@
                 <button type="button" class="preset-pill ${isFixed ? 'active-pill' : ''}" data-sb-p="${pi}" data-sb-sec-mode="fixed">Fixed (4)</button>
               </div>
               ${!isFixed
-                ? `<button type="button" class="btn btn-xs btn-primary" data-sb-draw-sec="${pi}" ${cards.length >= 2 ? 'disabled' : ''}>🃏 Draw Card (${cards.length}/2)</button>`
+                ? `<button type="button" class="btn btn-xs btn-primary" data-sb-draw-sec="${pi}" ${cards.length >= 2 ? 'disabled' : ''}>🃏 Draw Card (${cards.length}/2)</button>
+                   ${cards.length < 2 && tacChoices.length ? `
+                     <select class="sb-fixed-sel sb-tac-pick-sel" data-sb-pick-tac="${pi}" aria-label="Pick Physical Tactical Card">
+                       <option value="">＋ Pick Physical Card…</option>
+                       ${tacChoices.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}
+                     </select>
+                   ` : ''}`
                 : (cards.length < 2
                   ? `<select class="sb-fixed-sel" data-sb-add-fixed="${pi}" aria-label="Pick Fixed Secondary">
                        <option value="">＋ Pick Fixed Secondary (${cards.length}/2)…</option>
@@ -1344,7 +1416,12 @@
         const fCol = this.getFactionColor(p.faction);
         const myFd = FORCE_DISPOSITIONS.find((d) => d.id === p.forceDisposition) || FORCE_DISPOSITIONS[0];
         const oppFd = FORCE_DISPOSITIONS.find((d) => d.id === opp.forceDisposition) || FORCE_DISPOSITIONS[0];
-        const myPrim = resolvePrimaryMission(p.forceDisposition, opp.forceDisposition);
+        const rawMyPrim = resolvePrimaryMission(p.forceDisposition, opp.forceDisposition);
+        const rawOppPrim = resolvePrimaryMission(opp.forceDisposition, p.forceDisposition);
+        const myPrim = curTwist.swapsPrimary ? rawOppPrim : rawMyPrim;
+        const detStrats = (Array.isArray(p.detachmentStratagems) && p.detachmentStratagems.length)
+          ? p.detachmentStratagems
+          : (this.getStratagemsForDetachment(p.faction, p.detachment) || []);
         return `
           <article class="sb-player-card ${isActive ? 'is-turn' : ''}" style="--sb-col:${fCol};">
             <div class="sb-card-top">
@@ -1372,7 +1449,7 @@
                   ${FORCE_DISPOSITIONS.map((d) => `<option value="${esc(d.id)}" ${d.id === myFd.id ? 'selected' : ''}>${d.icon} ${esc(d.name)}</option>`).join('')}
                 </select>
                 <span class="sb-prim-arrow">vs ${oppFd.icon} ${esc(oppFd.name)} →</span>
-                <strong class="sb-prim-name">${esc(myPrim.name)}</strong>
+                <strong class="sb-prim-name">${esc(myPrim.name)}${curTwist.swapsPrimary ? ' 🔀 (Swapped!)' : ''}</strong>
               </div>
               <div class="sb-prim-summary">${esc(myPrim.summary)}</div>
             </div>
@@ -1402,6 +1479,26 @@
                 </button>
               `).join('')}
             </div>
+
+            ${detStrats.length ? `
+              <details class="sb-det-strats-drawer">
+                <summary>
+                  <span>⚡ ${esc(p.detachment || p.faction)} Stratagems (${detStrats.length})</span>
+                  <span class="w40k-drawer-meta">Tap to spend CP &amp; read rules ▾</span>
+                </summary>
+                <div class="sb-det-strat-grid">
+                  ${detStrats.map((st) => `
+                    <div class="sb-det-strat-row">
+                      <button type="button" class="sb-strat-btn sb-det-strat-btn" data-sb-p="${pi}" data-sb-strat="${esc(st.name)}" data-sb-cost="${st.cp}" title="${esc(st.description || st.name)}">
+                        ⚡ ${esc(st.name)} <b>${st.cp}CP</b>
+                      </button>
+                      ${st.phase ? `<span class="sb-det-strat-phase">${esc(st.phase)}</span>` : ''}
+                      ${st.description ? `<div class="sb-det-strat-desc">${esc(st.description.length > 155 ? st.description.slice(0, 154) + '…' : st.description)}</div>` : ''}
+                    </div>
+                  `).join('')}
+                </div>
+              </details>
+            ` : ''}
 
             <!-- Official 18-Card Chapter Approved 2026–27 Secondary Deck -->
             ${renderSecondaryDeckBox(p, pi)}
@@ -1569,9 +1666,16 @@
                 <select id="selSbDeployment" class="sb-primary-sel" aria-label="Official 11th Ed Deployment">
                   ${DEPLOYMENTS.map((d) => `<option value="${esc(d.id)}" ${d.id === curDep.id ? 'selected' : ''}>🗺️ Deployment: ${esc(d.name)}</option>`).join('')}
                 </select>
+                <select id="selSbTwist" class="sb-twist-sel" aria-label="Official 11th Ed Twist Card (Optional)">
+                  ${TWIST_DECK.map((t) => `<option value="${esc(t.id)}" ${t.id === curTwist.id ? 'selected' : ''}>🌀 Twist: ${esc(t.name)}</option>`).join('')}
+                </select>
+                <button type="button" id="btnSbRollMatch" class="btn btn-xs" title="Roll a random official 11th Ed Deployment (and Twist if enabled) and sync directly to the 60&quot;×44&quot; Map!">🎲 Roll Match</button>
                 <input type="text" id="inpSbMission" class="sb-mission-inp" value="${esc(g.missionName || '')}" aria-label="Mission Name" />
               </div>
-              <div class="sb-primary-note"><strong>Official 11th Ed Chapter Approved 2026–27:</strong> 45 Primary (max 15/rd) + 45 Secondary (max 15/rd · 20/Fixed card) + 10 Battle Ready = 100 VP. Pick each player's <strong>Force Disposition</strong> below to auto-resolve both asymmetric Primary Missions!</div>
+              <div class="sb-primary-note">
+                <strong>Official 11th Ed Chapter Approved 2026–27:</strong> 45 Primary (max 15/rd) + 45 Secondary (max 15/rd · 20/Fixed card) + 10 Battle Ready = 100 VP.
+                ${curTwist.id !== 'none' ? `<span class="sb-twist-active-note">🌀 <strong>${esc(curTwist.name)}:</strong> ${esc(curTwist.summary)}</span>` : 'Pick each player\'s <strong>Force Disposition</strong> below to auto-resolve both asymmetric Primary Missions!'}
+              </div>
             </div>
             <div class="sb-head-actions">
               <button type="button" id="btnSbToggleClock" class="btn btn-sm ${this.timerRunning ? 'btn-primary' : ''}">
@@ -1622,6 +1726,11 @@
         if (mapRoot) {
           this.mapCtrl = new window.W40K_TABLETOP_MAP.TabletopMapController({
             container: mapRoot,
+            initialDeploymentId: this.game.deploymentId,
+            onDeploymentChange: (depId) => {
+              this.game.deploymentId = depId;
+              this._save();
+            },
             getArmyTokens: this.getArmyTokens,
             onToast: this.onToast
           });
@@ -1664,6 +1773,7 @@
     MAX_TOTAL_VP,
     PHASES,
     DEPLOYMENTS,
+    TWIST_DECK,
     FORCE_DISPOSITIONS,
     PRIMARY_MISSIONS,
     SECONDARY_DECK,

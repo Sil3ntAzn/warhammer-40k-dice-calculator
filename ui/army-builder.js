@@ -33,6 +33,57 @@
     { id: 'onslaught', label: 'Onslaught', limit: 3000, dpLimit: 4, enhLimit: 4 }
   ];
 
+  // Hobby Painting & 11th Ed +10 VP Battle Ready Progress Tracker
+  const PAINT_STAGES = [
+    { id: 'unbuilt', label: 'Unbuilt', icon: '📦' },
+    { id: 'built', label: 'Built', icon: '🔧' },
+    { id: 'primed', label: 'Primed', icon: '🩶' },
+    { id: 'battle-ready', label: 'Battle Ready', icon: '🎨' }
+  ];
+
+  function getPaintStage(id) {
+    return PAINT_STAGES.find((s) => s.id === id) || PAINT_STAGES[0];
+  }
+
+  function nextPaintStageId(id) {
+    const idx = PAINT_STAGES.findIndex((s) => s.id === id);
+    return PAINT_STAGES[(idx + 1) % PAINT_STAGES.length].id;
+  }
+
+  function computeArmyPaintProgress(army, catMap, codex) {
+    const entries = Array.isArray(army && army.entries) ? army.entries : [];
+    const selectedDets = getSelectedDetachments(army, codex);
+    const counts = { unbuilt: 0, built: 0, primed: 0, 'battle-ready': 0 };
+    let totalModels = 0, readyModels = 0, totalPts = 0, readyPts = 0;
+    for (const e of entries) {
+      const st = getPaintStage(e.paintStatus).id;
+      counts[st] = (counts[st] || 0) + 1;
+      const m = Math.max(1, Number(e.models) || 1);
+      const u = catMap && catMap.get(e.unitId);
+      const pts = u ? computeEntryPoints(e, u, codex, selectedDets) : 0;
+      totalModels += m;
+      totalPts += pts;
+      if (st === 'battle-ready') {
+        readyModels += m;
+        readyPts += pts;
+      }
+    }
+    const totalUnits = entries.length;
+    const readyUnits = counts['battle-ready'];
+    return {
+      counts,
+      totalUnits,
+      readyUnits,
+      totalModels,
+      readyModels,
+      totalPts,
+      readyPts,
+      pctUnits: totalUnits ? Math.round((readyUnits / totalUnits) * 100) : 0,
+      pctPts: totalPts ? Math.round((readyPts / totalPts) * 100) : 0,
+      allBattleReady: totalUnits > 0 && readyUnits === totalUnits
+    };
+  }
+
   const ALLIANCE_ORDER = [
     { id: 'Imperium', label: 'Imperium of Man', icon: '🦅' },
     { id: 'Chaos', label: 'Forces of Chaos', icon: '☠️' },
@@ -2755,6 +2806,31 @@
         }
 
         // Roster entry actions
+        const paintBtn = e.target.closest('[data-bf-paint-cycle]');
+        if (paintBtn) {
+          const eid = paintBtn.dataset.bfPaintCycle;
+          const target = army.entries.find((x) => x.entryId === eid);
+          if (target) {
+            target.paintStatus = nextPaintStageId(target.paintStatus);
+            const st = getPaintStage(target.paintStatus);
+            const u = catMap.get(target.unitId);
+            this._saveArmies();
+            this.render();
+            this.onToast(`${st.icon} ${u ? u.name : 'Unit'} marked: ${st.label}`);
+          }
+          return;
+        }
+        if (e.target.closest('#btnBfMarkAllPainted')) {
+          const allReady = army.entries.length > 0 && army.entries.every((x) => x.paintStatus === 'battle-ready');
+          const nextSt = allReady ? 'unbuilt' : 'battle-ready';
+          army.entries.forEach((x) => { x.paintStatus = nextSt; });
+          this._saveArmies();
+          this.render();
+          this.onToast(nextSt === 'battle-ready'
+            ? '🎨 Marked entire army Battle Ready (+10 VP auto-synced to Scoreboard)!'
+            : '📦 Reset army hobby painting progress to Unbuilt.');
+          return;
+        }
         const wlBtn = e.target.closest('[data-bf-warlord]');
         if (wlBtn) {
           const eid = wlBtn.dataset.bfWarlord;
@@ -4099,6 +4175,10 @@
 
                     <div class="bf-rc-actions">
                       <div class="bf-rc-act-left">
+                        ${(() => {
+                          const ps = getPaintStage(e.paintStatus);
+                          return `<button type="button" class="btn btn-sm bf-paint-btn st-${ps.id}" data-bf-paint-cycle="${esc(e.entryId)}" title="Click to advance Hobby Progress: Unbuilt → Built → Primed → Battle Ready (+10 VP)">${ps.icon} ${esc(ps.label)}</button>`;
+                        })()}
                         ${canBeWarlord ? `<button type="button" class="btn btn-sm ${e.isWarlord ? 'btn-primary' : ''}" data-bf-warlord="${esc(e.entryId)}" title="Toggle Army Warlord${!isChar ? ' (Houndpack Lance War Dog Character)' : ''}">👑 ${e.isWarlord ? 'Warlord' : 'Set Warlord'}</button>` : ''}
                         ${attachedToBgEntry ? `<button type="button" class="btn btn-sm" data-bf-detach-leader="${esc(e.entryId)}" style="color:var(--danger);">🔗 Detach</button>` : ''}
                         <button type="button" class="btn btn-sm ${!cfg.validation.valid ? 'bf-wg-alert-btn' : ''}" data-bf-expand="${esc(e.entryId)}">${expanded ? '▴ Hide Wargear' : (wgActionOpts.length ? `▾ Wargear (${wgActionOpts.length}) & Stats` : '▾ Stats & Weapons')}</button>
@@ -5163,6 +5243,23 @@
                       </div>
                     `;
                   })()}
+                  ${(() => {
+                    if (!army.entries.length) return '';
+                    const prog = computeArmyPaintProgress(army, this._getCatalogMap(), this.CODEX);
+                    return `
+                      <div class="bf-paint-bar">
+                        <div class="bf-paint-top">
+                          <div class="bf-paint-info">
+                            <strong>🎨 Hobby &amp; Battle Ready Progress:</strong>
+                            <span><strong>${prog.readyUnits}/${prog.totalUnits}</strong> units (${prog.readyModels}/${prog.totalModels} models · <strong>${prog.pctPts}%</strong> pts)</span>
+                            ${prog.allBattleReady ? `<span class="bf-paint-ready-pill">✓ +10 VP Battle Ready!</span>` : `<span class="bf-paint-counts">📦 ${prog.counts.unbuilt} · 🔧 ${prog.counts.built} · 🩶 ${prog.counts.primed} · 🎨 ${prog.counts['battle-ready']}</span>`}
+                          </div>
+                          <button type="button" id="btnBfMarkAllPainted" class="btn btn-xs">${prog.allBattleReady ? '↺ Reset Hobby' : '🎨 Mark All Battle Ready'}</button>
+                        </div>
+                        <div class="bf-paint-track"><div class="bf-paint-fill" style="width:${prog.pctPts}%;"></div></div>
+                      </div>
+                    `;
+                  })()}
                   ${this.auditOpen ? this._renderArmyAuditHTML(army, validation) : ''}
                   ${this.briefingOpen ? this._renderOpponentBriefingHTML(army, validation) : ''}
                   ${this.matchupOpen ? this._renderMatchupMatrixHTML(army) : ''}
@@ -5276,6 +5373,8 @@
   return {
     ArmyBuilderController,
     BATTLE_SIZES,
+    PAINT_STAGES,
+    computeArmyPaintProgress,
     ALLIANCE_ORDER,
     FACTION_ALLIANCE,
     FACTION_ICON_SPRITE,

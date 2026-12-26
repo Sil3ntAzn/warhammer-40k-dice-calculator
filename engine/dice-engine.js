@@ -2874,8 +2874,11 @@
     const allowDeadlyDemise = options.deadlyDemise !== false;
 
     const events = [];
+    const captureSnap = Boolean(options.captureRoundSnapshots);
+    const roundSnapshots = [];
+    let regenWoundsA = 0, regenWoundsB = 0;
     let rounds = 0;
-    const maxRounds = 5;
+    const maxRounds = options.maxRounds || 5;
 
     const shootA = getActiveWeaponsForPhase(unitA, 'shooting');
     const fightA = getActiveWeaponsForPhase(unitA, 'fighting');
@@ -3103,6 +3106,10 @@
       if (rounds > 1) {
         for (const [actor, other] of [[first, second], [second, first]]) {
           const regen = applyBetweenRoundRegen(actor.unit, actor.state, actor.rawOpts, rng);
+          if (regen) {
+            if (actor.side === 'A') regenWoundsA += Number(regen.woundsRestored) || 0;
+            else regenWoundsB += Number(regen.woundsRestored) || 0;
+          }
           if (regen && recordTimeline) {
             events.push(makeSpecialDuelEvent(
               rounds, 'shooting', actor.side, actor.unit, other.unit,
@@ -3234,6 +3241,19 @@
           }
         }
       }
+      if (captureSnap) {
+        const sA = getStateHpSummary(stateA);
+        const sB = getStateHpSummary(stateB);
+        roundSnapshots.push({
+          round: rounds,
+          hpA: sA.totalHp,
+          hpB: sB.totalHp,
+          modelsA: totalAlive(stateA),
+          modelsB: totalAlive(stateB),
+          aliveA: totalAlive(stateA) > 0,
+          aliveB: totalAlive(stateB) > 0
+        });
+      }
     }
 
     const finA = getStateHpSummary(stateA);
@@ -3284,7 +3304,112 @@
       remLeaderB: stateB.leaderModels || 0,
       startLeaderB: startLdrB,
       unitWB: effDefB.W,
+      regenWoundsA,
+      regenWoundsB,
+      oneShotFiredA: usedOneShot.A.size,
+      oneShotFiredB: usedOneShot.B.size,
+      roundSnapshots: captureSnap ? roundSnapshots : undefined,
       events
+    };
+  }
+
+  function simulateMultiRoundAttrition(config) {
+    const { attacker, defender, mode = 'duel', options = {}, maxRounds = 3, trials = 3500, seed = null } = config;
+    const cappedRounds = Math.max(1, Math.min(5, Number(maxRounds) || 3));
+    const baseOpts = (mode === 'melee-duel' || mode === 'fighting' || options.meleeOnly)
+      ? { ...options, meleeOnly: true, shootOnly: false }
+      : ((mode === 'shoot-duel' || mode === 'shooting' || options.shootOnly)
+        ? { ...options, shootOnly: true, meleeOnly: false }
+        : { ...options, meleeOnly: false, shootOnly: false });
+    const duelOpts = { ...baseOpts, maxRounds: cappedRounds, captureRoundSnapshots: true };
+    const rng = createRng(seed);
+
+    const acc = Array.from({ length: cappedRounds }, (_, idx) => ({
+      round: idx + 1,
+      survA: 0, survB: 0,
+      wipeA: 0, wipeB: 0,
+      sumModelsA: 0, sumModelsB: 0,
+      sumHpA: 0, sumHpB: 0
+    }));
+
+    let maxHpA = 1, maxHpB = 1, startModelsA = 1, startModelsB = 1;
+    let sumRegenA = 0, sumRegenB = 0;
+    let oneShotA = 0, oneShotB = 0;
+
+    for (let t = 0; t < trials; t++) {
+      const res = runSingleDuel(attacker, defender, duelOpts, rng, false);
+      if (t === 0) {
+        maxHpA = Math.max(1, res.maxHpA || 1);
+        maxHpB = Math.max(1, res.maxHpB || 1);
+        startModelsA = Math.max(1, res.startModelsA || 1);
+        startModelsB = Math.max(1, res.startModelsB || 1);
+      }
+      sumRegenA += Number(res.regenWoundsA) || 0;
+      sumRegenB += Number(res.regenWoundsB) || 0;
+      if (res.oneShotFiredA > 0) oneShotA = Math.max(oneShotA, res.oneShotFiredA);
+      if (res.oneShotFiredB > 0) oneShotB = Math.max(oneShotB, res.oneShotFiredB);
+
+      const snaps = res.roundSnapshots || [];
+      for (let r = 0; r < cappedRounds; r++) {
+        const snap = snaps[r] || snaps[snaps.length - 1] || {
+          hpA: res.remHpA, hpB: res.remHpB,
+          modelsA: res.remModelsA, modelsB: res.remModelsB,
+          aliveA: res.remModelsA > 0, aliveB: res.remModelsB > 0
+        };
+        const slot = acc[r];
+        if (snap.aliveA) slot.survA++; else slot.wipeA++;
+        if (snap.aliveB) slot.survB++; else slot.wipeB++;
+        slot.sumModelsA += snap.modelsA;
+        slot.sumModelsB += snap.modelsB;
+        slot.sumHpA += snap.hpA;
+        slot.sumHpB += snap.hpB;
+      }
+    }
+
+    const roundsOut = acc.map((slot) => ({
+      round: slot.round,
+      surviveProbA: slot.survA / trials,
+      surviveProbB: slot.survB / trials,
+      wipeProbA: slot.wipeA / trials,
+      wipeProbB: slot.wipeB / trials,
+      meanModelsA: slot.sumModelsA / trials,
+      meanModelsB: slot.sumModelsB / trials,
+      meanHpA: slot.sumHpA / trials,
+      meanHpB: slot.sumHpB / trials,
+      hpPctA: (slot.sumHpA / trials) / maxHpA,
+      hpPctB: (slot.sumHpB / trials) / maxHpB
+    }));
+
+    const atkOpts = options.attacker || {};
+    const defOpts = options.defender || {};
+    const regenInfoA = getBetweenRoundRegenInfo(attacker, atkOpts);
+    const regenInfoB = getBetweenRoundRegenInfo(defender, defOpts);
+    const lastR = roundsOut[roundsOut.length - 1];
+    let verdict = 'Grinding standoff — both units still standing after 3 battle rounds!';
+    if (lastR.wipeProbB >= 0.75 && lastR.surviveProbA >= 0.65) {
+      verdict = `${attacker.name} cleanly wins the attrition grind (${Math.round(lastR.wipeProbB * 100)}% wipe by Rd ${cappedRounds}, ${lastR.meanModelsA.toFixed(1)}/${startModelsA} models left).`;
+    } else if (lastR.wipeProbA >= 0.75 && lastR.surviveProbB >= 0.65) {
+      verdict = `${defender.name} holds and breaks ${attacker.name} (${Math.round(lastR.surviveProbB * 100)}% holds through Rd ${cappedRounds}).`;
+    } else if (lastR.surviveProbA >= 0.5 && lastR.surviveProbB >= 0.5) {
+      verdict = `True tarpit / objective brawl! Both squads likely stay locked past Rd ${cappedRounds} (${Math.round(lastR.surviveProbA * 100)}% vs ${Math.round(lastR.surviveProbB * 100)}% survival).`;
+    }
+
+    return {
+      trials,
+      maxRounds: cappedRounds,
+      mode: baseOpts.meleeOnly ? 'melee-duel' : (baseOpts.shootOnly ? 'shoot-duel' : 'duel'),
+      maxHpA,
+      maxHpB,
+      startModelsA,
+      startModelsB,
+      avgRegenA: sumRegenA / trials,
+      avgRegenB: sumRegenB / trials,
+      oneShotCountA: oneShotA || (attacker.weapons || []).filter((w) => w.active && isOneShotWeapon(w)).length,
+      oneShotCountB: oneShotB || (defender.weapons || []).filter((w) => w.active && isOneShotWeapon(w)).length,
+      regenInfoA,
+      regenInfoB,
+      rounds: roundsOut,
+      verdict
     };
   }
 
@@ -6120,6 +6245,7 @@
     simulateCombat,
     rollLiveCombat,
     simulateDuel,
+    simulateMultiRoundAttrition,
     rollLiveTimeline,
     scaleWeaponCountForSurvivors,
     allocateWeaponsForSurvivors,

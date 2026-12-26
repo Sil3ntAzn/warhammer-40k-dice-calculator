@@ -1034,6 +1034,7 @@
     if (state.activeDeck === 'benchmark') renderTargetBenchmarkMatrix();
     if (state.activeDeck === 'focusfire') renderFocusFirePanel();
     if (state.activeDeck === 'compare') renderBuildComparePanel();
+    if (state.activeDeck === 'attrition') renderAttritionPanel();
   }
 
   function renderSavedArmyUnitPickerHTML(side) {
@@ -1668,6 +1669,89 @@
     if (repin) repin.addEventListener('click', () => { state.compareSnapshot = makeBuildSnapshotFromUnitA(); renderBuildComparePanel(); showToast('📌 Updated Build 1 snapshot!'); });
     const clr = root.querySelector('#btnCmpClear');
     if (clr) clr.addEventListener('click', () => { state.compareSnapshot = null; renderBuildComparePanel(); });
+  }
+
+  function renderAttritionPanel() {
+    const root = document.getElementById('attritionRoot');
+    if (!root || !state.attacker || !state.defender || !ENGINE.simulateMultiRoundAttrition) return;
+    syncSideDetachmentAndStratagems('attacker');
+    syncSideDetachmentAndStratagems('defender');
+    const att = ENGINE.simulateMultiRoundAttrition({
+      attacker: state.attacker,
+      defender: state.defender,
+      mode: state.mode,
+      options: state.options,
+      maxRounds: 3,
+      trials: 1800,
+      seed: 40400 + (state.attacker.models || 1) * 17 + (state.options.defender.models || 1) * 31
+    });
+    const modeLbl = att.mode === 'melee-duel' ? 'Fight Duel' : (att.mode === 'shoot-duel' ? 'Shoot Duel' : 'Full Shoot + Fight Duel');
+    const ruleBadges = [];
+    if (att.regenInfoA && att.regenInfoA.active) ruleBadges.push(`💚 Unit A Regen: ${att.regenInfoA.label} (+${att.avgRegenA.toFixed(1)}W avg)`);
+    if (att.regenInfoB && att.regenInfoB.active) ruleBadges.push(`💚 Unit B Regen: ${att.regenInfoB.label} (+${att.avgRegenB.toFixed(1)}W avg)`);
+    if (att.oneShotCountA > 0) ruleBadges.push(`🚀 Unit A One-Shot (${att.oneShotCountA} weapon${att.oneShotCountA > 1 ? 's' : ''} · Rd 1 only)`);
+    if (att.oneShotCountB > 0) ruleBadges.push(`🚀 Unit B One-Shot (${att.oneShotCountB} weapon${att.oneShotCountB > 1 ? 's' : ''} · Rd 1 only)`);
+
+    root.innerHTML = `
+      <div class="attr-wrap">
+        <div class="bench-head">
+          <div>
+            <strong>🔁 3-Round Multi-Turn Attrition Forecast (${esc(modeLbl)} · ${att.trials.toLocaleString()} Trials)</strong>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px;">
+              Simulates <strong>Battle Rounds 1 → 2 → 3</strong> with surviving models carry-over, Between-Round Regeneration, Engaged Close-Quarters shooting (Rd 2+), and <code>[ONE SHOT]</code> weapon depletion.
+            </div>
+          </div>
+          <span class="edition-pill">Rd 1 → Rd 3</span>
+        </div>
+
+        <div class="attr-verdict">${esc(att.verdict)}</div>
+
+        ${ruleBadges.length ? `<div class="attr-rule-pills">${ruleBadges.map((b) => `<span class="attr-rule-pill">${esc(b)}</span>`).join('')}</div>` : ''}
+
+        <div class="bench-table-wrap">
+          <table class="bench-table attr-table">
+            <thead>
+              <tr>
+                <th>Battle Round</th>
+                <th>Unit A Survival (${esc(state.attacker.name)})</th>
+                <th>Unit A Avg Left</th>
+                <th>Unit B Survival (${esc(state.defender.name)})</th>
+                <th>Unit B Avg Left</th>
+                <th>Unit B Wiped %</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${att.rounds.map((r) => {
+                const pA = Math.round(r.surviveProbA * 100);
+                const pB = Math.round(r.surviveProbB * 100);
+                const wB = Math.round(r.wipeProbB * 100);
+                const wCls = wB >= 75 ? 'great' : (wB >= 40 ? 'ok' : 'low');
+                return `
+                  <tr>
+                    <td><strong>Round ${r.round}</strong></td>
+                    <td>
+                      <div class="attr-bar-cell">
+                        <div class="attr-bar-track"><div class="attr-bar-fill side-a" style="width:${pA}%;"></div></div>
+                        <span class="mono"><strong>${pA}%</strong></span>
+                      </div>
+                    </td>
+                    <td class="mono">${r.meanModelsA.toFixed(1)}/${att.startModelsA}m · ${r.meanHpA.toFixed(1)}/${att.maxHpA}W</td>
+                    <td>
+                      <div class="attr-bar-cell">
+                        <div class="attr-bar-track"><div class="attr-bar-fill side-b" style="width:${pB}%;"></div></div>
+                        <span class="mono"><strong>${pB}%</strong></span>
+                      </div>
+                    </td>
+                    <td class="mono">${r.meanModelsB.toFixed(1)}/${att.startModelsB}m · ${r.meanHpB.toFixed(1)}/${att.maxHpB}W</td>
+                    <td><span class="bench-eff-pill ${wCls}">${wB}%</span></td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
   }
 
   // =========================================================================
@@ -7126,7 +7210,7 @@
       }
 
       const deckParam = params.get('deck');
-      if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark', 'focusfire', 'compare']).has(deckParam)) {
+      if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark', 'focusfire', 'compare', 'attrition']).has(deckParam)) {
         state.activeDeck = deckParam;
         document.querySelectorAll('#analyticsDeckTabs .tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.deck === deckParam));
         document.querySelectorAll('.deck-pane').forEach((p) => p.classList.toggle('active', p.id === `deck-${deckParam}`));
@@ -7778,6 +7862,7 @@
         if (state.activeDeck === 'benchmark') renderTargetBenchmarkMatrix();
         if (state.activeDeck === 'focusfire') renderFocusFirePanel();
         if (state.activeDeck === 'compare') renderBuildComparePanel();
+        if (state.activeDeck === 'attrition') renderAttritionPanel();
       });
     });
 
@@ -8354,13 +8439,72 @@
         if (!army) return null;
         let detName = '';
         let forceDisposition = '';
+        let detachmentStratagems = [];
         if (window.W40K_ARMY_BUILDER && typeof window.W40K_ARMY_BUILDER.getSelectedDetachments === 'function') {
           const dets = window.W40K_ARMY_BUILDER.getSelectedDetachments(army, CODEX) || [];
           detName = dets.map((d) => d.name).join(' + ');
           const firstWithFd = dets.find((d) => d && d.forceDisposition);
           if (firstWithFd) forceDisposition = firstWithFd.forceDisposition;
+          const seenS = new Set();
+          for (const d of dets) {
+            for (const st of (d.stratagems || [])) {
+              const nm = String(st && st.name || '').trim();
+              if (!nm || seenS.has(nm.toLowerCase())) continue;
+              seenS.add(nm.toLowerCase());
+              detachmentStratagems.push({
+                name: nm,
+                cp: Math.max(1, parseInt(st.cp, 10) || 1),
+                phase: st.phase || '',
+                turn: st.turn || '',
+                detachment: d.name || '',
+                description: String(st.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+              });
+            }
+          }
         }
-        return { name: army.name, faction: army.faction, detachment: detName, forceDisposition };
+        const entries = Array.isArray(army.entries) ? army.entries : [];
+        const paintedCount = entries.filter((e) => e.paintStatus === 'battle-ready').length;
+        const hasPaintTracking = entries.some((e) => e.paintStatus && e.paintStatus !== 'unbuilt');
+        const allBattleReady = entries.length > 0 ? (hasPaintTracking ? paintedCount === entries.length : true) : true;
+        return {
+          name: army.name,
+          faction: army.faction,
+          detachment: detName,
+          forceDisposition,
+          detachmentStratagems,
+          battleReadyPct: entries.length ? Math.round((paintedCount / entries.length) * 100) : 0,
+          allBattleReady
+        };
+      },
+      getStratagemsForDetachment: (faction, detNameStr) => {
+        if (!CODEX || !Array.isArray(CODEX.DETACHMENTS)) return [];
+        const names = String(detNameStr || '').split(/\s*\+\s*/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+        let dets = [];
+        if (names.length) {
+          dets = CODEX.DETACHMENTS.filter((d) => names.includes(String(d.name || '').toLowerCase()) && (!faction || d.faction === faction || d.faction === 'Space Marines'));
+        }
+        if (!dets.length && faction) {
+          const first = CODEX.DETACHMENTS.find((d) => d.faction === faction);
+          if (first) dets = [first];
+        }
+        const seen = new Set();
+        const out = [];
+        for (const d of dets) {
+          for (const st of (d.stratagems || [])) {
+            const nm = String(st && st.name || '').trim();
+            if (!nm || seen.has(nm.toLowerCase())) continue;
+            seen.add(nm.toLowerCase());
+            out.push({
+              name: nm,
+              cp: Math.max(1, parseInt(st.cp, 10) || 1),
+              phase: st.phase || '',
+              turn: st.turn || '',
+              detachment: d.name || '',
+              description: String(st.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+            });
+          }
+        }
+        return out;
       },
       getArmyTokens: () => {
         if (!state.armyBuilder || typeof state.armyBuilder.getActiveArmy !== 'function') return [];

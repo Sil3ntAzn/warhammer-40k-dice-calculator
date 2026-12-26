@@ -3706,8 +3706,8 @@ test('43. v2.0.0 Focus Fire (2-vs-1) Combined Volley, Live Game-Day Scoreboard, 
   const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
   const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
-  assert.ok(swSrc.includes('./ui/scoreboard.js') && /v[23]\d\d/.test(swSrc), 'sw.js must precache ui/scoreboard.js under v200+/v300+ cache');
-  assert.ok(htmlSrc.includes('id="navBtnScore"') && htmlSrc.includes('id="scoreboardWorkspace"') && htmlSrc.includes('data-deck="focusfire"') && /ui\/scoreboard\.js\?v=[23]\./.test(htmlSrc), 'index.html must wire Scoreboard workspace, Focus Fire tab & current scripts');
+  assert.ok(swSrc.includes('./ui/scoreboard.js') && /v[234]\d\d/.test(swSrc), 'sw.js must precache ui/scoreboard.js under v200+/v300+/v400+ cache');
+  assert.ok(htmlSrc.includes('id="navBtnScore"') && htmlSrc.includes('id="scoreboardWorkspace"') && htmlSrc.includes('data-deck="focusfire"') && /ui\/scoreboard\.js\?v=[234]\./.test(htmlSrc), 'index.html must wire Scoreboard workspace, Focus Fire tab & current scripts');
   assert.ok(appSrc.includes('function renderFocusFirePanel') && appSrc.includes('ScoreboardController') && appSrc.includes("nextView === 'scoreboard'"), 'ui/app.js must wire Focus Fire panel and Scoreboard controller');
   assert.ok(cssSrc.includes('.ff-kpi-grid') && cssSrc.includes('.sb-players-grid') && cssSrc.includes('grid-template-columns: repeat(2, minmax(0, 1fr)) !important'), 'styles.css must include Focus Fire, Scoreboard & 390px 2x2 mobile hardening rules');
 
@@ -3879,8 +3879,8 @@ test('45. v3.0.0 Whole-Army Lethality & Reserves Auditor, Build Comparator, 60"x
   const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
   const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
   const bfSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'army-builder.js'), 'utf8');
-  assert.ok(htmlSrc.includes('id="selArenaBiome"') && htmlSrc.includes('data-deck="compare"') && /ui\/tabletop-map\.js\?v=3\./.test(htmlSrc), 'index.html must wire Arena Biome selector, Compare Builds tab & tabletop-map.js');
-  assert.ok(swSrc.includes('./ui/tabletop-map.js') && /v3\d\d/.test(swSrc), 'sw.js must precache ui/tabletop-map.js under v300+ cache');
+  assert.ok(htmlSrc.includes('id="selArenaBiome"') && htmlSrc.includes('data-deck="compare"') && /ui\/tabletop-map\.js\?v=[34]\./.test(htmlSrc), 'index.html must wire Arena Biome selector, Compare Builds tab & tabletop-map.js');
+  assert.ok(swSrc.includes('./ui/tabletop-map.js') && /v[34]\d\d/.test(swSrc), 'sw.js must precache ui/tabletop-map.js under v300+/v400+ cache');
   assert.ok(appSrc.includes('function renderBuildComparePanel') && appSrc.includes('selArenaBiome') && appSrc.includes('getArmyTokens'), 'ui/app.js must wire Build Comparator, Biome switcher & Map army tokens');
   assert.ok(bfSrc.includes('btnBfAuditArmy') && bfSrc.includes('_renderArmyAuditHTML'), 'ui/army-builder.js must wire Whole-Army Lethality & Reserves Auditor');
 });
@@ -3969,7 +3969,7 @@ test('46. v3.5.0 Army Matchup Heatmap, Opponent Gotcha Briefing Card, 120-D6 Liv
   const sbSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'scoreboard.js'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
   const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
-  assert.ok(/ui\/fast-roller\.js\?v=3\.[56]\./.test(htmlSrc) && swSrc.includes('./ui/fast-roller.js'), 'index.html & sw.js must load and precache ui/fast-roller.js');
+  assert.ok(/ui\/fast-roller\.js\?v=(?:3\.[56]|4\.)/.test(htmlSrc) && swSrc.includes('./ui/fast-roller.js'), 'index.html & sw.js must load and precache ui/fast-roller.js');
   assert.ok(bfSrc.includes('btnBfBriefing') && bfSrc.includes('btnBfMatchup') && bfSrc.includes('btnBfPrintBriefing') && bfSrc.includes('recommendRosterUpgrades'), 'Battle Forge must wire Briefing (+ Print), Matchup Heatmap & Smart Recommender');
   assert.ok(!bfSrc.includes('getEntryPoints('), 'ui/army-builder.js must never reference undefined getEntryPoints (use computeEntryPoints)');
   assert.ok(bfSrc.includes('Anti-Horde (T3–T4)') && bfSrc.includes('Anti-Elite (T5–T6 2+)') && bfSrc.includes('Anti-Armor (T12 2+)'), 'Audit pillar cards must display explicit Anti-Horde / Anti-Elite / Anti-Armor titles');
@@ -4038,6 +4038,89 @@ test('47. v3.6.0 Official 11th Edition Chapter Approved 2026-27 Mission Deck (18
   const sc = SCOREBOARD.computePlayerScore(pCap);
   assert.equal(sc.primary, 15, 'Single round Primary VP must clamp at 15/round');
   assert.equal(sc.secondary, 15, 'Single round Secondary VP must clamp at 15/round');
+});
+
+test('48. v4.0.0 3-Round Attrition Simulator, Official 6-Card Twist Deck, Physical Card Picker, Scoreboard Army Stratagems, Map Deployment Sync & Hobby Paint Tracker', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const catMap = new Map(fullRoster.map((u) => [u.id, u]));
+
+  // 1. Multi-Round Attrition Simulator (Rounds 1 -> 2 -> 3 w/ Between-Round Regen & monotonic survival/wipe trends)
+  const terms = byId('sm-terminator-squad');
+  const boyz = byId('ork-boyz');
+  const att = ENGINE.simulateMultiRoundAttrition({
+    attacker: terms,
+    defender: boyz,
+    mode: 'duel',
+    options: { attacker: { regenMode: 'off' }, defender: { models: 20, regenMode: 'off' } },
+    maxRounds: 3,
+    trials: 1200,
+    seed: 40400
+  });
+  assert.equal(att.rounds.length, 3, 'Attrition simulator must return Rounds 1, 2, and 3');
+  assert.ok(att.rounds[2].wipeProbB >= att.rounds[0].wipeProbB - 0.01, 'Defender wipe probability must be non-decreasing across rounds 1 -> 3');
+  assert.ok(att.rounds[2].meanHpB <= att.rounds[0].meanHpB + 0.05, 'Defender expected remaining HP must not increase without regen');
+  assert.ok(att.verdict && att.verdict.length > 15, 'Attrition simulator must return plain-English tactical verdict');
+
+  // Verify Between-Round Regeneration increases survival/HP in Round 2-3!
+  const warriors = fullRoster.find((u) => u.faction === 'Necrons' && u.name.toLowerCase() === 'necron warriors');
+  assert.ok(warriors, 'Necron Warriors must exist in catalog');
+  const attNoRegen = ENGINE.simulateMultiRoundAttrition({
+    attacker: byId('sm-intercessor-squad'),
+    defender: warriors,
+    mode: 'duel',
+    options: { defender: { models: 10, regenMode: 'off' } },
+    maxRounds: 3,
+    trials: 1200,
+    seed: 40401
+  });
+  const attWithRegen = ENGINE.simulateMultiRoundAttrition({
+    attacker: byId('sm-intercessor-squad'),
+    defender: warriors,
+    mode: 'duel',
+    options: { defender: { models: 10, regenMode: 'auto' } },
+    maxRounds: 3,
+    trials: 1200,
+    seed: 40401
+  });
+  assert.ok(attWithRegen.avgRegenB > 0.5, `Necron Warriors Reanimation Protocols must restore wounds in Rd 2-3 (got ${attWithRegen.avgRegenB.toFixed(2)}W)`);
+  assert.ok(attWithRegen.rounds[2].meanHpB > attNoRegen.rounds[2].meanHpB, 'Reanimation Protocols must strictly boost Rd 3 surviving HP');
+
+  // 2. Official 6-Card Chapter Approved 2026-27 Twist Deck + Physical Picker + Scoreboard Army Stratagems + Map Sync
+  assert.equal(SCOREBOARD.TWIST_DECK.length, 7, 'TWIST_DECK must contain No Twist + all 6 official 11th Ed Twist cards');
+  for (const twId of ['nowhere-to-hide', 'mirrored-world', 'scrambled-communications', 'martial-pride', 'ruinscape', 'night-fighting']) {
+    assert.ok(SCOREBOARD.TWIST_DECK.some((t) => t.id === twId), `Missing official 11th Ed Twist card: ${twId}`);
+  }
+  const sbSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'scoreboard.js'), 'utf8');
+  const mapSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'tabletop-map.js'), 'utf8');
+  assert.ok(sbSrc.includes('data-sb-pick-tac') && sbSrc.includes('selSbTwist') && sbSrc.includes('btnSbRollMatch') && sbSrc.includes('sb-det-strats-drawer'), 'Scoreboard must wire Physical Card Picker, Twist Deck, Roll Match & Army Stratagems');
+  assert.ok(mapSrc.includes('initialDeploymentId') && mapSrc.includes('onDeploymentChange'), 'Tabletop Map must support bidirectional Deployment sync with Scoreboard');
+
+  // 3. Battle Forge Hobby Painting & Battle Ready Progress Tracker
+  assert.equal(ARMY_BUILDER.PAINT_STAGES.length, 4, 'Hobby tracker must have 4 stages (Unbuilt -> Built -> Primed -> Battle Ready)');
+  const testArmy = {
+    id: 'paint-test',
+    faction: 'Space Marines',
+    detachmentIds: [CODEX.DETACHMENTS.find((d) => d.faction === 'Space Marines').id],
+    entries: [
+      { entryId: 'p1', unitId: terms.id, models: 5, paintStatus: 'battle-ready' },
+      { entryId: 'p2', unitId: byId('sm-intercessor-squad').id, models: 5, paintStatus: 'primed' }
+    ]
+  };
+  const prog = ARMY_BUILDER.computeArmyPaintProgress(testArmy, catMap, CODEX);
+  assert.equal(prog.readyUnits, 1);
+  assert.equal(prog.totalUnits, 2);
+  assert.equal(prog.allBattleReady, false);
+  assert.ok(prog.pctPts > 50 && prog.pctPts < 85, `Battle Ready pts % must reflect Terminator pts share (got ${prog.pctPts}%)`);
+  testArmy.entries[1].paintStatus = 'battle-ready';
+  assert.equal(ARMY_BUILDER.computeArmyPaintProgress(testArmy, catMap, CODEX).allBattleReady, true, 'All Battle Ready units must unlock +10 VP Battle Ready status');
+
+  // 4. Mission Deck Sync Metadata in data/sync-meta.json & tools/sync_wahapedia.py
+  const syncMeta = JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, 'data', 'sync-meta.json'), 'utf8'));
+  assert.ok(syncMeta.missionDeck && syncMeta.missionDeck.secondaryCards === 18 && syncMeta.missionDeck.twistCards === 6, 'data/sync-meta.json must track Chapter Approved 2026-27 Mission Deck metadata');
+  const syncPy = fs.readFileSync(path.join(PROJECT_ROOT, 'tools', 'sync_wahapedia.py'), 'utf8');
+  assert.ok(syncPy.includes('mission-deck-2026-27'), 'tools/sync_wahapedia.py must probe Wahapedia 11th Ed Mission Deck on automated syncs');
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(appSrc.includes('function renderAttritionPanel') && !appSrc.includes('buildSimulationOptions('), 'ui/app.js renderAttritionPanel must use live state.options cleanly');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

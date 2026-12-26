@@ -183,8 +183,13 @@
     constructor(opts) {
       this.container = opts.container;
       this.getArmyTokens = opts.getArmyTokens || (() => []);
+      this.onDeploymentChange = opts.onDeploymentChange || null;
       this.onToast = opts.onToast || (() => {});
       this.state = this._load();
+      if (opts.initialDeploymentId && DEPLOYMENTS.some((d) => d.id === opts.initialDeploymentId)) {
+        this.state.deploymentId = opts.initialDeploymentId;
+        this._save();
+      }
       this.selectedId = this.state.tokens[0] ? this.state.tokens[0].id : null;
       this._draggingId = null;
       this._canvas = null;
@@ -240,6 +245,7 @@
         if (e.target.id === 'selMapDeployment') {
           this.state.deploymentId = e.target.value;
           this._save();
+          if (typeof this.onDeploymentChange === 'function') this.onDeploymentChange(this.state.deploymentId);
           this.render();
         } else if (e.target.id === 'selMapTerrain') {
           this.state.terrainId = e.target.value;

@@ -11,5 +11,15 @@
   "totalWargearRules": 1134,
   "totalFiringDeckUnits": 35,
   "flagshipPointsSynced": 57,
+  "missionDeck": {
+    "name": "Chapter Approved 2026-27",
+    "sourceUrl": "https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/",
+    "secondaryCards": 18,
+    "fixedSecondaryCards": 4,
+    "primaryMissions": 25,
+    "forceDispositions": 5,
+    "twistCards": 6,
+    "deployments": 6
+  },
   "sourceUrl": "https://wahapedia.ru/wh40k11ed/"
 }

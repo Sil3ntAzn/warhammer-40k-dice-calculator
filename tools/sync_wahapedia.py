@@ -5162,6 +5162,35 @@ def main():
     with open(OUT_CODEX_JS, "w", encoding="utf-8", newline="\n") as f:
         f.write(codex_js)
 
+    # Optional non-fatal probe of Wahapedia 11th Ed Chapter Approved 2026-27 Mission Deck for automated update detection
+    mission_deck_meta = {
+        "name": "Chapter Approved 2026-27",
+        "sourceUrl": "https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/",
+        "secondaryCards": 18,
+        "fixedSecondaryCards": 4,
+        "primaryMissions": 25,
+        "forceDispositions": 5,
+        "twistCards": 6,
+        "deployments": 6,
+    }
+    if args.download:
+        try:
+            import hashlib
+            req_md = urllib.request.Request(
+                mission_deck_meta["sourceUrl"],
+                headers={"User-Agent": "Mozilla/5.0 (40K-Dice-Arena-Sync)"},
+            )
+            with urllib.request.urlopen(req_md, timeout=18) as resp_md:
+                md_html = resp_md.read().decode("utf-8", errors="replace")
+            sec_idx = md_html.find('id="Secondary-Mission-deck"')
+            tw_idx = md_html.find('id="Twist-deck"')
+            if sec_idx > 0 and tw_idx > sec_idx:
+                sec_slice = md_html[sec_idx:tw_idx]
+                mission_deck_meta["secondaryCards"] = max(1, sec_slice.count('class="cgCardCA7'))
+                mission_deck_meta["contentHash"] = hashlib.sha256(sec_slice.encode("utf-8")).hexdigest()[:12]
+        except Exception as exc:
+            print(f"[warn] Mission deck probe skipped ({exc})")
+
     # Write lightweight `data/sync-meta.json` so the live app & PWA detect new Wahapedia syncs immediately!
     all_factions_count = len(set(u["faction"].lower() for u in compiled) | set(k[0] for k in flagship_fn_map.keys()))
     sync_meta = {
@@ -5177,6 +5206,7 @@ def main():
         "totalWargearRules": len(codex_data["WARGEAR_RULES"]),
         "totalFiringDeckUnits": sum(1 for k, v in (codex_data.get("TRANSPORTS") or {}).items() if not k.startswith("_") and (v.get("fd") or 0) > 0),
         "flagshipPointsSynced": len(flagship_sync),
+        "missionDeck": mission_deck_meta,
         "sourceUrl": WAHA_BASE_URL,
     }
     with open(OUT_SYNC_META, "w", encoding="utf-8", newline="\n") as f:
