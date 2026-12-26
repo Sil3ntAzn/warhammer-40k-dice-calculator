@@ -594,6 +594,30 @@
       this._tone(ctx, now + 0.08, { type: 'sawtooth', f0: 146.8, f1: 144.0, dur: 0.85, gain: 0.17, atk: 0.08, filterFreq: 720, filterFreqEnd: 380 });
       this._tone(ctx, now + 0.10, { type: 'sawtooth', f0: 220.0, f1: 216.0, dur: 0.82, gain: 0.13, atk: 0.09, filterFreq: 960, filterFreqEnd: 460 });
     }
+
+    /**
+     * Soft, respectful tournament chess-clock warning chimes (15-min, 5-min, and Time Up).
+     */
+    playClockWarning(level) {
+      const ctx = this._ready();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      if (level === 'expired') {
+        // Clear resonant tournament bell gong (A4 -> E4 -> A3)
+        this._tone(ctx, now, { type: 'sine', f0: 440, f1: 438, dur: 0.55, gain: 0.24 });
+        this._tone(ctx, now + 0.22, { type: 'sine', f0: 329.6, f1: 328, dur: 0.55, gain: 0.22 });
+        this._tone(ctx, now + 0.44, { type: 'triangle', f0: 220, f1: 218, dur: 0.90, gain: 0.26 });
+      } else if (level === 'warn5') {
+        // Urgent soft 3-tone chime (5:00 remaining)
+        [659.25, 659.25, 880].forEach((f, i) => {
+          this._tone(ctx, now + i * 0.17, { type: 'sine', f0: f, f1: f, dur: 0.18, gain: 0.18 });
+        });
+      } else {
+        // Gentle 2-tone tournament reminder (15:00 remaining)
+        this._tone(ctx, now, { type: 'sine', f0: 523.25, f1: 523.25, dur: 0.22, gain: 0.16 });
+        this._tone(ctx, now + 0.22, { type: 'sine', f0: 659.25, f1: 659.25, dur: 0.28, gain: 0.16 });
+      }
+    }
   }
 
   return new SoundEngine();

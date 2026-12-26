@@ -4131,4 +4131,50 @@ test('48. v4.0.0 3-Round Attrition Simulator, Official 6-Card Twist Deck, Physic
   assert.ok(swRep.includes('Twist: Scrambled Communications') && swRep.includes('(Swapped)'), 'Match report must reflect active Twist card and Scrambled Communications primary swap');
 });
 
+test('49. v4.1.0 Offline ISO QR Code Share, Tournament Chess-Clock Countdown & Low-Time Alerts, and Full Profile Backup / Restore', () => {
+  const QR = require('../ui/qr.js');
+
+  // 1. ISO/IEC 18004 Exact Capacity Verification across ALL Versions 1..20 (0 mismatches)
+  for (let v = 1; v <= 20; v++) {
+    const [dc, ec, nb] = QR.EC_L_SPEC[v];
+    const { size, isFunc } = QR._buildBaseFunctionMatrix(v);
+    let free = 0;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!isFunc[y][x]) free++;
+    assert.equal(Math.floor(free / 8), dc + ec * nb, `QR Version ${v} capacity must match ISO/IEC 18004 Table 9`);
+  }
+  const duelUrl = 'https://sil3ntazn.github.io/warhammer-40k-dice-calculator/?v=arena&a=sm-terminator-squad&b=ork-boyz&ma=5&mb=20&m=duel';
+  const qr = QR.renderQRSvg(duelUrl, { size: 224 });
+  assert.ok(qr && qr.version >= 4 && qr.svg.startsWith('<svg') && qr.svg.includes('<path d="M'), 'QR encoder must render crisp SVG for live share URLs');
+  // Verify top-left 7x7 finder pattern border is intact
+  for (let i = 0; i < 7; i++) {
+    assert.equal(qr.modules[0][i], 1, 'QR top-left finder top row must be dark');
+    assert.equal(qr.modules[6][i], 1, 'QR top-left finder bottom row must be dark');
+  }
+  assert.equal(QR.encodeQR('x'.repeat(1200)), null, 'Oversized payloads >858 bytes must return null gracefully instead of throwing');
+
+  // 2. Tournament Chess-Clock Countdown & Warning Thresholds (15:00 warn15, 5:00 warn5, 0:00 expired)
+  assert.equal(SCOREBOARD.CLOCK_PRESETS.length, 4, 'Scoreboard must offer Count-Up + 3 Tournament Countdown presets');
+  const p = SCOREBOARD.createPlayerState('P1', 'Space Marines', 'Gladius', 'take-and-hold');
+  p.elapsedSec = 0;
+  assert.equal(SCOREBOARD.getPlayerClockDisplay(p, 5400).text, '1:30:00');
+  assert.equal(SCOREBOARD.getPlayerClockDisplay(p, 5400).status, 'normal');
+  p.elapsedSec = 5400 - 800; // 13:20 remaining
+  assert.equal(SCOREBOARD.getPlayerClockDisplay(p, 5400).status, 'warn15');
+  p.elapsedSec = 5400 - 240; // 04:00 remaining
+  assert.equal(SCOREBOARD.getPlayerClockDisplay(p, 5400).status, 'warn5');
+  p.elapsedSec = 5400 + 30; // expired
+  assert.equal(SCOREBOARD.getPlayerClockDisplay(p, 5400).status, 'expired');
+  assert.equal(SCOREBOARD.getPlayerClockDisplay(p, 5400).text, '00:00 TIME UP');
+
+  // 3. Wiring across index.html, sw.js, ui/sfx.js & ui/app.js
+  const htmlSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const sfxSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'sfx.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(htmlSrc.includes('id="qrShareModal"') && htmlSrc.includes('ui/qr.js?v=4.1.0'), 'index.html must include #qrShareModal and ui/qr.js');
+  assert.ok(swSrc.includes('./ui/qr.js') && swSrc.includes('v410'), 'sw.js must precache ui/qr.js under v410 cache');
+  assert.ok(sfxSrc.includes('playClockWarning('), 'ui/sfx.js must implement tournament chess-clock warning chimes');
+  assert.ok(appSrc.includes('exportFullProfileBackup') && appSrc.includes('restoreFullProfileBackup') && appSrc.includes('openQrShareModal'), 'ui/app.js must wire QR Share modal and Full Profile Backup / Restore');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

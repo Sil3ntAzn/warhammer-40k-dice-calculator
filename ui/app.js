@@ -7014,19 +7014,189 @@
     }
   }
 
-  function shareUrlOrCopy(url, title, text, fallbackToast) {
-    // Use native mobile Share Sheet on iOS/Android phones; desktop falls back cleanly to clipboard copy!
-    const isCoarsePointer = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-    if (isCoarsePointer && typeof navigator.share === 'function') {
-      navigator.share({ title, text, url })
-        .then(() => showToast('🔗 Shared successfully!'))
-        .catch((err) => {
-          if (err && err.name === 'AbortError') return;
-          copyTextToClipboard(url, fallbackToast);
-        });
-      return;
+  const FULL_BACKUP_KEYS = [
+    'w40k_11th_battle_forge_armies_v1',
+    'w40k_11th_match_history_v1',
+    'w40k_11th_scoreboard_v2',
+    'w40k_11th_tabletop_map_v1',
+    'w40k_11th_custom_photos_v1',
+    'w40k_11th_datasheets_v1',
+    'w40k_11th_custom_enhancements_v1',
+    'w40k_11th_arena_biome_v1',
+    'w40k_11th_theme',
+    'w40k_11th_ui_mode',
+    'w40k_11th_hide_beginner_bar'
+  ];
+
+  function exportFullProfileBackup() {
+    const stores = {};
+    for (const k of FULL_BACKUP_KEYS) {
+      try {
+        const raw = localStorage.getItem(k);
+        if (raw !== null) stores[k] = raw;
+      } catch { /* ignore */ }
     }
+    const armiesArr = (() => { try { return JSON.parse(stores.w40k_11th_battle_forge_armies_v1 || '[]'); } catch { return []; } })();
+    const histArr = (() => { try { return JSON.parse(stores.w40k_11th_match_history_v1 || '[]'); } catch { return []; } })();
+    const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
+    return {
+      format: 'w40k-dice-arena-full-backup-v1',
+      appVersion: '4.1.0',
+      exportedUtc: new Date().toISOString(),
+      summary: {
+        armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
+        matches: Array.isArray(histArr) ? histArr.length : 0,
+        customPhotos: photosObj && typeof photosObj === 'object' ? Object.keys(photosObj).length : 0
+      },
+      stores
+    };
+  }
+
+  function restoreFullProfileBackup(payload) {
+    const parsed = typeof payload === 'string' ? JSON.parse(payload) : payload;
+    if (!parsed || parsed.format !== 'w40k-dice-arena-full-backup-v1' || !parsed.stores || typeof parsed.stores !== 'object') {
+      throw new Error('Not a valid 40K Dice Arena Full Profile Backup (.json) file.');
+    }
+    let restoredKeys = 0;
+    for (const k of FULL_BACKUP_KEYS) {
+      if (k in parsed.stores && typeof parsed.stores[k] === 'string') {
+        try {
+          localStorage.setItem(k, parsed.stores[k]);
+          restoredKeys++;
+        } catch { /* ignore */ }
+      }
+    }
+    // Live-reload all controllers & preferences cleanly without needing a hard browser reload!
+    try {
+      const savedTheme = localStorage.getItem(THEME_KEY);
+      if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.setAttribute('data-theme', savedTheme);
+    } catch { /* ignore */ }
+    if (state.armyBuilder) {
+      state.armyBuilder.armies = state.armyBuilder._loadArmies();
+      state.armyBuilder.activeArmyId = state.armyBuilder.armies[0] ? state.armyBuilder.armies[0].id : null;
+      state.armyBuilder.render();
+    }
+    if (state.scoreboard) {
+      state.scoreboard.game = state.scoreboard._load();
+      state.scoreboard.history = state.scoreboard._loadHistory();
+      state.scoreboard.mapCtrl = null;
+      state.scoreboard.render();
+    }
+    const badgeEl = document.getElementById('qrBackupSummaryBadge');
+    if (badgeEl) {
+      const updated = exportFullProfileBackup();
+      badgeEl.textContent = `${updated.summary.armies} Armies · ${updated.summary.matches} Matches · ${updated.summary.customPhotos} Photos`;
+    }
+    renderAttackerPanel();
+    renderDefenderPanel();
+    return {
+      restoredKeys,
+      armies: (state.armyBuilder && state.armyBuilder.armies.length) || 0,
+      matches: (state.scoreboard && state.scoreboard.history.length) || 0
+    };
+  }
+
+  function openQrShareModal(opts) {
+    const modal = document.getElementById('qrShareModal');
+    const body = document.getElementById('qrShareModalBody');
+    const titleEl = document.getElementById('qrShareModalTitle');
+    if (!modal || !body) return;
+    const o = opts || {};
+    const url = o.url || buildArenaShareUrl();
+    const label = o.title || 'Warhammer 40K Dice Arena Link';
+    const desc = o.subtitle || 'Hold your screen up for your opponent to scan directly with their phone camera — works 100% offline!';
+    if (titleEl) titleEl.textContent = '📱 Tabletop QR Share & Full Profile Backup';
+
+    const qrRes = (window.W40K_QR && typeof window.W40K_QR.renderQRSvg === 'function')
+      ? window.W40K_QR.renderQRSvg(url, { size: 224 })
+      : null;
+    const backupPreview = exportFullProfileBackup();
+    const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+    body.innerHTML = `
+      <div class="qr-share-layout">
+        <section class="qr-share-card">
+          <div class="qr-share-head">
+            <strong>📱 Scan Across the Table — ${esc(label)}</strong>
+            <p class="army-io-desc" style="margin:4px 0 0;">${esc(desc)}</p>
+          </div>
+          <div class="qr-stage">
+            ${qrRes
+              ? `<div class="qr-card-frame">${qrRes.svg}</div><div class="qr-meta-pill">Offline ISO QR · Version ${qrRes.version} (${qrRes.byteLength} bytes)</div>`
+              : `<div class="qr-too-long-note">This link is ${url.length} chars (exceeds 850-byte QR scan density). Use <strong>Copy Link</strong> below or download a <code>.json</code> army file!</div>`}
+          </div>
+          <div class="army-io-url-row" style="margin-top:8px;">
+            <input type="text" id="inpQrShareUrl" readonly value="${esc(url)}" aria-label="Shareable URL" />
+            <button type="button" id="btnQrCopyUrl" class="btn btn-primary btn-sm">📋 Copy Link</button>
+            ${canNativeShare ? `<button type="button" id="btnQrNativeShare" class="btn btn-sm">📤 Share Sheet</button>` : ''}
+          </div>
+        </section>
+
+        <section class="qr-backup-box">
+          <div class="army-io-head">
+            <strong>📦 One-Click Full Profile Backup &amp; Restore</strong>
+            <span id="qrBackupSummaryBadge" class="bf-pts-badge">${backupPreview.summary.armies} Armies · ${backupPreview.summary.matches} Matches · ${backupPreview.summary.customPhotos} Photos</span>
+          </div>
+          <p class="army-io-desc">
+            Save <strong>everything</strong> to one portable <code>.json</code> file — all Battle Forge armies (wargear, transports &amp; Hobby Painting progress), Career Match History, Scoreboard, 60"×44" Map, and Custom Painted Mini Photos — to move cleanly between phone and PC!
+          </p>
+          <div class="army-io-actions">
+            <button type="button" id="btnDownloadFullBackup" class="btn btn-primary btn-sm">💾 Download Full Backup (.json)</button>
+            <label class="btn btn-sm" style="cursor:pointer;">
+              📥 Restore Full Backup (.json)
+              <input type="file" id="inpRestoreFullBackup" accept=".json,application/json" style="display:none;" />
+            </label>
+          </div>
+          <div id="qrBackupStatus" class="army-io-feedback" style="display:none;margin-top:8px;"></div>
+        </section>
+      </div>
+    `;
+
+    const copyBtn = body.querySelector('#btnQrCopyUrl');
+    if (copyBtn) copyBtn.addEventListener('click', () => copyTextToClipboard(url, '🔗 Copied shareable phone link!'));
+    const natBtn = body.querySelector('#btnQrNativeShare');
+    if (natBtn) natBtn.addEventListener('click', () => {
+      navigator.share({ title: label, text: o.text || desc, url }).catch(() => {});
+    });
+    const dlBtn = body.querySelector('#btnDownloadFullBackup');
+    if (dlBtn) dlBtn.addEventListener('click', () => {
+      const snap = exportFullProfileBackup();
+      const dt = new Date().toISOString().slice(0, 10);
+      downloadJsonFile(`warhammer-40k-full-profile-backup-${dt}.json`, snap);
+      showToast(`💾 Downloaded Full Profile Backup (${snap.summary.armies} armies, ${snap.summary.matches} matches, ${snap.summary.customPhotos} photos)!`);
+    });
+    const restInp = body.querySelector('#inpRestoreFullBackup');
+    const statusEl = body.querySelector('#qrBackupStatus');
+    if (restInp) restInp.addEventListener('change', () => {
+      const f = restInp.files && restInp.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const res = restoreFullProfileBackup(String(reader.result || ''));
+          if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.className = 'army-io-feedback ok';
+            statusEl.textContent = `✓ Restored ${res.restoredKeys} data stores (${res.armies} armies, ${res.matches} matches)!`;
+          }
+          showToast(`📦 Restored Full Profile Backup (${res.armies} armies · ${res.matches} matches)!`);
+        } catch (err) {
+          if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.className = 'army-io-feedback err';
+            statusEl.textContent = `⚠️ ${err.message}`;
+          }
+        }
+      };
+      reader.readAsText(f);
+    });
+
+    openModal('qrShareModal');
+  }
+
+  function shareUrlOrCopy(url, title, text, fallbackToast) {
     copyTextToClipboard(url, fallbackToast);
+    openQrShareModal({ url, title, text, subtitle: text });
   }
 
   function downloadJsonFile(filename, dataObj) {
@@ -8583,7 +8753,13 @@
     renderDefenderPanel();
   }
   applyIncomingShareUrl();
-  window.W40K_APP_SHARE = { buildArenaShareUrl, applyIncomingShareUrl };
+  window.W40K_APP_SHARE = {
+    buildArenaShareUrl,
+    applyIncomingShareUrl,
+    openQrShareModal,
+    exportFullProfileBackup,
+    restoreFullProfileBackup
+  };
   window.W40K_APP_TOUR = {
     start: startNewcomerTour,
     stop: stopNewcomerTour,

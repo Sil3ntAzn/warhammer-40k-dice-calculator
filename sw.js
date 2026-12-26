@@ -4,7 +4,7 @@
  * - Core app shell (HTML/CSS/JS/data): Network-First with cache fallback so updates apply immediately when online AND run 100% offline on phones!
  * - HD-2D PNG sprites & icons: Cache-First so 565 sprites load instantaneously on mobile after first view.
  */
-const CACHE_NAME = 'w40k-arena-hd2d-v401-20261226';
+const CACHE_NAME = 'w40k-arena-hd2d-v410-20261226';
 
 const CORE_ASSETS = [
   './',
@@ -32,6 +32,7 @@ const CORE_ASSETS = [
   './ui/tabletop-map.js',
   './ui/fast-roller.js',
   './ui/scoreboard.js',
+  './ui/qr.js',
   './ui/app.js'
 ];
 

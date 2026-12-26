@@ -1,4 +1,4 @@
-# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v4.0.1`)
+# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v4.1.0`)
 
 An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** HD-2D combat simulator, 20,000-trial Mathhammer & 2-vs-1 Focus Fire calculator, Battle Forge Army Builder across all 29 Codexes, Live Game-Day Tabletop Scoreboard, live ThriftHammer retail pricing tracker, and Competitive GT Meta Stats Hub — running standalone on Windows, iPhone, Android, and desktop browsers (100% offline PWA capable).
 
@@ -37,8 +37,8 @@ An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** 
   - Automatically synced from **[ThriftHammer.com](https://thrifthammer.com/)** (`976 / 1,006` datasheets priced, 97%+ coverage) — displays live best US street prices, box-scaled multi-model costs, and **Entire Army Buy Cost** (best street price vs GW MSRP & total savings) in Battle Forge!
 - **40K Competitive Meta Stats & 226 Playable GT Lists (`📊 Meta Stats`)**:
   - Auto-synced daily from **[40kstats.tabletopbattles.com](https://40kstats.tabletopbattles.com/#home)** with the **45%–55% Goldilocks Balance Chart**, Over-Rep Index, Meta Quadrant Matrix, and **226 playable Top-Finish GT lists** you can import into Battle Forge in 1 click!
-- **Phone-Ready Offline PWA + Windows Portable `.exe` + Daily Auto-Sync**:
-  - Share complete phone links (`🔗 Share` — preserving units, attached Leaders/Support, Enhancements, Detachments, Active Stratagems, Fight-on-Death, Core Tactics, Regen, Deadly Demise, Range, Battle-shock & Firing Deck passengers!), install offline on iPhone/Android with live update refresh banners, or double-click **`40K Dice Calculator.exe`** on Windows. Automated GitHub Actions keep Wahapedia 11th Ed datasheets, ThriftHammer prices, and 40kstats GT meta fresh every day.
+- **Phone-Ready Offline PWA, 📱 Tabletop QR Code Share, 📦 Full Profile Backup & Daily Auto-Sync**:
+  - Click **`🔗 Share`** anywhere to copy a live phone link AND display an **instant offline scannable QR Code** for opponents standing across the table, plus **One-Click Full Profile Backup / Restore** (`.json` containing all Battle Forge armies, Hobby Painting progress, Career Match History, Scoreboard, 60"×44" Map & Custom Mini Photos!). Includes Tournament Chess-Clock countdown presets (`1h 30m` / `1h 15m` / `1h 00m`) with soft 15-min / 5-min / Time-Up audio alerts, offline iPhone/Android PWA install, Windows `.exe` launcher, and daily GitHub Actions auto-sync for Wahapedia, ThriftHammer, and 40kstats.
 
 ## Quick Start
 

@@ -444,6 +444,30 @@
     { name: 'Counter-Offensive', cp: 2, icon: '⚔️' }
   ];
 
+  // Official Tournament Chess-Clock Presets (0 = Count Up Casual, >0 = Seconds per Player Countdown!)
+  const CLOCK_PRESETS = [
+    { id: 'countup', sec: 0, label: '⏱ Count Up (Casual)' },
+    { id: 'gt-90', sec: 5400, label: '⏰ 1h 30m / Player (3h GT)' },
+    { id: 'rtt-75', sec: 4500, label: '⏰ 1h 15m / Player (2.5h RTT)' },
+    { id: 'fast-60', sec: 3600, label: '⏰ 1h 00m / Player (Incursion)' }
+  ];
+
+  function getPlayerClockDisplay(player, clockBudgetSec) {
+    const elapsed = Math.max(0, Math.floor(Number(player && player.elapsedSec) || 0));
+    const budget = Math.max(0, Math.floor(Number(clockBudgetSec) || 0));
+    if (budget <= 0) {
+      return { isCountdown: false, remainingSec: null, text: formatClock(elapsed), status: 'normal' };
+    }
+    const rem = Math.max(0, budget - elapsed);
+    const status = rem === 0 ? 'expired' : (rem <= 300 ? 'warn5' : (rem <= 900 ? 'warn15' : 'normal'));
+    return {
+      isCountdown: true,
+      remainingSec: rem,
+      text: rem === 0 ? '00:00 TIME UP' : formatClock(rem),
+      status
+    };
+  }
+
   function esc(str) {
     return String(str == null ? '' : str)
       .replace(/&/g, '&amp;')
@@ -527,6 +551,7 @@
       round: 1,
       phaseIdx: 0,
       activePlayer: 0,
+      clockBudgetSec: 0, // 0 = Count Up, 5400 = 1h30m GT Countdown, 4500 = 1h15m RTT, 3600 = 1h00m
       deploymentId: 'tipping-point',
       twistId: 'none',
       primaryMissionId: 'immovable-object', // P1 Take and Hold vs P2 Purge the Foe
@@ -779,13 +804,44 @@
         this._save();
         this.render();
       } else {
+        if (typeof window !== 'undefined' && window.W40K_SFX) window.W40K_SFX.unlock();
         this.timerRunning = true;
         this._timerId = setInterval(() => {
-          const ap = this.game.players[this.game.activePlayer];
-          if (ap) ap.elapsedSec = (Number(ap.elapsedSec) || 0) + 1;
-          const el = this.container && this.container.querySelector(`[data-sb-clock="${this.game.activePlayer}"]`);
-          if (el && ap) el.textContent = formatClock(ap.elapsedSec);
-          if (ap && ap.elapsedSec % 5 === 0) this._save();
+          const pi = this.game.activePlayer;
+          const ap = this.game.players[pi];
+          if (!ap) return;
+          const budget = Math.max(0, Number(this.game.clockBudgetSec) || 0);
+          const prevRem = budget > 0 ? Math.max(0, budget - (Number(ap.elapsedSec) || 0)) : null;
+          ap.elapsedSec = (Number(ap.elapsedSec) || 0) + 1;
+          const disp = getPlayerClockDisplay(ap, budget);
+          const el = this.container && this.container.querySelector(`[data-sb-clock="${pi}"]`);
+          if (el) {
+            el.textContent = disp.text;
+            const pill = el.closest('.sb-clock-pill');
+            if (pill) {
+              pill.classList.toggle('clock-warn15', disp.status === 'warn15');
+              pill.classList.toggle('clock-warn5', disp.status === 'warn5');
+              pill.classList.toggle('clock-expired', disp.status === 'expired');
+            }
+          }
+          // Fire soft 15-min, 5-min & Time-Up tournament audio alerts exactly once per threshold!
+          if (budget > 0 && prevRem !== null) {
+            const SFX = (typeof window !== 'undefined' && window.W40K_SFX) ? window.W40K_SFX : null;
+            if (prevRem > 900 && disp.remainingSec <= 900) {
+              if (SFX && SFX.playClockWarning) SFX.playClockWarning('warn15');
+              this._pushLog(`${ap.name} chess clock: 15:00 remaining!`);
+              this.onToast(`⏰ ${ap.name}: 15 minutes remaining on tournament clock!`);
+            } else if (prevRem > 300 && disp.remainingSec <= 300) {
+              if (SFX && SFX.playClockWarning) SFX.playClockWarning('warn5');
+              this._pushLog(`${ap.name} chess clock: 5:00 remaining!`);
+              this.onToast(`⚠️ ${ap.name}: Only 5 minutes left on clock!`);
+            } else if (prevRem > 0 && disp.remainingSec === 0) {
+              if (SFX && SFX.playClockWarning) SFX.playClockWarning('expired');
+              this._pushLog(`${ap.name} chess clock EXPIRED (00:00)!`);
+              this.onToast(`🔔 ${ap.name} — Tournament Clock Expired (00:00)!`);
+            }
+          }
+          if (ap.elapsedSec % 5 === 0) this._save();
         }, 1000);
         this.render();
       }
@@ -1241,6 +1297,16 @@
           this.render();
           return;
         }
+        if (e.target.id === 'selSbClockPreset') {
+          this._pushUndo();
+          g.clockBudgetSec = Math.max(0, parseInt(e.target.value, 10) || 0);
+          const preset = CLOCK_PRESETS.find((c) => c.sec === g.clockBudgetSec) || CLOCK_PRESETS[0];
+          this._pushLog(`Chess Clock Mode set to: ${preset.label}`);
+          this._save();
+          this.render();
+          this.onToast(`⏰ Clock set to ${preset.label}${g.clockBudgetSec > 0 ? ' (15m & 5m audio chimes active!)' : ''}`);
+          return;
+        }
         if (e.target.id === 'selSbTwist') {
           this._pushUndo();
           g.twistId = e.target.value || 'none';
@@ -1465,7 +1531,11 @@
               <button type="button" class="btn btn-xs ${isActive ? 'btn-primary' : ''}" data-sb-active-p="${pi}">
                 ${isActive ? '⚔️ Active Turn' : 'Set Active Turn'}
               </button>
-              <span class="sb-clock-pill" title="Player turn chess clock">⏱ <strong data-sb-clock="${pi}">${formatClock(p.elapsedSec)}</strong></span>
+              ${(() => {
+                const clk = getPlayerClockDisplay(p, g.clockBudgetSec);
+                const stCls = clk.status !== 'normal' ? `clock-${clk.status}` : '';
+                return `<span class="sb-clock-pill ${stCls}" title="${clk.isCountdown ? 'Tournament Chess Clock (Countdown · chimes at 15:00, 5:00 & 0:00)' : 'Player turn elapsed clock'}">${clk.isCountdown ? '⏰' : '⏱'} <strong data-sb-clock="${pi}">${esc(clk.text)}</strong></span>`;
+              })()}
               <div class="sb-cp-box">
                 <span class="sb-cp-lbl">CP</span>
                 <button type="button" class="btn btn-xs" data-sb-p="${pi}" data-sb-cp="-1">−</button>
@@ -1685,6 +1755,9 @@
               </div>
             </div>
             <div class="sb-head-actions">
+              <select id="selSbClockPreset" class="sb-clock-sel" aria-label="Tournament Chess Clock Mode" title="Choose Casual Count-Up or Tournament Countdown with 15-min / 5-min low-time audio alerts">
+                ${CLOCK_PRESETS.map((cp) => `<option value="${cp.sec}" ${(Number(g.clockBudgetSec) || 0) === cp.sec ? 'selected' : ''}>${esc(cp.label)}</option>`).join('')}
+              </select>
               <button type="button" id="btnSbToggleClock" class="btn btn-sm ${this.timerRunning ? 'btn-primary' : ''}">
                 ${this.timerRunning ? '⏸ Pause Clock' : '⏱ Start Clock'}
               </button>
@@ -1785,6 +1858,8 @@
     PRIMARY_MISSIONS,
     SECONDARY_DECK,
     QUICK_STRATS,
+    CLOCK_PRESETS,
+    getPlayerClockDisplay,
     normalizeDispositionId,
     resolvePrimaryMission,
     createPlayerState,
