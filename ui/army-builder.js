@@ -46,7 +46,8 @@
   }
 
   function nextPaintStageId(id) {
-    const idx = PAINT_STAGES.findIndex((s) => s.id === id);
+    const curId = getPaintStage(id).id;
+    const idx = PAINT_STAGES.findIndex((s) => s.id === curId);
     return PAINT_STAGES[(idx + 1) % PAINT_STAGES.length].id;
   }
 

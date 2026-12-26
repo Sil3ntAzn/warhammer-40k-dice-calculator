@@ -316,6 +316,18 @@
 
     _bindEvents() {
       if (!this.container) return;
+      this.container.addEventListener('input', (e) => {
+        const k = e.target.dataset && e.target.dataset.frField;
+        if (k === 'attacks' || k === 'damage') {
+          this.cfg[k] = e.target.value;
+          const btnHits = this.container.querySelector('#btnFrRollHits');
+          if (btnHits && k === 'attacks') {
+            const needHit = this.cfg.torrent ? 'Auto' : `${this.cfg.skill}+`;
+            btnHits.textContent = `🎯 1. Roll ${this.cfg.attacks || '1'} Hits (${needHit})`;
+          }
+        }
+      });
+
       this.container.addEventListener('change', (e) => {
         if (e.target.id === 'selFrWeaponPreset') {
           const idx = parseInt(e.target.value, 10);
@@ -354,7 +366,7 @@
           this.hitRes = rollHitStep(this.cfg);
           this.woundRes = null;
           this.saveRes = null;
-          this._playSfx(this.cfg.attacks);
+          this._playSfx(this.hitRes.dice.length);
           this.render();
           return;
         }
@@ -380,7 +392,7 @@
           this.woundRes = rollWoundStep(this.hitRes.normalHits, this.hitRes.autoWounds, this.cfg);
           this.saveRes = rollSaveStep(this.woundRes.normalWounds, this.woundRes.devWounds, this.cfg);
           this.sessionSlain += this.saveRes.modelsSlain;
-          this._playSfx(this.cfg.attacks);
+          this._playSfx(this.hitRes.dice.length);
           this.render();
           return;
         }

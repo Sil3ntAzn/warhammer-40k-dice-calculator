@@ -9297,6 +9297,17 @@ html, body {
 .bf-paint-btn.st-built { border-color: rgba(56, 189, 248, 0.5); color: var(--shoot); }
 [data-theme="light"] .bf-paint-bar { background: linear-gradient(135deg, rgba(21, 128, 61, 0.08), rgba(252, 249, 242, 0.96)); border-color: rgba(21, 128, 61, 0.35); }
 
+@media (max-width: 640px) {
+  .sb-mission-row { gap: 6px; }
+  .sb-primary-sel, .sb-twist-sel, .sb-mission-inp {
+    width: 100%;
+    max-width: 100%;
+    font-size: 12.5px;
+    padding: 6px 9px;
+  }
+  .sb-tac-pick-sel { max-width: 100%; width: 100%; }
+}
+
 [data-theme="light"] .top-utility-actions .btn:not(.btn-newcomer):not(.btn-guide):not(.btn-primary) {
   background: #faf5ea;
   color: #1c1917;

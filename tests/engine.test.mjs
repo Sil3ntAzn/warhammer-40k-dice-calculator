@@ -4121,6 +4121,14 @@ test('48. v4.0.0 3-Round Attrition Simulator, Official 6-Card Twist Deck, Physic
   assert.ok(syncPy.includes('mission-deck-2026-27'), 'tools/sync_wahapedia.py must probe Wahapedia 11th Ed Mission Deck on automated syncs');
   const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
   assert.ok(appSrc.includes('function renderAttritionPanel') && !appSrc.includes('buildSimulationOptions('), 'ui/app.js renderAttritionPanel must use live state.options cleanly');
+  const bfSrc2 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'army-builder.js'), 'utf8');
+  assert.ok(bfSrc2.includes('const curId = getPaintStage(id).id;'), 'nextPaintStageId must normalize undefined paintStatus so 1st click advances Unbuilt -> Built');
+  const frSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'fast-roller.js'), 'utf8');
+  assert.ok(frSrc.includes('this._playSfx(this.hitRes.dice.length)') && frSrc.includes("addEventListener('input'"), 'Fast-Roller must pass numeric dice count to SFX and live-update variable attack formulas on input');
+  const swGame = SCOREBOARD.createDefaultGameState();
+  swGame.twistId = 'scrambled-communications';
+  const swRep = SCOREBOARD.formatMatchReportText(swGame);
+  assert.ok(swRep.includes('Twist: Scrambled Communications') && swRep.includes('(Swapped)'), 'Match report must reflect active Twist card and Scrambled Communications primary swap');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

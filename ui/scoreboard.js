@@ -564,21 +564,25 @@
     const p2 = game.players[1];
     const s1 = computePlayerScore(p1);
     const s2 = computePlayerScore(p2);
-    const pm1 = resolvePrimaryMission(p1.forceDisposition, p2.forceDisposition);
-    const pm2 = resolvePrimaryMission(p2.forceDisposition, p1.forceDisposition);
+    const curTwist = TWIST_DECK.find((t) => t.id === game.twistId) || TWIST_DECK[0];
+    const rawPm1 = resolvePrimaryMission(p1.forceDisposition, p2.forceDisposition);
+    const rawPm2 = resolvePrimaryMission(p2.forceDisposition, p1.forceDisposition);
+    const pm1 = curTwist.swapsPrimary ? rawPm2 : rawPm1;
+    const pm2 = curTwist.swapsPrimary ? rawPm1 : rawPm2;
     const dep = DEPLOYMENTS.find((d) => d.id === game.deploymentId) || DEPLOYMENTS[0];
     const d1 = FORCE_DISPOSITIONS.find((d) => d.id === p1.forceDisposition) || FORCE_DISPOSITIONS[0];
     const d2 = FORCE_DISPOSITIONS.find((d) => d.id === p2.forceDisposition) || FORCE_DISPOSITIONS[0];
     const winner = s1.total > s2.total
       ? `${p1.name} Wins (+${s1.total - s2.total} VP)`
       : (s2.total > s1.total ? `${p2.name} Wins (+${s2.total - s1.total} VP)` : 'Draw');
+    const twistTag = curTwist.id !== 'none' ? ` · Twist: ${curTwist.name}` : '';
     const lines = [
       `🏆 Warhammer 40,000 (11th Ed · Chapter Approved 2026–27) — Match Scoreboard`,
-      `${game.missionName || 'Chapter Approved 2026–27'} · Deployment: ${dep.name} · Round ${game.round}/5`,
+      `${game.missionName || 'Chapter Approved 2026–27'} · Deployment: ${dep.name}${twistTag} · Round ${game.round}/5`,
       `Result: ${winner}`,
       '',
-      `• ${p1.name} (${p1.faction}${p1.detachment ? ` — ${p1.detachment}` : ''}) [${d1.name} → ${pm1.name}]: ${s1.total} VP [Primary ${s1.primary}/45 · Secondary ${s1.secondary}/45 (${p1.secondaryMode === 'fixed' ? 'Fixed' : 'Tactical'}) · Painted ${s1.painted}/10] · ${p1.cp} CP · Clock ${formatClock(p1.elapsedSec)}`,
-      `• ${p2.name} (${p2.faction}${p2.detachment ? ` — ${p2.detachment}` : ''}) [${d2.name} → ${pm2.name}]: ${s2.total} VP [Primary ${s2.primary}/45 · Secondary ${s2.secondary}/45 (${p2.secondaryMode === 'fixed' ? 'Fixed' : 'Tactical'}) · Painted ${s2.painted}/10] · ${p2.cp} CP · Clock ${formatClock(p2.elapsedSec)}`,
+      `• ${p1.name} (${p1.faction}${p1.detachment ? ` — ${p1.detachment}` : ''}) [${d1.name} → ${pm1.name}${curTwist.swapsPrimary ? ' (Swapped)' : ''}]: ${s1.total} VP [Primary ${s1.primary}/45 · Secondary ${s1.secondary}/45 (${p1.secondaryMode === 'fixed' ? 'Fixed' : 'Tactical'}) · Painted ${s1.painted}/10] · ${p1.cp} CP · Clock ${formatClock(p1.elapsedSec)}`,
+      `• ${p2.name} (${p2.faction}${p2.detachment ? ` — ${p2.detachment}` : ''}) [${d2.name} → ${pm2.name}${curTwist.swapsPrimary ? ' (Swapped)' : ''}]: ${s2.total} VP [Primary ${s2.primary}/45 · Secondary ${s2.secondary}/45 (${p2.secondaryMode === 'fixed' ? 'Fixed' : 'Tactical'}) · Painted ${s2.painted}/10] · ${p2.cp} CP · Clock ${formatClock(p2.elapsedSec)}`,
       '',
       'Round-by-Round (Primary / Secondary — max 15/rd each):',
       ...Array.from({ length: 5 }, (_, i) => {
@@ -1304,6 +1308,7 @@
           const pi = parseInt(fSel.dataset.sbFaction, 10);
           if (g.players[pi]) {
             g.players[pi].faction = fSel.value;
+            g.players[pi].detachmentStratagems = null;
             this._save();
             this.render();
           }
@@ -1323,7 +1328,9 @@
           const pi = parseInt(dInp.dataset.sbDet, 10);
           if (g.players[pi]) {
             g.players[pi].detachment = dInp.value.trim();
+            g.players[pi].detachmentStratagems = null;
             this._save();
+            this.render();
           }
         }
       });
