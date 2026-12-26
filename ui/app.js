@@ -416,6 +416,7 @@
     chargeOddsMod: 0,
     chargeOddsReroll: false,
     chargeOdds3d6: false,
+    compareSnapshot: null,
     scoreboard: null,
     chartMetric: 'slain', // 'slain' | 'damage' | 'phases'
     squadView: 'expected', // 'expected' | 'rolled'
@@ -1032,6 +1033,7 @@
     renderLiveDiceTray();
     if (state.activeDeck === 'benchmark') renderTargetBenchmarkMatrix();
     if (state.activeDeck === 'focusfire') renderFocusFirePanel();
+    if (state.activeDeck === 'compare') renderBuildComparePanel();
   }
 
   function renderSavedArmyUnitPickerHTML(side) {
@@ -1531,6 +1533,141 @@
     });
     bindSlotHandlers(2, 'selFfFaction', 'selFfUnit2', 'selFfSavedArmy');
     if (use3) bindSlotHandlers(3, 'selFfFaction3', 'selFfUnit3', 'selFfSavedArmy3');
+  }
+
+  function makeBuildSnapshotFromUnitA() {
+    if (!state.attacker) return null;
+    const u = deepClone(state.attacker);
+    const opts = deepClone(state.options);
+    const activeW = (u.weapons || []).filter((w) => w.active && w.count > 0).map((w) => `${w.count}× ${w.name}`);
+    const ldrs = (u.attachedLeaders || []).map((l) => l.name);
+    const enhs = (opts.attacker && opts.attacker.enhancements || []).map((e) => e.name);
+    return {
+      unit: u,
+      options: opts,
+      pts: Math.max(1, Number(u.pts) || 100),
+      summary: `${u.models}× ${u.name}${ldrs.length ? ` + ${ldrs.join(' + ')}` : ''}${enhs.length ? ` [★ ${enhs.join(', ')}]` : ''}`,
+      weaponsBrief: activeW.slice(0, 3).join(', ') + (activeW.length > 3 ? ` +${activeW.length - 3}` : '')
+    };
+  }
+
+  function renderBuildComparePanel() {
+    const root = document.getElementById('buildCompareRoot');
+    if (!root || !state.attacker || !ENGINE.runTargetBenchmark) return;
+    const volleyMode = getVolleyMode(state.mode);
+    const modeLbl = volleyMode === 'shooting' ? 'Shooting' : (volleyMode === 'fighting' ? 'Fighting' : 'Shoot → Fight');
+    const liveBuild = makeBuildSnapshotFromUnitA();
+    const snap = state.compareSnapshot;
+
+    if (!snap) {
+      root.innerHTML = `
+        <div class="cmp-shell">
+          <div class="cmp-empty-box">
+            <strong>⚖️ Side-by-Side Loadout, Weapon &amp; Leader Comparator (Build 1 vs Build 2)</strong>
+            <p>Wondering whether <em>Thunder Hammers beat Power Fists</em>, or if attaching a <em>Lieutenant</em> beats a <em>Librarian</em>? Pin your current <strong>Unit A</strong> as <strong>Build 1</strong>, then tweak weapons, Leaders, Enhancements, or pick a competing squad above to see exact damage &amp; points-efficiency deltas across all 7 40K profiles!</p>
+            <div class="cmp-empty-actions">
+              <button type="button" id="btnCmpPinNow" class="btn btn-primary">📌 Pin "${esc(liveBuild.summary)}" (${liveBuild.pts} pts) as Build 1</button>
+            </div>
+          </div>
+        </div>
+      `;
+      const pinBtn = root.querySelector('#btnCmpPinNow');
+      if (pinBtn) {
+        pinBtn.addEventListener('click', () => {
+          state.compareSnapshot = liveBuild;
+          renderBuildComparePanel();
+          showToast(`📌 Pinned "${liveBuild.summary}" as Build 1 — now tweak Unit A above to compare!`);
+        });
+      }
+      return;
+    }
+
+    const rows1 = ENGINE.runTargetBenchmark({ attacker: snap.unit, mode: volleyMode, options: snap.options, trials: 1500, seed: 60100 });
+    const rows2 = ENGINE.runTargetBenchmark({ attacker: liveBuild.unit, mode: volleyMode, options: liveBuild.options, trials: 1500, seed: 60100 });
+    const avgEff1 = rows1.reduce((s, r) => s + r.efficiency, 0) / Math.max(1, rows1.length);
+    const avgEff2 = rows2.reduce((s, r) => s + r.efficiency, 0) / Math.max(1, rows2.length);
+    const avgDmg1 = rows1.reduce((s, r) => s + r.meanDmg, 0) / Math.max(1, rows1.length);
+    const avgDmg2 = rows2.reduce((s, r) => s + r.meanDmg, 0) / Math.max(1, rows2.length);
+    const wins2 = rows2.filter((r, i) => r.meanDmg > rows1[i].meanDmg + 0.15).length;
+    const wins1 = rows1.filter((r, i) => r.meanDmg > rows2[i].meanDmg + 0.15).length;
+    const effWins2 = rows2.filter((r, i) => r.efficiency > rows1[i].efficiency + 0.02).length;
+
+    const verdict = Math.abs(avgEff2 - avgEff1) < 0.02 && Math.abs(avgDmg2 - avgDmg1) < 0.2
+      ? 'Builds are currently identical — swap weapons, attach a Leader, or pick a different Unit A above to see live deltas!'
+      : (avgEff2 >= avgEff1
+        ? `Build 2 (Live Unit A) wins points-efficiency across ${effWins2}/7 targets (${avgEff2.toFixed(2)}× vs ${avgEff1.toFixed(2)}× avg efficiency)!`
+        : `Build 1 (Pinned) wins points-efficiency (${avgEff1.toFixed(2)}× vs ${avgEff2.toFixed(2)}× avg efficiency)!`);
+
+    root.innerHTML = `
+      <div class="cmp-shell">
+        <div class="ff-head">
+          <div class="bench-title-wrap">
+            <strong>⚖️ Side-by-Side Build Comparator · ${esc(modeLbl)}</strong>
+            <span>${esc(verdict)}</span>
+          </div>
+          <div class="ff-mode-pills">
+            <button type="button" id="btnCmpRepin" class="btn btn-xs btn-primary">📌 Re-Pin Live Unit A as Build 1</button>
+            <button type="button" id="btnCmpClear" class="btn btn-xs bf-rm-btn">✕ Clear Snapshot</button>
+          </div>
+        </div>
+
+        <div class="cmp-cards-row">
+          <div class="cmp-card cmp-card-1">
+            <div class="cmp-card-tag">📌 BUILD 1 (PINNED)</div>
+            <strong>${esc(snap.summary)}</strong>
+            <div class="cmp-card-meta">${snap.pts} pts · Avg Efficiency <b>${avgEff1.toFixed(2)}×</b> · Wins raw dmg on ${wins1}/7</div>
+            <div class="cmp-card-wpns">${esc(snap.weaponsBrief || 'Active weapons')}</div>
+          </div>
+          <div class="cmp-card cmp-card-2">
+            <div class="cmp-card-tag">⚡ BUILD 2 (LIVE UNIT A)</div>
+            <strong>${esc(liveBuild.summary)}</strong>
+            <div class="cmp-card-meta">${liveBuild.pts} pts (${liveBuild.pts - snap.pts >= 0 ? `+${liveBuild.pts - snap.pts}` : liveBuild.pts - snap.pts} pts) · Avg Efficiency <b>${avgEff2.toFixed(2)}×</b> · Wins raw dmg on ${wins2}/7</div>
+            <div class="cmp-card-wpns">${esc(liveBuild.weaponsBrief || 'Active weapons')}</div>
+          </div>
+        </div>
+
+        <div class="bench-table-wrap">
+          <table class="bench-table">
+            <thead>
+              <tr>
+                <th>Target Profile</th>
+                <th>Build 1 Avg Dmg (Wipe %)</th>
+                <th>Build 2 Avg Dmg (Wipe %)</th>
+                <th>Δ Damage</th>
+                <th>Δ Pts Efficiency</th>
+                <th>Winner (Eff.)</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows1.map((r1, i) => {
+                const r2 = rows2[i];
+                const dDmg = r2.meanDmg - r1.meanDmg;
+                const dEff = r2.efficiency - r1.efficiency;
+                const dmgCls = dDmg > 0.15 ? 'cmp-delta-pos' : (dDmg < -0.15 ? 'cmp-delta-neg' : '');
+                const effCls = dEff > 0.02 ? 'cmp-delta-pos' : (dEff < -0.02 ? 'cmp-delta-neg' : '');
+                const winLbl = dEff > 0.02 ? '⚡ Build 2' : (dEff < -0.02 ? '📌 Build 1' : 'Tie');
+                const winCls = dEff > 0.02 ? 'great' : (dEff < -0.02 ? 'ok' : 'low');
+                return `
+                  <tr>
+                    <td><span class="bench-code">${esc(r1.target.code)}</span><strong>${esc(r1.target.label)}</strong></td>
+                    <td class="mono">${fmt(r1.meanDmg, 1)} W <span style="color:var(--muted);">(${pct(r1.wipeProb, 0)})</span></td>
+                    <td class="mono"><strong>${fmt(r2.meanDmg, 1)} W</strong> <span style="color:var(--muted);">(${pct(r2.wipeProb, 0)})</span></td>
+                    <td class="mono ${dmgCls}"><strong>${dDmg >= 0 ? '+' : ''}${fmt(dDmg, 1)} W</strong></td>
+                    <td class="mono ${effCls}"><strong>${dEff >= 0 ? '+' : ''}${dEff.toFixed(2)}×</strong></td>
+                    <td><span class="bench-eff-pill ${winCls}">${winLbl}</span></td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    const repin = root.querySelector('#btnCmpRepin');
+    if (repin) repin.addEventListener('click', () => { state.compareSnapshot = makeBuildSnapshotFromUnitA(); renderBuildComparePanel(); showToast('📌 Updated Build 1 snapshot!'); });
+    const clr = root.querySelector('#btnCmpClear');
+    if (clr) clr.addEventListener('click', () => { state.compareSnapshot = null; renderBuildComparePanel(); });
   }
 
   // =========================================================================
@@ -6964,7 +7101,7 @@
       }
 
       const deckParam = params.get('deck');
-      if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark', 'focusfire']).has(deckParam)) {
+      if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark', 'focusfire', 'compare']).has(deckParam)) {
         state.activeDeck = deckParam;
         document.querySelectorAll('#analyticsDeckTabs .tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.deck === deckParam));
         document.querySelectorAll('.deck-pane').forEach((p) => p.classList.toggle('active', p.id === `deck-${deckParam}`));
@@ -7002,7 +7139,10 @@
       switchAppView('meta');
       return true;
     }
-    if (params.get('v') === 'scoreboard') {
+    if (params.get('v') === 'scoreboard' || params.get('v') === 'map' || params.get('v') === 'history') {
+      if (state.scoreboard) {
+        state.scoreboard.subView = params.get('v') === 'map' ? 'map' : (params.get('v') === 'history' ? 'history' : 'score');
+      }
       switchAppView('scoreboard');
       return true;
     }
@@ -7600,8 +7740,20 @@
         if (state.activeDeck === 'chart') renderChart();
         if (state.activeDeck === 'benchmark') renderTargetBenchmarkMatrix();
         if (state.activeDeck === 'focusfire') renderFocusFirePanel();
+        if (state.activeDeck === 'compare') renderBuildComparePanel();
       });
     });
+
+    // Arena Battlefield Biome Theme Selector (v3.0.0)
+    const biomeSel = document.getElementById('selArenaBiome');
+    if (biomeSel && state.arena) {
+      biomeSel.value = state.arena.biome || 'hive';
+      biomeSel.addEventListener('change', () => {
+        state.arena.setBiome(biomeSel.value);
+        const bInfo = window.W40K_ARENA && window.W40K_ARENA.BIOMES && window.W40K_ARENA.BIOMES[biomeSel.value];
+        if (bInfo) showToast(`${bInfo.icon} Switched Battlefield Biome to ${bInfo.name}!`);
+      });
+    }
 
     // Roll buttons
     const rollWithAudio = () => {
@@ -8112,6 +8264,26 @@
           detName = dets.map((d) => d.name).join(' + ');
         }
         return { name: army.name, faction: army.faction, detachment: detName };
+      },
+      getArmyTokens: () => {
+        if (!state.armyBuilder || typeof state.armyBuilder.getActiveArmy !== 'function') return [];
+        const army = state.armyBuilder.getActiveArmy();
+        if (!army || !Array.isArray(army.entries)) return [];
+        const catMap = new Map(state.catalog.map((u) => [u.id, u]));
+        const attachedIds = new Set(army.entries.filter((e) => e.attachedToEntryId).map((e) => e.entryId));
+        return army.entries.filter((e) => !attachedIds.has(e.entryId)).map((e) => {
+          const u = catMap.get(e.unitId);
+          if (!u) return null;
+          const kws = (u.keywords || []).map((k) => String(k).toUpperCase());
+          const absText = (u.abilities || []).map((a) => `${a.name || ''} ${a.description || ''}`).join(' ').toLowerCase();
+          const maxR = (u.weapons || []).filter((w) => w.phase === 'shooting' && w.active).reduce((mx, w) => Math.max(mx, ENGINE.parseWeaponRangeInches ? ENGINE.parseWeaponRangeInches(w.range) : 24), 0);
+          return {
+            label: u.name,
+            rangeIn: maxR || 12,
+            isVehicle: kws.includes('VEHICLE') || kws.includes('MONSTER'),
+            hasOmni12: absText.includes('within 12"') && (absText.includes('reinforcements') || absText.includes('omni-scrambler'))
+          };
+        }).filter(Boolean);
       },
       getFactions: () => Object.keys(DATA.FACTION_META || {}).sort(),
       getFactionColor: (f) => factionColor(f),

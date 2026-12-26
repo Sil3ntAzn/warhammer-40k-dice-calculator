@@ -328,6 +328,70 @@
     bio:          { core: '#fbcfe8', glow: '#a855f7' }
   };
 
+  const BIOME_STORAGE_KEY = 'w40k_11th_arena_biome_v1';
+  const BIOMES = {
+    hive: {
+      id: 'hive',
+      name: 'Hive City Ruins',
+      icon: '🌆',
+      skyBg: '#070b14',
+      skyMid: '#0b101d',
+      glowA: 'rgba(245, 158, 11, 0.16)',
+      glowB: 'rgba(185, 28, 28, 0.06)',
+      beamCol: 'rgba(251, 191, 36, 0.10)',
+      skylineCol: '#0f172a',
+      winCol: 'rgba(245, 158, 11, 0.24)',
+      ground: ['#111827', '#172033', '#0a0f1c'],
+      gridCol: 'rgba(148, 163, 184, 0.08)',
+      ringCol: 'rgba(245, 158, 11, 0.24)'
+    },
+    mars: {
+      id: 'mars',
+      name: 'Mars Forge World',
+      icon: '🔴',
+      skyBg: '#160908',
+      skyMid: '#240f0c',
+      glowA: 'rgba(234, 88, 12, 0.26)',
+      glowB: 'rgba(153, 27, 27, 0.12)',
+      beamCol: 'rgba(249, 115, 22, 0.12)',
+      skylineCol: '#1f100e',
+      winCol: 'rgba(251, 146, 60, 0.34)',
+      ground: ['#2b140e', '#3a1a12', '#170a07'],
+      gridCol: 'rgba(251, 146, 60, 0.10)',
+      ringCol: 'rgba(251, 146, 60, 0.28)'
+    },
+    ice: {
+      id: 'ice',
+      name: 'Fenris Ice World',
+      icon: '❄️',
+      skyBg: '#06121e',
+      skyMid: '#0c2236',
+      glowA: 'rgba(56, 189, 248, 0.18)',
+      glowB: 'rgba(14, 116, 144, 0.10)',
+      beamCol: 'rgba(186, 230, 253, 0.11)',
+      skylineCol: '#0e2940',
+      winCol: 'rgba(125, 211, 252, 0.28)',
+      ground: ['#16324a', '#1e4260', '#0b1b2b'],
+      gridCol: 'rgba(186, 230, 253, 0.11)',
+      ringCol: 'rgba(125, 211, 252, 0.28)'
+    },
+    tomb: {
+      id: 'tomb',
+      name: 'Necron Tomb World',
+      icon: '💚',
+      skyBg: '#040d0a',
+      skyMid: '#071a14',
+      glowA: 'rgba(16, 185, 129, 0.20)',
+      glowB: 'rgba(5, 150, 105, 0.08)',
+      beamCol: 'rgba(52, 211, 153, 0.11)',
+      skylineCol: '#081f17',
+      winCol: 'rgba(52, 211, 153, 0.38)',
+      ground: ['#0a1f18', '#0f2b22', '#05100d'],
+      gridCol: 'rgba(52, 211, 153, 0.10)',
+      ringCol: 'rgba(52, 211, 153, 0.28)'
+    }
+  };
+
   class BattlefieldArena {
     constructor(opts) {
       this.canvas = opts.canvas;
@@ -337,6 +401,12 @@
       this.MODELS = window.W40K_MODELS;
       this.DATA = window.W40K_DATASHEETS;
       this.SFX = window.W40K_SFX || null;
+      this.biome = (() => {
+        try {
+          const b = localStorage.getItem(BIOME_STORAGE_KEY);
+          return b && BIOMES[b] ? b : 'hive';
+        } catch { return 'hive'; }
+      })();
 
       this.unitA = null;
       this.unitB = null;
@@ -1030,10 +1100,11 @@
       }
       if (mods.some((m) => String(m).includes('DEADLY DEMISE'))) {
         const sc = this.getSideCentroid(ev.side);
-        this.shockwaves.push({ x: sc.x, y: sc.y, life: 0, maxLife: 0.56, maxRx: 0.18, color: '#f97316', ground: false });
-        this.shakeTime = Math.max(this.shakeTime, 0.34);
-        this.shakeIntensity = Math.max(this.shakeIntensity, 10);
-        this.screenFlash = Math.max(this.screenFlash, 0.22);
+        this.shockwaves.push({ x: sc.x, y: sc.y, life: 0, maxLife: 0.62, maxRx: 0.22, color: '#f97316', ground: false });
+        this.shockwaves.push({ x: sc.x, y: sc.y, life: 0, maxLife: 0.44, maxRx: 0.14, color: '#facc15', ground: true });
+        this.shakeTime = Math.max(this.shakeTime, 0.38);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 12);
+        this.screenFlash = Math.max(this.screenFlash, 0.26);
         this.screenFlashColor = '#f97316';
         this.spawnFloatText(sc.x, Math.max(0.18, sc.y - 0.18), '💥 DEADLY DEMISE!', '#fb923c');
         return;
@@ -1469,26 +1540,28 @@
       const fColA = (this.DATA.FACTION_META[this.unitA.faction] && this.DATA.FACTION_META[this.unitA.faction].color) || '#38bdf8';
       const fColB = (this.DATA.FACTION_META[this.unitB.faction] && this.DATA.FACTION_META[this.unitB.faction].color) || '#f59e0b';
 
-      // 1. HD-2D Split-Faction Grimdark Battlefield Sky
+      const bm = BIOMES[this.biome] || BIOMES.hive;
+
+      // 1. HD-2D Split-Faction Grimdark Battlefield Sky (Biome-Reactive!)
       const sky = ctx.createLinearGradient(0, 0, W, 0);
-      sky.addColorStop(0, fColA + '38');
-      sky.addColorStop(0.42, '#0b101d');
-      sky.addColorStop(0.58, '#0b101d');
-      sky.addColorStop(1, fColB + '38');
-      ctx.fillStyle = '#070b14';
+      sky.addColorStop(0, fColA + '36');
+      sky.addColorStop(0.42, bm.skyMid);
+      sky.addColorStop(0.58, bm.skyMid);
+      sky.addColorStop(1, fColB + '36');
+      ctx.fillStyle = bm.skyBg;
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, W, H);
 
-      // Warm Distant Horizon Fires (Dawn of War battle glow)
+      // Distant Horizon Biome Glow (Battle Fires / Mars Forge / Frost Aurora / Tomb Glow)
       const glow = ctx.createRadialGradient(W * 0.5, H * 0.58, 10, W * 0.5, H * 0.58, W * 0.52);
-      glow.addColorStop(0, 'rgba(245, 158, 11, 0.16)');
-      glow.addColorStop(0.55, 'rgba(185, 28, 28, 0.06)');
+      glow.addColorStop(0, bm.glowA);
+      glow.addColorStop(0.55, bm.glowB);
       glow.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, W, H);
 
-      // Sweeping Grimdark Imperial Bastion Searchlight Beams across the night sky
+      // Sweeping Grimdark Searchlight Beams across the sky
       ctx.save();
       const beam1Angle = -0.35 + Math.sin(time * 0.42) * 0.24;
       const beam2Angle = 0.32 + Math.cos(time * 0.35 + 1.1) * 0.22;
@@ -1497,7 +1570,7 @@
         ctx.translate(ox, H * 0.54);
         ctx.rotate(ang);
         const bg = ctx.createLinearGradient(0, 0, 0, -H * 0.68);
-        bg.addColorStop(0, 'rgba(251, 191, 36, 0.10)');
+        bg.addColorStop(0, bm.beamCol);
         bg.addColorStop(1, 'rgba(251, 191, 36, 0)');
         ctx.fillStyle = bg;
         ctx.beginPath();
@@ -1513,39 +1586,61 @@
       drawSearchlight(W * 0.81, beam2Angle);
       ctx.restore();
 
-      // 2. Parallax Gothic Imperial Basilica Ruins Silhouette
+      // 2. Parallax Biome Skyline Silhouette (Hive Basilica / Mars Forge Stacks / Fenris Peaks / Necron Obelisks)
       const horizonY = H * 0.54;
-      ctx.fillStyle = '#0f172a';
+      ctx.fillStyle = bm.skylineCol;
       ctx.beginPath();
       ctx.moveTo(0, horizonY);
-      const skyline = [
-        [0.04, 0.24], [0.09, 0.24], [0.11, 0.36], [0.16, 0.36], [0.18, 0.16], [0.22, 0.26],
-        [0.27, 0.42], [0.38, 0.46], [0.45, 0.33], [0.48, 0.44], [0.56, 0.46], [0.64, 0.38],
-        [0.72, 0.22], [0.76, 0.14], [0.80, 0.28], [0.87, 0.36], [0.92, 0.25], [0.97, 0.34], [1, 0.42]
-      ];
+      const skyline = bm.id === 'ice'
+        ? [[0.06, 0.34], [0.14, 0.16], [0.24, 0.40], [0.34, 0.24], [0.46, 0.44], [0.58, 0.28], [0.68, 0.42], [0.80, 0.14], [0.92, 0.36], [1, 0.42]]
+        : (bm.id === 'tomb'
+          ? [[0.05, 0.44], [0.12, 0.15], [0.18, 0.15], [0.24, 0.44], [0.40, 0.46], [0.46, 0.20], [0.54, 0.20], [0.60, 0.46], [0.76, 0.44], [0.82, 0.14], [0.88, 0.14], [0.94, 0.44], [1, 0.44]]
+          : [
+            [0.04, 0.24], [0.09, 0.24], [0.11, 0.36], [0.16, 0.36], [0.18, 0.16], [0.22, 0.26],
+            [0.27, 0.42], [0.38, 0.46], [0.45, 0.33], [0.48, 0.44], [0.56, 0.46], [0.64, 0.38],
+            [0.72, 0.22], [0.76, 0.14], [0.80, 0.28], [0.87, 0.36], [0.92, 0.25], [0.97, 0.34], [1, 0.42]
+          ]);
       for (const [sx, sy] of skyline) ctx.lineTo(W * sx, H * sy);
       ctx.lineTo(W, horizonY);
       ctx.closePath();
       ctx.fill();
 
-      // Gothic arched windows glow in ruins
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
-      [0.195, 0.755].forEach((rx) => {
-        ctx.beginPath();
-        ctx.ellipse(W * rx, H * 0.28, 4, 11, 0, 0, Math.PI * 2);
-        ctx.fill();
-      });
+      // Biome Accent Windows / Glowing Tomb Glyphs / Snowflakes / Forge Embers
+      ctx.fillStyle = bm.winCol;
+      if (bm.id === 'tomb') {
+        [0.15, 0.50, 0.85].forEach((rx) => {
+          ctx.fillRect(W * rx - 2, H * 0.22, 4, H * 0.22);
+        });
+      } else if (bm.id === 'ice') {
+        for (let i = 0; i < 24; i++) {
+          const sx = ((i * 73.7 + time * 18) % W);
+          const sy = ((i * 41.3 + time * 26) % H);
+          ctx.beginPath(); ctx.arc(sx, sy, 1.4, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (bm.id === 'mars') {
+        for (let i = 0; i < 18; i++) {
+          const sx = ((i * 61.3 + time * 22) % W);
+          const sy = H - ((i * 37.9 + time * 24) % H);
+          ctx.beginPath(); ctx.arc(sx, sy, 1.6, 0, Math.PI * 2); ctx.fill();
+        }
+      } else {
+        [0.195, 0.755].forEach((rx) => {
+          ctx.beginPath();
+          ctx.ellipse(W * rx, H * 0.28, 4, 11, 0, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
 
-      // 3. 2.5D Perspective Cratered Ash Battlefield Ground Plane
+      // 3. 2.5D Perspective Biome Battlefield Ground Plane
       const groundGrad = ctx.createLinearGradient(0, horizonY, 0, H);
-      groundGrad.addColorStop(0, '#111827');
-      groundGrad.addColorStop(0.35, '#172033');
-      groundGrad.addColorStop(1, '#0a0f1c');
+      groundGrad.addColorStop(0, bm.ground[0]);
+      groundGrad.addColorStop(0.35, bm.ground[1]);
+      groundGrad.addColorStop(1, bm.ground[2]);
       ctx.fillStyle = groundGrad;
       ctx.fillRect(0, horizonY, W, H - horizonY);
 
       // Subtle tactical perspective grid lines
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      ctx.strokeStyle = bm.gridCol;
       ctx.lineWidth = 1;
       for (let i = 1; i <= 4; i++) {
         const gy = horizonY + ((H - horizonY) * (i * i)) / 18;
@@ -1560,7 +1655,7 @@
 
       // Center Battlefield Objective Ring
       ctx.save();
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.22)';
+      ctx.strokeStyle = bm.ringCol;
       ctx.setLineDash([6, 5]);
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -1568,10 +1663,9 @@
       ctx.stroke();
       ctx.restore();
 
-      // Ruined Gothic Cover Walls on EITHER or BOTH sides if Unit A / Unit B has Benefit of Cover or Stealth!
+      // Ruined Gothic Cover Walls + Drifting Stealth Shrouding Mist on EITHER or BOTH sides!
       const drawCoverWall = (isLeft, isStealth) => {
         ctx.save();
-        // Full clarity during ranged firefights; subtly recedes once squads lock into melee
         ctx.globalAlpha = 1 - this.engageLerp * 0.55;
         ctx.fillStyle = 'rgba(30, 41, 59, 0.88)';
         ctx.strokeStyle = isStealth ? '#a78bfa' : '#38bdf8';
@@ -1588,10 +1682,28 @@
         ctx.stroke();
         ctx.restore();
       };
+      const drawStealthMist = (isLeft) => {
+        ctx.save();
+        const cx = isLeft ? W * 0.23 : W * 0.77;
+        for (let k = 0; k < 3; k++) {
+          const mx = cx + Math.sin(time * 0.7 + k * 2.1) * 18;
+          const my = H * (0.68 + k * 0.06);
+          const mg = ctx.createRadialGradient(mx, my, 4, mx, my, W * 0.11);
+          mg.addColorStop(0, 'rgba(167, 139, 250, 0.22)');
+          mg.addColorStop(1, 'rgba(167, 139, 250, 0)');
+          ctx.fillStyle = mg;
+          ctx.beginPath();
+          ctx.ellipse(mx, my, W * 0.11, H * 0.08, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      };
       const atkHasCover = this.options && this.options.attacker && (this.options.attacker.inCover || this.options.attacker.stealth);
       const defHasCover = this.options && this.options.defender && (this.options.defender.inCover || this.options.defender.stealth);
       if (atkHasCover) drawCoverWall(true, Boolean(this.options.attacker.stealth));
       if (defHasCover) drawCoverWall(false, Boolean(this.options.defender.stealth));
+      if (this.options && this.options.attacker && this.options.attacker.stealth) drawStealthMist(true);
+      if (this.options && this.options.defender && this.options.defender.stealth) drawStealthMist(false);
 
       // 3b. Ground Shockwaves & Charge Dust Clouds behind/beneath squads
       this.drawShockwaves(ctx, W, H, true);
@@ -3120,10 +3232,18 @@
 
       this.consoleEl.innerHTML = consoleHtml;
     }
+
+    setBiome(biomeId) {
+      if (!BIOMES[biomeId]) return;
+      this.biome = biomeId;
+      try { localStorage.setItem(BIOME_STORAGE_KEY, biomeId); } catch { /* ignore */ }
+      this.drawArena(performance.now() / 1000);
+    }
   }
 
   return {
     BattlefieldArena,
+    BIOMES,
     buildFormationRows,
     classifyRangedWeapon,
     classifyMeleeWeapon

@@ -20,6 +20,7 @@ const SFX = require('../ui/sfx.js');
 const ARENA = require('../ui/arena.js');
 const ARMY_BUILDER = require('../ui/army-builder.js');
 const SCOREBOARD = require('../ui/scoreboard.js');
+const TABLETOP_MAP = require('../ui/tabletop-map.js');
 
 let passed = 0;
 function test(name, fn) {
@@ -3704,8 +3705,8 @@ test('43. v2.0.0 Focus Fire (2-vs-1) Combined Volley, Live Game-Day Scoreboard, 
   const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
   const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
-  assert.ok(swSrc.includes('./ui/scoreboard.js') && /v2[01][01]/.test(swSrc), 'sw.js must precache ui/scoreboard.js under v200+ cache');
-  assert.ok(htmlSrc.includes('id="navBtnScore"') && htmlSrc.includes('id="scoreboardWorkspace"') && htmlSrc.includes('data-deck="focusfire"') && /ui\/scoreboard\.js\?v=2\./.test(htmlSrc), 'index.html must wire Scoreboard workspace, Focus Fire tab & v2.x scripts');
+  assert.ok(swSrc.includes('./ui/scoreboard.js') && /v[23]\d\d/.test(swSrc), 'sw.js must precache ui/scoreboard.js under v200+/v300+ cache');
+  assert.ok(htmlSrc.includes('id="navBtnScore"') && htmlSrc.includes('id="scoreboardWorkspace"') && htmlSrc.includes('data-deck="focusfire"') && /ui\/scoreboard\.js\?v=[23]\./.test(htmlSrc), 'index.html must wire Scoreboard workspace, Focus Fire tab & current scripts');
   assert.ok(appSrc.includes('function renderFocusFirePanel') && appSrc.includes('ScoreboardController') && appSrc.includes("nextView === 'scoreboard'"), 'ui/app.js must wire Focus Fire panel and Scoreboard controller');
   assert.ok(cssSrc.includes('.ff-kpi-grid') && cssSrc.includes('.sb-players-grid') && cssSrc.includes('grid-template-columns: repeat(2, minmax(0, 1fr)) !important'), 'styles.css must include Focus Fire, Scoreboard & 390px 2x2 mobile hardening rules');
 
@@ -3823,6 +3824,64 @@ test('44. v2.1.0 Scoreboard Mission & Tactical/Fixed Secondary Deck + Undo, Focu
     assert.ok(u, `Missing v2.1.1 unit ${nm} (${fac})`);
     assert.equal(u.modelKey, expectedKey, `${nm} (${fac}) must map to ${expectedKey}, got ${u.modelKey}`);
   }
+});
+
+test('45. v3.0.0 Whole-Army Lethality & Reserves Auditor, Build Comparator, 60"x44" Tabletop Map + 9" Screener, Match History & 4 Arena Biomes', () => {
+  // 1. Whole-Army Lethality, OC/Wounds & Reserves Auditor
+  const inter = byId('sm-intercessor-squad');
+  const erads = byId('sm-eradicator-squad');
+  const redemp = byId('sm-redemptor-dreadnought');
+  assert.ok(inter && erads && redemp, 'Audit test units must exist');
+  const auditInfOnly = ENGINE.auditArmyRoster([
+    { unit: inter, pts: 80 },
+    { unit: inter, pts: 80 }
+  ], { battlePtsLimit: 2000, mode: 'both', trials: 400 });
+  assert.equal(auditInfOnly.targets.length, 7, 'Army audit must evaluate all 7 canonical 40K profiles');
+  assert.ok(auditInfOnly.totalWounds >= 20 && auditInfOnly.totalOC >= 20, 'Audit must sum exact army Wounds and OC');
+  assert.ok(auditInfOnly.warnings.some((w) => /Low Anti-Tank/i.test(w)), 'Pure Intercessor list must trigger Low Anti-Tank coaching warning');
+
+  const auditCombined = ENGINE.auditArmyRoster([
+    { unit: inter, pts: 80 },
+    { unit: erads, pts: 110 },
+    { unit: redemp, pts: 180 }
+  ], { battlePtsLimit: 2000, mode: 'both', trials: 400 });
+  const tankOnly = auditInfOnly.targets.find((t) => t.target.id === 'bench-tank').totalDmg;
+  const tankComb = auditCombined.targets.find((t) => t.target.id === 'bench-tank').totalDmg;
+  assert.ok(tankComb > tankOnly + 4.0, `Adding Eradicators + Redemptor must sharply raise Whole-Army Anti-Tank output (${tankOnly.toFixed(1)} -> ${tankComb.toFixed(1)} W)`);
+  assert.ok(auditCombined.mvps.length === 3, 'Audit must rank MVP damage dealers');
+
+  // 2. Interactive 60" x 44" Tabletop Deployment Map, GW/WTC Terrain & 9" / 12" Deep Strike Screener
+  assert.equal(TABLETOP_MAP.BOARD_W, 60);
+  assert.equal(TABLETOP_MAP.BOARD_H, 44);
+  assert.ok(TABLETOP_MAP.DEPLOYMENTS.length >= 6, 'Tabletop Map must include all 6 official 11th Ed Deployment Zones');
+  assert.ok(TABLETOP_MAP.TERRAIN_LAYOUTS.length >= 4, 'Tabletop Map must include GW/WTC/Open Terrain Layouts');
+  assert.equal(TABLETOP_MAP.computeDistanceInches({ x: 0, y: 0 }, { x: 3, y: 4 }), 5, 'Distance ruler math must be exact');
+  const cov9 = TABLETOP_MAP.computeDeepStrikeCoverage([{ side: 'A', x: 30, y: 22, radiusIn: 1.4, screenIn: 9 }], 'A');
+  const cov12 = TABLETOP_MAP.computeDeepStrikeCoverage([{ side: 'A', x: 30, y: 22, radiusIn: 1.4, screenIn: 12 }], 'A');
+  assert.ok(cov12.pctCovered > cov9.pctCovered + 4, `12" Omni-Scrambler (${cov12.pctCovered.toFixed(1)}%) must screen strictly more board than 9" (${cov9.pctCovered.toFixed(1)}%)`);
+
+  // 3. Personal Match History & Career Win-Rate Stats
+  const histStats = SCOREBOARD.computeMatchHistoryStats([
+    { p1Faction: 'Space Marines', p1Detachment: 'Gladius Task Force', p1Total: 84, p2Faction: 'Orks', p2Total: 62 },
+    { p1Faction: 'Space Marines', p1Detachment: 'Gladius Task Force', p1Total: 78, p2Faction: 'Orks', p2Total: 71 },
+    { p1Faction: 'Space Marines', p1Detachment: 'Gladius Task Force', p1Total: 55, p2Faction: 'Necrons', p2Total: 82 }
+  ]);
+  assert.equal(histStats.total, 3);
+  assert.equal(histStats.wins, 2);
+  assert.equal(histStats.losses, 1);
+  assert.ok(Math.abs(histStats.winRate - (200 / 3)) < 0.1, 'Career win rate must be 66.7%');
+  assert.equal(histStats.byOpponent.find((o) => o.faction === 'Orks').wins, 2, 'Head-to-head vs Orks must show 2 wins');
+
+  // 4. 4 Selectable Grimdark Battlefield Biomes + Build Comparator + UI Wiring
+  assert.ok(ARENA.BIOMES && ARENA.BIOMES.hive && ARENA.BIOMES.mars && ARENA.BIOMES.ice && ARENA.BIOMES.tomb, 'ui/arena.js must export all 4 Grimdark Battlefield Biomes');
+  const htmlSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  const bfSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'army-builder.js'), 'utf8');
+  assert.ok(htmlSrc.includes('id="selArenaBiome"') && htmlSrc.includes('data-deck="compare"') && htmlSrc.includes('ui/tabletop-map.js?v=3.0.0'), 'index.html must wire Arena Biome selector, Compare Builds tab & tabletop-map.js');
+  assert.ok(swSrc.includes('./ui/tabletop-map.js') && swSrc.includes('v300'), 'sw.js must precache ui/tabletop-map.js under v300 cache');
+  assert.ok(appSrc.includes('function renderBuildComparePanel') && appSrc.includes('selArenaBiome') && appSrc.includes('getArmyTokens'), 'ui/app.js must wire Build Comparator, Biome switcher & Map army tokens');
+  assert.ok(bfSrc.includes('btnBfAuditArmy') && bfSrc.includes('_renderArmyAuditHTML'), 'ui/army-builder.js must wire Whole-Army Lethality & Reserves Auditor');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

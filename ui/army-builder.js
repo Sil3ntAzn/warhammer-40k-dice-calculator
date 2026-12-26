@@ -2527,6 +2527,20 @@
           }
           return;
         }
+        if (e.target.closest('#btnBfAuditArmy')) {
+          if (!army.entries.length) {
+            this.onToast('Add at least one unit to run the Whole-Army Lethality & Reserves Audit.');
+            return;
+          }
+          if (this.subTab !== 'roster') {
+            this.subTab = 'roster';
+            this.auditOpen = true;
+          } else {
+            this.auditOpen = !this.auditOpen;
+          }
+          this.render();
+          return;
+        }
         if (e.target.closest('#btnBfPrintSheet')) {
           if (!army.entries.length) {
             this.onToast('Add at least one unit to print your Tabletop Cheat Sheet.');
@@ -3297,6 +3311,95 @@
           </div>
         `;
       }).join('') + (filtered.length > cap ? `<div class="empty-note">Showing first ${cap} of ${filtered.length} units — type in the search box above to filter all ${(this.getCatalog() || []).length.toLocaleString()} units instantly.</div>` : '');
+    }
+
+  _renderArmyAuditHTML(army, validation) {
+      const ENG = typeof window !== 'undefined' ? window.W40K_ENGINE : null;
+      if (!ENG || !ENG.auditArmyRoster || !army.entries.length) return '';
+      const catMap = this._getCatalogMap();
+      const selectedDets = getSelectedDetachments(army, this.CODEX);
+      const detRules = selectedDets.flatMap((d) => (d.rules || []).filter((r) => r && r.combatEffect));
+      const allEnh = getAllSelectedEnhancements(selectedDets);
+      const attachedIds = new Set(army.entries.filter((e) => e.attachedToEntryId).map((e) => e.entryId));
+      const items = [];
+      for (const entry of army.entries) {
+        if (attachedIds.has(entry.entryId)) continue;
+        const baseU = catMap.get(entry.unitId);
+        if (!baseU) continue;
+        const cfg = buildConfiguredUnitForEntry(entry, baseU, this.CODEX);
+        let effU = cfg.unit || baseU;
+        const attached = army.entries.filter((x) => x.attachedToEntryId === entry.entryId).map((x) => catMap.get(x.unitId)).filter(Boolean);
+        if (attached.length && ENG.buildAttachedUnit) {
+          effU = ENG.buildAttachedUnit(effU, attached, this.CODEX);
+        }
+        const enhIds = [entry.enhancementId, ...army.entries.filter((x) => x.attachedToEntryId === entry.entryId).map((x) => x.enhancementId)].filter(Boolean);
+        const enhObjs = enhIds.map((eid) => allEnh.find((x) => x.id === eid)).filter(Boolean);
+        const entryPts = getEntryPoints(entry, baseU, this.CODEX, allEnh);
+        items.push({
+          unit: effU,
+          pts: entryPts,
+          options: { attacker: { enhancements: enhObjs, detachmentRules: detRules } }
+        });
+      }
+      const audit = ENG.auditArmyRoster(items, { battlePtsLimit: validation.limit, mode: 'both', trials: 500 });
+      const resPct = Math.min(100, Math.round((audit.deepStrikePts / Math.max(1, audit.maxReservesPts)) * 100));
+      const pList = [audit.pillars.antiInfantry, audit.pillars.antiElite, audit.pillars.antiTank];
+      return `
+        <div class="bf-audit-panel">
+          <div class="bf-audit-head">
+            <div>
+              <strong>📊 Whole-Army Lethality, OC &amp; Reserves Audit (${audit.unitCount} Combat Unit${audit.unitCount === 1 ? '' : 's'} · ${audit.totalPts.toLocaleString()} pts)</strong>
+              <span class="bf-audit-sub">Combined Shoot + Fight output across your entire army (including custom wargear, Leaders &amp; Detachment rules).</span>
+            </div>
+            <button type="button" id="btnBfAuditArmy" class="btn btn-xs">✕ Close</button>
+          </div>
+          <div class="bf-audit-kpis">
+            <div class="ff-kpi"><span class="ff-kpi-lbl">Total Wounds Pool</span><strong class="ff-kpi-val">${audit.totalWounds} W</strong><span class="ff-kpi-sub">${audit.totalModels} total models</span></div>
+            <div class="ff-kpi"><span class="ff-kpi-lbl">Total Army OC</span><strong class="ff-kpi-val">${audit.totalOC}</strong><span class="ff-kpi-sub">${audit.actionMonkeyUnits} cheap action/scoring units</span></div>
+            <div class="ff-kpi"><span class="ff-kpi-lbl">Deep Strike / Reserves</span><strong class="ff-kpi-val" style="color:${audit.reservesOverCap ? 'var(--danger)' : 'var(--success)'};">${audit.deepStrikePts} <small>/ ${audit.maxReservesPts}</small></strong><span class="ff-kpi-sub">${audit.deepStrikeUnits} DS units (${resPct}% of 50% cap)</span></div>
+            <div class="ff-kpi"><span class="ff-kpi-lbl">Anti-Tank Threats</span><strong class="ff-kpi-val">${audit.antiTankUnitCount}</strong><span class="ff-kpi-sub">Units dealing ≥4.5 W/turn into T12 2+</span></div>
+          </div>
+          <div class="bf-audit-pillars">
+            ${pList.map((p) => `
+              <div class="bf-pillar-card p-${p.status}">
+                <div class="bf-pillar-top">
+                  <span>${esc(p.label)}</span>
+                  <span class="bf-pillar-grade">${p.grade} · ${esc(p.label === 'Anti-Armor (T12 Tank / Knight)' ? p.label.split(' ')[0] : '')} ${esc(p.status === 'strong' ? 'Strong' : (p.status === 'good' ? 'Solid' : (p.status === 'warn' ? 'Thin' : 'Gap')))}</span>
+                </div>
+                <div class="bf-pillar-val"><strong>${p.scoreDmg.toFixed(1)}</strong> avg W/turn</div>
+              </div>
+            `).join('')}
+          </div>
+          ${(audit.warnings.length || audit.strengths.length) ? `
+            <div class="bf-audit-notes">
+              ${audit.warnings.map((w) => `<div class="bf-audit-note warn">⚠️ ${esc(w)}</div>`).join('')}
+              ${audit.strengths.map((s) => `<div class="bf-audit-note ok">✅ ${esc(s)}</div>`).join('')}
+            </div>
+          ` : ''}
+          <div class="bench-table-wrap">
+            <table class="bench-table">
+              <thead><tr><th>Target Profile</th><th>Shoot Output</th><th>Melee Output</th><th>Combined Total W/Turn</th><th>Equiv. Target Squads Wiped</th></tr></thead>
+              <tbody>
+                ${audit.targets.map((row) => `
+                  <tr>
+                    <td><span class="bench-code">${esc(row.target.code)}</span><strong>${esc(row.target.label)}</strong></td>
+                    <td class="mono">${row.shootDmg.toFixed(1)} W</td>
+                    <td class="mono">${row.fightDmg.toFixed(1)} W</td>
+                    <td class="mono"><strong>${row.totalDmg.toFixed(1)} W</strong></td>
+                    <td class="mono">${row.avgWipeUnits.toFixed(2)}× squads/turn</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+          ${audit.mvps.length ? `
+            <div class="bf-audit-mvps">
+              <span class="sb-mini-lbl">🏅 Top Efficiency MVPs:</span>
+              ${audit.mvps.map((m, i) => `<span class="bf-mvp-pill">#${i + 1} ${esc(m.models)}× ${esc(m.name)} (${m.bestEfficiency.toFixed(2)}× vs ${esc(m.bestTargetCode)})</span>`).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `;
     }
 
     _renderRosterPaneHTML(army, validation) {
@@ -4664,6 +4767,7 @@
                       </div>
                     `;
                   })()}
+                  ${this.auditOpen ? this._renderArmyAuditHTML(army, validation) : ''}
                   <div class="bf-roster-scroll">
                     ${this._renderRosterPaneHTML(army, validation)}
                   </div>
@@ -4686,6 +4790,7 @@
                 <button type="button" id="btnBfImportExport" class="btn btn-sm" title="Import or Export armies as JSON, Backup Bundle, Share Link, or 40K App Text">⇅ Import / Export</button>
                 <button type="button" id="btnBfShareArmy" class="btn btn-sm" title="Share a direct phone-ready link to this army roster">🔗 Share</button>
                 <button type="button" id="btnBfExportList" class="btn btn-sm" title="Quick-copy official Warhammer 40K App formatted text list">📋 Copy List</button>
+                <button type="button" id="btnBfAuditArmy" class="btn btn-sm ${this.auditOpen ? 'btn-primary' : ''}" title="Run a Whole-Army Lethality, Anti-Tank vs Anti-Horde, OC/Wounds &amp; Reserves Audit across all 7 canonical 40K profiles">📊 Audit Army</button>
                 <button type="button" id="btnBfPrintSheet" class="btn btn-sm" title="Print or Save PDF of a clean 1-page Tabletop Game-Day Army &amp; Stratagem Cheat Sheet">🖨️ Print / PDF</button>
                 <button type="button" id="btnBfDeleteArmy" class="btn btn-sm bf-rm-btn" title="${this.armies.length > 1 ? 'Delete current army' : 'Clear all units'}">🗑</button>
               </div>

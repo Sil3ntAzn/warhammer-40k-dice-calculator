@@ -5588,6 +5588,194 @@
     return { modifier: mod, reroll, roll3DropLowest, rows };
   }
 
+  // =========================================================================
+  // WHOLE-ARMY LETHALITY, OC/WOUNDS & RESERVES AUDITOR (v3.0.0)
+  // =========================================================================
+  function auditArmyRoster(items, opts) {
+    const o = opts || {};
+    const battlePtsLimit = Math.max(500, Number(o.battlePtsLimit) || 2000);
+    const mode = (o.mode === 'shooting' || o.mode === 'fighting') ? o.mode : 'both';
+    const trials = Math.max(300, Math.min(2000, Number(o.trials) || 600));
+    const list = (items || []).filter((it) => it && it.unit);
+
+    let totalPts = 0;
+    let totalModels = 0;
+    let totalWounds = 0;
+    let totalOC = 0;
+    let deepStrikePts = 0;
+    let deepStrikeUnits = 0;
+    let actionMonkeyUnits = 0;
+    let antiTankUnitCount = 0;
+
+    // Accumulate whole-army mean damage across the 7 canonical targets
+    const targetTotals = BENCHMARK_TARGETS.map((t) => ({
+      target: t,
+      shootDmg: 0,
+      fightDmg: 0,
+      totalDmg: 0,
+      totalSlain: 0,
+      avgWipeUnits: 0
+    }));
+
+    const unitBreakdowns = [];
+
+    for (let idx = 0; idx < list.length; idx++) {
+      const it = list[idx];
+      const u = it.unit;
+      const uPts = Math.max(0, Number(it.pts != null ? it.pts : u.pts) || 0);
+      const uModels = Math.max(1, Number(u.models) || 1);
+      const uW = Math.max(1, Number(u.stats && u.stats.W) || 1);
+      const uOC = Math.max(0, Number(u.stats && u.stats.OC) || 0);
+      const kws = new Set((u.keywords || []).map((k) => String(k).toUpperCase()));
+      const coreAbs = (u.coreAbilities || []).map((a) => String(a).toLowerCase());
+
+      totalPts += uPts;
+      totalModels += uModels;
+      totalWounds += uModels * uW + (u.attachedLeaders || []).reduce((s, l) => s + Math.max(1, Number(l && l.stats && l.stats.W) || 4), 0);
+      totalOC += uModels * uOC;
+
+      const hasDs = coreAbs.some((a) => a.includes('deep strike'));
+      if (hasDs) {
+        deepStrikePts += uPts;
+        deepStrikeUnits += 1;
+      }
+      const isActionUnit = uPts > 0 && uPts <= 115 && (
+        kws.has('INFANTRY') || kws.has('MOUNTED') || kws.has('BEASTS')
+      ) && (
+        coreAbs.some((a) => a.includes('infiltrators') || a.includes('scouts') || a.includes('deep strike') || a.includes('lone operative')) ||
+        !kws.has('CHARACTER')
+      );
+      if (isActionUnit) actionMonkeyUnits += 1;
+
+      const rowsBoth = runTargetBenchmark({
+        attacker: u,
+        mode,
+        options: it.options || {},
+        trials,
+        seed: 51000 + idx * 31,
+        defenderConditions: o.defenderConditions || {}
+      });
+      const rowsShoot = mode === 'both' ? runTargetBenchmark({
+        attacker: u,
+        mode: 'shooting',
+        options: it.options || {},
+        trials: Math.max(250, Math.floor(trials / 2)),
+        seed: 52000 + idx * 31,
+        defenderConditions: o.defenderConditions || {}
+      }) : null;
+
+      let bestEff = 0;
+      let bestTargetCode = 'MEQ';
+      let avgTankDmg = 0;
+      let avgGeQMeqDmg = 0;
+
+      for (let ti = 0; ti < rowsBoth.length; ti++) {
+        const rb = rowsBoth[ti];
+        const sDmg = mode === 'shooting' ? rb.meanDmg : (mode === 'fighting' ? 0 : (rowsShoot && rowsShoot[ti] ? rowsShoot[ti].meanDmg : 0));
+        const fDmg = mode === 'fighting' ? rb.meanDmg : Math.max(0, rb.meanDmg - sDmg);
+        targetTotals[ti].shootDmg += sDmg;
+        targetTotals[ti].fightDmg += fDmg;
+        targetTotals[ti].totalDmg += rb.meanDmg;
+        targetTotals[ti].totalSlain += rb.meanSlain;
+        targetTotals[ti].avgWipeUnits += rb.meanDmg / Math.max(1, rb.totalHp);
+        if (rb.efficiency > bestEff) {
+          bestEff = rb.efficiency;
+          bestTargetCode = rb.target.code;
+        }
+        if (rb.target.id === 'bench-tank') avgTankDmg = rb.meanDmg;
+        if (rb.target.id === 'bench-meq') avgGeQMeqDmg = rb.meanDmg;
+      }
+
+      if (avgTankDmg >= 4.5) antiTankUnitCount += 1;
+
+      unitBreakdowns.push({
+        id: u.id,
+        name: u.name,
+        models: uModels,
+        pts: uPts,
+        bestTargetCode,
+        bestEfficiency: bestEff,
+        tankDmg: avgTankDmg,
+        meqDmg: avgGeQMeqDmg,
+        hasDeepStrike: hasDs
+      });
+    }
+
+    const scaleFactor = Math.max(0.5, battlePtsLimit / 2000);
+    const byIdT = new Map(targetTotals.map((x) => [x.target.id, x]));
+    const geqOut = (byIdT.get('bench-geq') || {}).totalDmg || 0;
+    const meqOut = (byIdT.get('bench-meq') || {}).totalDmg || 0;
+    const teqOut = (byIdT.get('bench-teq') || {}).totalDmg || 0;
+    const custOut = (byIdT.get('bench-cust') || {}).totalDmg || 0;
+    const tankOut = (byIdT.get('bench-tank') || {}).totalDmg || 0;
+    const knightOut = (byIdT.get('bench-knight') || {}).totalDmg || 0;
+
+    const gradeScore = (val, aThresh, bThresh, cThresh) => {
+      if (val >= aThresh * scaleFactor) return { grade: 'A', status: 'strong', label: 'Strong' };
+      if (val >= bThresh * scaleFactor) return { grade: 'B', status: 'good', label: 'Solid' };
+      if (val >= cThresh * scaleFactor) return { grade: 'C', status: 'warn', label: 'Thin' };
+      return { grade: 'D', status: 'weak', label: 'Gap' };
+    };
+
+    const pillars = {
+      antiInfantry: { label: 'Anti-Horde / Infantry', scoreDmg: (geqOut + meqOut) / 2, ...gradeScore((geqOut + meqOut) / 2, 75, 48, 28) },
+      antiElite: { label: 'Anti-Elite (TEQ / Custodes)', scoreDmg: (teqOut + custOut) / 2, ...gradeScore((teqOut + custOut) / 2, 42, 26, 15) },
+      antiTank: { label: 'Anti-Armor (T12 Tank / Knight)', scoreDmg: (tankOut + knightOut) / 2, ...gradeScore((tankOut + knightOut) / 2, 28, 17, 10) }
+    };
+
+    const maxReservesPts = Math.floor(battlePtsLimit * 0.5);
+    const maxStratReservesPts = Math.floor(battlePtsLimit * 0.25);
+    const reservesOverCap = deepStrikePts > maxReservesPts;
+    const warnings = [];
+    const strengths = [];
+
+    if (pillars.antiTank.status === 'weak' || pillars.antiTank.status === 'warn') {
+      warnings.push(`Low Anti-Tank punch: your whole roster averages ${tankOut.toFixed(1)} W/turn into T12 2+ Tanks (${antiTankUnitCount} dedicated anti-tank unit${antiTankUnitCount === 1 ? '' : 's'}). Consider adding Lascannon / Melta / High-S melee threats.`);
+    } else {
+      strengths.push(`Strong Anti-Armor: ${tankOut.toFixed(1)} avg W/turn into T12 2+ Tanks (${knightOut.toFixed(1)} W/turn into Knights).`);
+    }
+    if (pillars.antiInfantry.status === 'weak') {
+      warnings.push(`Low Anti-Horde volume: averages ${geqOut.toFixed(1)} W/turn vs T3 Infantry — swarms may bog you down.`);
+    } else if (pillars.antiInfantry.status === 'strong') {
+      strengths.push(`High Anti-Infantry volume: ${geqOut.toFixed(1)} W/turn into GEQ & ${meqOut.toFixed(1)} W/turn into MEQ.`);
+    }
+    if (pillars.antiElite.status === 'strong') {
+      strengths.push(`Strong Anti-Elite output: ${teqOut.toFixed(1)} W/turn into 2+/4++ Terminators.`);
+    }
+    if (reservesOverCap) {
+      warnings.push(`Deep Strike units total ${deepStrikePts} pts (> 50% Matched Play Reserves cap of ${maxReservesPts} pts) — start at least ${deepStrikePts - maxReservesPts} pts on the table.`);
+    }
+    if (list.length >= 4 && actionMonkeyUnits < 2) {
+      warnings.push(`Only ${actionMonkeyUnits} cheap mission/action unit (≤115 pts). Adding 1–2 fast/infiltrating scoring squads makes Tactical Secondaries much easier.`);
+    } else if (actionMonkeyUnits >= 3) {
+      strengths.push(`Great mission play: ${actionMonkeyUnits} affordable scoring/action units + ${totalOC} total OC.`);
+    }
+
+    const mvps = unitBreakdowns.slice().sort((a, b) => b.bestEfficiency - a.bestEfficiency).slice(0, 5);
+
+    return {
+      battlePtsLimit,
+      mode,
+      unitCount: list.length,
+      totalPts,
+      totalModels,
+      totalWounds,
+      totalOC,
+      deepStrikePts,
+      deepStrikeUnits,
+      maxReservesPts,
+      maxStratReservesPts,
+      reservesOverCap,
+      actionMonkeyUnits,
+      antiTankUnitCount,
+      pillars,
+      targets: targetTotals,
+      mvps,
+      warnings,
+      strengths
+    };
+  }
+
   return {
     parseDiceExpr,
     avgDiceExpr,
@@ -5609,6 +5797,7 @@
     runTargetBenchmark,
     simulateFocusFire,
     computeChargeOddsTable,
+    auditArmyRoster,
     computeEffectiveWeapon,
     simulateCombat,
     rollLiveCombat,

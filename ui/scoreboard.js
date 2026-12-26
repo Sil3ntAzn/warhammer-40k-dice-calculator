@@ -13,6 +13,7 @@
 }(typeof self !== 'undefined' ? self : this, function () {
 
   const STORAGE_KEY = 'w40k_11th_scoreboard_v1';
+  const HISTORY_STORAGE_KEY = 'w40k_11th_match_history_v1';
   const PRIMARY_CAP = 50;
   const SECONDARY_CAP = 40;
   const PAINTED_BONUS = 10;
@@ -169,20 +170,120 @@
     return lines.join('\n');
   }
 
+  function computeMatchHistoryStats(matches) {
+    const list = Array.isArray(matches) ? matches : [];
+    let wins = 0, losses = 0, draws = 0;
+    let sumP1 = 0, sumP2 = 0, sumDiff = 0;
+    const byMyFaction = {};
+    const byOpponent = {};
+
+    for (const m of list) {
+      const p1 = Number(m.p1Total) || 0;
+      const p2 = Number(m.p2Total) || 0;
+      const outcome = p1 > p2 ? 'W' : (p1 < p2 ? 'L' : 'D');
+      if (outcome === 'W') wins++;
+      else if (outcome === 'L') losses++;
+      else draws++;
+      sumP1 += p1;
+      sumP2 += p2;
+      sumDiff += (p1 - p2);
+
+      const myKey = m.p1Detachment ? `${m.p1Faction} (${m.p1Detachment})` : (m.p1Faction || 'Unknown');
+      if (!byMyFaction[myKey]) byMyFaction[myKey] = { label: myKey, wins: 0, losses: 0, draws: 0, games: 0, sumVp: 0 };
+      byMyFaction[myKey].games++;
+      byMyFaction[myKey].sumVp += p1;
+      if (outcome === 'W') byMyFaction[myKey].wins++;
+      else if (outcome === 'L') byMyFaction[myKey].losses++;
+      else byMyFaction[myKey].draws++;
+
+      const oppKey = m.p2Faction || 'Unknown';
+      if (!byOpponent[oppKey]) byOpponent[oppKey] = { faction: oppKey, wins: 0, losses: 0, draws: 0, games: 0, sumDiff: 0 };
+      byOpponent[oppKey].games++;
+      byOpponent[oppKey].sumDiff += (p1 - p2);
+      if (outcome === 'W') byOpponent[oppKey].wins++;
+      else if (outcome === 'L') byOpponent[oppKey].losses++;
+      else byOpponent[oppKey].draws++;
+    }
+
+    const total = list.length;
+    return {
+      total,
+      wins,
+      losses,
+      draws,
+      winRate: total > 0 ? (wins / total) * 100 : 0,
+      avgVp: total > 0 ? sumP1 / total : 0,
+      avgOppVp: total > 0 ? sumP2 / total : 0,
+      avgDiff: total > 0 ? sumDiff / total : 0,
+      byMyFaction: Object.values(byMyFaction).sort((a, b) => b.games - a.games),
+      byOpponent: Object.values(byOpponent).sort((a, b) => b.games - a.games)
+    };
+  }
+
   class ScoreboardController {
     constructor(opts) {
       this.container = opts.container;
       this.badgeEl = opts.badgeEl || null;
       this.getActiveBattleForgeArmy = opts.getActiveBattleForgeArmy || (() => null);
+      this.getArmyTokens = opts.getArmyTokens || (() => []);
       this.getFactions = opts.getFactions || (() => ['Space Marines', 'Orks']);
       this.getFactionColor = opts.getFactionColor || (() => '#d4a64a');
       this.onToast = opts.onToast || (() => {});
       this.game = this._load();
+      this.history = this._loadHistory();
+      this.subView = 'score'; // 'score' | 'map' | 'history'
+      this.mapCtrl = null;
       this._undoStack = [];
       this.timerRunning = false;
       this._timerId = null;
       this._bindEvents();
       this.render();
+    }
+
+    _loadHistory() {
+      try {
+        const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    _saveHistory() {
+      try { localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(this.history)); } catch { /* ignore */ }
+    }
+
+    _saveCurrentMatchToHistory() {
+      const g = this.game;
+      const p1 = g.players[0];
+      const p2 = g.players[1];
+      const s1 = computePlayerScore(p1);
+      const s2 = computePlayerScore(p2);
+      const pm = PRIMARY_MISSIONS.find((m) => m.id === g.primaryMissionId);
+      const rec = {
+        id: `m-${Date.now()}`,
+        date: new Date().toISOString().slice(0, 10),
+        mission: pm ? pm.name : (g.missionName || 'Matched Play'),
+        round: g.round,
+        p1Name: p1.name,
+        p1Faction: p1.faction,
+        p1Detachment: p1.detachment || '',
+        p1Primary: s1.primary,
+        p1Secondary: s1.secondary,
+        p1Total: s1.total,
+        p2Name: p2.name,
+        p2Faction: p2.faction,
+        p2Detachment: p2.detachment || '',
+        p2Primary: s2.primary,
+        p2Secondary: s2.secondary,
+        p2Total: s2.total
+      };
+      this.history.unshift(rec);
+      if (this.history.length > 200) this.history.length = 200;
+      this._saveHistory();
+      this.render();
+      this.onToast(`💾 Saved match to Career History: ${p1.faction} ${s1.total} – ${s2.total} ${p2.faction}!`);
     }
 
     _pushUndo() {
@@ -351,6 +452,32 @@
       this.container.addEventListener('click', (e) => {
         const g = this.game;
 
+        const svBtn = e.target.closest('[data-sb-subview]');
+        if (svBtn) {
+          this.subView = svBtn.dataset.sbSubview;
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnSbSaveMatch')) {
+          this._saveCurrentMatchToHistory();
+          return;
+        }
+        const delHistBtn = e.target.closest('[data-sb-del-hist]');
+        if (delHistBtn) {
+          const mid = delHistBtn.dataset.sbDelHist;
+          this.history = this.history.filter((x) => x.id !== mid);
+          this._saveHistory();
+          this.render();
+          this.onToast('🗑 Removed match from history.');
+          return;
+        }
+        if (e.target.closest('#btnSbExportHistory')) {
+          const json = JSON.stringify(this.history, null, 2);
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(json).then(() => this.onToast('📋 Copied Match History JSON to clipboard!')).catch(() => {});
+          }
+          return;
+        }
         if (e.target.closest('#btnSbUndo')) {
           this._undo();
           return;
@@ -786,8 +913,100 @@
         `;
       };
 
+      const renderHistoryHTML = () => {
+        const st = computeMatchHistoryStats(this.history);
+        if (!st.total) {
+          return `
+            <div class="sb-hist-empty">
+              <strong>📈 No saved games yet!</strong>
+              <p>Track a live match on the <strong>📊 Live Match</strong> tab and click <strong>💾 Save Match</strong> to build your personal 40K Win Rate, Faction/Detachment stats &amp; Opponent Matchup History (100% offline).</p>
+            </div>
+          `;
+        }
+        return `
+          <div class="sb-hist-wrap">
+            <div class="sb-hist-top">
+              <strong>📈 Personal 40K Tabletop Career Dashboard (${st.total} Game${st.total === 1 ? '' : 's'})</strong>
+              <button type="button" id="btnSbExportHistory" class="btn btn-xs">📋 Export History JSON</button>
+            </div>
+            <div class="ff-kpi-grid">
+              <div class="ff-kpi">
+                <span class="ff-kpi-lbl">Overall Record</span>
+                <strong class="ff-kpi-val" style="color:var(--primary);">${st.wins}W – ${st.losses}L${st.draws ? ` – ${st.draws}D` : ''}</strong>
+                <span class="ff-kpi-sub">${st.winRate.toFixed(0)}% Win Rate</span>
+              </div>
+              <div class="ff-kpi">
+                <span class="ff-kpi-lbl">Your Avg Score</span>
+                <strong class="ff-kpi-val">${st.avgVp.toFixed(1)} <small>VP</small></strong>
+                <span class="ff-kpi-sub">Opponent Avg: ${st.avgOppVp.toFixed(1)} VP</span>
+              </div>
+              <div class="ff-kpi">
+                <span class="ff-kpi-lbl">Avg VP Differential</span>
+                <strong class="ff-kpi-val" style="color:${st.avgDiff >= 0 ? 'var(--success)' : 'var(--danger)'};">${st.avgDiff >= 0 ? '+' : ''}${st.avgDiff.toFixed(1)}</strong>
+                <span class="ff-kpi-sub">Across ${st.total} recorded match${st.total === 1 ? '' : 'es'}</span>
+              </div>
+              <div class="ff-kpi">
+                <span class="ff-kpi-lbl">Armies Played</span>
+                <strong class="ff-kpi-val">${st.byMyFaction.length}</strong>
+                <span class="ff-kpi-sub">vs ${st.byOpponent.length} enemy faction${st.byOpponent.length === 1 ? '' : 's'}</span>
+              </div>
+            </div>
+
+            <div class="sb-hist-splits">
+              <div class="sb-hist-panel">
+                <div class="sb-mini-lbl" style="margin-bottom:6px;">🛡️ Win Rate by Your Faction / Detachment</div>
+                ${st.byMyFaction.map((r) => {
+                  const wr = Math.round((r.wins / Math.max(1, r.games)) * 100);
+                  return `<div class="sb-hist-bar-row"><span><strong>${esc(r.label)}</strong> (${r.wins}–${r.losses}${r.draws ? `–${r.draws}` : ''} · ${(r.sumVp / r.games).toFixed(0)} avg VP)</span><span class="mono"><strong>${wr}%</strong></span></div>`;
+                }).join('')}
+              </div>
+              <div class="sb-hist-panel">
+                <div class="sb-mini-lbl" style="margin-bottom:6px;">⚔️ Head-to-Head vs Opponent Factions</div>
+                ${st.byOpponent.map((r) => {
+                  const diff = r.sumDiff / Math.max(1, r.games);
+                  return `<div class="sb-hist-bar-row"><span>vs <strong>${esc(r.faction)}</strong> (${r.wins}–${r.losses}${r.draws ? `–${r.draws}` : ''})</span><span class="mono" style="color:${diff >= 0 ? 'var(--success)' : 'var(--danger)'};">${diff >= 0 ? '+' : ''}${diff.toFixed(1)} VP</span></div>`;
+                }).join('')}
+              </div>
+            </div>
+
+            <div class="bench-table-wrap">
+              <table class="bench-table">
+                <thead>
+                  <tr><th>Date</th><th>Mission</th><th>Your Army</th><th>Opponent</th><th>Score</th><th>Result</th><th></th></tr>
+                </thead>
+                <tbody>
+                  ${this.history.map((m) => {
+                    const out = m.p1Total > m.p2Total ? 'WIN' : (m.p1Total < m.p2Total ? 'LOSS' : 'DRAW');
+                    const cls = out === 'WIN' ? 'great' : (out === 'DRAW' ? 'ok' : 'low');
+                    return `
+                      <tr>
+                        <td class="mono">${esc(m.date)}</td>
+                        <td>${esc(m.mission)}</td>
+                        <td><strong>${esc(m.p1Faction)}</strong>${m.p1Detachment ? ` <span class="bench-sub" style="display:inline;">(${esc(m.p1Detachment)})</span>` : ''}</td>
+                        <td>${esc(m.p2Faction)}${m.p2Detachment ? ` <span class="bench-sub" style="display:inline;">(${esc(m.p2Detachment)})</span>` : ''}</td>
+                        <td class="mono"><strong>${m.p1Total} – ${m.p2Total}</strong></td>
+                        <td><span class="bench-eff-pill ${cls}">${out}</span></td>
+                        <td><button type="button" class="btn btn-xs bf-rm-btn" data-sb-del-hist="${esc(m.id)}" title="Delete match">✕</button></td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      };
+
       this.container.innerHTML = `
         <section class="card sb-shell imperial-slate">
+          <!-- Sub-View Switcher: Live Scoreboard · 60x44 Deployment Map · Match History -->
+          <div class="sb-subtabs">
+            <button type="button" class="tab-btn ${this.subView === 'score' ? 'active' : ''}" data-sb-subview="score">📊 Live Scoreboard</button>
+            <button type="button" class="tab-btn ${this.subView === 'map' ? 'active' : ''}" data-sb-subview="map">🗺️ 60"×44" Deployment Map &amp; 9" Screener</button>
+            <button type="button" class="tab-btn ${this.subView === 'history' ? 'active' : ''}" data-sb-subview="history">📈 Match History (${this.history.length})</button>
+          </div>
+
+          ${this.subView === 'map' ? `<div id="sbTabletopMapRoot"></div>` : (this.subView === 'history' ? renderHistoryHTML() : `
           <div class="sb-header">
             <div class="sb-head-left">
               <h2 class="card-title" style="margin:0;">🏆 Live Game-Day Tabletop Scoreboard <span class="edition-pill">11th Ed</span></h2>
@@ -805,6 +1024,7 @@
               </button>
               <button type="button" id="btnSbGainBothCp" class="btn btn-sm" title="Grant +1 Command Point to both players (Command Phase)">⚡ +1 CP Both</button>
               <button type="button" id="btnSbUndo" class="btn btn-sm" ${this._undoStack.length ? '' : 'disabled'} title="Undo last Scoreboard action">↶ Undo${this._undoStack.length ? ` (${this._undoStack.length})` : ''}</button>
+              <button type="button" id="btnSbSaveMatch" class="btn btn-sm btn-primary" title="Save final score to your offline Personal Match History &amp; Win-Rate Tracker">💾 Save Match</button>
               <button type="button" id="btnSbCopyReport" class="btn btn-sm">📋 Copy Report</button>
               <button type="button" id="btnSbResetGame" class="btn btn-sm bf-rm-btn">↺ New Game</button>
             </div>
@@ -838,8 +1058,20 @@
               <div class="sb-log-list">${g.log.map((ln) => `<div class="sb-log-row">${esc(ln)}</div>`).join('')}</div>
             </details>
           ` : ''}
+          `)}
         </section>
       `;
+
+      if (this.subView === 'map' && typeof window !== 'undefined' && window.W40K_TABLETOP_MAP) {
+        const mapRoot = this.container.querySelector('#sbTabletopMapRoot');
+        if (mapRoot) {
+          this.mapCtrl = new window.W40K_TABLETOP_MAP.TabletopMapController({
+            container: mapRoot,
+            getArmyTokens: this.getArmyTokens,
+            onToast: this.onToast
+          });
+        }
+      }
     }
   }
 
@@ -856,6 +1088,7 @@
     createPlayerState,
     createDefaultGameState,
     computePlayerScore,
+    computeMatchHistoryStats,
     formatClock,
     formatMatchReportText
   };

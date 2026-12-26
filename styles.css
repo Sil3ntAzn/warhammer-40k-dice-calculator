@@ -8764,6 +8764,142 @@ html, body {
 }
 
 /* Battle Forge Printable Game-Day Tabletop Cheat Sheet */
+/* ==========================================================================
+   v3.0.0 — WHOLE-ARMY AUDITOR, BUILD COMPARATOR, 60x44 DEPLOYMENT MAP,
+   PERSONAL MATCH HISTORY & ARENA BIOME PICKER
+   ========================================================================== */
+.arena-biome-sel {
+  padding: 4px 7px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 11.2px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Whole-Army Lethality, OC & Reserves Auditor inside Battle Forge */
+.bf-audit-panel {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1.5px solid rgba(234, 179, 8, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+[data-theme="light"] .bf-audit-panel { background: rgba(248, 250, 252, 0.98); }
+.bf-audit-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.bf-audit-sub { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.bf-audit-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.bf-audit-pillars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.bf-pillar-card {
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+}
+.bf-pillar-card.p-strong { border-left-color: #10b981; }
+.bf-pillar-card.p-good { border-left-color: #38bdf8; }
+.bf-pillar-card.p-warn { border-left-color: #f59e0b; }
+.bf-pillar-card.p-weak { border-left-color: #ef4444; }
+.bf-pillar-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11.2px; color: var(--muted); }
+.bf-pillar-grade { font-weight: 900; font-family: var(--font-mono); color: var(--fg); }
+.bf-pillar-val { font-size: 15px; margin-top: 3px; font-family: var(--font-mono); color: var(--fg); }
+.bf-audit-notes { display: flex; flex-direction: column; gap: 5px; }
+.bf-audit-note { font-size: 11.8px; padding: 6px 9px; border-radius: 7px; }
+.bf-audit-note.warn { background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.35); color: #fecaca; }
+.bf-audit-note.ok { background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); color: #a7f3d0; }
+[data-theme="light"] .bf-audit-note.warn { color: #991b1b; }
+[data-theme="light"] .bf-audit-note.ok { color: #065f46; }
+.bf-audit-mvps { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bf-mvp-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 750;
+  background: rgba(234, 179, 8, 0.12);
+  border: 1px solid rgba(234, 179, 8, 0.35);
+  color: var(--fg);
+}
+
+/* Side-by-Side Loadout & Leader Comparator */
+.cmp-shell { display: flex; flex-direction: column; gap: 10px; }
+.cmp-empty-box {
+  padding: 16px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1.5px dashed rgba(234, 179, 8, 0.45);
+  text-align: center;
+}
+[data-theme="light"] .cmp-empty-box { background: rgba(248, 250, 252, 0.96); }
+.cmp-empty-box p { font-size: 12.2px; color: var(--muted); max-width: 680px; margin: 6px auto 12px; }
+.cmp-cards-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cmp-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--primary);
+}
+[data-theme="light"] .cmp-card { background: rgba(248, 250, 252, 0.96); }
+.cmp-card-2 { border-top-color: #38bdf8; }
+.cmp-card-tag { font-size: 10px; font-weight: 900; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 3px; }
+.cmp-card-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.cmp-card-wpns { font-size: 11px; color: var(--primary); margin-top: 4px; font-family: var(--font-mono); }
+.cmp-delta-pos { color: #34d399; }
+.cmp-delta-neg { color: #f87171; }
+[data-theme="light"] .cmp-delta-pos { color: #047857; }
+[data-theme="light"] .cmp-delta-neg { color: #b91c1c; }
+
+/* Scoreboard Sub-tabs, 60"x44" Tabletop Deployment Map & Career Match History */
+.sb-subtabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.tmap-shell { display: flex; flex-direction: column; gap: 9px; }
+.tmap-toolbar { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.tmap-summary { font-size: 11.8px; color: var(--muted); }
+.tmap-summary strong { color: var(--primary); }
+.tmap-canvas-wrap {
+  width: 100%;
+  border-radius: 11px;
+  overflow: hidden;
+  border: 1.5px solid rgba(234, 179, 8, 0.45);
+  background: #090e1a;
+}
+.tmap-canvas { display: block; width: 100%; height: auto; touch-action: none; cursor: grab; }
+.tmap-canvas:active { cursor: grabbing; }
+.tmap-bottom-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.tmap-readout { font-size: 11.8px; font-family: var(--font-mono); color: var(--primary); font-weight: 700; }
+.tmap-token-ctrls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.sb-hist-empty {
+  padding: 18px;
+  border-radius: 11px;
+  text-align: center;
+  border: 1.5px dashed var(--border);
+  background: rgba(15, 23, 42, 0.45);
+}
+.sb-hist-empty p { font-size: 12px; color: var(--muted); max-width: 600px; margin: 6px auto 0; }
+.sb-hist-wrap { display: flex; flex-direction: column; gap: 10px; }
+.sb-hist-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sb-hist-splits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.sb-hist-panel {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.48);
+  border: 1px solid var(--border);
+}
+[data-theme="light"] .sb-hist-panel { background: rgba(248, 250, 252, 0.96); }
+.sb-hist-bar-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; padding: 4px 0; border-bottom: 1px dashed rgba(148, 163, 184, 0.16); }
+.sb-hist-bar-row:last-child { border-bottom: none; }
+
+@media (max-width: 768px) {
+  .bf-audit-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bf-audit-pillars, .cmp-cards-row, .sb-hist-splits { grid-template-columns: 1fr; }
+}
+
 .bf-print-sheet { display: none; }
 @media print {
   body { background: #ffffff !important; color: #0f172a !important; margin: 0 !important; padding: 0 !important; }

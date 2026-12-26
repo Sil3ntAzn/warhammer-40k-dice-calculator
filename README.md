@@ -1,4 +1,4 @@
-# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v2.1.1`)
+# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v3.0.0`)
 
 An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** HD-2D combat simulator, 20,000-trial Mathhammer & 2-vs-1 Focus Fire calculator, Battle Forge Army Builder across all 29 Codexes, Live Game-Day Tabletop Scoreboard, live ThriftHammer retail pricing tracker, and Competitive GT Meta Stats Hub — running standalone on Windows, iPhone, Android, and desktop browsers (100% offline PWA capable).
 
@@ -15,13 +15,15 @@ An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** 
     - **`[ONE SHOT]`** weapons fire once per battle and are tracked across multi-round duels.
     - **`Deadly Demise X`** triggers D6-on-6 Mortal Wound explosions automatically when Vehicles/Monsters are destroyed.
     - **Combat Distance (`6"`–`48"`), `Lone Operative (12"/15")` & `Battle-shocked`**: Optional Engagement Distance selector auto-enforces weapon Max Range, Half-Range (`[RAPID FIRE]` / `[MELTA]`), and `Lone Operative` across all **41 official Lone Operative datasheets**; `😱 Battle-shocked` enforces `OC = 0` and disables all Stratagems with 1-click `🛡️ Insane Bravery (1 CP)` clear!
-    - **1-Click Canonical Target Benchmark Matrix (`🎯 Target Benchmark`), `🔥 Focus Fire (2–3v1)` Combined Volley, `🎲 2D6 Charge & 9" Deep Strike Odds` & Saved-Army Unit Picker**: Test your exact configured Unit A (with Leaders, Enhancements, Detachment & Firing Deck) simultaneously against 7 canonical 40K profiles (**GEQ** → **Titanic Knight**), simulate **2-vs-1 or 3-vs-1 Focus Fire** combined shooting/fighting with exact sequential HP carry-over & shareable URLs, check exact **2D6 / 3D6-drop-lowest Charge & 9" Deep Strike** percentages with modifiers/re-rolls, and load configured units directly from your Battle Forge armies!
-    - **🏆 Live Game-Day Tabletop Scoreboard (`🏆 Scoreboard`)**: Phone-first 11th Edition match companion featuring **8 Official Primary Missions**, a **16-Card Tactical & Fixed Secondary Mission Deck** (1-tap Draw / Score into current round / Discard for `+1 CP`), **15-Step Undo**, **Rounds 1–5 & 5 Turn Phases** with auto `+1 CP` Command Phase gain, Quick Spend Core Stratagems, capped **Primary (50) / Secondary (40) / Painted (+10) = 100 VP** grid, chess-clock turn timers, Battle-shocked unit tags, 1-click Battle Forge army load, and clipboard Match Report export!
+    - **1-Click Canonical Target Benchmark Matrix (`🎯 Target Benchmark`), `🔥 Focus Fire (2–3v1)`, `⚖️ Compare Builds (A vs A')`, `🎲 2D6 Charge & 9" Deep Strike Odds` & Saved-Army Unit Picker**: Test Unit A against 7 canonical profiles (**GEQ** → **Titanic Knight**), run **2–3v1 Focus Fire** with shareable URLs, pin & compare **side-by-side Loadouts/Leaders** (`Build 1 vs Build 2` deltas), check exact **2D6/3D6 Charge & 9" Deep Strike** odds, and load configured units straight from Battle Forge!
+    - **🏆 Live Game-Day Scoreboard, 🗺️ `60"×44"` Deployment Map & 9" Deep Strike Screener, and 📈 Personal Match History (`🏆 Scoreboard`)**: Phone-first 11th Ed companion featuring **8 Primary Missions**, a **16-Card Tactical/Fixed Secondary Deck** (`Draw / Score / Discard +1 CP`), **15-Step Undo**, **Interactive `60"×44"` Tabletop Map** (6 official Deployments, GW/WTC terrain footprints, draggable Battle Forge army tokens with live `9"` / `12"` Deep Strike denial bubbles & weapon range rings!), and **Offline Personal Match History & Win-Rate Career Dashboard**!
+    - **📊 Whole-Army Lethality, OC/Wounds & Reserves Auditor (`📊 Audit Army` in Battle Forge)**: Audits your entire saved 2,000-pt roster across all 7 canonical target profiles, grades Anti-Horde / Anti-Elite / Anti-Armor pillars, checks official 50% Deep Strike Reserves limits, and ranks Top 5 Efficiency MVPs!
     - **Unified 11th Ed Core Stratagems + `🎲 Command Re-roll (1 CP)`**: Toggling `FIRE OVERWATCH (1 CP)`, `EXPLOSIVES (1 CP)` (*Grenades*, `6D6` on `4+` MW), `CRUSHING IMPACT (1 CP)` (*Tank Shock*, `T D6` on `5+` MW, max 6), or **`COMMAND RE-ROLL (1 CP)`** (1 free Save re-roll / Damage-or-Wound re-roll / Charge re-roll per phase) in either the Arena Tactics Strip or the Core Stratagems drawer stays 100% synced and fires identically in live battles & 10,000-trial Mathhammer!
     - **`💚 Between-Round Regeneration`** (auto-detects Necrons *Reanimation Protocols D3* & attached Apothecary *Narthecium +1 Bodyguard* in Round 2+, with manual override).
     - **`☠️ Fight on Death`** (visible condition selector + live HUD badge, auto-detecting abilities, stratagems, or manual `4+ / 3+ / 2+ / Always` override).
     - **Dual-Unit Benefit of Cover (Sec. `13.08`, BS `-1`) & Stealth (Sec. `24.18`, blocks `[IGNORES COVER]`)**, **Engaged Close-Quarters Shooting (`10.06`)**, **Fights First (`24.13`)**, **Firing Deck X (`24.14`)** mix-and-match embarked passengers, **Official 40K App Multi-Profile Weapon Switchers (`➤ Strike / Sweep`)**, **Dice (`D3`) vs Flat (`3`) styling**, **Verbatim 11th Ed `[HAZARDOUS]`**, **Optional `[LETHAL HITS]`**, and **All 22 Official 11th Edition Weapon Abilities**.
-- **60 FPS HD-2D Dawn of War Arena, 565 Bespoke Hand-Inked Sprites & Procedural Combat SFX**:
+- **60 FPS HD-2D Dawn of War Arena, 4 Selectable Battlefield Biomes, 565 Bespoke Hand-Inked Sprites & Procedural Combat SFX**:
+  - Switch between **4 Grimdark Battlefield Biomes** (**🌆 Hive City Ruins**, **🔴 Mars Forge World**, **❄️ Fenris Ice World**, **💚 Necron Tomb World**) with live reactive Cover walls, drifting Stealth shrouding mist, and Deadly Demise double shockwaves!
   - **565 unique hand-inked HD-2D painted transparent PNG sprites** (`assets/sprites/*.png`, 0 duplicates) across all **1,006 official datasheets** — including **100% unique 1-to-1 art for all 23 Imperial Knights & all 20 Chaos Knights**, all 6 Chaos Daemon Prince variants, Custodes Venatari, Death Company Jump Marines, Assault Terminators, Arjac Rockfist, Victrix Honour Guard, Ork Big Mek w/ Shokk Attack Gun/Beastboss/Snikrot/Tankbustas, CSM Venomcrawler/Warpsmith/Obliterators/Predator Destructor, Thousand Sons Sekhetar Robots, Harlequin Solitaire/Death Jester/Shadowseer/Starweaver, Drukhari Lelith Hesperax, Votann Kâhl, Astorath, AdMech Skatros/Dominus/Manipulus, Necron Immortals/Cryptothralls, GSC Metamorphs/Biophagus, all 8 Leman Russ & 8 Baneblade gun variants, and iconic Chapter heroes!
   - **6 Combat Modes**: **Full Duel**, **Shoot Duel**, **Fight Duel**, **Shoot → Fight**, **Shooting**, and **Fighting** — with `⇄ 1st` strike-order reversal, step-by-step D6 dice console, Battle Dice Log & Past Battles Replay, and zero-dependency Web Audio SFX.
 - **Battle Forge Army Builder & All 29 Codexes (`🛡️ Army Builder & Codex`)**:
@@ -50,7 +52,7 @@ Double-click **`40K Dice Calculator.exe`** (or **`Start-40K-Calculator.bat`**) t
 ```bash
 node tests/engine.test.mjs
 ```
-Runs **44 automated verification test suites** covering 11th Edition combat rules, separate Bodyguard/Leader/Support wound pools, Focus Fire (2–3v1) sequential damage & share links, exact 2D6/3D6 Charge & 9" Deep Strike odds, Live Game-Day Tabletop Scoreboard Primary/Secondary Mission Deck, VP caps, Undo & clocks, Combat Distance & Lone Operative, Battle-shock, Target Benchmark Matrix, unified Core Stratagems + `Command Re-roll`, `[ONE SHOT]`, `Deadly Demise`, `Fire Overwatch`, `Grenades`, `Tank Shock`, Regeneration, Universal Allies, complete Army & Arena Share links, printable Cheat Sheets, all 1,006 datasheets, all 565 sprites (0 duplicate MD5s), ThriftHammer pricing, Meta Stats & 226 GT lists, and the New-to-40K Guided Tour.
+Runs **45 automated verification test suites** covering 11th Edition combat rules, Whole-Army Lethality & Reserves Auditor, Side-by-Side Build Comparator, 60"×44" Tabletop Deployment Map & 9" Deep Strike Screener, Personal Match History Win-Rate Tracker, 4 Arena Battlefield Biomes, separate Bodyguard/Leader/Support wound pools, Focus Fire (2–3v1) sequential damage & share links, exact 2D6/3D6 Charge & 9" Deep Strike odds, Live Game-Day Tabletop Scoreboard Primary/Secondary Mission Deck, VP caps, Undo & clocks, Combat Distance & Lone Operative, Battle-shock, Target Benchmark Matrix, unified Core Stratagems + `Command Re-roll`, `[ONE SHOT]`, `Deadly Demise`, `Fire Overwatch`, `Grenades`, `Tank Shock`, Regeneration, Universal Allies, complete Army & Arena Share links, printable Cheat Sheets, all 1,006 datasheets, all 565 sprites (0 duplicate MD5s), ThriftHammer pricing, Meta Stats & 226 GT lists, and the New-to-40K Guided Tour.
 
 ## Project Structure
 
@@ -86,11 +88,12 @@ warhammer-40k-dice-calculator/
 │   └── dice-engine.js              # Pure 11th Ed combat, separate-wound-pool, Focus Fire & duel engine
 ├── ui/
 │   ├── sfx.js                      # Zero-dependency Web Audio combat SFX
-│   ├── arena.js                    # 60 FPS HD-2D Battlefield Canvas, Separate Wounds HUD & Dice Console
-│   ├── army-builder.js             # Battle Forge Roster, 29 Codexes, Allies & Validation UI
-│   ├── scoreboard.js               # Live Game-Day Tabletop Scoreboard (CP, 100 VP, Timers & Battle-shock)
+│   ├── arena.js                    # 60 FPS HD-2D Battlefield Canvas, 4 Biomes, Separate Wounds HUD & Dice Console
+│   ├── army-builder.js             # Battle Forge Roster, Whole-Army Auditor, 29 Codexes, Allies & Validation UI
+│   ├── tabletop-map.js             # Interactive 60"x44" Deployment Map, GW/WTC Terrain & 9" Deep Strike Screener
+│   ├── scoreboard.js               # Live Game-Day Scoreboard (CP, 100 VP, Secondary Deck, Undo & Match History)
 │   ├── meta-stats.js               # Competitive Meta Stats & Playable GT Lists UI
-│   └── app.js                      # Interactive UI, Charts, Focus Fire, Tactics, Primer & Guided Tour
+│   └── app.js                      # Interactive UI, Charts, Focus Fire, Build Compare, Tactics & Guided Tour
 └── tests/
-    └── engine.test.mjs             # 44 automated Node.js verification suites
+    └── engine.test.mjs             # 45 automated Node.js verification suites
 ```
