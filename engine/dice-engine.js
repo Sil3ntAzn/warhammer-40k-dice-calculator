@@ -6215,6 +6215,144 @@
     };
   }
 
+  /**
+   * Stratagem & Buff ROI Sensitivity Matrix ("Is It Worth 1 CP?") (v4.2.0)
+   * Uses Common Random Numbers (identical PRNG seed across baseline & every lever)
+   * to measure the exact marginal impact of each Offensive and Defensive 11th Ed buff.
+   */
+  function computeBuffRoiSensitivity(cfg) {
+    const c = cfg || {};
+    const attacker = c.attacker;
+    const defender = c.defender;
+    const rawMode = c.mode || 'both';
+    const evalMode = (rawMode === 'fighting' || rawMode === 'melee-duel')
+      ? 'fighting'
+      : ((rawMode === 'shooting' || rawMode === 'shoot-duel') ? 'shooting' : 'both');
+    const trials = Math.max(400, Math.min(4000, Number(c.trials) || 1400));
+    const seed = Number(c.seed) || 62000;
+    const baseOpts = c.options || {};
+
+    const cloneOpts = (o) => ({
+      ...o,
+      attacker: {
+        ...(o.attacker || {}),
+        detachmentRules: Array.isArray(o.attacker && o.attacker.detachmentRules) ? o.attacker.detachmentRules.slice() : []
+      },
+      defender: {
+        ...(o.defender || {}),
+        detachmentRules: Array.isArray(o.defender && o.defender.detachmentRules) ? o.defender.detachmentRules.slice() : []
+      }
+    });
+
+    const baseSim = simulateCombat({
+      attacker,
+      defender,
+      mode: evalMode,
+      options: cloneOpts(baseOpts),
+      trials,
+      seed
+    });
+    const baseDmg = baseSim.summary.meanDmg;
+    const baseSlain = baseSim.summary.meanSlain;
+    const baseWipeProb = baseSim.summary.wipeProb;
+    const maxTotalHp = Math.max(1, baseSim.maxTotalHp || 1);
+    const startModels = Math.max(1, baseSim.startModels || 1);
+
+    const offLevers = [
+      { id: 'hit_plus1', label: '+1 to Hit', hint: 'Heavy / Leader / Stratagem', effect: { hitMod: 1 } },
+      { id: 'wound_plus1', label: '+1 to Wound', hint: 'Lance / Oath / Stratagem', effect: { woundMod: 1 } },
+      { id: 'rr_hit_1', label: 'Re-roll Hit 1s', hint: 'Aura / Detachment buff', effect: { hitReroll: 'ones' } },
+      { id: 'rr_hit_all', label: 'Full Hit Re-rolls', hint: 'Oath of Moment / Full RR', effect: { hitReroll: 'failed' } },
+      { id: 'rr_wnd_1', label: 'Re-roll Wound 1s', hint: 'Aura / Lieutenant / Strat', effect: { woundReroll: 'ones' } },
+      { id: 'rr_wnd_all', label: 'Full Wound Re-rolls', hint: 'Twin-Linked / Wound RR Strat', effect: { woundReroll: 'failed' } },
+      { id: 'lethal', label: '[LETHAL HITS]', hint: 'Auto-wound on Critical Hit', effect: { grantLethalHits: true } },
+      { id: 'sustained1', label: '[SUSTAINED HITS 1]', hint: '+1 hit on Critical Hit', effect: { grantSustainedHits: 1 } },
+      { id: 'ap_improve1', label: 'Improve AP by 1', hint: 'Extra -1 AP Stratagem', effect: { apMod: -1 } },
+      { id: 'crit5', label: 'Critical Hits on 5+', hint: '5+ Crits (synergy w/ Lethal/Sust)', effect: { critHitOn: 5 } }
+    ];
+
+    const defLevers = [
+      { id: 'aoc', label: 'Armour of Contempt (-1 AP)', hint: '1 CP · Worsen enemy AP by 1', effect: { armorOfContempt: true } },
+      ...(evalMode !== 'fighting' ? [
+        { id: 'cover', label: 'Benefit of Cover (BS -1)', hint: 'Terrain / Go to Ground (11th Ed)', effect: { grantCover: true } },
+        { id: 'stealth', label: 'Stealth (BS -1 · Blocks IC)', hint: 'Smokescreen 1 CP / Aura', effect: { grantStealth: true } }
+      ] : []),
+      { id: 'minus1_wound', label: '-1 to Wound', hint: '1 CP Defensive Stratagem', effect: { minusOneToWound: true } },
+      { id: 'fnp5', label: '5+++ Feel No Pain', hint: '1 CP / Priest / Aura', effect: { grantFnp: 5 } },
+      { id: 'minus1_dmg', label: '-1 Damage (min 1)', hint: '1–2 CP Damage Reduction', effect: { defDamageMod: 'minus1' } }
+    ];
+
+    const evalSide = (levers, sideKey) => levers.map((lv) => {
+      const o = cloneOpts(baseOpts);
+      o[sideKey].detachmentRules.push({
+        id: `roi_${lv.id}`,
+        name: lv.label,
+        combatRole: sideKey === 'attacker' ? 'attacker' : 'defender',
+        combatPhase: 'both',
+        combatEffect: lv.effect
+      });
+      const sim = simulateCombat({ attacker, defender, mode: evalMode, options: o, trials, seed });
+      const newDmg = sim.summary.meanDmg;
+      const newSlain = sim.summary.meanSlain;
+      const newWipeProb = sim.summary.wipeProb;
+      const rawDeltaDmg = sideKey === 'attacker' ? (newDmg - baseDmg) : (baseDmg - newDmg);
+      const rawDeltaSlain = sideKey === 'attacker' ? (newSlain - baseSlain) : (baseSlain - newSlain);
+      const rawDeltaWipe = sideKey === 'attacker' ? (newWipeProb - baseWipeProb) : (baseWipeProb - newWipeProb);
+      const deltaDmg = Math.max(0, rawDeltaDmg);
+      const deltaSlain = Math.max(0, rawDeltaSlain);
+      const deltaWipePct = rawDeltaWipe * 100;
+      const pctGain = baseDmg > 0.05 ? (deltaDmg / baseDmg) * 100 : (deltaDmg > 0 ? 100 : 0);
+      const rating = deltaDmg >= Math.max(2.0, baseDmg * 0.25) || Math.abs(deltaWipePct) >= 15
+        ? 'high'
+        : (deltaDmg >= Math.max(0.75, baseDmg * 0.10) || Math.abs(deltaWipePct) >= 6 ? 'med' : (deltaDmg < 0.08 ? 'none' : 'low'));
+      return {
+        id: lv.id,
+        side: sideKey === 'attacker' ? 'offense' : 'defense',
+        label: lv.label,
+        hint: lv.hint,
+        deltaDmg,
+        deltaSlain,
+        deltaWipePct,
+        pctGain,
+        newDmg,
+        newSlain,
+        newWipeProb,
+        rating
+      };
+    }).sort((a, b) => (b.deltaDmg - a.deltaDmg) || (b.deltaSlain - a.deltaSlain));
+
+    const offense = evalSide(offLevers, 'attacker');
+    const defense = evalSide(defLevers, 'defender');
+    const topOffense = offense[0] && offense[0].deltaDmg >= 0.08 ? offense[0] : null;
+    const topDefense = defense[0] && defense[0].deltaDmg >= 0.08 ? defense[0] : null;
+
+    let verdict = '';
+    if (topOffense && topDefense) {
+      verdict = `Best Offensive 1 CP: ${topOffense.label} (+${topOffense.deltaDmg.toFixed(1)} W / +${topOffense.deltaSlain.toFixed(1)} slain). Best Defensive 1 CP: ${topDefense.label} (saves ${topDefense.deltaDmg.toFixed(1)} W / ${topDefense.deltaSlain.toFixed(1)} models).`;
+    } else if (topOffense) {
+      verdict = `Best Offensive 1 CP: ${topOffense.label} (+${topOffense.deltaDmg.toFixed(1)} W · +${topOffense.pctGain.toFixed(0)}% output).`;
+    } else if (topDefense) {
+      verdict = `Best Defensive 1 CP: ${topDefense.label} (prevents ${topDefense.deltaDmg.toFixed(1)} W).`;
+    } else {
+      verdict = 'Target is already overkilled or unaffected by standard modifiers — save your Command Points for another fight!';
+    }
+
+    return {
+      evalMode,
+      trials,
+      baseDmg,
+      baseSlain,
+      baseWipeProb,
+      maxTotalHp,
+      startModels,
+      offense,
+      defense,
+      topOffense,
+      topDefense,
+      verdict
+    };
+  }
+
   return {
     parseDiceExpr,
     avgDiceExpr,
@@ -6246,6 +6384,7 @@
     rollLiveCombat,
     simulateDuel,
     simulateMultiRoundAttrition,
+    computeBuffRoiSensitivity,
     rollLiveTimeline,
     scaleWeaponCountForSurvivors,
     allocateWeaponsForSurvivors,

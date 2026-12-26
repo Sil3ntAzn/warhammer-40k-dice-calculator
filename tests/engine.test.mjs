@@ -4172,7 +4172,7 @@ test('49. v4.1.0 Offline ISO QR Code Share, Tournament Chess-Clock Countdown & L
   const sfxSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'sfx.js'), 'utf8');
   const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
   assert.ok(htmlSrc.includes('id="qrShareModal"') && /ui\/qr\.js\?v=4\.\d+\.\d+/.test(htmlSrc), 'index.html must include #qrShareModal and ui/qr.js');
-  assert.ok(swSrc.includes('./ui/qr.js') && /v41\d/.test(swSrc), 'sw.js must precache ui/qr.js under v41x cache');
+  assert.ok(swSrc.includes('./ui/qr.js') && /v4\d\d/.test(swSrc), 'sw.js must precache ui/qr.js under v4xx cache');
   assert.ok(sfxSrc.includes('playClockWarning('), 'ui/sfx.js must implement tournament chess-clock warning chimes');
   assert.ok(appSrc.includes('exportFullProfileBackup') && appSrc.includes('restoreFullProfileBackup') && appSrc.includes('openQrShareModal'), 'ui/app.js must wire QR Share modal and Full Profile Backup / Restore');
 });
@@ -4215,6 +4215,95 @@ test('50. v4.1.2 Canonical 29-Faction Primary Army Rules, Fast-Roller Step Guida
   const frSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'fast-roller.js'), 'utf8');
   assert.ok(appSrc.includes("window.dispatchEvent(new Event('themechange'))"), 'restoreFullProfileBackup must dispatch themechange');
   assert.ok(frSrc.includes('Ready for Step 2') && frSrc.includes('Ready for Step 3'), 'Fast-Roller must show explicit next-step guidance after Step 1/2');
+});
+
+test('51. v4.2.0 CP & Buff ROI Sensitivity Matrix, Battle Forge vs GT Winner Diff & RTT/GT Tournament Pack', () => {
+  // 1. Engine CP & Buff ROI Sensitivity Matrix
+  assert.equal(typeof ENGINE.computeBuffRoiSensitivity, 'function', 'ENGINE must export computeBuffRoiSensitivity');
+  const intercessors = DATA.OFFICIAL_DATASHEETS.find((u) => u.id === 'sm-intercessor-squad') || DATA.OFFICIAL_DATASHEETS[0];
+  const termies = DATA.OFFICIAL_DATASHEETS.find((u) => u.id === 'sm-terminator-squad') || DATA.OFFICIAL_DATASHEETS[1];
+  const roiShoot = ENGINE.computeBuffRoiSensitivity({
+    attacker: intercessors,
+    defender: termies,
+    mode: 'shooting',
+    options: { attacker: { models: 10 }, defender: { models: 5 } },
+    trials: 600,
+    seed: 62001
+  });
+  assert.ok(roiShoot.offense.length >= 8 && roiShoot.defense.length >= 5, 'ROI must rank offense & defense levers');
+  assert.ok(roiShoot.offense[0].deltaDmg >= roiShoot.offense[roiShoot.offense.length - 1].deltaDmg, 'Offense levers must be sorted descending by marginal damage');
+  assert.ok(roiShoot.defense.some((d) => d.id === 'cover') && roiShoot.defense.some((d) => d.id === 'aoc'), 'Shooting ROI must include Cover and Armour of Contempt');
+  const aoc = roiShoot.defense.find((d) => d.id === 'aoc');
+  const fnp5 = roiShoot.defense.find((d) => d.id === 'fnp5');
+  assert.ok(fnp5 && fnp5.deltaDmg > 0, '5+++ Feel No Pain must prevent positive damage');
+  assert.ok(roiShoot.verdict.length > 20, 'ROI must produce plain-English CP spend verdict');
+
+  // Duel mode must evaluate BOTH shooting + fighting (mode: 'both') with positive baseline damage!
+  const roiDuel = ENGINE.computeBuffRoiSensitivity({
+    attacker: intercessors,
+    defender: termies,
+    mode: 'duel',
+    options: { attacker: { models: 10 }, defender: { models: 5 } },
+    trials: 500,
+    seed: 62003
+  });
+  assert.equal(roiDuel.evalMode, 'both', 'Duel ROI must map to simulateCombat mode=both');
+  assert.ok(roiDuel.baseDmg > 0.5, `Duel ROI must produce positive baseline damage, got ${roiDuel.baseDmg}`);
+  assert.ok(roiDuel.offense[0].deltaDmg > 0.1, 'Duel ROI top offensive buff must show positive marginal damage');
+
+  // Fighting mode must omit ranged-only Cover & Stealth levers
+  const roiFight = ENGINE.computeBuffRoiSensitivity({
+    attacker: intercessors,
+    defender: termies,
+    mode: 'fighting',
+    options: { attacker: { models: 5 }, defender: { models: 5 } },
+    trials: 400,
+    seed: 62002
+  });
+  assert.ok(!roiFight.defense.some((d) => d.id === 'cover' || d.id === 'stealth'), 'Fighting ROI must omit shooting-only Cover/Stealth');
+
+  // 2. Battle Forge vs Top-Finish GT List Side-by-Side Diff
+  assert.equal(typeof ARMY_BUILDER.compareArmyAgainstMetaList, 'function', 'ARMY_BUILDER must export compareArmyAgainstMetaList');
+  const META_LISTS = require('../data/meta-lists-11th.js');
+  const allGtLists = Object.values(META_LISTS.LISTS || {});
+  const smGt = allGtLists.find((l) => l && l.faction === 'Space Marines' && l.text) || allGtLists[0];
+  assert.ok(smGt, 'Must have a Space Marines GT list for diff test');
+  const catalog = [...DATA.OFFICIAL_DATASHEETS, ...(ROSTER.ROSTER_DATASHEETS || [])];
+  const myArmy = {
+    id: 'test-my-sm',
+    name: 'Test SM',
+    faction: 'Space Marines',
+    detachmentIds: [],
+    entries: [
+      { entryId: 'e1', unitId: intercessors.id, models: 5 },
+      { entryId: 'e2', unitId: termies.id, models: 5 }
+    ]
+  };
+  const diff = ARMY_BUILDER.compareArmyAgainstMetaList(myArmy, smGt, catalog, CODEX);
+  assert.ok(diff.gtSummary.unitCount >= 3 && diff.gtSummary.totalPts >= 500, 'Parsed GT list must have valid units & points');
+  assert.ok(diff.overlapPct >= 0 && diff.overlapPct <= 100, 'overlapPct must be 0..100');
+  assert.ok(diff.shared.length + diff.gtOnly.length > 0 && diff.shared.length + diff.myOnly.length === 2, 'Diff buckets must partition units cleanly');
+
+  // 3. Weekend Tournament (3-Round RTT / 5-Round GT) Pack
+  assert.equal(typeof SCOREBOARD.createTournamentRun, 'function', 'SCOREBOARD must export createTournamentRun');
+  const rtt = SCOREBOARD.createTournamentRun({ name: 'Saturday RTT', formatId: 'rtt3', faction: 'Space Marines', detachment: 'Gladius Task Force' });
+  assert.equal(rtt.rounds.length, 3, '3-Round RTT must initialize 3 round slots');
+  rtt.rounds[0] = { round: 1, played: true, oppName: 'Alex', oppFaction: 'Orks', mission: 'Immovable Object', myVp: 91, oppVp: 64, notes: 'Screened deep strike well' };
+  rtt.rounds[1] = { round: 2, played: true, oppName: 'Sam', oppFaction: 'Necrons', mission: 'Take and Hold', myVp: 74, oppVp: 82, notes: 'Lost center Rd 4' };
+  rtt.rounds[2] = { round: 3, played: true, oppName: 'Pat', oppFaction: 'Aeldari', mission: 'Purge the Foe', myVp: 88, oppVp: 71, notes: 'Oath on Wraithlord' };
+  const ts = SCOREBOARD.computeTournamentStats(rtt);
+  assert.equal(ts.wins, 2);
+  assert.equal(ts.losses, 1);
+  assert.equal(ts.totalVp, 253);
+  assert.equal(ts.maxPossibleVp, 300);
+  const recap = SCOREBOARD.formatTournamentRecapText(rtt);
+  assert.ok(recap.includes('Saturday RTT') && recap.includes('2W–1L') && recap.includes('253 / 300 VP') && recap.includes('Orks'), 'Tournament recap must format cleanly for Discord/BCP');
+
+  // 4. Full Backup includes tournaments store & index.html includes #deck-roi
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  assert.ok(appSrc.includes('w40k_11th_tournaments_v1'), 'FULL_BACKUP_KEYS must include tournaments store');
+  assert.ok(htmlSrc.includes('data-deck="roi"') && htmlSrc.includes('id="roiRoot"'), 'index.html must include CP & Buff ROI deck tab');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

@@ -1035,6 +1035,7 @@
     if (state.activeDeck === 'focusfire') renderFocusFirePanel();
     if (state.activeDeck === 'compare') renderBuildComparePanel();
     if (state.activeDeck === 'attrition') renderAttritionPanel();
+    if (state.activeDeck === 'roi') renderBuffRoiPanel();
   }
 
   function renderSavedArmyUnitPickerHTML(side) {
@@ -1749,6 +1750,78 @@
               }).join('')}
             </tbody>
           </table>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderBuffRoiPanel() {
+    const root = document.getElementById('roiRoot');
+    if (!root || !state.attacker || !state.defender || !ENGINE.computeBuffRoiSensitivity) return;
+    syncSideDetachmentAndStratagems('attacker');
+    syncSideDetachmentAndStratagems('defender');
+    const res = ENGINE.computeBuffRoiSensitivity({
+      attacker: state.attacker,
+      defender: state.defender,
+      mode: state.mode,
+      options: state.options,
+      trials: 1400,
+      seed: 62000 + (state.attacker.models || 1) * 13 + (state.options.defender.models || 1) * 29
+    });
+    const modeLbl = res.evalMode === 'fighting' ? 'Fight Phase' : (res.evalMode === 'shooting' ? 'Shooting Phase' : 'Shoot → Fight');
+    const maxOff = Math.max(0.5, ...res.offense.map((x) => x.deltaDmg));
+    const maxDef = Math.max(0.5, ...res.defense.map((x) => x.deltaDmg));
+    const badgeFor = (r) => r === 'high'
+      ? '<span class="bench-eff-pill great">Worth 1 CP</span>'
+      : (r === 'med' ? '<span class="bench-eff-pill ok">Situational</span>' : (r === 'none' ? '<span class="bench-eff-pill">No Effect / Active</span>' : '<span class="bench-eff-pill low">Save CP</span>'));
+
+    const renderList = (rows, maxVal, isDef) => rows.map((row) => {
+      const barPct = Math.min(100, Math.round((row.deltaDmg / maxVal) * 100));
+      const sign = isDef ? '−' : '+';
+      const wipeStr = Math.abs(row.deltaWipePct) >= 1
+        ? `${row.deltaWipePct >= 0 ? (isDef ? '−' : '+') : (isDef ? '+' : '−')}${Math.abs(row.deltaWipePct).toFixed(0)}% wipe`
+        : '—';
+      return `
+        <div class="roi-row">
+          <div class="roi-row-head">
+            <div>
+              <strong>${esc(row.label)}</strong>
+              <span class="roi-hint">${esc(row.hint)}</span>
+            </div>
+            <div class="roi-row-metrics">
+              <span class="mono"><strong>${row.deltaDmg >= 0.05 ? `${sign}${row.deltaDmg.toFixed(1)} W` : '0.0 W'}</strong>${row.deltaSlain >= 0.05 ? ` (${sign}${row.deltaSlain.toFixed(1)}m)` : ''}</span>
+              <span class="roi-wipe-sub">${wipeStr}</span>
+              ${badgeFor(row.rating)}
+            </div>
+          </div>
+          <div class="attr-bar-track"><div class="attr-bar-fill ${isDef ? 'side-b' : 'side-a'}" style="width:${barPct}%;"></div></div>
+        </div>
+      `;
+    }).join('');
+
+    root.innerHTML = `
+      <div class="roi-wrap">
+        <div class="bench-head">
+          <div>
+            <strong>⚡ Stratagem &amp; Buff ROI — "Is It Worth 1 CP?" (${esc(modeLbl)} · Baseline: ${res.baseDmg.toFixed(1)} W / ${res.baseSlain.toFixed(1)} slain)</strong>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px;">
+              Ranks every offensive &amp; defensive 11th Edition modifier by exact marginal damage added or prevented on top of your current matchup (${res.trials.toLocaleString()} paired trials).
+            </div>
+          </div>
+          <span class="edition-pill">CP Value Ranker</span>
+        </div>
+
+        <div class="attr-verdict">${esc(res.verdict)}</div>
+
+        <div class="roi-split-grid">
+          <div class="roi-col">
+            <div class="roi-col-title">⚔️ Attacker Boosts — ${esc(state.attacker.name)}</div>
+            <div class="roi-list">${renderList(res.offense, maxOff, false)}</div>
+          </div>
+          <div class="roi-col">
+            <div class="roi-col-title">🛡️ Defender Saves — ${esc(state.defender.name)}</div>
+            <div class="roi-list">${renderList(res.defense, maxDef, true)}</div>
+          </div>
         </div>
       </div>
     `;
@@ -6275,7 +6348,7 @@
           <span class="bf-pts-badge" style="background:var(--success-soft);color:var(--success);border:1px solid rgba(34,197,94,0.4);">Synced: ${esc(loadedDate)}</span>
         </div>
         <div style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:9px;">
-          GitHub Actions automatically checks <strong>wahapedia.ru/wh40k11ed</strong> every day (08:00 UTC), compiles any new datasheets, MFM points, detachments (1–3 DP), stratagems, enhancements &amp; leaders, runs all 50 rules verification suites, and publishes straight to your live phone &amp; desktop link.
+          GitHub Actions automatically checks <strong>wahapedia.ru/wh40k11ed</strong> every day (08:00 UTC), compiles any new datasheets, MFM points, detachments (1–3 DP), stratagems, enhancements &amp; leaders, runs all 51 rules verification suites, and publishes straight to your live phone &amp; desktop link.
           <div style="margin-top:4px;font-family:var(--font-mono);font-size:11px;color:var(--fg);">
             Loaded: <strong>${state.catalog.length.toLocaleString()}</strong> units · <strong>${detCount}</strong> detachments · <strong>${stratCount.toLocaleString()}</strong> stratagems · Stamp: ${esc(loadedTs)}
           </div>
@@ -7017,6 +7090,7 @@
   const FULL_BACKUP_KEYS = [
     'w40k_11th_battle_forge_armies_v1',
     'w40k_11th_match_history_v1',
+    'w40k_11th_tournaments_v1',
     'w40k_11th_scoreboard_v2',
     'w40k_11th_tabletop_map_v1',
     'w40k_11th_custom_photos_v1',
@@ -7041,7 +7115,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.1.2',
+      appVersion: '4.2.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -7086,6 +7160,9 @@
     if (state.scoreboard) {
       state.scoreboard.game = state.scoreboard._load();
       state.scoreboard.history = state.scoreboard._loadHistory();
+      if (typeof state.scoreboard._loadTournaments === 'function') {
+        state.scoreboard.tournaments = state.scoreboard._loadTournaments();
+      }
       state.scoreboard.mapCtrl = null;
       state.scoreboard.render();
     }
@@ -8040,6 +8117,7 @@
         if (state.activeDeck === 'focusfire') renderFocusFirePanel();
         if (state.activeDeck === 'compare') renderBuildComparePanel();
         if (state.activeDeck === 'attrition') renderAttritionPanel();
+        if (state.activeDeck === 'roi') renderBuffRoiPanel();
       });
     });
 

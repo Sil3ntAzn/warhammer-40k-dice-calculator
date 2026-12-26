@@ -18,6 +18,13 @@
   const STORAGE_KEY = 'w40k_11th_scoreboard_v2';
   const LEGACY_STORAGE_KEY = 'w40k_11th_scoreboard_v1';
   const HISTORY_STORAGE_KEY = 'w40k_11th_match_history_v1';
+  const TOURNAMENTS_STORAGE_KEY = 'w40k_11th_tournaments_v1';
+
+  const TOURNAMENT_FORMATS = [
+    { id: 'rtt3', label: '3-Round RTT', rounds: 3 },
+    { id: 'gt5', label: '5-Round GT', rounds: 5 },
+    { id: 'super6', label: '6-Round Super-Major', rounds: 6 }
+  ];
 
   // Official 11th Edition Chapter Approved 2026–27 VP Caps (Determine Victor)
   const PRIMARY_CAP = 45;
@@ -669,6 +676,91 @@
     };
   }
 
+  function createTournamentRun(opts) {
+    const o = opts || {};
+    const fmt = TOURNAMENT_FORMATS.find((f) => f.id === o.formatId) || TOURNAMENT_FORMATS[0];
+    const numRounds = Math.max(1, Math.min(8, Number(o.rounds) || fmt.rounds));
+    const rounds = [];
+    for (let i = 1; i <= numRounds; i++) {
+      rounds.push({
+        round: i,
+        played: false,
+        oppName: '',
+        oppFaction: '',
+        mission: '',
+        myVp: 0,
+        oppVp: 0,
+        notes: ''
+      });
+    }
+    return {
+      id: `tour-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: String(o.name || `Weekend ${fmt.label}`).trim(),
+      formatId: fmt.id,
+      formatLabel: fmt.label,
+      date: o.date || new Date().toISOString().slice(0, 10),
+      faction: o.faction || 'Space Marines',
+      detachment: o.detachment || '',
+      rounds
+    };
+  }
+
+  function computeTournamentStats(run) {
+    const rList = (run && Array.isArray(run.rounds)) ? run.rounds : [];
+    let played = 0;
+    let wins = 0;
+    let losses = 0;
+    let draws = 0;
+    let totalVp = 0;
+    let totalOppVp = 0;
+    for (const r of rList) {
+      if (!r || !r.played) continue;
+      played++;
+      const a = Math.max(0, Math.min(MAX_TOTAL_VP, Number(r.myVp) || 0));
+      const b = Math.max(0, Math.min(MAX_TOTAL_VP, Number(r.oppVp) || 0));
+      totalVp += a;
+      totalOppVp += b;
+      if (a > b) wins++;
+      else if (a < b) losses++;
+      else draws++;
+    }
+    return {
+      played,
+      totalRounds: rList.length,
+      wins,
+      losses,
+      draws,
+      totalVp,
+      totalOppVp,
+      maxPossibleVp: rList.length * MAX_TOTAL_VP,
+      avgVp: played > 0 ? totalVp / played : 0,
+      avgDiff: played > 0 ? (totalVp - totalOppVp) / played : 0
+    };
+  }
+
+  function formatTournamentRecapText(run) {
+    if (!run) return '';
+    const st = computeTournamentStats(run);
+    const rec = `${st.wins}W–${st.losses}L${st.draws ? `–${st.draws}D` : ''}`;
+    const lines = [
+      `🏆 ${run.name} (${run.formatLabel || `${st.totalRounds} Rounds`} · ${run.date || ''})`,
+      `🛡️ Army: ${run.faction || 'Unknown'}${run.detachment ? ` — ${run.detachment}` : ''}`,
+      `📊 Final Record: ${rec} · Total Battle Points: ${st.totalVp} / ${st.maxPossibleVp} VP (Avg ${st.avgVp.toFixed(1)} VP · ${st.avgDiff >= 0 ? '+' : ''}${st.avgDiff.toFixed(1)} diff)`,
+      ''
+    ];
+    for (const r of (run.rounds || [])) {
+      if (!r.played) {
+        lines.push(`• Rd ${r.round}: [Unplayed]`);
+        continue;
+      }
+      const res = r.myVp > r.oppVp ? 'WIN' : (r.myVp < r.oppVp ? 'LOSS' : 'DRAW');
+      const opp = [r.oppFaction || 'Opponent', r.oppName ? `(${r.oppName})` : ''].filter(Boolean).join(' ');
+      lines.push(`• Rd ${r.round} [${res}] ${r.myVp}–${r.oppVp} vs ${opp}${r.mission ? ` · ${r.mission}` : ''}${r.notes ? ` — ${r.notes}` : ''}`);
+    }
+    lines.push('', 'Tracked with Warhammer 40K Visual Dice Arena & Scoreboard (11th Ed)');
+    return lines.join('\n');
+  }
+
   class ScoreboardController {
     constructor(opts) {
       this.container = opts.container;
@@ -682,6 +774,8 @@
       this.onToast = opts.onToast || (() => {});
       this.game = this._load();
       this.history = this._loadHistory();
+      this.tournaments = this._loadTournaments();
+      this.activeTournamentId = this.tournaments[0] ? this.tournaments[0].id : null;
       this.subView = 'score'; // 'score' | 'map' | 'roller' | 'history'
       this.mapCtrl = null;
       this.rollerCtrl = null;
@@ -704,6 +798,47 @@
 
     _saveHistory() {
       try { localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(this.history)); } catch { /* ignore */ }
+    }
+
+    _loadTournaments() {
+      try {
+        const raw = localStorage.getItem(TOURNAMENTS_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    _saveTournaments() {
+      try { localStorage.setItem(TOURNAMENTS_STORAGE_KEY, JSON.stringify(this.tournaments)); } catch { /* ignore */ }
+    }
+
+    _getActiveTournament() {
+      if (!Array.isArray(this.tournaments) || !this.tournaments.length) return null;
+      return this.tournaments.find((t) => t.id === this.activeTournamentId) || this.tournaments[0];
+    }
+
+    _importScoreboardIntoTournamentRound(roundIdx) {
+      const run = this._getActiveTournament();
+      if (!run || !run.rounds || !run.rounds[roundIdx]) return;
+      const g = this.game;
+      const p1 = g.players[0];
+      const p2 = g.players[1];
+      const s1 = computePlayerScore(p1);
+      const s2 = computePlayerScore(p2);
+      const pm1 = resolvePrimaryMission(p1.forceDisposition, p2.forceDisposition);
+      const dep = DEPLOYMENTS.find((d) => d.id === g.deploymentId);
+      const slot = run.rounds[roundIdx];
+      slot.played = true;
+      slot.oppFaction = p2.faction || 'Opponent';
+      slot.oppName = p2.name && p2.name !== 'Player 2 (Defender)' ? p2.name : '';
+      slot.mission = `${pm1.name}${dep ? ` (${dep.name})` : ''}`;
+      slot.myVp = s1.total;
+      slot.oppVp = s2.total;
+      this._saveTournaments();
+      this.render();
+      this.onToast(`🏆 Imported Live Scoreboard (${s1.total}–${s2.total} vs ${slot.oppFaction}) into ${run.name} · Round ${slot.round}!`);
     }
 
     _saveCurrentMatchToHistory() {
@@ -1269,6 +1404,72 @@
           }
           return;
         }
+        if (e.target.closest('#btnSbCreateTournament')) {
+          const nmInp = this.container.querySelector('#inpSbTourName');
+          const fmtSel = this.container.querySelector('#selSbTourFormat');
+          const fmtId = (fmtSel && fmtSel.value) || 'rtt3';
+          const p1 = g.players[0] || {};
+          const run = createTournamentRun({
+            name: (nmInp && nmInp.value.trim()) || '',
+            formatId: fmtId,
+            faction: p1.faction || 'Space Marines',
+            detachment: p1.detachment || ''
+          });
+          this.tournaments.unshift(run);
+          this.activeTournamentId = run.id;
+          this._saveTournaments();
+          this.render();
+          this.onToast(`🏆 Started ${run.name} (${run.formatLabel})!`);
+          return;
+        }
+        if (e.target.closest('#btnSbDeleteTournament')) {
+          const run = this._getActiveTournament();
+          if (run) {
+            this.tournaments = this.tournaments.filter((t) => t.id !== run.id);
+            this.activeTournamentId = this.tournaments[0] ? this.tournaments[0].id : null;
+            this._saveTournaments();
+            this.render();
+            this.onToast(`🗑 Deleted event "${run.name}".`);
+          }
+          return;
+        }
+        if (e.target.closest('#btnSbCopyTourRecap')) {
+          const run = this._getActiveTournament();
+          if (run) {
+            const txt = formatTournamentRecapText(run);
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+              navigator.clipboard.writeText(txt).then(() => this.onToast('📋 Copied Discord / BCP Tournament Recap to clipboard!')).catch(() => {});
+            } else {
+              this.onToast('📋 Tournament Recap generated.');
+            }
+          }
+          return;
+        }
+        if (e.target.closest('#btnSbImportNextRound')) {
+          const run = this._getActiveTournament();
+          if (run && run.rounds) {
+            const nextIdx = run.rounds.findIndex((r) => !r.played);
+            this._importScoreboardIntoTournamentRound(nextIdx >= 0 ? nextIdx : run.rounds.length - 1);
+          }
+          return;
+        }
+        const impSlotBtn = e.target.closest('[data-sb-tour-import-rd]');
+        if (impSlotBtn) {
+          const rIdx = parseInt(impSlotBtn.dataset.sbTourImportRd, 10);
+          if (!Number.isNaN(rIdx)) this._importScoreboardIntoTournamentRound(rIdx);
+          return;
+        }
+        const togPlayedBtn = e.target.closest('[data-sb-tour-played-rd]');
+        if (togPlayedBtn) {
+          const rIdx = parseInt(togPlayedBtn.dataset.sbTourPlayedRd, 10);
+          const run = this._getActiveTournament();
+          if (run && run.rounds && run.rounds[rIdx]) {
+            run.rounds[rIdx].played = !run.rounds[rIdx].played;
+            this._saveTournaments();
+            this.render();
+          }
+          return;
+        }
         if (e.target.closest('#btnSbCopyReport')) {
           const txt = formatMatchReportText(g);
           if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -1290,6 +1491,30 @@
 
       this.container.addEventListener('change', (e) => {
         const g = this.game;
+        if (e.target.id === 'selSbActiveTournament') {
+          this.activeTournamentId = e.target.value;
+          this.render();
+          return;
+        }
+        const tourField = e.target.closest('[data-sb-tour-field]');
+        if (tourField) {
+          const run = this._getActiveTournament();
+          const rIdx = parseInt(tourField.dataset.sbTourRd, 10);
+          const field = tourField.dataset.sbTourField;
+          if (run && run.rounds && run.rounds[rIdx]) {
+            const slot = run.rounds[rIdx];
+            if (field === 'myVp' || field === 'oppVp') {
+              slot[field] = Math.max(0, Math.min(MAX_TOTAL_VP, parseInt(tourField.value, 10) || 0));
+              slot.played = true;
+            } else {
+              slot[field] = String(tourField.value || '').trim();
+              if (field === 'oppFaction' && slot[field]) slot.played = true;
+            }
+            this._saveTournaments();
+            this.render();
+          }
+          return;
+        }
         if (e.target.id === 'selSbDeployment') {
           this._pushUndo();
           g.deploymentId = e.target.value;
@@ -1642,17 +1867,120 @@
       };
 
       const renderHistoryHTML = () => {
+        const activeTour = this._getActiveTournament();
+        const tourHtml = (() => {
+          const p1 = g.players[0] || {};
+          const createBar = `
+            <div class="sb-tour-create-row">
+              <input type="text" id="inpSbTourName" class="sb-tour-inp" placeholder="Event name (e.g. Saturday 3-Round RTT)…" aria-label="Tournament Event Name" />
+              <select id="selSbTourFormat" class="sb-clock-sel" aria-label="Tournament Format">
+                ${TOURNAMENT_FORMATS.map((f) => `<option value="${esc(f.id)}">🏆 ${esc(f.label)}</option>`).join('')}
+              </select>
+              <button type="button" id="btnSbCreateTournament" class="btn btn-sm btn-primary">＋ Start Event Pack</button>
+            </div>
+          `;
+          if (!activeTour) {
+            return `
+              <div class="sb-tour-box">
+                <div class="sb-hist-top">
+                  <strong>🏆 Weekend Tournament Pack (3-Round RTT / 5-Round GT)</strong>
+                  <span class="bf-pts-badge">100% Offline</span>
+                </div>
+                <p class="army-io-desc" style="margin:4px 0 8px;">Group a weekend's games into a multi-round event run with running W–L–D record, total Battle Points, per-round opponent notes, and a 1-click <strong>Discord / BCP Recap</strong>.</p>
+                ${createBar}
+              </div>
+            `;
+          }
+          const ts = computeTournamentStats(activeTour);
+          const nextUnplayed = (activeTour.rounds || []).findIndex((r) => !r.played);
+          return `
+            <div class="sb-tour-box">
+              <div class="sb-hist-top">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <strong>🏆 Tournament Pack</strong>
+                  <select id="selSbActiveTournament" class="sb-clock-sel" aria-label="Select Tournament Run">
+                    ${this.tournaments.map((t) => `<option value="${esc(t.id)}" ${t.id === activeTour.id ? 'selected' : ''}>${esc(t.name)} (${esc(t.formatLabel || `${(t.rounds || []).length} Rd`)})</option>`).join('')}
+                  </select>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" id="btnSbImportNextRound" class="btn btn-xs btn-primary" title="Pull current Live Scoreboard scores &amp; mission directly into the next round slot">📥 Import Scoreboard → Rd ${nextUnplayed >= 0 ? nextUnplayed + 1 : activeTour.rounds.length}</button>
+                  <button type="button" id="btnSbCopyTourRecap" class="btn btn-xs">📋 Copy Discord/BCP Recap</button>
+                  <button type="button" id="btnSbDeleteTournament" class="btn btn-xs bf-rm-btn" title="Delete this tournament run">🗑</button>
+                </div>
+              </div>
+
+              <div class="ff-kpi-grid" style="margin:8px 0;">
+                <div class="ff-kpi">
+                  <span class="ff-kpi-lbl">Event Record</span>
+                  <strong class="ff-kpi-val" style="color:var(--primary);">${ts.wins}W – ${ts.losses}L${ts.draws ? ` – ${ts.draws}D` : ''}</strong>
+                  <span class="ff-kpi-sub">${ts.played}/${ts.totalRounds} rounds logged</span>
+                </div>
+                <div class="ff-kpi">
+                  <span class="ff-kpi-lbl">Total Battle Points</span>
+                  <strong class="ff-kpi-val">${ts.totalVp} <small>/ ${ts.maxPossibleVp}</small></strong>
+                  <span class="ff-kpi-sub">${esc(activeTour.faction)}${activeTour.detachment ? ` · ${esc(activeTour.detachment)}` : ''}</span>
+                </div>
+                <div class="ff-kpi">
+                  <span class="ff-kpi-lbl">Avg Score</span>
+                  <strong class="ff-kpi-val">${ts.avgVp.toFixed(1)} <small>VP</small></strong>
+                  <span class="ff-kpi-sub">Per completed round</span>
+                </div>
+                <div class="ff-kpi">
+                  <span class="ff-kpi-lbl">Avg Differential</span>
+                  <strong class="ff-kpi-val" style="color:${ts.avgDiff >= 0 ? 'var(--success)' : 'var(--danger)'};">${ts.avgDiff >= 0 ? '+' : ''}${ts.avgDiff.toFixed(1)}</strong>
+                  <span class="ff-kpi-sub">${esc(activeTour.date || '')}</span>
+                </div>
+              </div>
+
+              <div class="bench-table-wrap">
+                <table class="bench-table sb-tour-table">
+                  <thead>
+                    <tr><th>Rd</th><th>Opponent Faction</th><th>My VP</th><th>Opp VP</th><th>Mission</th><th>Tactical Notes</th><th>Result</th><th></th></tr>
+                  </thead>
+                  <tbody>
+                    ${(activeTour.rounds || []).map((r, rIdx) => {
+                      const out = !r.played ? 'OPEN' : (r.myVp > r.oppVp ? 'WIN' : (r.myVp < r.oppVp ? 'LOSS' : 'DRAW'));
+                      const cls = out === 'WIN' ? 'great' : (out === 'DRAW' ? 'ok' : (out === 'LOSS' ? 'low' : ''));
+                      return `
+                        <tr>
+                          <td class="mono"><strong>R${r.round}</strong></td>
+                          <td><input type="text" class="sb-tour-cell-inp" value="${esc(r.oppFaction)}" placeholder="e.g. Orks" data-sb-tour-rd="${rIdx}" data-sb-tour-field="oppFaction" aria-label="Round ${r.round} Opponent Faction" /></td>
+                          <td><input type="number" class="sb-tour-num-inp" min="0" max="100" value="${r.myVp}" data-sb-tour-rd="${rIdx}" data-sb-tour-field="myVp" aria-label="Round ${r.round} My VP" /></td>
+                          <td><input type="number" class="sb-tour-num-inp" min="0" max="100" value="${r.oppVp}" data-sb-tour-rd="${rIdx}" data-sb-tour-field="oppVp" aria-label="Round ${r.round} Opponent VP" /></td>
+                          <td><input type="text" class="sb-tour-cell-inp" value="${esc(r.mission)}" placeholder="Mission / Layout" data-sb-tour-rd="${rIdx}" data-sb-tour-field="mission" aria-label="Round ${r.round} Mission" /></td>
+                          <td><input type="text" class="sb-tour-cell-inp" value="${esc(r.notes)}" placeholder="Key swing / takeaway…" data-sb-tour-rd="${rIdx}" data-sb-tour-field="notes" aria-label="Round ${r.round} Notes" /></td>
+                          <td><button type="button" class="bench-eff-pill ${cls}" style="cursor:pointer;" data-sb-tour-played-rd="${rIdx}" title="Click to toggle played/unplayed">${out}</button></td>
+                          <td><button type="button" class="btn btn-xs" data-sb-tour-import-rd="${rIdx}" title="Pull Live Scoreboard into Round ${r.round}">📥</button></td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+
+              <details style="margin-top:8px;">
+                <summary style="cursor:pointer;font-size:11.5px;color:var(--muted);font-weight:700;">＋ Start Another Weekend RTT / GT Run…</summary>
+                <div style="margin-top:8px;">${createBar}</div>
+              </details>
+            </div>
+          `;
+        })();
+
         const st = computeMatchHistoryStats(this.history);
         if (!st.total) {
           return `
-            <div class="sb-hist-empty">
-              <strong>📈 No saved games yet!</strong>
-              <p>Track a live match on the <strong>📊 Live Scoreboard</strong> tab and click <strong>💾 Save Match</strong> to build your personal 40K Win Rate, Faction/Detachment stats &amp; Opponent Matchup History (100% offline).</p>
+            <div class="sb-hist-wrap">
+              ${tourHtml}
+              <div class="sb-hist-empty">
+                <strong>📈 No individual saved games yet!</strong>
+                <p>Track a live match on the <strong>📊 Live Scoreboard</strong> tab and click <strong>💾 Save Match</strong> to build your personal 40K Win Rate, Faction/Detachment stats &amp; Opponent Matchup History (100% offline).</p>
+              </div>
             </div>
           `;
         }
         return `
           <div class="sb-hist-wrap">
+            ${tourHtml}
             <div class="sb-hist-top">
               <strong>📈 Personal 40K Tabletop Career Dashboard (${st.total} Game${st.total === 1 ? '' : 's'})</strong>
               <button type="button" id="btnSbExportHistory" class="btn btn-xs">📋 Export History JSON</button>
@@ -1859,7 +2187,11 @@
     SECONDARY_DECK,
     QUICK_STRATS,
     CLOCK_PRESETS,
+    TOURNAMENT_FORMATS,
     getPlayerClockDisplay,
+    createTournamentRun,
+    computeTournamentStats,
+    formatTournamentRecapText,
     normalizeDispositionId,
     resolvePrimaryMission,
     createPlayerState,

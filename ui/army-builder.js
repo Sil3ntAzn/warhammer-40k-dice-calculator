@@ -2006,6 +2006,127 @@
   // =========================================================================
   // INTERACTIVE BATTLE FORGE & ALL-29-CODEXES UI CONTROLLER
   // =========================================================================
+  /**
+   * Compare a Battle Forge army side-by-side against any Top-Finish GT Tournament List (v4.2.0)
+   */
+  function compareArmyAgainstMetaList(myArmy, metaListObj, catalog, codex) {
+    const cat = Array.isArray(catalog) ? catalog : [];
+    const catMap = new Map(cat.map((u) => [u.id, u]));
+    const myDets = getSelectedDetachments(myArmy, codex);
+    let gtArmy = null;
+    if (metaListObj && metaListObj.text) {
+      try {
+        const parsed = parseArmyFromText(metaListObj.text, cat, codex, {
+          faction: metaListObj.faction,
+          detachmentHint: metaListObj.detachment
+        });
+        gtArmy = parsed && ((parsed.armies && parsed.armies[0]) || parsed.army);
+      } catch { gtArmy = null; }
+    }
+    const gtEntries = (gtArmy && Array.isArray(gtArmy.entries)) ? gtArmy.entries : [];
+    const gtDets = gtArmy ? getSelectedDetachments(gtArmy, codex) : [];
+
+    const summarizeEntries = (entries, dets) => {
+      const byKey = new Map();
+      let totalPts = 0;
+      let totalModels = 0;
+      const roles = { character: 0, battleline: 0, transport: 0, other: 0 };
+      for (const e of (entries || [])) {
+        const u = catMap.get(e.unitId);
+        const pts = u ? computeEntryPoints(e, u, codex, dets) : (Number(e.pts) || 0);
+        const models = Math.max(1, Number(e.models) || (u && u.models) || 1);
+        const role = u ? classifyEffectiveUnitRole(u, dets, Boolean(e.isWarlord)) : 'other';
+        totalPts += pts;
+        totalModels += models;
+        roles[role] = (roles[role] || 0) + 1;
+        const key = (u && u.id) || String(e.unitId || e.unitName || '').toLowerCase();
+        const cur = byKey.get(key) || {
+          key,
+          unitId: u ? u.id : e.unitId,
+          name: (u && u.name) || e.unitName || e.unitId || 'Unit',
+          role,
+          copies: 0,
+          models: 0,
+          pts: 0,
+          unit: u || null
+        };
+        cur.copies += 1;
+        cur.models += models;
+        cur.pts += pts;
+        byKey.set(key, cur);
+      }
+      return { byKey, totalPts, unitCount: (entries || []).length, totalModels, roles };
+    };
+
+    const myS = summarizeEntries((myArmy && myArmy.entries) || [], myDets);
+    const gtS = summarizeEntries(gtEntries, gtDets);
+
+    const shared = [];
+    const gtOnly = [];
+    const myOnly = [];
+    let sharedGtPts = 0;
+
+    for (const [k, gtRow] of gtS.byKey.entries()) {
+      if (myS.byKey.has(k)) {
+        const myRow = myS.byKey.get(k);
+        shared.push({
+          key: k,
+          unitId: gtRow.unitId,
+          name: gtRow.name,
+          role: gtRow.role,
+          myCopies: myRow.copies,
+          myModels: myRow.models,
+          myPts: myRow.pts,
+          gtCopies: gtRow.copies,
+          gtModels: gtRow.models,
+          gtPts: gtRow.pts,
+          deltaModels: myRow.models - gtRow.models,
+          deltaPts: myRow.pts - gtRow.pts
+        });
+        sharedGtPts += Math.min(myRow.pts, gtRow.pts);
+      } else {
+        gtOnly.push(gtRow);
+      }
+    }
+    for (const [k, myRow] of myS.byKey.entries()) {
+      if (!gtS.byKey.has(k)) myOnly.push(myRow);
+    }
+
+    shared.sort((a, b) => b.gtPts - a.gtPts);
+    gtOnly.sort((a, b) => b.pts - a.pts);
+    myOnly.sort((a, b) => b.pts - a.pts);
+
+    const overlapPct = gtS.totalPts > 0 ? Math.min(100, Math.round((sharedGtPts / gtS.totalPts) * 100)) : 0;
+    const P = (typeof window !== 'undefined' && window.W40K_PRICES) ? window.W40K_PRICES : null;
+    const myCost = P && myArmy && myArmy.entries && myArmy.entries.length ? P.computeArmyCost(myArmy.entries, catMap) : null;
+    const gtCost = P && gtEntries.length ? P.computeArmyCost(gtEntries, catMap) : null;
+
+    return {
+      gtMeta: metaListObj || null,
+      gtArmy,
+      overlapPct,
+      shared,
+      gtOnly,
+      myOnly,
+      mySummary: {
+        totalPts: myS.totalPts,
+        unitCount: myS.unitCount,
+        totalModels: myS.totalModels,
+        roles: myS.roles,
+        detachments: myDets.map((d) => d.name)
+      },
+      gtSummary: {
+        totalPts: gtS.totalPts,
+        unitCount: gtS.unitCount,
+        totalModels: gtS.totalModels,
+        roles: gtS.roles,
+        detachments: gtDets.length ? gtDets.map((d) => d.name) : (metaListObj && metaListObj.detachment ? [metaListObj.detachment] : [])
+      },
+      myCostUsd: myCost && myCost.pricedUnits > 0 ? myCost.totalBest : null,
+      gtCostUsd: gtCost && gtCost.pricedUnits > 0 ? gtCost.totalBest : null
+    };
+  }
+
   class ArmyBuilderController {
     constructor(opts) {
       this.container = opts.container;
@@ -2020,6 +2141,8 @@
       this.auditOpen = false;
       this.briefingOpen = false;
       this.matchupOpen = false;
+      this.gtDiffOpen = false;
+      this.gtDiffListId = '';
       this.matchupEnemyKey = '';
       this.matchupMode = 'both';
       this.CODEX = opts.codex || (typeof window !== 'undefined' ? window.W40K_CODEX : null);
@@ -2596,7 +2719,7 @@
           } else {
             this.auditOpen = !this.auditOpen;
           }
-          if (this.auditOpen) { this.briefingOpen = false; this.matchupOpen = false; }
+          if (this.auditOpen) { this.briefingOpen = false; this.matchupOpen = false; this.gtDiffOpen = false; }
           this.render();
           return;
         }
@@ -2611,7 +2734,7 @@
           } else {
             this.briefingOpen = !this.briefingOpen;
           }
-          if (this.briefingOpen) { this.auditOpen = false; this.matchupOpen = false; }
+          if (this.briefingOpen) { this.auditOpen = false; this.matchupOpen = false; this.gtDiffOpen = false; }
           this.render();
           return;
         }
@@ -2621,6 +2744,7 @@
           if (which === 'audit') this.auditOpen = false;
           else if (which === 'briefing') this.briefingOpen = false;
           else if (which === 'matchup') this.matchupOpen = false;
+          else if (which === 'gtdiff') this.gtDiffOpen = false;
           this.render();
           return;
         }
@@ -2708,8 +2832,41 @@
           } else {
             this.matchupOpen = !this.matchupOpen;
           }
-          if (this.matchupOpen) { this.auditOpen = false; this.briefingOpen = false; }
+          if (this.matchupOpen) { this.auditOpen = false; this.briefingOpen = false; this.gtDiffOpen = false; }
           this.render();
+          return;
+        }
+        if (e.target.closest('#btnBfGtDiff')) {
+          if (this.subTab !== 'roster') {
+            this.subTab = 'roster';
+            this.gtDiffOpen = true;
+          } else {
+            this.gtDiffOpen = !this.gtDiffOpen;
+          }
+          if (this.gtDiffOpen) { this.auditOpen = false; this.briefingOpen = false; this.matchupOpen = false; }
+          this.render();
+          return;
+        }
+        const loadGtBtn = e.target.closest('[data-bf-load-gt-diff]');
+        if (loadGtBtn) {
+          const gid = loadGtBtn.dataset.bfLoadGtDiff;
+          const ML = typeof window !== 'undefined' ? window.W40K_META_LISTS : null;
+          const rawLists = ML ? (Array.isArray(ML) ? ML : (Array.isArray(ML.LISTS) ? ML.LISTS : (ML.LISTS && typeof ML.LISTS === 'object' ? Object.entries(ML.LISTS).map(([id, obj]) => ({ id, ...obj })) : []))) : [];
+          const gt = rawLists.find((l) => l && l.id === gid);
+          if (gt && gt.text) {
+            const parsed = parseArmyFromText(gt.text, this.getCatalog() || [], this.CODEX, { faction: gt.faction, detachmentHint: gt.detachment });
+            const loaded = parsed && ((parsed.armies && parsed.armies[0]) || parsed.army);
+            if (loaded && loaded.entries && loaded.entries.length) {
+              loaded.id = `army-gt-${Date.now()}`;
+              loaded.name = `🏆 ${gt.ranking ? `#${gt.ranking} ` : ''}${gt.player || gt.faction} (${gt.date || 'GT'})`;
+              this.armies.unshift(loaded);
+              this.activeArmyId = loaded.id;
+              this.gtDiffOpen = false;
+              this._saveArmies();
+              this.render();
+              this.onToast(`🏆 Loaded ${loaded.name} (${loaded.entries.length} units) into Battle Forge!`);
+            }
+          }
           return;
         }
         const hmModeBtn = e.target.closest('[data-bf-hm-mode]');
@@ -3043,6 +3200,11 @@
 
         if (e.target.id === 'selBfMatchupEnemy') {
           this.matchupEnemyKey = e.target.value;
+          this.render();
+          return;
+        }
+        if (e.target.id === 'selBfGtDiffList') {
+          this.gtDiffListId = e.target.value;
           this.render();
           return;
         }
@@ -3770,6 +3932,139 @@
               </table>
             </div>
           ` : `<div class="empty-note">Could not match enemy units for heatmap.</div>`}
+        </div>
+      `;
+    }
+
+  _renderGtDiffHTML(army, validation) {
+      const catalog = this.getCatalog() || [];
+      const ML = typeof window !== 'undefined' ? window.W40K_META_LISTS : null;
+      const rawLists = ML
+        ? (Array.isArray(ML) ? ML : (Array.isArray(ML.LISTS) ? ML.LISTS : (ML.LISTS && typeof ML.LISTS === 'object' ? Object.entries(ML.LISTS).map(([id, obj]) => ({ id, ...obj })) : [])))
+        : [];
+      const sorted = rawLists.filter((l) => l && l.text).sort((a, b) => {
+        const sameA = a.faction === army.faction ? 0 : 1;
+        const sameB = b.faction === army.faction ? 0 : 1;
+        if (sameA !== sameB) return sameA - sameB;
+        const ra = Number(a.ranking) || 99;
+        const rb = Number(b.ranking) || 99;
+        if (ra !== rb) return ra - rb;
+        return String(b.date || '').localeCompare(String(a.date || ''));
+      });
+      if (!sorted.length) {
+        return `<div class="bf-audit-panel"><div class="empty-note">No Top-Finish GT Lists available to compare.</div></div>`;
+      }
+      const sameFac = sorted.filter((l) => l.faction === army.faction);
+      const otherFac = sorted.filter((l) => l.faction !== army.faction);
+      let chosen = sorted.find((l) => l.id === this.gtDiffListId);
+      if (!chosen || (this.gtDiffListId === '' && sameFac.length)) {
+        chosen = sameFac[0] || sorted[0];
+        this.gtDiffListId = chosen.id;
+      }
+      const diff = compareArmyAgainstMetaList(army, chosen, catalog, this.CODEX);
+      const P = (typeof window !== 'undefined' && window.W40K_PRICES) ? window.W40K_PRICES : null;
+      const costDiffStr = (diff.myCostUsd !== null && diff.gtCostUsd !== null && P)
+        ? `${P.formatUsd(diff.myCostUsd)} vs ${P.formatUsd(diff.gtCostUsd)}`
+        : (diff.gtCostUsd !== null && P ? `GT: ${P.formatUsd(diff.gtCostUsd)}` : '—');
+      const costSubStr = (diff.myCostUsd !== null && diff.gtCostUsd !== null && P)
+        ? `${diff.gtCostUsd >= diff.myCostUsd ? `+${P.formatUsd(diff.gtCostUsd - diff.myCostUsd)} for GT list` : `${P.formatUsd(diff.myCostUsd - diff.gtCostUsd)} cheaper than yours`}`
+        : 'ThriftHammer live estimate';
+      const rankLbl = chosen.ranking ? `#${chosen.ranking} ` : '';
+      return `
+        <div class="bf-audit-panel bf-gtdiff-panel">
+          <div class="bf-audit-head">
+            <div>
+              <strong>🏆 Compare My Army vs Top-Finish GT Winner (${esc(rankLbl)}${esc(chosen.player || chosen.faction)} · ${esc(chosen.faction)})</strong>
+              <span class="bf-audit-sub">Spot shared core units, winning tech pieces you're missing, and points/cost differences side by side.</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn btn-xs btn-primary" data-bf-load-gt-diff="${esc(chosen.id)}">🛡️ Load Full GT List</button>
+              <button type="button" class="btn btn-xs" data-bf-close-panel="gtdiff">✕ Close</button>
+            </div>
+          </div>
+
+          <div class="ff-controls">
+            <span class="ff-lbl">GT Winner List:</span>
+            <select id="selBfGtDiffList" class="ff-select ff-select-wide" aria-label="Choose Top-Finish GT List to Compare Against">
+              ${sameFac.length ? `
+                <optgroup label="🏆 Same Faction — ${esc(army.faction)} (${sameFac.length} GT Lists)">
+                  ${sameFac.map((g) => `<option value="${esc(g.id)}" ${g.id === chosen.id ? 'selected' : ''}>${g.ranking ? `#${g.ranking} ` : ''}${esc(g.player || 'Top Finish')} — ${esc(g.detachment || 'GT')} (${esc(g.event || g.date || 'GT')})</option>`).join('')}
+                </optgroup>
+              ` : ''}
+              <optgroup label="🌍 All Other Factions (${otherFac.length} GT Lists)">
+                ${otherFac.map((g) => `<option value="${esc(g.id)}" ${g.id === chosen.id ? 'selected' : ''}>${g.ranking ? `#${g.ranking} ` : ''}${esc(g.faction)} — ${esc(g.detachment || 'GT')} (${esc(g.player || 'Top Finish')})</option>`).join('')}
+              </optgroup>
+            </select>
+          </div>
+
+          <div class="bf-audit-kpis">
+            <div class="ff-kpi">
+              <span class="ff-kpi-lbl">Shared Core Overlap</span>
+              <strong class="ff-kpi-val" style="color:var(--primary);">${diff.overlapPct}%</strong>
+              <span class="ff-kpi-sub">${diff.shared.length} shared · ${diff.gtOnly.length} GT tech picks</span>
+            </div>
+            <div class="ff-kpi">
+              <span class="ff-kpi-lbl">Points &amp; Units</span>
+              <strong class="ff-kpi-val">${diff.mySummary.totalPts} <small>vs</small> ${diff.gtSummary.totalPts}</strong>
+              <span class="ff-kpi-sub">${diff.mySummary.unitCount} units (${diff.mySummary.totalModels}m) vs ${diff.gtSummary.unitCount} (${diff.gtSummary.totalModels}m)</span>
+            </div>
+            <div class="ff-kpi">
+              <span class="ff-kpi-lbl">Role Split (Yours vs GT)</span>
+              <strong class="ff-kpi-val" style="font-size:14px;">👑 ${diff.mySummary.roles.character}v${diff.gtSummary.roles.character} · ⚔️ ${diff.mySummary.roles.battleline}v${diff.gtSummary.roles.battleline} · 🚛 ${diff.mySummary.roles.transport}v${diff.gtSummary.roles.transport}</strong>
+              <span class="ff-kpi-sub">Characters · Battleline · Transports</span>
+            </div>
+            <div class="ff-kpi">
+              <span class="ff-kpi-lbl">ThriftHammer Cost Gap</span>
+              <strong class="ff-kpi-val" style="font-size:15px;">${esc(costDiffStr)}</strong>
+              <span class="ff-kpi-sub">${esc(costSubStr)}</span>
+            </div>
+          </div>
+
+          <div class="bf-gtdiff-dets">
+            <span><strong>Your Detachment(s):</strong> ${esc(diff.mySummary.detachments.join(' + ') || 'None')}</span>
+            <span><strong>GT Detachment(s):</strong> ${esc(diff.gtSummary.detachments.join(' + ') || chosen.detachment || 'Unknown')}</span>
+          </div>
+
+          <div class="bf-gtdiff-cols">
+            <div class="bf-gtdiff-col">
+              <div class="bf-gtdiff-col-head shared">✅ Shared Core (${diff.shared.length})</div>
+              ${diff.shared.length ? diff.shared.map((r) => `
+                <div class="bf-gtdiff-row">
+                  <div>
+                    <strong>${esc(r.name)}</strong>
+                    <div class="bench-sub">Yours: ${r.myCopies}× (${r.myModels}m · ${r.myPts} pts) · GT: ${r.gtCopies}× (${r.gtModels}m · ${r.gtPts} pts)</div>
+                  </div>
+                  <span class="bf-pts-badge">${r.deltaModels === 0 ? 'Match' : `${r.deltaModels > 0 ? '+' : ''}${r.deltaModels}m`}</span>
+                </div>
+              `).join('') : `<div class="empty-note">No shared units yet — check the GT Winner's Tech Picks!</div>`}
+            </div>
+
+            <div class="bf-gtdiff-col">
+              <div class="bf-gtdiff-col-head gt-only">🏆 GT Tech Picks You Don't Have (${diff.gtOnly.length})</div>
+              ${diff.gtOnly.length ? diff.gtOnly.map((r) => `
+                <div class="bf-gtdiff-row">
+                  <div>
+                    <strong>${r.copies > 1 ? `${r.copies}× ` : ''}${esc(r.name)}</strong>
+                    <div class="bench-sub">${r.models}m · ${r.pts} pts</div>
+                  </div>
+                  ${r.unit ? `<button type="button" class="btn btn-xs btn-primary" data-bf-add-unit="${esc(r.unit.id)}">＋ Add</button>` : `<span class="bf-pts-badge">${r.pts} pts</span>`}
+                </div>
+              `).join('') : `<div class="empty-note">You already run every unit from this GT list!</div>`}
+            </div>
+
+            <div class="bf-gtdiff-col">
+              <div class="bf-gtdiff-col-head my-only">🛡️ Your Unique Picks (${diff.myOnly.length})</div>
+              ${diff.myOnly.length ? diff.myOnly.map((r) => `
+                <div class="bf-gtdiff-row">
+                  <div>
+                    <strong>${r.copies > 1 ? `${r.copies}× ` : ''}${esc(r.name)}</strong>
+                    <div class="bench-sub">${r.models}m · ${r.pts} pts</div>
+                  </div>
+                  <span class="bf-pts-badge">${r.pts} pts</span>
+                </div>
+              `).join('') : `<div class="empty-note">Every unit in your list also appears in this GT list!</div>`}
+            </div>
+          </div>
         </div>
       `;
     }
@@ -5264,6 +5559,7 @@
                   ${this.auditOpen ? this._renderArmyAuditHTML(army, validation) : ''}
                   ${this.briefingOpen ? this._renderOpponentBriefingHTML(army, validation) : ''}
                   ${this.matchupOpen ? this._renderMatchupMatrixHTML(army) : ''}
+                  ${this.gtDiffOpen ? this._renderGtDiffHTML(army, validation) : ''}
                   <div class="bf-roster-scroll">
                     ${this._renderRosterPaneHTML(army, validation)}
                   </div>
@@ -5288,6 +5584,7 @@
                 <button type="button" id="btnBfExportList" class="btn btn-sm" title="Quick-copy official Warhammer 40K App formatted text list">📋 Copy List</button>
                 <button type="button" id="btnBfAuditArmy" class="btn btn-sm ${this.auditOpen ? 'btn-primary' : ''}" title="Run a Whole-Army Lethality, Anti-Tank vs Anti-Horde, OC/Wounds, Reserves &amp; Smart ThriftHammer Upgrade Audit">📊 Audit Army</button>
                 <button type="button" id="btnBfMatchup" class="btn btn-sm ${this.matchupOpen ? 'btn-primary' : ''}" title="Pit your army against another saved army or any of the 226 GT Lists in a Unit-vs-Unit Matchup Heatmap">⚔️ Matchup Heatmap</button>
+                <button type="button" id="btnBfGtDiff" class="btn btn-sm ${this.gtDiffOpen ? 'btn-primary' : ''}" title="Compare your roster side-by-side against any of the 226 Top-Finish GT Lists (Shared Core, Tech Picks &amp; Cost Gap)">🏆 vs GT List</button>
                 <button type="button" id="btnBfBriefing" class="btn btn-sm ${this.briefingOpen ? 'btn-primary' : ''}" title="Generate a Pre-Game Opponent Briefing &amp; Gotcha Card (Fights First, Lone Op, Infiltrators, Scouts, Overwatch &amp; Threat Ranges)">🤝 Briefing</button>
                 <button type="button" id="btnBfPrintSheet" class="btn btn-sm" title="Print or Save PDF of a clean 1-page Tabletop Game-Day Army &amp; Stratagem Cheat Sheet">🖨️ Print / PDF</button>
                 <button type="button" id="btnBfDeleteArmy" class="btn btn-sm bf-rm-btn" title="${this.armies.length > 1 ? 'Delete current army' : 'Clear all units'}">🗑</button>
@@ -5376,6 +5673,7 @@
     BATTLE_SIZES,
     PAINT_STAGES,
     computeArmyPaintProgress,
+    compareArmyAgainstMetaList,
     ALLIANCE_ORDER,
     FACTION_ALLIANCE,
     FACTION_ICON_SPRITE,
