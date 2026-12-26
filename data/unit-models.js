@@ -1536,11 +1536,46 @@
   };
 
   const SPRITE_ASSET_VER = '2.1.1';
+  const CUSTOM_PHOTOS_KEY = 'w40k_11th_custom_photos_v1';
+
+  function getAllCustomPhotos() {
+    try {
+      if (typeof localStorage === 'undefined') return {};
+      const raw = localStorage.getItem(CUSTOM_PHOTOS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch { return {}; }
+  }
+
+  function getCustomPhoto(unitId) {
+    if (!unitId) return null;
+    const all = getAllCustomPhotos();
+    return all[unitId] || null;
+  }
+
+  function setCustomPhoto(unitId, dataUrl) {
+    if (!unitId) return false;
+    try {
+      const all = getAllCustomPhotos();
+      if (dataUrl) all[unitId] = dataUrl;
+      else delete all[unitId];
+      localStorage.setItem(CUSTOM_PHOTOS_KEY, JSON.stringify(all));
+      return true;
+    } catch { return false; }
+  }
+
+  function clearCustomPhoto(unitId) {
+    return setCustomPhoto(unitId, null);
+  }
 
   let svgCounter = 0;
 
-  function getSpriteUrl(modelKey, customPhotoUrl) {
+  function getSpriteUrl(modelKey, customPhotoUrl, unitId) {
     if (customPhotoUrl) return customPhotoUrl;
+    if (unitId) {
+      const saved = getCustomPhoto(unitId);
+      if (saved) return saved;
+    }
     const m = MODEL_CATALOG[modelKey] || MODEL_CATALOG['intercessor'];
     return m.sprite ? `${m.sprite}?v=${SPRITE_ASSET_VER}` : null;
   }
@@ -1595,7 +1630,7 @@
     if (o.vectorOnly) return renderUnitModelVectorSVG(modelKey, o);
 
     const m = MODEL_CATALOG[modelKey] || MODEL_CATALOG['intercessor'];
-    const imgSrc = getSpriteUrl(modelKey, o.customPhotoUrl);
+    const imgSrc = getSpriteUrl(modelKey, o.customPhotoUrl, o.unitId);
     if (!imgSrc) return renderUnitModelVectorSVG(modelKey, o);
 
     const status = o.status || 'intact';
@@ -1627,11 +1662,13 @@
 
   const spriteCache = new Map();
 
-  function getModelSprite(modelKey, customPhotoUrl, onReady) {
+  function getModelSprite(modelKey, customPhotoUrl, onReady, unitId) {
     const m = MODEL_CATALOG[modelKey] || MODEL_CATALOG['intercessor'];
-    const srcUrl = customPhotoUrl || m.sprite || null;
-    const cacheKey = customPhotoUrl
-      ? 'photo:' + customPhotoUrl.slice(0, 64) + ':' + customPhotoUrl.length
+    const savedPhoto = !customPhotoUrl && unitId ? getCustomPhoto(unitId) : null;
+    const effectivePhoto = customPhotoUrl || savedPhoto || null;
+    const srcUrl = effectivePhoto || m.sprite || null;
+    const cacheKey = effectivePhoto
+      ? 'photo:' + effectivePhoto.slice(0, 64) + ':' + effectivePhoto.length
       : (srcUrl ? 'png:' + modelKey : 'svg:' + modelKey);
 
     const cached = spriteCache.get(cacheKey);
@@ -1670,6 +1707,10 @@
   return {
     MODEL_CATALOG,
     getSpriteUrl,
+    getAllCustomPhotos,
+    getCustomPhoto,
+    setCustomPhoto,
+    clearCustomPhoto,
     renderUnitModelVectorSVG,
     renderUnitModelSVG,
     getModelSprite

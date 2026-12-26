@@ -21,6 +21,7 @@ const ARENA = require('../ui/arena.js');
 const ARMY_BUILDER = require('../ui/army-builder.js');
 const SCOREBOARD = require('../ui/scoreboard.js');
 const TABLETOP_MAP = require('../ui/tabletop-map.js');
+const FAST_ROLLER = require('../ui/fast-roller.js');
 
 let passed = 0;
 function test(name, fn) {
@@ -3878,10 +3879,94 @@ test('45. v3.0.0 Whole-Army Lethality & Reserves Auditor, Build Comparator, 60"x
   const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
   const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
   const bfSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'army-builder.js'), 'utf8');
-  assert.ok(htmlSrc.includes('id="selArenaBiome"') && htmlSrc.includes('data-deck="compare"') && htmlSrc.includes('ui/tabletop-map.js?v=3.0.0'), 'index.html must wire Arena Biome selector, Compare Builds tab & tabletop-map.js');
-  assert.ok(swSrc.includes('./ui/tabletop-map.js') && swSrc.includes('v300'), 'sw.js must precache ui/tabletop-map.js under v300 cache');
+  assert.ok(htmlSrc.includes('id="selArenaBiome"') && htmlSrc.includes('data-deck="compare"') && /ui\/tabletop-map\.js\?v=3\./.test(htmlSrc), 'index.html must wire Arena Biome selector, Compare Builds tab & tabletop-map.js');
+  assert.ok(swSrc.includes('./ui/tabletop-map.js') && /v3\d\d/.test(swSrc), 'sw.js must precache ui/tabletop-map.js under v300+ cache');
   assert.ok(appSrc.includes('function renderBuildComparePanel') && appSrc.includes('selArenaBiome') && appSrc.includes('getArmyTokens'), 'ui/app.js must wire Build Comparator, Biome switcher & Map army tokens');
   assert.ok(bfSrc.includes('btnBfAuditArmy') && bfSrc.includes('_renderArmyAuditHTML'), 'ui/army-builder.js must wire Whole-Army Lethality & Reserves Auditor');
+});
+
+test('46. v3.5.0 Army Matchup Heatmap, Opponent Gotcha Briefing Card, 120-D6 Live Fast-Roller, Smart ThriftHammer Recommender & Painted Mini Photo Store', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const byFacName = (fac, nm) => fullRoster.find((u) => u.faction === fac && u.name.toLowerCase() === nm.toLowerCase());
+  const PRICES = require('../data/unit-prices-thrifthammer.js');
+
+  // 1. Pre-Game Opponent Briefing / Gotcha Card
+  const callidus = byFacName('Imperial Agents', 'Callidus Assassin');
+  const ddVeh = fullRoster.find((u) => ENGINE.getDeadlyDemiseExpr(u));
+  const inter = byId('sm-intercessor-squad');
+  const br = ENGINE.generateOpponentBriefing([
+    { unit: callidus, pts: 100 },
+    { unit: ddVeh, pts: 160 },
+    { unit: inter, pts: 80 }
+  ]);
+  assert.equal(br.unitCount, 3);
+  assert.ok(br.gotchas.loneOperative.some((x) => /Callidus/i.test(x)), 'Briefing must flag Callidus Assassin Lone Operative (12")');
+  assert.ok(br.gotchas.deadlyDemise.length >= 1, 'Briefing must flag Deadly Demise vehicles');
+  assert.equal(br.threatTable.length, 3, 'Briefing threat table must list all 3 units with Move/Shoot/Charge ranges');
+  const brTxt = ENGINE.formatOpponentBriefingText(br, { armyName: 'Test Force', faction: 'Space Marines', totalPts: 360 });
+  assert.ok(brTxt.includes('PRE-GAME OPPONENT BRIEFING') && brTxt.includes('Lone Operative') && brTxt.includes('Deadly Demise'), 'Briefing export text must format gotchas cleanly');
+
+  // 2. Army-vs-Army Unit Matchup Heatmap Matrix
+  const erads = byId('sm-eradicator-squad');
+  const boyz = byId('ork-boyz');
+  const trukk = byFacName('Orks', 'Trukk');
+  const mat = ENGINE.computeArmyMatchupMatrix(
+    [{ unit: inter, pts: 80 }, { unit: erads, pts: 110 }],
+    [{ unit: boyz, pts: 80 }, { unit: trukk, pts: 65 }],
+    { mode: 'shooting', trials: 200 }
+  );
+  assert.equal(mat.myUnits.length, 2);
+  assert.equal(mat.enemyUnits.length, 2);
+  assert.equal(mat.cells.length, 2);
+  assert.equal(mat.bestTargets.length, 2);
+  assert.ok(mat.topThreats.length >= 1, 'Matchup matrix must identify top enemy threats');
+  const eradRow = mat.myUnits.findIndex((u) => u.id === erads.id);
+  const intRow = mat.myUnits.findIndex((u) => u.id === inter.id);
+  const trukkCol = mat.enemyUnits.findIndex((u) => u.id === trukk.id);
+  assert.ok(mat.cells[eradRow][trukkCol].meanDmg > mat.cells[intRow][trukkCol].meanDmg, 'Eradicators must deal strictly more damage to Trukk than Intercessors');
+
+  // 3. Smart Roster Gap & ThriftHammer Budget Recommender
+  const weakAudit = ENGINE.auditArmyRoster([{ unit: inter, pts: 80 }], { battlePtsLimit: 2000, mode: 'both', trials: 300 });
+  const rec = ENGINE.recommendRosterUpgrades(weakAudit, fullRoster, {
+    faction: 'Space Marines',
+    remainingPts: 240,
+    ownedCounts: { [inter.id]: 1 },
+    getPriceFn: (u, m) => PRICES.getUnitPrice(u, m),
+    limit: 4
+  });
+  assert.equal(rec.focus, 'antiTank', 'Pure Intercessor list must trigger Anti-Tank upgrade focus');
+  assert.ok(rec.recommendations.length >= 2, 'Recommender must return legal Space Marine anti-tank units under 240 pts');
+  for (const r of rec.recommendations) {
+    assert.ok(r.pts <= 240 && r.unit.faction === 'Space Marines', `Recommended ${r.unit.name} (${r.pts} pts) must respect faction & 240 pts cap`);
+  }
+
+  // 4. Live Tabletop Fast-Roll Dice Tray (120 D6 + Clickable 1-CP Command Re-roll)
+  const rng = ENGINE.createRng(35001);
+  const hRes = FAST_ROLLER.rollHitStep({ attacks: 40, skill: 3, lethal: true, sustained: 1, hitReroll: 'ones' }, rng);
+  assert.equal(hRes.dice.length, 40, 'Fast-roller must return all 40 individual D6 dice');
+  assert.ok(hRes.totalHits > 20, '40 attacks hitting on 3+ RR1s w/ Sustained 1 must score >20 total hits');
+  const wRes = FAST_ROLLER.rollWoundStep(hRes.normalHits, hRes.autoWounds, { S: 5, T: 4, devastating: true, woundReroll: 'all' }, rng);
+  const sRes = FAST_ROLLER.rollSaveStep(wRes.normalWounds, wRes.devWounds, { sv: 3, ap: 1, targetW: 2, damage: '2' }, rng);
+  assert.ok(sRes.totalDamage >= 0 && sRes.modelsSlain >= 0);
+  const failIdx = hRes.dice.findIndex((d) => d.status === 'fail');
+  if (failIdx >= 0) {
+    const rrRes = FAST_ROLLER.commandRerollDie('hit', hRes, failIdx, { lethal: true, sustained: 1 }, () => 0.99); // rolls a 6!
+    assert.equal(rrRes.dice[failIdx].face, 6, 'Command Re-roll on failed die must update exact die face');
+    assert.equal(rrRes.dice[failIdx].rerolled, true);
+    assert.ok(rrRes.totalHits > hRes.totalHits, 'Re-rolling a miss into a 6 must increase totalHits');
+  }
+
+  // 5. Painted Miniature Photo Store & Full UI Wiring
+  assert.equal(typeof MODELS.getCustomPhoto, 'function');
+  assert.equal(typeof MODELS.setCustomPhoto, 'function');
+  assert.equal(typeof MODELS.clearCustomPhoto, 'function');
+  const htmlSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const bfSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'army-builder.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(htmlSrc.includes('ui/fast-roller.js?v=3.5.0') && swSrc.includes('./ui/fast-roller.js'), 'index.html & sw.js must load and precache ui/fast-roller.js');
+  assert.ok(bfSrc.includes('btnBfBriefing') && bfSrc.includes('btnBfMatchup') && bfSrc.includes('recommendRosterUpgrades'), 'Battle Forge must wire Briefing, Matchup Heatmap & Smart Recommender');
+  assert.ok(appSrc.includes('data-snap-photo-side') && appSrc.includes('onLaunchMatchupDuel') && appSrc.includes('getArmyWeapons'), 'ui/app.js must wire Painted Mini Upload, Matchup Duel Launch & Fast Roller weapon presets');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

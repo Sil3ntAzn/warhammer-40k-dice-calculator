@@ -1,0 +1,501 @@
+/**
+ * Warhammer 40,000 — 11th Edition Live Tabletop Fast-Roll Dice Tray (v3.5.0)
+ * Phone-first physical game-day dice roller for rolling 20–80+ dice quickly:
+ * Step-by-step Hits -> Wounds -> Saves -> Damage with clickable 1-CP Command Re-roll
+ * on ANY failed die, plus 1-click Battle Forge Army weapon presets!
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.W40K_FAST_ROLLER = factory();
+  }
+}(typeof self !== 'undefined' ? self : this, function () {
+
+  function rollD6(rng) {
+    return 1 + Math.floor((rng ? rng() : Math.random()) * 6);
+  }
+
+  function resolveDamageExpr(expr, rng) {
+    const clean = String(expr == null ? '1' : expr).trim().toUpperCase();
+    if (/^\d+$/.test(clean)) return Math.max(1, parseInt(clean, 10));
+    const m = clean.match(/^(\d*)D(\d+)([+-]\d+)?$/);
+    if (!m) return Math.max(1, parseInt(clean, 10) || 1);
+    const n = m[1] ? parseInt(m[1], 10) : 1;
+    const sides = parseInt(m[2], 10) || 6;
+    const flat = m[3] ? parseInt(m[3], 10) : 0;
+    let sum = flat;
+    for (let i = 0; i < n; i++) sum += 1 + Math.floor((rng ? rng() : Math.random()) * sides);
+    return Math.max(1, sum);
+  }
+
+  function woundNeeded(S, T) {
+    if (S >= T * 2) return 2;
+    if (S > T) return 3;
+    if (S === T) return 4;
+    if (S * 2 <= T) return 6;
+    return 5;
+  }
+
+  function rollHitStep(cfg, rng) {
+    const c = cfg || {};
+    const count = Math.max(1, Math.min(120, Math.round(Number(c.attacks) || 10)));
+    const target = Math.max(2, Math.min(6, Math.round(Number(c.skill) || 3)));
+    const critOn = Math.max(2, Math.min(6, Math.round(Number(c.critHitOn) || 6)));
+    const torrent = Boolean(c.torrent);
+    const lethal = Boolean(c.lethal);
+    const sustained = Math.max(0, Math.min(3, Math.round(Number(c.sustained) || 0)));
+    const reroll = c.hitReroll || 'none'; // 'none' | 'ones' | 'all'
+
+    if (torrent) {
+      const dice = Array.from({ length: count }, () => ({ face: 6, status: 'auto', rerolled: false }));
+      return { dice, normalHits: count, autoWounds: 0, extraHits: 0, totalHits: count, misses: 0, target, critOn };
+    }
+
+    const dice = [];
+    for (let i = 0; i < count; i++) {
+      let face = rollD6(rng);
+      let rerolled = false;
+      const failFirst = face === 1 || face < target;
+      if (failFirst && ((reroll === 'ones' && face === 1) || reroll === 'all')) {
+        face = rollD6(rng);
+        rerolled = true;
+      }
+      const isCrit = face >= critOn;
+      const isHit = isCrit || (face > 1 && face >= target);
+      dice.push({ face, status: isCrit ? 'crit' : (isHit ? 'hit' : 'fail'), rerolled });
+    }
+    return summarizeHitDice(dice, { target, critOn, lethal, sustained });
+  }
+
+  function summarizeHitDice(dice, opts) {
+    const lethal = Boolean(opts && opts.lethal);
+    const sustained = Math.max(0, Number(opts && opts.sustained) || 0);
+    let normalHits = 0, autoWounds = 0, extraHits = 0, misses = 0;
+    for (const d of dice) {
+      if (d.status === 'auto') {
+        normalHits++;
+      } else if (d.status === 'crit') {
+        if (lethal) autoWounds++; else normalHits++;
+        if (sustained > 0) {
+          extraHits += sustained;
+          normalHits += sustained;
+        }
+      } else if (d.status === 'hit') {
+        normalHits++;
+      } else {
+        misses++;
+      }
+    }
+    return {
+      dice,
+      normalHits,
+      autoWounds,
+      extraHits,
+      totalHits: normalHits + autoWounds,
+      misses,
+      target: (opts && opts.target) || 3,
+      critOn: (opts && opts.critOn) || 6
+    };
+  }
+
+  function rollWoundStep(normalHits, autoWounds, cfg, rng) {
+    const c = cfg || {};
+    const S = Math.max(1, Number(c.S) || 4);
+    const T = Math.max(1, Number(c.T) || 4);
+    const mod = Math.max(-1, Math.min(1, Math.round(Number(c.woundMod) || 0)));
+    const baseNeed = woundNeeded(S, T);
+    const target = Math.max(2, Math.min(6, baseNeed - mod));
+    const critOn = Math.max(2, Math.min(6, Math.round(Number(c.antiOn) || 6)));
+    const devastating = Boolean(c.devastating);
+    const reroll = c.woundReroll || 'none';
+
+    const dice = [];
+    const n = Math.max(0, Math.min(160, Math.round(Number(normalHits) || 0)));
+    for (let i = 0; i < n; i++) {
+      let face = rollD6(rng);
+      let rerolled = false;
+      const failFirst = face === 1 || face < target;
+      if (failFirst && ((reroll === 'ones' && face === 1) || reroll === 'all')) {
+        face = rollD6(rng);
+        rerolled = true;
+      }
+      const isCrit = face >= critOn;
+      const isWound = isCrit || (face > 1 && face >= target);
+      dice.push({ face, status: isCrit ? (devastating ? 'dev' : 'crit') : (isWound ? 'wound' : 'fail'), rerolled });
+    }
+    return summarizeWoundDice(dice, autoWounds, { target, critOn, devastating });
+  }
+
+  function summarizeWoundDice(dice, autoWounds, opts) {
+    const autoW = Math.max(0, Number(autoWounds) || 0);
+    let normalWounds = autoW;
+    let devWounds = 0;
+    let fails = 0;
+    for (const d of dice) {
+      if (d.status === 'dev') devWounds++;
+      else if (d.status === 'crit' || d.status === 'wound') normalWounds++;
+      else fails++;
+    }
+    return {
+      dice,
+      autoWounds: autoW,
+      normalWounds,
+      devWounds,
+      totalWounds: normalWounds + devWounds,
+      fails,
+      target: (opts && opts.target) || 4,
+      critOn: (opts && opts.critOn) || 6
+    };
+  }
+
+  function rollSaveStep(normalWounds, devWounds, cfg, rng) {
+    const c = cfg || {};
+    const sv = Math.max(2, Math.min(7, Number(c.sv) || 3));
+    const ap = Math.abs(Number(c.ap) || 0);
+    const inv = c.inv ? Math.max(2, Math.min(6, Number(c.inv))) : null;
+    const armorNeed = sv + ap;
+    const target = inv ? Math.min(armorNeed, inv) : armorNeed;
+    const fnp = c.fnp ? Math.max(2, Math.min(6, Number(c.fnp))) : null;
+    const targetW = Math.max(1, Number(c.targetW) || 2);
+    const dmgExpr = c.damage || '1';
+
+    const n = Math.max(0, Math.min(160, Math.round(Number(normalWounds) || 0)));
+    const dice = [];
+    for (let i = 0; i < n; i++) {
+      const face = rollD6(rng);
+      const saved = target <= 6 && face >= target;
+      dice.push({ face, status: saved ? 'saved' : 'fail', rerolled: false });
+    }
+    return summarizeSaveDice(dice, devWounds, { target, fnp, targetW, dmgExpr }, rng);
+  }
+
+  function summarizeSaveDice(dice, devWounds, opts, rng) {
+    const devW = Math.max(0, Number(devWounds) || 0);
+    const fnp = opts && opts.fnp ? Number(opts.fnp) : null;
+    const targetW = Math.max(1, Number(opts && opts.targetW) || 2);
+    const dmgExpr = (opts && opts.dmgExpr) || '1';
+    let savedCount = 0;
+    let failedSaves = 0;
+    for (const d of dice) {
+      if (d.status === 'saved') savedCount++; else failedSaves++;
+    }
+    const unsavedHits = failedSaves + devW;
+    let totalDamage = 0;
+    let modelsSlain = 0;
+    let curHp = targetW;
+
+    for (let i = 0; i < unsavedHits; i++) {
+      let dmg = resolveDamageExpr(dmgExpr, rng);
+      if (fnp) {
+        let afterFnp = 0;
+        for (let k = 0; k < dmg; k++) if (rollD6(rng) < fnp) afterFnp++;
+        dmg = afterFnp;
+      }
+      if (dmg <= 0) continue;
+      // 11th Ed rule: excess damage from a single attack (including Devastating Wounds!) does NOT spill over
+      const applied = Math.min(curHp, dmg);
+      totalDamage += applied;
+      curHp -= applied;
+      if (curHp <= 0) {
+        modelsSlain++;
+        curHp = targetW;
+      }
+    }
+    return {
+      dice,
+      savedCount,
+      failedSaves,
+      devWounds: devW,
+      unsavedHits,
+      totalDamage,
+      modelsSlain,
+      target: (opts && opts.target) || 4
+    };
+  }
+
+  function commandRerollDie(stepKind, resultObj, dieIdx, cfg, rng) {
+    if (!resultObj || !Array.isArray(resultObj.dice) || !resultObj.dice[dieIdx]) return resultObj;
+    const dice = resultObj.dice.map((d) => ({ ...d }));
+    const nextFace = rollD6(rng);
+    if (stepKind === 'hit') {
+      const target = resultObj.target || 3;
+      const critOn = resultObj.critOn || 6;
+      const isCrit = nextFace >= critOn;
+      const isHit = isCrit || (nextFace > 1 && nextFace >= target);
+      dice[dieIdx] = { face: nextFace, status: isCrit ? 'crit' : (isHit ? 'hit' : 'fail'), rerolled: true };
+      return summarizeHitDice(dice, { target, critOn, lethal: cfg.lethal, sustained: cfg.sustained });
+    }
+    if (stepKind === 'wound') {
+      const target = resultObj.target || 4;
+      const critOn = resultObj.critOn || 6;
+      const isCrit = nextFace >= critOn;
+      const isWound = isCrit || (nextFace > 1 && nextFace >= target);
+      dice[dieIdx] = { face: nextFace, status: isCrit ? (cfg.devastating ? 'dev' : 'crit') : (isWound ? 'wound' : 'fail'), rerolled: true };
+      return summarizeWoundDice(dice, resultObj.autoWounds, { target, critOn, devastating: cfg.devastating });
+    }
+    if (stepKind === 'save') {
+      const target = resultObj.target || 4;
+      const saved = target <= 6 && nextFace >= target;
+      dice[dieIdx] = { face: nextFace, status: saved ? 'saved' : 'fail', rerolled: true };
+      return summarizeSaveDice(dice, resultObj.devWounds, { target, fnp: cfg.fnp, targetW: cfg.targetW, dmgExpr: cfg.damage }, rng);
+    }
+    return resultObj;
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  class FastRollerController {
+    constructor(opts) {
+      this.container = opts.container;
+      this.getArmyWeapons = opts.getArmyWeapons || (() => []);
+      this.onToast = opts.onToast || (() => {});
+      this.cfg = {
+        label: 'Custom Volley',
+        attacks: 20,
+        skill: 3,
+        S: 4,
+        T: 4,
+        ap: 1,
+        damage: '1',
+        sv: 3,
+        inv: '',
+        fnp: '',
+        targetW: 2,
+        critHitOn: 6,
+        antiOn: 6,
+        woundMod: 0,
+        hitReroll: 'none',
+        woundReroll: 'none',
+        torrent: false,
+        lethal: false,
+        sustained: 0,
+        devastating: false
+      };
+      this.hitRes = null;
+      this.woundRes = null;
+      this.saveRes = null;
+      this.cpSpent = 0;
+      this.sessionSlain = 0;
+      this._bindEvents();
+      this.render();
+    }
+
+    _playSfx(n) {
+      if (typeof window !== 'undefined' && window.W40K_SFX) {
+        window.W40K_SFX.unlock();
+        window.W40K_SFX.playDiceRoll(Math.min(10, Math.max(3, n)));
+      }
+    }
+
+    _bindEvents() {
+      if (!this.container) return;
+      this.container.addEventListener('change', (e) => {
+        if (e.target.id === 'selFrWeaponPreset') {
+          const idx = parseInt(e.target.value, 10);
+          const list = this.getArmyWeapons() || [];
+          const p = list[idx];
+          if (p) {
+            Object.assign(this.cfg, p);
+            this.hitRes = null;
+            this.woundRes = null;
+            this.saveRes = null;
+            this.render();
+            this.onToast(`🎲 Loaded ${p.label} into Tabletop Dice Tray!`);
+          }
+          return;
+        }
+        const k = e.target.dataset && e.target.dataset.frField;
+        if (k) {
+          this.cfg[k] = (k === 'damage' || k === 'hitReroll' || k === 'woundReroll' || k === 'inv' || k === 'fnp')
+            ? e.target.value
+            : Number(e.target.value);
+          this.render();
+        }
+      });
+
+      this.container.addEventListener('click', (e) => {
+        const tog = e.target.closest('[data-fr-toggle]');
+        if (tog) {
+          const k = tog.dataset.frToggle;
+          if (k === 'sustained') this.cfg.sustained = (this.cfg.sustained + 1) % 3;
+          else this.cfg[k] = !this.cfg[k];
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnFrRollHits')) {
+          this.hitRes = rollHitStep(this.cfg);
+          this.woundRes = null;
+          this.saveRes = null;
+          this._playSfx(this.cfg.attacks);
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnFrRollWounds')) {
+          if (!this.hitRes) this.hitRes = rollHitStep(this.cfg);
+          this.woundRes = rollWoundStep(this.hitRes.normalHits, this.hitRes.autoWounds, this.cfg);
+          this.saveRes = null;
+          this._playSfx(this.hitRes.normalHits);
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnFrRollSaves')) {
+          if (!this.hitRes) this.hitRes = rollHitStep(this.cfg);
+          if (!this.woundRes) this.woundRes = rollWoundStep(this.hitRes.normalHits, this.hitRes.autoWounds, this.cfg);
+          this.saveRes = rollSaveStep(this.woundRes.normalWounds, this.woundRes.devWounds, this.cfg);
+          this.sessionSlain += this.saveRes.modelsSlain;
+          this._playSfx(this.woundRes.normalWounds);
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnFrRollAll')) {
+          this.hitRes = rollHitStep(this.cfg);
+          this.woundRes = rollWoundStep(this.hitRes.normalHits, this.hitRes.autoWounds, this.cfg);
+          this.saveRes = rollSaveStep(this.woundRes.normalWounds, this.woundRes.devWounds, this.cfg);
+          this.sessionSlain += this.saveRes.modelsSlain;
+          this._playSfx(this.cfg.attacks);
+          this.render();
+          return;
+        }
+        const rrDie = e.target.closest('[data-fr-rr-step]');
+        if (rrDie) {
+          const st = rrDie.dataset.frRrStep;
+          const idx = parseInt(rrDie.dataset.frRrIdx, 10);
+          if (st === 'hit' && this.hitRes) {
+            this.hitRes = commandRerollDie('hit', this.hitRes, idx, this.cfg);
+            this.woundRes = null;
+            this.saveRes = null;
+          } else if (st === 'wound' && this.woundRes) {
+            this.woundRes = commandRerollDie('wound', this.woundRes, idx, this.cfg);
+            this.saveRes = null;
+          } else if (st === 'save' && this.saveRes) {
+            const prevSlain = this.saveRes.modelsSlain;
+            this.saveRes = commandRerollDie('save', this.saveRes, idx, this.cfg);
+            this.sessionSlain = Math.max(0, this.sessionSlain + (this.saveRes.modelsSlain - prevSlain));
+          }
+          this.cpSpent += 1;
+          this._playSfx(2);
+          this.render();
+          this.onToast('🎲 Spent 1 CP Command Re-roll on that die!');
+          return;
+        }
+        if (e.target.closest('#btnFrClear')) {
+          this.hitRes = null;
+          this.woundRes = null;
+          this.saveRes = null;
+          this.sessionSlain = 0;
+          this.cpSpent = 0;
+          this.render();
+        }
+      });
+    }
+
+    render() {
+      if (!this.container) return;
+      const c = this.cfg;
+      const presets = this.getArmyWeapons() || [];
+      const renderDiceChips = (step, dice) => dice.map((d, i) => `
+        <button type="button" class="fr-die fr-die-${d.status} ${d.rerolled ? 'is-rr' : ''}" data-fr-rr-step="${step}" data-fr-rr-idx="${i}" title="${d.status === 'fail' ? 'Tap to spend 1 CP Command Re-roll on this die!' : `Rolled ${d.face}${d.rerolled ? ' (Re-rolled)' : ''}`}">
+          ${d.face}${d.rerolled ? '<sup>↺</sup>' : ''}
+        </button>
+      `).join('');
+
+      this.container.innerHTML = `
+        <div class="fr-shell">
+          <div class="fr-top">
+            <div>
+              <strong>🎲 Live Tabletop Fast-Roll Dice Tray (Up to 120 D6!)</strong>
+              <span class="bf-audit-sub">Roll physical tabletop volleys fast on your phone. Tap any red failed die to spend a <strong>1 CP Command Re-roll</strong>!</span>
+            </div>
+            <div class="fr-session-pills">
+              <span class="sb-clock-pill">☠️ Session Slain: <strong>${this.sessionSlain}</strong></span>
+              <span class="sb-clock-pill">🎲 CP Re-rolls: <strong>${this.cpSpent}</strong></span>
+              <button type="button" id="btnFrClear" class="btn btn-xs">↺ Clear</button>
+            </div>
+          </div>
+
+          ${presets.length ? `
+            <div class="fr-preset-row">
+              <span class="sb-mini-lbl">🛡️ Load Weapon from Active Battle Forge Army:</span>
+              <select id="selFrWeaponPreset" class="ff-select ff-select-wide">
+                <option value="">Choose a configured squad weapon…</option>
+                ${presets.map((p, idx) => `<option value="${idx}">${esc(p.label)} (${p.attacks}A · ${p.skill}+ · S${p.S} · AP-${p.ap} · D${p.damage})</option>`).join('')}
+              </select>
+            </div>
+          ` : ''}
+
+          <div class="fr-inputs-grid">
+            <label><span>Attacks</span><input type="number" min="1" max="120" value="${c.attacks}" data-fr-field="attacks" /></label>
+            <label><span>BS / WS</span><select data-fr-field="skill">${[2,3,4,5,6].map((v) => `<option value="${v}" ${c.skill===v?'selected':''}>${v}+</option>`).join('')}</select></label>
+            <label><span>Strength (S)</span><input type="number" min="1" max="24" value="${c.S}" data-fr-field="S" /></label>
+            <label><span>Target T</span><input type="number" min="1" max="16" value="${c.T}" data-fr-field="T" /></label>
+            <label><span>AP</span><select data-fr-field="ap">${[0,1,2,3,4,5].map((v) => `<option value="${v}" ${c.ap===v?'selected':''}>-${v}</option>`).join('')}</select></label>
+            <label><span>Damage</span><select data-fr-field="damage">${['1','2','3','4','D3','D6','D6+1','D6+2','D3+3'].map((v) => `<option value="${v}" ${c.damage===v?'selected':''}>${v}</option>`).join('')}</select></label>
+            <label><span>Target Sv</span><select data-fr-field="sv">${[2,3,4,5,6,7].map((v) => `<option value="${v}" ${c.sv===v?'selected':''}>${v===7?'None':`${v}+`}</option>`).join('')}</select></label>
+            <label><span>Invuln</span><select data-fr-field="inv"><option value="" ${!c.inv?'selected':''}>None</option>${[3,4,5,6].map((v) => `<option value="${v}" ${String(c.inv)===String(v)?'selected':''}>${v}++</option>`).join('')}</select></label>
+            <label><span>Target W</span><input type="number" min="1" max="30" value="${c.targetW}" data-fr-field="targetW" /></label>
+            <label><span>FNP</span><select data-fr-field="fnp"><option value="" ${!c.fnp?'selected':''}>None</option>${[4,5,6].map((v) => `<option value="${v}" ${String(c.fnp)===String(v)?'selected':''}>${v}+++</option>`).join('')}</select></label>
+            <label><span>Hit RR</span><select data-fr-field="hitReroll"><option value="none" ${c.hitReroll==='none'?'selected':''}>None</option><option value="ones" ${c.hitReroll==='ones'?'selected':''}>RR 1s</option><option value="all" ${c.hitReroll==='all'?'selected':''}>RR All</option></select></label>
+            <label><span>Wound RR</span><select data-fr-field="woundReroll"><option value="none" ${c.woundReroll==='none'?'selected':''}>None</option><option value="ones" ${c.woundReroll==='ones'?'selected':''}>RR 1s</option><option value="all" ${c.woundReroll==='all'?'selected':''}>Twin-Linked</option></select></label>
+          </div>
+
+          <div class="fr-abilities-row">
+            <button type="button" class="toggle-chip ${c.torrent ? 'on' : ''}" data-fr-toggle="torrent"><span class="dot"></span> [TORRENT]</button>
+            <button type="button" class="toggle-chip ${c.lethal ? 'on' : ''}" data-fr-toggle="lethal"><span class="dot"></span> [LETHAL HITS]</button>
+            <button type="button" class="toggle-chip ${c.sustained > 0 ? 'on' : ''}" data-fr-toggle="sustained"><span class="dot"></span> [SUSTAINED HITS ${c.sustained || 0}]</button>
+            <button type="button" class="toggle-chip ${c.devastating ? 'on' : ''}" data-fr-toggle="devastating"><span class="dot"></span> [DEVASTATING WOUNDS]</button>
+          </div>
+
+          <div class="fr-action-row">
+            <button type="button" id="btnFrRollHits" class="btn btn-sm">🎲 1. Roll ${c.attacks} Hits (${c.torrent ? 'Auto' : `${c.skill}+`})</button>
+            <button type="button" id="btnFrRollWounds" class="btn btn-sm">🩸 2. Roll Wounds (${woundNeeded(c.S, c.T)}+)</button>
+            <button type="button" id="btnFrRollSaves" class="btn btn-sm">🛡️ 3. Roll Saves &amp; Damage</button>
+            <button type="button" id="btnFrRollAll" class="btn btn-sm btn-primary">⚡ Fast-Roll Entire Volley</button>
+          </div>
+
+          ${this.hitRes ? `
+            <div class="fr-stage-card">
+              <div class="fr-stage-head">
+                <strong>Step 1 · Hit Roll (${this.hitRes.dice.length} D6 · Need ${c.torrent ? 'Auto' : `${this.hitRes.target}+`})</strong>
+                <span class="mono"><strong>${this.hitRes.totalHits} Hits</strong>${this.hitRes.autoWounds ? ` (${this.hitRes.autoWounds} Auto-Wounds)` : ''}${this.hitRes.extraHits ? ` (+${this.hitRes.extraHits} Sustained)` : ''} · ${this.hitRes.misses} Miss</span>
+              </div>
+              <div class="fr-dice-tray">${renderDiceChips('hit', this.hitRes.dice)}</div>
+            </div>
+          ` : ''}
+
+          ${this.woundRes ? `
+            <div class="fr-stage-card">
+              <div class="fr-stage-head">
+                <strong>Step 2 · Wound Roll (${this.woundRes.dice.length} D6 · Need ${this.woundRes.target}+)</strong>
+                <span class="mono"><strong>${this.woundRes.totalWounds} Wounds</strong>${this.woundRes.devWounds ? ` (${this.woundRes.devWounds} Devastating!)` : ''}${this.woundRes.autoWounds ? ` (+${this.woundRes.autoWounds} Lethal)` : ''} · ${this.woundRes.fails} Fail</span>
+              </div>
+              <div class="fr-dice-tray">${renderDiceChips('wound', this.woundRes.dice)}</div>
+            </div>
+          ` : ''}
+
+          ${this.saveRes ? `
+            <div class="fr-stage-card fr-stage-result">
+              <div class="fr-stage-head">
+                <strong>Step 3 · Opponent Saves (${this.saveRes.dice.length} D6 · Need ${this.saveRes.target > 6 ? 'No Save' : `${this.saveRes.target}+`})</strong>
+                <span class="mono" style="color:var(--primary);"><strong>${this.saveRes.unsavedHits} Unsaved → ${this.saveRes.totalDamage} Damage · ${this.saveRes.modelsSlain} Model${this.saveRes.modelsSlain === 1 ? '' : 's'} Slain!</strong></span>
+              </div>
+              <div class="fr-dice-tray">${renderDiceChips('save', this.saveRes.dice)}</div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+  }
+
+  return {
+    rollHitStep,
+    rollWoundStep,
+    rollSaveStep,
+    commandRerollDie,
+    woundNeeded,
+    resolveDamageExpr,
+    FastRollerController
+  };
+}));

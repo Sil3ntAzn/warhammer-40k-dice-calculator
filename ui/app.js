@@ -3939,7 +3939,9 @@
       <div class="unit-hero">
         <div class="model-stage" style="border-color:${fCol}55">
           <span class="model-count-badge" title="${u.models} model${u.models > 1 ? 's' : ''}${(u.attachedLeaders || []).map((c) => ` + ${c.name}`).join('')}">${u.models}${(u.attachedLeaders || (u.attachedLeader ? [u.attachedLeader] : [])).length ? `×${(u.attachedLeaders || (u.attachedLeader ? [u.attachedLeader] : [])).map((c) => (c.isSupport ? '+✚1' : '+👑1')).join('')}` : (u.models === 1 ? ' MODEL' : ' MODELS')}</span>
-          ${MODELS.renderUnitModelSVG(u.modelKey, { status: 'intact', facing: 'right', customPhotoUrl: u.customPhotoUrl })}
+          ${MODELS.renderUnitModelSVG(u.modelKey, { status: 'intact', facing: 'right', customPhotoUrl: u.customPhotoUrl, unitId: u.id })}
+          <label class="mini-snap-btn" title="Snap or upload a photo of your real painted miniature (saved offline!)">📸<input type="file" accept="image/*" data-snap-photo-side="attacker" hidden /></label>
+          ${(u.customPhotoUrl || (MODELS.getCustomPhoto && MODELS.getCustomPhoto(u.id))) ? `<button type="button" class="mini-snap-clear" data-clear-snap-side="attacker" title="Revert to Official HD-2D Sprite">✕</button>` : ''}
           <span class="model-base-tag">${esc(u.baseSize || '32mm')} · ~${u.heightMm || (MODELS.MODEL_CATALOG[u.modelKey] && MODELS.MODEL_CATALOG[u.modelKey].heightMm) || 39}mm</span>
         </div>
         <div class="unit-meta">
@@ -4412,7 +4414,9 @@
       <div class="unit-hero">
         <div class="model-stage" style="border-color:${fCol}55">
           <span class="model-count-badge" title="${o.models} model${o.models > 1 ? 's' : ''}${(u.attachedLeaders || []).map((c) => ` + ${c.name}`).join('')}">${o.models}${(u.attachedLeaders || (u.attachedLeader ? [u.attachedLeader] : [])).length ? `×${(u.attachedLeaders || (u.attachedLeader ? [u.attachedLeader] : [])).map((c) => (c.isSupport ? '+✚1' : '+👑1')).join('')}` : (o.models === 1 ? ' MODEL' : ' MODELS')}</span>
-          ${MODELS.renderUnitModelSVG(u.modelKey, { status: 'intact', facing: 'left', customPhotoUrl: u.customPhotoUrl })}
+          ${MODELS.renderUnitModelSVG(u.modelKey, { status: 'intact', facing: 'left', customPhotoUrl: u.customPhotoUrl, unitId: u.id })}
+          <label class="mini-snap-btn" title="Snap or upload a photo of your real painted miniature (saved offline!)">📸<input type="file" accept="image/*" data-snap-photo-side="defender" hidden /></label>
+          ${(u.customPhotoUrl || (MODELS.getCustomPhoto && MODELS.getCustomPhoto(u.id))) ? `<button type="button" class="mini-snap-clear" data-clear-snap-side="defender" title="Revert to Official HD-2D Sprite">✕</button>` : ''}
           <span class="model-base-tag">${esc(u.baseSize || '32mm')} · ~${u.heightMm || (MODELS.MODEL_CATALOG[u.modelKey] && MODELS.MODEL_CATALOG[u.modelKey].heightMm) || 39}mm</span>
         </div>
         <div class="unit-meta">
@@ -5994,23 +5998,44 @@
         `${MODELS.renderUnitModelSVG(d.modelKey, { customPhotoUrl: d.customPhotoUrl })}<span class="model-base-tag">${esc(d.baseSize)}</span>`;
     });
 
+    const compressImageFileToDataUrl = (file, cb) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 320;
+          const sc = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.width * sc));
+          c.height = Math.max(1, Math.round(img.height * sc));
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          try { cb(c.toDataURL('image/webp', 0.86)); }
+          catch { cb(c.toDataURL('image/jpeg', 0.85)); }
+        };
+        img.onerror = () => cb(reader.result);
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
     const filePhoto = body.querySelector('#fileModelPhoto');
     if (filePhoto) {
       filePhoto.addEventListener('change', (e) => {
         const f = e.target.files[0];
         if (!f) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          d.customPhotoUrl = reader.result;
+        compressImageFileToDataUrl(f, (dataUrl) => {
+          d.customPhotoUrl = dataUrl;
+          if (MODELS && MODELS.setCustomPhoto) MODELS.setCustomPhoto(d.id, dataUrl);
           renderEditorBody();
-        };
-        reader.readAsDataURL(f);
+        });
       });
     }
     const btnClearPhoto = body.querySelector('#btnClearPhoto');
     if (btnClearPhoto) {
       btnClearPhoto.addEventListener('click', () => {
         delete d.customPhotoUrl;
+        if (MODELS && MODELS.clearCustomPhoto) MODELS.clearCustomPhoto(d.id);
         renderEditorBody();
       });
     }
@@ -7139,9 +7164,10 @@
       switchAppView('meta');
       return true;
     }
-    if (params.get('v') === 'scoreboard' || params.get('v') === 'map' || params.get('v') === 'history') {
+    if (params.get('v') === 'scoreboard' || params.get('v') === 'map' || params.get('v') === 'roller' || params.get('v') === 'history') {
       if (state.scoreboard) {
-        state.scoreboard.subView = params.get('v') === 'map' ? 'map' : (params.get('v') === 'history' ? 'history' : 'score');
+        const vv = params.get('v');
+        state.scoreboard.subView = vv === 'map' ? 'map' : (vv === 'roller' ? 'roller' : (vv === 'history' ? 'history' : 'score'));
       }
       switchAppView('scoreboard');
       return true;
@@ -7744,6 +7770,52 @@
       });
     });
 
+    // Quick Painted Miniature Camera / File Upload right on Unit A & Unit B Cards (v3.5.0)
+    document.addEventListener('change', (e) => {
+      const inp = e.target && e.target.matches && e.target.matches('[data-snap-photo-side]') ? e.target : null;
+      if (!inp || !inp.files || !inp.files[0]) return;
+      const side = inp.dataset.snapPhotoSide;
+      const u = side === 'attacker' ? state.attacker : state.defender;
+      if (!u) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 320;
+          const sc = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.width * sc));
+          c.height = Math.max(1, Math.round(img.height * sc));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          let dataUrl;
+          try { dataUrl = c.toDataURL('image/webp', 0.86); } catch { dataUrl = c.toDataURL('image/jpeg', 0.85); }
+          u.customPhotoUrl = dataUrl;
+          const catU = state.catalog.find((x) => x.id === u.id);
+          if (catU) catU.customPhotoUrl = dataUrl;
+          if (MODELS && MODELS.setCustomPhoto) MODELS.setCustomPhoto(u.id, dataUrl);
+          recomputeAndRender(false);
+          if (state.arena) state.arena.drawArena(performance.now() / 1000);
+          showToast(`📸 Saved your painted ${u.name} photo offline — now live in the Arena & Battle Forge!`);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(inp.files[0]);
+    });
+    document.addEventListener('click', (e) => {
+      const clr = e.target && e.target.closest && e.target.closest('[data-clear-snap-side]');
+      if (!clr) return;
+      const side = clr.dataset.clearSnapSide;
+      const u = side === 'attacker' ? state.attacker : state.defender;
+      if (!u) return;
+      delete u.customPhotoUrl;
+      const catU = state.catalog.find((x) => x.id === u.id);
+      if (catU) delete catU.customPhotoUrl;
+      if (MODELS && MODELS.clearCustomPhoto) MODELS.clearCustomPhoto(u.id);
+      recomputeAndRender(false);
+      if (state.arena) state.arena.drawArena(performance.now() / 1000);
+      showToast(`↺ Restored official HD-2D sprite for ${u.name}.`);
+    });
+
     // Arena Battlefield Biome Theme Selector (v3.0.0)
     const biomeSel = document.getElementById('selArenaBiome');
     if (biomeSel && state.arena) {
@@ -8112,6 +8184,17 @@
       getEnhancementCatalog: () => state.enhancementCatalog,
       onToast: showToast,
       onOpenImportExport: (army, allArmies) => openArmyImportExportModal(army, allArmies),
+      onLaunchMatchupDuel: (uA, mA, uB, mB) => {
+        state.attackerFilter = { faction: 'ALL', query: '' };
+        state.defenderFilter = { faction: 'ALL', query: '' };
+        loadAttacker(uA.id, false);
+        setAttackerModelCount(Math.max(1, Math.min(30, Number(mA) || uA.models || 1)));
+        loadDefender(uB.id, false);
+        state.options.defender.models = Math.max(1, Math.min(30, Number(mB) || uB.models || 1));
+        switchAppView('arena');
+        recomputeAndRender(true);
+        showToast(`⚔️ Matchup Heatmap Duel: ${state.attacker.models}× ${uA.name} vs ${state.options.defender.models}× ${uB.name}!`);
+      },
       onShareArmy: (army, url) => {
         shareUrlOrCopy(
           url,
@@ -8284,6 +8367,40 @@
             hasOmni12: absText.includes('within 12"') && (absText.includes('reinforcements') || absText.includes('omni-scrambler'))
           };
         }).filter(Boolean);
+      },
+      getArmyWeapons: () => {
+        if (!state.armyBuilder || typeof state.armyBuilder.getActiveArmy !== 'function') return [];
+        const army = state.armyBuilder.getActiveArmy();
+        if (!army || !Array.isArray(army.entries)) return [];
+        const catMap = new Map(state.catalog.map((u) => [u.id, u]));
+        const AB = window.W40K_ARMY_BUILDER;
+        const out = [];
+        for (const entry of army.entries) {
+          const baseU = catMap.get(entry.unitId);
+          if (!baseU) continue;
+          const cfg = AB && AB.buildConfiguredUnitForEntry ? AB.buildConfiguredUnitForEntry(entry, baseU, CODEX) : { unit: baseU };
+          const u = cfg.unit || baseU;
+          for (const w of (u.weapons || [])) {
+            if (!w || !w.active || !(Number(w.count) > 0)) continue;
+            const abIds = (w.abilities || []).map((a) => String(a.id || a).toUpperCase());
+            const susAb = (w.abilities || []).find((a) => String(a.id || a).toUpperCase() === 'SUSTAINED HITS');
+            const aPer = ENGINE.avgDiceExpr ? Math.round(ENGINE.avgDiceExpr(w.A)) : (parseInt(w.A, 10) || 1);
+            out.push({
+              label: `${entry.models}× ${u.name} — ${w.name}`,
+              attacks: Math.max(1, Math.min(120, Math.round(aPer * (Number(w.count) || 1)))),
+              skill: Math.max(2, Math.min(6, Number(w.skill) || 3)),
+              S: Number(w.S) || 4,
+              ap: Math.abs(Number(w.AP) || 0),
+              damage: String(w.D || '1'),
+              torrent: abIds.includes('TORRENT'),
+              lethal: abIds.includes('LETHAL HITS'),
+              sustained: susAb ? (Number(susAb.value) || 1) : 0,
+              devastating: abIds.includes('DEVASTATING WOUNDS'),
+              woundReroll: abIds.includes('TWIN-LINKED') ? 'all' : 'none'
+            });
+          }
+        }
+        return out;
       },
       getFactions: () => Object.keys(DATA.FACTION_META || {}).sort(),
       getFactionColor: (f) => factionColor(f),

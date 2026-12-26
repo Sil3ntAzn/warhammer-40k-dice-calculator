@@ -1961,9 +1961,15 @@
       this.getCatalog = opts.getCatalog;
       this.getEnhancementCatalog = opts.getEnhancementCatalog;
       this.onSendToArena = opts.onSendToArena;
+      this.onLaunchMatchupDuel = opts.onLaunchMatchupDuel || null;
       this.onShareArmy = opts.onShareArmy || null;
       this.onOpenImportExport = opts.onOpenImportExport || null;
       this.onToast = opts.onToast || (() => {});
+      this.auditOpen = false;
+      this.briefingOpen = false;
+      this.matchupOpen = false;
+      this.matchupEnemyKey = '';
+      this.matchupMode = 'both';
       this.CODEX = opts.codex || (typeof window !== 'undefined' ? window.W40K_CODEX : null);
       this.DATA = opts.data || (typeof window !== 'undefined' ? window.W40K_DATASHEETS : null);
       this.MODELS = opts.models || (typeof window !== 'undefined' ? window.W40K_MODELS : null);
@@ -2538,7 +2544,76 @@
           } else {
             this.auditOpen = !this.auditOpen;
           }
+          if (this.auditOpen) { this.briefingOpen = false; this.matchupOpen = false; }
           this.render();
+          return;
+        }
+        if (e.target.closest('#btnBfBriefing')) {
+          if (!army.entries.length) {
+            this.onToast('Add at least one unit to generate your Opponent Pre-Game Briefing Card.');
+            return;
+          }
+          if (this.subTab !== 'roster') {
+            this.subTab = 'roster';
+            this.briefingOpen = true;
+          } else {
+            this.briefingOpen = !this.briefingOpen;
+          }
+          if (this.briefingOpen) { this.auditOpen = false; this.matchupOpen = false; }
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnBfCopyBriefing')) {
+          const ENG = typeof window !== 'undefined' ? window.W40K_ENGINE : null;
+          if (ENG && ENG.generateOpponentBriefing && ENG.formatOpponentBriefingText) {
+            const items = this._buildConfiguredCombatItems(army);
+            const br = ENG.generateOpponentBriefing(items);
+            const dets = getSelectedDetachments(army, this.CODEX);
+            const val = validateArmy(army, catMap, this.CODEX);
+            const txt = ENG.formatOpponentBriefingText(br, {
+              armyName: army.name,
+              faction: army.faction,
+              detachment: dets.map((d) => d.name).join(' + '),
+              totalPts: val.totalPts
+            });
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+              navigator.clipboard.writeText(txt).then(() => this.onToast('🤝 Copied Opponent Pre-Game Briefing Card to clipboard!')).catch(() => {});
+            }
+          }
+          return;
+        }
+        if (e.target.closest('#btnBfMatchup')) {
+          if (!army.entries.length) {
+            this.onToast('Add at least one unit to run the Army-vs-Army Matchup Heatmap.');
+            return;
+          }
+          if (this.subTab !== 'roster') {
+            this.subTab = 'roster';
+            this.matchupOpen = true;
+          } else {
+            this.matchupOpen = !this.matchupOpen;
+          }
+          if (this.matchupOpen) { this.auditOpen = false; this.briefingOpen = false; }
+          this.render();
+          return;
+        }
+        const hmModeBtn = e.target.closest('[data-bf-hm-mode]');
+        if (hmModeBtn) {
+          this.matchupMode = hmModeBtn.dataset.bfHmMode;
+          this.render();
+          return;
+        }
+        const hmDuelCell = e.target.closest('[data-bf-hm-my]');
+        if (hmDuelCell && typeof this.onLaunchMatchupDuel === 'function') {
+          const myId = hmDuelCell.dataset.bfHmMy;
+          const myM = parseInt(hmDuelCell.dataset.bfHmMym, 10) || 1;
+          const enId = hmDuelCell.dataset.bfHmEn;
+          const enM = parseInt(hmDuelCell.dataset.bfHmEnm, 10) || 1;
+          const uA = catMap.get(myId);
+          const uB = catMap.get(enId);
+          if (uA && uB) {
+            this.onLaunchMatchupDuel(uA, myM, uB, enM);
+          }
           return;
         }
         if (e.target.closest('#btnBfPrintSheet')) {
@@ -2826,6 +2901,11 @@
       this.container.addEventListener('change', (e) => {
         const army = this.getActiveArmy();
 
+        if (e.target.id === 'selBfMatchupEnemy') {
+          this.matchupEnemyKey = e.target.value;
+          this.render();
+          return;
+        }
         if (e.target.id === 'selBfArmySwitch') {
           this.activeArmyId = e.target.value;
           this.browseFaction = null;
@@ -3245,7 +3325,7 @@
         const roleTitle = isDetGrantedBl
           ? `Granted BATTLELINE by ${blGrant.detachmentName} (${blGrant.ruleName}) — up to 6 units allowed!`
           : `Max ${copyInfo.max} cop${copyInfo.max === 1 ? 'y' : 'ies'} per army`;
-        const spriteUrl = this.MODELS ? this.MODELS.getSpriteUrl(u.modelKey, u.customPhotoUrl) : null;
+        const spriteUrl = this.MODELS ? this.MODELS.getSpriteUrl(u.modelKey, u.customPhotoUrl, u.id) : null;
         const inArmy = countMap.get(u.id) || 0;
         const qtyCls = inArmy > copyInfo.max ? 'over-cap' : (inArmy === copyInfo.max ? 'at-cap' : '');
         const isExternalFac = u.faction !== army.faction;
@@ -3313,9 +3393,8 @@
       }).join('') + (filtered.length > cap ? `<div class="empty-note">Showing first ${cap} of ${filtered.length} units — type in the search box above to filter all ${(this.getCatalog() || []).length.toLocaleString()} units instantly.</div>` : '');
     }
 
-  _renderArmyAuditHTML(army, validation) {
+    _buildConfiguredCombatItems(army) {
       const ENG = typeof window !== 'undefined' ? window.W40K_ENGINE : null;
-      if (!ENG || !ENG.auditArmyRoster || !army.entries.length) return '';
       const catMap = this._getCatalogMap();
       const selectedDets = getSelectedDetachments(army, this.CODEX);
       const detRules = selectedDets.flatMap((d) => (d.rules || []).filter((r) => r && r.combatEffect));
@@ -3329,7 +3408,7 @@
         const cfg = buildConfiguredUnitForEntry(entry, baseU, this.CODEX);
         let effU = cfg.unit || baseU;
         const attached = army.entries.filter((x) => x.attachedToEntryId === entry.entryId).map((x) => catMap.get(x.unitId)).filter(Boolean);
-        if (attached.length && ENG.buildAttachedUnit) {
+        if (attached.length && ENG && ENG.buildAttachedUnit) {
           effU = ENG.buildAttachedUnit(effU, attached, this.CODEX);
         }
         const enhIds = [entry.enhancementId, ...army.entries.filter((x) => x.attachedToEntryId === entry.entryId).map((x) => x.enhancementId)].filter(Boolean);
@@ -3341,9 +3420,206 @@
           options: { attacker: { enhancements: enhObjs, detachmentRules: detRules } }
         });
       }
+      return items;
+    }
+
+    _renderOpponentBriefingHTML(army, validation) {
+      const ENG = typeof window !== 'undefined' ? window.W40K_ENGINE : null;
+      if (!ENG || !ENG.generateOpponentBriefing || !army.entries.length) return '';
+      const items = this._buildConfiguredCombatItems(army);
+      const br = ENG.generateOpponentBriefing(items);
+      const g = br.gotchas;
+      const cards = [
+        ['⚡ Fights First', g.fightsFirst],
+        ['☠️ Fight on Death', g.fightOnDeath],
+        ['🎯 Infiltrators', g.infiltrators],
+        ['🏃 Scouts Move', g.scouts],
+        ['🛰️ Deep Strike', g.deepStrike],
+        ['👁️ Lone Operative', g.loneOperative],
+        ['💨 Stealth', g.stealth],
+        ['🔥 Torrent Overwatch', g.overwatchTorrent],
+        ['💥 Deadly Demise', g.deadlyDemise],
+        ['💚 Feel No Pain', g.feelNoPain],
+        ['🔄 Regeneration', g.regeneration]
+      ].filter(([, arr]) => arr && arr.length);
+
+      return `
+        <div class="bf-audit-panel bf-briefing-panel">
+          <div class="bf-audit-head">
+            <div>
+              <strong>🤝 Pre-Game Opponent Briefing &amp; "Gotcha" Sportsmanship Card (${br.totalGotchaFlags} Flag${br.totalGotchaFlags === 1 ? '' : 's'})</strong>
+              <span class="bf-audit-sub">Hand or text this summary to your opponent before Turn 1 so nobody gets blindsided!</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" id="btnBfCopyBriefing" class="btn btn-xs btn-primary">📋 Copy Briefing Text</button>
+              <button type="button" id="btnBfBriefing" class="btn btn-xs">✕ Close</button>
+            </div>
+          </div>
+          ${cards.length ? `
+            <div class="bf-gotcha-grid">
+              ${cards.map(([title, list]) => `
+                <div class="bf-gotcha-card">
+                  <div class="bf-gotcha-title">${esc(title)}</div>
+                  <div class="bf-gotcha-list">${list.map((x) => `<span>${esc(x)}</span>`).join('')}</div>
+                </div>
+              `).join('')}
+            </div>
+          ` : `<div class="bf-audit-note ok">✅ Clean straightforward datasheet army — zero hidden Fights First / Lone Op / Infiltrate gotchas!</div>`}
+          <div class="bench-table-wrap">
+            <table class="bench-table">
+              <thead><tr><th>Unit</th><th>Move</th><th>Shoot Threat (M+Gun)</th><th>Max Charge (M+12")</th><th>Save / Inv</th><th>Total OC</th></tr></thead>
+              <tbody>
+                ${br.threatTable.map((r) => `
+                  <tr>
+                    <td><strong>${r.models}× ${esc(r.name)}</strong></td>
+                    <td class="mono">${r.moveIn}"</td>
+                    <td class="mono">${r.shootThreatIn ? `${r.shootThreatIn}"${r.hasAssault ? ' (+Adv)' : ''}` : 'Melee Only'}</td>
+                    <td class="mono">${r.chargeThreatIn}"</td>
+                    <td class="mono">${esc(r.sv)} / ${esc(r.inv)}</td>
+                    <td class="mono"><strong>${r.oc}</strong></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    _renderMatchupMatrixHTML(army) {
+      const ENG = typeof window !== 'undefined' ? window.W40K_ENGINE : null;
+      if (!ENG || !ENG.computeArmyMatchupMatrix || !army.entries.length) return '';
+      const catMap = this._getCatalogMap();
+      const catalog = this.getCatalog() || [];
+      const gtLists = (typeof window !== 'undefined' && window.W40K_META_LISTS && Array.isArray(window.W40K_META_LISTS.LISTS))
+        ? window.W40K_META_LISTS.LISTS : [];
+
+      const otherSaved = this.armies.filter((a) => a.id !== army.id && a.entries && a.entries.length > 0);
+      const gtChoices = gtLists.slice(0, 60);
+      if (!this.matchupEnemyKey) {
+        if (otherSaved.length) this.matchupEnemyKey = `saved::${otherSaved[0].id}`;
+        else if (gtChoices.length) this.matchupEnemyKey = `gt::${gtChoices[0].id}`;
+        else this.matchupEnemyKey = `saved::${army.id}`;
+      }
+
+      let enemyLabel = 'Opponent Army';
+      let enemyItems = [];
+      if (this.matchupEnemyKey.startsWith('saved::')) {
+        const sid = this.matchupEnemyKey.slice(7);
+        const oppArmy = this.armies.find((a) => a.id === sid) || army;
+        enemyLabel = `${oppArmy.name} (${oppArmy.faction})`;
+        enemyItems = this._buildConfiguredCombatItems(oppArmy);
+      } else if (this.matchupEnemyKey.startsWith('gt::')) {
+        const gid = this.matchupEnemyKey.slice(4);
+        const gt = gtLists.find((l) => l.id === gid) || gtChoices[0];
+        if (gt) {
+          enemyLabel = `${gt.faction} · ${gt.detachment || 'GT List'} (${gt.player || 'Top Finish'})`;
+          for (const row of (gt.units || [])) {
+            const nmLow = String(row.name || '').toLowerCase();
+            const found = catalog.find((u) => u.faction === gt.faction && u.name.toLowerCase() === nmLow)
+              || catalog.find((u) => u.name.toLowerCase() === nmLow);
+            if (found) {
+              const cloneU = JSON.parse(JSON.stringify(found));
+              if (row.models && row.models > 0) cloneU.models = row.models;
+              enemyItems.push({ unit: cloneU, pts: Number(row.pts) || Number(found.pts) || 100 });
+            }
+          }
+        }
+      }
+
+      const myItems = this._buildConfiguredCombatItems(army);
+      const mat = ENG.computeArmyMatchupMatrix(myItems, enemyItems, { mode: this.matchupMode, trials: 200, maxUnits: 7 });
+
+      return `
+        <div class="bf-audit-panel bf-matchup-panel">
+          <div class="bf-audit-head">
+            <div>
+              <strong>⚔️ Army-vs-Army Matchup Heatmap (Click Any Cell → Live HD-2D Arena Duel!)</strong>
+              <span class="bf-audit-sub">Compare your top combat squads against any saved army or Top-Finish GT list.</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="preset-pill ${this.matchupMode === 'shooting' ? 'active-pill' : ''}" data-bf-hm-mode="shooting">🎯 Shoot</button>
+              <button type="button" class="preset-pill ${this.matchupMode === 'fighting' ? 'active-pill' : ''}" data-bf-hm-mode="fighting">⚔️ Fight</button>
+              <button type="button" class="preset-pill ${this.matchupMode === 'both' ? 'active-pill' : ''}" data-bf-hm-mode="both">💥 Both</button>
+              <button type="button" id="btnBfMatchup" class="btn btn-xs">✕ Close</button>
+            </div>
+          </div>
+
+          <div class="ff-controls">
+            <span class="ff-lbl">Opponent List:</span>
+            <select id="selBfMatchupEnemy" class="ff-select ff-select-wide" aria-label="Choose Opponent Army for Matchup Heatmap">
+              <optgroup label="🛡️ Saved Battle Forge Armies">
+                ${this.armies.filter((a) => a.entries && a.entries.length).map((a) => `<option value="saved::${esc(a.id)}" ${this.matchupEnemyKey === `saved::${a.id}` ? 'selected' : ''}>${esc(a.name)} (${esc(a.faction)} · ${a.entries.length} units)${a.id === army.id ? ' [Mirror]' : ''}</option>`).join('')}
+              </optgroup>
+              ${gtChoices.length ? `
+                <optgroup label="🏆 Top-Finish GT Tournament Lists (${gtChoices.length})">
+                  ${gtChoices.map((g) => `<option value="gt::${esc(g.id)}" ${this.matchupEnemyKey === `gt::${g.id}` ? 'selected' : ''}>${esc(g.faction)} — ${esc(g.detachment || 'GT')} (${esc(g.event || g.player || 'GT')})</option>`).join('')}
+                </optgroup>
+              ` : ''}
+            </select>
+          </div>
+
+          ${mat.topThreats.length ? `
+            <div class="bf-audit-mvps">
+              <span class="sb-mini-lbl">⚠️ Biggest Enemy Threats in ${esc(enemyLabel)}:</span>
+              ${mat.topThreats.map((t, i) => `<span class="bf-threat-pill">#${i + 1} ${t.unit.models}× ${esc(t.unit.name)} (~${Math.round(t.avgPtsThreat)} pts avg kill)</span>`).join('')}
+            </div>
+          ` : ''}
+
+          ${mat.myUnits.length && mat.enemyUnits.length ? `
+            <div class="bench-table-wrap">
+              <table class="bench-table bf-hm-table">
+                <thead>
+                  <tr>
+                    <th>Your Squad ↓ vs Enemy →</th>
+                    ${mat.enemyUnits.map((eu) => `<th>${eu.models}× ${esc(eu.name.length > 16 ? eu.name.slice(0, 15) + '…' : eu.name)}<div class="bench-sub">${eu.pts} pts</div></th>`).join('')}
+                  </tr>
+                </thead>
+                <tbody>
+                  ${mat.myUnits.map((mu, r) => {
+                    const bestCol = mat.bestTargets[r] ? mat.bestTargets[r].enemyIdx : -1;
+                    return `
+                      <tr>
+                        <td><strong>${mu.models}× ${esc(mu.name)}</strong><div class="bench-sub">${mu.pts} pts</div></td>
+                        ${mat.cells[r].map((cell, c) => {
+                          const eu = mat.enemyUnits[c];
+                          const heatCls = cell.efficiency >= 0.85 ? 'hm-great' : (cell.efficiency >= 0.45 ? 'hm-ok' : 'hm-low');
+                          const isBest = c === bestCol;
+                          return `
+                            <td class="bf-hm-cell ${heatCls} ${isBest ? 'hm-best' : ''}" data-bf-hm-my="${esc(mu.id)}" data-bf-hm-mym="${mu.models}" data-bf-hm-en="${esc(eu.id)}" data-bf-hm-enm="${eu.models}" title="Click to duel ${mu.models}× ${esc(mu.name)} vs ${eu.models}× ${esc(eu.name)} live in the HD-2D Arena!">
+                              <div class="hm-val">${Math.round(cell.dmgPct)}%${isBest ? ' ★' : ''}</div>
+                              <div class="hm-sub">${cell.meanDmg.toFixed(1)}W · ${cell.efficiency.toFixed(2)}×</div>
+                            </td>
+                          `;
+                        }).join('')}
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : `<div class="empty-note">Could not match enemy units for heatmap.</div>`}
+        </div>
+      `;
+    }
+
+  _renderArmyAuditHTML(army, validation) {
+      const ENG = typeof window !== 'undefined' ? window.W40K_ENGINE : null;
+      if (!ENG || !ENG.auditArmyRoster || !army.entries.length) return '';
+      const items = this._buildConfiguredCombatItems(army);
       const audit = ENG.auditArmyRoster(items, { battlePtsLimit: validation.limit, mode: 'both', trials: 500 });
       const resPct = Math.min(100, Math.round((audit.deepStrikePts / Math.max(1, audit.maxReservesPts)) * 100));
       const pList = [audit.pillars.antiInfantry, audit.pillars.antiElite, audit.pillars.antiTank];
+      const ownedCounts = {};
+      for (const e of army.entries) ownedCounts[e.unitId] = (ownedCounts[e.unitId] || 0) + 1;
+      const P = typeof window !== 'undefined' ? window.W40K_PRICES : null;
+      const rec = ENG.recommendRosterUpgrades ? ENG.recommendRosterUpgrades(audit, this.getCatalog(), {
+        faction: army.faction,
+        remainingPts: Math.max(0, validation.limit - validation.totalPts),
+        ownedCounts,
+        getPriceFn: P ? ((u, m) => P.getUnitPrice(u, m)) : null,
+        limit: 4
+      }) : null;
       return `
         <div class="bf-audit-panel">
           <div class="bf-audit-head">
@@ -3364,7 +3640,7 @@
               <div class="bf-pillar-card p-${p.status}">
                 <div class="bf-pillar-top">
                   <span>${esc(p.label)}</span>
-                  <span class="bf-pillar-grade">${p.grade} · ${esc(p.label === 'Anti-Armor (T12 Tank / Knight)' ? p.label.split(' ')[0] : '')} ${esc(p.status === 'strong' ? 'Strong' : (p.status === 'good' ? 'Solid' : (p.status === 'warn' ? 'Thin' : 'Gap')))}</span>
+                  <span class="bf-pillar-grade">${p.grade} · ${esc(p.status === 'strong' ? 'Strong' : (p.status === 'good' ? 'Solid' : (p.status === 'warn' ? 'Thin' : 'Gap')))}</span>
                 </div>
                 <div class="bf-pillar-val"><strong>${p.scoreDmg.toFixed(1)}</strong> avg W/turn</div>
               </div>
@@ -3374,6 +3650,28 @@
             <div class="bf-audit-notes">
               ${audit.warnings.map((w) => `<div class="bf-audit-note warn">⚠️ ${esc(w)}</div>`).join('')}
               ${audit.strengths.map((s) => `<div class="bf-audit-note ok">✅ ${esc(s)}</div>`).join('')}
+            </div>
+          ` : ''}
+          ${rec && rec.recommendations.length ? `
+            <div class="bf-rec-box">
+              <div class="bf-rec-head">
+                <strong>🧠 Smart Upgrade Recommender · Fix ${esc(rec.focusLabel)} (Under ${rec.budgetCap} pts${rec.usingFallbackBudget ? ' · swap suggestion' : ' remaining'})</strong>
+              </div>
+              <div class="bf-rec-grid">
+                ${rec.recommendations.map((r) => `
+                  <div class="bf-rec-card">
+                    <div class="bf-rec-top">
+                      <strong>${r.unit.models}× ${esc(r.unit.name)}</strong>
+                      <span class="mono">${r.pts} pts${r.priceUsd ? ` · ${P ? P.formatUsd(r.priceUsd) : `$${r.priceUsd.toFixed(0)}`}` : ''}</span>
+                    </div>
+                    <div class="bf-rec-reason">${esc(r.reason)}${r.dmgPer10Usd ? ` · ${r.dmgPer10Usd.toFixed(1)} W/\$10` : ''}</div>
+                    <div class="bf-rec-foot">
+                      <button type="button" class="btn btn-xs btn-primary" data-bf-add-unit="${esc(r.unit.id)}">＋ Add to Army</button>
+                      ${r.priceUrl ? `<a href="${esc(r.priceUrl)}" target="_blank" rel="noopener noreferrer" class="th-ext-link">ThriftHammer ↗</a>` : ''}
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
             </div>
           ` : ''}
           <div class="bench-table-wrap">
@@ -3465,7 +3763,7 @@
                 const wgRule = (getEngine() && getEngine().getUnitWargearRules) ? getEngine().getUnitWargearRules(this.CODEX, u) : null;
                 const wgActionOpts = ((wgRule && wgRule.o) || []).filter((o) => o && o.k !== 'note');
                 const totalPts = computeEntryPoints(e, u, this.CODEX, selectedDets);
-                const spriteUrl = this.MODELS ? this.MODELS.getSpriteUrl(u.modelKey, u.customPhotoUrl) : null;
+                const spriteUrl = this.MODELS ? this.MODELS.getSpriteUrl(u.modelKey, u.customPhotoUrl, u.id) : null;
                 const isChar = g.key === 'character';
                 const canBeWarlord = isChar || (hasHoundpackLance(selectedDets) && isUnitWarDog(u));
                 const rcBlGrant = getUnitBattlelineGrant(u, selectedDets, army, catMap);
@@ -3637,7 +3935,7 @@
                         ${myAttachedLeaders.map((le) => {
                           const lu = catMap.get(le.unitId);
                           if (!lu) return '';
-                          const lSpr = this.MODELS ? this.MODELS.getSpriteUrl(lu.modelKey, lu.customPhotoUrl) : null;
+                          const lSpr = this.MODELS ? this.MODELS.getSpriteUrl(lu.modelKey, lu.customPhotoUrl, lu.id) : null;
                           const lRule = findLeaderRule(this.CODEX, lu);
                           const lIsSup = Boolean(lRule && (lRule.isSupport || lRule.canCoLead || lRule.role === 'support'));
                           const lAbils = (lRule && lRule.abilities && lRule.abilities.length) ? lRule.abilities : ((lRule && lRule.leadBuffs) || []);
@@ -4768,6 +5066,8 @@
                     `;
                   })()}
                   ${this.auditOpen ? this._renderArmyAuditHTML(army, validation) : ''}
+                  ${this.briefingOpen ? this._renderOpponentBriefingHTML(army, validation) : ''}
+                  ${this.matchupOpen ? this._renderMatchupMatrixHTML(army) : ''}
                   <div class="bf-roster-scroll">
                     ${this._renderRosterPaneHTML(army, validation)}
                   </div>
@@ -4790,7 +5090,9 @@
                 <button type="button" id="btnBfImportExport" class="btn btn-sm" title="Import or Export armies as JSON, Backup Bundle, Share Link, or 40K App Text">⇅ Import / Export</button>
                 <button type="button" id="btnBfShareArmy" class="btn btn-sm" title="Share a direct phone-ready link to this army roster">🔗 Share</button>
                 <button type="button" id="btnBfExportList" class="btn btn-sm" title="Quick-copy official Warhammer 40K App formatted text list">📋 Copy List</button>
-                <button type="button" id="btnBfAuditArmy" class="btn btn-sm ${this.auditOpen ? 'btn-primary' : ''}" title="Run a Whole-Army Lethality, Anti-Tank vs Anti-Horde, OC/Wounds &amp; Reserves Audit across all 7 canonical 40K profiles">📊 Audit Army</button>
+                <button type="button" id="btnBfAuditArmy" class="btn btn-sm ${this.auditOpen ? 'btn-primary' : ''}" title="Run a Whole-Army Lethality, Anti-Tank vs Anti-Horde, OC/Wounds, Reserves &amp; Smart ThriftHammer Upgrade Audit">📊 Audit Army</button>
+                <button type="button" id="btnBfMatchup" class="btn btn-sm ${this.matchupOpen ? 'btn-primary' : ''}" title="Pit your army against another saved army or any of the 226 GT Lists in a Unit-vs-Unit Matchup Heatmap">⚔️ Matchup Heatmap</button>
+                <button type="button" id="btnBfBriefing" class="btn btn-sm ${this.briefingOpen ? 'btn-primary' : ''}" title="Generate a Pre-Game Opponent Briefing &amp; Gotcha Card (Fights First, Lone Op, Infiltrators, Scouts, Overwatch &amp; Threat Ranges)">🤝 Briefing</button>
                 <button type="button" id="btnBfPrintSheet" class="btn btn-sm" title="Print or Save PDF of a clean 1-page Tabletop Game-Day Army &amp; Stratagem Cheat Sheet">🖨️ Print / PDF</button>
                 <button type="button" id="btnBfDeleteArmy" class="btn btn-sm bf-rm-btn" title="${this.armies.length > 1 ? 'Delete current army' : 'Clear all units'}">🗑</button>
               </div>

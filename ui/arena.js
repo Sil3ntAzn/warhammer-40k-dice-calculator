@@ -626,8 +626,8 @@
       }
 
       // Preload HD-2D sprite bitmaps
-      this.MODELS.getModelSprite(unitA.modelKey, unitA.customPhotoUrl);
-      this.MODELS.getModelSprite(unitB.modelKey, unitB.customPhotoUrl);
+      this.MODELS.getModelSprite(unitA.modelKey, unitA.customPhotoUrl, null, unitA.id);
+      this.MODELS.getModelSprite(unitB.modelKey, unitB.customPhotoUrl, null, unitB.id);
 
       this.resetToStart();
       if (autoPlay && timeline && timeline.events.length > 0) {
@@ -2479,7 +2479,7 @@
 
     drawSquadSide(ctx, W, H, time, side, unit, disp, factionColor) {
       const isA = side === 'A';
-      const sprite = this.MODELS.getModelSprite(unit.modelKey, unit.customPhotoUrl);
+      const sprite = this.MODELS.getModelSprite(unit.modelKey, unit.customPhotoUrl, null, unit.id);
       const meta = this.MODELS.MODEL_CATALOG[unit.modelKey] || { heightMm: 39 };
       const otherUnit = isA ? this.unitB : this.unitA;
       const otherMeta = this.MODELS.MODEL_CATALOG[otherUnit.modelKey] || { heightMm: 39 };
@@ -2505,7 +2505,7 @@
 
       // Preload every attached Leader / Support character's dedicated HD-2D sprite & proportional size!
       const charRenderList = attachedChars.map((c) => {
-        const spr = this.MODELS.getModelSprite(c.modelKey, c.customPhotoUrl);
+        const spr = this.MODELS.getModelSprite(c.modelKey, c.customPhotoUrl, null, c.id);
         const cMeta = this.MODELS.MODEL_CATALOG[c.modelKey] || { heightMm: 42 };
         return { char: c, sprite: spr, heightMm: c.heightMm || cMeta.heightMm || 44 };
       });

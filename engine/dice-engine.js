@@ -5776,6 +5776,320 @@
     };
   }
 
+  // =========================================================================
+  // PRE-GAME OPPONENT BRIEFING / GOTCHA CARD GENERATOR (v3.5.0)
+  // =========================================================================
+  function generateOpponentBriefing(items) {
+    const list = (items || []).filter((it) => it && it.unit);
+    const gotchas = {
+      fightsFirst: [],
+      infiltrators: [],
+      scouts: [],
+      deepStrike: [],
+      loneOperative: [],
+      stealth: [],
+      deadlyDemise: [],
+      fightOnDeath: [],
+      overwatchTorrent: [],
+      feelNoPain: [],
+      regeneration: []
+    };
+    const threatTable = [];
+
+    for (const it of list) {
+      const u = it.unit;
+      const lbl = `${u.models || 1}× ${u.name}`;
+      const coreAbs = (u.coreAbilities || []).map((a) => String(a));
+      const coreLow = coreAbs.map((a) => a.toLowerCase());
+      const allAbText = (u.abilities || []).map((a) => `${a.name || ''} ${a.description || ''}`).join(' ').toLowerCase();
+
+      if (coreLow.some((a) => a.includes('fights first')) || allAbText.includes('fights first')) gotchas.fightsFirst.push(lbl);
+      if (coreLow.some((a) => a.includes('infiltrators'))) gotchas.infiltrators.push(lbl);
+      const scoutTag = coreAbs.find((a) => /scouts/i.test(a));
+      if (scoutTag) gotchas.scouts.push(`${lbl} (${scoutTag})`);
+      if (coreLow.some((a) => a.includes('deep strike'))) gotchas.deepStrike.push(lbl);
+      const loRange = getLoneOperativeRange(u);
+      if (loRange > 0) gotchas.loneOperative.push(`${lbl} (${loRange}")`);
+      if (coreLow.some((a) => a.includes('stealth'))) gotchas.stealth.push(lbl);
+      const ddExpr = getDeadlyDemiseExpr(u);
+      if (ddExpr) gotchas.deadlyDemise.push(`${lbl} (DD ${ddExpr})`);
+      const fnpTag = coreAbs.find((a) => /feel no pain/i.test(a));
+      if (fnpTag) gotchas.feelNoPain.push(`${lbl} (${fnpTag})`);
+      if ((u.abilities || []).some((a) => a && a.effect && a.effect.fightOnDeathOn) || /fight on death|not fought this phase.*do not remove/i.test(allAbText)) {
+        gotchas.fightOnDeath.push(lbl);
+      }
+      const regen = getBetweenRoundRegenInfo(u, { regenMode: 'auto' });
+      if (regen) gotchas.regeneration.push(`${lbl} (${regen.label})`);
+
+      const activeWeapons = (u.weapons || []).filter((w) => w && w.active && (Number(w.count) || 0) > 0);
+      const torrentW = activeWeapons.filter((w) => w.phase === 'shooting' && (w.abilities || []).some((a) => String(a.id || a).toUpperCase() === 'TORRENT'));
+      if (torrentW.length) {
+        gotchas.overwatchTorrent.push(`${lbl}: ${torrentW.map((w) => `${w.count}× ${w.name} (${w.A} auto-hits, ${w.range})`).join(', ')}`);
+      }
+
+      const moveIn = parseInt(String((u.stats && u.stats.M) || '6').replace(/[^0-9]/g, ''), 10) || 6;
+      const maxGunIn = activeWeapons.filter((w) => w.phase === 'shooting').reduce((mx, w) => Math.max(mx, parseWeaponRangeInches(w.range)), 0);
+      const hasAssault = activeWeapons.some((w) => w.phase === 'shooting' && (w.abilities || []).some((a) => String(a.id || a).toUpperCase() === 'ASSAULT'));
+      threatTable.push({
+        id: u.id,
+        name: u.name,
+        models: u.models || 1,
+        pts: Number(it.pts != null ? it.pts : u.pts) || 0,
+        moveIn,
+        maxGunIn,
+        shootThreatIn: maxGunIn > 0 ? moveIn + maxGunIn : 0,
+        chargeThreatIn: moveIn + 12,
+        hasAssault,
+        inv: u.stats && u.stats.Inv ? `${u.stats.Inv}++` : '—',
+        sv: u.stats && u.stats.Sv ? `${u.stats.Sv}+` : '—',
+        oc: (Number(u.stats && u.stats.OC) || 0) * (Number(u.models) || 1)
+      });
+    }
+
+    threatTable.sort((a, b) => b.shootThreatIn - a.shootThreatIn);
+    const totalGotchaFlags = Object.values(gotchas).reduce((s, arr) => s + arr.length, 0);
+    return { unitCount: list.length, totalGotchaFlags, gotchas, threatTable };
+  }
+
+  function formatOpponentBriefingText(briefing, meta) {
+    const m = meta || {};
+    const g = (briefing && briefing.gotchas) || {};
+    const lines = [
+      `🤝 PRE-GAME OPPONENT BRIEFING & GOTCHA CARD (11th Edition)`,
+      `Army: ${m.armyName || 'My Army'} (${m.faction || 'Warhammer 40K'}${m.detachment ? ` — ${m.detachment}` : ''}) · ${m.totalPts || 0} pts`,
+      ''
+    ];
+    const addSec = (emoji, title, arr) => {
+      if (arr && arr.length) lines.push(`${emoji} ${title}: ${arr.join(' · ')}`);
+    };
+    addSec('⚡', 'Fights First', g.fightsFirst);
+    addSec('☠️', 'Fight on Death', g.fightOnDeath);
+    addSec('🎯', 'Infiltrators', g.infiltrators);
+    addSec('🏃', 'Scouts Pre-Game Move', g.scouts);
+    addSec('🛰️', 'Deep Strike Reserves', g.deepStrike);
+    addSec('👁️', 'Lone Operative', g.loneOperative);
+    addSec('💨', 'Stealth', g.stealth);
+    addSec('🔥', 'Overwatch Torrent Auto-Hits', g.overwatchTorrent);
+    addSec('💥', 'Deadly Demise Explosions', g.deadlyDemise);
+    addSec('💚', 'Feel No Pain', g.feelNoPain);
+    addSec('🔄', 'Regeneration / Reanimation', g.regeneration);
+    if (briefing && briefing.threatTable && briefing.threatTable.length) {
+      lines.push('', '📏 Unit Threat Ranges (Move / Shoot Threat / Max Charge):');
+      for (const r of briefing.threatTable) {
+        lines.push(`  • ${r.models}× ${r.name}: M ${r.moveIn}" · Shoot ${r.shootThreatIn ? `${r.shootThreatIn}"` : 'Melee'} · Max Charge ${r.chargeThreatIn}" · Sv ${r.sv} / Inv ${r.inv} · OC ${r.oc}`);
+      }
+    }
+    return lines.join('\n');
+  }
+
+  // =========================================================================
+  // ARMY-VS-ARMY UNIT MATCHUP HEATMAP MATRIX (v3.5.0)
+  // =========================================================================
+  function computeArmyMatchupMatrix(myItems, enemyItems, opts) {
+    const o = opts || {};
+    const mode = (o.mode === 'shooting' || o.mode === 'fighting') ? o.mode : 'both';
+    const trials = Math.max(150, Math.min(800, Number(o.trials) || 250));
+    const maxUnits = Math.max(3, Math.min(10, Number(o.maxUnits) || 8));
+
+    const prep = (arr) => (arr || [])
+      .filter((it) => it && it.unit)
+      .slice()
+      .sort((a, b) => (Number(b.pts || b.unit.pts) || 0) - (Number(a.pts || a.unit.pts) || 0))
+      .slice(0, maxUnits);
+
+    const mine = prep(myItems);
+    const foes = prep(enemyItems);
+    if (!mine.length || !foes.length) return { myUnits: [], enemyUnits: [], cells: [], bestTargets: [], topThreats: [] };
+
+    const cells = [];
+    const bestTargets = [];
+    const enemyDangerAcc = foes.map(() => 0);
+
+    for (let r = 0; r < mine.length; r++) {
+      const mIt = mine[r];
+      const row = [];
+      let bestCol = 0;
+      let bestScore = -1;
+      const myPts = Math.max(1, Number(mIt.pts != null ? mIt.pts : mIt.unit.pts) || 100);
+
+      for (let c = 0; c < foes.length; c++) {
+        const fIt = foes[c];
+        const fPts = Math.max(1, Number(fIt.pts != null ? fIt.pts : fIt.unit.pts) || 100);
+        const sim = simulateCombat({
+          attacker: mIt.unit,
+          defender: fIt.unit,
+          mode,
+          trials,
+          seed: 70000 + r * 97 + c * 13,
+          options: {
+            attacker: (mIt.options && mIt.options.attacker) || {},
+            defender: { models: fIt.unit.models || 1, ...((fIt.options && fIt.options.defender) || {}) }
+          }
+        });
+        const meanDmg = sim.summary.meanDmg;
+        const maxHp = Math.max(1, sim.maxTotalHp);
+        const dmgPct = Math.min(100, (meanDmg / maxHp) * 100);
+        const wipeProb = sim.summary.wipeProb;
+        const ptsKilled = sim.startModels > 1 ? (sim.summary.meanSlain / sim.startModels) * fPts : (Math.min(1, meanDmg / maxHp) * fPts);
+        const efficiency = ptsKilled / myPts;
+        row.push({ meanDmg, maxHp, dmgPct, meanSlain: sim.summary.meanSlain, startModels: sim.startModels, wipeProb, ptsKilled, efficiency });
+        if (efficiency > bestScore) {
+          bestScore = efficiency;
+          bestCol = c;
+        }
+      }
+      cells.push(row);
+      bestTargets.push({ myIdx: r, enemyIdx: bestCol, efficiency: bestScore, wipeProb: row[bestCol].wipeProb, dmgPct: row[bestCol].dmgPct });
+    }
+
+    // Estimate enemy top threats by checking each foe against our top 3 most expensive units
+    const topMine = mine.slice(0, Math.min(3, mine.length));
+    for (let c = 0; c < foes.length; c++) {
+      const fIt = foes[c];
+      let sumEff = 0;
+      for (let r = 0; r < topMine.length; r++) {
+        const mIt = topMine[r];
+        const mPts = Math.max(1, Number(mIt.pts != null ? mIt.pts : mIt.unit.pts) || 100);
+        const sim = simulateCombat({
+          attacker: fIt.unit,
+          defender: mIt.unit,
+          mode,
+          trials: 160,
+          seed: 75000 + c * 53 + r * 7,
+          options: { defender: { models: mIt.unit.models || 1 } }
+        });
+        const maxHp = Math.max(1, sim.maxTotalHp);
+        const ptsKilled = sim.startModels > 1 ? (sim.summary.meanSlain / sim.startModels) * mPts : (Math.min(1, sim.summary.meanDmg / maxHp) * mPts);
+        sumEff += ptsKilled;
+      }
+      enemyDangerAcc[c] = sumEff / Math.max(1, topMine.length);
+    }
+
+    const topThreats = foes
+      .map((f, idx) => ({ enemyIdx: idx, unit: f.unit, pts: Number(f.pts != null ? f.pts : f.unit.pts) || 0, avgPtsThreat: enemyDangerAcc[idx] }))
+      .sort((a, b) => b.avgPtsThreat - a.avgPtsThreat)
+      .slice(0, 3);
+
+    return {
+      mode,
+      myUnits: mine.map((m) => ({ id: m.unit.id, name: m.unit.name, models: m.unit.models || 1, pts: Number(m.pts != null ? m.pts : m.unit.pts) || 0 })),
+      enemyUnits: foes.map((f) => ({ id: f.unit.id, name: f.unit.name, models: f.unit.models || 1, pts: Number(f.pts != null ? f.pts : f.unit.pts) || 0 })),
+      cells,
+      bestTargets,
+      topThreats
+    };
+  }
+
+  // =========================================================================
+  // SMART ROSTER GAP & THRIFTHAMMER BUDGET RECOMMENDER (v3.5.0)
+  // =========================================================================
+  function recommendRosterUpgrades(audit, catalog, opts) {
+    const o = opts || {};
+    const faction = o.faction || 'Space Marines';
+    const remainingPts = Math.max(0, Number(o.remainingPts != null ? o.remainingPts : 250));
+    const ownedCounts = o.ownedCounts || {}; // { unitId: count }
+    const getPriceFn = typeof o.getPriceFn === 'function' ? o.getPriceFn : (() => null);
+    const limit = Math.max(1, Math.min(8, Number(o.limit) || 4));
+
+    // Determine primary gap focus from audit pillars
+    let focus = 'antiTank';
+    let focusLabel = 'Anti-Armor (T12 Tanks & Knights)';
+    let targetId = 'bench-tank';
+    if (audit && audit.pillars) {
+      const rank = { weak: 0, warn: 1, good: 2, strong: 3 };
+      const pTank = rank[audit.pillars.antiTank.status] ?? 2;
+      const pElite = rank[audit.pillars.antiElite.status] ?? 2;
+      const pInf = rank[audit.pillars.antiInfantry.status] ?? 2;
+      if (pTank <= pElite && pTank <= pInf && pTank <= 1) {
+        focus = 'antiTank'; focusLabel = 'Anti-Armor (T12 Tanks & Knights)'; targetId = 'bench-tank';
+      } else if (pElite <= pInf && pElite <= 1) {
+        focus = 'antiElite'; focusLabel = 'Anti-Elite (Terminators & Custodes)'; targetId = 'bench-teq';
+      } else if (pInf <= 1) {
+        focus = 'antiInfantry'; focusLabel = 'Anti-Horde & Infantry Volume'; targetId = 'bench-geq';
+      } else if ((audit.actionMonkeyUnits || 0) < 2) {
+        focus = 'actionPlay'; focusLabel = 'Affordable Mission / Action Scoring'; targetId = 'bench-meq';
+      }
+    }
+
+    const budgetCap = remainingPts >= 55 ? remainingPts : 220;
+    const candidates = (catalog || []).filter((u) => {
+      if (!u || u.faction !== faction) return false;
+      const pts = Number(u.pts) || 0;
+      if (pts <= 0 || pts > budgetCap) return false;
+      const kws = new Set((u.keywords || []).map((k) => String(k).toUpperCase()));
+      if (kws.has('FORTIFICATION') || kws.has('AIRCRAFT')) return false;
+      const owned = Number(ownedCounts[u.id]) || 0;
+      if (kws.has('EPIC HERO') && owned >= 1) return false;
+      const cap = kws.has('BATTLELINE') || kws.has('DEDICATED TRANSPORT') ? 6 : 3;
+      if (owned >= cap) return false;
+      if (focus === 'actionPlay' && pts > 115) return false;
+      return true;
+    });
+
+    // Quick heuristic pre-rank so we only run fast Monte Carlo on the top ~18 candidates (<20ms total!)
+    const preScored = candidates.map((u) => {
+      const ws = (u.weapons || []).filter((w) => w && w.active && (Number(w.count) || 0) > 0);
+      let h = 0;
+      for (const w of ws) {
+        const aAvg = avgDiceExpr(w.A) * (Number(w.count) || 1);
+        const dAvg = avgDiceExpr(w.D);
+        const sVal = Number(w.S) || 4;
+        const apVal = Math.abs(Number(w.AP) || 0);
+        if (focus === 'antiTank') h += (sVal >= 9 ? 2.5 : (sVal >= 7 ? 1.0 : 0.2)) * aAvg * dAvg * (1 + apVal * 0.25);
+        else if (focus === 'antiElite') h += (dAvg >= 2 ? 2.0 : 0.7) * aAvg * (1 + apVal * 0.3);
+        else if (focus === 'actionPlay') {
+          const core = (u.coreAbilities || []).join(' ').toLowerCase();
+          h += (120 - (Number(u.pts) || 100)) * 2 + (core.includes('infiltrat') || core.includes('scout') || core.includes('deep strike') || core.includes('lone operative') ? 150 : 0);
+        } else h += aAvg * (sVal >= 4 ? 1.2 : 0.8);
+      }
+      return { u, h: h / Math.max(40, Number(u.pts) || 100) };
+    }).sort((a, b) => b.h - a.h).slice(0, 16);
+
+    const benchTarget = BENCHMARK_TARGETS.find((t) => t.id === targetId) || BENCHMARK_TARGETS[5];
+    const scored = preScored.map(({ u }, i) => {
+      const sim = simulateCombat({
+        attacker: u,
+        defender: benchTarget,
+        mode: 'both',
+        trials: 300,
+        seed: 81000 + i * 19,
+        options: { defender: { models: benchTarget.models } }
+      });
+      const pts = Math.max(1, Number(u.pts) || 100);
+      const meanDmg = sim.summary.meanDmg;
+      const efficiency = (meanDmg / Math.max(1, sim.maxTotalHp)) * (benchTarget.pts / pts);
+      const priceObj = getPriceFn(u, u.models || 1);
+      const priceUsd = priceObj ? Number(priceObj.totalPrice) : null;
+      const dmgPer10Usd = priceUsd && priceUsd > 0 ? (meanDmg / priceUsd) * 10 : null;
+      const score = focus === 'actionPlay'
+        ? ((120 - pts) / 20) + efficiency + ((u.coreAbilities || []).some((a) => /infiltrat|scout|deep strike|lone operative/i.test(a)) ? 4 : 0)
+        : meanDmg * 0.55 + efficiency * 6.5;
+      return {
+        unit: u,
+        pts,
+        meanDmg,
+        efficiency,
+        targetCode: benchTarget.code,
+        targetLabel: benchTarget.label,
+        priceUsd,
+        priceUrl: priceObj ? priceObj.url : null,
+        dmgPer10Usd,
+        score,
+        reason: focus === 'actionPlay'
+          ? `Affordable ${pts} pts scoring unit (OC ${(Number(u.stats && u.stats.OC) || 1) * (u.models || 1)})${(u.coreAbilities || []).length ? ` · ${u.coreAbilities.slice(0, 2).join(', ')}` : ''}`
+          : `+${meanDmg.toFixed(1)} W/turn into ${benchTarget.code} (${efficiency.toFixed(2)}× pts eff.)`
+      };
+    }).sort((a, b) => b.score - a.score).slice(0, limit);
+
+    return {
+      focus,
+      focusLabel,
+      budgetCap,
+      usingFallbackBudget: remainingPts < 55,
+      recommendations: scored
+    };
+  }
+
   return {
     parseDiceExpr,
     avgDiceExpr,
@@ -5798,6 +6112,10 @@
     simulateFocusFire,
     computeChargeOddsTable,
     auditArmyRoster,
+    generateOpponentBriefing,
+    formatOpponentBriefingText,
+    computeArmyMatchupMatrix,
+    recommendRosterUpgrades,
     computeEffectiveWeapon,
     simulateCombat,
     rollLiveCombat,

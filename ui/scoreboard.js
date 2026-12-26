@@ -226,13 +226,15 @@
       this.badgeEl = opts.badgeEl || null;
       this.getActiveBattleForgeArmy = opts.getActiveBattleForgeArmy || (() => null);
       this.getArmyTokens = opts.getArmyTokens || (() => []);
+      this.getArmyWeapons = opts.getArmyWeapons || (() => []);
       this.getFactions = opts.getFactions || (() => ['Space Marines', 'Orks']);
       this.getFactionColor = opts.getFactionColor || (() => '#d4a64a');
       this.onToast = opts.onToast || (() => {});
       this.game = this._load();
       this.history = this._loadHistory();
-      this.subView = 'score'; // 'score' | 'map' | 'history'
+      this.subView = 'score'; // 'score' | 'map' | 'roller' | 'history'
       this.mapCtrl = null;
+      this.rollerCtrl = null;
       this._undoStack = [];
       this.timerRunning = false;
       this._timerId = null;
@@ -999,14 +1001,15 @@
 
       this.container.innerHTML = `
         <section class="card sb-shell imperial-slate">
-          <!-- Sub-View Switcher: Live Scoreboard · 60x44 Deployment Map · Match History -->
+          <!-- Sub-View Switcher: Live Scoreboard · 60x44 Deployment Map · Live Dice Roller · Match History -->
           <div class="sb-subtabs">
             <button type="button" class="tab-btn ${this.subView === 'score' ? 'active' : ''}" data-sb-subview="score">📊 Live Scoreboard</button>
             <button type="button" class="tab-btn ${this.subView === 'map' ? 'active' : ''}" data-sb-subview="map">🗺️ 60"×44" Deployment Map &amp; 9" Screener</button>
+            <button type="button" class="tab-btn ${this.subView === 'roller' ? 'active' : ''}" data-sb-subview="roller">🎲 Live Dice Roller (120 D6)</button>
             <button type="button" class="tab-btn ${this.subView === 'history' ? 'active' : ''}" data-sb-subview="history">📈 Match History (${this.history.length})</button>
           </div>
 
-          ${this.subView === 'map' ? `<div id="sbTabletopMapRoot"></div>` : (this.subView === 'history' ? renderHistoryHTML() : `
+          ${this.subView === 'map' ? `<div id="sbTabletopMapRoot"></div>` : (this.subView === 'roller' ? `<div id="sbFastRollerRoot"></div>` : (this.subView === 'history' ? renderHistoryHTML() : `
           <div class="sb-header">
             <div class="sb-head-left">
               <h2 class="card-title" style="margin:0;">🏆 Live Game-Day Tabletop Scoreboard <span class="edition-pill">11th Ed</span></h2>
@@ -1058,7 +1061,7 @@
               <div class="sb-log-list">${g.log.map((ln) => `<div class="sb-log-row">${esc(ln)}</div>`).join('')}</div>
             </details>
           ` : ''}
-          `)}
+          `))}
         </section>
       `;
 
@@ -1068,6 +1071,16 @@
           this.mapCtrl = new window.W40K_TABLETOP_MAP.TabletopMapController({
             container: mapRoot,
             getArmyTokens: this.getArmyTokens,
+            onToast: this.onToast
+          });
+        }
+      }
+      if (this.subView === 'roller' && typeof window !== 'undefined' && window.W40K_FAST_ROLLER) {
+        const rollRoot = this.container.querySelector('#sbFastRollerRoot');
+        if (rollRoot) {
+          this.rollerCtrl = new window.W40K_FAST_ROLLER.FastRollerController({
+            container: rollRoot,
+            getArmyWeapons: this.getArmyWeapons,
             onToast: this.onToast
           });
         }

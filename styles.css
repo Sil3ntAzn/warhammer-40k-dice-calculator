@@ -8897,7 +8897,171 @@ html, body {
 
 @media (max-width: 768px) {
   .bf-audit-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .bf-audit-pillars, .cmp-cards-row, .sb-hist-splits { grid-template-columns: 1fr; }
+  .bf-audit-pillars, .cmp-cards-row, .sb-hist-splits, .bf-gotcha-grid, .bf-rec-grid { grid-template-columns: 1fr; }
+}
+
+/* ==========================================================================
+   v3.5.0 — OPPONENT BRIEFING CARD, MATCHUP HEATMAP, SMART RECOMMENDER,
+   LIVE TABLETOP FAST-ROLL DICE TRAY & PAINTED MINIATURE PHOTO UPLOAD
+   ========================================================================== */
+.bf-gotcha-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.bf-gotcha-card {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid rgba(234, 179, 8, 0.32);
+}
+.bf-gotcha-title { font-size: 11.2px; font-weight: 900; color: var(--primary); margin-bottom: 4px; }
+.bf-gotcha-list { display: flex; flex-direction: column; gap: 2px; font-size: 11.3px; color: var(--fg); }
+
+.bf-rec-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.36);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bf-rec-head { font-size: 12px; color: var(--fg); }
+.bf-rec-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.bf-rec-card {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bf-rec-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 12px; }
+.bf-rec-reason { font-size: 11.2px; color: var(--muted); }
+.bf-rec-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+
+.bf-threat-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 750;
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+}
+[data-theme="light"] .bf-threat-pill { color: #991b1b; }
+.bf-hm-cell {
+  cursor: pointer;
+  text-align: center;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.bf-hm-cell:hover { transform: scale(1.04); box-shadow: inset 0 0 0 1.5px var(--primary); }
+.bf-hm-cell.hm-great { background: rgba(16, 185, 129, 0.22); }
+.bf-hm-cell.hm-ok { background: rgba(234, 179, 8, 0.16); }
+.bf-hm-cell.hm-low { background: rgba(239, 68, 68, 0.10); }
+.bf-hm-cell.hm-best { box-shadow: inset 0 0 0 1.5px rgba(250, 204, 21, 0.85); }
+.hm-val { font-family: var(--font-mono); font-weight: 900; font-size: 12.5px; color: var(--fg); }
+.hm-sub { font-family: var(--font-mono); font-size: 10px; color: var(--muted); }
+
+/* Live Tabletop Fast-Roll Dice Tray (120 D6) */
+.fr-shell { display: flex; flex-direction: column; gap: 10px; }
+.fr-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.fr-session-pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.fr-preset-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fr-inputs-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px;
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid var(--border);
+}
+[data-theme="light"] .fr-inputs-grid { background: rgba(241, 245, 249, 0.92); }
+.fr-inputs-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; font-weight: 800; color: var(--muted); text-transform: uppercase; }
+.fr-inputs-grid input, .fr-inputs-grid select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.fr-abilities-row, .fr-action-row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+.fr-stage-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.52);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+[data-theme="light"] .fr-stage-card { background: rgba(248, 250, 252, 0.96); }
+.fr-stage-result { border-color: rgba(234, 179, 8, 0.65); }
+.fr-stage-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.2px; }
+.fr-dice-tray { display: flex; flex-wrap: wrap; gap: 5px; }
+.fr-die {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: 1.5px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  background: var(--surface);
+  color: var(--fg);
+  padding: 0;
+}
+.fr-die:hover { transform: translateY(-1px); border-color: var(--primary); }
+.fr-die-hit, .fr-die-wound, .fr-die-auto { background: rgba(16, 185, 129, 0.22); border-color: #10b981; color: #34d399; }
+.fr-die-crit { background: rgba(234, 179, 8, 0.26); border-color: #facc15; color: #fde047; }
+.fr-die-dev { background: rgba(168, 85, 247, 0.28); border-color: #c084fc; color: #e9d5ff; }
+.fr-die-saved { background: rgba(56, 189, 248, 0.22); border-color: #38bdf8; color: #7dd3fc; }
+.fr-die-fail { background: rgba(239, 68, 68, 0.20); border-color: #f87171; color: #fca5a5; }
+.fr-die.is-rr { box-shadow: 0 0 0 1.5px #facc15; }
+.fr-die sup { font-size: 8px; margin-left: 1px; }
+[data-theme="light"] .fr-die-hit, [data-theme="light"] .fr-die-wound, [data-theme="light"] .fr-die-auto { color: #047857; }
+[data-theme="light"] .fr-die-crit { color: #92400e; }
+[data-theme="light"] .fr-die-dev { color: #6b21a8; }
+[data-theme="light"] .fr-die-saved { color: #0369a1; }
+[data-theme="light"] .fr-die-fail { color: #b91c1c; }
+
+/* Quick Painted Miniature Snap/Upload Button on Arena Model Cards */
+.mini-snap-btn, .mini-snap-clear {
+  position: absolute;
+  bottom: 22px;
+  right: 5px;
+  z-index: 4;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  cursor: pointer;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(234, 179, 8, 0.55);
+  color: #f8fafc;
+  opacity: 0.78;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.mini-snap-clear { right: 33px; border-color: rgba(248, 113, 113, 0.65); color: #fca5a5; font-weight: 900; padding: 0; }
+.model-stage:hover .mini-snap-btn, .model-stage:hover .mini-snap-clear, .mini-snap-btn:hover { opacity: 1; transform: scale(1.08); }
+
+@media (max-width: 768px) {
+  .fr-inputs-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 .bf-print-sheet { display: none; }
