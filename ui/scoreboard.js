@@ -1081,6 +1081,20 @@
           this.rollerCtrl = new window.W40K_FAST_ROLLER.FastRollerController({
             container: rollRoot,
             getArmyWeapons: this.getArmyWeapons,
+            onSpendCp: (cost, label) => {
+              const ap = this.game.players[this.game.activePlayer];
+              if (!ap) return true;
+              if ((Number(ap.cp) || 0) < cost) {
+                this.onToast(`⚠️ ${ap.name} has 0 CP on Live Scoreboard (toggle Sync CP off to roll freely).`);
+                return false;
+              }
+              this._pushUndo();
+              ap.cp -= cost;
+              this._pushLog(`${ap.name}: ${label || 'Command Re-roll'} (-${cost} CP → ${ap.cp} left)`);
+              this._save();
+              this._syncBadge();
+              return true;
+            },
             onToast: this.onToast
           });
         }

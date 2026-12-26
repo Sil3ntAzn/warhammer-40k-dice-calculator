@@ -37,9 +37,29 @@
     return 5;
   }
 
+  function resolveAttackCount(expr, rng) {
+    const raw = String(expr == null ? '10' : expr).trim().toUpperCase().replace(/\s+/g, '');
+    if (/^\d+$/.test(raw)) {
+      const n = Math.max(1, Math.min(120, parseInt(raw, 10)));
+      return { count: n, isRandom: false, expr: String(n) };
+    }
+    const m = raw.match(/^(\d*)D(\d+)([+-]\d+)?$/);
+    if (m) {
+      const nDice = Math.max(1, Math.min(30, m[1] ? parseInt(m[1], 10) : 1));
+      const sides = Math.max(2, Math.min(12, parseInt(m[2], 10) || 6));
+      const flat = m[3] ? parseInt(m[3], 10) : 0;
+      let sum = flat;
+      for (let i = 0; i < nDice; i++) sum += 1 + Math.floor((rng ? rng() : Math.random()) * sides);
+      return { count: Math.max(1, Math.min(120, sum)), isRandom: true, expr: raw };
+    }
+    const fallback = Math.max(1, Math.min(120, parseInt(raw, 10) || 10));
+    return { count: fallback, isRandom: false, expr: String(fallback) };
+  }
+
   function rollHitStep(cfg, rng) {
     const c = cfg || {};
-    const count = Math.max(1, Math.min(120, Math.round(Number(c.attacks) || 10)));
+    const atkRolled = resolveAttackCount(c.attacks, rng);
+    const count = atkRolled.count;
     const target = Math.max(2, Math.min(6, Math.round(Number(c.skill) || 3)));
     const critOn = Math.max(2, Math.min(6, Math.round(Number(c.critHitOn) || 6)));
     const torrent = Boolean(c.torrent);
@@ -49,7 +69,7 @@
 
     if (torrent) {
       const dice = Array.from({ length: count }, () => ({ face: 6, status: 'auto', rerolled: false }));
-      return { dice, normalHits: count, autoWounds: 0, extraHits: 0, totalHits: count, misses: 0, target, critOn };
+      return { dice, normalHits: count, autoWounds: 0, extraHits: 0, totalHits: count, misses: 0, target, critOn, rolledAttackExpr: atkRolled.isRandom ? `${atkRolled.expr} = ${count}` : null };
     }
 
     const dice = [];
@@ -65,7 +85,9 @@
       const isHit = isCrit || (face > 1 && face >= target);
       dice.push({ face, status: isCrit ? 'crit' : (isHit ? 'hit' : 'fail'), rerolled });
     }
-    return summarizeHitDice(dice, { target, critOn, lethal, sustained });
+    const res = summarizeHitDice(dice, { target, critOn, lethal, sustained });
+    res.rolledAttackExpr = atkRolled.isRandom ? `${atkRolled.expr} = ${count}` : null;
+    return res;
   }
 
   function summarizeHitDice(dice, opts) {
@@ -251,10 +273,12 @@
     constructor(opts) {
       this.container = opts.container;
       this.getArmyWeapons = opts.getArmyWeapons || (() => []);
+      this.onSpendCp = typeof opts.onSpendCp === 'function' ? opts.onSpendCp : null;
       this.onToast = opts.onToast || (() => {});
+      this.syncCpWithScoreboard = Boolean(this.onSpendCp);
       this.cfg = {
         label: 'Custom Volley',
-        attacks: 20,
+        attacks: '20',
         skill: 3,
         S: 4,
         T: 4,
@@ -309,7 +333,7 @@
         }
         const k = e.target.dataset && e.target.dataset.frField;
         if (k) {
-          this.cfg[k] = (k === 'damage' || k === 'hitReroll' || k === 'woundReroll' || k === 'inv' || k === 'fnp')
+          this.cfg[k] = (k === 'attacks' || k === 'damage' || k === 'hitReroll' || k === 'woundReroll' || k === 'inv' || k === 'fnp')
             ? e.target.value
             : Number(e.target.value);
           this.render();
@@ -320,7 +344,8 @@
         const tog = e.target.closest('[data-fr-toggle]');
         if (tog) {
           const k = tog.dataset.frToggle;
-          if (k === 'sustained') this.cfg.sustained = (this.cfg.sustained + 1) % 3;
+          if (k === 'syncCp') this.syncCpWithScoreboard = !this.syncCpWithScoreboard;
+          else if (k === 'sustained') this.cfg.sustained = (this.cfg.sustained + 1) % 3;
           else this.cfg[k] = !this.cfg[k];
           this.render();
           return;
@@ -363,6 +388,10 @@
         if (rrDie) {
           const st = rrDie.dataset.frRrStep;
           const idx = parseInt(rrDie.dataset.frRrIdx, 10);
+          if (this.syncCpWithScoreboard && this.onSpendCp) {
+            const ok = this.onSpendCp(1, `Fast-Roller Command Re-roll (${st})`);
+            if (ok === false) return;
+          }
           if (st === 'hit' && this.hitRes) {
             this.hitRes = commandRerollDie('hit', this.hitRes, idx, this.cfg);
             this.woundRes = null;
@@ -378,7 +407,9 @@
           this.cpSpent += 1;
           this._playSfx(2);
           this.render();
-          this.onToast('🎲 Spent 1 CP Command Re-roll on that die!');
+          this.onToast(this.syncCpWithScoreboard && this.onSpendCp
+            ? '🎲 Spent 1 CP Command Re-roll (deducted from Live Scoreboard)!'
+            : '🎲 Spent 1 CP Command Re-roll on that die!');
           return;
         }
         if (e.target.closest('#btnFrClear')) {
@@ -427,7 +458,7 @@
           ` : ''}
 
           <div class="fr-inputs-grid">
-            <label><span>Attacks</span><input type="number" min="1" max="120" value="${c.attacks}" data-fr-field="attacks" /></label>
+            <label><span>Attacks (20 / 2D6+3)</span><input type="text" value="${esc(c.attacks)}" placeholder="20 or 2D6+3" data-fr-field="attacks" /></label>
             <label><span>BS / WS</span><select data-fr-field="skill">${[2,3,4,5,6].map((v) => `<option value="${v}" ${c.skill===v?'selected':''}>${v}+</option>`).join('')}</select></label>
             <label><span>Strength (S)</span><input type="number" min="1" max="24" value="${c.S}" data-fr-field="S" /></label>
             <label><span>Target T</span><input type="number" min="1" max="16" value="${c.T}" data-fr-field="T" /></label>
@@ -446,10 +477,11 @@
             <button type="button" class="toggle-chip ${c.lethal ? 'on' : ''}" data-fr-toggle="lethal"><span class="dot"></span> [LETHAL HITS]</button>
             <button type="button" class="toggle-chip ${c.sustained > 0 ? 'on' : ''}" data-fr-toggle="sustained"><span class="dot"></span> [SUSTAINED HITS ${c.sustained || 0}]</button>
             <button type="button" class="toggle-chip ${c.devastating ? 'on' : ''}" data-fr-toggle="devastating"><span class="dot"></span> [DEVASTATING WOUNDS]</button>
+            ${this.onSpendCp ? `<button type="button" class="toggle-chip ${this.syncCpWithScoreboard ? 'on' : ''}" data-fr-toggle="syncCp" title="Automatically deduct -1 CP from the Active Player on the Live Scoreboard when tapping a die to Command Re-roll"><span class="dot"></span> ⚡ Sync CP w/ Scoreboard</button>` : ''}
           </div>
 
           <div class="fr-action-row">
-            <button type="button" id="btnFrRollHits" class="btn btn-sm">🎲 1. Roll ${c.attacks} Hits (${c.torrent ? 'Auto' : `${c.skill}+`})</button>
+            <button type="button" id="btnFrRollHits" class="btn btn-sm">🎲 1. Roll ${esc(c.attacks)} Hits (${c.torrent ? 'Auto' : `${c.skill}+`})</button>
             <button type="button" id="btnFrRollWounds" class="btn btn-sm">🩸 2. Roll Wounds (${woundNeeded(c.S, c.T)}+)</button>
             <button type="button" id="btnFrRollSaves" class="btn btn-sm">🛡️ 3. Roll Saves &amp; Damage</button>
             <button type="button" id="btnFrRollAll" class="btn btn-sm btn-primary">⚡ Fast-Roll Entire Volley</button>
@@ -458,7 +490,7 @@
           ${this.hitRes ? `
             <div class="fr-stage-card">
               <div class="fr-stage-head">
-                <strong>Step 1 · Hit Roll (${this.hitRes.dice.length} D6 · Need ${c.torrent ? 'Auto' : `${this.hitRes.target}+`})</strong>
+                <strong>Step 1 · Hit Roll (${this.hitRes.rolledAttackExpr ? `Rolled ${esc(this.hitRes.rolledAttackExpr)} D6` : `${this.hitRes.dice.length} D6`} · Need ${c.torrent ? 'Auto' : `${this.hitRes.target}+`})</strong>
                 <span class="mono"><strong>${this.hitRes.totalHits} Hits</strong>${this.hitRes.autoWounds ? ` (${this.hitRes.autoWounds} Auto-Wounds)` : ''}${this.hitRes.extraHits ? ` (+${this.hitRes.extraHits} Sustained)` : ''} · ${this.hitRes.misses} Miss</span>
               </div>
               <div class="fr-dice-tray">${renderDiceChips('hit', this.hitRes.dice)}</div>
@@ -490,6 +522,7 @@
   }
 
   return {
+    resolveAttackCount,
     rollHitStep,
     rollWoundStep,
     rollSaveStep,

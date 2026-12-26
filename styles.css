@@ -9062,7 +9062,30 @@ html, body {
 
 @media (max-width: 768px) {
   .fr-inputs-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bf-roster-switcher { gap: 5px; }
+  .bf-roster-switcher .btn-sm { padding: 4px 7px; font-size: 11px; }
 }
+
+/* Light-Theme Contrast Parity Polish (v3.5.1) */
+[data-theme="light"] .top-utility-actions .btn:not(.btn-newcomer):not(.btn-guide):not(.btn-primary) {
+  background: #faf5ea;
+  color: #1c1917;
+  border-color: var(--border-strong);
+}
+[data-theme="light"] .top-utility-actions .btn:not(.btn-newcomer):not(.btn-guide):not(.btn-primary):hover {
+  background: #f1e9d8;
+  color: var(--primary);
+  border-color: var(--primary);
+}
+[data-theme="light"] .sb-hist-empty { background: rgba(248, 250, 252, 0.96); color: var(--fg); }
+[data-theme="light"] .bf-allied-budget-bar { background: rgba(241, 245, 249, 0.95); color: var(--fg); }
+[data-theme="light"] .w40k-core-strip { background: rgba(241, 245, 249, 0.94); border-color: var(--border); }
+[data-theme="light"] .mini-snap-btn,
+[data-theme="light"] .mini-snap-clear { background: rgba(255, 255, 255, 0.94); color: #0f172a; border-color: rgba(180, 83, 9, 0.45); }
+[data-theme="light"] .mini-snap-clear { color: #b91c1c; border-color: rgba(220, 38, 38, 0.45); }
+[data-theme="light"] .bf-hm-cell.hm-low { background: rgba(239, 68, 68, 0.08); }
+[data-theme="light"] .bf-rec-box { background: rgba(16, 185, 129, 0.06); }
+[data-theme="light"] .tmap-canvas-wrap { border-color: rgba(180, 83, 9, 0.5); }
 
 .bf-print-sheet { display: none; }
 @media print {

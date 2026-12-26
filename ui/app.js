@@ -7157,6 +7157,13 @@
     }
 
     if (params.get('v') === 'army') {
+      const bfPanel = params.get('bf');
+      if (state.armyBuilder && bfPanel) {
+        state.armyBuilder.subTab = 'roster';
+        state.armyBuilder.auditOpen = bfPanel === 'audit';
+        state.armyBuilder.briefingOpen = bfPanel === 'briefing';
+        state.armyBuilder.matchupOpen = bfPanel === 'matchup';
+      }
       switchAppView('army');
       return true;
     }
@@ -7470,9 +7477,13 @@
   // =========================================================================
   function initTheme() {
     try {
+      const urlTheme = (window.location && window.location.search)
+        ? new URLSearchParams(window.location.search).get('theme')
+        : null;
       const saved = localStorage.getItem(THEME_KEY);
-      if (saved === 'light' || saved === 'dark') {
-        document.documentElement.setAttribute('data-theme', saved);
+      const chosen = (urlTheme === 'light' || urlTheme === 'dark') ? urlTheme : saved;
+      if (chosen === 'light' || chosen === 'dark') {
+        document.documentElement.setAttribute('data-theme', chosen);
       }
     } catch { /* ignore */ }
     const syncIcon = () => {
@@ -8384,10 +8395,21 @@
             if (!w || !w.active || !(Number(w.count) > 0)) continue;
             const abIds = (w.abilities || []).map((a) => String(a.id || a).toUpperCase());
             const susAb = (w.abilities || []).find((a) => String(a.id || a).toUpperCase() === 'SUSTAINED HITS');
-            const aPer = ENGINE.avgDiceExpr ? Math.round(ENGINE.avgDiceExpr(w.A)) : (parseInt(w.A, 10) || 1);
+            const wCount = Math.max(1, Number(w.count) || 1);
+            const rawA = String(w.A || '1').trim().toUpperCase();
+            let atkExpr;
+            const dm = rawA.match(/^(\d*)D(\d+)([+-]\d+)?$/);
+            if (dm) {
+              const nd = (dm[1] ? parseInt(dm[1], 10) : 1) * wCount;
+              const fl = (dm[3] ? parseInt(dm[3], 10) : 0) * wCount;
+              atkExpr = `${nd}D${dm[2]}${fl > 0 ? `+${fl}` : (fl < 0 ? `${fl}` : '')}`;
+            } else {
+              const aPer = ENGINE.avgDiceExpr ? Math.round(ENGINE.avgDiceExpr(rawA)) : (parseInt(rawA, 10) || 1);
+              atkExpr = String(Math.max(1, Math.min(120, Math.round(aPer * wCount))));
+            }
             out.push({
               label: `${entry.models}× ${u.name} — ${w.name}`,
-              attacks: Math.max(1, Math.min(120, Math.round(aPer * (Number(w.count) || 1)))),
+              attacks: atkExpr,
               skill: Math.max(2, Math.min(6, Number(w.skill) || 3)),
               S: Number(w.S) || 4,
               ap: Math.abs(Number(w.AP) || 0),

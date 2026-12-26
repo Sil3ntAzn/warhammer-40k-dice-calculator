@@ -3956,16 +3956,36 @@ test('46. v3.5.0 Army Matchup Heatmap, Opponent Gotcha Briefing Card, 120-D6 Liv
     assert.ok(rrRes.totalHits > hRes.totalHits, 'Re-rolling a miss into a 6 must increase totalHits');
   }
 
-  // 5. Painted Miniature Photo Store & Full UI Wiring
+  // 5. Variable Dice Attacks (2D6+3), Scoreboard CP Sync, Printable Briefing, Zero Duplicate IDs & Light-Theme Parity!
+  const varHits = FAST_ROLLER.rollHitStep({ attacks: '2D6+3', skill: 3 }, ENGINE.createRng(35100));
+  assert.ok(varHits.dice.length >= 5 && varHits.dice.length <= 15 && varHits.rolledAttackExpr && varHits.rolledAttackExpr.startsWith('2D6+3 = '), `Variable 2D6+3 attacks must roll 5..15 live dice (got ${varHits.dice.length}, expr=${varHits.rolledAttackExpr})`);
+
   assert.equal(typeof MODELS.getCustomPhoto, 'function');
   assert.equal(typeof MODELS.setCustomPhoto, 'function');
   assert.equal(typeof MODELS.clearCustomPhoto, 'function');
   const htmlSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
   const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
   const bfSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'army-builder.js'), 'utf8');
+  const sbSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'scoreboard.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
   const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
-  assert.ok(htmlSrc.includes('ui/fast-roller.js?v=3.5.0') && swSrc.includes('./ui/fast-roller.js'), 'index.html & sw.js must load and precache ui/fast-roller.js');
-  assert.ok(bfSrc.includes('btnBfBriefing') && bfSrc.includes('btnBfMatchup') && bfSrc.includes('recommendRosterUpgrades'), 'Battle Forge must wire Briefing, Matchup Heatmap & Smart Recommender');
+  assert.ok(/ui\/fast-roller\.js\?v=3\.5\./.test(htmlSrc) && swSrc.includes('./ui/fast-roller.js'), 'index.html & sw.js must load and precache ui/fast-roller.js');
+  assert.ok(bfSrc.includes('btnBfBriefing') && bfSrc.includes('btnBfMatchup') && bfSrc.includes('btnBfPrintBriefing') && bfSrc.includes('recommendRosterUpgrades'), 'Battle Forge must wire Briefing (+ Print), Matchup Heatmap & Smart Recommender');
+  assert.ok(!bfSrc.includes('getEntryPoints('), 'ui/army-builder.js must never reference undefined getEntryPoints (use computeEntryPoints)');
+  assert.ok(bfSrc.includes('Anti-Horde (T3–T4)') && bfSrc.includes('Anti-Elite (T5–T6 2+)') && bfSrc.includes('Anti-Armor (T12 2+)'), 'Audit pillar cards must display explicit Anti-Horde / Anti-Elite / Anti-Armor titles');
+  const META_LISTS = require('../data/meta-lists-11th.js');
+  const gtAll = Object.entries(META_LISTS.LISTS || {}).map(([id, obj]) => ({ id, ...obj }));
+  assert.ok(gtAll.length >= 200, `Expected >=200 bundled GT tournament lists for Matchup Heatmap, found ${gtAll.length}`);
+  const sampleGt = gtAll.find((g) => g.text && g.faction);
+  const parsedGt = ARMY_BUILDER.parseArmyFromText(sampleGt.text, fullRoster, CODEX, { faction: sampleGt.faction, detachmentHint: sampleGt.detachment });
+  const parsedGtArmy = parsedGt && ((parsedGt.armies && parsedGt.armies[0]) || parsedGt.army);
+  assert.ok(parsedGtArmy && parsedGtArmy.entries.length >= 3, `Sample GT list (${sampleGt.faction}) must parse cleanly into >=3 units for Matchup Heatmap`);
+  for (const dupCheckId of ['btnBfAuditArmy', 'btnBfBriefing', 'btnBfMatchup']) {
+    const cnt = (bfSrc.match(new RegExp(`id="${dupCheckId}"`, 'g')) || []).length;
+    assert.equal(cnt, 1, `DOM ID #${dupCheckId} must be unique (found ${cnt} occurrences in ui/army-builder.js)`);
+  }
+  assert.ok(sbSrc.includes('onSpendCp:'), 'Scoreboard must wire onSpendCp into Fast-Roller for automatic -1 CP Command Re-roll deduction');
+  assert.ok(cssSrc.includes('[data-theme="light"] .sb-hist-empty') && cssSrc.includes('[data-theme="light"] .mini-snap-btn') && cssSrc.includes('[data-theme="light"] .top-utility-actions .btn'), 'styles.css must include Light-Theme contrast overrides for all v3.x panels and top utility buttons');
   assert.ok(appSrc.includes('data-snap-photo-side') && appSrc.includes('onLaunchMatchupDuel') && appSrc.includes('getArmyWeapons'), 'ui/app.js must wire Painted Mini Upload, Matchup Duel Launch & Fast Roller weapon presets');
 });
 
