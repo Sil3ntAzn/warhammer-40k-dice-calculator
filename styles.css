@@ -9623,6 +9623,13 @@ html, body {
   margin-bottom: 14px;
 }
 .sb-tour-box .sb-clock-sel { max-width: 310px; }
+.sb-tour-box .ff-kpi-val {
+  white-space: nowrap;
+  font-size: clamp(15px, 4.2vw, 20px);
+}
+#analyticsDeckTabs .tab-btn {
+  white-space: nowrap;
+}
 .sb-tour-create-row {
   display: flex;
   gap: 8px;

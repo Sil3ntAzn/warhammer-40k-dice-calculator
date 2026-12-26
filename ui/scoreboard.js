@@ -1903,7 +1903,7 @@
                   </select>
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button type="button" id="btnSbImportNextRound" class="btn btn-xs btn-primary" title="Pull current Live Scoreboard scores &amp; mission directly into the next round slot">📥 Import Scoreboard → Rd ${nextUnplayed >= 0 ? nextUnplayed + 1 : activeTour.rounds.length}</button>
+                  <button type="button" id="btnSbImportNextRound" class="btn btn-xs btn-primary" title="${nextUnplayed >= 0 ? 'Pull current Live Scoreboard scores &amp; mission directly into the next open round' : `All rounds logged — click to overwrite Round ${activeTour.rounds.length} with the current Live Scoreboard`}">${nextUnplayed >= 0 ? `📥 Import Scoreboard → Rd ${nextUnplayed + 1}` : `📥 Update Rd ${activeTour.rounds.length} from Scoreboard`}</button>
                   <button type="button" id="btnSbCopyTourRecap" class="btn btn-xs">📋 Copy Discord/BCP Recap</button>
                   <button type="button" id="btnSbDeleteTournament" class="btn btn-xs bf-rm-btn" title="Delete this tournament run">🗑</button>
                 </div>

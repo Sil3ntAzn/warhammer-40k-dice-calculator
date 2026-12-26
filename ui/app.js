@@ -7112,14 +7112,16 @@
     }
     const armiesArr = (() => { try { return JSON.parse(stores.w40k_11th_battle_forge_armies_v1 || '[]'); } catch { return []; } })();
     const histArr = (() => { try { return JSON.parse(stores.w40k_11th_match_history_v1 || '[]'); } catch { return []; } })();
+    const tourArr = (() => { try { return JSON.parse(stores.w40k_11th_tournaments_v1 || '[]'); } catch { return []; } })();
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.2.0',
+      appVersion: '4.2.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
         matches: Array.isArray(histArr) ? histArr.length : 0,
+        tournaments: Array.isArray(tourArr) ? tourArr.length : 0,
         customPhotos: photosObj && typeof photosObj === 'object' ? Object.keys(photosObj).length : 0
       },
       stores
@@ -7162,6 +7164,7 @@
       state.scoreboard.history = state.scoreboard._loadHistory();
       if (typeof state.scoreboard._loadTournaments === 'function') {
         state.scoreboard.tournaments = state.scoreboard._loadTournaments();
+        state.scoreboard.activeTournamentId = state.scoreboard.tournaments[0] ? state.scoreboard.tournaments[0].id : null;
       }
       state.scoreboard.mapCtrl = null;
       state.scoreboard.render();
@@ -7169,7 +7172,7 @@
     const badgeEl = document.getElementById('qrBackupSummaryBadge');
     if (badgeEl) {
       const updated = exportFullProfileBackup();
-      badgeEl.textContent = `${updated.summary.armies} Armies · ${updated.summary.matches} Matches · ${updated.summary.customPhotos} Photos`;
+      badgeEl.textContent = `${updated.summary.armies} Armies · ${updated.summary.matches} Matches · ${updated.summary.tournaments} Events · ${updated.summary.customPhotos} Photos`;
     }
     renderAttackerPanel();
     renderDefenderPanel();
@@ -7219,7 +7222,7 @@
         <section class="qr-backup-box">
           <div class="army-io-head">
             <strong>📦 One-Click Full Profile Backup &amp; Restore</strong>
-            <span id="qrBackupSummaryBadge" class="bf-pts-badge">${backupPreview.summary.armies} Armies · ${backupPreview.summary.matches} Matches · ${backupPreview.summary.customPhotos} Photos</span>
+            <span id="qrBackupSummaryBadge" class="bf-pts-badge">${backupPreview.summary.armies} Armies · ${backupPreview.summary.matches} Matches · ${backupPreview.summary.tournaments} Events · ${backupPreview.summary.customPhotos} Photos</span>
           </div>
           <p class="army-io-desc">
             Save <strong>everything</strong> to one portable <code>.json</code> file — all Battle Forge armies (wargear, transports &amp; Hobby Painting progress), Career Match History, Scoreboard, 60"×44" Map, and Custom Painted Mini Photos — to move cleanly between phone and PC!

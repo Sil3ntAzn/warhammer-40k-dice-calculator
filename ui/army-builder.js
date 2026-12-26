@@ -2468,6 +2468,7 @@
         if (existing) {
           this.activeArmyId = existing.id;
           this.browseFaction = null;
+          this.gtDiffListId = '';
           this.pickingNewArmyFaction = false;
           this.subTab = 'roster';
           this.render();
@@ -2475,6 +2476,7 @@
           return;
         }
       }
+      this.gtDiffListId = '';
       this._createNewArmy(faction);
     }
 
@@ -3211,6 +3213,7 @@
         if (e.target.id === 'selBfArmySwitch') {
           this.activeArmyId = e.target.value;
           this.browseFaction = null;
+          this.gtDiffListId = '';
           this.render();
           return;
         }
@@ -3229,6 +3232,7 @@
             army.detachmentId = firstId;
             army.detachmentIds = firstId ? [firstId] : [];
             this.browseFaction = null;
+            this.gtDiffListId = '';
             this.catalogScope = 'faction';
             const allowedIds = new Set(this._getAvailableUnitsForFaction(nextFac).map((u) => u.id));
             army.entries = (army.entries || []).filter((en) => allowedIds.has(en.unitId));
@@ -4003,7 +4007,7 @@
               <strong class="ff-kpi-val" style="color:var(--primary);">${diff.overlapPct}%</strong>
               <span class="ff-kpi-sub">${diff.shared.length} shared · ${diff.gtOnly.length} GT tech picks</span>
             </div>
-            <div class="ff-kpi">
+            <div class="ff-kpi" title="GT list points recalculated using current Dec 2026 MFM points">
               <span class="ff-kpi-lbl">Points &amp; Units</span>
               <strong class="ff-kpi-val">${diff.mySummary.totalPts} <small>vs</small> ${diff.gtSummary.totalPts}</strong>
               <span class="ff-kpi-sub">${diff.mySummary.unitCount} units (${diff.mySummary.totalModels}m) vs ${diff.gtSummary.unitCount} (${diff.gtSummary.totalModels}m)</span>
