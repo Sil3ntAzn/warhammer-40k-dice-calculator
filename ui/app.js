@@ -3692,7 +3692,7 @@
         <div class="enh-compact-bar has-quick">
           <div class="enh-compact-info">
             <strong>★ Enhancements</strong>
-            <span>${elig.eligibleCount} eligible${elig.charBearerNames.length ? ` · <strong style="color:var(--primary);text-transform:none;">${esc(elig.charBearerNames.join(' / '))}</strong>` : (elig.upgradeCount ? ' · <strong style="color:#38bdf8;text-transform:none;">11th Ed Unit Upgrade</strong>' : '')}</span>
+            <span>${elig.eligibleCount} eligible${elig.charBearerNames.length ? ` · <strong style="color:var(--primary);text-transform:none;">${esc(elig.charBearerNames.join(' / '))}</strong>` : (elig.upgradeCount ? ' · <strong style="color:var(--info);text-transform:none;">11th Ed Unit Upgrade</strong>' : '')}</span>
           </div>
           <div class="enh-quick-controls">
             ${quickSelectHtml}
@@ -7041,7 +7041,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.1.0',
+      appVersion: '4.1.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

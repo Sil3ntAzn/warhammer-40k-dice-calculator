@@ -3523,7 +3523,7 @@
               ` : ''}
               ${catCanLead.length ? `
                 <div class="bf-cat-attach-hint" title="Official Bodyguard units ${esc(u.name)} can attach to: ${esc(catCanLead.join(', '))}">
-                  🔗 Joins: ${esc(catCanLead.slice(0, 3).join(', '))}${catCanLead.length > 3 ? ` +${catCanLead.length - 3} more` : ''}${catIsSup ? ' · <strong style="color:#34d399;">Can join alongside a 👑 Leader</strong>' : ''}
+                  🔗 Joins: ${esc(catCanLead.slice(0, 3).join(', '))}${catCanLead.length > 3 ? ` +${catCanLead.length - 3} more` : ''}${catIsSup ? ' · <strong style="color:var(--success);">Can join alongside a 👑 Leader</strong>' : ''}
                 </div>
               ` : ''}
             </div>
@@ -4550,7 +4550,7 @@
                           <div class="bf-attach-guide-box">
                             <div style="font-size:11.5px;font-weight:800;color:var(--brass);margin-bottom:3px;">🔗 Who Can Attach to ${esc(u.name)} (Max 1 👑 Leader + 1 ✚ Support):</div>
                             ${bgEligibleChars.leaders.length ? `<div style="font-size:11.5px;"><strong style="color:var(--primary);">👑 Leaders (${bgEligibleChars.leaders.length}):</strong> ${bgEligibleChars.leaders.map((x) => esc(x.unit.name)).join(', ')}</div>` : ''}
-                            ${bgEligibleChars.supports.length ? `<div style="font-size:11.5px;margin-top:3px;"><strong style="color:#34d399;">✚ Support / 2nd Character (${bgEligibleChars.supports.length}):</strong> ${bgEligibleChars.supports.map((x) => esc(x.unit.name)).join(', ')}</div>` : ''}
+                            ${bgEligibleChars.supports.length ? `<div style="font-size:11.5px;margin-top:3px;"><strong style="color:var(--success);">✚ Support / 2nd Character (${bgEligibleChars.supports.length}):</strong> ${bgEligibleChars.supports.map((x) => esc(x.unit.name)).join(', ')}</div>` : ''}
                           </div>
                         ` : '')}
                         ${allEnh.length ? `

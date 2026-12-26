@@ -535,10 +535,12 @@
         ctx.lineTo(rx + 2, ry + 2);
         ctx.lineTo(rx + rw - 2, ry + 2);
         ctx.stroke();
-        ctx.fillStyle = 'rgba(226, 232, 240, 0.75)';
-        ctx.font = 'bold 9.5px system-ui, sans-serif';
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
+        ctx.font = 'bold 9px system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(r.label || 'Ruin', rx + rw / 2, ry + rh / 2 + 3);
+        const isLow = /low/i.test(r.label || '');
+        const lblY = isLow ? (ry + rh - 6) : (ry + rh / 2 + 3);
+        ctx.fillText(r.label || 'Ruin', rx + rw / 2, lblY);
       }
 
       // Objective Markers (3" control ring + 40mm center marker)
@@ -588,9 +590,13 @@
         ctx.lineWidth = isSel ? 3.2 : 2;
         ctx.strokeStyle = isSel ? '#facc15' : '#f8fafc';
         ctx.stroke();
-        ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 10px system-ui, sans-serif';
         ctx.textAlign = 'center';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 3.2;
+        ctx.strokeStyle = 'rgba(7, 10, 18, 0.92)';
+        ctx.strokeText(tk.label.slice(0, 12), tx, ty - r - 4);
+        ctx.fillStyle = '#ffffff';
         ctx.fillText(tk.label.slice(0, 12), tx, ty - r - 4);
         ctx.font = 'bold 8.5px monospace';
         ctx.fillText(tk.side === 'A' ? `${tk.screenIn || 9}"` : 'FOE', tx, ty + 3);

@@ -2974,7 +2974,7 @@
             <div class="arena-wp-bar">${renderSegBar(disp.hp, disp.maxHp, fCol, `${fCol}66`, 22)}</div>
             <div class="arena-hud-bottom">
               <span class="arena-wp-lbl">WOUNDS · ${modelSummary}</span>
-              <span class="arena-wp-num" style="color:${isDead ? 'var(--danger)' : fCol}">${disp.hp} / ${disp.maxHp}</span>
+              <span class="arena-wp-num ${isDead ? 'is-dead' : ''}" style="color:${isDead ? 'var(--danger)' : fCol}">${disp.hp} / ${disp.maxHp}</span>
             </div>
           `;
         }
@@ -3157,7 +3157,7 @@
               <div class="hm-bar-track"><div class="hm-bar-fill" style="width:${(ds.winBProb * 100).toFixed(1)}%;background:${fColB};"></div></div>
             </div>
             <div class="hm-bar-row">
-              <div class="hm-bar-head"><span>DOUBLE KILL / DRAW</span><strong style="color:var(--muted)">${(ds.drawProb * 100).toFixed(2)}%</strong></div>
+              <div class="hm-bar-head"><span>DOUBLE KILL / DRAW</span><strong style="color:#cbd5e1">${(ds.drawProb * 100).toFixed(2)}%</strong></div>
               <div class="hm-bar-track"><div class="hm-bar-fill" style="width:${(ds.drawProb * 100).toFixed(1)}%;background:#64748b;"></div></div>
             </div>
           </div>

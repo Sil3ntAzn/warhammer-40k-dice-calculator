@@ -855,7 +855,7 @@
                 <span>${esc(row.alliance)}</span>
                 <span>·</span>
                 <span>${row.tier.label}</span>
-                ${row.lowSample ? `<span>· <strong style="color:#f59e0b;">Small GT Sample (${row.games} games)</strong></span>` : ''}
+                ${row.lowSample ? `<span>· <strong style="color:var(--warning);">Small GT Sample (${row.games} games)</strong></span>` : ''}
               </div>
             </div>
           </div>
@@ -1525,7 +1525,7 @@
 
               <div class="meta-kpi-card">
                 <div class="mkpi-lbl">⚖️ Goldilocks Meta Health (45–55%)</div>
-                <div class="mkpi-val">${summary.balancedCount} / ${summary.totalWithGames} <span style="color:#34d399;">(${summary.healthPct}%)</span></div>
+                <div class="mkpi-val">${summary.balancedCount} / ${summary.totalWithGames} <span style="color:var(--success);">(${summary.healthPct}%)</span></div>
                 <div class="mkpi-sub">🔴 ${summary.hotCount} Hot (&gt;55%) · 🔵 ${summary.coldCount} Low (&lt;45%)</div>
               </div>
 

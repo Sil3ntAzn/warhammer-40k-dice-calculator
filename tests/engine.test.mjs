@@ -4171,8 +4171,8 @@ test('49. v4.1.0 Offline ISO QR Code Share, Tournament Chess-Clock Countdown & L
   const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
   const sfxSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'sfx.js'), 'utf8');
   const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
-  assert.ok(htmlSrc.includes('id="qrShareModal"') && htmlSrc.includes('ui/qr.js?v=4.1.0'), 'index.html must include #qrShareModal and ui/qr.js');
-  assert.ok(swSrc.includes('./ui/qr.js') && swSrc.includes('v410'), 'sw.js must precache ui/qr.js under v410 cache');
+  assert.ok(htmlSrc.includes('id="qrShareModal"') && /ui\/qr\.js\?v=4\.\d+\.\d+/.test(htmlSrc), 'index.html must include #qrShareModal and ui/qr.js');
+  assert.ok(swSrc.includes('./ui/qr.js') && /v41\d/.test(swSrc), 'sw.js must precache ui/qr.js under v41x cache');
   assert.ok(sfxSrc.includes('playClockWarning('), 'ui/sfx.js must implement tournament chess-clock warning chimes');
   assert.ok(appSrc.includes('exportFullProfileBackup') && appSrc.includes('restoreFullProfileBackup') && appSrc.includes('openQrShareModal'), 'ui/app.js must wire QR Share modal and Full Profile Backup / Restore');
 });

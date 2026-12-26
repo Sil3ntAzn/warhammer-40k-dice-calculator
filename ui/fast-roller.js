@@ -470,7 +470,7 @@
           ` : ''}
 
           <div class="fr-inputs-grid">
-            <label><span>Attacks (20 / 2D6+3)</span><input type="text" value="${esc(c.attacks)}" placeholder="20 or 2D6+3" data-fr-field="attacks" /></label>
+            <label title="Enter a flat number (20) or dice formula (2D6+3, D6+2, 3D3)"><span>Attacks / 2D6</span><input type="text" value="${esc(c.attacks)}" placeholder="20 or 2D6+3" data-fr-field="attacks" /></label>
             <label><span>BS / WS</span><select data-fr-field="skill">${[2,3,4,5,6].map((v) => `<option value="${v}" ${c.skill===v?'selected':''}>${v}+</option>`).join('')}</select></label>
             <label><span>Strength (S)</span><input type="number" min="1" max="24" value="${c.S}" data-fr-field="S" /></label>
             <label><span>Target T</span><input type="number" min="1" max="16" value="${c.T}" data-fr-field="T" /></label>
