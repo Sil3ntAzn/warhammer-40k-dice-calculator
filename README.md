@@ -1,4 +1,4 @@
-# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v4.1.1`)
+# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v4.1.2`)
 
 An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** HD-2D combat simulator, 20,000-trial Mathhammer & 2-vs-1 Focus Fire calculator, Battle Forge Army Builder across all 29 Codexes, Live Game-Day Tabletop Scoreboard, live ThriftHammer retail pricing tracker, and Competitive GT Meta Stats Hub — running standalone on Windows, iPhone, Android, and desktop browsers (100% offline PWA capable).
 

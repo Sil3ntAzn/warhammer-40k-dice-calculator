@@ -4502,6 +4502,28 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_b
         seen_ab.add(key)
         ab_by_fid[fid].append({"name": name, "legend": leg, "description": desc})
 
+    # Canonical signature Army Rule ordering & ally-rule exclusions so cross-faction
+    # ally detachments (e.g. Questor Forgepact, Final Day, Chaos Cults) never hijack index 0
+    CANONICAL_PRIMARY_RULES = {
+        "Imperial Knights": ["code chivalric", "bondsman", "super-heavy walker", "freeblades"],
+        "Genestealer Cults": ["cult ambush"],
+        "Thousand Sons": ["cabal of sorcerers", "pact of sorcery"],
+        "Death Guard": ["nurgle's gift (aura)", "pact of decay"],
+        "World Eaters": ["blessings of khorne", "pact of blood"],
+        "Chaos Knights": ["harbingers of dread", "super-heavy walker", "dreadblades"],
+        "Chaos Daemons": ["the shadow of chaos", "daemonic pact"],
+        "Aeldari": ["battle focus", "strands of fate", "agile manoeuvres", "disparate paths"],
+    }
+    EXCLUDED_ALLY_RULES = {
+        "Imperial Knights": {"doctrina imperatives"},
+        "Genestealer Cults": {"synapse", "shadow in the warp"},
+        "Thousand Sons": {"dark pacts"},
+        "Death Guard": {"dark pacts"},
+        "World Eaters": {"dark pacts"},
+        "Chaos Knights": {"dark pacts"},
+        "Chaos Daemons": {"dark pacts"},
+    }
+
     army_rules = {}
     for fid, fname in factions_map.items():
         if fname == "Unbound Adversaries":
@@ -4523,7 +4545,12 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_b
                 extras = [a for a in items if a["name"].lower() in extra_names]
                 army_rules[cname] = extras + army_rules["Space Marines"]
         else:
-            army_rules[fname] = items[:6]
+            excl = EXCLUDED_ALLY_RULES.get(fname, set())
+            cleaned = [a for a in items if a["name"].lower() not in excl]
+            prio = CANONICAL_PRIMARY_RULES.get(fname, [])
+            if prio:
+                cleaned.sort(key=lambda a: (prio.index(a["name"].lower()) if a["name"].lower() in prio else 99))
+            army_rules[fname] = cleaned[:6]
 
     # 5. Exact official multi-size Cost Tiers for ALL datasheets (including the 58 flagships!)
     cost_tiers = {}

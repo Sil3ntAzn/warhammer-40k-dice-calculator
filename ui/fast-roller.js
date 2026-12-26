@@ -494,8 +494,8 @@
 
           <div class="fr-action-row">
             <button type="button" id="btnFrRollHits" class="btn btn-sm">🎲 1. Roll ${esc(c.attacks)} Hits (${c.torrent ? 'Auto' : `${c.skill}+`})</button>
-            <button type="button" id="btnFrRollWounds" class="btn btn-sm">🩸 2. Roll Wounds (${woundNeeded(c.S, c.T)}+)</button>
-            <button type="button" id="btnFrRollSaves" class="btn btn-sm">🛡️ 3. Roll Saves &amp; Damage</button>
+            <button type="button" id="btnFrRollWounds" class="btn btn-sm ${this.hitRes && !this.woundRes ? 'btn-primary' : ''}">🩸 2. Roll ${this.hitRes ? `${this.hitRes.normalHits} ` : ''}Wounds (${woundNeeded(c.S, c.T)}+)</button>
+            <button type="button" id="btnFrRollSaves" class="btn btn-sm ${this.woundRes && !this.saveRes ? 'btn-primary' : ''}">🛡️ 3. Roll ${this.woundRes ? `${this.woundRes.normalWounds} ` : ''}Saves &amp; Damage</button>
             <button type="button" id="btnFrRollAll" class="btn btn-sm btn-primary">⚡ Fast-Roll Entire Volley</button>
           </div>
 
@@ -506,6 +506,7 @@
                 <span class="mono"><strong>${this.hitRes.totalHits} Hits</strong>${this.hitRes.autoWounds ? ` (${this.hitRes.autoWounds} Auto-Wounds)` : ''}${this.hitRes.extraHits ? ` (+${this.hitRes.extraHits} Sustained)` : ''} · ${this.hitRes.misses} Miss</span>
               </div>
               <div class="fr-dice-tray">${renderDiceChips('hit', this.hitRes.dice)}</div>
+              ${!this.woundRes ? `<div class="bf-audit-sub" style="margin-top:6px;">✓ Ready for Step 2 — tap <strong>🩸 2. Roll ${this.hitRes.normalHits} Wounds</strong> above to continue this volley!</div>` : ''}
             </div>
           ` : ''}
 
@@ -516,6 +517,7 @@
                 <span class="mono"><strong>${this.woundRes.totalWounds} Wounds</strong>${this.woundRes.devWounds ? ` (${this.woundRes.devWounds} Devastating!)` : ''}${this.woundRes.autoWounds ? ` (+${this.woundRes.autoWounds} Lethal)` : ''} · ${this.woundRes.fails} Fail</span>
               </div>
               <div class="fr-dice-tray">${renderDiceChips('wound', this.woundRes.dice)}</div>
+              ${!this.saveRes ? `<div class="bf-audit-sub" style="margin-top:6px;">✓ Ready for Step 3 — tap <strong>🛡️ 3. Roll ${this.woundRes.normalWounds} Saves &amp; Damage</strong> above to finish!</div>` : ''}
             </div>
           ` : ''}
 

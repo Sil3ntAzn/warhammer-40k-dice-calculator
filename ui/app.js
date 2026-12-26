@@ -6275,7 +6275,7 @@
           <span class="bf-pts-badge" style="background:var(--success-soft);color:var(--success);border:1px solid rgba(34,197,94,0.4);">Synced: ${esc(loadedDate)}</span>
         </div>
         <div style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:9px;">
-          GitHub Actions automatically checks <strong>wahapedia.ru/wh40k11ed</strong> every day (08:00 UTC), compiles any new datasheets, MFM points, detachments (1–3 DP), stratagems, enhancements &amp; leaders, runs all 24 rules verification suites, and publishes straight to your live phone &amp; desktop link.
+          GitHub Actions automatically checks <strong>wahapedia.ru/wh40k11ed</strong> every day (08:00 UTC), compiles any new datasheets, MFM points, detachments (1–3 DP), stratagems, enhancements &amp; leaders, runs all 50 rules verification suites, and publishes straight to your live phone &amp; desktop link.
           <div style="margin-top:4px;font-family:var(--font-mono);font-size:11px;color:var(--fg);">
             Loaded: <strong>${state.catalog.length.toLocaleString()}</strong> units · <strong>${detCount}</strong> detachments · <strong>${stratCount.toLocaleString()}</strong> stratagems · Stamp: ${esc(loadedTs)}
           </div>
@@ -7041,7 +7041,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.1.1',
+      appVersion: '4.1.2',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -7069,7 +7069,14 @@
     // Live-reload all controllers & preferences cleanly without needing a hard browser reload!
     try {
       const savedTheme = localStorage.getItem(THEME_KEY);
-      if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.setAttribute('data-theme', savedTheme);
+      if (savedTheme === 'light' || savedTheme === 'dark') {
+        document.documentElement.setAttribute('data-theme', savedTheme);
+        const themeBtn = document.getElementById('btnThemeToggle');
+        if (themeBtn) themeBtn.textContent = savedTheme === 'light' ? '🌙' : '☀️';
+        const metaTheme = document.getElementById('metaThemeColor');
+        if (metaTheme) metaTheme.setAttribute('content', savedTheme === 'light' ? '#f3ede0' : '#080b12');
+        window.dispatchEvent(new Event('themechange'));
+      }
     } catch { /* ignore */ }
     if (state.armyBuilder) {
       state.armyBuilder.armies = state.armyBuilder._loadArmies();

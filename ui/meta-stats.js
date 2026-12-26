@@ -1219,8 +1219,12 @@
           const box = { x1, y1, x2, y2 };
           if (pt.isSel || !overlaps(box)) {
             placedLabels.push(box);
-            ctx.fillStyle = textCol;
             ctx.textAlign = c.align;
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = isLight ? 'rgba(252, 249, 242, 0.94)' : 'rgba(13, 20, 36, 0.94)';
+            ctx.strokeText(lbl, c.x, c.y);
+            ctx.fillStyle = textCol;
             ctx.fillText(lbl, c.x, c.y);
             break;
           }

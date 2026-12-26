@@ -4177,4 +4177,44 @@ test('49. v4.1.0 Offline ISO QR Code Share, Tournament Chess-Clock Countdown & L
   assert.ok(appSrc.includes('exportFullProfileBackup') && appSrc.includes('restoreFullProfileBackup') && appSrc.includes('openQrShareModal'), 'ui/app.js must wire QR Share modal and Full Profile Backup / Restore');
 });
 
+test('50. v4.1.2 Canonical 29-Faction Primary Army Rules, Fast-Roller Step Guidance & Backup Theme Sync', () => {
+  const rules = CODEX.ARMY_RULES || {};
+  const expectedPrimary = {
+    'Imperial Knights': 'Code Chivalric',
+    'Genestealer Cults': 'Cult Ambush',
+    'Thousand Sons': 'Cabal of Sorcerers',
+    'Death Guard': "Nurgle's Gift (Aura)",
+    'World Eaters': 'Blessings of Khorne',
+    'Chaos Knights': 'Harbingers of Dread',
+    'Chaos Daemons': 'The Shadow of Chaos',
+    'Adeptus Mechanicus': 'Doctrina Imperatives',
+    'Tyranids': 'Synapse',
+    'Chaos Space Marines': 'Dark Pacts',
+    'Orks': 'Waaagh!',
+    'Necrons': 'Reanimation Protocols',
+    'Space Marines': 'Combat Doctrines',
+    'Adepta Sororitas': 'Acts of Faith',
+    'Adeptus Custodes': "Martial Ka'tah",
+    'Grey Knights': 'Gate of Infinity',
+    'Astra Militarum': 'Voice of Command',
+    "T'au Empire": 'For the Greater Good',
+    'Leagues of Votann': 'Prioritised Efficiency',
+    'Drukhari': 'Power from Pain'
+  };
+  for (const [fac, expected] of Object.entries(expectedPrimary)) {
+    const arr = rules[fac] || [];
+    assert.ok(arr.length > 0, `${fac} must have ARMY_RULES`);
+    assert.equal(arr[0].name, expected, `${fac} primary Army Rule must be ${expected}, got ${arr[0].name}`);
+  }
+  // Ensure cross-faction ally rules never leak onto Imperial Knights or GSC
+  assert.ok(!(rules['Imperial Knights'] || []).some((r) => /doctrina imperatives/i.test(r.name)), 'Imperial Knights must not list AdMech Doctrina Imperatives');
+  assert.ok(!(rules['Genestealer Cults'] || []).some((r) => /synapse/i.test(r.name)), 'Genestealer Cults must not list Tyranid Synapse');
+
+  // Verify backup restore dispatches themechange & Fast-Roller shows next-step guidance
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  const frSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'fast-roller.js'), 'utf8');
+  assert.ok(appSrc.includes("window.dispatchEvent(new Event('themechange'))"), 'restoreFullProfileBackup must dispatch themechange');
+  assert.ok(frSrc.includes('Ready for Step 2') && frSrc.includes('Ready for Step 3'), 'Fast-Roller must show explicit next-step guidance after Step 1/2');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);
