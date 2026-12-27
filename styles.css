@@ -9700,6 +9700,39 @@ html, body {
 [data-theme="light"] .bf-rec-box { background: rgba(16, 185, 129, 0.06); }
 [data-theme="light"] .tmap-canvas-wrap { border-color: rgba(180, 83, 9, 0.5); }
 
+/* v4.2.2 — Theme-Aware Faction Labels, Meta KPI Tiers & Complete Light-Parchment WCAG AA Polish */
+.meta-fac-label { color: var(--fac-dark, var(--fg)); font-weight: 700; }
+[data-theme="light"] .meta-fac-label { color: var(--fac-light, var(--fg)); }
+.mk-val.tier-hot { color: var(--danger); }
+.mk-val.tier-cold { color: var(--shoot); }
+.mk-val.tier-balanced { color: var(--success); }
+.mk-val.tier-nodata { color: var(--muted); }
+[data-theme="light"] .bf-strat-card.turn-yours .bf-cp-diamond { border-color: #0369a1; color: #0369a1; }
+[data-theme="light"] .bf-strat-card.turn-opponent .bf-cp-diamond { border-color: #b91c1c; color: #b91c1c; }
+[data-theme="light"] .bf-strat-card.turn-either .bf-cp-diamond { border-color: #0f766e; color: #0f766e; }
+[data-theme="light"] .ab-trig-pill.det-st { color: #c2410c; border-color: rgba(194, 65, 12, 0.45); background: rgba(234, 88, 12, 0.12); }
+[data-theme="light"] .phase-tag.fd,
+[data-theme="light"] .weapon-rule-tag.tag-fd { color: #c2410c; border-color: rgba(194, 65, 12, 0.45); }
+[data-theme="light"] .first-strike-btn.reversed { color: #7e22ce; }
+[data-theme="light"] .hm-log-outcome.hit { color: #b91c1c; }
+[data-theme="light"] .hm-log-outcome.miss { color: #0369a1; }
+[data-theme="light"] .hm-log-outcome.charge-ok { color: #15803d; }
+[data-theme="light"] .bf-role-tag.role-battleline-grant,
+[data-theme="light"] .bf-qty-pill.at-cap,
+[data-theme="light"] .bf-det-bl-pill,
+[data-theme="light"] .enh-card-restr.ok,
+[data-theme="light"] .fd-eff,
+[data-theme="light"] .bf-wg-enh-restr,
+[data-theme="light"] .btn-guide:hover { color: #047857; }
+[data-theme="light"] .bf-qty-pill.over-cap,
+[data-theme="light"] .enh-inelig-note,
+[data-theme="light"] .enh-card-restr.no,
+[data-theme="light"] .co-pct.hard { color: #b91c1c; }
+[data-theme="light"] .bf-det-bl-cond { color: #b45309; }
+[data-theme="light"] .enh-elig-pill { color: #6d28d9; }
+[data-theme="light"] .bf-upg-pill { color: #0369a1; }
+[data-theme="light"] .btn-newcomer:hover { color: #92400e; }
+
 .bf-print-sheet { display: none; }
 @media print {
   body { background: #ffffff !important; color: #0f172a !important; margin: 0 !important; padding: 0 !important; }

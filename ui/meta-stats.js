@@ -296,6 +296,23 @@
       return (this.DATA && this.DATA.FACTION_META && this.DATA.FACTION_META[faction] && this.DATA.FACTION_META[faction].color) || '#d4a64a';
     }
 
+    _factionTextColor(faction, theme) {
+      const meta = this.DATA && this.DATA.FACTION_META && this.DATA.FACTION_META[faction];
+      if (theme === 'light') {
+        const LIGHT_TEXT_CLAMP = {
+          'Orks': '#15803d',
+          'Adeptus Custodes': '#92400e',
+          "T'au Empire": '#c2410c',
+          'Necrons': '#047857',
+          'Thousand Sons': '#0369a1',
+          "Emperor's Children": '#be185d',
+          'Aeldari': '#be123c'
+        };
+        return LIGHT_TEXT_CLAMP[faction] || (meta && meta.color) || '#92400e';
+      }
+      return (meta && meta.accent) || '#fbbf24';
+    }
+
     _factionSprite(faction, fallback) {
       const map = (this.BF && this.BF.FACTION_ICON_SPRITE) || {};
       const key = map[faction] || fallback || 'intercessor';
@@ -869,7 +886,7 @@
         <div class="meta-detail-stats">
           <div class="meta-mini-kpi">
             <div class="mk-lbl">Real Win % (No Mirrors)</div>
-            <div class="mk-val" style="color:${row.tier.color};">${row.games > 0 ? fmtPct(row.trueWinRate) : '—'}</div>
+            <div class="mk-val tier-${row.tier.id}">${row.games > 0 ? fmtPct(row.trueWinRate) : '—'}</div>
             <div class="mk-sub">Overall: ${row.games > 0 ? fmtPct(row.winRate) : '—'} (${row.wins}W–${row.losses}L)</div>
           </div>
           <div class="meta-mini-kpi">
@@ -964,7 +981,7 @@
                   ${item.record ? `<span class="mlc-rec mono">${esc(item.record)}</span>` : ''}
                 </div>
                 <div class="mlc-fac-line">
-                  <span style="color:${fCol};font-weight:700;">${esc(item.faction)}</span>
+                  <span class="meta-fac-label" style="--fac-dark:${this._factionTextColor(item.faction, 'dark')};--fac-light:${this._factionTextColor(item.faction, 'light')};">${esc(item.faction)}</span>
                   <span>·</span>
                   <span>${esc(item.date || '')}</span>
                   ${item.eventPlayers ? `<span>· ${item.eventPlayers} players</span>` : ''}
