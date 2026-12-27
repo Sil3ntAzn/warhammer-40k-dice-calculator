@@ -53,7 +53,7 @@
 
   // All 6 Official 11th Edition Chapter Approved 2026–27 Twist Cards (Optional Casual / Club Rules)
   const TWIST_DECK = [
-    { id: 'none', name: 'No Twist (Standard Tournament)', summary: 'Standard matched play rules with no active Twist card.' },
+    { id: 'none', name: 'None (Standard)', summary: 'Standard matched play rules with no active Twist card.' },
     { id: 'nowhere-to-hide', name: 'Nowhere to Hide', summary: 'Terrain features do not have the Solid rule — models draw true line of sight through gaps in terrain.' },
     { id: 'mirrored-world', name: 'Mirrored World', summary: 'Both players share the SAME Primary Mission (agree on or roll D6: 1 Battlefield Dominance, 2 Meatgrinder, 3 Outmanoeuvre, 4 Gather Intel, 5 Sabotage, 6 Reroll).' },
     { id: 'scrambled-communications', name: 'Scrambled Communications', swapsPrimary: true, summary: 'Both players EXCHANGE their Primary Mission cards (auto-swapped below!).' },

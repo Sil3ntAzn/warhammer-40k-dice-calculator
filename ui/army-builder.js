@@ -3511,8 +3511,8 @@
                           <div class="bf-fc-rule">⚔️ ${esc(primaryRule)}</div>
                           <div class="bf-fc-stats">
                             <span><strong>${unitCnt}</strong> Units</span>
-                            <span>· <strong>${dets.length}</strong> Detachments${SM_CHAPTERS.has(fac) ? ` (${ownDets.length} Ch.)` : ''}${dpSpan ? ` <em class="bf-dp-mini">${dpSpan}</em>` : ''}</span>
-                            <span>· <strong>${stratCnt}</strong> Strats</span>
+                            <span><strong>${dets.length}</strong> Dets${SM_CHAPTERS.has(fac) ? ` (${ownDets.length} Ch.)` : ''}${dpSpan ? ` <em class="bf-dp-mini">${dpSpan}</em>` : ''}</span>
+                            <span><strong>${stratCnt}</strong> Strats</span>
                           </div>
                         </div>
                       </div>
