@@ -1033,6 +1033,7 @@
     renderLiveDiceTray();
     if (state.activeDeck === 'benchmark') renderTargetBenchmarkMatrix();
     if (state.activeDeck === 'focusfire') renderFocusFirePanel();
+    if (state.activeDeck === 'splitfire') renderSplitFirePanel();
     if (state.activeDeck === 'compare') renderBuildComparePanel();
     if (state.activeDeck === 'attrition') renderAttritionPanel();
     if (state.activeDeck === 'roi') renderBuffRoiPanel();
@@ -1825,6 +1826,224 @@
         </div>
       </div>
     `;
+  }
+
+  // =========================================================================
+  // 3A-4. SPLIT-FIRE OPTIMIZER (1 MULTI-WEAPON UNIT -> TARGET 1 + TARGET 2)
+  // =========================================================================
+  function ensureSplitFireState() {
+    if (!state.splitFire) {
+      state.splitFire = {
+        target2Id: null,
+        target2Faction: 'ALL',
+        target2Models: null,
+        assignments: {},
+        lastAttackerId: null
+      };
+    }
+    const sf = state.splitFire;
+    // Reset weapon assignments cleanly when attacker unit changes
+    if (state.attacker && sf.lastAttackerId !== state.attacker.id) {
+      sf.lastAttackerId = state.attacker.id;
+      sf.assignments = {};
+    }
+    if (!sf.target2Id || !state.catalog.some((u) => u.id === sf.target2Id)) {
+      const defIsHard = state.defender && (Number(state.defender.stats && state.defender.stats.T) >= 8 || (state.defender.keywords || []).some((k) => /VEHICLE|MONSTER/i.test(k)));
+      const pick = defIsHard
+        ? (state.catalog.find((u) => u.id === 'ork-boyz') || state.catalog.find((u) => u.id === 'intercessor-squad') || state.catalog[0])
+        : (state.catalog.find((u) => u.id === 'armiger-warglaive') || state.catalog.find((u) => u.id === 'redemptor-dreadnought') || state.catalog[0]);
+      if (pick) {
+        sf.target2Id = pick.id;
+        sf.target2Models = pick.models || 1;
+      }
+    }
+    return sf;
+  }
+
+  function renderSplitFirePanel() {
+    const root = document.getElementById('splitFireRoot');
+    if (!root || !state.attacker || !state.defender || typeof ENGINE.simulateSplitFire !== 'function') return;
+    const sf = ensureSplitFireState();
+    const baseT2 = state.catalog.find((u) => u.id === sf.target2Id) || state.catalog[0];
+    if (!baseT2) return;
+    const target2 = JSON.parse(JSON.stringify(baseT2));
+    if (sf.target2Models && sf.target2Models > 0) target2.models = sf.target2Models;
+
+    const evalMode = (state.mode === 'fighting' || state.mode === 'melee-duel') ? 'fighting' : (state.mode === 'both' || state.mode === 'duel' ? 'both' : 'shooting');
+    const activeWpns = (state.attacker.weapons || []).filter((w) => w && w.active && (evalMode === 'both' || w.phase === evalMode));
+
+    // Auto-populate smart initial split if user hasn't picked yet & unit has >=2 active weapons
+    if (Object.keys(sf.assignments).length === 0 && activeWpns.length >= 2 && typeof ENGINE.autoOptimizeSplitFire === 'function') {
+      const opt = ENGINE.autoOptimizeSplitFire({
+        attacker: state.attacker,
+        target1: state.defender,
+        target2,
+        mode: evalMode,
+        options: state.options
+      });
+      sf.assignments = opt.assignments || {};
+    }
+
+    const res = ENGINE.simulateSplitFire({
+      attacker: state.attacker,
+      target1: state.defender,
+      target2,
+      assignments: sf.assignments,
+      mode: evalMode,
+      options: state.options,
+      trials: 2500,
+      seed: 4401
+    });
+
+    const allFactions = Object.keys(DATA.FACTION_META || {}).sort();
+    const t2List = sf.target2Faction === 'ALL'
+      ? state.catalog
+      : state.catalog.filter((u) => u.faction === sf.target2Faction);
+    const t1 = res.target1;
+    const t2 = res.target2;
+    const modeLbl = evalMode === 'fighting' ? 'Melee Split' : (evalMode === 'both' ? 'Shoot + Fight Split' : 'Shooting Split');
+
+    root.innerHTML = `
+      <div class="sf-wrap">
+        <div class="bench-head">
+          <div>
+            <strong>🔀 Split-Fire Target Optimizer — ${esc(state.attacker.name)} (${esc(modeLbl)})</strong>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px;">
+              Assign each weapon profile to <strong>Target 1 (${esc(t1.unit.name)})</strong> or <strong>Target 2 (${esc(t2.unit.name)})</strong> to maximize combined damage &amp; avoid wasted anti-tank shots on infantry!
+            </div>
+          </div>
+          <div class="sf-head-btns">
+            <button type="button" id="btnSfAutoOpt" class="btn btn-sm btn-primary">✨ Auto-Optimize Split</button>
+            <button type="button" id="btnSfAllT1" class="btn btn-xs">All → Target 1</button>
+            <button type="button" id="btnSfAllT2" class="btn btn-xs">All → Target 2</button>
+          </div>
+        </div>
+
+        <div class="sf-picker-bar">
+          <span class="sb-mini-lbl">🎯 Target 2 (Split Target):</span>
+          <select id="selSfFac2" class="ff-select" aria-label="Target 2 Faction">
+            <option value="ALL" ${sf.target2Faction === 'ALL' ? 'selected' : ''}>All 29 Armies</option>
+            ${allFactions.map((f) => `<option value="${esc(f)}" ${sf.target2Faction === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}
+          </select>
+          <select id="selSfUnit2" class="ff-select ff-select-wide" aria-label="Target 2 Unit">
+            ${t2List.map((u) => `<option value="${esc(u.id)}" ${u.id === target2.id ? 'selected' : ''}>${esc(u.name)} (T${u.stats.T} · ${u.stats.Sv}+ · ${u.models}×${u.stats.W}W · ${u.pts || 0} pts)</option>`).join('')}
+          </select>
+          <label class="field-inline" style="font-size:11.5px;">Models
+            <input type="number" id="inpSfModels2" min="1" max="30" value="${target2.models}" style="width:54px;" />
+          </label>
+        </div>
+
+        <div class="sf-kpi-grid">
+          <div class="sf-target-card t1">
+            <div class="sf-tc-head">
+              <span class="sf-t-badge t1">TARGET 1</span>
+              <strong>${esc(t1.unit.models)}× ${esc(t1.unit.name)}</strong>
+              <span class="mono sf-tc-stats">T${t1.unit.stats.T} · ${t1.unit.stats.Sv}+${t1.unit.stats.Inv ? `/${t1.unit.stats.Inv}++` : ''} · ${t1.maxTotalHp}W</span>
+            </div>
+            <div class="sf-tc-nums">
+              <div><span>Weapons</span><strong class="mono">${t1.weaponCount}</strong></div>
+              <div><span>Avg Wounds</span><strong class="mono">${t1.meanDmg.toFixed(1)} W</strong></div>
+              <div><span>Avg Slain</span><strong class="mono">${t1.meanSlain.toFixed(1)} / ${t1.startModels}</strong></div>
+              <div><span>Wipe Odds</span><strong class="mono" style="color:${t1.wipeProb >= 0.5 ? 'var(--success)' : 'var(--primary)'};">${pct(t1.wipeProb, 1)}</strong></div>
+            </div>
+          </div>
+
+          <div class="sf-target-card t2">
+            <div class="sf-tc-head">
+              <span class="sf-t-badge t2">TARGET 2</span>
+              <strong>${esc(t2.unit.models)}× ${esc(t2.unit.name)}</strong>
+              <span class="mono sf-tc-stats">T${t2.unit.stats.T} · ${t2.unit.stats.Sv}+${t2.unit.stats.Inv ? `/${t2.unit.stats.Inv}++` : ''} · ${t2.maxTotalHp}W</span>
+            </div>
+            <div class="sf-tc-nums">
+              <div><span>Weapons</span><strong class="mono">${t2.weaponCount}</strong></div>
+              <div><span>Avg Wounds</span><strong class="mono">${t2.meanDmg.toFixed(1)} W</strong></div>
+              <div><span>Avg Slain</span><strong class="mono">${t2.meanSlain.toFixed(1)} / ${t2.startModels}</strong></div>
+              <div><span>Wipe Odds</span><strong class="mono" style="color:${t2.wipeProb >= 0.5 ? 'var(--success)' : 'var(--info)'};">${pct(t2.wipeProb, 1)}</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sf-joint-bar">
+          <span>🔥 Combined Output: <strong class="mono">${res.totalMeanDmg.toFixed(1)} W</strong> across both targets</span>
+          <span>🏆 Both Targets Wiped: <strong class="mono" style="color:${res.jointWipeProb >= 0.35 ? 'var(--success)' : 'var(--primary)'};">${pct(res.jointWipeProb, 1)}</strong></span>
+          ${res.totalPtsKilled > 0 ? `<span>💰 Est. Value Destroyed: <strong class="mono">~${Math.round(res.totalPtsKilled)} pts</strong></span>` : ''}
+        </div>
+
+        ${activeWpns.length ? `
+          <div class="sf-wpn-list">
+            ${activeWpns.map((w) => {
+              const slot = Number(sf.assignments[w.id]) === 2 ? 2 : 1;
+              return `
+                <div class="sf-wpn-row">
+                  <div class="sf-wpn-info">
+                    <span class="phase-tag ${w.phase === 'fighting' ? 'fight' : 'shoot'}">${w.phase === 'fighting' ? 'MELEE' : 'SHOOT'}</span>
+                    <strong>${w.count || 1}× ${esc(w.name)}</strong>
+                    <span class="mono sf-wpn-prof">A:${esc(w.A)} · ${w.skill ? `${w.skill}+` : 'Auto'} · S${w.S} · AP${w.AP} · D:${esc(w.D)}</span>
+                  </div>
+                  <div class="sf-wpn-toggle">
+                    <button type="button" class="btn btn-xs ${slot === 1 ? 'sf-pick-t1' : ''}" data-sf-wpn="${esc(w.id)}" data-sf-slot="1">→ Target 1</button>
+                    <button type="button" class="btn btn-xs ${slot === 2 ? 'sf-pick-t2' : ''}" data-sf-wpn="${esc(w.id)}" data-sf-slot="2">→ Target 2</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : `<div class="empty-note">No active weapons in ${esc(modeLbl)} — equip weapons on Unit A or switch Combat Mode.</div>`}
+      </div>
+    `;
+
+    const autoBtn = root.querySelector('#btnSfAutoOpt');
+    if (autoBtn) autoBtn.addEventListener('click', () => {
+      const opt = ENGINE.autoOptimizeSplitFire({
+        attacker: state.attacker,
+        target1: state.defender,
+        target2,
+        mode: evalMode,
+        options: state.options
+      });
+      sf.assignments = opt.assignments || {};
+      renderSplitFirePanel();
+      showToast('✨ Auto-optimized weapon split across Target 1 & Target 2!');
+    });
+    const all1 = root.querySelector('#btnSfAllT1');
+    if (all1) all1.addEventListener('click', () => {
+      for (const w of activeWpns) sf.assignments[w.id] = 1;
+      renderSplitFirePanel();
+    });
+    const all2 = root.querySelector('#btnSfAllT2');
+    if (all2) all2.addEventListener('click', () => {
+      for (const w of activeWpns) sf.assignments[w.id] = 2;
+      renderSplitFirePanel();
+    });
+    const facSel = root.querySelector('#selSfFac2');
+    if (facSel) facSel.addEventListener('change', () => {
+      sf.target2Faction = facSel.value;
+      const filt = sf.target2Faction === 'ALL' ? state.catalog : state.catalog.filter((u) => u.faction === sf.target2Faction);
+      if (filt.length && !filt.some((u) => u.id === sf.target2Id)) {
+        sf.target2Id = filt[0].id;
+        sf.target2Models = filt[0].models || 1;
+      }
+      renderSplitFirePanel();
+    });
+    const unitSel = root.querySelector('#selSfUnit2');
+    if (unitSel) unitSel.addEventListener('change', () => {
+      sf.target2Id = unitSel.value;
+      const found = state.catalog.find((u) => u.id === sf.target2Id);
+      if (found) sf.target2Models = found.models || 1;
+      sf.assignments = {};
+      renderSplitFirePanel();
+    });
+    const modInp = root.querySelector('#inpSfModels2');
+    if (modInp) modInp.addEventListener('change', () => {
+      sf.target2Models = Math.max(1, Math.min(30, parseInt(modInp.value, 10) || 1));
+      renderSplitFirePanel();
+    });
+    root.querySelectorAll('[data-sf-wpn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sf.assignments[btn.dataset.sfWpn] = Number(btn.dataset.sfSlot) === 2 ? 2 : 1;
+        renderSplitFirePanel();
+      });
+    });
   }
 
   // =========================================================================
@@ -7123,7 +7342,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.3.1',
+      appVersion: '4.4.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -8125,6 +8344,7 @@
         if (state.activeDeck === 'chart') renderChart();
         if (state.activeDeck === 'benchmark') renderTargetBenchmarkMatrix();
         if (state.activeDeck === 'focusfire') renderFocusFirePanel();
+        if (state.activeDeck === 'splitfire') renderSplitFirePanel();
         if (state.activeDeck === 'compare') renderBuildComparePanel();
         if (state.activeDeck === 'attrition') renderAttritionPanel();
         if (state.activeDeck === 'roi') renderBuffRoiPanel();
@@ -8783,9 +9003,11 @@
           const kws = (u.keywords || []).map((k) => String(k).toUpperCase());
           const absText = (u.abilities || []).map((a) => `${a.name || ''} ${a.description || ''}`).join(' ').toLowerCase();
           const maxR = (u.weapons || []).filter((w) => w.phase === 'shooting' && w.active).reduce((mx, w) => Math.max(mx, ENGINE.parseWeaponRangeInches ? ENGINE.parseWeaponRangeInches(w.range) : 24), 0);
+          const parsedM = parseInt(String((u.stats && u.stats.M) || '6'), 10);
           return {
             label: u.name,
             rangeIn: maxR || 12,
+            moveIn: Number.isFinite(parsedM) && parsedM > 0 ? parsedM : 6,
             isVehicle: kws.includes('VEHICLE') || kws.includes('MONSTER'),
             hasOmni12: absText.includes('within 12"') && (absText.includes('reinforcements') || absText.includes('omni-scrambler'))
           };

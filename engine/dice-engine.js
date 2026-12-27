@@ -6462,6 +6462,128 @@
     return { activations, for50, for80, for95, summaryText };
   }
 
+  /**
+   * Simulates splitting a single attacker unit's active weapons across TWO separate enemy targets
+   * in the same activation (e.g., Lascannons into a Tank + Storm Bolters into Infantry).
+   */
+  function simulateSplitFire(cfg) {
+    const c = cfg || {};
+    const attacker = c.attacker;
+    const target1 = c.target1;
+    const target2 = c.target2;
+    const assignments = c.assignments || {};
+    const evalMode = (c.mode === 'fighting' || c.mode === 'melee-duel') ? 'fighting' : (c.mode === 'both' || c.mode === 'duel' ? 'both' : 'shooting');
+    const trials = Math.max(400, Math.min(10000, Number(c.trials) || 2500));
+    const baseOpts = c.options || {};
+    const seedBase = Number(c.seed) || 4401;
+
+    const filterWeapons = (slot) => (attacker.weapons || []).map((w) => {
+      const assigned = Number(assignments[w.id]) === 2 ? 2 : 1;
+      return { ...w, active: Boolean(w.active) && assigned === slot };
+    });
+
+    const atk1 = { ...attacker, weapons: filterWeapons(1) };
+    const atk2 = { ...attacker, weapons: filterWeapons(2) };
+    const w1Count = atk1.weapons.filter((w) => w.active && (evalMode === 'both' || w.phase === evalMode)).length;
+    const w2Count = atk2.weapons.filter((w) => w.active && (evalMode === 'both' || w.phase === evalMode)).length;
+
+    const opts1 = {
+      ...baseOpts,
+      defender: { ...(baseOpts.defender || {}), models: Number((baseOpts.defender && baseOpts.defender.models) || target1.models) || 1 }
+    };
+    const opts2 = {
+      ...baseOpts,
+      defender: {
+        ...(baseOpts.defender || {}),
+        models: Math.max(1, Number(target2.models) || 1),
+        woundedFirstModelHp: null,
+        activeAbilityIds: null,
+        activeStratagemIds: [],
+        detachmentId: null
+      }
+    };
+
+    const sim1 = simulateCombat({ attacker: atk1, defender: target1, mode: evalMode, options: opts1, trials, seed: seedBase });
+    const sim2 = simulateCombat({ attacker: atk2, defender: target2, mode: evalMode, options: opts2, trials, seed: seedBase + 777 });
+
+    const pts1 = Number(target1.pts) || 0;
+    const pts2 = Number(target2.pts) || 0;
+    const hp1 = Math.max(1, Number(sim1.maxTotalHp) || 1);
+    const hp2 = Math.max(1, Number(sim2.maxTotalHp) || 1);
+    const dmg1 = Number(sim1.summary && sim1.summary.meanDmg) || 0;
+    const dmg2 = Number(sim2.summary && sim2.summary.meanDmg) || 0;
+    const wipe1 = Number(sim1.summary && sim1.summary.wipeProb) || 0;
+    const wipe2 = Number(sim2.summary && sim2.summary.wipeProb) || 0;
+    const ptsKilled1 = pts1 > 0 ? Math.min(pts1, (dmg1 / hp1) * pts1) : 0;
+    const ptsKilled2 = pts2 > 0 ? Math.min(pts2, (dmg2 / hp2) * pts2) : 0;
+
+    return {
+      evalMode,
+      trials,
+      assignments: { ...assignments },
+      target1: { unit: target1, sim: sim1, weaponCount: w1Count, meanDmg: dmg1, meanSlain: sim1.summary.meanSlain || 0, wipeProb: wipe1, ptsKilled: ptsKilled1, maxTotalHp: hp1, startModels: sim1.startModels },
+      target2: { unit: target2, sim: sim2, weaponCount: w2Count, meanDmg: dmg2, meanSlain: sim2.summary.meanSlain || 0, wipeProb: wipe2, ptsKilled: ptsKilled2, maxTotalHp: hp2, startModels: sim2.startModels },
+      jointWipeProb: wipe1 * wipe2,
+      totalMeanDmg: dmg1 + dmg2,
+      totalPtsKilled: ptsKilled1 + ptsKilled2
+    };
+  }
+
+  /**
+   * Auto-assigns each active weapon of `attacker` to Target 1 vs Target 2 by comparing
+   * expected points-weighted damage efficiency (with anti-overkill bias toward high-T targets for high-S guns).
+   */
+  function autoOptimizeSplitFire(cfg) {
+    const c = cfg || {};
+    const attacker = c.attacker;
+    const target1 = c.target1;
+    const target2 = c.target2;
+    const evalMode = (c.mode === 'fighting' || c.mode === 'melee-duel') ? 'fighting' : (c.mode === 'both' || c.mode === 'duel' ? 'both' : 'shooting');
+    const baseOpts = c.options || {};
+    const activeWpns = (attacker.weapons || []).filter((w) => w && w.active && (evalMode === 'both' || w.phase === evalMode));
+
+    const pts1 = Math.max(50, Number(target1.pts) || 100);
+    const pts2 = Math.max(50, Number(target2.pts) || 100);
+    const hp1 = Math.max(1, (Number(target1.models) || 1) * (Number(target1.stats && target1.stats.W) || 1));
+    const hp2 = Math.max(1, (Number(target2.models) || 1) * (Number(target2.stats && target2.stats.W) || 1));
+
+    const opts1 = {
+      ...baseOpts,
+      defender: { ...(baseOpts.defender || {}), models: Number((baseOpts.defender && baseOpts.defender.models) || target1.models) || 1 }
+    };
+    const opts2 = {
+      ...baseOpts,
+      defender: {
+        ...(baseOpts.defender || {}),
+        models: Math.max(1, Number(target2.models) || 1),
+        woundedFirstModelHp: null,
+        activeAbilityIds: null,
+        activeStratagemIds: [],
+        detachmentId: null
+      }
+    };
+    const assignments = {};
+    const perWeapon = [];
+    for (let i = 0; i < activeWpns.length; i++) {
+      const w = activeWpns[i];
+      const soloAtk = { ...attacker, weapons: [{ ...w, active: true }] };
+      const s1 = simulateCombat({ attacker: soloAtk, defender: target1, mode: evalMode, options: opts1, trials: 400, seed: 4450 + i });
+      const s2 = simulateCombat({ attacker: soloAtk, defender: target2, mode: evalMode, options: opts2, trials: 400, seed: 4550 + i });
+      const d1 = Number(s1.summary.meanDmg) || 0;
+      const d2 = Number(s2.summary.meanDmg) || 0;
+      const val1 = (d1 / hp1) * pts1;
+      const val2 = (d2 / hp2) * pts2;
+      const pick = val2 > val1 * 1.02 ? 2 : 1;
+      assignments[w.id] = pick;
+      perWeapon.push({ id: w.id, name: w.name, phase: w.phase, dmg1: d1, dmg2: d2, val1, val2, pick });
+    }
+    return {
+      assignments,
+      perWeapon,
+      result: simulateSplitFire({ ...c, assignments })
+    };
+  }
+
   return {
     parseDiceExpr,
     avgDiceExpr,
@@ -6495,6 +6617,8 @@
     simulateMultiRoundAttrition,
     computeBuffRoiSensitivity,
     computeKillBreakpoints,
+    simulateSplitFire,
+    autoOptimizeSplitFire,
     rollLiveTimeline,
     scaleWeaponCountForSurvivors,
     allocateWeaponsForSurvivors,

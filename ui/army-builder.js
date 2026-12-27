@@ -85,6 +85,91 @@
     };
   }
 
+  // Official 11th Ed Crusade Narrative Ranks, Presets & Order-of-Battle Summary
+  const CRUSADE_RANKS = [
+    { id: 'battle-ready', label: 'Battle-ready', minXp: 0, maxHonours: 0, icon: '🔰' },
+    { id: 'blooded', label: 'Blooded', minXp: 6, maxHonours: 1, icon: '⚔️' },
+    { id: 'battle-hardened', label: 'Battle-hardened', minXp: 16, maxHonours: 2, icon: '🛡️' },
+    { id: 'heroic', label: 'Heroic', minXp: 31, maxHonours: 3, icon: '👑' },
+    { id: 'legendary', label: 'Legendary', minXp: 51, maxHonours: 4, icon: '🌟' }
+  ];
+
+  const CRUSADE_HONOUR_PRESETS = [
+    'Weapon Modification (+1 BS/WS)',
+    'Master-Crafted Weapon (+1 Damage)',
+    'Fleet of Foot (+1" Move & Advance)',
+    'Grizzled Veterans (Feel No Pain 6+)',
+    'Headhunters (+1 Strength Melee)',
+    'Heroic Constitution (+1 Wound)',
+    'Steadfast Defenders (+1 OC)',
+    'Deadeye Marksmen (Re-roll Hit 1s)'
+  ];
+
+  const CRUSADE_SCAR_PRESETS = [
+    'Battle-weary (-1 Leadership)',
+    'Crippling Damage (-1" Movement)',
+    'Disgraced (-1 OC)',
+    'Fatigued (No Reroll Charge)',
+    'Shell-shocked (Auto-fail 1st Battle-shock)'
+  ];
+
+  function computeCrusadeRank(xp) {
+    const val = Math.max(0, Number(xp) || 0);
+    let rank = CRUSADE_RANKS[0];
+    for (const r of CRUSADE_RANKS) {
+      if (val >= r.minXp) rank = r;
+    }
+    const nextIdx = CRUSADE_RANKS.findIndex((r) => r.id === rank.id) + 1;
+    const nextRank = CRUSADE_RANKS[nextIdx] || null;
+    return {
+      ...rank,
+      xp: val,
+      nextRankLabel: nextRank ? nextRank.label : null,
+      xpToNext: nextRank ? Math.max(0, nextRank.minXp - val) : 0
+    };
+  }
+
+  function computeCrusadeSummary(army, catMap, codex) {
+    const entries = Array.isArray(army && army.entries) ? army.entries : [];
+    const selectedDets = getSelectedDetachments(army, codex);
+    const supplyLimit = Math.max(500, Number(army && army.crusadeSupplyLimit) || 1000);
+    const rp = Math.max(0, Math.min(10, Number(army && army.crusadeRp != null ? army.crusadeRp : 5)));
+    let supplyUsed = 0;
+    let totalXp = 0;
+    let totalKills = 0;
+    let totalHonours = 0;
+    let totalScars = 0;
+    let crusadePoints = 0;
+    const rankCounts = { 'battle-ready': 0, blooded: 0, 'battle-hardened': 0, heroic: 0, legendary: 0 };
+    for (const e of entries) {
+      const u = catMap && catMap.get(e.unitId);
+      if (u) supplyUsed += computeEntryPoints(e, u, codex, selectedDets);
+      const xp = Math.max(0, Number(e.crusadeXp) || 0);
+      const kills = Math.max(0, Number(e.crusadeKills) || 0);
+      const honours = Array.isArray(e.crusadeHonours) ? e.crusadeHonours : [];
+      const scars = Array.isArray(e.crusadeScars) ? e.crusadeScars : [];
+      const rk = computeCrusadeRank(xp);
+      rankCounts[rk.id] = (rankCounts[rk.id] || 0) + 1;
+      totalXp += xp;
+      totalKills += kills;
+      totalHonours += honours.length;
+      totalScars += scars.length;
+      crusadePoints += honours.length - scars.length;
+    }
+    return {
+      supplyUsed,
+      supplyLimit,
+      overSupply: supplyUsed > supplyLimit,
+      rp,
+      totalXp,
+      totalKills,
+      totalHonours,
+      totalScars,
+      crusadePoints,
+      rankCounts
+    };
+  }
+
   const ALLIANCE_ORDER = [
     { id: 'Imperium', label: 'Imperium of Man', icon: '🦅' },
     { id: 'Chaos', label: 'Forces of Chaos', icon: '☠️' },
@@ -2907,6 +2992,87 @@
           setTimeout(() => { if (typeof window.print === 'function') window.print(); }, 60);
           return;
         }
+        if (e.target.closest('#btnBfCrusadeToggle')) {
+          army.crusadeMode = !army.crusadeMode;
+          if (army.crusadeMode) {
+            if (!army.crusadeSupplyLimit) army.crusadeSupplyLimit = Math.max(1000, Math.ceil((validateArmy(army, catMap, this.CODEX).totalPts || 1000) / 200) * 200);
+            if (army.crusadeRp == null) army.crusadeRp = 5;
+            this.subTab = 'roster';
+          }
+          this._saveArmies();
+          this.render();
+          this.onToast(army.crusadeMode ? '📖 Crusade Narrative Tracker enabled on this roster!' : '📖 Crusade Mode hidden (your XP & Honours stay saved).');
+          return;
+        }
+        const crRpBtn = e.target.closest('[data-crus-rp]');
+        if (crRpBtn) {
+          const delta = parseInt(crRpBtn.dataset.crusRp, 10) || 0;
+          const curRp = army.crusadeRp != null ? Number(army.crusadeRp) : 5;
+          army.crusadeRp = Math.max(0, Math.min(10, curRp + delta));
+          this._saveArmies();
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnCrusIncSupply')) {
+          const curRp = army.crusadeRp != null ? Number(army.crusadeRp) : 5;
+          if (curRp < 1) {
+            this.onToast('⚠️ Need at least 1 RP to spend Increase Supply Limit (+200 pts)!');
+            return;
+          }
+          army.crusadeRp = curRp - 1;
+          army.crusadeSupplyLimit = (Number(army.crusadeSupplyLimit) || 1000) + 200;
+          this._saveArmies();
+          this.render();
+          this.onToast(`📖 Spent 1 RP → Supply Limit increased to ${army.crusadeSupplyLimit.toLocaleString()} PTS!`);
+          return;
+        }
+        const crXpBtn = e.target.closest('[data-crus-xp]');
+        if (crXpBtn) {
+          const ent = army.entries.find((x) => x.entryId === crXpBtn.dataset.crusEntry);
+          if (ent) {
+            const delta = parseInt(crXpBtn.dataset.crusXp, 10) || 0;
+            const prevRank = computeCrusadeRank(ent.crusadeXp).label;
+            ent.crusadeXp = Math.max(0, (Number(ent.crusadeXp) || 0) + delta);
+            const nextRank = computeCrusadeRank(ent.crusadeXp).label;
+            this._saveArmies();
+            this.render();
+            if (nextRank !== prevRank && delta > 0) this.onToast(`🌟 Unit promoted to ${nextRank}! Eligible for a new Battle Honour!`);
+          }
+          return;
+        }
+        const crKillBtn = e.target.closest('[data-crus-kill]');
+        if (crKillBtn) {
+          const ent = army.entries.find((x) => x.entryId === crKillBtn.dataset.crusEntry);
+          if (ent) {
+            const delta = parseInt(crKillBtn.dataset.crusKill, 10) || 0;
+            ent.crusadeKills = Math.max(0, (Number(ent.crusadeKills) || 0) + delta);
+            this._saveArmies();
+            this.render();
+          }
+          return;
+        }
+        const crRmHon = e.target.closest('[data-crus-rm-honour]');
+        if (crRmHon) {
+          const ent = army.entries.find((x) => x.entryId === crRmHon.dataset.crusEntry);
+          if (ent && Array.isArray(ent.crusadeHonours)) {
+            const idx = parseInt(crRmHon.dataset.crusRmHonour, 10);
+            ent.crusadeHonours.splice(idx, 1);
+            this._saveArmies();
+            this.render();
+          }
+          return;
+        }
+        const crRmScar = e.target.closest('[data-crus-rm-scar]');
+        if (crRmScar) {
+          const ent = army.entries.find((x) => x.entryId === crRmScar.dataset.crusEntry);
+          if (ent && Array.isArray(ent.crusadeScars)) {
+            const idx = parseInt(crRmScar.dataset.crusRmScar, 10);
+            ent.crusadeScars.splice(idx, 1);
+            this._saveArmies();
+            this.render();
+          }
+          return;
+        }
 
         // Multi-Detachment Add / Replace / Remove / Preview actions
         const addDetBtn = e.target.closest('[data-bf-add-det]');
@@ -3208,6 +3374,30 @@
         if (e.target.id === 'selBfGtDiffList') {
           this.gtDiffListId = e.target.value;
           this.render();
+          return;
+        }
+        if (e.target.dataset && e.target.dataset.crusAddHonour) {
+          const val = e.target.value;
+          const ent = army.entries.find((x) => x.entryId === e.target.dataset.crusAddHonour);
+          if (ent && val) {
+            if (!Array.isArray(ent.crusadeHonours)) ent.crusadeHonours = [];
+            ent.crusadeHonours.push(val);
+            this._saveArmies();
+            this.render();
+            this.onToast(`★ Added Battle Honour: ${val}`);
+          }
+          return;
+        }
+        if (e.target.dataset && e.target.dataset.crusAddScar) {
+          const val = e.target.value;
+          const ent = army.entries.find((x) => x.entryId === e.target.dataset.crusAddScar);
+          if (ent && val) {
+            if (!Array.isArray(ent.crusadeScars)) ent.crusadeScars = [];
+            ent.crusadeScars.push(val);
+            this._saveArmies();
+            this.render();
+            this.onToast(`🩹 Added Battle Scar: ${val}`);
+          }
           return;
         }
         if (e.target.id === 'selBfArmySwitch') {
@@ -4491,6 +4681,50 @@
                       </div>
                     </div>
 
+                    ${army.crusadeMode ? (() => {
+                      const rk = computeCrusadeRank(e.crusadeXp);
+                      const kills = Math.max(0, Number(e.crusadeKills) || 0);
+                      const honours = Array.isArray(e.crusadeHonours) ? e.crusadeHonours : [];
+                      const scars = Array.isArray(e.crusadeScars) ? e.crusadeScars : [];
+                      const cPts = honours.length - scars.length;
+                      return `
+                        <div class="crus-unit-strip">
+                          <div class="crus-unit-top">
+                            <span class="crus-rank-pill rk-${rk.id}">${rk.icon} ${esc(rk.label)}${rk.nextRankLabel ? ` <small>(${rk.xpToNext} XP → ${esc(rk.nextRankLabel)})</small>` : ' <small>(Max)</small>'}</span>
+                            <span class="crus-cp-pill">Crusade Pts: <strong>${cPts >= 0 ? `+${cPts}` : cPts}</strong></span>
+                            <div class="crus-steppers">
+                              <span class="crus-lbl">XP:</span>
+                              <button type="button" class="btn btn-xs" data-crus-entry="${esc(e.entryId)}" data-crus-xp="-1">-1</button>
+                              <strong class="mono crus-val">${rk.xp}</strong>
+                              <button type="button" class="btn btn-xs" data-crus-entry="${esc(e.entryId)}" data-crus-xp="1">+1</button>
+                              <button type="button" class="btn btn-xs" data-crus-entry="${esc(e.entryId)}" data-crus-xp="3">+3</button>
+                              <button type="button" class="btn btn-xs" data-crus-entry="${esc(e.entryId)}" data-crus-xp="5">+5</button>
+                              <span class="crus-lbl" style="margin-left:6px;">☠️ Kills:</span>
+                              <button type="button" class="btn btn-xs" data-crus-entry="${esc(e.entryId)}" data-crus-kill="-1">−</button>
+                              <strong class="mono crus-val">${kills}</strong>
+                              <button type="button" class="btn btn-xs" data-crus-entry="${esc(e.entryId)}" data-crus-kill="1">＋</button>
+                            </div>
+                          </div>
+                          <div class="crus-traits-row">
+                            <div class="crus-chip-list">
+                              ${honours.map((h, hi) => `<span class="crus-chip honour">★ ${esc(h)} <button type="button" class="crus-chip-x" data-crus-entry="${esc(e.entryId)}" data-crus-rm-honour="${hi}" aria-label="Remove Battle Honour">×</button></span>`).join('')}
+                              ${scars.map((sc, si) => `<span class="crus-chip scar">🩹 ${esc(sc)} <button type="button" class="crus-chip-x" data-crus-entry="${esc(e.entryId)}" data-crus-rm-scar="${si}" aria-label="Remove Battle Scar">×</button></span>`).join('')}
+                            </div>
+                            <div class="crus-add-selects">
+                              <select class="ff-select crus-sel" data-crus-add-honour="${esc(e.entryId)}" aria-label="Add Battle Honour">
+                                <option value="">＋ Battle Honour…</option>
+                                ${CRUSADE_HONOUR_PRESETS.map((h) => `<option value="${esc(h)}">★ ${esc(h)}</option>`).join('')}
+                              </select>
+                              <select class="ff-select crus-sel" data-crus-add-scar="${esc(e.entryId)}" aria-label="Add Battle Scar">
+                                <option value="">＋ Battle Scar…</option>
+                                ${CRUSADE_SCAR_PRESETS.map((sc) => `<option value="${esc(sc)}">🩹 ${esc(sc)}</option>`).join('')}
+                              </select>
+                            </div>
+                          </div>
+                        </div>
+                      `;
+                    })() : ''}
+
                     ${expanded ? `
                       <div class="bf-rc-details">
                         <div class="bf-stat-strip">
@@ -5560,6 +5794,29 @@
                       </div>
                     `;
                   })()}
+                  ${army.crusadeMode ? (() => {
+                    const cs = computeCrusadeSummary(army, this._getCatalogMap(), this.CODEX);
+                    return `
+                      <div class="crus-banner">
+                        <div class="crus-banner-top">
+                          <div class="crus-banner-title">
+                            <strong>📖 Crusade Order of Battle</strong>
+                            <span class="crus-pill ${cs.overSupply ? 'over' : ''}">Supply: <strong>${cs.supplyUsed.toLocaleString()} / ${cs.supplyLimit.toLocaleString()} PTS</strong></span>
+                            <span class="crus-pill">Crusade Pts: <strong>${cs.crusadePoints >= 0 ? `+${cs.crusadePoints}` : cs.crusadePoints}</strong></span>
+                            <span class="crus-pill">XP: <strong>${cs.totalXp}</strong> · ☠️ Kills: <strong>${cs.totalKills}</strong></span>
+                            <span class="crus-pill">★ ${cs.totalHonours} Honours · 🩹 ${cs.totalScars} Scars</span>
+                          </div>
+                          <div class="crus-banner-ctrls">
+                            <span class="crus-lbl">RP:</span>
+                            <button type="button" class="btn btn-xs" data-crus-rp="-1">−</button>
+                            <strong class="mono">${cs.rp} / 10</strong>
+                            <button type="button" class="btn btn-xs" data-crus-rp="1">＋</button>
+                            <button type="button" id="btnCrusIncSupply" class="btn btn-xs btn-primary" title="Spend 1 Requisition Point to raise Crusade Supply Limit by +200 PTS">＋200 Supply (1 RP)</button>
+                          </div>
+                        </div>
+                      </div>
+                    `;
+                  })() : ''}
                   ${this.auditOpen ? this._renderArmyAuditHTML(army, validation) : ''}
                   ${this.briefingOpen ? this._renderOpponentBriefingHTML(army, validation) : ''}
                   ${this.matchupOpen ? this._renderMatchupMatrixHTML(army) : ''}
@@ -5590,6 +5847,7 @@
                 <button type="button" id="btnBfMatchup" class="btn btn-sm ${this.matchupOpen ? 'btn-primary' : ''}" title="Pit your army against another saved army or any of the 226 GT Lists in a Unit-vs-Unit Matchup Heatmap">⚔️ Matchup Heatmap</button>
                 <button type="button" id="btnBfGtDiff" class="btn btn-sm ${this.gtDiffOpen ? 'btn-primary' : ''}" title="Compare your roster side-by-side against any of the 226 Top-Finish GT Lists (Shared Core, Tech Picks &amp; Cost Gap)">🏆 vs GT List</button>
                 <button type="button" id="btnBfBriefing" class="btn btn-sm ${this.briefingOpen ? 'btn-primary' : ''}" title="Generate a Pre-Game Opponent Briefing &amp; Gotcha Card (Fights First, Lone Op, Infiltrators, Scouts, Overwatch &amp; Threat Ranges)">🤝 Briefing</button>
+                <button type="button" id="btnBfCrusadeToggle" class="btn btn-sm ${army.crusadeMode ? 'btn-primary' : ''}" title="Toggle Narrative Crusade Campaign Tracking (XP, Rank, Battle Honours, Battle Scars, Supply Limit &amp; Requisition Points)">📖 Crusade</button>
                 <button type="button" id="btnBfPrintSheet" class="btn btn-sm" title="Print or Save PDF of a clean 1-page Tabletop Game-Day Army &amp; Stratagem Cheat Sheet">🖨️ Print / PDF</button>
                 <button type="button" id="btnBfDeleteArmy" class="btn btn-sm bf-rm-btn" title="${this.armies.length > 1 ? 'Delete current army' : 'Clear all units'}">🗑</button>
               </div>
@@ -5676,6 +5934,11 @@
     ArmyBuilderController,
     BATTLE_SIZES,
     PAINT_STAGES,
+    CRUSADE_RANKS,
+    CRUSADE_HONOUR_PRESETS,
+    CRUSADE_SCAR_PRESETS,
+    computeCrusadeRank,
+    computeCrusadeSummary,
     computeArmyPaintProgress,
     compareArmyAgainstMetaList,
     ALLIANCE_ORDER,

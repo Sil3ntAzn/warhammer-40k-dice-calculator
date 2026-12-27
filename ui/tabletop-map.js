@@ -227,12 +227,26 @@
 
   function createDefaultTokens() {
     return [
-      { id: 'tk-1', label: 'Intercessors', side: 'A', x: 9, y: 22, rangeIn: 24, radiusIn: 1.4 },
-      { id: 'tk-2', label: 'Infiltrators', side: 'A', x: 16, y: 10, rangeIn: 24, radiusIn: 1.4, screenIn: 12 },
-      { id: 'tk-3', label: 'Redemptor', side: 'A', x: 14, y: 31, rangeIn: 36, radiusIn: 1.9 },
-      { id: 'tk-4', label: 'Boyz', side: 'B', x: 46, y: 22, rangeIn: 12, radiusIn: 1.6 },
-      { id: 'tk-5', label: 'Trukk', side: 'B', x: 49, y: 12, rangeIn: 24, radiusIn: 2.0 }
+      { id: 'tk-1', label: 'Intercessors', side: 'A', x: 9, y: 22, moveIn: 6, rangeIn: 24, radiusIn: 1.4 },
+      { id: 'tk-2', label: 'Infiltrators', side: 'A', x: 16, y: 10, moveIn: 6, rangeIn: 24, radiusIn: 1.4, screenIn: 12 },
+      { id: 'tk-3', label: 'Redemptor', side: 'A', x: 14, y: 31, moveIn: 8, rangeIn: 36, radiusIn: 1.9 },
+      { id: 'tk-4', label: 'Boyz', side: 'B', x: 46, y: 22, moveIn: 6, rangeIn: 12, radiusIn: 1.6 },
+      { id: 'tk-5', label: 'Trukk', side: 'B', x: 49, y: 12, moveIn: 12, rangeIn: 24, radiusIn: 2.0 }
     ];
+  }
+
+  /**
+   * Computes Turn-1 Movement + Charge (M+7" avg / M+10" high-roll) & Move+Shoot (M+Gun) threat radii in inches.
+   */
+  function computeThreatZones(token) {
+    const m = Math.max(3, Math.min(20, Number(token && token.moveIn) || 6));
+    const gun = Math.max(0, Number(token && token.rangeIn) || 24);
+    return {
+      moveIn: m,
+      avgChargeIn: m + 7,
+      highChargeIn: m + 10,
+      moveShootIn: m + gun
+    };
   }
 
   function computeDistanceInches(a, b) {
@@ -343,6 +357,7 @@
               terrainId: parsed.terrainId || 'gw-1',
               showScreen9: parsed.showScreen9 !== false,
               showRangeRings: Boolean(parsed.showRangeRings),
+              showThreatZones: Boolean(parsed.showThreatZones),
               showObjectives: parsed.showObjectives !== false,
               tokens: parsed.tokens
             };
@@ -354,6 +369,7 @@
         terrainId: 'gw-1',
         showScreen9: true,
         showRangeRings: true,
+        showThreatZones: false,
         showObjectives: true,
         tokens: createDefaultTokens()
       };
@@ -393,6 +409,13 @@
             this._save();
             this.draw();
           }
+        } else if (e.target.id === 'selMapTkMove') {
+          const tk = this.state.tokens.find((t) => t.id === this.selectedId);
+          if (tk) {
+            tk.moveIn = parseInt(e.target.value, 10) || 6;
+            this._save();
+            this.render();
+          }
         } else if (e.target.id === 'selMapTkScreen') {
           const tk = this.state.tokens.find((t) => t.id === this.selectedId);
           if (tk) {
@@ -412,6 +435,12 @@
         }
         if (e.target.closest('#btnMapToggleRange')) {
           this.state.showRangeRings = !this.state.showRangeRings;
+          this._save();
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnMapToggleThreat')) {
+          this.state.showThreatZones = !this.state.showThreatZones;
           this._save();
           this.render();
           return;
@@ -442,6 +471,7 @@
               side: 'A',
               x: 5 + col * 7,
               y: Math.min(40, 5 + row * 5.6),
+              moveIn: Number(u.moveIn) || 6,
               rangeIn: Number(u.rangeIn) || 24,
               radiusIn: u.isVehicle ? 2.0 : 1.4,
               screenIn: u.hasOmni12 ? 12 : 9
@@ -704,6 +734,57 @@
         ctx.restore();
       }
 
+      // Turn-1 Enemy Movement + Charge Threat Zones (M+7" avg charge / M+10" high-roll / M+Gun firing lane)
+      if (this.state.showThreatZones) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(ox, oy, bw, bh);
+        ctx.clip();
+        const foes = this.state.tokens.filter((t) => t.side === 'B');
+        for (const tk of foes) {
+          const tz = computeThreatZones(tk);
+          const [tx, ty] = this._boardToCanvas(tk.x, tk.y, pad, scale);
+          const baseRad = Number(tk.radiusIn) || 1.5;
+          // M + 10" High-Roll Charge Ring (amber dashed)
+          const rHigh = (tz.highChargeIn + baseRad) * scale;
+          ctx.beginPath();
+          ctx.arc(tx, ty, rHigh, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(251, 146, 60, 0.55)';
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([5, 5]);
+          ctx.stroke();
+          // M + 7" Average Charge Threat Zone (crimson fill + solid border)
+          const rAvg = (tz.avgChargeIn + baseRad) * scale;
+          ctx.beginPath();
+          ctx.arc(tx, ty, rAvg, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(244, 63, 94, 0.11)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(244, 63, 94, 0.72)';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([]);
+          ctx.stroke();
+          // Compact threat radius label on the left edge of the enemy ring
+          ctx.font = 'bold 9px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#fda4af';
+          const lblX = Math.max(ox + 26, tx - rAvg + 24);
+          ctx.fillText(`⚡${tz.avgChargeIn}"/${tz.highChargeIn}"`, lblX, ty - 4);
+        }
+        // For the selected token (Friendly or Enemy), also show M + Gun Range Move-and-Shoot Threat!
+        if (selTk && Number(selTk.rangeIn) > 0) {
+          const tzSel = computeThreatZones(selTk);
+          const [sx, sy] = this._boardToCanvas(selTk.x, selTk.y, pad, scale);
+          const rShoot = (tzSel.moveShootIn + (selTk.radiusIn || 1.4)) * scale;
+          ctx.beginPath();
+          ctx.arc(sx, sy, rShoot, 0, Math.PI * 2);
+          ctx.strokeStyle = selTk.side === 'B' ? 'rgba(248, 113, 113, 0.65)' : 'rgba(56, 189, 248, 0.62)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([10, 6]);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       // Terrain Footprints (GW/WTC Obscuring Ruins)
       for (const r of terr.ruins) {
         const rx = ox + r.x * scale;
@@ -891,6 +972,9 @@
             <button type="button" id="btnMapToggleRange" class="toggle-chip ${this.state.showRangeRings ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;">
               <span class="dot"></span> 🎯 Threat Range Ring
             </button>
+            <button type="button" id="btnMapToggleThreat" class="toggle-chip ${this.state.showThreatZones ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;" title="Overlay Enemy Turn-1 Movement + Charge threat zones (M+7&quot; avg / M+10&quot; high) &amp; M+Gun firing lanes">
+              <span class="dot"></span> ⚡ T1 Charge / Threat Zones
+            </button>
             <button type="button" id="btnMapToggleRuler" class="toggle-chip ${this.rulerMode ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;" title="Drag anywhere on the board (or between two tokens) to measure exact inches &amp; 2D6 charge odds">
               <span class="dot"></span> 📏 Measure Ruler
             </button>
@@ -906,6 +990,9 @@
             <div id="mapSelectedReadout" class="tmap-readout">${esc(this.ruler ? this._formatRulerReadout() : this._formatSelectedReadout(selTk))}</div>
             <div class="tmap-token-ctrls">
               ${selTk ? `
+                <select id="selMapTkMove" class="ff-select" title="Selected token Movement (M) for Turn-1 threat rings">
+                  ${[5, 6, 7, 8, 9, 10, 12, 14, 16].map((m) => `<option value="${m}" ${(selTk.moveIn || 6) === m ? 'selected' : ''}>Move ${m}"</option>`).join('')}
+                </select>
                 <select id="selMapTkRange" class="ff-select" title="Selected token weapon range ring">
                   ${[12, 18, 24, 36, 48].map((r) => `<option value="${r}" ${(selTk.rangeIn || 24) === r ? 'selected' : ''}>Range ${r}"</option>`).join('')}
                 </select>
@@ -941,6 +1028,7 @@
     createDefaultTokens,
     computeDistanceInches,
     measureRulerCallout,
+    computeThreatZones,
     computeDeepStrikeCoverage,
     TabletopMapController
   };

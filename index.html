@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&display=swap" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="styles.css?v=4.3.1" />
+  <link rel="stylesheet" href="styles.css?v=4.4.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -225,14 +225,15 @@
           <span>📊</span> Deep-Dive Dice Probabilities &amp; Mathhammer
         </h2>
         <div class="tab-strip" id="analyticsDeckTabs">
-          <button type="button" class="tab-btn active" data-deck="d6">🎲 D6 Odds</button>
-          <button type="button" class="tab-btn" data-deck="chart">📈 Prob Chart</button>
-          <button type="button" class="tab-btn" data-deck="squad">🛡️ Squad Funnel</button>
-          <button type="button" class="tab-btn" data-deck="benchmark">🎯 Benchmark (GEQ→Knight)</button>
-          <button type="button" class="tab-btn" data-deck="focusfire">🔥 Focus Fire (2–3v1)</button>
-          <button type="button" class="tab-btn" data-deck="compare">⚖️ Compare Builds</button>
-          <button type="button" class="tab-btn" data-deck="attrition">🔁 3-Rd Attrition</button>
-          <button type="button" class="tab-btn" data-deck="roi">⚡ CP &amp; Buff ROI</button>
+          <button type="button" class="tab-btn active" data-deck="d6">🎲 D6</button>
+          <button type="button" class="tab-btn" data-deck="chart">📈 Chart</button>
+          <button type="button" class="tab-btn" data-deck="squad">🛡️ Funnel</button>
+          <button type="button" class="tab-btn" data-deck="benchmark">🎯 Benchmark</button>
+          <button type="button" class="tab-btn" data-deck="focusfire">🔥 Focus Fire</button>
+          <button type="button" class="tab-btn" data-deck="splitfire">🔀 Split Fire</button>
+          <button type="button" class="tab-btn" data-deck="compare">⚖️ Compare</button>
+          <button type="button" class="tab-btn" data-deck="attrition">🔁 Attrition</button>
+          <button type="button" class="tab-btn" data-deck="roi">⚡ CP ROI</button>
         </div>
       </div>
 
@@ -297,6 +298,11 @@
         <!-- TAB 5: Focus Fire (2-vs-1 / 3-vs-1 Combined Multi-Unit Volley Into Unit B) -->
         <div id="deck-focusfire" class="deck-pane">
           <div id="focusFireRoot"></div>
+        </div>
+
+        <!-- TAB 5B: Split-Fire Optimizer (1 Multi-Weapon Attacker Into Target 1 + Target 2) -->
+        <div id="deck-splitfire" class="deck-pane">
+          <div id="splitFireRoot"></div>
         </div>
 
         <!-- TAB 6: Side-by-Side Loadout & Leader Comparator (Build 1 vs Live Unit A) -->
@@ -472,25 +478,25 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Scripts (Classic script loading — works directly on file://, .exe launcher, and GitHub Pages!) -->
-  <script src="data/rules-11th.js?v=4.3.1"></script>
-  <script src="data/datasheets-11th.js?v=4.3.1"></script>
-  <script src="data/datasheets-roster-11th.js?v=4.3.1"></script>
-  <script src="data/enhancements-11th.js?v=4.3.1"></script>
-  <script src="data/enhancements-roster-11th.js?v=4.3.1"></script>
-  <script src="data/codex-11th.js?v=4.3.1"></script>
-  <script src="data/meta-stats-11th.js?v=4.3.1"></script>
-  <script src="data/meta-lists-11th.js?v=4.3.1"></script>
-  <script src="data/unit-prices-thrifthammer.js?v=4.3.1"></script>
-  <script src="data/unit-models.js?v=4.3.1"></script>
-  <script src="engine/dice-engine.js?v=4.3.1"></script>
-  <script src="ui/sfx.js?v=4.3.1"></script>
-  <script src="ui/arena.js?v=4.3.1"></script>
-  <script src="ui/army-builder.js?v=4.3.1"></script>
-  <script src="ui/meta-stats.js?v=4.3.1"></script>
-  <script src="ui/tabletop-map.js?v=4.3.1"></script>
-  <script src="ui/fast-roller.js?v=4.3.1"></script>
-  <script src="ui/scoreboard.js?v=4.3.1"></script>
-  <script src="ui/qr.js?v=4.3.1"></script>
-  <script src="ui/app.js?v=4.3.1"></script>
+  <script src="data/rules-11th.js?v=4.4.0"></script>
+  <script src="data/datasheets-11th.js?v=4.4.0"></script>
+  <script src="data/datasheets-roster-11th.js?v=4.4.0"></script>
+  <script src="data/enhancements-11th.js?v=4.4.0"></script>
+  <script src="data/enhancements-roster-11th.js?v=4.4.0"></script>
+  <script src="data/codex-11th.js?v=4.4.0"></script>
+  <script src="data/meta-stats-11th.js?v=4.4.0"></script>
+  <script src="data/meta-lists-11th.js?v=4.4.0"></script>
+  <script src="data/unit-prices-thrifthammer.js?v=4.4.0"></script>
+  <script src="data/unit-models.js?v=4.4.0"></script>
+  <script src="engine/dice-engine.js?v=4.4.0"></script>
+  <script src="ui/sfx.js?v=4.4.0"></script>
+  <script src="ui/arena.js?v=4.4.0"></script>
+  <script src="ui/army-builder.js?v=4.4.0"></script>
+  <script src="ui/meta-stats.js?v=4.4.0"></script>
+  <script src="ui/tabletop-map.js?v=4.4.0"></script>
+  <script src="ui/fast-roller.js?v=4.4.0"></script>
+  <script src="ui/scoreboard.js?v=4.4.0"></script>
+  <script src="ui/qr.js?v=4.4.0"></script>
+  <script src="ui/app.js?v=4.4.0"></script>
 </body>
 </html>

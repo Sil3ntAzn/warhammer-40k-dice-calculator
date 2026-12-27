@@ -4369,4 +4369,80 @@ test('53. v4.3.0 Kill Breakpoints (Squads Needed to Wipe), Map Inch Ruler + GW L
   assert.ok(appSrc.includes('computeKillBreakpoints('), 'ui/app.js must wire Arena kill breakpoints');
 });
 
+test('54. v4.4.0 Split-Fire Optimizer, Map Turn-1 Movement+Charge Threat Rings & Battle Forge Crusade Tracker', () => {
+  // 1. Split-Fire Optimizer (Knight / Wraithlord splitting anti-tank vs anti-infantry across Target 1 + Target 2)
+  const atk = byId('wraithlord') || DATA.OFFICIAL_DATASHEETS[0];
+  const t1 = byId('armiger-warglaive') || DATA.OFFICIAL_DATASHEETS[1];
+  const t2 = byId('ork-boyz') || byId('intercessor-squad') || DATA.OFFICIAL_DATASHEETS[2];
+  const opt = ENGINE.autoOptimizeSplitFire({
+    attacker: atk,
+    target1: t1,
+    target2: t2,
+    mode: 'shooting',
+    options: { defender: { models: t1.models || 1 } },
+    trials: 1200,
+    seed: 4401
+  });
+  assert.ok(opt && opt.result, 'autoOptimizeSplitFire must return result');
+  assert.equal(opt.result.target2.startModels, t2.models, 'Target 2 must keep its own model count even when options.defender.models belongs to Target 1');
+  assert.ok(opt.perWeapon.length >= 1, 'autoOptimizeSplitFire must evaluate active attacker weapons');
+  assert.ok(opt.result.totalMeanDmg > 0, 'Split-fire combined expected damage must be > 0');
+  assert.ok(Math.abs(opt.result.jointWipeProb - (opt.result.target1.wipeProb * opt.result.target2.wipeProb)) < 1e-9, 'Joint both-wiped probability must equal product of independent target wipe probabilities');
+
+  // Explicit 1-vs-2 split produces non-zero weapons on both targets when attacker has >=2 shooting weapons
+  const shootWpns = (atk.weapons || []).filter((w) => w && w.active && w.phase === 'shooting');
+  if (shootWpns.length >= 2) {
+    const manual = {};
+    manual[shootWpns[0].id] = 1;
+    manual[shootWpns[1].id] = 2;
+    const sfRes = ENGINE.simulateSplitFire({ attacker: atk, target1: t1, target2: t2, assignments: manual, mode: 'shooting', trials: 1000, seed: 4402 });
+    assert.ok(sfRes.target1.weaponCount >= 1 && sfRes.target2.weaponCount >= 1, 'Manual split-fire must allocate weapons to both Target 1 and Target 2');
+  }
+
+  // 2. Map Turn-1 Movement + Charge Threat Zones (M+7" avg, M+10" high-roll, M+Gun firing lane)
+  const MAP = require('../ui/tabletop-map.js');
+  const tzBoyz = MAP.computeThreatZones({ moveIn: 6, rangeIn: 12 });
+  assert.equal(tzBoyz.avgChargeIn, 13, '6" Move unit has 13" average Turn-1 charge threat (M+7")');
+  assert.equal(tzBoyz.highChargeIn, 16, '6" Move unit has 16" high-roll Turn-1 charge threat (M+10")');
+  assert.equal(tzBoyz.moveShootIn, 18, '6" Move + 12" Gun unit has 18" Move+Shoot threat');
+  const tzTrukk = MAP.computeThreatZones({ moveIn: 12, rangeIn: 24 });
+  assert.equal(tzTrukk.avgChargeIn, 19);
+  assert.equal(tzTrukk.moveShootIn, 36);
+
+  // 3. Crusade Narrative Campaign Rank & Order-of-Battle Summary
+  assert.equal(ARMY_BUILDER.computeCrusadeRank(0).label, 'Battle-ready');
+  assert.equal(ARMY_BUILDER.computeCrusadeRank(6).label, 'Blooded');
+  assert.equal(ARMY_BUILDER.computeCrusadeRank(16).label, 'Battle-hardened');
+  assert.equal(ARMY_BUILDER.computeCrusadeRank(31).label, 'Heroic');
+  assert.equal(ARMY_BUILDER.computeCrusadeRank(51).label, 'Legendary');
+  const catMap = new Map(DATA.OFFICIAL_DATASHEETS.map((u) => [u.id, u]));
+  const sampleCrusadeArmy = {
+    faction: 'Space Marines',
+    detachmentIds: [],
+    crusadeMode: true,
+    crusadeSupplyLimit: 1000,
+    crusadeRp: 5,
+    entries: [
+      { entryId: 'e1', unitId: 'intercessor-squad', models: 5, crusadeXp: 18, crusadeKills: 4, crusadeHonours: ['Weapon Modification (+1 BS/WS)', 'Grizzled Veterans (Feel No Pain 6+)'], crusadeScars: [] },
+      { entryId: 'e2', unitId: 'redemptor-dreadnought', models: 1, crusadeXp: 8, crusadeKills: 2, crusadeHonours: ['Heroic Constitution (+1 Wound)'], crusadeScars: ['Crippling Damage (-1" Movement)'] }
+    ]
+  };
+  const cSum = ARMY_BUILDER.computeCrusadeSummary(sampleCrusadeArmy, catMap, CODEX);
+  assert.equal(cSum.totalXp, 26, 'Crusade summary must sum XP cleanly');
+  assert.equal(cSum.totalKills, 6, 'Crusade summary must sum kills cleanly');
+  assert.equal(cSum.totalHonours, 3);
+  assert.equal(cSum.totalScars, 1);
+  assert.equal(cSum.crusadePoints, 2, 'Crusade Points must equal Honours minus Scars (3 - 1 = 2)');
+  assert.equal(cSum.rankCounts['battle-hardened'], 1);
+  assert.equal(cSum.rankCounts.blooded, 1);
+
+  // 4. UI wiring across index.html, ui/app.js, ui/tabletop-map.js & ui/army-builder.js
+  const htmlSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  const mapSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'tabletop-map.js'), 'utf8');
+  const bfSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'army-builder.js'), 'utf8');
+  assert.ok(htmlSrc.includes('data-deck="splitfire"') && htmlSrc.includes('id="splitFireRoot"'), 'index.html must wire Split Fire Optimizer tab');
+  assert.ok(mapSrc.includes('btnMapToggleThreat') && mapSrc.includes('selMapTkMove'), 'ui/tabletop-map.js must wire Turn-1 Threat Zones toggle and Move selector');
+  assert.ok(bfSrc.includes('btnBfCrusadeToggle') && bfSrc.includes('crus-unit-strip'), 'ui/army-builder.js must wire Crusade toggle and unit strip');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);
