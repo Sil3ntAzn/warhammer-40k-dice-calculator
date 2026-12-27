@@ -4416,6 +4416,7 @@ test('54. v4.4.0 Split-Fire Optimizer, Map Turn-1 Movement+Charge Threat Rings &
   assert.equal(ARMY_BUILDER.computeCrusadeRank(31).label, 'Heroic');
   assert.equal(ARMY_BUILDER.computeCrusadeRank(51).label, 'Legendary');
   const catMap = new Map(DATA.OFFICIAL_DATASHEETS.map((u) => [u.id, u]));
+  const smUnits = DATA.OFFICIAL_DATASHEETS.filter((u) => u.faction === 'Space Marines');
   const sampleCrusadeArmy = {
     faction: 'Space Marines',
     detachmentIds: [],
@@ -4423,8 +4424,8 @@ test('54. v4.4.0 Split-Fire Optimizer, Map Turn-1 Movement+Charge Threat Rings &
     crusadeSupplyLimit: 1000,
     crusadeRp: 5,
     entries: [
-      { entryId: 'e1', unitId: 'intercessor-squad', models: 5, crusadeXp: 18, crusadeKills: 4, crusadeHonours: ['Weapon Modification (+1 BS/WS)', 'Grizzled Veterans (Feel No Pain 6+)'], crusadeScars: [] },
-      { entryId: 'e2', unitId: 'redemptor-dreadnought', models: 1, crusadeXp: 8, crusadeKills: 2, crusadeHonours: ['Heroic Constitution (+1 Wound)'], crusadeScars: ['Crippling Damage (-1" Movement)'] }
+      { entryId: 'e1', unitId: smUnits[0].id, models: smUnits[0].models || 5, crusadeXp: 18, crusadeKills: 4, crusadeHonours: ['Weapon Modification (+1 BS/WS)', 'Grizzled Veterans (Feel No Pain 6+)'], crusadeScars: [] },
+      { entryId: 'e2', unitId: smUnits[1].id, models: smUnits[1].models || 1, crusadeXp: 8, crusadeKills: 2, crusadeHonours: ['Heroic Constitution (+1 Wound)'], crusadeScars: ['Crippling Damage (-1" Movement)'] }
     ]
   };
   const cSum = ARMY_BUILDER.computeCrusadeSummary(sampleCrusadeArmy, catMap, CODEX);
@@ -4435,6 +4436,18 @@ test('54. v4.4.0 Split-Fire Optimizer, Map Turn-1 Movement+Charge Threat Rings &
   assert.equal(cSum.crusadePoints, 2, 'Crusade Points must equal Honours minus Scars (3 - 1 = 2)');
   assert.equal(cSum.rankCounts['battle-hardened'], 1);
   assert.equal(cSum.rankCounts.blooded, 1);
+
+  // Crusade & Paint JSON Export -> Import round-trip must preserve XP, Kills, Honours, Scars, Supply & RP!
+  const exportedCrus = ARMY_BUILDER.exportArmyToJson(sampleCrusadeArmy, catMap, CODEX);
+  const reimported = ARMY_BUILDER.parseArmyImport(JSON.stringify(exportedCrus), DATA.OFFICIAL_DATASHEETS, CODEX);
+  const impArmy = reimported.armies[0];
+  assert.equal(impArmy.crusadeMode, true, 'Re-imported JSON army must preserve crusadeMode');
+  assert.equal(impArmy.crusadeSupplyLimit, 1000, 'Re-imported JSON army must preserve crusadeSupplyLimit');
+  assert.equal(impArmy.crusadeRp, 5, 'Re-imported JSON army must preserve crusadeRp');
+  assert.equal(impArmy.entries[0].crusadeXp, 18, 'Re-imported entry must preserve crusadeXp');
+  assert.equal(impArmy.entries[0].crusadeKills, 4, 'Re-imported entry must preserve crusadeKills');
+  assert.equal(impArmy.entries[0].crusadeHonours.length, 2, 'Re-imported entry must preserve crusadeHonours');
+  assert.equal(impArmy.entries[1].crusadeScars.length, 1, 'Re-imported entry must preserve crusadeScars');
 
   // 4. UI wiring across index.html, ui/app.js, ui/tabletop-map.js & ui/army-builder.js
   const htmlSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');

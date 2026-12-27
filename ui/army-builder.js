@@ -1484,6 +1484,11 @@
         detachmentIds: selectedDets.map((d) => d.id),
         detachmentNames: selectedDets.map((d) => d.name),
         usedDp,
+        ...(army.crusadeMode ? {
+          crusadeMode: true,
+          crusadeSupplyLimit: Math.max(500, Number(army.crusadeSupplyLimit) || 1000),
+          crusadeRp: Math.max(0, Math.min(10, Number(army.crusadeRp != null ? army.crusadeRp : 5)))
+        } : {}),
         entries: entries.map((e) => {
           const u = catalogById ? catalogById.get(e.unitId) : null;
           const enh = e.enhancementId ? allEnh.find((x) => x.id === e.enhancementId) : null;
@@ -1502,7 +1507,12 @@
             enhancementName: enh ? enh.name : null,
             attachedToIndex: attIdx,
             ...(embIdx !== null ? { embarkedInIndex: embIdx } : {}),
-            ...(hasCustomWargearChoices(e.wargearChoices) ? { wargearChoices: e.wargearChoices } : {})
+            ...(hasCustomWargearChoices(e.wargearChoices) ? { wargearChoices: e.wargearChoices } : {}),
+            ...(e.paintStatus && e.paintStatus !== 'unbuilt' ? { paintStatus: e.paintStatus } : {}),
+            ...(Number(e.crusadeXp) > 0 ? { crusadeXp: Number(e.crusadeXp) } : {}),
+            ...(Number(e.crusadeKills) > 0 ? { crusadeKills: Number(e.crusadeKills) } : {}),
+            ...(Array.isArray(e.crusadeHonours) && e.crusadeHonours.length ? { crusadeHonours: e.crusadeHonours.slice() } : {}),
+            ...(Array.isArray(e.crusadeScars) && e.crusadeScars.length ? { crusadeScars: e.crusadeScars.slice() } : {})
           };
         })
       }
@@ -1694,7 +1704,12 @@
         enhancementId: resolvedEnhId,
         attachedToEntryId: null,
         embarkedInEntryId: null,
-        wargearChoices: hasCustomWargearChoices(rawWg) ? JSON.parse(JSON.stringify(rawWg)) : null
+        wargearChoices: hasCustomWargearChoices(rawWg) ? JSON.parse(JSON.stringify(rawWg)) : null,
+        ...(item && !Array.isArray(item) && item.paintStatus ? { paintStatus: item.paintStatus } : {}),
+        ...(item && !Array.isArray(item) && Number(item.crusadeXp) > 0 ? { crusadeXp: Math.max(0, Number(item.crusadeXp)) } : {}),
+        ...(item && !Array.isArray(item) && Number(item.crusadeKills) > 0 ? { crusadeKills: Math.max(0, Number(item.crusadeKills)) } : {}),
+        ...(item && !Array.isArray(item) && Array.isArray(item.crusadeHonours) && item.crusadeHonours.length ? { crusadeHonours: item.crusadeHonours.map(String) } : {}),
+        ...(item && !Array.isArray(item) && Array.isArray(item.crusadeScars) && item.crusadeScars.length ? { crusadeScars: item.crusadeScars.map(String) } : {})
       };
       if (oldEntryId) oldIdToNew.set(oldEntryId, newEntry.entryId);
       built.push(newEntry);
@@ -1743,6 +1758,11 @@
       battleSize,
       detachmentId: detIds[0] || null,
       detachmentIds: detIds,
+      ...(raw.crusadeMode ? {
+        crusadeMode: true,
+        crusadeSupplyLimit: Math.max(500, Number(raw.crusadeSupplyLimit) || 1000),
+        crusadeRp: Math.max(0, Math.min(10, Number(raw.crusadeRp != null ? raw.crusadeRp : 5)))
+      } : {}),
       entries: cleanEntries
     };
   }
@@ -4693,16 +4713,20 @@
                             <span class="crus-rank-pill rk-${rk.id}">${rk.icon} ${esc(rk.label)}${rk.nextRankLabel ? ` <small>(${rk.xpToNext} XP → ${esc(rk.nextRankLabel)})</small>` : ' <small>(Max)</small>'}</span>
                             <span class="crus-cp-pill">Crusade Pts: <strong>${cPts >= 0 ? `+${cPts}` : cPts}</strong></span>
                             <div class="crus-steppers">
-                              <span class="crus-lbl">XP:</span>
-                              <button type="button" class="btn btn-xs" data-crus-entry="${esc(e.entryId)}" data-crus-xp="-1">-1</button>
-                              <strong class="mono crus-val">${rk.xp}</strong>
-                              <button type="button" class="btn btn-xs" data-crus-entry="${esc(e.entryId)}" data-crus-xp="1">+1</button>
-                              <button type="button" class="btn btn-xs" data-crus-entry="${esc(e.entryId)}" data-crus-xp="3">+3</button>
-                              <button type="button" class="btn btn-xs" data-crus-entry="${esc(e.entryId)}" data-crus-xp="5">+5</button>
-                              <span class="crus-lbl" style="margin-left:6px;">☠️ Kills:</span>
-                              <button type="button" class="btn btn-xs" data-crus-entry="${esc(e.entryId)}" data-crus-kill="-1">−</button>
-                              <strong class="mono crus-val">${kills}</strong>
-                              <button type="button" class="btn btn-xs" data-crus-entry="${esc(e.entryId)}" data-crus-kill="1">＋</button>
+                              <span class="crus-grp">
+                                <span class="crus-lbl">XP:</span>
+                                <button type="button" class="btn btn-xs" data-crus-entry="${esc(e.entryId)}" data-crus-xp="-1">-1</button>
+                                <strong class="mono crus-val">${rk.xp}</strong>
+                                <button type="button" class="btn btn-xs" data-crus-entry="${esc(e.entryId)}" data-crus-xp="1">+1</button>
+                                <button type="button" class="btn btn-xs" data-crus-entry="${esc(e.entryId)}" data-crus-xp="3">+3</button>
+                                <button type="button" class="btn btn-xs" data-crus-entry="${esc(e.entryId)}" data-crus-xp="5">+5</button>
+                              </span>
+                              <span class="crus-grp">
+                                <span class="crus-lbl">☠️ Kills:</span>
+                                <button type="button" class="btn btn-xs" data-crus-entry="${esc(e.entryId)}" data-crus-kill="-1">−</button>
+                                <strong class="mono crus-val">${kills}</strong>
+                                <button type="button" class="btn btn-xs" data-crus-entry="${esc(e.entryId)}" data-crus-kill="1">＋</button>
+                              </span>
                             </div>
                           </div>
                           <div class="crus-traits-row">

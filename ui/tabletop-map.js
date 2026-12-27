@@ -781,6 +781,12 @@
           ctx.lineWidth = 1.5;
           ctx.setLineDash([10, 6]);
           ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.font = 'bold 9px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = selTk.side === 'B' ? '#fca5a5' : '#7dd3fc';
+          const shX = Math.max(ox + 34, Math.min(ox + bw - 34, sx + (selTk.side === 'B' ? -rShoot + 34 : rShoot - 34)));
+          ctx.fillText(`M+Gun ${tzSel.moveShootIn}"`, shX, Math.max(oy + 14, sy - 6));
         }
         ctx.restore();
       }

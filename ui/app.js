@@ -1867,7 +1867,12 @@
     const baseT2 = state.catalog.find((u) => u.id === sf.target2Id) || state.catalog[0];
     if (!baseT2) return;
     const target2 = JSON.parse(JSON.stringify(baseT2));
-    if (sf.target2Models && sf.target2Models > 0) target2.models = sf.target2Models;
+    if (sf.target2Models && sf.target2Models > 0) {
+      target2.models = sf.target2Models;
+      if (baseT2.pts > 0) {
+        target2.pts = Math.round(baseT2.pts * (target2.models / Math.max(1, Number(baseT2.models) || 1)));
+      }
+    }
 
     const evalMode = (state.mode === 'fighting' || state.mode === 'melee-duel') ? 'fighting' : (state.mode === 'both' || state.mode === 'duel' ? 'both' : 'shooting');
     const activeWpns = (state.attacker.weapons || []).filter((w) => w && w.active && (evalMode === 'both' || w.phase === evalMode));
@@ -7342,7 +7347,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.4.0',
+      appVersion: '4.4.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

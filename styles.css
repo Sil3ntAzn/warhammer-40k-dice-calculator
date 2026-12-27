@@ -9951,7 +9951,8 @@ html, body {
 .crus-rank-pill small { font-weight: 600; opacity: 0.85; }
 .crus-rank-pill.rk-legendary { background: var(--primary-soft); color: var(--primary); border-color: var(--brass); }
 .crus-cp-pill { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
-.crus-steppers { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.crus-steppers { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
+.crus-grp { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .crus-lbl { font-size: 11px; font-weight: 700; color: var(--muted); }
 .crus-val { min-width: 22px; text-align: center; font-size: 12px; color: var(--fg); }
 .crus-traits-row {
@@ -9989,6 +9990,11 @@ html, body {
 @media (max-width: 768px) {
   .sf-kpi-grid { grid-template-columns: 1fr; }
   .sf-tc-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .sf-picker-bar select { width: 100%; max-width: 100%; }
+  .crus-add-selects { width: 100%; }
+  .crus-sel { flex: 1 1 140px; max-width: 100%; }
 }
 
 .bf-print-sheet { display: none; }
