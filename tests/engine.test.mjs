@@ -4321,4 +4321,52 @@ test('52. v4.2.3 Nightly Auto-Sync SW Cache Version Preservation & Theme-Safe Fa
   assert.ok(cssSrc.includes('[data-theme="light"] .meta-fac-label') && cssSrc.includes('[data-theme="light"] .bf-strat-card.turn-either .bf-cp-diamond'), 'styles.css must include Light Mode faction label and CP diamond contrast rules');
 });
 
+test('53. v4.3.0 Kill Breakpoints (Squads Needed to Wipe), Map Inch Ruler + GW Layouts 1-8 & Scoreboard Wake Lock + Haptics', () => {
+  // 1. Exact multi-activation kill breakpoints via discrete convolution
+  const atk = byId('intercessor-squad') || DATA.OFFICIAL_DATASHEETS[0];
+  const def = byId('redemptor-dreadnought') || DATA.OFFICIAL_DATASHEETS[1];
+  const sim = ENGINE.simulateCombat({
+    attacker: atk,
+    defender: def,
+    mode: 'shooting',
+    trials: 2000,
+    seed: 4301
+  });
+  const bp = ENGINE.computeKillBreakpoints(sim, 6);
+  assert.equal(bp.activations.length, 6, 'computeKillBreakpoints must return 1x..6x activations');
+  assert.ok(Math.abs(bp.activations[0].wipeProb - sim.summary.wipeProb) < 1e-6, '1x activation wipeProb must exactly match sim.summary.wipeProb');
+  for (let i = 1; i < bp.activations.length; i++) {
+    assert.ok(bp.activations[i].wipeProb >= bp.activations[i - 1].wipeProb - 1e-9, 'Wipe probability must be monotonically non-decreasing with more squads');
+  }
+  assert.ok(typeof bp.summaryText === 'string' && bp.summaryText.length > 0, 'Kill breakpoint summary text must be non-empty when attacker deals damage');
+
+  // 2. 60"x44" Map GW Tournament Layouts 1-8 + WTC Medium/Heavy + Inch-Measure Ruler callout
+  const MAP = require('../ui/tabletop-map.js');
+  assert.ok(MAP.TERRAIN_LAYOUTS.length >= 11, `Expected >=11 terrain layouts (GW 1-8 + WTC Med/Heavy + Open), got ${MAP.TERRAIN_LAYOUTS.length}`);
+  for (let i = 1; i <= 8; i++) {
+    const lay = MAP.TERRAIN_LAYOUTS.find((t) => t.id === `gw-${i}`);
+    assert.ok(lay && lay.ruins.length >= 6, `GW Tournament Layout ${i} must exist with >=6 ruins`);
+    for (const r of lay.ruins) {
+      assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.w <= MAP.BOARD_W && r.y + r.h <= MAP.BOARD_H, `Ruin in ${lay.id} must stay strictly within 60"x44" board`);
+    }
+  }
+  const c9 = MAP.measureRulerCallout(9.0);
+  assert.equal(c9.chargeNeed, 9, '9.0" distance requires 9+ charge (within 1" engagement)');
+  assert.equal(c9.chargePct, 28, '9+ 2D6 charge probability rounds to 28% (10/36)');
+  const c22 = MAP.measureRulerCallout(22.5);
+  assert.equal(c22.chargePct, null, '22.5" is beyond charge range');
+  assert.ok(c22.badge.includes('22.5"') && c22.badge.includes('24"'), '22.5" callout must report Standard Shooting (24") band');
+
+  // 3. Scoreboard Wake Lock + Haptic Feedback wiring
+  const SCOREBOARD = require('../ui/scoreboard.js');
+  assert.equal(typeof SCOREBOARD.triggerHaptic, 'function', 'SCOREBOARD must export triggerHaptic');
+  assert.equal(SCOREBOARD.triggerHaptic(10), false, 'triggerHaptic must safely return false in Node/non-vibrate environments without throwing');
+  const sbSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'scoreboard.js'), 'utf8');
+  const frSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'fast-roller.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(sbSrc.includes('btnSbWakeLock') && sbSrc.includes('navigator.wakeLock') && sbSrc.includes('toggleWakeLock'), 'ui/scoreboard.js must wire Screen Wake Lock toggle');
+  assert.ok(frSrc.includes('navigator.vibrate'), 'ui/fast-roller.js must trigger haptic bursts on dice rolls');
+  assert.ok(appSrc.includes('computeKillBreakpoints('), 'ui/app.js must wire Arena kill breakpoints');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

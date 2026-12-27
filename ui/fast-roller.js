@@ -307,7 +307,12 @@
       this.render();
     }
 
-    _playSfx(n) {
+    _playSfx(n, isBurst) {
+      try {
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate(isBurst ? [12, 22, 14] : 10);
+        }
+      } catch { /* ignore */ }
       if (typeof window !== 'undefined' && window.W40K_SFX) {
         window.W40K_SFX.unlock();
         window.W40K_SFX.playDiceRoll(Math.min(10, Math.max(3, n)));
@@ -392,7 +397,7 @@
           this.woundRes = rollWoundStep(this.hitRes.normalHits, this.hitRes.autoWounds, this.cfg);
           this.saveRes = rollSaveStep(this.woundRes.normalWounds, this.woundRes.devWounds, this.cfg);
           this.sessionSlain += this.saveRes.modelsSlain;
-          this._playSfx(this.hitRes.dice.length);
+          this._playSfx(this.hitRes.dice.length, true);
           this.render();
           return;
         }

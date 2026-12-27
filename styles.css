@@ -8602,7 +8602,7 @@ html, body {
   flex-wrap: wrap;
   margin-bottom: 10px;
 }
-.sb-head-left { display: flex; flex-direction: column; gap: 6px; flex: 1 1 280px; min-width: 0; }
+.sb-head-left { display: flex; flex-direction: column; gap: 6px; flex: 1 1 500px; min-width: 0; }
 .sb-mission-inp {
   width: 100%;
   max-width: 420px;
@@ -8614,7 +8614,7 @@ html, body {
   font-size: 12px;
   font-weight: 600;
 }
-.sb-head-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; align-self: flex-start; }
+.sb-head-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; align-self: flex-start; flex: 1 1 460px; justify-content: flex-end; }
 .sb-turn-bar {
   display: flex;
   align-items: center;
@@ -9731,6 +9731,43 @@ html, body {
 [data-theme="light"] .enh-elig-pill { color: #6d28d9; }
 [data-theme="light"] .bf-upg-pill { color: #0369a1; }
 [data-theme="light"] .btn-newcomer:hover { color: #92400e; }
+
+/* v4.3.0 — Kill Breakpoint Pill, Map Ruler Cursor & Phone Wake Lock Toggle */
+.bib-bp-pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.42);
+  color: var(--success);
+  vertical-align: middle;
+}
+.kpi-bp-sub {
+  margin-top: 3px;
+  color: var(--primary);
+}
+.tmap-canvas.ruler-active {
+  cursor: crosshair;
+}
+.btn-awake-on {
+  background: rgba(34, 197, 94, 0.18) !important;
+  border-color: rgba(34, 197, 94, 0.65) !important;
+  color: var(--success) !important;
+}
+[data-theme="light"] .bib-bp-pill {
+  background: rgba(21, 128, 61, 0.11);
+  border-color: rgba(21, 128, 61, 0.45);
+  color: #15803d;
+}
+[data-theme="light"] .btn-awake-on {
+  background: rgba(21, 128, 61, 0.14) !important;
+  border-color: rgba(21, 128, 61, 0.55) !important;
+  color: #15803d !important;
+}
 
 .bf-print-sheet { display: none; }
 @media print {

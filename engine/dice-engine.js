@@ -6353,6 +6353,115 @@
     };
   }
 
+  /**
+   * Computes exact multi-activation kill breakpoints (1x..maxActivations copies of Unit A)
+   * using discrete convolution of the empirical damage/slain distribution from simulateCombat().
+   */
+  function computeKillBreakpoints(sim, maxActivations) {
+    const cap = Math.max(2, Math.min(8, Number(maxActivations) || 6));
+    if (!sim || !sim.summary) {
+      return { activations: [], for50: null, for80: null, for95: null, summaryText: '' };
+    }
+    const targetHp = Math.max(1, Number(sim.maxTotalHp) || 1);
+    const startModels = Math.max(1, Number(sim.startModels) || 1);
+    const wipe1 = Math.max(0, Math.min(1, Number(sim.summary.wipeProb) || 0));
+
+    // Prefer exact wound PMF (handles multi-wound carryover across activations faithfully)
+    let baseProbs = null;
+    let targetVal = targetHp;
+    const distObj = sim.distributions || {};
+    const dmgPmf = (distObj.damage && Array.isArray(distObj.damage.pmf))
+      ? distObj.damage.pmf
+      : (sim.dmgDist && Array.isArray(sim.dmgDist.pmf) ? sim.dmgDist.pmf : null);
+    const slainPmf = (distObj.slain && Array.isArray(distObj.slain.pmf))
+      ? distObj.slain.pmf
+      : (sim.slainDist && Array.isArray(sim.slainDist.pmf) ? sim.slainDist.pmf : null);
+    if (dmgPmf && dmgPmf.length >= 2) {
+      const arr = new Float64Array(targetHp + 1);
+      for (let i = 0; i < dmgPmf.length; i++) {
+        const k = Math.max(0, Math.min(targetHp, i));
+        arr[k] += Math.max(0, Number(dmgPmf[i]) || 0);
+      }
+      baseProbs = arr;
+      targetVal = targetHp;
+    } else if (slainPmf && slainPmf.length >= 2) {
+      const arr = new Float64Array(startModels + 1);
+      for (let i = 0; i < slainPmf.length; i++) {
+        const k = Math.max(0, Math.min(startModels, i));
+        arr[k] += Math.max(0, Number(slainPmf[i]) || 0);
+      }
+      baseProbs = arr;
+      targetVal = startModels;
+    }
+
+    if (!baseProbs) {
+      return {
+        activations: [{ count: 1, wipeProb: wipe1 }],
+        for50: wipe1 >= 0.5 ? 1 : null,
+        for80: wipe1 >= 0.8 ? 1 : null,
+        for95: wipe1 >= 0.95 ? 1 : null,
+        summaryText: ''
+      };
+    }
+
+    // Normalize base distribution cleanly
+    let sumP = 0;
+    for (let i = 0; i <= targetVal; i++) sumP += baseProbs[i];
+    if (sumP > 0) {
+      for (let i = 0; i <= targetVal; i++) baseProbs[i] /= sumP;
+    }
+
+    const activations = [{ count: 1, wipeProb: wipe1 }];
+    let cur = baseProbs;
+    for (let n = 2; n <= cap; n++) {
+      const next = new Float64Array(targetVal + 1);
+      for (let a = 0; a <= targetVal; a++) {
+        const pa = cur[a];
+        if (pa <= 0) continue;
+        for (let b = 0; b <= targetVal; b++) {
+          const pb = baseProbs[b];
+          if (pb <= 0) continue;
+          const idx = a + b >= targetVal ? targetVal : a + b;
+          next[idx] += pa * pb;
+        }
+      }
+      cur = next;
+      activations.push({ count: n, wipeProb: Math.max(0, Math.min(1, cur[targetVal])) });
+    }
+
+    const findThreshold = (th) => {
+      const hit = activations.find((x) => x.wipeProb >= th);
+      return hit ? hit.count : null;
+    };
+    const for50 = findThreshold(0.5);
+    const for80 = findThreshold(0.8);
+    const for95 = findThreshold(0.95);
+
+    let summaryText = '';
+    if (wipe1 >= 0.95) {
+      summaryText = `1× unit reliably wipes (${Math.round(wipe1 * 100)}%)`;
+    } else if (for80 && for80 > 1) {
+      const p80 = Math.round(activations[for80 - 1].wipeProb * 100);
+      if (for95 && for95 > for80) {
+        const p95 = Math.round(activations[for95 - 1].wipeProb * 100);
+        summaryText = `${for80}× squads = ${p80}% wipe · ${for95}× = ${p95}%`;
+      } else {
+        summaryText = `${for80}× squads = ${p80}% wipe`;
+      }
+    } else if (for80 === 1 && for95 && for95 > 1) {
+      const p95 = Math.round(activations[for95 - 1].wipeProb * 100);
+      summaryText = `1× = ${Math.round(wipe1 * 100)}% · ${for95}× = ${p95}% wipe`;
+    } else if (for50 && for50 > 1) {
+      const p50 = Math.round(activations[for50 - 1].wipeProb * 100);
+      summaryText = `${for50}× squads = ${p50}% wipe`;
+    } else if ((sim.summary.meanDmg || 0) > 0.05) {
+      const pLast = Math.round(activations[activations.length - 1].wipeProb * 100);
+      summaryText = `${cap}× squads = ${pLast}% wipe (needs heavier anti-target punch)`;
+    }
+
+    return { activations, for50, for80, for95, summaryText };
+  }
+
   return {
     parseDiceExpr,
     avgDiceExpr,
@@ -6385,6 +6494,7 @@
     simulateDuel,
     simulateMultiRoundAttrition,
     computeBuffRoiSensitivity,
+    computeKillBreakpoints,
     rollLiveTimeline,
     scaleWeaponCountForSurvivors,
     allocateWeaponsForSurvivors,

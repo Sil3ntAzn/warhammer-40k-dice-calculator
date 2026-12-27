@@ -1882,10 +1882,12 @@
       `;
     } else {
       const s = sim.summary;
+      const bp = typeof ENGINE.computeKillBreakpoints === 'function' ? ENGINE.computeKillBreakpoints(sim, 6) : null;
+      const bpCallout = bp && bp.summaryText && s.wipeProb < 0.95 ? ` <span class="bib-bp-pill" title="Exact discrete convolution of how many copies of Unit A are needed to wipe Unit B">🎯 ${esc(bp.summaryText)}</span>` : '';
       const wipeTxt = s.wipeProb >= 0.7 ? 'very likely to wipe the target' : (s.wipeProb >= 0.35 ? 'a solid coin-flip to wipe the target' : 'unlikely to wipe the full unit in one go');
       takeawayHtml = `
         <strong>Plain-English Takeaway (${esc(modeTitle)}):</strong>
-        <strong>${esc(a.name)}</strong> averages <strong>${fmt(s.meanSlain, 1)} / ${sim.startModels} slain</strong> (${fmt(s.meanDmg, 1)} Wounds after Saves &amp; FNP) — ${wipeTxt} (<strong>${pct(s.wipeProb)}</strong> wipe chance).
+        <strong>${esc(a.name)}</strong> averages <strong>${fmt(s.meanSlain, 1)} / ${sim.startModels} slain</strong> (${fmt(s.meanDmg, 1)} Wounds after Saves &amp; FNP) — ${wipeTxt} (<strong>${pct(s.wipeProb)}</strong> wipe chance).${bpCallout}
         <span class="bib-hint">Click <strong>▶ Play</strong> above to watch every Hit → Wound → Save → Damage die roll step-by-step!</span>
       `;
     }
@@ -2613,11 +2615,16 @@
       </div>
     `);
 
+    const bp = typeof ENGINE.computeKillBreakpoints === 'function' ? ENGINE.computeKillBreakpoints(sim, 6) : null;
+    const bpLine = bp && bp.summaryText
+      ? `<div class="kpi-sub kpi-bp-sub" title="Exact number of identical activations of Unit A needed to reliably clear Unit B">🎯 <strong>${esc(bp.summaryText)}</strong></div>`
+      : '';
     cards.push(`
       <div class="kpi-box accent-success">
         <div class="kpi-label">Unit Wipe Probability</div>
         <div class="kpi-value" style="color:${s.wipeProb >= 0.5 ? 'var(--success)' : 'var(--fg)'}">${pct(s.wipeProb)}</div>
         <div class="kpi-sub">Below Half-Strength: <strong>${pct(s.halfStrengthProb)}</strong></div>
+        ${bpLine}
       </div>
     `);
 
@@ -7116,7 +7123,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.2.4',
+      appVersion: '4.3.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

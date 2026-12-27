@@ -1,4 +1,4 @@
-# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v4.2.4`)
+# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v4.3.0`)
 
 An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** HD-2D combat simulator, 20,000-trial Mathhammer, 2–3v1 Focus Fire & CP/Buff ROI calculator, Battle Forge Army Builder across all 29 Codexes (with 5–0 GT Winner Diff), Live Game-Day Tabletop Scoreboard & RTT/GT Tournament Pack, live ThriftHammer retail pricing tracker, Offline QR Share & Full Profile Backup, and Competitive GT Meta Stats Hub — running standalone on Windows, iPhone, Android, and desktop browsers (100% offline PWA capable).
 
@@ -53,7 +53,7 @@ Double-click **`40K Dice Calculator.exe`** (or **`Start-40K-Calculator.bat`**) t
 ```bash
 node tests/engine.test.mjs
 ```
-Runs **52 automated verification test suites** covering 11th Edition combat rules, CP & Buff ROI sensitivity, Battle Forge vs GT Winner Diff, Weekend RTT/GT Tournament Pack, Offline ISO QR Code Share & Full Profile Backup, Army-vs-Army Matchup Heatmap, Opponent Pre-Game Briefing/Gotcha Card, Live Tabletop Fast-Roll Dice Tray (120 D6 + clickable Command Re-roll), Smart ThriftHammer Roster Upgrade Recommender, Offline Painted Miniature Photo Store, Whole-Army Lethality & Reserves Auditor, Side-by-Side Build Comparator, 60"×44" Tabletop Deployment Map & 9" Deep Strike Screener, Personal Match History Win-Rate Tracker, 4 Arena Battlefield Biomes, separate Bodyguard/Leader/Support wound pools, Focus Fire (2–3v1) sequential damage & share links, exact 2D6/3D6 Charge & 9" Deep Strike odds, Live Game-Day Tabletop Scoreboard Primary/Secondary Mission Deck, VP caps, Undo & chess clocks, Combat Distance & Lone Operative, Battle-shock, Target Benchmark Matrix, unified Core Stratagems + `Command Re-roll`, `[ONE SHOT]`, `Deadly Demise`, `Fire Overwatch`, `Grenades`, `Tank Shock`, Regeneration, Universal Allies, complete Army & Arena Share links, printable Cheat Sheets, all 1,006 datasheets, all 565 sprites (0 duplicate MD5s), ThriftHammer pricing, Meta Stats & 226 GT lists, nightly auto-sync cache preservation, and the New-to-40K Guided Tour.
+Runs **53 automated verification test suites** covering 11th Edition combat rules, exact Squads-Needed-to-Wipe breakpoints, GW Layouts 1–8 + Interactive Map Inch-Measure Ruler, Phone Screen Wake Lock & Haptic Feedback, CP & Buff ROI sensitivity, Battle Forge vs GT Winner Diff, Weekend RTT/GT Tournament Pack, Offline ISO QR Code Share & Full Profile Backup, Army-vs-Army Matchup Heatmap, Opponent Pre-Game Briefing/Gotcha Card, Live Tabletop Fast-Roll Dice Tray (120 D6 + clickable Command Re-roll), Smart ThriftHammer Roster Upgrade Recommender, Offline Painted Miniature Photo Store, Whole-Army Lethality & Reserves Auditor, Side-by-Side Build Comparator, 60"×44" Tabletop Deployment Map & 9" Deep Strike Screener, Personal Match History Win-Rate Tracker, 4 Arena Battlefield Biomes, separate Bodyguard/Leader/Support wound pools, Focus Fire (2–3v1) sequential damage & share links, exact 2D6/3D6 Charge & 9" Deep Strike odds, Live Game-Day Tabletop Scoreboard Primary/Secondary Mission Deck, VP caps, Undo & chess clocks, Combat Distance & Lone Operative, Battle-shock, Target Benchmark Matrix, unified Core Stratagems + `Command Re-roll`, `[ONE SHOT]`, `Deadly Demise`, `Fire Overwatch`, `Grenades`, `Tank Shock`, Regeneration, Universal Allies, complete Army & Arena Share links, printable Cheat Sheets, all 1,006 datasheets, all 565 sprites (0 duplicate MD5s), ThriftHammer pricing, Meta Stats & 226 GT lists, nightly auto-sync cache preservation, and the New-to-40K Guided Tour.
 
 ## Project Structure
 
@@ -91,12 +91,12 @@ warhammer-40k-dice-calculator/
 │   ├── sfx.js                      # Zero-dependency Web Audio combat SFX
 │   ├── arena.js                    # 60 FPS HD-2D Battlefield Canvas, 4 Biomes, Separate Wounds HUD & Dice Console
 │   ├── army-builder.js             # Battle Forge Roster, Whole-Army Auditor, 29 Codexes, Allies & Validation UI
-│   ├── tabletop-map.js             # Interactive 60"x44" Deployment Map, GW/WTC Terrain & 9" Deep Strike Screener
+│   ├── tabletop-map.js             # Interactive 60"x44" Deployment Map, GW Layouts 1–8, WTC Terrain, Inch Ruler & 9" Screener
 │   ├── fast-roller.js              # Live Tabletop 120-D6 Fast-Roll Dice Tray + Clickable Command Re-roll
 │   ├── scoreboard.js               # Live Game-Day Scoreboard (CP, 100 VP, Secondary Deck, Chess Clock & RTT/GT Pack)
 │   ├── meta-stats.js               # Competitive Meta Stats & Playable GT Lists UI
 │   ├── qr.js                       # Zero-dependency Offline ISO/IEC 18004 QR Code Generator
 │   └── app.js                      # Interactive UI, Charts, CP ROI, Focus Fire, Build Compare, Backup & Guided Tour
 └── tests/
-    └── engine.test.mjs             # 52 automated Node.js verification suites
+    └── engine.test.mjs             # 53 automated Node.js verification suites
 ```

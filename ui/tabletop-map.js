@@ -80,7 +80,7 @@
   const TERRAIN_LAYOUTS = [
     {
       id: 'gw-1',
-      name: 'GW Tournament Layout 1',
+      name: 'GW Tournament Layout 1 (Classic Staging)',
       ruins: [
         { x: 6, y: 4, w: 6, h: 12, label: 'Ruin' },
         { x: 6, y: 28, w: 6, h: 12, label: 'Ruin' },
@@ -94,7 +94,7 @@
     },
     {
       id: 'gw-2',
-      name: 'GW Tournament Layout 2 (Diagonal)',
+      name: 'GW Tournament Layout 2 (Diagonal Lanes)',
       ruins: [
         { x: 8, y: 6, w: 10, h: 6, label: 'Ruin' },
         { x: 42, y: 32, w: 10, h: 6, label: 'Ruin' },
@@ -102,6 +102,104 @@
         { x: 42, y: 6, w: 6, h: 12, label: 'Flank' },
         { x: 24, y: 15, w: 12, h: 5, label: 'Mid Wall' },
         { x: 24, y: 24, w: 12, h: 5, label: 'Mid Wall' }
+      ]
+    },
+    {
+      id: 'gw-3',
+      name: 'GW Tournament Layout 3 (Center Corridor)',
+      ruins: [
+        { x: 5, y: 6, w: 6, h: 11, label: 'Home L' },
+        { x: 49, y: 27, w: 6, h: 11, label: 'Home L' },
+        { x: 7, y: 29, w: 9, h: 6, label: 'Low Ruin' },
+        { x: 44, y: 9, w: 9, h: 6, label: 'Low Ruin' },
+        { x: 21, y: 7, w: 6, h: 11, label: 'Mid L' },
+        { x: 33, y: 26, w: 6, h: 11, label: 'Mid L' },
+        { x: 20, y: 26, w: 5, h: 6, label: 'Anchor' },
+        { x: 35, y: 12, w: 5, h: 6, label: 'Anchor' }
+      ]
+    },
+    {
+      id: 'gw-4',
+      name: 'GW Tournament Layout 4 (Crossfire Corners)',
+      ruins: [
+        { x: 6, y: 5, w: 9, h: 6, label: 'Corner' },
+        { x: 45, y: 33, w: 9, h: 6, label: 'Corner' },
+        { x: 10, y: 25, w: 6, h: 12, label: 'Staging' },
+        { x: 44, y: 7, w: 6, h: 12, label: 'Staging' },
+        { x: 23, y: 11, w: 6, h: 9, label: 'Center L' },
+        { x: 31, y: 24, w: 6, h: 9, label: 'Center L' },
+        { x: 26, y: 34, w: 8, h: 5, label: 'Low Ruin' },
+        { x: 26, y: 5, w: 8, h: 5, label: 'Low Ruin' }
+      ]
+    },
+    {
+      id: 'gw-5',
+      name: 'GW Tournament Layout 5 (Pinwheel Mid)',
+      ruins: [
+        { x: 5, y: 15, w: 6, h: 12, label: 'Home Wall' },
+        { x: 49, y: 17, w: 6, h: 12, label: 'Home Wall' },
+        { x: 14, y: 5, w: 10, h: 5, label: 'Flank' },
+        { x: 36, y: 34, w: 10, h: 5, label: 'Flank' },
+        { x: 16, y: 27, w: 6, h: 10, label: 'L-Ruin' },
+        { x: 38, y: 7, w: 6, h: 10, label: 'L-Ruin' },
+        { x: 25, y: 16, w: 10, h: 4, label: 'Pinwheel' },
+        { x: 25, y: 24, w: 10, h: 4, label: 'Pinwheel' }
+      ]
+    },
+    {
+      id: 'gw-6',
+      name: 'GW Tournament Layout 6 (Twin Bastions)',
+      ruins: [
+        { x: 6, y: 6, w: 6, h: 10, label: 'Bastion' },
+        { x: 6, y: 28, w: 6, h: 10, label: 'Bastion' },
+        { x: 48, y: 6, w: 6, h: 10, label: 'Bastion' },
+        { x: 48, y: 28, w: 6, h: 10, label: 'Bastion' },
+        { x: 19, y: 15, w: 6, h: 14, label: 'Mid Wall' },
+        { x: 35, y: 15, w: 6, h: 14, label: 'Mid Wall' },
+        { x: 27, y: 6, w: 6, h: 5, label: 'Low Ruin' },
+        { x: 27, y: 33, w: 6, h: 5, label: 'Low Ruin' }
+      ]
+    },
+    {
+      id: 'gw-7',
+      name: 'GW Tournament Layout 7 (Shattered Center)',
+      ruins: [
+        { x: 7, y: 8, w: 8, h: 6, label: 'Ruin' },
+        { x: 45, y: 30, w: 8, h: 6, label: 'Ruin' },
+        { x: 8, y: 27, w: 6, h: 11, label: 'Flank L' },
+        { x: 46, y: 6, w: 6, h: 11, label: 'Flank L' },
+        { x: 20, y: 8, w: 8, h: 6, label: 'North Mid' },
+        { x: 32, y: 30, w: 8, h: 6, label: 'South Mid' },
+        { x: 22, y: 21, w: 5, h: 6, label: 'Low Ruin' },
+        { x: 33, y: 17, w: 5, h: 6, label: 'Low Ruin' }
+      ]
+    },
+    {
+      id: 'gw-8',
+      name: 'GW Tournament Layout 8 (Flank Fortresses)',
+      ruins: [
+        { x: 5, y: 5, w: 10, h: 6, label: 'Fortress' },
+        { x: 45, y: 33, w: 10, h: 6, label: 'Fortress' },
+        { x: 6, y: 26, w: 6, h: 12, label: 'Home L' },
+        { x: 48, y: 6, w: 6, h: 12, label: 'Home L' },
+        { x: 18, y: 14, w: 6, h: 10, label: 'Staging' },
+        { x: 36, y: 20, w: 6, h: 10, label: 'Staging' },
+        { x: 27, y: 8, w: 6, h: 6, label: 'Center' },
+        { x: 27, y: 30, w: 6, h: 6, label: 'Center' }
+      ]
+    },
+    {
+      id: 'wtc-medium',
+      name: 'WTC Medium Ruins (Balanced)',
+      ruins: [
+        { x: 6, y: 6, w: 6, h: 9, label: '3-Story' },
+        { x: 48, y: 29, w: 6, h: 9, label: '3-Story' },
+        { x: 7, y: 29, w: 8, h: 6, label: '2-Story' },
+        { x: 45, y: 9, w: 8, h: 6, label: '2-Story' },
+        { x: 18, y: 11, w: 6, h: 9, label: 'L-Ruin' },
+        { x: 36, y: 24, w: 6, h: 9, label: 'L-Ruin' },
+        { x: 26, y: 7, w: 8, h: 5, label: 'Low Ruin' },
+        { x: 26, y: 32, w: 8, h: 5, label: 'Low Ruin' }
       ]
     },
     {
@@ -141,6 +239,40 @@
     const dx = (Number(a.x) || 0) - (Number(b.x) || 0);
     const dy = (Number(a.y) || 0) - (Number(b.y) || 0);
     return Math.hypot(dx, dy);
+  }
+
+  /**
+   * Returns a concise Warhammer 40K tactical band & exact 2D6 charge odds (when <=12") for a measured ruler distance.
+   */
+  function measureRulerCallout(distIn) {
+    const d = Math.max(0, Number(distIn) || 0);
+    const chargeNeed = Math.max(2, Math.ceil(d - 0.999)); // Engagement Range is within 1"
+    const ways2d6 = (n) => {
+      if (n <= 2) return 36;
+      if (n > 12) return 0;
+      let cnt = 0;
+      for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if (a + b >= n) cnt++;
+      return cnt;
+    };
+    let tag = 'Long-Range Firelane';
+    let chargePct = null;
+    if (d <= 1.05) tag = 'Engagement Range (≤1")';
+    else if (d <= 3.05) tag = 'Objective / Pile-In (3")';
+    else if (d <= 6.05) tag = 'Aura / Heroic (6")';
+    else if (d <= 9.05) tag = 'Deep Strike Zone (9")';
+    else if (d <= 12.05) tag = 'Lone Op / Charge Range (12")';
+    else if (d <= 18.05) tag = 'Mid-Range / Rapid Fire (18")';
+    else if (d <= 24.05) tag = 'Standard Shooting (24")';
+    if (d > 1.05 && d <= 12.99) {
+      chargePct = Math.round((ways2d6(chargeNeed) / 36) * 100);
+    }
+    return {
+      inches: Math.round(d * 10) / 10,
+      tag,
+      chargeNeed: chargePct !== null ? chargeNeed : null,
+      chargePct,
+      badge: chargePct !== null ? `${d.toFixed(1)}" · ${chargeNeed}+ Charge (${chargePct}%)` : `${d.toFixed(1)}" · ${tag}`
+    };
   }
 
   /**
@@ -192,6 +324,9 @@
       }
       this.selectedId = this.state.tokens[0] ? this.state.tokens[0].id : null;
       this._draggingId = null;
+      this.rulerMode = false;
+      this._measuring = false;
+      this.ruler = null; // { x1, y1, x2, y2, fromLabel, toLabel }
       this._canvas = null;
       this._bindContainerEvents();
       this.render();
@@ -281,6 +416,16 @@
           this.render();
           return;
         }
+        if (e.target.closest('#btnMapToggleRuler')) {
+          this.rulerMode = !this.rulerMode;
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnMapClearRuler')) {
+          this.ruler = null;
+          this.render();
+          return;
+        }
         if (e.target.closest('#btnMapImportArmy')) {
           const imported = this.getArmyTokens() || [];
           if (!imported.length) {
@@ -361,9 +506,7 @@
         (e.clientY - rect.top) * (canvas.height / Math.max(1, rect.height))
       ];
 
-      canvas.addEventListener('pointerdown', (e) => {
-        const { rect, pad, scale } = getMetrics();
-        const [cx, cy] = eventToCanvas(e, rect);
+      const findTokenAt = (cx, cy, pad, scale) => {
         let hit = null;
         let bestDist = Infinity;
         for (const tk of this.state.tokens) {
@@ -374,20 +517,47 @@
             bestDist = d;
           }
         }
-        if (hit) {
+        return hit;
+      };
+
+      canvas.addEventListener('pointerdown', (e) => {
+        const { rect, pad, scale } = getMetrics();
+        const [cx, cy] = eventToCanvas(e, rect);
+        const hit = findTokenAt(cx, cy, pad, scale);
+        if (hit && !this.rulerMode && !e.shiftKey) {
           this.selectedId = hit.id;
           this._draggingId = hit.id;
           if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
           this.render();
+          return;
         }
+        // Interactive Inch-Measure Ruler: active in Ruler Mode, Shift-drag, or dragging anywhere on empty board!
+        const [bx, by] = hit ? [hit.x, hit.y] : this._canvasToBoard(cx, cy, pad, scale);
+        const sx = Math.round(bx * 2) / 2;
+        const sy = Math.round(by * 2) / 2;
+        this._measuring = true;
+        this.ruler = { x1: sx, y1: sy, x2: sx, y2: sy, fromLabel: hit ? hit.label : '', toLabel: '' };
+        if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
+        this.draw();
       });
 
       canvas.addEventListener('pointermove', (e) => {
+        const { rect, pad, scale } = getMetrics();
+        const [cx, cy] = eventToCanvas(e, rect);
+        if (this._measuring && this.ruler) {
+          const snapHit = findTokenAt(cx, cy, pad, scale);
+          const [bx, by] = snapHit ? [snapHit.x, snapHit.y] : this._canvasToBoard(cx, cy, pad, scale);
+          this.ruler.x2 = Math.round(bx * 2) / 2;
+          this.ruler.y2 = Math.round(by * 2) / 2;
+          this.ruler.toLabel = snapHit ? snapHit.label : '';
+          this.draw();
+          const coordEl = this.container.querySelector('#mapSelectedReadout');
+          if (coordEl) coordEl.textContent = this._formatRulerReadout();
+          return;
+        }
         if (!this._draggingId) return;
         const tk = this.state.tokens.find((t) => t.id === this._draggingId);
         if (!tk) return;
-        const { rect, pad, scale } = getMetrics();
-        const [cx, cy] = eventToCanvas(e, rect);
         const [bx, by] = this._canvasToBoard(cx, cy, pad, scale);
         tk.x = Math.round(bx * 2) / 2;
         tk.y = Math.round(by * 2) / 2;
@@ -397,6 +567,14 @@
       });
 
       const stopDrag = () => {
+        if (this._measuring) {
+          this._measuring = false;
+          if (this.ruler && computeDistanceInches({ x: this.ruler.x1, y: this.ruler.y1 }, { x: this.ruler.x2, y: this.ruler.y2 }) < 0.6) {
+            this.ruler = null;
+          }
+          this.render();
+          return;
+        }
         if (!this._draggingId) return;
         this._draggingId = null;
         this._save();
@@ -404,6 +582,16 @@
       };
       canvas.addEventListener('pointerup', stopDrag);
       canvas.addEventListener('pointercancel', stopDrag);
+    }
+
+    _formatRulerReadout() {
+      if (!this.ruler) return '';
+      const d = computeDistanceInches({ x: this.ruler.x1, y: this.ruler.y1 }, { x: this.ruler.x2, y: this.ruler.y2 });
+      const c = measureRulerCallout(d);
+      const span = this.ruler.fromLabel && this.ruler.toLabel
+        ? `${this.ruler.fromLabel} → ${this.ruler.toLabel}: `
+        : (this.ruler.fromLabel ? `From ${this.ruler.fromLabel}: ` : 'Measured: ');
+      return `📏 ${span}${c.badge} (${this.ruler.x1}",${this.ruler.y1}" → ${this.ruler.x2}",${this.ruler.y2}")`;
     }
 
     _formatSelectedReadout(tk) {
@@ -575,7 +763,7 @@
       ctx.font = 'bold 11px monospace';
       ctx.textAlign = 'center';
       ctx.fillText('60" Battlefield Width (11th Edition Strike Force)', ox + bw / 2, oy - 7);
-      ctx.fillText('44" Height · Drag any unit token to plan 9" Deep Strike screens & sightlines', ox + bw / 2, oy + bh + 15);
+      ctx.fillText('44" Height · Drag tokens to move, or drag empty board (or 📏 Ruler) to measure exact inches', ox + bw / 2, oy + bh + 15);
 
       // Draggable Unit Tokens
       for (const tk of this.state.tokens) {
@@ -602,6 +790,84 @@
         ctx.fillText(tk.side === 'A' ? `${tk.screenIn || 9}"` : 'FOE', tx, ty + 3);
         ctx.restore();
       }
+
+      // Interactive Tape-Measure Ruler Overlay (exact inches + 3" ticks + tactical callout badge)
+      if (this.ruler) {
+        const distIn = computeDistanceInches({ x: this.ruler.x1, y: this.ruler.y1 }, { x: this.ruler.x2, y: this.ruler.y2 });
+        if (distIn >= 0.4) {
+          const [x1, y1] = this._boardToCanvas(this.ruler.x1, this.ruler.y1, pad, scale);
+          const [x2, y2] = this._boardToCanvas(this.ruler.x2, this.ruler.y2, pad, scale);
+          const callout = measureRulerCallout(distIn);
+          ctx.save();
+          // High-contrast backing halo + gold tape-measure line
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.strokeStyle = 'rgba(7, 10, 18, 0.85)';
+          ctx.lineWidth = 5.5;
+          ctx.stroke();
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 2.6;
+          ctx.setLineDash([7, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // 3" perpendicular tick marks along tape line
+          const lenPx = Math.hypot(x2 - x1, y2 - y1);
+          if (lenPx > 12) {
+            const ux = (x2 - x1) / lenPx;
+            const uy = (y2 - y1) / lenPx;
+            const nx = -uy;
+            const ny = ux;
+            ctx.strokeStyle = 'rgba(250, 204, 21, 0.88)';
+            ctx.lineWidth = 1.6;
+            for (let inch = 3; inch < distIn - 0.5; inch += 3) {
+              const frac = inch / distIn;
+              const mx = x1 + (x2 - x1) * frac;
+              const my = y1 + (y2 - y1) * frac;
+              const tickHalf = inch % 6 === 0 ? 6 : 3.5;
+              ctx.beginPath();
+              ctx.moveTo(mx - nx * tickHalf, my - ny * tickHalf);
+              ctx.lineTo(mx + nx * tickHalf, my + ny * tickHalf);
+              ctx.stroke();
+            }
+          }
+
+          // Endpoint markers
+          for (const [ex, ey] of [[x1, y1], [x2, y2]]) {
+            ctx.beginPath();
+            ctx.arc(ex, ey, 5, 0, Math.PI * 2);
+            ctx.fillStyle = '#facc15';
+            ctx.fill();
+            ctx.strokeStyle = '#070a12';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+
+          // Midpoint callout pill
+          const midX = (x1 + x2) / 2;
+          const midY = (y1 + y2) / 2 - 14;
+          ctx.font = 'bold 11px ui-monospace, SFMono-Regular, monospace';
+          const textW = ctx.measureText(callout.badge).width;
+          const bwPill = textW + 16;
+          const bhPill = 22;
+          const px = Math.max(ox + 6, Math.min(ox + bw - bwPill - 6, midX - bwPill / 2));
+          const py = Math.max(oy + 6, Math.min(oy + bh - bhPill - 6, midY - bhPill / 2));
+          ctx.fillStyle = 'rgba(7, 10, 18, 0.94)';
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(px, py, bwPill, bhPill, 6);
+          else ctx.rect(px, py, bwPill, bhPill);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#fef08a';
+          ctx.textAlign = 'center';
+          ctx.fillText(callout.badge, px + bwPill / 2, py + 15);
+          ctx.restore();
+        }
+      }
     }
 
     render() {
@@ -625,15 +891,19 @@
             <button type="button" id="btnMapToggleRange" class="toggle-chip ${this.state.showRangeRings ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;">
               <span class="dot"></span> 🎯 Threat Range Ring
             </button>
+            <button type="button" id="btnMapToggleRuler" class="toggle-chip ${this.rulerMode ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;" title="Drag anywhere on the board (or between two tokens) to measure exact inches &amp; 2D6 charge odds">
+              <span class="dot"></span> 📏 Measure Ruler
+            </button>
+            ${this.ruler ? `<button type="button" id="btnMapClearRuler" class="btn btn-xs">✕ Clear Ruler</button>` : ''}
             <button type="button" id="btnMapImportArmy" class="btn btn-xs btn-primary">🛡️ Deploy Active Army</button>
             <button type="button" id="btnMapReset" class="btn btn-xs">↺ Reset</button>
           </div>
           <div class="tmap-summary"><strong>${esc(dep.name)}:</strong> ${esc(dep.summary)}</div>
           <div class="tmap-canvas-wrap">
-            <canvas id="tabletopMapCanvas" width="940" height="700" class="tmap-canvas" aria-label="Interactive 60 by 44 inch Warhammer 40K Tabletop Deployment Map"></canvas>
+            <canvas id="tabletopMapCanvas" width="940" height="700" class="tmap-canvas ${this.rulerMode ? 'ruler-active' : ''}" aria-label="Interactive 60 by 44 inch Warhammer 40K Tabletop Deployment Map"></canvas>
           </div>
           <div class="tmap-bottom-bar">
-            <div id="mapSelectedReadout" class="tmap-readout">${esc(this._formatSelectedReadout(selTk))}</div>
+            <div id="mapSelectedReadout" class="tmap-readout">${esc(this.ruler ? this._formatRulerReadout() : this._formatSelectedReadout(selTk))}</div>
             <div class="tmap-token-ctrls">
               ${selTk ? `
                 <select id="selMapTkRange" class="ff-select" title="Selected token weapon range ring">
@@ -670,6 +940,7 @@
     TERRAIN_LAYOUTS,
     createDefaultTokens,
     computeDistanceInches,
+    measureRulerCallout,
     computeDeepStrikeCoverage,
     TabletopMapController
   };

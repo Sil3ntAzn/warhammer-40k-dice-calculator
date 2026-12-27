@@ -761,6 +761,16 @@
     return lines.join('\n');
   }
 
+  function triggerHaptic(pattern) {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(pattern == null ? 10 : pattern);
+        return true;
+      }
+    } catch { /* ignore */ }
+    return false;
+  }
+
   class ScoreboardController {
     constructor(opts) {
       this.container = opts.container;
@@ -782,6 +792,15 @@
       this._undoStack = [];
       this.timerRunning = false;
       this._timerId = null;
+      this.wakeLockWanted = false;
+      this._wakeLockSentinel = null;
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible' && this.wakeLockWanted) {
+            this._acquireWakeLock(true);
+          }
+        });
+      }
       this._bindEvents();
       this.render();
     }
@@ -1140,11 +1159,64 @@
       this.render();
     }
 
+    async _acquireWakeLock(silent) {
+      if (typeof navigator === 'undefined' || !navigator.wakeLock || typeof navigator.wakeLock.request !== 'function') {
+        this.wakeLockWanted = false;
+        this._wakeLockSentinel = null;
+        if (!silent) this.onToast('☀️ Screen Wake Lock requires a modern mobile/HTTPS browser.');
+        this.render();
+        return false;
+      }
+      try {
+        const sentinel = await navigator.wakeLock.request('screen');
+        this._wakeLockSentinel = sentinel;
+        sentinel.addEventListener('release', () => {
+          if (this._wakeLockSentinel === sentinel) {
+            this._wakeLockSentinel = null;
+            if (!this.wakeLockWanted) this.render();
+          }
+        });
+        if (!silent) this.onToast('☀️ Keep Awake ON — phone screen will stay awake during your match!');
+        this.render();
+        return true;
+      } catch {
+        this.wakeLockWanted = false;
+        this._wakeLockSentinel = null;
+        if (!silent) this.onToast('☀️ Could not lock screen (check battery saver or browser permissions).');
+        this.render();
+        return false;
+      }
+    }
+
+    async toggleWakeLock() {
+      triggerHaptic(12);
+      if (this.wakeLockWanted || this._wakeLockSentinel) {
+        this.wakeLockWanted = false;
+        try {
+          if (this._wakeLockSentinel) await this._wakeLockSentinel.release();
+        } catch { /* ignore */ }
+        this._wakeLockSentinel = null;
+        this.onToast('🌙 Keep Awake OFF — normal screen sleep restored.');
+        this.render();
+        return false;
+      }
+      this.wakeLockWanted = true;
+      return this._acquireWakeLock(false);
+    }
+
     _bindEvents() {
       if (!this.container) return;
 
       this.container.addEventListener('click', (e) => {
         const g = this.game;
+
+        if (e.target.closest('#btnSbWakeLock')) {
+          this.toggleWakeLock();
+          return;
+        }
+        if (e.target.closest('button[data-sb-vp], button[data-sb-cp], button[data-sb-strat], button[data-sb-draw-sec], button[data-sb-score-sec], #btnSbNextPhase, #btnSbGainBothCp, #btnSbToggleClock')) {
+          triggerHaptic(10);
+        }
 
         const svBtn = e.target.closest('[data-sb-subview]');
         if (svBtn) {
@@ -2089,6 +2161,9 @@
               <button type="button" id="btnSbToggleClock" class="btn btn-sm ${this.timerRunning ? 'btn-primary' : ''}">
                 ${this.timerRunning ? '⏸ Pause Clock' : '⏱ Start Clock'}
               </button>
+              <button type="button" id="btnSbWakeLock" class="btn btn-sm ${this.wakeLockWanted ? 'btn-awake-on' : ''}" title="Keep your phone screen awake during tabletop games (Screen Wake Lock API)">
+                ${this.wakeLockWanted ? '☀️ Awake ON' : '☀️ Keep Awake'}
+              </button>
               <button type="button" id="btnSbGainBothCp" class="btn btn-sm" title="Grant +1 Command Point to both players (Command Phase)">⚡ +1 CP Both</button>
               <button type="button" id="btnSbUndo" class="btn btn-sm" ${this._undoStack.length ? '' : 'disabled'} title="Undo last Scoreboard action">↶ Undo${this._undoStack.length ? ` (${this._undoStack.length})` : ''}</button>
               <button type="button" id="btnSbSaveMatch" class="btn btn-sm btn-primary" title="Save final score to your offline Personal Match History &amp; Win-Rate Tracker">💾 Save Match</button>
@@ -2199,6 +2274,7 @@
     computePlayerScore,
     computeMatchHistoryStats,
     formatClock,
-    formatMatchReportText
+    formatMatchReportText,
+    triggerHaptic
   };
 }));
