@@ -61,7 +61,7 @@ jobs:
             git status -s -- data/ sw.js
           fi
 
-      - name: Run 24-Suite 11th Edition Verification Gate
+      - name: Run Full Automated Verification Gate
         if: steps.diff.outputs.changed == 'true'
         run: |
           node --check sw.js

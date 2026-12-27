@@ -4306,4 +4306,19 @@ test('51. v4.2.0 CP & Buff ROI Sensitivity Matrix, Battle Forge vs GT Winner Dif
   assert.ok(htmlSrc.includes('data-deck="roi"') && htmlSrc.includes('id="roiRoot"'), 'index.html must include CP & Buff ROI deck tab');
 });
 
+test('52. v4.2.3 Nightly Auto-Sync SW Cache Version Preservation & Theme-Safe Faction Colors', () => {
+  // 1. All 3 nightly auto-sync scripts must preserve existing v4xx+ cache version token in sw.js (never downgrade to v160 or strip version!)
+  for (const rel of ['tools/sync_thrifthammer.py', 'tools/sync_wahapedia.py', 'tools/sync_40kstats.py']) {
+    const src = fs.readFileSync(path.join(PROJECT_ROOT, rel), 'utf8');
+    assert.ok(!src.includes('w40k-arena-hd2d-v160-'), `${rel} must not hardcode legacy v160 cache key`);
+    assert.ok(src.includes('ver_tok') && src.includes('w40k-arena-hd2d-{ver_tok}-'), `${rel} must preserve sw.js v4xx+ version token when bumping cache`);
+  }
+
+  // 2. Meta Stats theme-aware faction text colors & KPI tiers
+  const metaSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'meta-stats.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
+  assert.ok(metaSrc.includes('_factionTextColor(') && metaSrc.includes('meta-fac-label'), 'ui/meta-stats.js must use theme-aware faction label colors');
+  assert.ok(cssSrc.includes('[data-theme="light"] .meta-fac-label') && cssSrc.includes('[data-theme="light"] .bf-strat-card.turn-either .bf-cp-diamond'), 'styles.css must include Light Mode faction label and CP diamond contrast rules');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

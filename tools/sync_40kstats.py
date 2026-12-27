@@ -194,15 +194,19 @@ def bump_service_worker_cache(tag):
     if not SW_JS_PATH.exists():
         return
     txt = SW_JS_PATH.read_text(encoding="utf-8")
+    m = re.search(r"const\s+CACHE_NAME\s*=\s*['\"]([^'\"]+)['\"]\s*;", txt)
+    ver_m = re.search(r"(v\d{3,})", m.group(1)) if m else None
+    ver_tok = ver_m.group(1) if ver_m else "v423"
+    new_name = f"w40k-arena-hd2d-{ver_tok}-{tag}"
     new_txt, count = re.subn(
-        r"const CACHE_NAME\s*=\s*'[^']+';",
-        f"const CACHE_NAME = 'w40k-arena-{tag}';",
+        r"const\s+CACHE_NAME\s*=\s*['\"][^'\"]+['\"]\s*;",
+        f"const CACHE_NAME = '{new_name}';",
         txt,
         count=1,
     )
     if count and new_txt != txt:
         SW_JS_PATH.write_text(new_txt, encoding="utf-8", newline="\n")
-        print(f"Bumped Service Worker cache -> w40k-arena-{tag}")
+        print(f"Bumped Service Worker cache -> {new_name}")
 
 
 def parse_gt_weeks(weekly_stats, widget_fallback):

@@ -682,11 +682,20 @@ def bump_service_worker():
     if not SW_JS.exists():
         return
     txt = SW_JS.read_text(encoding="utf-8")
+    m = re.search(r"const\s+CACHE_NAME\s*=\s*['\"]([^'\"]+)['\"]\s*;", txt)
+    ver_m = re.search(r"(v\d{3,})", m.group(1)) if m else None
+    ver_tok = ver_m.group(1) if ver_m else "v423"
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M")
-    new_txt = re.sub(r"const CACHE_NAME = '[^']+';", f"const CACHE_NAME = 'w40k-arena-hd2d-v160-{stamp}';", txt, count=1)
+    new_name = f"w40k-arena-hd2d-{ver_tok}-th-{stamp}"
+    new_txt = re.sub(
+        r"const\s+CACHE_NAME\s*=\s*['\"][^'\"]+['\"]\s*;",
+        f"const CACHE_NAME = '{new_name}';",
+        txt,
+        count=1,
+    )
     if new_txt != txt:
-        SW_JS.write_text(new_txt, encoding="utf-8")
-        print(f"  Bumped sw.js cache name -> w40k-arena-hd2d-v160-{stamp}")
+        SW_JS.write_text(new_txt, encoding="utf-8", newline="\n")
+        print(f"  Bumped sw.js cache name -> {new_name}")
 
 
 def main():

@@ -164,12 +164,15 @@ def download_csvs(cache_dir, pre_fetched_last_update=None):
 
 
 def bump_service_worker_cache(date_slug):
-    """Update sw.js CACHE_NAME whenever Wahapedia data updates so installed phone PWAs refresh cleanly."""
+    """Update sw.js CACHE_NAME whenever Wahapedia data updates while preserving app version token (v4xx+)."""
     if not os.path.exists(SW_JS_PATH):
         return
     with open(SW_JS_PATH, encoding="utf-8") as f:
         text = f.read()
-    new_name = f"w40k-arena-{date_slug}"
+    m = re.search(r"const\s+CACHE_NAME\s*=\s*['\"]([^'\"]+)['\"]\s*;", text)
+    ver_m = re.search(r"(v\d{3,})", m.group(1)) if m else None
+    ver_tok = ver_m.group(1) if ver_m else "v423"
+    new_name = f"w40k-arena-hd2d-{ver_tok}-{date_slug}"
     updated = re.sub(
         r"const\s+CACHE_NAME\s*=\s*['\"][^'\"]+['\"]\s*;",
         f"const CACHE_NAME = '{new_name}';",
