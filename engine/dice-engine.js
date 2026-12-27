@@ -6444,19 +6444,19 @@
       const p80 = Math.round(activations[for80 - 1].wipeProb * 100);
       if (for95 && for95 > for80) {
         const p95 = Math.round(activations[for95 - 1].wipeProb * 100);
-        summaryText = `${for80}× squads = ${p80}% wipe · ${for95}× = ${p95}%`;
+        summaryText = `${for80}× units = ${p80}% wipe · ${for95}× = ${p95}%`;
       } else {
-        summaryText = `${for80}× squads = ${p80}% wipe`;
+        summaryText = `${for80}× units = ${p80}% wipe`;
       }
     } else if (for80 === 1 && for95 && for95 > 1) {
       const p95 = Math.round(activations[for95 - 1].wipeProb * 100);
       summaryText = `1× = ${Math.round(wipe1 * 100)}% · ${for95}× = ${p95}% wipe`;
     } else if (for50 && for50 > 1) {
       const p50 = Math.round(activations[for50 - 1].wipeProb * 100);
-      summaryText = `${for50}× squads = ${p50}% wipe`;
+      summaryText = `${for50}× units = ${p50}% wipe`;
     } else if ((sim.summary.meanDmg || 0) > 0.05) {
       const pLast = Math.round(activations[activations.length - 1].wipeProb * 100);
-      summaryText = `${cap}× squads = ${pLast}% wipe (needs heavier anti-target punch)`;
+      summaryText = `${cap}× units = ${pLast}% wipe (needs heavier anti-target punch)`;
     }
 
     return { activations, for50, for80, for95, summaryText };

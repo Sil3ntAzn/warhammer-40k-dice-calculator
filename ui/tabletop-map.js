@@ -80,7 +80,7 @@
   const TERRAIN_LAYOUTS = [
     {
       id: 'gw-1',
-      name: 'GW Tournament Layout 1 (Classic Staging)',
+      name: 'GW Layout 1 · Classic Staging',
       ruins: [
         { x: 6, y: 4, w: 6, h: 12, label: 'Ruin' },
         { x: 6, y: 28, w: 6, h: 12, label: 'Ruin' },
@@ -94,7 +94,7 @@
     },
     {
       id: 'gw-2',
-      name: 'GW Tournament Layout 2 (Diagonal Lanes)',
+      name: 'GW Layout 2 · Diagonal Lanes',
       ruins: [
         { x: 8, y: 6, w: 10, h: 6, label: 'Ruin' },
         { x: 42, y: 32, w: 10, h: 6, label: 'Ruin' },
@@ -106,7 +106,7 @@
     },
     {
       id: 'gw-3',
-      name: 'GW Tournament Layout 3 (Center Corridor)',
+      name: 'GW Layout 3 · Center Corridor',
       ruins: [
         { x: 5, y: 6, w: 6, h: 11, label: 'Home L' },
         { x: 49, y: 27, w: 6, h: 11, label: 'Home L' },
@@ -120,7 +120,7 @@
     },
     {
       id: 'gw-4',
-      name: 'GW Tournament Layout 4 (Crossfire Corners)',
+      name: 'GW Layout 4 · Crossfire Corners',
       ruins: [
         { x: 6, y: 5, w: 9, h: 6, label: 'Corner' },
         { x: 45, y: 33, w: 9, h: 6, label: 'Corner' },
@@ -134,7 +134,7 @@
     },
     {
       id: 'gw-5',
-      name: 'GW Tournament Layout 5 (Pinwheel Mid)',
+      name: 'GW Layout 5 · Pinwheel Mid',
       ruins: [
         { x: 5, y: 15, w: 6, h: 12, label: 'Home Wall' },
         { x: 49, y: 17, w: 6, h: 12, label: 'Home Wall' },
@@ -148,7 +148,7 @@
     },
     {
       id: 'gw-6',
-      name: 'GW Tournament Layout 6 (Twin Bastions)',
+      name: 'GW Layout 6 · Twin Bastions',
       ruins: [
         { x: 6, y: 6, w: 6, h: 10, label: 'Bastion' },
         { x: 6, y: 28, w: 6, h: 10, label: 'Bastion' },
@@ -162,7 +162,7 @@
     },
     {
       id: 'gw-7',
-      name: 'GW Tournament Layout 7 (Shattered Center)',
+      name: 'GW Layout 7 · Shattered Center',
       ruins: [
         { x: 7, y: 8, w: 8, h: 6, label: 'Ruin' },
         { x: 45, y: 30, w: 8, h: 6, label: 'Ruin' },
@@ -176,7 +176,7 @@
     },
     {
       id: 'gw-8',
-      name: 'GW Tournament Layout 8 (Flank Fortresses)',
+      name: 'GW Layout 8 · Flank Fortresses',
       ruins: [
         { x: 5, y: 5, w: 10, h: 6, label: 'Fortress' },
         { x: 45, y: 33, w: 10, h: 6, label: 'Fortress' },
@@ -190,7 +190,7 @@
     },
     {
       id: 'wtc-medium',
-      name: 'WTC Medium Ruins (Balanced)',
+      name: 'WTC Medium · Balanced',
       ruins: [
         { x: 6, y: 6, w: 6, h: 9, label: '3-Story' },
         { x: 48, y: 29, w: 6, h: 9, label: '3-Story' },
@@ -204,7 +204,7 @@
     },
     {
       id: 'wtc-heavy',
-      name: 'WTC Heavy Ruins (Dense Staging)',
+      name: 'WTC Heavy · Dense Staging',
       ruins: [
         { x: 5, y: 5, w: 6, h: 10, label: '3-Story' },
         { x: 5, y: 29, w: 6, h: 10, label: '3-Story' },
@@ -220,7 +220,7 @@
     },
     {
       id: 'open',
-      name: 'Open Table (Custom Terrain)',
+      name: 'Open Table · Custom Terrain',
       ruins: []
     }
   ];

@@ -9410,15 +9410,48 @@ html, body {
 .bf-paint-btn.st-built { border-color: rgba(56, 189, 248, 0.5); color: var(--shoot); }
 [data-theme="light"] .bf-paint-bar { background: linear-gradient(135deg, rgba(21, 128, 61, 0.08), rgba(252, 249, 242, 0.96)); border-color: rgba(21, 128, 61, 0.35); }
 
+@media (max-width: 900px) {
+  .sb-head-actions { justify-content: flex-start; flex: 1 1 100%; }
+}
 @media (max-width: 640px) {
+  .sb-subtabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .sb-subtabs .tab-btn {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+    padding: 6px 5px;
+    font-size: 11px;
+    white-space: normal;
+    line-height: 1.25;
+  }
+  .sb-head-actions {
+    justify-content: flex-start;
+    gap: 5px;
+  }
+  .sb-head-actions .sb-clock-sel {
+    width: 100%;
+    max-width: 100%;
+  }
+  .sb-head-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
   .sb-mission-row { gap: 6px; }
   .sb-primary-sel, .sb-twist-sel, .sb-mission-inp {
     width: 100%;
     max-width: 100%;
-    font-size: 12.5px;
+    font-size: 13px;
     padding: 6px 9px;
   }
   .sb-tac-pick-sel { max-width: 100%; width: 100%; }
+  .tmap-toolbar { gap: 5px; }
+  .tmap-toolbar select { width: 100%; max-width: 100%; font-size: 13.5px; }
+  .tmap-toolbar .toggle-chip,
+  .tmap-toolbar .btn { flex: 1 1 auto; justify-content: center; }
 }
 
 /* v4.1.0 Tournament Chess-Clock Countdown Warnings + Tabletop QR Code Share & Full Profile Backup */
