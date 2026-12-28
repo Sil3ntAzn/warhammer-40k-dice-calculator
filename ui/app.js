@@ -7800,7 +7800,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.8.0',
+      appVersion: '4.9.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -8225,10 +8225,23 @@
       switchAppView('meta');
       return true;
     }
-    if (params.get('v') === 'scoreboard' || params.get('v') === 'map' || params.get('v') === 'roller' || params.get('v') === 'history') {
+    if (params.get('room') || params.get('sbs') || params.get('v') === 'scoreboard' || params.get('v') === 'map' || params.get('v') === 'roller' || params.get('v') === 'history') {
       if (state.scoreboard) {
         const vv = params.get('v');
-        state.scoreboard.subView = vv === 'map' ? 'map' : (vv === 'roller' ? 'roller' : (vv === 'history' ? 'history' : 'score'));
+        const roomParam = params.get('room');
+        const snapParam = params.get('sbs');
+        if (roomParam || snapParam) {
+          state.scoreboard.subView = 'score';
+        } else {
+          state.scoreboard.subView = vv === 'map' ? 'map' : (vv === 'roller' ? 'roller' : (vv === 'history' ? 'history' : 'score'));
+        }
+        if (snapParam && typeof state.scoreboard.importSnapshotEncoded === 'function') {
+          state.scoreboard.importSnapshotEncoded(snapParam);
+        }
+        if (roomParam && typeof state.scoreboard.joinLiveRoom === 'function') {
+          const role = params.get('role') === 'spectator' ? 'spectator' : 'guest';
+          state.scoreboard.joinLiveRoom(roomParam, { role });
+        }
       }
       switchAppView('scoreboard');
       return true;
@@ -8993,13 +9006,25 @@
     if (btnShareApp) {
       btnShareApp.addEventListener('click', () => {
         if (state.appView === 'scoreboard') {
-          const url = `${getShareBaseUrl()}?v=scoreboard`;
-          shareUrlOrCopy(
-            url,
-            '40K Live Game-Day Tabletop Scoreboard — 11th Edition (Chapter Approved 2026–27)',
-            'Track CP, Force Dispositions, 18 Tactical/Fixed Secondaries, Primary/Secondary VP (45/45/10 = 100), Rounds 1–5 & chess clocks right on your phone:',
-            '🔗 Copied phone-ready link to Live 40K Scoreboard!'
-          );
+          const sb = state.scoreboard;
+          if (sb && typeof sb.isLiveSyncActive === 'function' && sb.isLiveSyncActive()) {
+            const url = sb.getLiveJoinUrl('guest');
+            const code = sb.liveSync ? sb.liveSync.roomCode : '';
+            shareUrlOrCopy(
+              url,
+              `📡 Join Live 40K Scoreboard — Room ${code}`,
+              'Scan this QR code or open the link on your opponent\'s phone to sync VP, CP, Phases & Chess Clock live:',
+              `📡 Copied Live Scoreboard Room ${code} join link!`
+            );
+          } else {
+            const url = (sb && typeof sb.getSnapshotUrl === 'function') ? sb.getSnapshotUrl() : `${getShareBaseUrl()}?v=scoreboard`;
+            shareUrlOrCopy(
+              url,
+              '40K Live Game-Day Tabletop Scoreboard Snapshot — 11th Edition',
+              'Scan to transfer this exact Scoreboard match (VP, CP, Force Dispositions & active cards) offline — or tap "📡 Link Phones" inside the Scoreboard for real-time two-phone sync:',
+              '🔗 Copied phone-ready Live 40K Scoreboard snapshot link!'
+            );
+          }
         } else if (state.appView === 'meta') {
           const url = `${getShareBaseUrl()}?v=meta`;
           shareUrlOrCopy(
@@ -9610,6 +9635,7 @@
       },
       getFactions: () => Object.keys(DATA.FACTION_META || {}).sort(),
       getFactionColor: (f) => factionColor(f),
+      getShareBaseUrl: () => getShareBaseUrl(),
       onToast: showToast
     });
   }

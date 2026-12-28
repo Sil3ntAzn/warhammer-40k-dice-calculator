@@ -1050,6 +1050,12 @@
       this.getArmyWeapons = opts.getArmyWeapons || (() => []);
       this.getFactions = opts.getFactions || (() => ['Space Marines', 'Orks']);
       this.getFactionColor = opts.getFactionColor || (() => '#d4a64a');
+      this.getShareBaseUrl = opts.getShareBaseUrl || (() => {
+        if (typeof window !== 'undefined' && window.location && /^https?:$/i.test(window.location.protocol)) {
+          return `${window.location.origin}${window.location.pathname}`;
+        }
+        return 'https://sil3ntazn.github.io/warhammer-40k-dice-calculator/';
+      });
       this.onToast = opts.onToast || (() => {});
       this.game = this._load();
       this.history = this._loadHistory();
@@ -1067,12 +1073,34 @@
       this._lastDetStrats = { 0: [], 1: [] };
       this.timerRunning = false;
       this._timerId = null;
+      this._clockAnchorMs = 0;
+      this._clockBaseElapsed = [
+        Math.max(0, Number(this.game.players[0] && this.game.players[0].elapsedSec) || 0),
+        Math.max(0, Number(this.game.players[1] && this.game.players[1].elapsedSec) || 0)
+      ];
+      this.liveSync = null;
+      this.liveStatus = null;
+      this._suppressSyncBroadcast = false;
+      this._secretOpen = false;
+      this._secret = {
+        0: { committed: false, revealed: false, choice: null },
+        1: { committed: false, revealed: false, choice: null },
+        myDraftFd: null,
+        myDraftMode: null,
+        lastRevealBanner: null
+      };
+      this._syncModalPrefs = {
+        hostPermMode: 'shared',
+        joinRole: 'guest',
+        showOfflineQr: false
+      };
       this.wakeLockWanted = false;
       this._wakeLockSentinel = null;
       if (typeof document !== 'undefined') {
         document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible' && this.wakeLockWanted) {
-            this._acquireWakeLock(true);
+          if (document.visibilityState === 'visible') {
+            if (this.wakeLockWanted) this._acquireWakeLock(true);
+            if (this.timerRunning) this._tickClockOnce();
           }
         });
       }
@@ -1174,6 +1202,7 @@
     }
 
     _undo() {
+      if (!this._canEditGlobal(false)) return;
       if (!this._undoStack.length) {
         this.onToast('Nothing to undo yet.');
         return;
@@ -1203,12 +1232,735 @@
       }
     }
 
-    _save() {
+    _save(opts) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(this.game));
       } catch {
         // ignore storage quota errors
       }
+      const o = opts || {};
+      if (!o.localOnly && !this._suppressSyncBroadcast && this.isLiveSyncActive() && this.liveSync.role !== 'spectator') {
+        this._broadcastLiveState();
+      }
+    }
+
+    // ==================== LIVE PHONE-TO-PHONE SYNC & OFFLINE QR SNAPSHOT ====================
+
+    _getLiveSyncLib() {
+      if (typeof window !== 'undefined' && window.W40K_LIVE_SYNC) return window.W40K_LIVE_SYNC;
+      if (typeof require === 'function') {
+        try { return require('./live-sync.js'); } catch { return null; }
+      }
+      return null;
+    }
+
+    _getSnapshotRefs() {
+      return {
+        deployments: DEPLOYMENTS,
+        twists: TWIST_DECK,
+        forceDispositions: FORCE_DISPOSITIONS,
+        secondaries: SECONDARY_DECK,
+        primaryMissions: PRIMARY_MISSIONS
+      };
+    }
+
+    isLiveSyncActive() {
+      return Boolean(this.liveSync && !this.liveSync.destroyed);
+    }
+
+    getLiveJoinUrl(roleOverride) {
+      if (!this.isLiveSyncActive()) return `${this.getShareBaseUrl()}?v=scoreboard`;
+      const base = this.getShareBaseUrl();
+      const role = roleOverride === 'spectator' ? '&role=spectator' : '';
+      return `${base}?v=scoreboard&room=${encodeURIComponent(this.liveSync.roomCode)}${role}`;
+    }
+
+    getSnapshotUrl() {
+      const lib = this._getLiveSyncLib();
+      const base = this.getShareBaseUrl();
+      if (!lib || typeof lib.encodeScoreboardSnapshot !== 'function') return `${base}?v=scoreboard`;
+      this._commitClockElapsed();
+      const enc = lib.encodeScoreboardSnapshot(this.game, this._getSnapshotRefs());
+      return enc ? `${base}?v=scoreboard&sbs=${encodeURIComponent(enc)}` : `${base}?v=scoreboard`;
+    }
+
+    importSnapshotEncoded(encoded) {
+      const lib = this._getLiveSyncLib();
+      if (!lib || typeof lib.decodeScoreboardSnapshot !== 'function') return false;
+      const snap = lib.decodeScoreboardSnapshot(encoded, this._getSnapshotRefs());
+      if (!snap || !Array.isArray(snap.players) || snap.players.length !== 2) {
+        this.onToast('⚠️ Could not decode Scoreboard QR snapshot.');
+        return false;
+      }
+      this._pushUndo();
+      if (this.timerRunning) this._stopClockTicker();
+      const players = [normalizePlayer(snap.players[0], 0), normalizePlayer(snap.players[1], 1)];
+      const pm1 = resolvePrimaryMission(players[0].forceDisposition, players[1].forceDisposition);
+      this.game = {
+        ...createDefaultGameState(),
+        ...snap,
+        primaryMissionId: pm1.id,
+        players,
+        log: [`📷 Imported Scoreboard snapshot (Rd ${snap.round})`]
+      };
+      this._clockBaseElapsed = [players[0].elapsedSec || 0, players[1].elapsedSec || 0];
+      this._save();
+      this.render();
+      const s0 = computePlayerScore(players[0]);
+      const s1 = computePlayerScore(players[1]);
+      this.onToast(`📷 Loaded Scoreboard snapshot! Rd ${this.game.round} · ${s0.total}–${s1.total} VP`);
+      return true;
+    }
+
+    _canEditSeat(pi, silent) {
+      if (!this.isLiveSyncActive()) return true;
+      if (this.liveSync.role === 'spectator') {
+        if (!silent) this.onToast('👁️ Spectator Mode is read-only — leave room or rejoin as Opponent to edit.');
+        return false;
+      }
+      if (this.liveSync.permMode === 'seats') {
+        const mySeat = this.liveSync.role === 'host' ? 0 : 1;
+        if (pi !== mySeat) {
+          if (!silent) this.onToast(`🔒 Seat-Locked Mode: Player ${pi + 1} controls their own card (Host can toggle Shared Control anytime).`);
+          return false;
+        }
+      }
+      return true;
+    }
+
+    _canEditGlobal(allowGuestActiveTurn, silent) {
+      if (!this.isLiveSyncActive()) return true;
+      if (this.liveSync.role === 'spectator') {
+        if (!silent) this.onToast('👁️ Spectator Mode is read-only.');
+        return false;
+      }
+      if (this.liveSync.permMode === 'seats' && this.liveSync.role !== 'host') {
+        if (allowGuestActiveTurn && this.game.activePlayer === 1) return true;
+        if (!silent) this.onToast('🔒 Seat-Locked Mode: Host controls mission & round settings (or switch to Shared Control).');
+        return false;
+      }
+      return true;
+    }
+
+    _buildSyncPayloadGame() {
+      const g = this.game;
+      return {
+        round: g.round,
+        phaseIdx: g.phaseIdx,
+        activePlayer: g.activePlayer,
+        clockBudgetSec: Number(g.clockBudgetSec) || 0,
+        deploymentId: g.deploymentId,
+        twistId: g.twistId,
+        mirroredPrimaryId: g.mirroredPrimaryId,
+        primaryMissionId: g.primaryMissionId,
+        missionName: g.missionName,
+        players: g.players.map((p) => {
+          const copy = { ...p };
+          delete copy.detachmentStratagems; // resolved locally from Codex on each phone (saves ~10 KB/msg!)
+          return copy;
+        }),
+        log: (g.log || []).slice(0, 30)
+      };
+    }
+
+    _getClockMeta() {
+      this._commitClockElapsed();
+      return {
+        running: Boolean(this.timerRunning),
+        activePlayer: this.game.activePlayer === 1 ? 1 : 0,
+        anchorEpochMs: this._clockAnchorMs || Date.now(),
+        baseElapsed: [
+          Math.max(0, Math.floor(Number(this.game.players[0] && this.game.players[0].elapsedSec) || 0)),
+          Math.max(0, Math.floor(Number(this.game.players[1] && this.game.players[1].elapsedSec) || 0))
+        ]
+      };
+    }
+
+    _broadcastLiveState() {
+      if (!this.isLiveSyncActive() || this.liveSync.role === 'spectator') return;
+      this.liveSync.broadcastState(this._buildSyncPayloadGame(), this._getClockMeta());
+    }
+
+    _applyRemoteState(payload) {
+      if (!payload || !payload.game || !Array.isArray(payload.game.players) || payload.game.players.length !== 2) return;
+      const incoming = payload.game;
+      const inP0 = normalizePlayer(incoming.players[0], 0);
+      const inP1 = normalizePlayer(incoming.players[1], 1);
+
+      let nextPlayers = [inP0, inP1];
+      if (this.isLiveSyncActive() && this.liveSync.permMode === 'seats') {
+        const isTurnAdvance = (Number(incoming.round) || 1) !== (Number(this.game.round) || 1)
+          || (incoming.activePlayer !== this.game.activePlayer);
+        if (this.liveSync.role === 'host' && payload.senderRole === 'guest' && !isTurnAdvance) {
+          // Preserve Host's P1 card while accepting Guest's P2 edits
+          nextPlayers = [this.game.players[0], inP1];
+        } else if (this.liveSync.role === 'guest' && payload.senderRole === 'host' && !isTurnAdvance) {
+          // Host is authoritative for global setup & P1; preserve Guest P2 only if Host didn't intentionally reset
+          nextPlayers = [inP0, inP1];
+        }
+      }
+
+      const pm1 = resolvePrimaryMission(nextPlayers[0].forceDisposition, nextPlayers[1].forceDisposition);
+      this.game = {
+        ...createDefaultGameState(),
+        ...incoming,
+        primaryMissionId: pm1.id,
+        players: nextPlayers,
+        log: Array.isArray(incoming.log) ? incoming.log.slice(0, 50) : (this.game.log || [])
+      };
+
+      if (payload.clock) {
+        this._applyRemoteClock(payload.clock);
+      } else {
+        this._clockBaseElapsed = [
+          Math.max(0, Number(this.game.players[0].elapsedSec) || 0),
+          Math.max(0, Number(this.game.players[1].elapsedSec) || 0)
+        ];
+      }
+
+      this._suppressSyncBroadcast = true;
+      try {
+        this._save({ localOnly: true });
+      } finally {
+        this._suppressSyncBroadcast = false;
+      }
+
+      this._renderPreservingFocus();
+      this._refreshLiveSyncModalIfOpen();
+    }
+
+    _renderPreservingFocus() {
+      let activeSelector = null;
+      let selStart = null;
+      let selEnd = null;
+      if (typeof document !== 'undefined' && this.container && document.activeElement && this.container.contains(document.activeElement)) {
+        const ae = document.activeElement;
+        if (ae.tagName === 'INPUT' && (ae.type === 'text' || ae.type === 'search' || !ae.type)) {
+          if (ae.id) activeSelector = `#${ae.id}`;
+          else if (ae.dataset && ae.dataset.sbPname !== undefined) activeSelector = `[data-sb-pname="${ae.dataset.sbPname}"]`;
+          selStart = ae.selectionStart;
+          selEnd = ae.selectionEnd;
+        }
+      }
+      this.render();
+      if (activeSelector && this.container) {
+        const restored = this.container.querySelector(activeSelector);
+        if (restored && typeof restored.focus === 'function') {
+          restored.focus({ preventScroll: true });
+          try {
+            if (selStart !== null && selEnd !== null) restored.setSelectionRange(selStart, selEnd);
+          } catch { /* ignore */ }
+        }
+      }
+    }
+
+    hostLiveRoom(opts) {
+      const lib = this._getLiveSyncLib();
+      if (!lib || !lib.LiveSyncSession) {
+        this.onToast('⚠️ Live Sync module not loaded.');
+        return null;
+      }
+      const o = opts || {};
+      const permMode = o.permMode === 'seats' ? 'seats' : 'shared';
+      this._syncModalPrefs.hostPermMode = permMode;
+      this._startLiveSession({
+        roomCode: o.roomCode ? lib.normalizeRoomCode(o.roomCode) : lib.generateRoomCode(),
+        role: 'host',
+        permMode,
+        peerName: (this.game.players[0] && this.game.players[0].name) || 'Host (P1)',
+        disableNetwork: Boolean(o.disableNetwork)
+      });
+      if (typeof window !== 'undefined' && window.innerWidth <= 960 && permMode === 'seats') {
+        this.mobileFocus = '0';
+      }
+      this.onToast(`📡 Live Room ${this.liveSync.roomCode} created! Have your opponent scan the QR code.`);
+      this.render();
+      this._refreshLiveSyncModalIfOpen();
+      return this.liveSync.roomCode;
+    }
+
+    joinLiveRoom(roomCode, opts) {
+      const lib = this._getLiveSyncLib();
+      if (!lib || !lib.LiveSyncSession) {
+        this.onToast('⚠️ Live Sync module not loaded.');
+        return false;
+      }
+      const norm = lib.normalizeRoomCode(roomCode);
+      if (!norm) {
+        this.onToast('⚠️ Enter a valid Room Code (e.g. K4RT-9M) or paste a join link.');
+        return false;
+      }
+      const o = opts || {};
+      const role = o.role === 'spectator' ? 'spectator' : 'guest';
+      this._syncModalPrefs.joinRole = role;
+      this._startLiveSession({
+        roomCode: norm,
+        role,
+        permMode: 'shared',
+        peerName: role === 'spectator' ? 'Spectator' : ((this.game.players[1] && this.game.players[1].name) || 'Opponent (P2)'),
+        disableNetwork: Boolean(o.disableNetwork)
+      });
+      if (typeof window !== 'undefined' && window.innerWidth <= 960 && role === 'guest') {
+        this.mobileFocus = '1';
+      }
+      this.onToast(`🔗 Connecting to Live Room ${norm}${role === 'spectator' ? ' (Spectator)' : ''}…`);
+      this.render();
+      this._refreshLiveSyncModalIfOpen();
+      return true;
+    }
+
+    leaveLiveRoom() {
+      if (this.liveSync) {
+        const code = this.liveSync.roomCode;
+        this.liveSync.destroy();
+        this.liveSync = null;
+        this.liveStatus = null;
+        this._secretOpen = false;
+        this._resetSecretStateLocal();
+        this.render();
+        this._refreshLiveSyncModalIfOpen();
+        this.onToast(`🔌 Left Live Room ${code}. Your match stays saved locally!`);
+      }
+    }
+
+    _startLiveSession(cfg) {
+      const lib = this._getLiveSyncLib();
+      if (this.liveSync) {
+        this.liveSync.destroy();
+        this.liveSync = null;
+      }
+      this._resetSecretStateLocal();
+      let prevPeerCount = 0;
+
+      const session = new lib.LiveSyncSession({
+        roomCode: cfg.roomCode,
+        role: cfg.role,
+        permMode: cfg.permMode,
+        peerName: cfg.peerName,
+        disableNetwork: cfg.disableNetwork,
+        onStatus: (st) => {
+          this.liveStatus = st;
+          this.render();
+          this._refreshLiveSyncModalIfOpen();
+        },
+        onPeerChange: (st) => {
+          this.liveStatus = st;
+          if (st.peerCount > prevPeerCount) {
+            triggerHaptic([15, 40, 20]);
+            const newest = st.peers[st.peers.length - 1];
+            const who = newest ? `${newest.name}${newest.role === 'spectator' ? ' (Spectator)' : ''}` : 'Opponent';
+            this.onToast(`🟢 ${who} connected to Room ${st.roomCode}!`);
+          } else if (st.peerCount < prevPeerCount && prevPeerCount > 0) {
+            this.onToast(`📡 A device disconnected from Room ${st.roomCode} (auto-reconnect ready).`);
+          }
+          prevPeerCount = st.peerCount;
+          this.render();
+          this._refreshLiveSyncModalIfOpen();
+        },
+        onSyncRequest: () => {
+          if (this.liveSync && this.liveSync.role === 'host') {
+            this._broadcastLiveState();
+          }
+        },
+        onRemoteState: (payload) => {
+          this._applyRemoteState(payload);
+        },
+        onSecretEvent: (msg) => {
+          this._handleSecretEvent(msg);
+        }
+      });
+
+      this.liveSync = session;
+      this.liveStatus = session.getStatusSnapshot();
+      session.start();
+    }
+
+    // ---- Secret 11th Ed Force Disposition & Secondary Mode Simultaneous Reveal ----
+
+    _resetSecretStateLocal() {
+      this._secret = {
+        0: { committed: false, revealed: false, choice: null },
+        1: { committed: false, revealed: false, choice: null },
+        myDraftFd: null,
+        myDraftMode: null,
+        lastRevealBanner: null
+      };
+    }
+
+    _getMySecretSeat() {
+      if (!this.isLiveSyncActive()) return 0;
+      return this.liveSync.role === 'guest' ? 1 : 0;
+    }
+
+    _commitSecretChoice(fdId, secMode) {
+      if (!this.isLiveSyncActive() || this.liveSync.role === 'spectator') return;
+      const seat = this._getMySecretSeat();
+      const normFd = normalizeDispositionId(fdId);
+      const normMode = secMode === 'fixed' ? 'fixed' : 'tactical';
+      const choice = { fd: normFd, mode: normMode };
+      this._secret[seat] = { committed: true, revealed: false, choice };
+      this._secret.lastRevealBanner = null;
+      this.liveSync.sendSecretCommit(seat, `${normFd.length}:${normMode.length}:${Date.now()}`);
+      this.onToast(`🔒 Secret Force Disposition locked in! Waiting for Player ${2 - seat}…`);
+      // If the other seat already committed, immediately trigger reveal!
+      if (this._secret[1 - seat].committed) {
+        this._sendMySecretReveal();
+      }
+      this.render();
+    }
+
+    _sendMySecretReveal() {
+      if (!this.isLiveSyncActive()) return;
+      const seat = this._getMySecretSeat();
+      const mine = this._secret[seat];
+      if (!mine || !mine.committed || !mine.choice || mine.revealed) return;
+      mine.revealed = true;
+      this.liveSync.sendSecretReveal(seat, mine.choice);
+      this._tryFinalizeSecretReveal();
+    }
+
+    _handleSecretEvent(msg) {
+      if (!msg || !this.isLiveSyncActive()) return;
+      if (msg.type === 'secret_reset') {
+        this._resetSecretStateLocal();
+        this.render();
+        return;
+      }
+      const seat = msg.seat === 1 ? 1 : 0;
+      if (msg.type === 'secret_commit') {
+        this._secret[seat].committed = true;
+        this._secretOpen = true;
+        const mySeat = this._getMySecretSeat();
+        if (this._secret[mySeat].committed && this._secret[mySeat].choice) {
+          this._sendMySecretReveal();
+        } else {
+          this.onToast(`🕵️ Player ${seat + 1} locked in their Secret Force Disposition! Lock yours in to reveal.`);
+        }
+        this.render();
+      } else if (msg.type === 'secret_reveal' && msg.choice) {
+        this._secret[seat] = {
+          committed: true,
+          revealed: true,
+          choice: {
+            fd: normalizeDispositionId(msg.choice.fd),
+            mode: msg.choice.mode === 'fixed' ? 'fixed' : 'tactical'
+          }
+        };
+        const mySeat = this._getMySecretSeat();
+        if (this._secret[mySeat].committed && !this._secret[mySeat].revealed) {
+          this._sendMySecretReveal();
+        }
+        this._tryFinalizeSecretReveal();
+        this.render();
+      }
+    }
+
+    _tryFinalizeSecretReveal() {
+      const s0 = this._secret[0];
+      const s1 = this._secret[1];
+      if (!s0.revealed || !s1.revealed || !s0.choice || !s1.choice) return;
+      this._pushUndo();
+      this.game.players[0].forceDisposition = s0.choice.fd;
+      this.game.players[0].secondaryMode = s0.choice.mode;
+      this.game.players[0].activeSecondaries = [];
+      this.game.players[1].forceDisposition = s1.choice.fd;
+      this.game.players[1].secondaryMode = s1.choice.mode;
+      this.game.players[1].activeSecondaries = [];
+
+      const pm0 = resolvePrimaryMission(s0.choice.fd, s1.choice.fd);
+      const pm1 = resolvePrimaryMission(s1.choice.fd, s0.choice.fd);
+      this.game.primaryMissionId = pm0.id;
+
+      const fd0 = FORCE_DISPOSITIONS.find((d) => d.id === s0.choice.fd) || FORCE_DISPOSITIONS[0];
+      const fd1 = FORCE_DISPOSITIONS.find((d) => d.id === s1.choice.fd) || FORCE_DISPOSITIONS[0];
+      this._secret.lastRevealBanner = {
+        p0Name: this.game.players[0].name,
+        p0Fd: `${fd0.icon} ${fd0.name}`,
+        p0Mode: s0.choice.mode === 'fixed' ? 'Fixed' : 'Tactical',
+        p0Prim: pm0.name,
+        p1Name: this.game.players[1].name,
+        p1Fd: `${fd1.icon} ${fd1.name}`,
+        p1Mode: s1.choice.mode === 'fixed' ? 'Fixed' : 'Tactical',
+        p1Prim: pm1.name
+      };
+      this._pushLog(`🕵️ Simultaneous Reveal: ${this.game.players[0].name} [${fd0.name} / ${this._secret.lastRevealBanner.p0Mode}] → ${pm0.name}  vs  ${this.game.players[1].name} [${fd1.name} / ${this._secret.lastRevealBanner.p1Mode}] → ${pm1.name}`);
+      // Clear locks so players can run another reveal on a new game
+      this._secret[0] = { committed: false, revealed: false, choice: null };
+      this._secret[1] = { committed: false, revealed: false, choice: null };
+      // Host broadcasts authoritative merged game state; Guest saves locally
+      this._save({ localOnly: this.isLiveSyncActive() && this.liveSync.role !== 'host' });
+      triggerHaptic([20, 40, 30]);
+      this.onToast(`🕵️ Simultaneous Reveal! P1: ${fd0.name} (${pm0.name}) vs P2: ${fd1.name} (${pm1.name})`);
+    }
+
+    openLiveSyncModal() {
+      if (typeof document === 'undefined') return;
+      const modal = document.getElementById('sbLiveSyncModal');
+      if (!modal) return;
+      this._renderLiveSyncModal();
+      modal.classList.add('open');
+    }
+
+    _refreshLiveSyncModalIfOpen() {
+      if (typeof document === 'undefined') return;
+      const modal = document.getElementById('sbLiveSyncModal');
+      if (modal && modal.classList.contains('open')) {
+        this._renderLiveSyncModal();
+      }
+    }
+
+    _renderLiveSyncModal() {
+      if (typeof document === 'undefined') return;
+      const body = document.getElementById('sbLiveSyncModalBody');
+      if (!body) return;
+      const active = this.isLiveSyncActive();
+      const st = active ? (this.liveStatus || this.liveSync.getStatusSnapshot()) : null;
+      const QR = typeof window !== 'undefined' ? window.W40K_QR : null;
+      const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+      const transportMeta = (t) => {
+        if (t === 'p2p') return { cls: 'ok', text: '⚡ Direct Phone-to-Phone (WebRTC P2P)' };
+        if (t === 'mqtt') return { cls: 'ok', text: '📡 Live Cloud Relay (WSS · Auto-upgrading to P2P)' };
+        if (t === 'https') return { cls: 'ok', text: '🔒 Port-443 HTTPS Relay (Firewall-Safe)' };
+        if (t === 'local') return { cls: 'ok', text: '🖥️ Local Device Tab Sync' };
+        return { cls: 'warn', text: '🔄 Connecting / Reconnecting…' };
+      };
+
+      const renderOfflineSnapshotBlock = () => {
+        if (!this._syncModalPrefs.showOfflineQr) {
+          return `
+            <div class="sb-sync-offline-row">
+              <div>
+                <strong>📷 Offline Basement Fallback (Zero Cell Signal)</strong>
+                <div class="sb-sync-sub">Transfer the full current score, round, CP, Force Dispositions &amp; active cards via an offline QR code — works in Airplane Mode!</div>
+              </div>
+              <button type="button" id="btnSbGenOfflineQr" class="btn btn-sm">📷 Generate Score QR</button>
+            </div>
+          `;
+        }
+        const snapUrl = this.getSnapshotUrl();
+        const snapQr = QR && typeof QR.renderQRSvg === 'function' ? QR.renderQRSvg(snapUrl, { size: 204 }) : null;
+        return `
+          <div class="sb-sync-offline-open">
+            <div class="sb-sync-head-row">
+              <strong>📷 Offline Scoreboard Snapshot QR (Zero Internet Needed)</strong>
+              <button type="button" id="btnSbHideOfflineQr" class="btn btn-xs">Hide</button>
+            </div>
+            <div class="qr-stage" style="margin:8px 0;">
+              ${snapQr ? `<div class="qr-card-frame">${snapQr.svg}</div><div class="qr-meta-pill">Offline ISO QR · Version ${snapQr.version} (${snapQr.byteLength} bytes)</div>` : `<div class="qr-too-long-note">Use Copy Snapshot Link below.</div>`}
+            </div>
+            <div class="army-io-url-row">
+              <input type="text" readonly value="${esc(snapUrl)}" aria-label="Offline Snapshot URL" />
+              <button type="button" id="btnSbCopySnapUrl" class="btn btn-sm btn-primary">📋 Copy Snapshot</button>
+            </div>
+          </div>
+        `;
+      };
+
+      if (active && st) {
+        const joinUrl = this.getLiveJoinUrl('guest');
+        const specUrl = this.getLiveJoinUrl('spectator');
+        const qrRes = QR && typeof QR.renderQRSvg === 'function' ? QR.renderQRSvg(joinUrl, { size: 220 }) : null;
+        const tm = transportMeta(st.transport);
+        const totalDevices = 1 + (st.peerCount || 0);
+
+        body.innerHTML = `
+          <div class="sb-sync-modal-grid">
+            <section class="sb-sync-card sb-sync-live-card">
+              <div class="sb-sync-head-row">
+                <div>
+                  <span class="sb-sync-pill ${tm.cls}">${tm.text}</span>
+                  <div class="sb-sync-code-big">Room Code: <code>${esc(st.roomCode)}</code></div>
+                </div>
+                <div class="sb-sync-devices-badge ${st.peerCount > 0 ? 'has-peer' : ''}">
+                  ${st.peerCount > 0 ? `🟢 ${totalDevices} Phones Linked` : '⏳ Waiting for Opponent…'}
+                </div>
+              </div>
+
+              <div class="sb-sync-peers-list">
+                <span class="sb-sync-peer-chip is-me">📱 You (${st.role === 'host' ? 'Host · P1' : (st.role === 'spectator' ? 'Spectator' : 'Opponent · P2')})</span>
+                ${(st.peers || []).map((pr) => `
+                  <span class="sb-sync-peer-chip">🟢 ${esc(pr.name)} (${pr.role === 'host' ? 'Host' : (pr.role === 'spectator' ? 'Spectator' : 'P2')})${pr.p2p ? ' ⚡P2P' : ''}</span>
+                `).join('')}
+              </div>
+
+              ${st.role === 'host' ? `
+                <div class="sb-sync-mode-bar">
+                  <span class="sb-mini-lbl">Table Control Mode:</span>
+                  <button type="button" class="preset-pill ${st.permMode === 'shared' ? 'active-pill' : ''}" data-sb-live-perm="shared">🤝 Shared Control</button>
+                  <button type="button" class="preset-pill ${st.permMode === 'seats' ? 'active-pill' : ''}" data-sb-live-perm="seats">🔒 Seat-Locked (P1 / P2)</button>
+                </div>
+              ` : `
+                <div class="sb-sync-sub" style="margin-top:6px;">
+                  ${st.role === 'spectator'
+                    ? '👁️ You are in <strong>Read-Only Spectator Mode</strong> — scores, phases &amp; clocks update automatically.'
+                    : (st.permMode === 'seats'
+                      ? '🔒 <strong>Seat-Locked Mode:</strong> You control <strong>Player 2</strong> &amp; pass turn on your active turn.'
+                      : '🤝 <strong>Shared Control Mode:</strong> Both phones can tap VP, CP, Secondaries, Phases &amp; Clock.')}
+                </div>
+              `}
+
+              <div class="qr-stage">
+                ${qrRes ? `<div class="qr-card-frame">${qrRes.svg}</div><div class="qr-meta-pill">Have opponent point their phone camera here — joins automatically!</div>` : ''}
+              </div>
+
+              <div class="army-io-url-row">
+                <input type="text" id="inpSbLiveJoinUrl" readonly value="${esc(joinUrl)}" aria-label="Live Room Join URL" />
+                <button type="button" id="btnSbCopyRoomCode" class="btn btn-sm">📋 Code</button>
+                <button type="button" id="btnSbCopyJoinUrl" class="btn btn-sm btn-primary">🔗 Copy Join Link</button>
+                ${canNativeShare ? `<button type="button" id="btnSbShareJoinUrl" class="btn btn-sm">📤 Share</button>` : ''}
+              </div>
+
+              <div class="sb-sync-footer-actions">
+                <button type="button" id="btnSbCopySpecUrl" class="btn btn-xs">👁️ Copy Spectator Link (Read-Only)</button>
+                <button type="button" id="btnSbForceResync" class="btn btn-xs">🔄 Re-Sync Now</button>
+                <button type="button" id="btnSbOpenSecretFromModal" class="btn btn-xs btn-primary">🕵️ Secret Force Disposition Reveal</button>
+                <button type="button" id="btnSbLeaveLiveRoom" class="btn btn-xs bf-rm-btn">✕ Disconnect Room</button>
+              </div>
+            </section>
+
+            <section class="sb-sync-card">
+              ${renderOfflineSnapshotBlock()}
+            </section>
+          </div>
+        `;
+      } else {
+        body.innerHTML = `
+          <div class="sb-sync-modal-grid">
+            <section class="sb-sync-card">
+              <div class="sb-sync-head-row">
+                <strong>📡 Host a Live Match (Show QR Code)</strong>
+                <span class="bf-pts-badge">Zero Login · 5G &amp; Wi-Fi</span>
+              </div>
+              <p class="sb-sync-sub">Start a live room on your phone and let your opponent scan the QR code. VP, CP, Phases, Chess Clock, Stratagems, Battle-shock &amp; Secret Force Dispositions sync in real time!</p>
+              <div class="sb-sync-mode-bar" style="margin:8px 0 10px;">
+                <span class="sb-mini-lbl">Control Mode:</span>
+                <button type="button" class="preset-pill ${this._syncModalPrefs.hostPermMode === 'shared' ? 'active-pill' : ''}" data-sb-host-pref="shared">🤝 Shared Control</button>
+                <button type="button" class="preset-pill ${this._syncModalPrefs.hostPermMode === 'seats' ? 'active-pill' : ''}" data-sb-host-pref="seats">🔒 Seat-Locked (P1 / P2)</button>
+              </div>
+              <button type="button" id="btnSbStartHostRoom" class="btn btn-primary" style="width:100%;justify-content:center;">📡 Create Live Room &amp; Show QR Code</button>
+            </section>
+
+            <section class="sb-sync-card">
+              <div class="sb-sync-head-row">
+                <strong>🔗 Join Opponent's Room</strong>
+                <span class="bf-pts-badge">Code or Link</span>
+              </div>
+              <p class="sb-sync-sub">Enter the 6-character code shown on your opponent's phone (or paste their join link directly):</p>
+              <div class="sb-sync-join-row">
+                <input type="text" id="inpSbJoinRoomCode" class="sb-sync-code-inp" placeholder="e.g. K4RT-9M" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Opponent Room Code or Join Link" />
+                <button type="button" id="btnSbJoinLiveRoom" class="btn btn-primary">🔗 Connect</button>
+              </div>
+              <div class="sb-sync-mode-bar" style="margin-top:8px;">
+                <span class="sb-mini-lbl">Join As:</span>
+                <button type="button" class="preset-pill ${this._syncModalPrefs.joinRole === 'guest' ? 'active-pill' : ''}" data-sb-join-role="guest">⚔️ Opponent (P2)</button>
+                <button type="button" class="preset-pill ${this._syncModalPrefs.joinRole === 'spectator' ? 'active-pill' : ''}" data-sb-join-role="spectator">👁️ Spectator (Read-Only)</button>
+              </div>
+            </section>
+
+            <section class="sb-sync-card">
+              ${renderOfflineSnapshotBlock()}
+            </section>
+          </div>
+        `;
+      }
+
+      // Bind modal interactions cleanly (re-bound per render on fresh DOM inside #sbLiveSyncModalBody)
+      const copyStr = (txt, msg) => {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(txt).then(() => this.onToast(msg)).catch(() => this.onToast(msg));
+        } else {
+          this.onToast(msg);
+        }
+      };
+
+      body.querySelectorAll('[data-sb-host-pref]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this._syncModalPrefs.hostPermMode = b.dataset.sbHostPref === 'seats' ? 'seats' : 'shared';
+          this._renderLiveSyncModal();
+        });
+      });
+      body.querySelectorAll('[data-sb-join-role]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this._syncModalPrefs.joinRole = b.dataset.sbJoinRole === 'spectator' ? 'spectator' : 'guest';
+          this._renderLiveSyncModal();
+        });
+      });
+      body.querySelectorAll('[data-sb-live-perm]').forEach((b) => {
+        b.addEventListener('click', () => {
+          if (!this.isLiveSyncActive() || this.liveSync.role !== 'host') return;
+          const m = b.dataset.sbLivePerm === 'seats' ? 'seats' : 'shared';
+          this.liveSync.setPermMode(m);
+          this._broadcastLiveState();
+          this.onToast(m === 'seats' ? '🔒 Switched to Seat-Locked Mode (Host = P1, Opponent = P2).' : '🤝 Switched to Shared Control Mode.');
+          this.render();
+          this._renderLiveSyncModal();
+        });
+      });
+
+      const btnHost = body.querySelector('#btnSbStartHostRoom');
+      if (btnHost) btnHost.addEventListener('click', () => {
+        this.hostLiveRoom({ permMode: this._syncModalPrefs.hostPermMode });
+      });
+
+      const btnJoin = body.querySelector('#btnSbJoinLiveRoom');
+      const inpJoin = body.querySelector('#inpSbJoinRoomCode');
+      const doJoin = () => {
+        if (!inpJoin) return;
+        const ok = this.joinLiveRoom(inpJoin.value, { role: this._syncModalPrefs.joinRole });
+        if (ok) {
+          const modal = document.getElementById('sbLiveSyncModal');
+          if (modal) modal.classList.remove('open');
+        }
+      };
+      if (btnJoin) btnJoin.addEventListener('click', doJoin);
+      if (inpJoin) inpJoin.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') { ev.preventDefault(); doJoin(); }
+      });
+
+      const btnCopyCode = body.querySelector('#btnSbCopyRoomCode');
+      if (btnCopyCode && st) btnCopyCode.addEventListener('click', () => copyStr(st.roomCode, `📋 Copied Room Code: ${st.roomCode}`));
+      const btnCopyJoin = body.querySelector('#btnSbCopyJoinUrl');
+      if (btnCopyJoin) btnCopyJoin.addEventListener('click', () => copyStr(this.getLiveJoinUrl('guest'), '🔗 Copied Live Scoreboard Join Link!'));
+      const btnCopySpec = body.querySelector('#btnSbCopySpecUrl');
+      if (btnCopySpec) btnCopySpec.addEventListener('click', () => copyStr(this.getLiveJoinUrl('spectator'), '👁️ Copied Read-Only Spectator Link!'));
+      const btnShareJoin = body.querySelector('#btnSbShareJoinUrl');
+      if (btnShareJoin && canNativeShare && st) btnShareJoin.addEventListener('click', () => {
+        navigator.share({
+          title: `40K Live Scoreboard — Room ${st.roomCode}`,
+          text: `Join my live Warhammer 40K 11th Edition Scoreboard (Room ${st.roomCode}):`,
+          url: this.getLiveJoinUrl('guest')
+        }).catch(() => {});
+      });
+      const btnResync = body.querySelector('#btnSbForceResync');
+      if (btnResync) btnResync.addEventListener('click', () => {
+        if (!this.isLiveSyncActive()) return;
+        if (this.liveSync.role === 'host') this._broadcastLiveState();
+        else this.liveSync.requestSync();
+        this.onToast('🔄 Synced latest match state with linked phones!');
+      });
+      const btnOpenSec = body.querySelector('#btnSbOpenSecretFromModal');
+      if (btnOpenSec) btnOpenSec.addEventListener('click', () => {
+        this._secretOpen = true;
+        const modal = document.getElementById('sbLiveSyncModal');
+        if (modal) modal.classList.remove('open');
+        this.render();
+      });
+      const btnLeave = body.querySelector('#btnSbLeaveLiveRoom');
+      if (btnLeave) btnLeave.addEventListener('click', () => this.leaveLiveRoom());
+
+      const btnGenSnap = body.querySelector('#btnSbGenOfflineQr');
+      if (btnGenSnap) btnGenSnap.addEventListener('click', () => {
+        this._syncModalPrefs.showOfflineQr = true;
+        this._renderLiveSyncModal();
+      });
+      const btnHideSnap = body.querySelector('#btnSbHideOfflineQr');
+      if (btnHideSnap) btnHideSnap.addEventListener('click', () => {
+        this._syncModalPrefs.showOfflineQr = false;
+        this._renderLiveSyncModal();
+      });
+      const btnCopySnap = body.querySelector('#btnSbCopySnapUrl');
+      if (btnCopySnap) btnCopySnap.addEventListener('click', () => copyStr(this.getSnapshotUrl(), '📷 Copied Offline Scoreboard Snapshot Link!'));
     }
 
     _pushLog(msg) {
@@ -1225,59 +1977,123 @@
       this.badgeEl.textContent = `Rd ${this.game.round} · ${s1.total}–${s2.total}`;
     }
 
-    _toggleTimer() {
-      if (this.timerRunning) {
+    _commitClockElapsed() {
+      if (!this.timerRunning || !this._clockAnchorMs) return;
+      const pi = this.game.activePlayer === 1 ? 1 : 0;
+      const now = Date.now();
+      const dt = Math.max(0, Math.floor((now - this._clockAnchorMs) / 1000));
+      if (dt > 0 && this.game.players[pi]) {
+        const base = Number(this._clockBaseElapsed[pi]) || 0;
+        this.game.players[pi].elapsedSec = base + dt;
+        this._clockBaseElapsed[pi] = this.game.players[pi].elapsedSec;
+        this._clockAnchorMs = this._clockAnchorMs + dt * 1000;
+      }
+    }
+
+    _reanchorClock() {
+      this._clockAnchorMs = Date.now();
+      this._clockBaseElapsed = [
+        Math.max(0, Math.floor(Number(this.game.players[0] && this.game.players[0].elapsedSec) || 0)),
+        Math.max(0, Math.floor(Number(this.game.players[1] && this.game.players[1].elapsedSec) || 0))
+      ];
+    }
+
+    _tickClockOnce() {
+      const pi = this.game.activePlayer === 1 ? 1 : 0;
+      const ap = this.game.players[pi];
+      if (!ap) return;
+      const budget = Math.max(0, Number(this.game.clockBudgetSec) || 0);
+      const prevElapsed = Math.max(0, Math.floor(Number(ap.elapsedSec) || 0));
+      const prevRem = budget > 0 ? Math.max(0, budget - prevElapsed) : null;
+      const dt = this._clockAnchorMs ? Math.max(0, Math.floor((Date.now() - this._clockAnchorMs) / 1000)) : 1;
+      ap.elapsedSec = (Number(this._clockBaseElapsed[pi]) || 0) + dt;
+      const disp = getPlayerClockDisplay(ap, budget);
+      const el = this.container && this.container.querySelector(`[data-sb-clock="${pi}"]`);
+      if (el) {
+        el.textContent = disp.text;
+        const pill = el.closest('.sb-clock-pill');
+        if (pill) {
+          pill.classList.toggle('clock-warn15', disp.status === 'warn15');
+          pill.classList.toggle('clock-warn5', disp.status === 'warn5');
+          pill.classList.toggle('clock-expired', disp.status === 'expired');
+        }
+      }
+      // Fire soft 15-min, 5-min & Time-Up tournament audio alerts exactly once per threshold!
+      if (budget > 0 && prevRem !== null) {
+        const SFX = (typeof window !== 'undefined' && window.W40K_SFX) ? window.W40K_SFX : null;
+        if (prevRem > 900 && disp.remainingSec <= 900) {
+          if (SFX && SFX.playClockWarning) SFX.playClockWarning('warn15');
+          this._pushLog(`${ap.name} chess clock: 15:00 remaining!`);
+          this.onToast(`⏰ ${ap.name}: 15 minutes remaining on tournament clock!`);
+        } else if (prevRem > 300 && disp.remainingSec <= 300) {
+          if (SFX && SFX.playClockWarning) SFX.playClockWarning('warn5');
+          this._pushLog(`${ap.name} chess clock: 5:00 remaining!`);
+          this.onToast(`⚠️ ${ap.name}: Only 5 minutes left on clock!`);
+        } else if (prevRem > 0 && disp.remainingSec === 0) {
+          if (SFX && SFX.playClockWarning) SFX.playClockWarning('expired');
+          this._pushLog(`${ap.name} chess clock EXPIRED (00:00)!`);
+          this.onToast(`🔔 ${ap.name} — Tournament Clock Expired (00:00)!`);
+        }
+      }
+      if (ap.elapsedSec > prevElapsed && ap.elapsedSec % 5 === 0) {
+        this._save({ localOnly: true });
+      }
+    }
+
+    _startClockTicker() {
+      if (this._timerId) clearInterval(this._timerId);
+      this.timerRunning = true;
+      this._timerId = setInterval(() => this._tickClockOnce(), 1000);
+    }
+
+    _stopClockTicker() {
+      if (this._timerId) {
         clearInterval(this._timerId);
         this._timerId = null;
-        this.timerRunning = false;
+      }
+      this.timerRunning = false;
+    }
+
+    _applyRemoteClock(clock) {
+      if (!clock || typeof clock !== 'object') return;
+      const base = Array.isArray(clock.baseElapsed) ? clock.baseElapsed : [0, 0];
+      const act = clock.activePlayer === 1 ? 1 : 0;
+      const anchor = Number(clock.anchorEpochMs) || Date.now();
+      const dt = clock.running ? Math.max(0, Math.floor((Date.now() - anchor) / 1000)) : 0;
+      this._clockBaseElapsed = [
+        Math.max(0, Math.floor(Number(base[0]) || 0)),
+        Math.max(0, Math.floor(Number(base[1]) || 0))
+      ];
+      this._clockAnchorMs = anchor;
+      if (this.game.players[0]) this.game.players[0].elapsedSec = this._clockBaseElapsed[0] + (act === 0 ? dt : 0);
+      if (this.game.players[1]) this.game.players[1].elapsedSec = this._clockBaseElapsed[1] + (act === 1 ? dt : 0);
+      if (clock.running) {
+        if (!this.timerRunning) this._startClockTicker();
+      } else if (this.timerRunning) {
+        this._stopClockTicker();
+      }
+    }
+
+    _toggleTimer() {
+      if (!this._canEditGlobal(true)) return;
+      if (this.timerRunning) {
+        this._commitClockElapsed();
+        this._stopClockTicker();
         this._save();
         this.render();
       } else {
         if (typeof window !== 'undefined' && window.W40K_SFX) window.W40K_SFX.unlock();
-        this.timerRunning = true;
-        this._timerId = setInterval(() => {
-          const pi = this.game.activePlayer;
-          const ap = this.game.players[pi];
-          if (!ap) return;
-          const budget = Math.max(0, Number(this.game.clockBudgetSec) || 0);
-          const prevRem = budget > 0 ? Math.max(0, budget - (Number(ap.elapsedSec) || 0)) : null;
-          ap.elapsedSec = (Number(ap.elapsedSec) || 0) + 1;
-          const disp = getPlayerClockDisplay(ap, budget);
-          const el = this.container && this.container.querySelector(`[data-sb-clock="${pi}"]`);
-          if (el) {
-            el.textContent = disp.text;
-            const pill = el.closest('.sb-clock-pill');
-            if (pill) {
-              pill.classList.toggle('clock-warn15', disp.status === 'warn15');
-              pill.classList.toggle('clock-warn5', disp.status === 'warn5');
-              pill.classList.toggle('clock-expired', disp.status === 'expired');
-            }
-          }
-          // Fire soft 15-min, 5-min & Time-Up tournament audio alerts exactly once per threshold!
-          if (budget > 0 && prevRem !== null) {
-            const SFX = (typeof window !== 'undefined' && window.W40K_SFX) ? window.W40K_SFX : null;
-            if (prevRem > 900 && disp.remainingSec <= 900) {
-              if (SFX && SFX.playClockWarning) SFX.playClockWarning('warn15');
-              this._pushLog(`${ap.name} chess clock: 15:00 remaining!`);
-              this.onToast(`⏰ ${ap.name}: 15 minutes remaining on tournament clock!`);
-            } else if (prevRem > 300 && disp.remainingSec <= 300) {
-              if (SFX && SFX.playClockWarning) SFX.playClockWarning('warn5');
-              this._pushLog(`${ap.name} chess clock: 5:00 remaining!`);
-              this.onToast(`⚠️ ${ap.name}: Only 5 minutes left on clock!`);
-            } else if (prevRem > 0 && disp.remainingSec === 0) {
-              if (SFX && SFX.playClockWarning) SFX.playClockWarning('expired');
-              this._pushLog(`${ap.name} chess clock EXPIRED (00:00)!`);
-              this.onToast(`🔔 ${ap.name} — Tournament Clock Expired (00:00)!`);
-            }
-          }
-          if (ap.elapsedSec % 5 === 0) this._save();
-        }, 1000);
+        this._reanchorClock();
+        this._startClockTicker();
+        this._save();
         this.render();
       }
     }
 
     _advancePhase() {
+      if (!this._canEditGlobal(true)) return;
       this._pushUndo();
+      if (this.timerRunning) this._commitClockElapsed();
       if (this.game.phaseIdx < PHASES.length - 1) {
         this.game.phaseIdx += 1;
       } else if (this.game.activePlayer === 0) {
@@ -1300,6 +2116,7 @@
         this.onToast('🏆 Battle Round 5 Fight Phase complete — Final Score ready!');
         return;
       }
+      if (this.timerRunning) this._reanchorClock();
       this._save();
       this.render();
     }
@@ -1317,6 +2134,7 @@
     }
 
     _drawTacticalCard(pi) {
+      if (!this._canEditSeat(pi)) return;
       const p = this.game.players[pi];
       if (!p) return;
       if (p.activeSecondaries.length >= 2) {
@@ -1334,6 +2152,7 @@
     }
 
     _redrawSecondaryFree(pi, cardId, shuffleBack) {
+      if (!this._canEditSeat(pi)) return;
       const p = this.game.players[pi];
       const oldCard = SECONDARY_DECK.find((c) => c.id === cardId);
       if (!p || !oldCard || p.secondaryMode !== 'tactical') return;
@@ -1352,6 +2171,7 @@
     }
 
     _newOrdersSwap(pi, cardId) {
+      if (!this._canEditSeat(pi)) return;
       const p = this.game.players[pi];
       const oldCard = SECONDARY_DECK.find((c) => c.id === cardId);
       if (!p || !oldCard || p.secondaryMode !== 'tactical') return;
@@ -1378,6 +2198,7 @@
     }
 
     _scoreSecondaryCard(pi, cardId, vp) {
+      if (!this._canEditSeat(pi)) return;
       const p = this.game.players[pi];
       const card = SECONDARY_DECK.find((c) => c.id === cardId);
       if (!p || !card) return;
@@ -1415,6 +2236,7 @@
     }
 
     _discardSecondaryForCp(pi, cardId, gainCp) {
+      if (!this._canEditSeat(pi)) return;
       const p = this.game.players[pi];
       const card = SECONDARY_DECK.find((c) => c.id === cardId);
       if (!p || !card) return;
@@ -1628,6 +2450,40 @@
           this.toggleWakeLock();
           return;
         }
+        if (e.target.closest('#btnSbLiveSync, [data-sb-open-sync]')) {
+          triggerHaptic(10);
+          this.openLiveSyncModal();
+          return;
+        }
+        if (e.target.closest('#btnSbBannerLeave')) {
+          this.leaveLiveRoom();
+          return;
+        }
+        if (e.target.closest('#btnSbBannerToggleSecret')) {
+          this._secretOpen = !this._secretOpen;
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnSbSecretLockIn')) {
+          const fdEl = this.container.querySelector('#selSbSecretFd');
+          const mdEl = this.container.querySelector('#selSbSecretMode');
+          const fdVal = fdEl ? fdEl.value : (this.game.players[this._getMySecretSeat()] || {}).forceDisposition;
+          const mdVal = mdEl ? mdEl.value : (this.game.players[this._getMySecretSeat()] || {}).secondaryMode;
+          this._commitSecretChoice(fdVal, mdVal);
+          return;
+        }
+        if (e.target.closest('#btnSbSecretReset')) {
+          this._resetSecretStateLocal();
+          if (this.isLiveSyncActive()) this.liveSync.sendSecretReset();
+          this.render();
+          this.onToast('↺ Cleared Secret Force Disposition locks.');
+          return;
+        }
+        if (e.target.closest('#btnSbDismissRevealBanner')) {
+          this._secret.lastRevealBanner = null;
+          this.render();
+          return;
+        }
         if (e.target.closest('button[data-sb-vp], button[data-sb-cp], button[data-sb-strat], button[data-sb-draw-sec], button[data-sb-score-sec], #btnSbNextPhase, [data-sb-quick-next], [data-sb-mob-focus], #btnSbGainBothCp, #btnSbToggleClock')) {
           triggerHaptic(10);
         }
@@ -1676,6 +2532,7 @@
           return;
         }
         if (e.target.closest('#btnSbRollMatch')) {
+          if (!this._canEditGlobal(false)) return;
           this._pushUndo();
           const dep = DEPLOYMENTS[Math.floor(Math.random() * DEPLOYMENTS.length)];
           g.deploymentId = dep.id;
@@ -1696,6 +2553,7 @@
           return;
         }
         if (e.target.closest('#btnSbRollMirrored')) {
+          if (!this._canEditGlobal(false)) return;
           this._pushUndo();
           const roll = 1 + Math.floor(Math.random() * 5); // Official D6 (1–5; 6 rerolls)
           const pid = MIRRORED_PRIMARY_IDS[roll - 1] || MIRRORED_PRIMARY_IDS[0];
@@ -1713,6 +2571,7 @@
         }
         const rdBtn = e.target.closest('[data-sb-round]');
         if (rdBtn) {
+          if (!this._canEditGlobal(false)) return;
           this._pushUndo();
           g.round = Math.max(1, Math.min(5, parseInt(rdBtn.dataset.sbRound, 10) || 1));
           this._save();
@@ -1721,6 +2580,7 @@
         }
         const phBtn = e.target.closest('[data-sb-phase]');
         if (phBtn) {
+          if (!this._canEditGlobal(true)) return;
           this._pushUndo();
           g.phaseIdx = Math.max(0, Math.min(PHASES.length - 1, parseInt(phBtn.dataset.sbPhase, 10) || 0));
           this._save();
@@ -1729,8 +2589,11 @@
         }
         const apBtn = e.target.closest('[data-sb-active-p]');
         if (apBtn) {
+          if (!this._canEditGlobal(true)) return;
           this._pushUndo();
+          if (this.timerRunning) this._commitClockElapsed();
           g.activePlayer = parseInt(apBtn.dataset.sbActiveP, 10) === 1 ? 1 : 0;
+          if (this.timerRunning) this._reanchorClock();
           this._save();
           this.render();
           return;
@@ -1744,6 +2607,7 @@
           return;
         }
         if (e.target.closest('#btnSbGainBothCp')) {
+          if (!this._canEditGlobal(false)) return;
           this._pushUndo();
           g.players[0].cp += 1;
           g.players[1].cp += 1;
@@ -1756,6 +2620,7 @@
         const cpBtn = e.target.closest('[data-sb-cp]');
         if (cpBtn) {
           const pi = parseInt(cpBtn.dataset.sbP, 10);
+          if (!this._canEditSeat(pi)) return;
           const delta = parseInt(cpBtn.dataset.sbCp, 10) || 0;
           const p = g.players[pi];
           if (p) {
@@ -1810,6 +2675,7 @@
         const stBtn = e.target.closest('[data-sb-strat]');
         if (stBtn) {
           const pi = parseInt(stBtn.dataset.sbP, 10);
+          if (!this._canEditSeat(pi)) return;
           const cost = parseInt(stBtn.dataset.sbCost, 10) || 1;
           const nm = stBtn.dataset.sbStrat;
           const p = g.players[pi];
@@ -1830,6 +2696,7 @@
         const secModeBtn = e.target.closest('[data-sb-sec-mode]');
         if (secModeBtn) {
           const pi = parseInt(secModeBtn.dataset.sbP, 10);
+          if (!this._canEditSeat(pi)) return;
           const mode = secModeBtn.dataset.sbSecMode === 'fixed' ? 'fixed' : 'tactical';
           const p = g.players[pi];
           if (p && p.secondaryMode !== mode) {
@@ -1880,6 +2747,7 @@
         const vpBtn = e.target.closest('[data-sb-vp]');
         if (vpBtn) {
           const pi = parseInt(vpBtn.dataset.sbP, 10);
+          if (!this._canEditSeat(pi)) return;
           const ri = parseInt(vpBtn.dataset.sbRi, 10);
           const kind = vpBtn.dataset.sbKind;
           const delta = parseInt(vpBtn.dataset.sbVp, 10) || 0;
@@ -1895,6 +2763,7 @@
         const paintBtn = e.target.closest('[data-sb-painted]');
         if (paintBtn) {
           const pi = parseInt(paintBtn.dataset.sbPainted, 10);
+          if (!this._canEditSeat(pi)) return;
           if (g.players[pi]) {
             this._pushUndo();
             g.players[pi].painted = !g.players[pi].painted;
@@ -1906,6 +2775,7 @@
         const loadBfBtn = e.target.closest('[data-sb-load-bf]');
         if (loadBfBtn) {
           const pi = parseInt(loadBfBtn.dataset.sbLoadBf, 10);
+          if (!this._canEditSeat(pi)) return;
           const info = this.getActiveBattleForgeArmy();
           if (!info) {
             this.onToast('Build an army in 🛡️ Army Builder first to load it here!');
@@ -1935,6 +2805,7 @@
         const addBsBtn = e.target.closest('[data-sb-add-bs]');
         if (addBsBtn) {
           const pi = parseInt(addBsBtn.dataset.sbAddBs, 10);
+          if (!this._canEditSeat(pi)) return;
           const inp = this.container.querySelector(`#inpSbBs${pi}`);
           const val = inp ? inp.value.trim() : '';
           if (val && g.players[pi]) {
@@ -1950,6 +2821,7 @@
         const rmBsBtn = e.target.closest('[data-sb-rm-bs]');
         if (rmBsBtn) {
           const pi = parseInt(rmBsBtn.dataset.sbP, 10);
+          if (!this._canEditSeat(pi)) return;
           const idx = parseInt(rmBsBtn.dataset.sbRmBs, 10);
           if (g.players[pi] && Array.isArray(g.players[pi].battleShockedUnits)) {
             this._pushUndo();
@@ -2035,9 +2907,12 @@
           return;
         }
         if (e.target.closest('#btnSbResetGame')) {
+          if (!this._canEditGlobal(false)) return;
           this._pushUndo();
-          if (this.timerRunning) this._toggleTimer();
+          if (this.timerRunning) this._stopClockTicker();
           this.game = createDefaultGameState();
+          this._clockBaseElapsed = [0, 0];
+          this._clockAnchorMs = 0;
           this._save();
           this.render();
           this.onToast('↺ Started a fresh 5-Round Chapter Approved 2026–27 Game!');
@@ -2070,7 +2945,16 @@
           }
           return;
         }
+        if (e.target.id === 'selSbSecretFd') {
+          this._secret.myDraftFd = normalizeDispositionId(e.target.value);
+          return;
+        }
+        if (e.target.id === 'selSbSecretMode') {
+          this._secret.myDraftMode = e.target.value === 'fixed' ? 'fixed' : 'tactical';
+          return;
+        }
         if (e.target.id === 'selSbDeployment') {
+          if (!this._canEditGlobal(false)) { this.render(); return; }
           this._pushUndo();
           g.deploymentId = e.target.value;
           this._save();
@@ -2078,6 +2962,7 @@
           return;
         }
         if (e.target.id === 'selSbClockPreset') {
+          if (!this._canEditGlobal(false)) { this.render(); return; }
           this._pushUndo();
           g.clockBudgetSec = Math.max(0, parseInt(e.target.value, 10) || 0);
           const preset = CLOCK_PRESETS.find((c) => c.sec === g.clockBudgetSec) || CLOCK_PRESETS[0];
@@ -2088,6 +2973,7 @@
           return;
         }
         if (e.target.id === 'selSbMirroredPrim') {
+          if (!this._canEditGlobal(false)) { this.render(); return; }
           this._pushUndo();
           g.mirroredPrimaryId = e.target.value || MIRRORED_PRIMARY_IDS[0];
           const pm = PRIMARY_MISSIONS.find((m) => m.id === g.mirroredPrimaryId) || PRIMARY_MISSIONS[0];
@@ -2097,6 +2983,7 @@
           return;
         }
         if (e.target.id === 'selSbTwist') {
+          if (!this._canEditGlobal(false)) { this.render(); return; }
           this._pushUndo();
           g.twistId = e.target.value || 'none';
           if (g.twistId === 'mirrored-world' && !MIRRORED_PRIMARY_IDS.includes(g.mirroredPrimaryId)) {
@@ -2111,6 +2998,7 @@
         const pickTacSel = e.target.closest('[data-sb-pick-tac]');
         if (pickTacSel) {
           const pi = parseInt(pickTacSel.dataset.sbPickTac, 10);
+          if (!this._canEditSeat(pi)) { this.render(); return; }
           const cid = pickTacSel.value;
           const p = g.players[pi];
           if (p && cid && VALID_SEC_IDS.has(cid) && !p.activeSecondaries.includes(cid) && p.activeSecondaries.length < 2) {
@@ -2129,6 +3017,7 @@
         const fdSel = e.target.closest('[data-sb-fd]');
         if (fdSel) {
           const pi = parseInt(fdSel.dataset.sbFd, 10);
+          if (!this._canEditSeat(pi)) { this.render(); return; }
           if (g.players[pi]) {
             this._pushUndo();
             g.players[pi].forceDisposition = normalizeDispositionId(fdSel.value);
@@ -2142,6 +3031,7 @@
           return;
         }
         if (e.target.id === 'inpSbMission') {
+          if (!this._canEditGlobal(false)) { this.render(); return; }
           g.missionName = e.target.value;
           this._save();
           return;
@@ -2149,6 +3039,7 @@
         const addFixedSel = e.target.closest('[data-sb-add-fixed]');
         if (addFixedSel) {
           const pi = parseInt(addFixedSel.dataset.sbAddFixed, 10);
+          if (!this._canEditSeat(pi)) { this.render(); return; }
           const cid = addFixedSel.value;
           const p = g.players[pi];
           if (p && cid && FIXED_SEC_IDS.has(cid) && !p.activeSecondaries.includes(cid) && p.activeSecondaries.length < 2) {
@@ -2164,6 +3055,7 @@
         const fSel = e.target.closest('[data-sb-faction]');
         if (fSel) {
           const pi = parseInt(fSel.dataset.sbFaction, 10);
+          if (!this._canEditSeat(pi)) { this.render(); return; }
           if (g.players[pi]) {
             g.players[pi].faction = fSel.value;
             const facDets = this.getDetachmentsForFaction(fSel.value) || [];
@@ -2183,6 +3075,7 @@
         const nInp = e.target.closest('[data-sb-pname]');
         if (nInp) {
           const pi = parseInt(nInp.dataset.sbPname, 10);
+          if (!this._canEditSeat(pi)) { this.render(); return; }
           if (g.players[pi]) {
             g.players[pi].name = nInp.value.trim() || `Player ${pi + 1}`;
             this._save();
@@ -2192,6 +3085,7 @@
         const dInp = e.target.closest('[data-sb-det]');
         if (dInp) {
           const pi = parseInt(dInp.dataset.sbDet, 10);
+          if (!this._canEditSeat(pi)) { this.render(); return; }
           if (g.players[pi]) {
             g.players[pi].detachment = dInp.value.trim();
             g.players[pi].detachmentStratagems = null;
@@ -2309,8 +3203,10 @@
         const usableCoreNow = QUICK_STRATS.filter((st) => isStratUsableInPhase(st, curPhase.id, isActive, g.round));
         const usableDetNow = detStrats.filter((st) => isStratUsableInPhase(st, curPhase.id, isActive, g.round));
         const phaseActions = getPhaseActionsForPlayer(p, curPhase.id, isActive, g.round, myPrim);
+        const cardLocked = !this._canEditSeat(pi, true);
         return `
-          <article class="sb-player-card ${isActive ? 'is-turn' : ''}" style="--sb-col:${fCol};">
+          <article class="sb-player-card ${isActive ? 'is-turn' : ''} ${cardLocked ? 'sb-card-locked' : ''}" style="--sb-col:${fCol};">
+            ${cardLocked ? `<div class="sb-card-lock-ribbon">${this.liveSync && this.liveSync.role === 'spectator' ? '👁️ Spectator View (Read-Only)' : `🔒 Controlled by Player ${pi + 1}'s Phone`}</div>` : ''}
             <div class="sb-card-top">
               <div class="sb-player-id">
                 <input type="text" class="sb-name-inp" data-sb-pname="${pi}" value="${esc(p.name)}" aria-label="Player ${pi + 1} Name" />
@@ -2787,6 +3683,14 @@
               </div>
             </div>
             <div class="sb-head-actions">
+              <button type="button" id="btnSbLiveSync" class="btn btn-sm ${this.isLiveSyncActive() ? 'btn-sync-live' : 'btn-primary'}" title="Connect two phones live via QR code or Room Code for real-time VP, CP, Clock &amp; Secret Force Disposition sync">
+                ${this.isLiveSyncActive()
+                  ? (() => {
+                      const st = this.liveStatus || this.liveSync.getStatusSnapshot();
+                      return `🟢 Live · ${esc(st.roomCode)} (${1 + (st.peerCount || 0)})`;
+                    })()
+                  : '📡 Link Phones'}
+              </button>
               <select id="selSbClockPreset" class="sb-clock-sel" aria-label="Tournament Chess Clock Mode" title="Choose Casual Count-Up or Tournament Countdown with 15-min / 5-min low-time audio alerts">
                 ${CLOCK_PRESETS.map((cp) => `<option value="${cp.sec}" ${(Number(g.clockBudgetSec) || 0) === cp.sec ? 'selected' : ''}>${esc(cp.label)}</option>`).join('')}
               </select>
@@ -2803,6 +3707,76 @@
               <button type="button" id="btnSbResetGame" class="btn btn-sm bf-rm-btn">↺ New Game</button>
             </div>
           </div>
+
+          ${this.isLiveSyncActive() ? (() => {
+            const st = this.liveStatus || this.liveSync.getStatusSnapshot();
+            const totalDev = 1 + (st.peerCount || 0);
+            const tLabel = st.transport === 'p2p' ? '⚡ Direct P2P'
+              : (st.transport === 'mqtt' ? '📡 Live Relay'
+                : (st.transport === 'https' ? '🔒 Port-443 Relay'
+                  : (st.transport === 'local' ? '🖥️ Local Sync' : '🔄 Connecting…')));
+            const roleLabel = st.role === 'spectator'
+              ? '👁️ Spectator (Read-Only)'
+              : (st.permMode === 'seats'
+                ? (st.role === 'host' ? '🔒 Seat-Locked: You = P1' : '🔒 Seat-Locked: You = P2')
+                : '🤝 Shared Control');
+            const mySeat = this._getMySecretSeat();
+            const myLock = this._secret[mySeat];
+            const oppLock = this._secret[1 - mySeat];
+            const draftFd = this._secret.myDraftFd || (g.players[mySeat] && g.players[mySeat].forceDisposition) || 'take-and-hold';
+            const draftMode = this._secret.myDraftMode || (g.players[mySeat] && g.players[mySeat].secondaryMode) || 'tactical';
+            const revBan = this._secret.lastRevealBanner;
+            return `
+              <div class="sb-sync-banner ${st.peerCount > 0 ? 'is-linked' : 'is-waiting'}" role="status" aria-live="polite">
+                <div class="sb-sync-banner-left">
+                  <span class="sb-sync-dot ${st.peerCount > 0 ? 'on' : ''}"></span>
+                  <strong>Room <code>${esc(st.roomCode)}</code></strong>
+                  <span class="sb-sync-chip">${tLabel}</span>
+                  <span class="sb-sync-chip">${totalDev} ${totalDev === 1 ? 'Phone (Waiting…)' : 'Phones Linked'}</span>
+                  <span class="sb-sync-chip">${roleLabel}</span>
+                </div>
+                <div class="sb-sync-banner-actions">
+                  ${st.role !== 'spectator' ? `<button type="button" id="btnSbBannerToggleSecret" class="btn btn-xs ${this._secretOpen || myLock.committed || oppLock.committed ? 'btn-primary' : ''}">🕵️ Secret Reveal${(myLock.committed || oppLock.committed) ? ' (Active)' : ''}</button>` : ''}
+                  <button type="button" class="btn btn-xs" data-sb-open-sync="1">📱 QR &amp; Settings</button>
+                  <button type="button" id="btnSbBannerLeave" class="btn btn-xs bf-rm-btn">✕ Leave</button>
+                </div>
+              </div>
+              ${revBan ? `
+                <div class="sb-secret-reveal-banner">
+                  <div>
+                    <strong>🕵️ Simultaneous 11th Ed Force Disposition Reveal!</strong>
+                    <span><strong>${esc(revBan.p0Name)}:</strong> ${esc(revBan.p0Fd)} (${esc(revBan.p0Mode)}) → <b>${esc(revBan.p0Prim)}</b></span>
+                    <span><strong>${esc(revBan.p1Name)}:</strong> ${esc(revBan.p1Fd)} (${esc(revBan.p1Mode)}) → <b>${esc(revBan.p1Prim)}</b></span>
+                  </div>
+                  <button type="button" id="btnSbDismissRevealBanner" class="btn btn-xs" aria-label="Dismiss reveal banner">✕</button>
+                </div>
+              ` : ''}
+              ${this._secretOpen && st.role !== 'spectator' ? `
+                <div class="sb-secret-box">
+                  <div class="sb-secret-head">
+                    <strong>🕵️ Secret Pre-Game Lock-In — Player ${mySeat + 1} (${esc(g.players[mySeat].name)})</strong>
+                    <span class="sb-secret-status">
+                      P1: ${this._secret[0].committed ? '🔒 Locked' : '⏳ Choosing'} · P2: ${this._secret[1].committed ? '🔒 Locked' : '⏳ Choosing'}
+                    </span>
+                  </div>
+                  <p class="sb-sync-sub" style="margin:2px 0 8px;">Pick your Force Disposition &amp; Secondary Mode privately. Nothing is shown to your opponent until <strong>both phones</strong> tap Lock In — then both reveal simultaneously and auto-resolve Primary Missions!</p>
+                  <div class="sb-secret-controls">
+                    <select id="selSbSecretFd" class="sb-fd-sel" ${myLock.committed ? 'disabled' : ''} aria-label="Secret Force Disposition">
+                      ${FORCE_DISPOSITIONS.map((d) => `<option value="${esc(d.id)}" ${d.id === draftFd ? 'selected' : ''}>${d.icon} ${esc(d.name)}</option>`).join('')}
+                    </select>
+                    <select id="selSbSecretMode" class="sb-clock-sel" ${myLock.committed ? 'disabled' : ''} aria-label="Secret Secondary Mode">
+                      <option value="tactical" ${draftMode !== 'fixed' ? 'selected' : ''}>🃏 Tactical Secondaries (18)</option>
+                      <option value="fixed" ${draftMode === 'fixed' ? 'selected' : ''}>📌 Fixed Secondaries (4)</option>
+                    </select>
+                    <button type="button" id="btnSbSecretLockIn" class="btn btn-sm btn-primary" ${myLock.committed ? 'disabled' : ''}>
+                      ${myLock.committed ? '🔒 Locked In — Waiting for Opponent…' : '🔒 Lock In Secret Choice'}
+                    </button>
+                    <button type="button" id="btnSbSecretReset" class="btn btn-xs">↺ Reset</button>
+                  </div>
+                </div>
+              ` : ''}
+            `;
+          })() : ''}
 
           <!-- Battle Round & Official 5-Phase Turn Bar -->
           <div class="sb-turn-bar">
@@ -2843,6 +3817,9 @@
                 <span class="sb-mh-score ${g.activePlayer === 1 ? 'is-act' : ''}">P2 <b>${s1.total}</b> <small>${g.players[1].cp}CP</small></span>
               </div>
               <span class="sb-mh-phase">Rd ${g.round} · ${esc(curPhase.short)}</span>
+              <button type="button" class="btn btn-xs sb-mh-sync-btn ${this.isLiveSyncActive() ? 'is-live' : ''}" data-sb-open-sync="1" aria-label="Link Phones Live Sync" title="Link two phones for live scoring">
+                ${this.isLiveSyncActive() ? `🟢 ${1 + ((this.liveStatus && this.liveStatus.peerCount) || 0)}` : '📡'}
+              </button>
               <button type="button" class="btn btn-xs btn-primary sb-mh-next" data-sb-quick-next="1">Next →</button>
             </div>
             <div class="sb-mh-focus-row" role="tablist" aria-label="Mobile Player Focus">
@@ -2853,7 +3830,7 @@
           </div>
 
           <!-- Player 1 vs Player 2 Scoreboard Grid -->
-          <div class="sb-players-grid mob-focus-${esc(this.mobileFocus)}">
+          <div class="sb-players-grid mob-focus-${esc(this.mobileFocus)} ${this.isLiveSyncActive() && this.liveSync.role === 'spectator' ? 'sb-is-spectator' : ''}">
             ${renderPlayerCard(g.players[0], 0, s0, s1)}
             ${renderPlayerCard(g.players[1], 1, s1, s0)}
           </div>
@@ -2876,6 +3853,7 @@
             container: mapRoot,
             initialDeploymentId: this.game.deploymentId,
             onDeploymentChange: (depId) => {
+              if (!this._canEditGlobal(false, true)) return;
               this.game.deploymentId = depId;
               this._save();
             },
@@ -2891,6 +3869,7 @@
             container: rollRoot,
             getArmyWeapons: this.getArmyWeapons,
             onSpendCp: (cost, label) => {
+              if (!this._canEditSeat(this.game.activePlayer)) return false;
               const ap = this.game.players[this.game.activePlayer];
               if (!ap) return true;
               if ((Number(ap.cp) || 0) < cost) {

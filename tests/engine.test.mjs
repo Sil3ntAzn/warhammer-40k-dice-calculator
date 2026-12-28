@@ -5000,4 +5000,173 @@ test('58. v4.8.0 36 New Bespoke HD-2D Sprites (Sheets 65-68: All 4 Ogryn Variant
   assert.ok(pngCount >= 600, `Expected >= 600 bespoke HD-2D sprites on disk, found ${pngCount}`);
 });
 
+test('59. v4.9.0 Live Phone-to-Phone Scoreboard Sync (MQTT 3.1.1 Codec, Offline QR Snapshot, Dual-Peer Protocol, Spectator & Secret Reveal)', () => {
+  const LIVE_SYNC = require('../ui/live-sync.js');
+  const QR = require('../ui/qr.js');
+  const SB = require('../ui/scoreboard.js');
+
+  // 1. Room code generation & normalization (code + full join URL + invalid rejection)
+  const code = LIVE_SYNC.generateRoomCode();
+  assert.match(code, /^[A-Z2-9]{4}-[A-Z2-9]{2}$/, `Room code must match XXXX-XX unambiguous format, got "${code}"`);
+  assert.equal(LIVE_SYNC.normalizeRoomCode('k4rt9m'), 'K4RT-9M');
+  assert.equal(LIVE_SYNC.normalizeRoomCode(' https://sil3ntazn.github.io/warhammer-40k-dice-calculator/?v=scoreboard&room=ab23-cd&role=spectator '), 'AB23-CD');
+  assert.equal(LIVE_SYNC.normalizeRoomCode('bad'), '');
+
+  // 2. Deterministic hashed topics for MQTT / ntfy / BroadcastChannel
+  const t1 = LIVE_SYNC.deriveRoomTopic('K4RT-9M');
+  const t2 = LIVE_SYNC.deriveRoomTopic('k4rt9m');
+  assert.equal(t1.mqttTopic, t2.mqttTopic, 'Normalized room codes must hash to identical MQTT topic');
+  assert.equal(t1.ntfyTopic, t2.ntfyTopic, 'Normalized room codes must hash to identical Port-443 ntfy topic');
+  assert.ok(t1.mqttTopic.startsWith('w40k11/sb/'), 'MQTT topic must be namespaced');
+
+  // 3. Pure-JS MQTT 3.1.1 packet encode + multi-packet / split-chunk decode round-trip
+  const connPkt = LIVE_SYNC.mqttEncodeConnect('w40k_test_1', 45);
+  const subPkt = LIVE_SYNC.mqttEncodeSubscribe(7, t1.mqttTopic);
+  const pubPkt1 = LIVE_SYNC.mqttEncodePublish(t1.mqttTopic, JSON.stringify({ v: 1, type: 'ping', msg: 'WAAAGH' }));
+  const pubPkt2 = LIVE_SYNC.mqttEncodePublish(t1.mqttTopic, JSON.stringify({ v: 1, type: 'state', vp: 85 }));
+  assert.equal(connPkt[0], 0x10, 'CONNECT packet header must be 0x10');
+  assert.equal(subPkt[0], 0x82, 'SUBSCRIBE packet header must be 0x82');
+
+  // Simulate concatenated CONNACK + SUBACK + two PUBLISH packets split arbitrarily in half!
+  const fakeConnack = new Uint8Array([0x20, 0x02, 0x00, 0x00]);
+  const fakeSuback = new Uint8Array([0x90, 0x03, 0x00, 0x07, 0x00]);
+  const stream = new Uint8Array(fakeConnack.length + fakeSuback.length + pubPkt1.length + pubPkt2.length);
+  let off = 0;
+  for (const part of [fakeConnack, fakeSuback, pubPkt1, pubPkt2]) { stream.set(part, off); off += part.length; }
+  const splitAt = fakeConnack.length + fakeSuback.length + 12;
+  const partA = LIVE_SYNC.mqttDecodePackets(stream.subarray(0, splitAt));
+  assert.equal(partA.packets.length, 2, 'First chunk must decode CONNACK + SUBACK and buffer partial PUBLISH');
+  assert.equal(partA.packets[0].type, 'connack');
+  assert.equal(partA.packets[1].type, 'suback');
+  const mergedB = new Uint8Array(partA.remainder.length + (stream.length - splitAt));
+  mergedB.set(partA.remainder, 0);
+  mergedB.set(stream.subarray(splitAt), partA.remainder.length);
+  const partB = LIVE_SYNC.mqttDecodePackets(mergedB);
+  assert.equal(partB.packets.length, 2, 'Second chunk must cleanly decode both PUBLISH packets');
+  assert.equal(partB.remainder.length, 0);
+  assert.equal(JSON.parse(partB.packets[0].payload).msg, 'WAAAGH');
+  assert.equal(JSON.parse(partB.packets[1].payload).vp, 85);
+
+  // 4. Compact Offline QR Snapshot round-trip & QR scan density check
+  const g = SB.createDefaultGameState();
+  g.round = 3;
+  g.phaseIdx = 2;
+  g.activePlayer = 1;
+  g.deploymentId = 'search-and-destroy';
+  g.twistId = 'mirrored-world';
+  g.mirroredPrimaryId = 'sabotage-prim';
+  g.clockBudgetSec = 5400;
+  g.players[0].name = 'Ultramarines GT';
+  g.players[0].cp = 4;
+  g.players[0].rounds[0].primary = 10;
+  g.players[0].rounds[1].secondary = 8;
+  g.players[0].activeSecondaries = ['assassination', 'behind-enemy-lines'];
+  g.players[0].elapsedSec = 1425;
+  g.players[1].name = 'Goff Orks';
+  g.players[1].secondaryMode = 'fixed';
+  g.players[1].rounds[0].primary = 15;
+  g.players[1].elapsedSec = 910;
+
+  const refs = {
+    deployments: SB.DEPLOYMENTS,
+    twists: SB.TWIST_DECK,
+    forceDispositions: SB.FORCE_DISPOSITIONS,
+    secondaries: SB.SECONDARY_DECK,
+    primaryMissions: SB.PRIMARY_MISSIONS
+  };
+  const snapEnc = LIVE_SYNC.encodeScoreboardSnapshot(g, refs);
+  assert.ok(snapEnc.length > 40 && snapEnc.length < 400, `Compact snapshot should stay small for fast QR scan, got ${snapEnc.length} chars`);
+  const snapUrl = `https://sil3ntazn.github.io/warhammer-40k-dice-calculator/?v=scoreboard&sbs=${encodeURIComponent(snapEnc)}`;
+  const qr = QR.encodeQR(snapUrl);
+  assert.ok(qr && qr.version <= 15, `Offline Scoreboard Snapshot QR URL must fit comfortably in ISO QR (got v${qr && qr.version}, ${snapUrl.length} bytes)`);
+  const decoded = LIVE_SYNC.decodeScoreboardSnapshot(snapEnc, refs);
+  assert.ok(decoded, 'Decoded scoreboard snapshot must not be null');
+  assert.equal(decoded.round, 3);
+  assert.equal(decoded.phaseIdx, 2);
+  assert.equal(decoded.activePlayer, 1);
+  assert.equal(decoded.deploymentId, 'search-and-destroy');
+  assert.equal(decoded.twistId, 'mirrored-world');
+  assert.equal(decoded.clockBudgetSec, 5400);
+  assert.equal(decoded.players[0].name, 'Ultramarines GT');
+  assert.equal(decoded.players[0].cp, 4);
+  assert.equal(decoded.players[0].rounds[0].primary, 10);
+  assert.equal(decoded.players[0].rounds[1].secondary, 8);
+  assert.deepEqual(decoded.players[0].activeSecondaries, ['assassination', 'behind-enemy-lines']);
+  assert.equal(decoded.players[0].elapsedSec, 1425);
+  assert.equal(decoded.players[1].secondaryMode, 'fixed');
+  assert.equal(decoded.players[1].rounds[0].primary, 15);
+  assert.equal(LIVE_SYNC.decodeScoreboardSnapshot('!!!corrupt!!!', refs), null, 'Corrupt snapshot must cleanly return null');
+
+  // 5. In-memory Dual-Peer Protocol Verification (Host + Guest + Spectator read-only guard + Secret Commit/Reveal)
+  const hostReceived = [];
+  const guestReceived = [];
+  const specReceived = [];
+  const hostSecrets = [];
+  const guestSecrets = [];
+  let hostSyncRequests = 0;
+
+  const host = new LIVE_SYNC.LiveSyncSession({
+    roomCode: 'TEST-99', role: 'host', permMode: 'seats', peerId: 'h-0001', disableNetwork: true,
+    onRemoteState: (p) => hostReceived.push(p),
+    onSecretEvent: (m) => hostSecrets.push(m),
+    onSyncRequest: () => { hostSyncRequests++; }
+  });
+  const guest = new LIVE_SYNC.LiveSyncSession({
+    roomCode: 'TEST-99', role: 'guest', peerId: 'g-0002', disableNetwork: true,
+    onRemoteState: (p) => guestReceived.push(p),
+    onSecretEvent: (m) => guestSecrets.push(m)
+  });
+  const spec = new LIVE_SYNC.LiveSyncSession({
+    roomCode: 'TEST-99', role: 'spectator', peerId: 's-0003', disableNetwork: true,
+    onRemoteState: (p) => specReceived.push(p)
+  });
+
+  // Wire a virtual in-memory bus across the 3 sessions
+  const sessions = [host, guest, spec];
+  for (const s of sessions) {
+    s._sendRaw = (body) => {
+      const env = s._makeEnvelope(body);
+      for (const target of sessions) {
+        if (target !== s) target._handleIncoming(env, 'p2p');
+      }
+    };
+  }
+
+  guest._announceHello();
+  assert.equal(hostSyncRequests >= 1, true, 'Host must receive sync request when Guest joins');
+  assert.equal(host.peers.size, 1, 'Host must track connected Guest peer');
+
+  // Host broadcasts state -> Guest & Spectator both receive it
+  host.broadcastState(g, { running: true, activePlayer: 0, anchorEpochMs: Date.now(), baseElapsed: [10, 5] });
+  assert.equal(guestReceived.length, 1, 'Guest must receive Host state update');
+  assert.equal(specReceived.length, 1, 'Spectator must receive Host state update');
+  assert.equal(guestReceived[0].game.round, 3);
+  assert.equal(guest.permMode, 'seats', 'Guest must inherit Host seat-lock mode');
+
+  // Spectator CANNOT mutate state (blocked at both sender AND receiver!)
+  spec.broadcastState({ round: 5, players: g.players }, null);
+  host._handleIncoming({ v: 1, msgId: 'forged-spec', senderId: 's-0003', senderRole: 'spectator', type: 'state', game: { round: 5 } }, 'p2p');
+  assert.equal(hostReceived.length, 0, 'Host must strictly reject state mutations from spectators');
+
+  // Secret Force Disposition Commit & Reveal round-trip
+  host.sendSecretCommit(0, 'hash-p1');
+  guest.sendSecretCommit(1, 'hash-p2');
+  host.sendSecretReveal(0, { fd: 'disruption', mode: 'tactical' });
+  guest.sendSecretReveal(1, { fd: 'reconnaissance', mode: 'fixed' });
+  assert.equal(guestSecrets.filter((m) => m.type === 'secret_reveal').length, 1);
+  assert.equal(hostSecrets.filter((m) => m.type === 'secret_reveal').length, 1);
+  assert.equal(hostSecrets.find((m) => m.type === 'secret_reveal').choice.fd, 'reconnaissance');
+
+  // Index & Service Worker wiring check
+  const idxHtml = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  const swJs = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  assert.ok(idxHtml.includes('ui/live-sync.js?v=4.9.0'), 'index.html must load ui/live-sync.js');
+  assert.ok(idxHtml.includes('id="sbLiveSyncModal"'), 'index.html must include #sbLiveSyncModal');
+  assert.ok(swJs.includes("'./ui/live-sync.js'"), 'sw.js must precache ui/live-sync.js for offline PWA');
+
+  host.destroy();
+  guest.destroy();
+  spec.destroy();
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);
