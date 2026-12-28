@@ -1019,9 +1019,61 @@ def estimate_height_mm(name, faction, keywords, base_size, wounds):
     return 31
 
 
+# Exact unit-name overrides for bespoke HD-2D Sheets 65-68 & accurate chassis remaps (v4.8.0)
+EXACT_MODEL_KEY_OVERRIDES = {
+    ("Astra Militarum", "ogryn squad"): "am-ogryn-squad",
+    ("Astra Militarum", "ogryn bodyguard"): "am-ogryn-bodyguard",
+    ("Astra Militarum", "nork deddog"): "am-nork-deddog",
+    ("Astra Militarum", "bullgryn squad"): "am-ogryn",
+    ("Astra Militarum", "ratlings"): "am-ratlings",
+    ("Astra Militarum", "primaris psyker"): "am-primaris-psyker",
+    ("Astra Militarum", "basilisk"): "am-basilisk",
+    ("Astra Militarum", "death riders"): "am-death-riders",
+    ("Astra Militarum", "lord marshal dreir"): "am-lord-marshal-dreir",
+    ("Astra Militarum", "tempestus aquilons"): "am-tempestus-aquilons",
+    ("Orks", "stormboyz"): "ork-stormboyz",
+    ("Orks", "kommandos"): "ork-kommandos",
+    ("Orks", "beast snagga boyz"): "ork-beast-snagga-boyz",
+    ("Orks", "breaka boyz"): "ork-breaka-boyz",
+    ("Orks", "runtherd"): "ork-runtherd",
+    ("Orks", "deffkilla wartrike"): "ork-deffkilla-wartrike",
+    ("Orks", "rukkatrukk squigbuggies"): "ork-squigbuggy",
+    ("Orks", "mek gunz"): "ork-mek-gunz",
+    ("Orks", "big'ed bossbunka"): "ork-bossbunka",
+    ("Tyranids", "gargoyles"): "tyr-gargoyles",
+    ("Tyranids", "ripper swarms"): "tyr-ripper-swarms",
+    ("Tyranids", "barbgaunts"): "tyr-barbgaunts",
+    ("Tyranids", "neurogaunts"): "tyr-neurogaunts",
+    ("Tyranids", "the swarmlord"): "tyr-swarmlord",
+    ("Tyranids", "winged hive tyrant"): "tyr-winged-hive-tyrant",
+    ("Tyranids", "old one eye"): "tyr-old-one-eye",
+    ("Tyranids", "neurotyrant"): "tyr-neurotyrant",
+    ("Tyranids", "pyrovores"): "tyr-pyrovore",
+    ("Space Marines", "infernus squad"): "sm-infernus-squad",
+    ("Space Marines", "desolation squad"): "sm-desolation-squad",
+    ("Space Marines", "sternguard veteran squad"): "sm-sternguard",
+    ("Space Marines", "firestrike servo-turrets"): "sm-firestrike-turret",
+    ("Chaos Space Marines", "noctilith crown"): "csm-noctilith-crown",
+    ("Death Guard", "miasmic malignifier"): "dg-miasmic-malignifier",
+    ("Death Guard", "chaos rhino"): "chaos-tank",
+    ("Emperor's Children", "chaos terminators"): "csm-terminator",
+    ("Black Templars", "gladiator lancer"): "gladiator-tank",
+    ("Black Templars", "gladiator valiant"): "sm-gladiator-valiant",
+    ("Black Templars", "impulsor"): "sm-impulsor",
+    ("Black Templars", "repulsor"): "sm-repulsor",
+    ("Black Templars", "repulsor executioner"): "sm-repulsor-exec",
+    ("Necrons", "canoptek scarab swarms"): "nec-scarab-swarms",
+    ("Necrons", "canoptek spyders"): "nec-canoptek-spyder",
+    ("T'au Empire", "breacher team"): "tau-breacher-team",
+}
+
+
 def assign_model_key(name, faction, keywords, role, wounds):
     """Map every official 11th Ed datasheet to its exact matching HD-2D painted miniature sprite by strict archetype priority."""
     n = name.lower()
+    exact_ov = EXACT_MODEL_KEY_OVERRIDES.get((faction, n))
+    if exact_ov:
+        return exact_ov
     kw = set(k.upper() for k in keywords)
     is_veh = "VEHICLE" in kw
     is_mon = "MONSTER" in kw

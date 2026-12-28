@@ -278,6 +278,43 @@ SHEETS = [
             "ork-squighog", "ork-killa-kan", "tyr-biovore",
         ],
     ),
+    # v4.8.0 Bespoke HD-2D Sheets 65-68 (36 unique sprites: all Ogryns + Orks + Tyranids + SM/Chaos/Necrons/T'au)
+    (
+        "astra_militarum_sprites_3x3_1798481690737.jpg",
+        3, 3, "magenta",
+        [
+            "am-ogryn-squad", "am-ogryn-bodyguard", "am-nork-deddog",
+            "am-ratlings", "am-primaris-psyker", "am-basilisk",
+            "am-death-riders", "am-lord-marshal-dreir", "am-tempestus-aquilons",
+        ],
+    ),
+    (
+        "ork_units_3x3_spritesheet_1798481686027.jpg",
+        3, 3, "magenta",
+        [
+            "ork-stormboyz", "ork-kommandos", "ork-beast-snagga-boyz",
+            "ork-breaka-boyz", "ork-runtherd", "ork-deffkilla-wartrike",
+            "ork-squigbuggy", "ork-mek-gunz", "ork-bossbunka",
+        ],
+    ),
+    (
+        "tyranid_leviathan_3x3_spritesheet_v2_1798481719125.jpg",
+        3, 3, "green",
+        [
+            "tyr-gargoyles", "tyr-ripper-swarms", "tyr-barbgaunts",
+            "tyr-neurogaunts", "tyr-swarmlord", "tyr-winged-hive-tyrant",
+            "tyr-old-one-eye", "tyr-neurotyrant", "tyr-pyrovore",
+        ],
+    ),
+    (
+        "grimdark_units_3x3_sheet_1798482650500.jpg",
+        3, 3, "magenta",
+        [
+            "sm-infernus-squad", "sm-desolation-squad", "sm-sternguard",
+            "sm-firestrike-turret", "csm-noctilith-crown", "dg-miasmic-malignifier",
+            "nec-scarab-swarms", "nec-canoptek-spyder", "tau-breacher-team",
+        ],
+    ),
 ]
 
 

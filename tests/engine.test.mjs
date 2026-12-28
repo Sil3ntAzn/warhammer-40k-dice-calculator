@@ -615,9 +615,9 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 166 
     assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
   }
 
-  // Verify ALL 565 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  // Verify ALL 601 HD-2D PNG sprite files exist on disk with valid PNG signatures
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 565, `Expected 565 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 601, `Expected 601 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const key of catalogKeys) {
     const m = MODELS.MODEL_CATALOG[key];
     const p = path.join(PROJECT_ROOT, m.sprite);
@@ -2685,17 +2685,17 @@ test('35. 457 Hand-Inked HD-2D Sprites (Sheets 34–52), Accurate Silhouette Rem
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   const byNm = (nm) => fullRoster.find((u) => u.name.toLowerCase() === nm.toLowerCase());
 
-  // 1. All 565 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=2.1.1
+  // 1. All 601 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=2.2.0
   const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
   const pngFiles = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
-  assert.equal(pngFiles.length, 565, `Expected 565 PNGs in assets/sprites, got ${pngFiles.length}`);
+  assert.equal(pngFiles.length, 601, `Expected 601 PNGs in assets/sprites, got ${pngFiles.length}`);
   const hashes = new Set();
   for (const f of pngFiles) {
     const h = crypto.createHash('md5').update(fs.readFileSync(path.join(spriteDir, f))).digest('hex');
     assert.ok(!hashes.has(h), `Duplicate PNG hash detected on ${f}`);
     hashes.add(h);
   }
-  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=2.1.1'), 'getSpriteUrl must append v=2.1.1 cache buster');
+  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=2.2.0'), 'getSpriteUrl must append v=2.2.0 cache buster');
   assert.equal(MODELS.MODEL_CATALOG['csm-defiler'].heightMm, 150, 'Updated 2026 Chaos Defiler must use 150mm miniature height');
   const csmDefiler = fullRoster.find((u) => u.faction === 'Chaos Space Marines' && u.name === 'Defiler');
   const weDefiler = fullRoster.find((u) => u.faction === 'World Eaters' && u.name === 'Defiler');
@@ -4923,6 +4923,81 @@ test('57. v4.7.4 Engagement Range [BLAST] Lockout & Special-Ability Exceptions (
   const bracketList = ARMY_BUILDER.parseArmyImport('[CUSTO] Tournament List (2000 Points)\nAdeptus Custodes\nShield Host\n5x Custodian Guard (200 Points)\n', fullRoster, CODEX, { factionHint: 'Adeptus Custodes' });
   assert.equal(bracketList.formatDetected, 'text', 'Bracketed [CUSTO] list titles must fall through cleanly to 40K App text parsing');
   assert.ok(bracketList.armies[0] && bracketList.armies[0].entries.length >= 1, 'Bracketed [CUSTO] list must parse unit entries cleanly');
+});
+
+test('58. v4.8.0 36 New Bespoke HD-2D Sprites (Sheets 65-68: All 4 Ogryn Variants, Orks, Tyranids, SM/Chaos/Necrons/Tau — 601 Total Sprites)', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const findByFacName = (fac, name) => fullRoster.find((u) => u.faction === fac && u.name.toLowerCase() === name.toLowerCase());
+
+  // 1. All 4 Astra Militarum Ogryn units must have 4 distinct sprites!
+  const ogrynNames = ['Ogryn Squad', 'Bullgryn Squad', 'Ogryn Bodyguard', 'Nork Deddog'];
+  const ogrynSprites = new Set();
+  for (const nm of ogrynNames) {
+    const u = findByFacName('Astra Militarum', nm);
+    assert.ok(u, `Missing Astra Militarum unit: ${nm}`);
+    const meta = MODELS.MODEL_CATALOG[u.modelKey];
+    assert.ok(meta && meta.sprite, `${nm} must have a registered MODEL_CATALOG sprite`);
+    assert.ok(fs.existsSync(path.join(PROJECT_ROOT, meta.sprite)), `Sprite PNG missing on disk for ${nm}: ${meta.sprite}`);
+    ogrynSprites.add(meta.sprite);
+  }
+  assert.equal(ogrynSprites.size, 4, `All 4 Ogryn units must have 4 distinct sprites, got ${ogrynSprites.size}`);
+
+  // 2. All 36 new Sheets 65-68 sprites exist on disk, are registered in MODEL_CATALOG, and are assigned to their units
+  const newKeys = [
+    ['Astra Militarum', 'Ogryn Squad', 'am-ogryn-squad'],
+    ['Astra Militarum', 'Ogryn Bodyguard', 'am-ogryn-bodyguard'],
+    ['Astra Militarum', 'Nork Deddog', 'am-nork-deddog'],
+    ['Astra Militarum', 'Ratlings', 'am-ratlings'],
+    ['Astra Militarum', 'Primaris Psyker', 'am-primaris-psyker'],
+    ['Astra Militarum', 'Basilisk', 'am-basilisk'],
+    ['Astra Militarum', 'Death Riders', 'am-death-riders'],
+    ['Astra Militarum', 'Lord Marshal Dreir', 'am-lord-marshal-dreir'],
+    ['Astra Militarum', 'Tempestus Aquilons', 'am-tempestus-aquilons'],
+    ['Orks', 'Stormboyz', 'ork-stormboyz'],
+    ['Orks', 'Kommandos', 'ork-kommandos'],
+    ['Orks', 'Beast Snagga Boyz', 'ork-beast-snagga-boyz'],
+    ['Orks', 'Breaka Boyz', 'ork-breaka-boyz'],
+    ['Orks', 'Runtherd', 'ork-runtherd'],
+    ['Orks', 'Deffkilla Wartrike', 'ork-deffkilla-wartrike'],
+    ['Orks', 'Rukkatrukk Squigbuggies', 'ork-squigbuggy'],
+    ['Orks', 'Mek Gunz', 'ork-mek-gunz'],
+    ['Orks', "Big'ed Bossbunka", 'ork-bossbunka'],
+    ['Tyranids', 'Gargoyles', 'tyr-gargoyles'],
+    ['Tyranids', 'Ripper Swarms', 'tyr-ripper-swarms'],
+    ['Tyranids', 'Barbgaunts', 'tyr-barbgaunts'],
+    ['Tyranids', 'Neurogaunts', 'tyr-neurogaunts'],
+    ['Tyranids', 'The Swarmlord', 'tyr-swarmlord'],
+    ['Tyranids', 'Winged Hive Tyrant', 'tyr-winged-hive-tyrant'],
+    ['Tyranids', 'Old One Eye', 'tyr-old-one-eye'],
+    ['Tyranids', 'Neurotyrant', 'tyr-neurotyrant'],
+    ['Tyranids', 'Pyrovores', 'tyr-pyrovore'],
+    ['Space Marines', 'Infernus Squad', 'sm-infernus-squad'],
+    ['Space Marines', 'Desolation Squad', 'sm-desolation-squad'],
+    ['Space Marines', 'Sternguard Veteran Squad', 'sm-sternguard'],
+    ['Space Marines', 'Firestrike Servo-Turrets', 'sm-firestrike-turret'],
+    ['Chaos Space Marines', 'Noctilith Crown', 'csm-noctilith-crown'],
+    ['Death Guard', 'Miasmic Malignifier', 'dg-miasmic-malignifier'],
+    ['Necrons', 'Canoptek Scarab Swarms', 'nec-scarab-swarms'],
+    ['Necrons', 'Canoptek Spyders', 'nec-canoptek-spyder'],
+    ["T'au Empire", 'Breacher Team', 'tau-breacher-team'],
+  ];
+  for (const [fac, nm, key] of newKeys) {
+    const u = findByFacName(fac, nm);
+    assert.ok(u && u.modelKey === key, `${fac} ${nm} must use bespoke modelKey "${key}", got "${u && u.modelKey}"`);
+    const meta = MODELS.MODEL_CATALOG[key];
+    assert.ok(meta && meta.sprite === `assets/sprites/${key}.png`, `MODEL_CATALOG missing sprite entry for ${key}`);
+    assert.ok(fs.existsSync(path.join(PROJECT_ROOT, meta.sprite)), `PNG missing on disk: ${meta.sprite}`);
+  }
+
+  // 3. Accurate chassis remaps (Death Guard Chaos Rhino, EC Chaos Terminators, Black Templars tanks)
+  assert.equal(findByFacName('Death Guard', 'Chaos Rhino').modelKey, 'chaos-tank', 'Death Guard Chaos Rhino must use Chaos Rhino/tank sprite, not Plagueburst Crawler');
+  assert.equal(findByFacName("Emperor's Children", 'Chaos Terminators').modelKey, 'csm-terminator', 'Emperor\'s Children Chaos Terminators must use Chaos Terminator sprite');
+  assert.equal(findByFacName('Black Templars', 'Impulsor').modelKey, 'sm-impulsor', 'Black Templars Impulsor must use Impulsor hover APC sprite');
+  assert.equal(findByFacName('Black Templars', 'Repulsor Executioner').modelKey, 'sm-repulsor-exec', 'Black Templars Repulsor Executioner must use Repulsor Executioner sprite');
+
+  // 4. Total bespoke HD-2D PNG sprites on disk >= 600
+  const pngCount = fs.readdirSync(path.join(PROJECT_ROOT, 'assets', 'sprites')).filter((f) => f.endsWith('.png')).length;
+  assert.ok(pngCount >= 600, `Expected >= 600 bespoke HD-2D sprites on disk, found ${pngCount}`);
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);
