@@ -4466,6 +4466,42 @@ test('54. v4.4.0 Split-Fire Optimizer, Map Turn-1 Movement+Charge Threat Rings &
   const jsInlineVars = new Set(['--fac-col', '--sb-col', '--fac-dark', '--fac-light']);
   const undefinedCssVars = [...cssRefs].filter((v) => !cssDefs.has(v) && !jsInlineVars.has(v));
   assert.deepEqual(undefinedCssVars, [], `styles.css must have zero undefined global CSS custom properties (found: ${undefinedCssVars.join(', ')})`);
+
+  // 6. v4.4.6 Scoreboard Core & Detachment Stratagem Hover/Click Rules Inspector
+  assert.equal(SCOREBOARD.QUICK_STRATS.length, 10, 'Scoreboard QUICK_STRATS must include all 10 official 11th Ed Core Stratagems');
+  for (const st of SCOREBOARD.QUICK_STRATS) {
+    assert.ok(st.turn && st.phase && st.when && st.target && st.effect, `Core Stratagem "${st.name}" must include turn, phase, when, target & effect rules`);
+  }
+  const sbSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'scoreboard.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(sbSrc.includes('sb-strat-popover') && sbSrc.includes('data-sb-inspect-core') && sbSrc.includes('data-sb-toggle-det-strat'), 'Scoreboard must wire hover popover, click-to-inspect Core Stratagems, and expandable Detachment Stratagem rules');
+  assert.ok(appSrc.includes('function formatStratagemForScoreboard') && appSrc.includes('restrictions'), 'ui/app.js must forward full when/target/effect/restrictions for Detachment Stratagems to Scoreboard');
+
+  // 7. v4.4.6 Phase-Aware Stratagems & Phase Actions Filtering (Usable Now per Turn/Phase/Round)
+  const stratById = (id) => SCOREBOARD.QUICK_STRATS.find((s) => s.id === id);
+  assert.equal(SCOREBOARD.isStratUsableInPhase(stratById('core-command-reroll'), 'shooting', true, 1), true, 'Command Re-roll must be usable in Any phase on either turn');
+  assert.equal(SCOREBOARD.isStratUsableInPhase(stratById('core-command-reroll'), 'movement', false, 1), true, 'Command Re-roll must be usable on opponent turn');
+  assert.equal(SCOREBOARD.isStratUsableInPhase(stratById('core-explosives'), 'shooting', true, 1), true, 'Explosives must be usable in Your Shooting phase');
+  assert.equal(SCOREBOARD.isStratUsableInPhase(stratById('core-explosives'), 'shooting', false, 1), false, 'Explosives must NOT be flagged usable on Opponent Shooting phase');
+  assert.equal(SCOREBOARD.isStratUsableInPhase(stratById('core-explosives'), 'fight', true, 1), false, 'Explosives must NOT be flagged usable in Fight phase');
+  assert.equal(SCOREBOARD.isStratUsableInPhase(stratById('core-fire-overwatch'), 'movement', false, 1), true, 'Fire Overwatch must be usable in Opponent Movement phase');
+  assert.equal(SCOREBOARD.isStratUsableInPhase(stratById('core-fire-overwatch'), 'movement', true, 1), false, 'Fire Overwatch must NOT be flagged usable on Your own Movement phase');
+  assert.equal(SCOREBOARD.isStratUsableInPhase(stratById('core-rapid-ingress'), 'movement', false, 1), false, 'Rapid Ingress must NOT be flagged usable in Round 1');
+  assert.equal(SCOREBOARD.isStratUsableInPhase(stratById('core-rapid-ingress'), 'movement', false, 2), true, 'Rapid Ingress must be usable in Opponent Movement phase on Round 2+');
+  assert.equal(SCOREBOARD.isStratUsableInPhase(stratById('core-counter-offensive'), 'fight', false, 2), true, 'Counter-Offensive must be usable in Opponent Fight phase');
+  assert.equal(SCOREBOARD.isStratUsableInPhase(stratById('core-epic-challenge'), 'fight', true, 2), true, 'Epic Challenge must be usable in Your Fight phase');
+  assert.equal(SCOREBOARD.isStratUsableInPhase(stratById('core-epic-challenge'), 'fight', false, 2), true, 'Epic Challenge must be usable in Opponent Fight phase');
+  const gladius = CODEX.DETACHMENTS.find((d) => d.name === 'Gladius Task Force');
+  const gladiusFight = gladius.stratagems.filter((s) => SCOREBOARD.isStratUsableInPhase(s, 'fight', true, 2));
+  assert.ok(gladiusFight.length >= 2, `Gladius Task Force must match >=2 Fight phase stratagems (got ${gladiusFight.length})`);
+  const aoc = gladius.stratagems.find((s) => /armour of contempt/i.test(s.name));
+  if (aoc) {
+    assert.equal(SCOREBOARD.isStratUsableInPhase(aoc, 'shooting', true, 2), false, 'Armour of Contempt must NOT show as usable during Your own Shooting phase');
+    assert.equal(SCOREBOARD.isStratUsableInPhase(aoc, 'shooting', false, 2), true, 'Armour of Contempt MUST show as usable during Opponent Shooting phase');
+    assert.equal(SCOREBOARD.isStratUsableInPhase(aoc, 'fight', true, 2), true, 'Armour of Contempt MUST show as usable during Your Fight phase');
+  }
+  const pActionsShoot = SCOREBOARD.getPhaseActionsForPlayer({ activeSecondaries: ['cleanse'], secondaryMode: 'tactical' }, 'shooting', true, 2, null);
+  assert.ok(pActionsShoot.some((a) => a.label.includes('Cleanse')), 'Phase actions must surface active Shooting Action Secondary cards during Shooting phase');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

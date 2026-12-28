@@ -7358,7 +7358,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.4.5',
+      appVersion: '4.4.6',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -8935,6 +8935,29 @@
     }
   }
 
+  // Helper: forward complete verbatim 11th Ed stratagem rules (when/target/effect/restrictions) to Scoreboard!
+  function formatStratagemForScoreboard(st, detName) {
+    const clean = (v) => String(v || '').replace(/<[^>]+>/g, ' ').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+    const when = clean(st && st.when);
+    const target = clean(st && st.target);
+    const effect = clean(st && st.effect);
+    const restrictions = clean(st && st.restrictions);
+    const desc = clean(st && st.description) || effect || [when, target, effect].filter(Boolean).join(' ');
+    return {
+      name: String(st && st.name || '').trim(),
+      cp: Math.max(1, parseInt(st && st.cp, 10) || 1),
+      phase: st && st.phase || '',
+      turn: st && st.turn || '',
+      type: st && st.type || '',
+      detachment: detName || '',
+      when,
+      target,
+      effect,
+      restrictions,
+      description: desc
+    };
+  }
+
   // Boot 11th Edition Live Game-Day Tabletop Scoreboard!
   if (window.W40K_SCOREBOARD) {
     state.scoreboard = new window.W40K_SCOREBOARD.ScoreboardController({
@@ -8958,14 +8981,7 @@
               const nm = String(st && st.name || '').trim();
               if (!nm || seenS.has(nm.toLowerCase())) continue;
               seenS.add(nm.toLowerCase());
-              detachmentStratagems.push({
-                name: nm,
-                cp: Math.max(1, parseInt(st.cp, 10) || 1),
-                phase: st.phase || '',
-                turn: st.turn || '',
-                detachment: d.name || '',
-                description: String(st.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
-              });
+              detachmentStratagems.push(formatStratagemForScoreboard(st, d.name));
             }
           }
         }
@@ -9001,14 +9017,7 @@
             const nm = String(st && st.name || '').trim();
             if (!nm || seen.has(nm.toLowerCase())) continue;
             seen.add(nm.toLowerCase());
-            out.push({
-              name: nm,
-              cp: Math.max(1, parseInt(st.cp, 10) || 1),
-              phase: st.phase || '',
-              turn: st.turn || '',
-              detachment: d.name || '',
-              description: String(st.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
-            });
+            out.push(formatStratagemForScoreboard(st, d.name));
           }
         }
         return out;

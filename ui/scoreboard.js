@@ -35,11 +35,11 @@
   const MAX_TOTAL_VP = 100;
 
   const PHASES = [
-    { id: 'command', label: '1. Command', short: 'Cmd', tip: 'Gain +1 CP each, draw up to 2 Tactical Secondaries, test Battle-shock (<Half Strength), score Primary (Rd 2+).' },
-    { id: 'movement', label: '2. Movement', short: 'Move', tip: 'Normal Move, Advance, Fall Back, and Reinforcements / Deep Strike (Rd 2+).' },
-    { id: 'shooting', label: '3. Shooting', short: 'Shoot', tip: 'Fire ranged weapons or start Objective Actions (Plunder / Cleanse). Explosives 1 CP / Fire Overwatch 1 CP.' },
-    { id: 'charge', label: '4. Charge', short: 'Charge', tip: 'Declare charges within 12", roll 2D6 (Crushing Impact / Tank Shock 1 CP).' },
-    { id: 'fight', label: '5. Fight', short: 'Fight', tip: 'Fights First (Chargers) then alternating combats (Counter-Offensive 2 CP). Score End-of-Turn Secondaries.' }
+    { id: 'command', label: '1. Command', short: 'Cmd', tip: 'Gain +1 CP each, draw up to 2 Tactical Secondaries, test Battle-shock (<Half Strength · Insane Bravery 1 CP), score Primary (Rd 2+), New Orders (-1 CP).' },
+    { id: 'movement', label: '2. Movement', short: 'Move', tip: 'Normal Move, Advance, Fall Back, and Reinforcements / Deep Strike (Rd 2+). End of Movement: Fire Overwatch 1 CP / Rapid Ingress 1 CP (Rd 2+).' },
+    { id: 'shooting', label: '3. Shooting', short: 'Shoot', tip: 'Fire ranged weapons or start Objective Actions (Plunder / Cleanse). Explosives 1 CP (Active) / Smokescreen 1 CP (Opponent start of phase).' },
+    { id: 'charge', label: '4. Charge', short: 'Charge', tip: 'Declare charges within 12", roll 2D6 (Crushing Impact 1 CP after Charge · Heroic Intervention 1 CP at end of Opponent Charge).' },
+    { id: 'fight', label: '5. Fight', short: 'Fight', tip: 'Fights First (Chargers) then alternating combats (Counter-Offensive 2 CP · Epic Challenge 1 CP). Score End-of-Turn Secondaries.' }
   ];
 
   const DEPLOYMENTS = [
@@ -442,14 +442,266 @@
   ];
 
   const QUICK_STRATS = [
-    { name: 'Command Re-roll', cp: 1, icon: '🎲' },
-    { name: 'Fire Overwatch', cp: 1, icon: '🔥' },
-    { name: 'Explosives', cp: 1, icon: '💣' },
-    { name: 'Crushing Impact', cp: 1, icon: '🚜' },
-    { name: 'Insane Bravery', cp: 1, icon: '🛡️' },
-    { name: 'Smokescreen', cp: 1, icon: '💨' },
-    { name: 'Counter-Offensive', cp: 2, icon: '⚔️' }
+    {
+      id: 'core-command-reroll',
+      name: 'Command Re-roll',
+      cp: 1,
+      icon: '🎲',
+      turn: "Either player's turn",
+      phase: 'Any phase',
+      when: 'Any phase, just after you make an Advance, Charge, Damage, Hazard, Hit, Save, Wound, or variable Attacks roll for a friendly unit or model.',
+      target: 'That friendly unit or model.',
+      effect: 'Re-roll that roll. If rolling multiple dice together, re-roll one of those dice (excluding Charge rolls, which you must re-roll in full).',
+      restrictions: ''
+    },
+    {
+      id: 'core-fire-overwatch',
+      name: 'Fire Overwatch',
+      cp: 1,
+      icon: '🔥',
+      turn: "Opponent's turn",
+      phase: 'Movement phase',
+      when: "End of your opponent's Movement phase.",
+      target: 'One friendly unengaged unit (excluding TITANIC units).',
+      effect: 'Your unit shoots using Snap Shooting (hits only on unmodified 6+; [TORRENT] weapons still auto-hit).',
+      restrictions: ''
+    },
+    {
+      id: 'core-explosives',
+      name: 'Explosives',
+      cp: 1,
+      icon: '💣',
+      turn: 'Your turn',
+      phase: 'Shooting phase',
+      when: 'Your Shooting phase.',
+      target: 'One friendly unengaged EXPLOSIVES/GRENADES unit that is eligible to shoot and did not make an Advance move this turn.',
+      effect: 'Select one EXPLOSIVES/GRENADES model in your unit and one unengaged visible enemy unit within 8". Roll 6D6: each 4+ inflicts 1 Mortal Wound.',
+      restrictions: ''
+    },
+    {
+      id: 'core-crushing-impact',
+      name: 'Crushing Impact',
+      cp: 1,
+      icon: '🚜',
+      turn: 'Your turn',
+      phase: 'Charge phase',
+      when: 'Your Charge phase, just after a friendly MONSTER/VEHICLE unit ends a Charge move.',
+      target: 'That MONSTER/VEHICLE unit.',
+      effect: 'Pick one engaged enemy unit and one engaged model in your unit. Roll D6 equal to its Toughness (T): each 5+ inflicts 1 Mortal Wound on the enemy (max 6); each 1 deals 1 Mortal Wound to your unit.',
+      restrictions: ''
+    },
+    {
+      id: 'core-insane-bravery',
+      name: 'Insane Bravery',
+      cp: 1,
+      icon: '🛡️',
+      turn: 'Your turn',
+      phase: 'Command phase',
+      when: 'Battle-shock step of your Command phase, just before you make a Battle-shock roll for a friendly unit.',
+      target: 'That friendly unit.',
+      effect: 'That Battle-shock roll is automatically successful.',
+      restrictions: 'You cannot use this stratagem more than once per battle.'
+    },
+    {
+      id: 'core-smokescreen',
+      name: 'Smokescreen',
+      cp: 1,
+      icon: '💨',
+      turn: "Opponent's turn",
+      phase: 'Shooting phase',
+      when: "Start of your opponent's Shooting phase.",
+      target: 'One friendly SMOKE unit.',
+      effect: 'Until the end of the phase, attacks targeting your SMOKE unit — or any friendly unit not fully visible through it — grant the target the Benefit of Cover (worsens enemy BS by 1 in 11th Ed).',
+      restrictions: ''
+    },
+    {
+      id: 'core-counter-offensive',
+      name: 'Counter-Offensive',
+      cp: 2,
+      icon: '⚔️',
+      turn: "Opponent's turn",
+      phase: 'Fight phase',
+      when: "Fight step of your opponent's Fight phase, just after an enemy unit has resolved its attacks.",
+      target: 'One friendly unit that is eligible to fight.',
+      effect: 'Until the end of the phase, your unit gains the Fights First ability and must be the next unit you select to fight.',
+      restrictions: ''
+    },
+    {
+      id: 'core-epic-challenge',
+      name: 'Epic Challenge',
+      cp: 1,
+      icon: '🏆',
+      turn: "Either player's turn",
+      phase: 'Fight phase',
+      when: 'Fight phase, just after a friendly CHARACTER unit is selected to fight.',
+      target: 'That CHARACTER unit.',
+      effect: "Select one CHARACTER model in your unit. Until the end of the phase, that model's melee weapons gain the [PRECISION] ability.",
+      restrictions: ''
+    },
+    {
+      id: 'core-heroic-intervention',
+      name: 'Heroic Intervention',
+      cp: 1,
+      icon: '⚡',
+      turn: "Opponent's turn",
+      phase: 'Charge phase',
+      when: "End of your opponent's Charge phase.",
+      target: 'One friendly unengaged unit within 12" of one or more enemy units (VEHICLE units only if CHARACTER/WALKER).',
+      effect: 'Resolve a charge with your unit. Choose a mode before rolling: Leap to Defend (1 CP — target enemies that charged this phase) or Into the Fray (+1 CP — cap charge roll at 6", target any enemy within 6").',
+      restrictions: ''
+    },
+    {
+      id: 'core-rapid-ingress',
+      name: 'Rapid Ingress',
+      cp: 1,
+      icon: '🪂',
+      turn: "Opponent's turn",
+      phase: 'Movement phase',
+      when: "End of your opponent's Movement phase.",
+      target: 'One friendly unit in Strategic Reserves (excluding AIRCRAFT).',
+      effect: 'Your unit makes an Ingress move onto the battlefield following Reserves setup rules.',
+      restrictions: 'You cannot use this stratagem during the first battle round.'
+    }
   ];
+
+  function stratTurnClass(turnStr) {
+    const t = String(turnStr || '').toLowerCase();
+    if (t.includes('either')) return 'turn-either';
+    if (t.includes('opponent')) return 'turn-opponent';
+    if (t.includes('your')) return 'turn-yours';
+    return 'turn-either';
+  }
+
+  function formatStratProse(txt) {
+    const clean = String(txt || '').trim();
+    if (!clean) return '';
+    return esc(clean).replace(/\n{2,}/g, '<br/>').replace(/\n/g, '<br/>');
+  }
+
+  function stratPlainTooltip(st) {
+    if (!st) return '';
+    const bits = [];
+    const meta = [st.turn, st.phase].filter(Boolean).join(' · ');
+    if (meta) bits.push(`${st.name} (${st.cp} CP · ${meta})`);
+    else bits.push(`${st.name} (${st.cp} CP)`);
+    if (st.when) bits.push(`WHEN: ${String(st.when).replace(/\s+/g, ' ').trim()}`);
+    if (st.target) bits.push(`TARGET: ${String(st.target).replace(/\s+/g, ' ').trim()}`);
+    if (st.effect) bits.push(`EFFECT: ${String(st.effect).replace(/\s+/g, ' ').trim()}`);
+    else if (st.description) bits.push(String(st.description).replace(/\s+/g, ' ').trim());
+    if (st.restrictions) bits.push(`RESTRICTIONS: ${String(st.restrictions).replace(/\s+/g, ' ').trim()}`);
+    return bits.join('\n');
+  }
+
+  /**
+   * Determine if a Core or Detachment Stratagem is legally usable right now
+   * for a given player in the current Battle Round, Turn, and Phase.
+   */
+  function isStratUsableInPhase(st, phaseId, isActivePlayerTurn, round) {
+    if (!st) return false;
+    const rd = Math.max(1, Number(round) || 1);
+    const restr = String(st.restrictions || '').toLowerCase();
+    if (rd === 1 && (restr.includes('first battle round') || String(st.id || '') === 'core-rapid-ingress')) {
+      return false;
+    }
+    // 1. Check Turn eligibility (Your turn / Opponent's turn / Either player's turn)
+    const turn = String(st.turn || '').toLowerCase();
+    let turnOk = true;
+    if (turn.includes('either') || turn.includes('any')) {
+      turnOk = true;
+    } else if (turn.includes('opponent')) {
+      turnOk = !isActivePlayerTurn;
+    } else if (turn.includes('your')) {
+      turnOk = Boolean(isActivePlayerTurn);
+    }
+    if (!turnOk) return false;
+
+    // 2. Check Phase eligibility (handles single or multi-phase strings like "Shooting or Fight phase")
+    const phase = String(st.phase || '').toLowerCase();
+    const when = String(st.when || '').toLowerCase();
+    const pid = String(phaseId || 'command').toLowerCase();
+    let phaseOk = false;
+    if (!phase || phase.includes('any')) phaseOk = true;
+    else if (phase.includes(pid)) phaseOk = true;
+    else if (pid === 'command' && when.includes('command phase')) phaseOk = true;
+    else if (pid === 'movement' && when.includes('movement phase')) phaseOk = true;
+    else if (pid === 'shooting' && when.includes('shooting phase')) phaseOk = true;
+    else if (pid === 'charge' && when.includes('charge phase')) phaseOk = true;
+    else if (pid === 'fight' && when.includes('fight phase')) phaseOk = true;
+    if (!phaseOk) return false;
+
+    // 3. Split-turn precision (e.g. Armour of Contempt: "Your opponent's Shooting phase or the Fight phase"):
+    // If "when" binds this specific phase strictly to opponent's turn (or strictly to your turn), enforce it!
+    if (when && (turn.includes('either') || turn.includes('any') || !turn)) {
+      const oppRe = new RegExp(`opponent['’]?s\\s+${pid}\\s+phase`);
+      const yourRe = new RegExp(`(?<!opponent['’]?s\\s+)your\\s+${pid}\\s+phase`);
+      const anyPhaseRe = new RegExp(`(either\\s+player['’]?s|any)\\s+${pid}\\s+phase`);
+      const oppSpecific = oppRe.test(when);
+      const yourSpecific = yourRe.test(when);
+      if (oppSpecific && !yourSpecific && !anyPhaseRe.test(when) && isActivePlayerTurn) return false;
+      if (yourSpecific && !oppSpecific && !anyPhaseRe.test(when) && !isActivePlayerTurn) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Build list of phase-specific tabletop reminders & active Secondary Mission actions
+   * usable by a player in the current Round / Turn / Phase.
+   */
+  function getPhaseActionsForPlayer(player, phaseId, isActivePlayerTurn, round, primaryMission) {
+    const out = [];
+    const pid = String(phaseId || 'command').toLowerCase();
+    const rd = Math.max(1, Number(round) || 1);
+    const cards = (player && Array.isArray(player.activeSecondaries) ? player.activeSecondaries : [])
+      .map((id) => SECONDARY_DECK.find((c) => c.id === id))
+      .filter(Boolean);
+
+    if (pid === 'command') {
+      if (isActivePlayerTurn) {
+        out.push({ icon: '⚡', label: 'Gain +1 CP (both players) & test Battle-shock (< Half Strength)' });
+        if (rd >= 2 && primaryMission) {
+          out.push({ icon: '🏆', label: `Score Primary: ${primaryMission.name} (Rd ${rd} Command)` });
+        }
+        if (player && player.secondaryMode !== 'fixed' && !player.newOrdersUsed && cards.length > 0) {
+          out.push({ icon: '🔄', label: 'New Orders (−1 CP, 1×/battle) available at end of Command phase' });
+        }
+      } else {
+        out.push({ icon: '⚡', label: 'Gain +1 CP at start of Command phase' });
+      }
+    } else if (pid === 'movement') {
+      if (isActivePlayerTurn) {
+        out.push({ icon: '🏃', label: rd >= 2 ? 'Move / Advance / Fall Back / Arrive from Reserves (Rd 2+)' : 'Move / Advance / Fall Back (no Strategic Reserves Rd 1)' });
+      } else {
+        out.push({ icon: '👁️', label: rd >= 2 ? 'Watch enemy moves for Fire Overwatch & Rapid Ingress' : 'Watch enemy moves for Fire Overwatch (end of Movement)' });
+      }
+    } else if (pid === 'shooting') {
+      if (isActivePlayerTurn) {
+        out.push({ icon: '🎯', label: 'Select eligible units to Shoot or start Shooting Actions' });
+      } else {
+        out.push({ icon: '🛡️', label: 'Resolve Armor / Invuln / FNP saves & start-of-phase Smokescreen' });
+      }
+    } else if (pid === 'charge') {
+      if (isActivePlayerTurn) {
+        out.push({ icon: '⚡', label: 'Declare Charges (2D6 within 12") & Pile-in setup' });
+      } else {
+        out.push({ icon: '⚔️', label: 'Prepare Heroic Intervention at end of opponent Charge phase' });
+      }
+    } else if (pid === 'fight') {
+      out.push({ icon: '⚔️', label: isActivePlayerTurn ? 'Fights First (opponent picks 1st), then Alternating Fight + End-of-Turn VP' : 'Fights First (you pick 1st!), Counter-Offensive (2 CP) & End-of-Turn VP' });
+    }
+
+    // Surface any currently held Secondary Mission cards that act or score in this phase!
+    for (const c of cards) {
+      const tLow = `${c.timing || ''} ${c.hint || ''}`.toLowerCase();
+      if (pid === 'shooting' && isActivePlayerTurn && tLow.includes('shooting action')) {
+        out.push({ icon: '🃏', label: `${c.name}: Shooting Action available now!` });
+      } else if (pid === 'fight' && (tLow.includes('end of your turn') || tLow.includes('end of a turn') || tLow.includes('end of either') || (!isActivePlayerTurn && tLow.includes("end of opponent")))) {
+        out.push({ icon: '🃏', label: `${c.name}: Score at End of Turn (${c.timing})` });
+      } else if (pid === 'command' && tLow.includes('command')) {
+        out.push({ icon: '🃏', label: `${c.name}: ${c.timing}` });
+      }
+    }
+    return out;
+  }
 
   // Official Tournament Chess-Clock Presets (0 = Count Up Casual, >0 = Seconds per Player Countdown!)
   const CLOCK_PRESETS = [
@@ -790,6 +1042,11 @@
       this.mapCtrl = null;
       this.rollerCtrl = null;
       this._undoStack = [];
+      this._inspectedCoreStrat = { 0: null, 1: null };
+      this._expandedDetStrats = new Set();
+      this._openDetDrawers = new Set();
+      this._hoverTipEl = null;
+      this._lastDetStrats = { 0: [], 1: [] };
       this.timerRunning = false;
       this._timerId = null;
       this.wakeLockWanted = false;
@@ -1207,8 +1464,114 @@
     _bindEvents() {
       if (!this.container) return;
 
+      const lookupStratFromAnchor = (el) => {
+        if (!el) return null;
+        const kind = el.dataset.sbStratTip;
+        if (kind === 'core') {
+          const cid = el.dataset.sbCoreId || el.dataset.sbInspectCore;
+          return QUICK_STRATS.find((s) => s.id === cid) || null;
+        }
+        if (kind === 'det') {
+          const pi = parseInt(el.dataset.sbP, 10);
+          const nm = el.dataset.sbDetName || '';
+          const list = (this._lastDetStrats && this._lastDetStrats[pi]) || [];
+          return list.find((s) => s.name === nm) || null;
+        }
+        return null;
+      };
+
+      const ensureHoverTip = () => {
+        if (typeof document === 'undefined') return null;
+        if (!this._hoverTipEl || !document.body.contains(this._hoverTipEl)) {
+          const tip = document.createElement('div');
+          tip.className = 'sb-strat-popover';
+          tip.setAttribute('role', 'tooltip');
+          tip.hidden = true;
+          document.body.appendChild(tip);
+          this._hoverTipEl = tip;
+        }
+        return this._hoverTipEl;
+      };
+
+      const hideHoverTip = () => {
+        if (this._hoverTipEl) this._hoverTipEl.hidden = true;
+      };
+
+      const showHoverTip = (anchorEl, st, kind) => {
+        if (!anchorEl || !st) return;
+        const tip = ensureHoverTip();
+        if (!tip) return;
+        const tCls = stratTurnClass(st.turn);
+        const effText = st.effect || st.description || '';
+        tip.className = `sb-strat-popover ${tCls}`;
+        tip.innerHTML = `
+          <div class="sb-sp-head">
+            <strong>${st.icon ? `${st.icon} ` : '⚡ '}${esc(st.name)}</strong>
+            <span class="sb-sp-cp">${st.cp} CP</span>
+          </div>
+          ${(st.turn || st.phase) ? `<div class="sb-sp-meta">${esc([st.turn, st.phase].filter(Boolean).join(' · '))}</div>` : ''}
+          ${st.when ? `<div class="sb-sp-row"><b>WHEN:</b> ${formatStratProse(st.when)}</div>` : ''}
+          ${st.target ? `<div class="sb-sp-row"><b>TARGET:</b> ${formatStratProse(st.target)}</div>` : ''}
+          ${effText ? `<div class="sb-sp-row"><b>EFFECT:</b> ${formatStratProse(effText)}</div>` : ''}
+          ${st.restrictions ? `<div class="sb-sp-row sb-sp-restr"><b>RESTRICTIONS:</b> ${formatStratProse(st.restrictions)}</div>` : ''}
+          <div class="sb-sp-foot">${kind === 'core' ? 'Tap to pin full rule card &amp; spend CP' : 'Tap card for full rules · Click −CP button to spend'}</div>
+        `;
+        tip.hidden = false;
+        const rect = anchorEl.getBoundingClientRect();
+        const tw = Math.min(360, window.innerWidth - 20);
+        tip.style.maxWidth = `${tw}px`;
+        const tipRect = tip.getBoundingClientRect();
+        let left = rect.left + (rect.width / 2) - (tipRect.width / 2);
+        left = Math.max(10, Math.min(window.innerWidth - tipRect.width - 10, left));
+        let top = rect.top - tipRect.height - 8;
+        if (top < 10) top = rect.bottom + 8;
+        if (top + tipRect.height > window.innerHeight - 10) {
+          top = Math.max(10, window.innerHeight - tipRect.height - 10);
+        }
+        tip.style.left = `${Math.round(left)}px`;
+        tip.style.top = `${Math.round(top)}px`;
+      };
+
+      this._hideStratTooltip = hideHoverTip;
+
+      this.container.addEventListener('mouseover', (e) => {
+        const anchor = e.target.closest('[data-sb-strat-tip]');
+        if (!anchor) return;
+        const st = lookupStratFromAnchor(anchor);
+        if (st) showHoverTip(anchor, st, anchor.dataset.sbStratTip);
+      });
+      this.container.addEventListener('mouseout', (e) => {
+        const anchor = e.target.closest('[data-sb-strat-tip]');
+        if (!anchor) return;
+        if (e.relatedTarget && anchor.contains(e.relatedTarget)) return;
+        hideHoverTip();
+      });
+      this.container.addEventListener('focusin', (e) => {
+        const anchor = e.target.closest('[data-sb-strat-tip]');
+        if (!anchor) return;
+        const st = lookupStratFromAnchor(anchor);
+        if (st) showHoverTip(anchor, st, anchor.dataset.sbStratTip);
+      });
+      this.container.addEventListener('focusout', (e) => {
+        const anchor = e.target.closest('[data-sb-strat-tip]');
+        if (!anchor) return;
+        hideHoverTip();
+      });
+      this.container.addEventListener('toggle', (e) => {
+        const detDrawer = e.target.closest('[data-sb-det-drawer]');
+        if (detDrawer) {
+          const pi = parseInt(detDrawer.dataset.sbDetDrawer, 10);
+          if (detDrawer.open) this._openDetDrawers.add(pi);
+          else this._openDetDrawers.delete(pi);
+        }
+      }, true);
+      if (typeof window !== 'undefined') {
+        window.addEventListener('scroll', hideHoverTip, { passive: true });
+      }
+
       this.container.addEventListener('click', (e) => {
         const g = this.game;
+        hideHoverTip();
 
         if (e.target.closest('#btnSbWakeLock')) {
           this.toggleWakeLock();
@@ -1320,6 +1683,46 @@
             p.cp = Math.max(0, Math.min(20, (Number(p.cp) || 0) + delta));
             this._pushLog(`${p.name} ${delta > 0 ? `+${delta}` : delta} CP (now ${p.cp} CP)`);
             this._save();
+            this.render();
+          }
+          return;
+        }
+        const inspCoreBtn = e.target.closest('[data-sb-inspect-core]');
+        if (inspCoreBtn) {
+          const pi = parseInt(inspCoreBtn.dataset.sbP, 10);
+          const cid = inspCoreBtn.dataset.sbInspectCore;
+          if (pi === 0 || pi === 1) {
+            this._inspectedCoreStrat[pi] = (this._inspectedCoreStrat[pi] === cid) ? null : cid;
+            this.render();
+          }
+          return;
+        }
+        const closeCoreBtn = e.target.closest('[data-sb-close-core]');
+        if (closeCoreBtn) {
+          const pi = parseInt(closeCoreBtn.dataset.sbCloseCore, 10);
+          if (pi === 0 || pi === 1) {
+            this._inspectedCoreStrat[pi] = null;
+            this.render();
+          }
+          return;
+        }
+        const toggleDetStratBtn = e.target.closest('[data-sb-toggle-det-strat]');
+        if (toggleDetStratBtn) {
+          const key = toggleDetStratBtn.dataset.sbToggleDetStrat;
+          if (this._expandedDetStrats.has(key)) this._expandedDetStrats.delete(key);
+          else this._expandedDetStrats.add(key);
+          this.render();
+          return;
+        }
+        const jumpDetBtn = e.target.closest('[data-sb-jump-det-strat]');
+        if (jumpDetBtn) {
+          const pi = parseInt(jumpDetBtn.dataset.sbP, 10);
+          const nm = jumpDetBtn.dataset.sbJumpDetStrat;
+          const key = `${pi}::${nm}`;
+          if (pi === 0 || pi === 1) {
+            this._openDetDrawers.add(pi);
+            if (this._expandedDetStrats.has(key)) this._expandedDetStrats.delete(key);
+            else this._expandedDetStrats.add(key);
             this.render();
           }
           return;
@@ -1789,9 +2192,17 @@
         const rawMyPrim = resolvePrimaryMission(p.forceDisposition, opp.forceDisposition);
         const rawOppPrim = resolvePrimaryMission(opp.forceDisposition, p.forceDisposition);
         const myPrim = curTwist.swapsPrimary ? rawOppPrim : rawMyPrim;
-        const detStrats = (Array.isArray(p.detachmentStratagems) && p.detachmentStratagems.length)
+        const hasRichSavedStrats = Array.isArray(p.detachmentStratagems) && p.detachmentStratagems.length > 0 && p.detachmentStratagems.some((s) => s && (s.effect || s.when || s.description));
+        const detStrats = hasRichSavedStrats
           ? p.detachmentStratagems
           : (this.getStratagemsForDetachment(p.faction, p.detachment) || []);
+        this._lastDetStrats[pi] = detStrats;
+        const inspectedCore = this._inspectedCoreStrat[pi]
+          ? QUICK_STRATS.find((s) => s.id === this._inspectedCoreStrat[pi])
+          : null;
+        const usableCoreNow = QUICK_STRATS.filter((st) => isStratUsableInPhase(st, curPhase.id, isActive, g.round));
+        const usableDetNow = detStrats.filter((st) => isStratUsableInPhase(st, curPhase.id, isActive, g.round));
+        const phaseActions = getPhaseActionsForPlayer(p, curPhase.id, isActive, g.round, myPrim);
         return `
           <article class="sb-player-card ${isActive ? 'is-turn' : ''}" style="--sb-col:${fCol};">
             <div class="sb-card-top">
@@ -1844,32 +2255,117 @@
               </button>
             </div>
 
-            <!-- Quick Core Stratagem Spend Strip -->
-            <div class="sb-strat-strip">
-              <span class="sb-mini-lbl">Quick Spend CP:</span>
-              ${QUICK_STRATS.map((st) => `
-                <button type="button" class="sb-strat-btn" data-sb-p="${pi}" data-sb-strat="${esc(st.name)}" data-sb-cost="${st.cp}" title="Spend ${st.cp} CP on ${esc(st.name)}">
-                  ${st.icon} ${esc(st.name)} <b>${st.cp}CP</b>
-                </button>
-              `).join('')}
+            <!-- Live "Usable Right Now" Phase Assistant for This Player -->
+            <div class="sb-phase-now-box ${isActive ? 'is-my-turn' : 'is-opp-turn'}">
+              <div class="sb-phase-now-head">
+                <strong>✨ Usable Now — ${esc(curPhase.label)} (${isActive ? 'Your Turn' : "Opponent's Turn"})</strong>
+                <span class="sb-phase-now-count">${usableCoreNow.length} Core${usableDetNow.length ? ` · ${usableDetNow.length} Detachment` : ''}</span>
+              </div>
+              ${phaseActions.length ? `
+                <div class="sb-phase-actions-list">
+                  ${phaseActions.map((a) => `<span class="sb-phase-act-item">${a.icon} ${esc(a.label)}</span>`).join('')}
+                </div>
+              ` : ''}
+              <div class="sb-phase-now-pills">
+                ${usableCoreNow.map((st) => {
+                  const isOpen = inspectedCore && inspectedCore.id === st.id;
+                  return `
+                    <button type="button" class="sb-now-pill is-core ${stratTurnClass(st.turn)} ${isOpen ? 'is-open' : ''}" data-sb-p="${pi}" data-sb-inspect-core="${esc(st.id)}" data-sb-core-id="${esc(st.id)}" data-sb-strat-tip="core" title="${esc(stratPlainTooltip(st))}">
+                      ${st.icon} ${esc(st.name)} <b>${st.cp}CP</b>
+                    </button>
+                  `;
+                }).join('')}
+                ${usableDetNow.map((st) => {
+                  const dKey = `${pi}::${st.name}`;
+                  const isExp = this._expandedDetStrats.has(dKey);
+                  return `
+                    <button type="button" class="sb-now-pill is-det ${stratTurnClass(st.turn)} ${isExp ? 'is-open' : ''}" data-sb-p="${pi}" data-sb-jump-det-strat="${esc(st.name)}" data-sb-det-name="${esc(st.name)}" data-sb-strat-tip="det" title="${esc(stratPlainTooltip(st))}">
+                      ⚡ ${esc(st.name)} <b>${st.cp}CP</b>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <!-- Core Stratagems Strip (Hover for Instant Preview · Tap to Read Full Rule & Spend CP) -->
+            <div class="sb-strat-section">
+              <div class="sb-strat-strip">
+                <span class="sb-mini-lbl">All Core Stratagems <span class="sb-strat-hint-inline">(hover or tap)</span>:</span>
+                ${QUICK_STRATS.map((st) => {
+                  const isOpen = inspectedCore && inspectedCore.id === st.id;
+                  const tCls = stratTurnClass(st.turn);
+                  const usableNow = isStratUsableInPhase(st, curPhase.id, isActive, g.round);
+                  return `
+                    <button type="button" class="sb-strat-btn ${tCls} ${usableNow ? 'is-usable-now' : 'is-off-phase'} ${isOpen ? 'is-open' : ''}" data-sb-p="${pi}" data-sb-inspect-core="${esc(st.id)}" data-sb-core-id="${esc(st.id)}" data-sb-strat-tip="core" aria-expanded="${isOpen ? 'true' : 'false'}" title="${esc(stratPlainTooltip(st))}">
+                      ${st.icon} ${esc(st.name)} <b>${st.cp}CP</b>${usableNow ? '<span class="sb-now-dot" title="Usable this phase">NOW</span>' : ''}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+
+              ${inspectedCore ? `
+                <div class="sb-strat-detail-card ${stratTurnClass(inspectedCore.turn)}">
+                  <div class="sb-sdc-head">
+                    <div class="sb-sdc-title-wrap">
+                      <strong>${inspectedCore.icon} ${esc(inspectedCore.name)}</strong>
+                      <span class="sb-sdc-meta">${esc(inspectedCore.turn)} · ${esc(inspectedCore.phase)}${isStratUsableInPhase(inspectedCore, curPhase.id, isActive, g.round) ? ' · ✨ USABLE NOW' : ' · (Different phase/turn)'}</span>
+                    </div>
+                    <div class="sb-sdc-actions">
+                      <button type="button" class="btn btn-xs btn-primary" data-sb-p="${pi}" data-sb-strat="${esc(inspectedCore.name)}" data-sb-cost="${inspectedCore.cp}" ${p.cp < inspectedCore.cp ? `title="Not enough CP (${p.cp} CP available)"` : ''}>
+                        ⚡ Use (${inspectedCore.cp} CP)
+                      </button>
+                      <button type="button" class="btn btn-xs" data-sb-close-core="${pi}" aria-label="Close stratagem rules">✕</button>
+                    </div>
+                  </div>
+                  <div class="sb-sdc-body">
+                    ${inspectedCore.when ? `<div><b>WHEN:</b> ${formatStratProse(inspectedCore.when)}</div>` : ''}
+                    ${inspectedCore.target ? `<div><b>TARGET:</b> ${formatStratProse(inspectedCore.target)}</div>` : ''}
+                    ${inspectedCore.effect ? `<div><b>EFFECT:</b> ${formatStratProse(inspectedCore.effect)}</div>` : ''}
+                    ${inspectedCore.restrictions ? `<div class="sb-sdc-restr"><b>RESTRICTIONS:</b> ${formatStratProse(inspectedCore.restrictions)}</div>` : ''}
+                  </div>
+                </div>
+              ` : ''}
             </div>
 
             ${detStrats.length ? `
-              <details class="sb-det-strats-drawer">
+              <details class="sb-det-strats-drawer" data-sb-det-drawer="${pi}" ${this._openDetDrawers.has(pi) ? 'open' : ''}>
                 <summary>
-                  <span>⚡ ${esc(p.detachment || p.faction)} Stratagems (${detStrats.length})</span>
-                  <span class="w40k-drawer-meta">Tap to spend CP &amp; read rules ▾</span>
+                  <span>⚡ ${esc(p.detachment || p.faction)} Stratagems (${detStrats.length}${usableDetNow.length ? ` · <em class="sb-det-now-cnt">${usableDetNow.length} usable now</em>` : ''})</span>
+                  <span class="w40k-drawer-meta">Hover or tap to read rules &amp; spend CP ▾</span>
                 </summary>
                 <div class="sb-det-strat-grid">
-                  ${detStrats.map((st) => `
-                    <div class="sb-det-strat-row">
-                      <button type="button" class="sb-strat-btn sb-det-strat-btn" data-sb-p="${pi}" data-sb-strat="${esc(st.name)}" data-sb-cost="${st.cp}" title="${esc(st.description || st.name)}">
-                        ⚡ ${esc(st.name)} <b>${st.cp}CP</b>
-                      </button>
-                      ${st.phase ? `<span class="sb-det-strat-phase">${esc(st.phase)}</span>` : ''}
-                      ${st.description ? `<div class="sb-det-strat-desc">${esc(st.description.length > 155 ? st.description.slice(0, 154) + '…' : st.description)}</div>` : ''}
-                    </div>
-                  `).join('')}
+                  ${detStrats.map((st) => {
+                    const dKey = `${pi}::${st.name}`;
+                    const isExp = this._expandedDetStrats.has(dKey);
+                    const tCls = stratTurnClass(st.turn);
+                    const usableNow = isStratUsableInPhase(st, curPhase.id, isActive, g.round);
+                    const effRaw = String(st.effect || st.description || '').replace(/\s+/g, ' ').trim();
+                    const previewTxt = effRaw.length > 135 ? `${effRaw.slice(0, 134)}…` : effRaw;
+                    const metaTxt = [st.turn, st.phase].filter(Boolean).join(' · ');
+                    return `
+                      <div class="sb-det-strat-row ${tCls} ${usableNow ? 'is-usable-now' : 'is-off-phase'} ${isExp ? 'is-expanded' : ''}" data-sb-p="${pi}" data-sb-det-name="${esc(st.name)}" data-sb-strat-tip="det" title="${esc(stratPlainTooltip(st))}">
+                        <div class="sb-det-strat-top">
+                          <button type="button" class="sb-det-strat-title-btn" data-sb-toggle-det-strat="${esc(dKey)}" aria-expanded="${isExp ? 'true' : 'false'}">
+                            <span class="sb-det-strat-name">${esc(st.name)}</span>
+                            ${usableNow ? '<span class="sb-now-dot">NOW</span>' : ''}
+                            <span class="sb-det-strat-chev">${isExp ? '▴ Hide' : '▾ Rules'}</span>
+                          </button>
+                          <button type="button" class="sb-strat-btn sb-det-strat-use-btn" data-sb-p="${pi}" data-sb-strat="${esc(st.name)}" data-sb-cost="${st.cp}" title="Spend ${st.cp} CP on ${esc(st.name)}">
+                            ⚡ −<b>${st.cp}CP</b>
+                          </button>
+                        </div>
+                        ${metaTxt ? `<span class="sb-det-strat-phase">${esc(metaTxt)}</span>` : ''}
+                        ${isExp ? `
+                          <div class="sb-det-strat-full">
+                            ${st.when ? `<div><b>WHEN:</b> ${formatStratProse(st.when)}</div>` : ''}
+                            ${st.target ? `<div><b>TARGET:</b> ${formatStratProse(st.target)}</div>` : ''}
+                            ${(st.effect || st.description) ? `<div><b>EFFECT:</b> ${formatStratProse(st.effect || st.description)}</div>` : ''}
+                            ${st.restrictions ? `<div class="sb-sdc-restr"><b>RESTRICTIONS:</b> ${formatStratProse(st.restrictions)}</div>` : ''}
+                          </div>
+                        ` : (previewTxt ? `<div class="sb-det-strat-desc">${esc(previewTxt)}</div>` : '')}
+                      </div>
+                    `;
+                  }).join('')}
                 </div>
               </details>
             ` : ''}
@@ -2184,7 +2680,22 @@
             </div>
           </div>
           <div class="sb-phase-tip">
-            <strong>${esc(g.players[g.activePlayer].name)} · Round ${g.round} · ${esc(curPhase.label)} Phase:</strong> ${esc(curPhase.tip)}
+            <div><strong>${esc(g.players[g.activePlayer].name)} · Round ${g.round} · ${esc(curPhase.label)} Phase:</strong> ${esc(curPhase.tip)}</div>
+            ${(() => {
+              const pAct = g.players[g.activePlayer];
+              const pOpp = g.players[1 - g.activePlayer];
+              const getDetFor = (pl) => (Array.isArray(pl.detachmentStratagems) && pl.detachmentStratagems.some((s) => s && (s.effect || s.when || s.description)))
+                ? pl.detachmentStratagems
+                : (this.getStratagemsForDetachment(pl.faction, pl.detachment) || []);
+              const listNames = (pl, isMyTurn) => {
+                const c = QUICK_STRATS.filter((s) => isStratUsableInPhase(s, curPhase.id, isMyTurn, g.round)).map((s) => s.name);
+                const d = getDetFor(pl).filter((s) => isStratUsableInPhase(s, curPhase.id, isMyTurn, g.round)).map((s) => s.name);
+                return [...c, ...d];
+              };
+              const actList = listNames(pAct, true);
+              const oppList = listNames(pOpp, false);
+              return `<div class="sb-phase-tip-strats"><span><strong>${esc(pAct.name)} (Active):</strong> ${esc(actList.join(', ') || 'None')}</span> · <span><strong>${esc(pOpp.name)} (Reactive):</strong> ${esc(oppList.join(', ') || 'None')}</span></div>`;
+            })()}
           </div>
 
           <!-- Player 1 vs Player 2 Scoreboard Grid -->
@@ -2261,6 +2772,8 @@
     PRIMARY_MISSIONS,
     SECONDARY_DECK,
     QUICK_STRATS,
+    isStratUsableInPhase,
+    getPhaseActionsForPlayer,
     CLOCK_PRESETS,
     TOURNAMENT_FORMATS,
     getPlayerClockDisplay,
