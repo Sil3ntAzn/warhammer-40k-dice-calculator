@@ -9708,6 +9708,7 @@ html, body {
 }
 @media (max-width: 600px) {
   .sb-tour-create-row { flex-direction: column; align-items: stretch; }
+  .sb-tour-create-row .sb-tour-inp { flex: 0 0 auto; width: 100%; }
   .sb-tour-create-row .sb-clock-sel,
   .sb-tour-create-row .btn { width: 100%; max-width: 100%; justify-content: center; }
 }

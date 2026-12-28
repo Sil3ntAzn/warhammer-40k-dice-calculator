@@ -1169,7 +1169,13 @@
       // Plot bubbles (size = Top 4 finishes) with collision-free label placement
       const maxT4 = Math.max(1, ...active.map((r) => r.top4s));
       this.matrixPoints = [];
-      const placedLabels = [];
+      // Reserve the 4 quadrant corner label boxes so bubble labels never collide with them on mobile or desktop
+      const placedLabels = [
+        { x1: pad.l, y1: pad.t, x2: pad.l + 115, y2: pad.t + 22 },
+        { x1: pad.l + plotW - 125, y1: pad.t, x2: pad.l + plotW, y2: pad.t + 22 },
+        { x1: pad.l, y1: pad.t + plotH - 20, x2: pad.l + 95, y2: pad.t + plotH },
+        { x1: pad.l + plotW - 125, y1: pad.t + plotH - 20, x2: pad.l + plotW, y2: pad.t + plotH }
+      ];
       const shortLabelFor = (fac) => fac
         .replace('Adeptus ', '')
         .replace('Adepta ', '')
@@ -1216,7 +1222,6 @@
       );
 
       for (const pt of labelOrder) {
-        if (!pt.isSel && pt.rad < 10.5 && pt.row.playShare < avgPlay * 1.15 && Math.abs(pt.row.activeWinRate - 50) < 5.5) continue;
         const lbl = shortLabelFor(pt.row.faction);
         ctx.font = `${pt.isSel ? '700' : '600'} 10px system-ui, sans-serif`;
         const tw = ctx.measureText(lbl).width;

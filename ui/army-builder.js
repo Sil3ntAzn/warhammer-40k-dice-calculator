@@ -4219,7 +4219,7 @@
             </div>
             <div class="ff-kpi" title="GT list points recalculated using current Dec 2026 MFM points">
               <span class="ff-kpi-lbl">Points &amp; Units</span>
-              <strong class="ff-kpi-val">${diff.mySummary.totalPts} <small>vs</small> ${diff.gtSummary.totalPts}</strong>
+              <strong class="ff-kpi-val">${diff.mySummary.totalPts.toLocaleString()} <small>vs</small> ${diff.gtSummary.totalPts.toLocaleString()}</strong>
               <span class="ff-kpi-sub">${diff.mySummary.unitCount} units (${diff.mySummary.totalModels}m) vs ${diff.gtSummary.unitCount} (${diff.gtSummary.totalModels}m)</span>
             </div>
             <div class="ff-kpi">
@@ -4339,7 +4339,7 @@
           ${rec && rec.recommendations.length ? `
             <div class="bf-rec-box">
               <div class="bf-rec-head">
-                <strong>🧠 Smart Upgrade Recommender · Fix ${esc(rec.focusLabel)} (Under ${rec.budgetCap} pts${rec.usingFallbackBudget ? ' · swap suggestion' : ' remaining'})</strong>
+                <strong>🧠 Smart Upgrade Recommender · Fix ${esc(rec.focusLabel)} (Under ${rec.budgetCap.toLocaleString()} pts${rec.usingFallbackBudget ? ' · swap suggestion' : ' remaining'})</strong>
               </div>
               <div class="bf-rec-grid">
                 ${rec.recommendations.map((r) => `
