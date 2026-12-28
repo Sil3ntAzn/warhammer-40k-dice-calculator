@@ -4904,6 +4904,13 @@ test('57. v4.7.4 Engagement Range [BLAST] Lockout & Special-Ability Exceptions (
   const mirRep = SCOREBOARD.formatMatchReportText(mirGame);
   const mirMatches = mirRep.match(/Gather Intel \(Mirrored\)/g) || [];
   assert.equal(mirMatches.length, 2, 'Mirrored World twist must sync BOTH players to the shared Primary Mission in match reports');
+
+  // 10. v4.7.7 Regression Guards: Tabletop Map preserves canvas on pointerdown drag + sw.js avoids ?t= cache bloat
+  const mapSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'tabletop-map.js'), 'utf8');
+  const pdBlock = mapSrc.slice(mapSrc.indexOf("canvas.addEventListener('pointerdown'"), mapSrc.indexOf("canvas.addEventListener('pointermove'"));
+  assert.ok(pdBlock.includes('this.draw()') && !pdBlock.includes('this.render()'), 'Tabletop Map pointerdown must call this.draw() instead of this.render() so pointer capture is not destroyed mid-drag');
+  const swSrc2 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  assert.ok(swSrc2.includes("url.searchParams.has('t')") && swSrc2.includes('canonicalKey'), 'sw.js must bypass cache writes on ?t= live polls and normalize asset cache keys to prevent phone cache bloat');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

@@ -4,7 +4,7 @@
  * - Core app shell (HTML/CSS/JS/data): Network-First with cache fallback so updates apply immediately when online AND run 100% offline on phones!
  * - HD-2D PNG sprites & icons: Cache-First so 565 sprites load instantaneously on mobile after first view.
  */
-const CACHE_NAME = 'w40k-arena-hd2d-v476-sync-202612280925';
+const CACHE_NAME = 'w40k-arena-hd2d-v477-sync-202612280940';
 
 const CORE_ASSETS = [
   './',
@@ -104,16 +104,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Core scripts & CSS: Network-first (revalidating HTTP cache) with offline cache fallback
+  // Background live-update checks (?t=timestamp) bypass Cache Storage writes so repeated phone re-opens never bloat storage!
+  if (url.searchParams.has('t') || url.searchParams.has('_cb')) {
+    event.respondWith(
+      fetch(req, { cache: 'no-store' }).catch(() => caches.match(url.origin + url.pathname))
+    );
+    return;
+  }
+
+  // Core scripts & CSS: Network-first (revalidating HTTP cache) stored under canonical path key (no duplicate ?v= bloat)
+  const canonicalKey = url.origin + url.pathname;
   event.respondWith(
     fetch(req, { cache: 'no-cache' })
       .then((resp) => {
         if (resp && resp.ok) {
           const copy = resp.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+          caches.open(CACHE_NAME).then((cache) => cache.put(canonicalKey, copy)).catch(() => {});
         }
         return resp;
       })
-      .catch(() => caches.match(req, { ignoreSearch: true }))
+      .catch(() => caches.match(canonicalKey).then((r) => r || caches.match(req, { ignoreSearch: true })))
   );
 });

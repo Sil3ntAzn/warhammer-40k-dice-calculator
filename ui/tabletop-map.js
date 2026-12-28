@@ -557,8 +557,11 @@
         if (hit && !this.rulerMode && !e.shiftKey) {
           this.selectedId = hit.id;
           this._draggingId = hit.id;
-          if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
-          this.render();
+          if (canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ } }
+          // Avoid rebuilding innerHTML here — destroying the active canvas severs pointer capture mid-drag!
+          this.draw();
+          const coordEl = this.container && this.container.querySelector('#mapSelectedReadout');
+          if (coordEl) coordEl.textContent = this._formatSelectedReadout(hit);
           return;
         }
         // Interactive Inch-Measure Ruler: active in Ruler Mode, Shift-drag, or dragging anywhere on empty board!
@@ -567,7 +570,7 @@
         const sy = Math.round(by * 2) / 2;
         this._measuring = true;
         this.ruler = { x1: sx, y1: sy, x2: sx, y2: sy, fromLabel: hit ? hit.label : '', toLabel: '' };
-        if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
+        if (canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ } }
         this.draw();
       });
 
