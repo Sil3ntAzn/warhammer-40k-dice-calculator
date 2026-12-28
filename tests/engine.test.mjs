@@ -4534,6 +4534,7 @@ test('54. v4.4.0 Split-Fire Optimizer, Map Turn-1 Movement+Charge Threat Rings &
   assert.ok(sbSrc.includes('(hover: hover) and (pointer: fine)'), 'Scoreboard hover popover must skip touch-only phones so floating tooltips never stick on mobile');
   assert.ok(!cssSrc.includes('font-size: 14px !important;'), 'Mobile Meta selects must use 16px (not 14px) to prevent iOS Safari forced page zoom');
   assert.ok(sbSrc.includes('sb-mobile-hud') && sbSrc.includes('data-sb-mob-focus') && cssSrc.includes('sb-vp-mob-totals'), 'Scoreboard must include sticky mobile HUD, 1-tap player focus switcher, and stacked mobile VP cards');
+  assert.ok(sbSrc.includes("e.key !== 'Enter'") && sbSrc.includes('data-tour-col="opp"') && bfSrc.includes('bf-brief-table'), 'Scoreboard Enter-key submit and stacked mobile Tournament Pack & Opponent Briefing cards must be wired');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

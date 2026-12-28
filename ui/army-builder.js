@@ -2757,6 +2757,12 @@
           this.subTab = 'codexes';
           this.render();
           this.onToast('🛡️ Choose any of all 29 armies below to muster a new roster!');
+          requestAnimationFrame(() => {
+            const pick = this.container && this.container.querySelector('.bf-new-army-banner, .bf-codex-grid');
+            if (pick && typeof pick.scrollIntoView === 'function') {
+              pick.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          });
           return;
         }
 
@@ -3988,17 +3994,17 @@
             </div>
           ` : `<div class="bf-audit-note ok">✅ Clean straightforward datasheet army — zero hidden Fights First / Lone Op / Infiltrate gotchas!</div>`}
           <div class="bench-table-wrap">
-            <table class="bench-table">
+            <table class="bench-table bf-brief-table">
               <thead><tr><th>Unit</th><th>Move</th><th>Shoot Threat (M+Gun)</th><th>Max Charge (M+12")</th><th>Save / Inv</th><th>Total OC</th></tr></thead>
               <tbody>
                 ${br.threatTable.map((r) => `
                   <tr>
-                    <td><strong>${r.models}× ${esc(r.name)}</strong></td>
-                    <td class="mono">${r.moveIn}"</td>
-                    <td class="mono">${r.shootThreatIn ? `${r.shootThreatIn}"${r.hasAssault ? ' (+Adv)' : ''}` : 'Melee Only'}</td>
-                    <td class="mono">${r.chargeThreatIn}"</td>
-                    <td class="mono">${esc(r.sv)} / ${esc(r.inv)}</td>
-                    <td class="mono"><strong>${r.oc}</strong></td>
+                    <td data-br-col="unit"><strong>${r.models}× ${esc(r.name)}</strong></td>
+                    <td data-br-col="stat" data-br-lbl="Move" class="mono">${r.moveIn}"</td>
+                    <td data-br-col="stat" data-br-lbl="Shoot" class="mono">${r.shootThreatIn ? `${r.shootThreatIn}"${r.hasAssault ? ' +Adv' : ''}` : 'Melee'}</td>
+                    <td data-br-col="stat" data-br-lbl="Charge" class="mono">${r.chargeThreatIn}"</td>
+                    <td data-br-col="stat" data-br-lbl="Sv/Inv" class="mono">${esc(r.sv)}/${esc(r.inv)}</td>
+                    <td data-br-col="stat" data-br-lbl="OC" class="mono"><strong>${r.oc}</strong></td>
                   </tr>
                 `).join('')}
               </tbody>

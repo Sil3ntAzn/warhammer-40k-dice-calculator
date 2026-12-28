@@ -10779,6 +10779,117 @@ html, body {
     font-size: 14.5px;
     font-weight: 900;
   }
+
+  /* Stacked Zero-Overflow Phone Active Tournament Pack Round Cards */
+  .sb-tour-table,
+  .sb-tour-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+  .sb-tour-table thead { display: none; }
+  .sb-tour-table tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px 8px;
+    padding: 9px 10px;
+    border-radius: 9px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .sb-tour-table tbody td { padding: 0; border: none; min-width: 0; }
+  .sb-tour-mob-lbl {
+    display: block;
+    font-size: 9.8px;
+    font-weight: 850;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    margin-bottom: 3px;
+  }
+  .sb-tour-mob-imp-txt { display: inline; }
+  .sb-tour-table td[data-tour-col="rd"] {
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+    align-items: center;
+    font-size: 14px;
+    color: var(--primary);
+  }
+  .sb-tour-table td[data-tour-col="result"] {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+  }
+  .sb-tour-table td[data-tour-col="opp"] { grid-column: 1 / -1; }
+  .sb-tour-table td[data-tour-col="myvp"] { grid-column: 1; }
+  .sb-tour-table td[data-tour-col="oppvp"] { grid-column: 2; }
+  .sb-tour-table td[data-tour-col="mission"] { grid-column: 1 / -1; }
+  .sb-tour-table td[data-tour-col="notes"] { grid-column: 1 / -1; }
+  .sb-tour-table td[data-tour-col="import"] { grid-column: 1 / -1; }
+  .sb-tour-table td[data-tour-col="import"] button { width: 100%; justify-content: center; min-height: 34px; }
+  .sb-tour-table .sb-tour-cell-inp,
+  .sb-tour-table .sb-tour-num-inp {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  /* Stacked Zero-Overflow Phone Opponent Briefing Threat Cards */
+  .bf-brief-table,
+  .bf-brief-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+  }
+  .bf-brief-table thead { display: none; }
+  .bf-brief-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px 4px;
+    padding: 8px 9px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .bf-brief-table tbody td { padding: 0; border: none; min-width: 0; }
+  .bf-brief-table td[data-br-col="unit"] {
+    grid-column: 1 / -1;
+    font-size: 12.2px;
+    padding-bottom: 4px;
+    border-bottom: 1px dashed var(--border);
+  }
+  .bf-brief-table td[data-br-col="stat"] {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    font-size: 11px;
+    gap: 2px;
+  }
+  .bf-brief-table td[data-br-col="stat"]::before {
+    content: attr(data-br-lbl);
+    font-family: var(--font-sans);
+    font-size: 9px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+}
+.sb-tour-mob-lbl,
+.sb-tour-mob-imp-txt { display: none; }
+@media (max-width: 680px) {
+  .sb-tour-mob-lbl { display: block; }
+  .sb-tour-mob-imp-txt { display: inline; }
 }
 
 .bf-print-sheet { display: none; }

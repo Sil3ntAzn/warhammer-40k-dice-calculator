@@ -1588,6 +1588,25 @@
         }, true);
       }
 
+      this.container.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        const bsInp = e.target.closest('.sb-bs-inp');
+        if (bsInp && bsInp.id) {
+          const m = bsInp.id.match(/^inpSbBs(\d)$/);
+          if (m) {
+            e.preventDefault();
+            const btn = this.container.querySelector(`[data-sb-add-bs="${m[1]}"]`);
+            if (btn) btn.click();
+          }
+          return;
+        }
+        if (e.target.id === 'inpSbTourName') {
+          e.preventDefault();
+          const btn = this.container.querySelector('#btnSbCreateTournament');
+          if (btn) btn.click();
+        }
+      });
+
       this.container.addEventListener('click', (e) => {
         const g = this.game;
         hideHoverTip();
@@ -2579,14 +2598,14 @@
                       const cls = out === 'WIN' ? 'great' : (out === 'DRAW' ? 'ok' : (out === 'LOSS' ? 'low' : ''));
                       return `
                         <tr>
-                          <td class="mono"><strong>R${r.round}</strong></td>
-                          <td><input type="text" class="sb-tour-cell-inp" value="${esc(r.oppFaction)}" placeholder="e.g. Orks" data-sb-tour-rd="${rIdx}" data-sb-tour-field="oppFaction" aria-label="Round ${r.round} Opponent Faction" /></td>
-                          <td><input type="number" class="sb-tour-num-inp" min="0" max="100" value="${r.myVp}" data-sb-tour-rd="${rIdx}" data-sb-tour-field="myVp" aria-label="Round ${r.round} My VP" /></td>
-                          <td><input type="number" class="sb-tour-num-inp" min="0" max="100" value="${r.oppVp}" data-sb-tour-rd="${rIdx}" data-sb-tour-field="oppVp" aria-label="Round ${r.round} Opponent VP" /></td>
-                          <td><input type="text" class="sb-tour-cell-inp" value="${esc(r.mission)}" placeholder="Mission / Layout" data-sb-tour-rd="${rIdx}" data-sb-tour-field="mission" aria-label="Round ${r.round} Mission" /></td>
-                          <td><input type="text" class="sb-tour-cell-inp" value="${esc(r.notes)}" placeholder="Key swing / takeaway…" data-sb-tour-rd="${rIdx}" data-sb-tour-field="notes" aria-label="Round ${r.round} Notes" /></td>
-                          <td><button type="button" class="bench-eff-pill ${cls}" style="cursor:pointer;" data-sb-tour-played-rd="${rIdx}" title="Click to toggle played/unplayed">${out}</button></td>
-                          <td><button type="button" class="btn btn-xs" data-sb-tour-import-rd="${rIdx}" title="Pull Live Scoreboard into Round ${r.round}">📥</button></td>
+                          <td data-tour-col="rd" class="mono"><strong>R${r.round}</strong></td>
+                          <td data-tour-col="opp"><span class="sb-tour-mob-lbl">Opponent</span><input type="text" class="sb-tour-cell-inp" value="${esc(r.oppFaction)}" placeholder="e.g. Orks" data-sb-tour-rd="${rIdx}" data-sb-tour-field="oppFaction" aria-label="Round ${r.round} Opponent Faction" /></td>
+                          <td data-tour-col="myvp"><span class="sb-tour-mob-lbl">My VP</span><input type="number" class="sb-tour-num-inp" min="0" max="100" value="${r.myVp}" data-sb-tour-rd="${rIdx}" data-sb-tour-field="myVp" aria-label="Round ${r.round} My VP" /></td>
+                          <td data-tour-col="oppvp"><span class="sb-tour-mob-lbl">Opp VP</span><input type="number" class="sb-tour-num-inp" min="0" max="100" value="${r.oppVp}" data-sb-tour-rd="${rIdx}" data-sb-tour-field="oppVp" aria-label="Round ${r.round} Opponent VP" /></td>
+                          <td data-tour-col="mission"><span class="sb-tour-mob-lbl">Mission</span><input type="text" class="sb-tour-cell-inp" value="${esc(r.mission)}" placeholder="Mission / Layout" data-sb-tour-rd="${rIdx}" data-sb-tour-field="mission" aria-label="Round ${r.round} Mission" /></td>
+                          <td data-tour-col="notes"><span class="sb-tour-mob-lbl">Notes</span><input type="text" class="sb-tour-cell-inp" value="${esc(r.notes)}" placeholder="Key swing / takeaway…" data-sb-tour-rd="${rIdx}" data-sb-tour-field="notes" aria-label="Round ${r.round} Notes" /></td>
+                          <td data-tour-col="result"><button type="button" class="bench-eff-pill ${cls}" style="cursor:pointer;" data-sb-tour-played-rd="${rIdx}" title="Click to toggle played/unplayed">${out}</button></td>
+                          <td data-tour-col="import"><button type="button" class="btn btn-xs" data-sb-tour-import-rd="${rIdx}" title="Pull Live Scoreboard into Round ${r.round}">📥<span class="sb-tour-mob-imp-txt"> Pull</span></button></td>
                         </tr>
                       `;
                     }).join('')}
