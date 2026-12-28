@@ -11145,3 +11145,219 @@ html, body {
   .ps-strat-txt { font-size: 9.5px; color: #1e293b; }
   .ps-foot { margin-top: 10px; padding-top: 5px; border-top: 1px solid #cbd5e1; font-size: 9.5px; color: #64748b; text-align: center; }
 }
+
+/* =========================================================================
+ * v4.6.0 — LIVE GW ERRATA FEED, AUTO-DIFF CHANGELOG & DAY-0 RULE OVERRIDES
+ * ========================================================================= */
+.errata-live-wrap { display: flex; flex-direction: column; gap: 12px; }
+.errata-status-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.errata-stat-card {
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--success);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.errata-stat-card.accent-gold { border-top-color: var(--primary); }
+.errata-stat-card.accent-sky { border-top-color: var(--info); }
+.errata-stat-label {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.errata-stat-val {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 850;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.errata-stat-sub {
+  font-size: 10.5px;
+  color: var(--muted);
+  line-height: 1.32;
+}
+.errata-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--bg);
+  border: 1px solid var(--brass-dim);
+  border-left: 3px solid var(--success);
+}
+.errata-section-box {
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.errata-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.errata-section-head strong { font-size: 13px; color: var(--fg); }
+.errata-diff-entry {
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.errata-diff-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.errata-diff-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.errata-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--fg);
+}
+.errata-chip.buff { border-color: rgba(34, 197, 94, 0.45); color: var(--success); background: rgba(34, 197, 94, 0.1); }
+.errata-chip.nerf { border-color: rgba(239, 68, 68, 0.45); color: var(--danger); background: rgba(239, 68, 68, 0.1); }
+.errata-chip.stat { border-color: rgba(234, 179, 8, 0.45); color: var(--primary); background: rgba(234, 179, 8, 0.1); }
+.errata-chip.gw { border-color: rgba(56, 189, 248, 0.45); color: var(--info); background: rgba(56, 189, 248, 0.1); }
+.errata-docs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.errata-doc-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  text-decoration: none;
+  color: var(--fg);
+  min-width: 0;
+  transition: border-color 0.15s ease;
+}
+.errata-doc-card:hover { border-color: var(--primary); }
+.errata-doc-card.cat-core { border-left: 3px solid var(--primary); }
+.errata-doc-card.cat-faction { border-left: 3px solid var(--info); }
+.errata-doc-card.cat-event { border-left: 3px solid var(--success); }
+.errata-doc-info { min-width: 0; flex: 1; }
+.errata-doc-title {
+  font-size: 11.8px;
+  font-weight: 750;
+  color: var(--fg);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.errata-doc-meta {
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+  color: var(--muted);
+  margin-top: 2px;
+}
+.errata-doc-ver {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  background: rgba(234, 179, 8, 0.16);
+  color: var(--primary);
+  margin-right: 4px;
+}
+.errata-dials-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.errata-dial-card {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.errata-dial-card.is-custom {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px rgba(234, 179, 8, 0.25);
+}
+.errata-dial-card label {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--fg);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.errata-dial-card select {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 12px;
+}
+.errata-dial-hint {
+  font-size: 10.5px;
+  color: var(--muted);
+  line-height: 1.32;
+}
+.rules-override-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  margin-left: 3px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 900;
+  background: var(--primary);
+  color: #0b0f17;
+}
+@media (max-width: 768px) {
+  .errata-status-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .errata-docs-grid,
+  .errata-dials-grid { grid-template-columns: 1fr; }
+  .errata-dial-card select { font-size: 16px; }
+}

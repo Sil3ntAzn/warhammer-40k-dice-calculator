@@ -1,7 +1,15 @@
 {
-  "wahapediaDate": "2026-12-25",
-  "wahapediaTimestamp": "2026-12-25 11:57:40",
-  "lastSyncedUtc": "2026-12-26T05:20:23Z",
+  "wahapediaDate": "2026-12-28",
+  "wahapediaTimestamp": "2026-12-28 02:05:25",
+  "lastSyncedUtc": "2026-12-28T05:49:25Z",
+  "dataslateLabel": "11th Ed Live Errata (Dec 2026 \u00b7 MFM v1.4)",
+  "mfmVersion": "v1.4",
+  "latestGwDate": "2026-12-14",
+  "latestGwDocTitle": "Universal Rules Updates",
+  "gwDownloadsHash": "d54a655a8b8a",
+  "officialDocsCount": 26,
+  "errataSourcesCount": 38,
+  "latestChangelogSummary": "17 statline erratas \u00b7 2 weapon erratas \u00b7 8 stratagem updates \u00b7 +1 enhancement",
   "totalUnits": 1006,
   "totalFactions": 29,
   "totalDetachments": 256,
@@ -21,5 +29,6 @@
     "twistCards": 6,
     "deployments": 6
   },
-  "sourceUrl": "https://wahapedia.ru/wh40k11ed/"
+  "sourceUrl": "https://wahapedia.ru/wh40k11ed/",
+  "gwDownloadsUrl": "https://www.warhammer-community.com/en-gb/downloads/warhammer-40000/"
 }

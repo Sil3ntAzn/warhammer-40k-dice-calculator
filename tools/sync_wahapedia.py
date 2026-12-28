@@ -13,6 +13,7 @@ Usage:
 import argparse
 import csv
 from datetime import datetime, timezone
+import hashlib
 import html
 import json
 import os
@@ -30,9 +31,12 @@ DEFAULT_CACHE = os.path.join(tempfile.gettempdir(), "waha11_cache")
 OUT_ROSTER_JS = os.path.join(PROJECT_DIR, "data", "datasheets-roster-11th.js")
 OUT_ENH_JS = os.path.join(PROJECT_DIR, "data", "enhancements-roster-11th.js")
 OUT_CODEX_JS = os.path.join(PROJECT_DIR, "data", "codex-11th.js")
+OUT_ERRATA_JS = os.path.join(PROJECT_DIR, "data", "errata-live-11th.js")
 OUT_SYNC_META = os.path.join(PROJECT_DIR, "data", "sync-meta.json")
 SW_JS_PATH = os.path.join(PROJECT_DIR, "sw.js")
 WAHA_BASE_URL = "https://wahapedia.ru/wh40k11ed/"
+GW_DOWNLOADS_API = "https://www.warhammer-community.com/api/search/downloads/"
+GW_ASSETS_BASE = "https://assets.warhammer-community.com/"
 
 CSV_FILES = [
     "Last_update.csv",
@@ -150,6 +154,386 @@ def load_existing_sync_meta():
         return {}
 
 
+def parse_dmy_to_iso(raw_date):
+    """Convert '09/12/2026' or '09.12.2026 0:00:00' to '2026-12-09' (or '' if invalid/0001)."""
+    s = (raw_date or "").strip()
+    if not s or "0001" in s:
+        return ""
+    m = re.match(r"^(\d{2})[./-](\d{2})[./-](\d{4})", s)
+    if m:
+        dd, mm, yyyy = m.group(1), m.group(2), m.group(3)
+        if int(yyyy) >= 2020:
+            return f"{yyyy}-{mm}-{dd}"
+    m2 = re.match(r"^(\d{4})-(\d{2})-(\d{2})", s)
+    return m2.group(0) if m2 else ""
+
+
+def format_month_year_from_iso(iso_str):
+    months = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", str(iso_str or ""))
+    if not m:
+        return "Dec 2026"
+    mi = max(1, min(12, int(m.group(2))))
+    return f"{months[mi]} {m.group(1)}"
+
+
+def fetch_gw_official_downloads():
+    """Fetch official Games Workshop Warhammer 40,000 Downloads/Errata/Faction Packs JSON (no CAPTCHA/auth)."""
+    payload = json.dumps({
+        "index": "downloads_v2",
+        "searchTerm": "",
+        "gameSystem": "warhammer-40000",
+        "language": "english",
+        "category": "",
+        "collections": [],
+        "period": "",
+        "sortBy": "date_desc",
+        "page": 0,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        GW_DOWNLOADS_API,
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "Mozilla/5.0 (compatible; W40K-Dice-Arena-AutoSync/1.0)",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=18) as resp:
+        raw = json.loads(resp.read().decode("utf-8", errors="replace"))
+    hits = raw.get("hits") or []
+    docs = []
+    seen_slugs = set()
+    for h in hits:
+        info = h.get("id") if isinstance(h.get("id"), dict) else {}
+        title = strip_html(h.get("title") or info.get("title") or "")
+        file_name = (info.get("file") or "").strip()
+        if not title or not file_name:
+            continue
+        cats = [str(c).lower() for c in (h.get("download_categories") or [])]
+        # Skip pure terrain footprints, assembly instructions, and Legends packs from primary rules/errata feed
+        if any(c in ("terrain-area-footprints", "miscellaneous", "legends") for c in cats):
+            continue
+        slug = (info.get("slug") or slugify(title)).strip()
+        if slug in seen_slugs:
+            continue
+        seen_slugs.add(slug)
+        if "core-rules-and-key-downloads" in cats or any(k in title.lower() for k in ("core rules", "balance dataslate", "universal rules", "munitorum", "errata", "commentary", "faq")):
+            cat_norm = "core"
+        elif "faction-packs" in cats or "faction pack" in title.lower():
+            cat_norm = "faction-pack"
+        elif "event-companions" in cats or "companion" in title.lower():
+            cat_norm = "event"
+        else:
+            cat_norm = "other"
+        upd_raw = info.get("last_updated") or info.get("created_at") or ""
+        upd_iso = parse_dmy_to_iso(upd_raw)
+        docs.append({
+            "slug": slug,
+            "title": title,
+            "category": cat_norm,
+            "updated": upd_iso or upd_raw,
+            "fileSize": (info.get("file_size") or "").strip(),
+            "isNew": bool(info.get("new")),
+            "file": file_name,
+            "url": GW_ASSETS_BASE + file_name,
+        })
+    cat_order = {"core": 0, "event": 1, "faction-pack": 2, "other": 3}
+    docs.sort(key=lambda d: (cat_order.get(d["category"], 9), -(int(d["updated"].replace("-", "")) if re.match(r"^\d{4}-\d{2}-\d{2}$", d["updated"]) else 0), d["title"].lower()))
+    sig_str = "|".join(f"{d['slug']}:{d['updated']}:{d['file']}" for d in sorted(docs, key=lambda x: x["slug"]))
+    gw_hash = hashlib.sha256(sig_str.encode("utf-8")).hexdigest()[:12] if docs else ""
+    return docs, gw_hash
+
+
+def extract_errata_sources(sources_map, gw_docs):
+    """Merge Wahapedia Source.csv version numbers & errata dates with Official GW Downloads PDF links."""
+    gw_by_file = {d["file"]: d for d in (gw_docs or []) if d.get("file")}
+    gw_by_norm = {re.sub(r"[^a-z0-9]+", "", d["title"].lower()): d for d in (gw_docs or [])}
+    sources_out = []
+    mfm_version = ""
+    dataslate_ver = ""
+    for _, r in sources_map.items():
+        name = norm_faction(strip_html(r.get("name") or ""))
+        stype = strip_html(r.get("type") or "")
+        ed = str(r.get("edition") or "").strip()
+        ver = str(r.get("version") or "").strip()
+        err_iso = parse_dmy_to_iso(r.get("errata_date") or "")
+        link = (r.get("errata_link") or "").strip()
+        if not name or "legend" in name.lower() or "boarding" in name.lower() or "500 worlds" in name.lower():
+            continue
+        if "munitorum field manual" in name.lower() and ver:
+            mfm_version = f"v{ver}" if not ver.lower().startswith("v") else ver
+        if "balance dataslate" in name.lower() and ver:
+            dataslate_ver = f"v{ver}" if not ver.lower().startswith("v") else ver
+        if ed != "11" and "balance dataslate" not in name.lower():
+            continue
+        # Attach Source.csv version number onto matching GW Download doc!
+        if ver:
+            link_fn = link.rsplit("/", 1)[-1] if "/" in link else ""
+            matched_gw = gw_by_file.get(link_fn)
+            if not matched_gw:
+                matched_gw = gw_by_norm.get(re.sub(r"[^a-z0-9]+", "", f"factionpack{name}".lower())) or gw_by_norm.get(re.sub(r"[^a-z0-9]+", "", name.lower()))
+            if matched_gw and not matched_gw.get("version"):
+                matched_gw["version"] = f"v{ver}" if not ver.lower().startswith("v") else ver
+        sources_out.append({
+            "name": name,
+            "type": stype,
+            "edition": ed or "11",
+            "version": (f"v{ver}" if ver and not ver.lower().startswith("v") else ver),
+            "errataDate": err_iso,
+            "errataLink": link,
+        })
+    sources_out.sort(key=lambda s: (0 if s["type"] in ("Rulebook", "Expansion") else 1, -(int(s["errataDate"].replace("-", "")) if s["errataDate"] else 0), s["name"].lower()))
+    return sources_out, mfm_version, dataslate_ver
+
+
+def load_previous_snapshot():
+    """Read current compiled datasheets, codex, enhancements & errata history before overwriting so we can compute a live Errata Diff Changelog."""
+    node_code = r"""
+const fs = require('fs');
+const out = { units: {}, detachments: {}, stratagems: {}, enhancements: {}, prevErrata: null };
+try {
+  const base = require('./data/datasheets-11th.js').OFFICIAL_DATASHEETS || [];
+  const rosterMod = fs.existsSync('./data/datasheets-roster-11th.js') ? require('./data/datasheets-roster-11th.js') : {};
+  const fsync = rosterMod.FLAGSHIP_SYNC || {};
+  const allU = base.map((u) => {
+    const up = fsync[u.id] || {};
+    return {
+      id: u.id, name: u.name, faction: u.faction,
+      pts: up.pts || u.pts || 0,
+      stats: Object.assign({}, u.stats || {}, up.stats || {}),
+      wCount: (u.weapons || []).length,
+      wSig: (u.weapons || []).map((w) => [w.name, w.A, w.skill, w.S, w.AP, w.D].join('|')).sort().join(';')
+    };
+  }).concat((rosterMod.ROSTER_DATASHEETS || []).map((u) => ({
+    id: u.id, name: u.name, faction: u.faction,
+    pts: u.pts || 0,
+    stats: u.stats || {},
+    wCount: (u.weapons || []).length,
+    wSig: (u.weapons || []).map((w) => [w.name, w.A, w.skill, w.S, w.AP, w.D].join('|')).sort().join(';')
+  })));
+  for (const u of allU) out.units[u.id] = u;
+} catch {}
+try {
+  const codex = fs.existsSync('./data/codex-11th.js') ? require('./data/codex-11th.js') : {};
+  for (const d of (codex.DETACHMENTS || [])) {
+    out.detachments[d.id] = { id: d.id, name: d.name, faction: d.faction };
+    for (const s of (d.stratagems || [])) {
+      out.stratagems[s.id] = { id: s.id, name: s.name, faction: d.faction, det: d.name, cp: s.cp, eff: String(s.effect || '').slice(0, 120) };
+    }
+  }
+} catch {}
+try {
+  const enh = fs.existsSync('./data/enhancements-roster-11th.js') ? require('./data/enhancements-roster-11th.js') : {};
+  for (const e of (enh.ROSTER_ENHANCEMENTS || [])) {
+    out.enhancements[e.id] = { id: e.id, name: e.name, faction: e.faction, pts: e.pts || 0 };
+  }
+} catch {}
+try {
+  if (fs.existsSync('./data/errata-live-11th.js')) {
+    out.prevErrata = require('./data/errata-live-11th.js');
+  }
+} catch {}
+console.log(JSON.stringify(out));
+"""
+    try:
+        raw = subprocess.check_output(["node", "-e", node_code], cwd=PROJECT_DIR, text=True)
+        return json.loads(raw)
+    except Exception as exc:
+        print(f"[warn] Could not read previous snapshot for diff ({exc})")
+        return {"units": {}, "detachments": {}, "stratagems": {}, "enhancements": {}, "prevErrata": None}
+
+
+def compute_errata_diff(prev_snap, flagship_base_by_id, flagship_sync, compiled_roster, codex_data, enh_compiled, gw_docs, waha_ts, last_updated, synced_utc):
+    """Compare previous compiled snapshot vs newly synced 11th Ed data and return a structured live errata diff entry."""
+    prev_units = (prev_snap or {}).get("units") or {}
+    prev_dets = (prev_snap or {}).get("detachments") or {}
+    prev_strats = (prev_snap or {}).get("stratagems") or {}
+    prev_enhs = (prev_snap or {}).get("enhancements") or {}
+    prev_errata = (prev_snap or {}).get("prevErrata") or {}
+    prev_gw = {d.get("slug"): d for d in (prev_errata.get("OFFICIAL_DOWNLOADS") or []) if d.get("slug")}
+
+    new_units = {}
+    for fid, base_u in flagship_base_by_id.items():
+        up = flagship_sync.get(fid) or {}
+        st = dict(base_u.get("stats") or {})
+        if up.get("stats"):
+            st.update(up["stats"])
+        new_units[fid] = {
+            "id": fid,
+            "name": base_u["name"],
+            "faction": base_u["faction"],
+            "pts": up.get("pts") or base_u.get("pts") or 0,
+            "stats": st,
+            "wSig": base_u.get("wSig") or "",
+        }
+    def _w_field(w, k):
+        v = w.get(k)
+        return "" if v is None else str(v)
+
+    for u in compiled_roster:
+        wsig = ";".join(sorted(f"{_w_field(w,'name')}|{_w_field(w,'A')}|{_w_field(w,'skill')}|{_w_field(w,'S')}|{_w_field(w,'AP')}|{_w_field(w,'D')}" for w in (u.get("weapons") or [])))
+        new_units[u["id"]] = {
+            "id": u["id"],
+            "name": u["name"],
+            "faction": u["faction"],
+            "pts": u.get("pts") or 0,
+            "stats": u.get("stats") or {},
+            "wSig": wsig,
+        }
+
+    points_changes = []
+    stat_changes = []
+    weapon_changes = []
+    added_units = []
+    removed_units = []
+
+    if prev_units:
+        for uid, nu in new_units.items():
+            pu = prev_units.get(uid)
+            if not pu:
+                added_units.append({"id": uid, "name": nu["name"], "faction": nu["faction"], "pts": nu["pts"]})
+                continue
+            p_pts = int(pu.get("pts") or 0)
+            n_pts = int(nu.get("pts") or 0)
+            if p_pts > 0 and n_pts > 0 and p_pts != n_pts:
+                points_changes.append({
+                    "id": uid, "name": nu["name"], "faction": nu["faction"],
+                    "from": p_pts, "to": n_pts, "delta": n_pts - p_pts,
+                })
+            pst = pu.get("stats") or {}
+            nst = nu.get("stats") or {}
+            diffs = []
+            for k in ("M", "T", "Sv", "Inv", "W", "Ld", "OC"):
+                ov, nv = pst.get(k), nst.get(k)
+                if ov != nv and not (ov is None and nv is None):
+                    fmt = lambda x: "—" if x is None else (f"{x}+" if k in ("Sv", "Inv") else str(x))
+                    diffs.append(f"{k} {fmt(ov)}→{fmt(nv)}")
+            if diffs:
+                stat_changes.append({"id": uid, "name": nu["name"], "faction": nu["faction"], "changes": diffs})
+            if pu.get("wSig") and nu.get("wSig") and pu["wSig"] != nu["wSig"]:
+                weapon_changes.append({"id": uid, "name": nu["name"], "faction": nu["faction"]})
+        for uid, pu in prev_units.items():
+            if uid not in new_units:
+                removed_units.append({"id": uid, "name": pu["name"], "faction": pu["faction"]})
+
+    added_dets = []
+    added_strats = []
+    updated_strats = []
+    if prev_dets or prev_strats:
+        for d in (codex_data.get("DETACHMENTS") or []):
+            if d["id"] not in prev_dets:
+                added_dets.append({"id": d["id"], "name": d["name"], "faction": d["faction"]})
+            for s in (d.get("stratagems") or []):
+                ps = prev_strats.get(s["id"])
+                if not ps:
+                    added_strats.append({"id": s["id"], "name": s["name"], "faction": d["faction"], "det": d["name"], "cp": s.get("cp", 1)})
+                elif ps.get("cp") != s.get("cp") or ps.get("eff") != str(s.get("effect") or "")[:120]:
+                    updated_strats.append({"id": s["id"], "name": s["name"], "faction": d["faction"], "det": d["name"], "cp": s.get("cp", 1)})
+
+    added_enhs = []
+    if prev_enhs:
+        for e in (enh_compiled or []):
+            if e["id"] not in prev_enhs:
+                added_enhs.append({"id": e["id"], "name": e["name"], "faction": e["faction"], "pts": e.get("pts", 0)})
+
+    gw_doc_updates = []
+    if prev_gw and gw_docs:
+        for d in gw_docs:
+            pd = prev_gw.get(d["slug"])
+            if not pd:
+                gw_doc_updates.append({"title": d["title"], "prevDate": "New", "newDate": d["updated"], "url": d["url"]})
+            elif pd.get("updated") != d.get("updated") or pd.get("file") != d.get("file"):
+                gw_doc_updates.append({"title": d["title"], "prevDate": pd.get("updated") or "", "newDate": d["updated"], "url": d["url"]})
+
+    points_changes.sort(key=lambda x: (-abs(x["delta"]), x["faction"], x["name"]))
+    stat_changes.sort(key=lambda x: (x["faction"], x["name"]))
+    weapon_changes.sort(key=lambda x: (x["faction"], x["name"]))
+
+    parts = []
+    if gw_doc_updates:
+        parts.append(f"{len(gw_doc_updates)} GW PDF update{'s' if len(gw_doc_updates) != 1 else ''}")
+    if points_changes:
+        parts.append(f"{len(points_changes)} points change{'s' if len(points_changes) != 1 else ''}")
+    if stat_changes:
+        parts.append(f"{len(stat_changes)} statline errata{'s' if len(stat_changes) != 1 else ''}")
+    if weapon_changes:
+        parts.append(f"{len(weapon_changes)} weapon errata{'s' if len(weapon_changes) != 1 else ''}")
+    if added_units:
+        parts.append(f"+{len(added_units)} new unit{'s' if len(added_units) != 1 else ''}")
+    if added_dets:
+        parts.append(f"+{len(added_dets)} detachment{'s' if len(added_dets) != 1 else ''}")
+    if added_strats or updated_strats:
+        sc = len(added_strats) + len(updated_strats)
+        parts.append(f"{sc} stratagem update{'s' if sc != 1 else ''}")
+    if added_enhs:
+        parts.append(f"+{len(added_enhs)} enhancement{'s' if len(added_enhs) != 1 else ''}")
+
+    has_changes = bool(parts)
+    summary = " · ".join(parts) if parts else "Verified full 11th Ed compendium & GW Downloads — zero drift"
+    return {
+        "date": last_updated,
+        "wahapediaTimestamp": waha_ts,
+        "syncedUtc": synced_utc,
+        "hasChanges": has_changes,
+        "summary": summary,
+        "counts": {
+            "points": len(points_changes),
+            "stats": len(stat_changes),
+            "weapons": len(weapon_changes),
+            "addedUnits": len(added_units),
+            "removedUnits": len(removed_units),
+            "addedDetachments": len(added_dets),
+            "stratagems": len(added_strats) + len(updated_strats),
+            "enhancements": len(added_enhs),
+            "gwDocs": len(gw_doc_updates),
+        },
+        "gwDocUpdates": gw_doc_updates[:20],
+        "pointsChanges": points_changes[:45],
+        "statChanges": stat_changes[:45],
+        "weaponChanges": weapon_changes[:30],
+        "addedUnits": added_units[:30],
+        "removedUnits": removed_units[:20],
+        "addedDetachments": added_dets[:20],
+        "updatedStratagems": (added_strats + updated_strats)[:30],
+        "addedEnhancements": added_enhs[:25],
+    }
+
+
+def write_live_errata_module(errata_payload):
+    """Write UMD module data/errata-live-11th.js and live-patch W40K_RULES.RULES_VERSION in the browser."""
+    js = (
+        "/**\n"
+        " * Warhammer 40,000 — Live 11th Edition Rules, Official GW Downloads & Auto-Sync Errata Feed\n"
+        f" * Auto-compiled from Wahapedia 11th Ed ({errata_payload['WAHAPEDIA_TIMESTAMP']}) & Warhammer Community Official Downloads.\n"
+        " * Loaded right after data/rules-11th.js to keep RULES_VERSION & Day-0 Core Rule overrides live.\n"
+        " */\n"
+        "(function (root, factory) {\n"
+        "  const live = factory();\n"
+        "  if (typeof module === 'object' && module.exports) {\n"
+        "    module.exports = live;\n"
+        "  } else {\n"
+        "    root.W40K_LIVE_ERRATA = live;\n"
+        "    if (root.W40K_RULES && root.W40K_RULES.RULES_VERSION) {\n"
+        "      const rv = root.W40K_RULES.RULES_VERSION;\n"
+        "      if (live.DATASLATE_LABEL) rv.dataslate = live.DATASLATE_LABEL;\n"
+        "      if (live.WAHAPEDIA_DATE) rv.updated = live.WAHAPEDIA_DATE;\n"
+        "      if (live.WAHAPEDIA_TIMESTAMP) rv.wahapediaTimestamp = live.WAHAPEDIA_TIMESTAMP;\n"
+        "      if (live.MFM_VERSION) rv.mfmVersion = live.MFM_VERSION;\n"
+        "      if (live.LATEST_GW_DATE) rv.latestGwDate = live.LATEST_GW_DATE;\n"
+        "      if (live.GW_DOWNLOADS_HASH) rv.gwDownloadsHash = live.GW_DOWNLOADS_HASH;\n"
+        "      rv.officialDocsCount = Array.isArray(live.OFFICIAL_DOWNLOADS) ? live.OFFICIAL_DOWNLOADS.length : 0;\n"
+        "    }\n"
+        "  }\n"
+        "}(typeof self !== 'undefined' ? self : this, function () {\n"
+        "  return " + json.dumps(errata_payload, separators=(",", ":"), ensure_ascii=False) + ";\n"
+        "}));\n"
+    )
+    with open(OUT_ERRATA_JS, "w", encoding="utf-8", newline="\n") as f:
+        f.write(js)
+
+
 def download_csvs(cache_dir, pre_fetched_last_update=None):
     os.makedirs(cache_dir, exist_ok=True)
     for fn in CSV_FILES:
@@ -224,25 +608,27 @@ FLAGSHIP_WAHA_ALIASES = {
 
 
 def load_existing_flagship_units():
-    """Query Node.js to get our 58 hand-verified flagship units so we never duplicate them, while still syncing their live MFM points."""
+    """Query Node.js to get our 58 hand-verified flagship units so we never duplicate them, while still syncing their live MFM points & statline erratas."""
     cmd = [
         "node", "-e",
         "const d = require('./data/datasheets-11th.js').OFFICIAL_DATASHEETS;"
-        "console.log(JSON.stringify(d.map(u => ({ id: u.id, faction: u.faction, name: u.name, models: u.models || 1 }))));"
+        "console.log(JSON.stringify(d.map(u => ({ id: u.id, faction: u.faction, name: u.name, pts: u.pts || 0, models: u.models || 1, stats: u.stats || {}, wSig: (u.weapons || []).map(w => [w.name, w.A, w.skill, w.S, w.AP, w.D].join('|')).sort().join(';') }))));"
     ]
     out = subprocess.check_output(cmd, cwd=PROJECT_DIR, text=True)
     items = json.loads(out)
     by_fn = {}
     by_id = set()
     by_models = {}
+    by_base = {}
     for it in items:
         by_id.add(it["id"])
         by_models[it["id"]] = int(it.get("models") or 1)
+        by_base[it["id"]] = it
         by_fn[(norm_faction(it["faction"]).lower(), re.sub(r"[^a-z0-9]+", "", it["name"].lower()))] = it["id"]
     for alias_key, fid in FLAGSHIP_WAHA_ALIASES.items():
         if fid in by_id:
             by_fn[alias_key] = fid
-    return by_id, by_fn, by_models
+    return by_id, by_fn, by_models, by_base
 
 
 def parse_wargear_abilities(desc_raw):
@@ -4855,13 +5241,31 @@ def main():
     args = parser.parse_args()
 
     pre_fetched_lu = None
+    existing_meta = load_existing_sync_meta()
+    prev_snap = load_previous_snapshot()
+    prev_errata = (prev_snap or {}).get("prevErrata") or {}
+
+    # Fetch Official Games Workshop Warhammer Community Downloads (Core Rules, Universal Rules Updates, Balance Dataslates, Faction Packs)
+    gw_docs = list(prev_errata.get("OFFICIAL_DOWNLOADS") or [])
+    gw_hash = existing_meta.get("gwDownloadsHash") or prev_errata.get("GW_DOWNLOADS_HASH") or ""
+    gw_changed = False
+    if args.download or not gw_docs:
+        try:
+            fresh_gw_docs, fresh_gw_hash = fetch_gw_official_downloads()
+            if fresh_gw_docs:
+                gw_changed = bool(gw_hash and fresh_gw_hash != gw_hash)
+                gw_docs = fresh_gw_docs
+                gw_hash = fresh_gw_hash
+                print(f"Warhammer Community Official 40K Downloads: {len(gw_docs)} tracked docs (hash {gw_hash})")
+        except Exception as exc:
+            print(f"[warn] Official GW Downloads API probe skipped ({exc}); preserving cached list ({len(gw_docs)} docs)")
+
     if args.download:
-        existing_meta = load_existing_sync_meta()
         remote_ts, pre_fetched_lu = fetch_remote_last_update()
         prev_ts = existing_meta.get("wahapediaTimestamp", "")
         print(f"Wahapedia live Last_update: {remote_ts or '(empty)'} | Repo synced: {prev_ts or '(none)'}")
-        if args.if_changed and not args.force and remote_ts and prev_ts == remote_ts:
-            print("Already up to date with Wahapedia. Skipping full download & compile.")
+        if args.if_changed and not args.force and remote_ts and prev_ts == remote_ts and not gw_changed and os.path.exists(OUT_ERRATA_JS):
+            print("Already up to date with Wahapedia & Official GW Downloads. Skipping full download & compile.")
             return
         download_csvs(args.cache, pre_fetched_last_update=pre_fetched_lu)
 
@@ -4896,7 +5300,7 @@ def main():
     for r in load_csv(args.cache, "Datasheets_abilities.csv"):
         ab_by_ds[r["datasheet_id"]].append(r)
 
-    flagship_ids, flagship_fn_map, flagship_models = load_existing_flagship_units()
+    flagship_ids, flagship_fn_map, flagship_models, flagship_base_by_id = load_existing_flagship_units()
     flagship_sync = {}
 
     # Detect Boarding Actions detachment IDs up front so Boarding Actions 0-pt enhancements never pollute Matched Play!
@@ -4952,8 +5356,8 @@ def main():
 
         norm_key = (display_faction.lower(), re.sub(r"[^a-z0-9]+", "", name.lower()))
         if norm_key in flagship_fn_map:
-            # Keep flagship profile hand-crafted while syncing its exact model-count live Wahapedia MFM points
-            # AND enriching its official Core, Faction, and Datasheet abilities from Wahapedia!
+            # Keep flagship profile hand-crafted weapons while syncing live Wahapedia MFM points,
+            # official statline erratas (M/T/Sv/Inv/W/Ld/OC), AND Core/Faction/Datasheet abilities!
             fid_match = flagship_fn_map[norm_key]
             want_models = flagship_models.get(fid_match, 1)
             tiers_match = parse_cost_tiers(costs_by_ds.get(ds_id, []))
@@ -4965,10 +5369,38 @@ def main():
             flag_kws = [strip_html(kr.get("keyword") or "").upper() for kr in kw_by_ds.get(ds_id, []) if kr.get("keyword")]
             flag_abs, _, flag_core, flag_fac = parse_unit_abilities(ab_by_ds.get(ds_id, []), abils_ref, display_faction, flag_kws)
             extra_ds_abs = [a for a in flag_abs if not a.get("isArmyRule")]
+            fm_rows = [m for m in models_by_ds.get(ds_id, []) if "token" not in (m.get("name") or "").lower()]
+            live_stats = None
+            if fm_rows:
+                fm0 = fm_rows[0]
+                if len(fm_rows) > 1:
+                    fm0 = max(fm_rows, key=lambda x: parse_int(x.get("W"), 1)) if want_models <= 1 else min(fm_rows, key=lambda x: parse_int(x.get("W"), 1))
+                f_move = strip_html(fm0.get("M") or '6"')
+                if f_move and f_move != "-" and not f_move.endswith('"'):
+                    f_move += '"'
+                f_inv_raw = (fm0.get("inv_sv") or "").strip()
+                f_inv = None if f_inv_raw in ("", "-", "N/A") else max(2, min(6, parse_int(f_inv_raw, 4)))
+                f_inv_descr = strip_html(fm0.get("inv_sv_descr") or "").lower()
+                f_ld = strip_html(fm0.get("Ld") or "7+")
+                if f_ld and not f_ld.endswith("+"):
+                    f_ld += "+"
+                live_stats = {
+                    "M": f_move or '6"',
+                    "T": max(1, parse_int(fm0.get("T"), 4)),
+                    "Sv": max(2, min(7, parse_int(fm0.get("Sv"), 4))),
+                    "Inv": f_inv,
+                    "W": max(1, parse_int(fm0.get("W"), 1)),
+                    "Ld": f_ld or "7+",
+                    "OC": max(0, parse_int(fm0.get("OC"), 1)),
+                }
+                if f_inv and "ranged" in f_inv_descr:
+                    live_stats["invRangedOnly"] = True
             if fid_match not in flagship_sync:
                 fs_obj = {"editionTag": f"11th Ed ({last_updated})"}
                 if live_pts > 0:
                     fs_obj["pts"] = live_pts
+                if live_stats:
+                    fs_obj["stats"] = live_stats
                 if flag_core:
                     fs_obj["coreAbilities"] = flag_core
                 if flag_fac:
@@ -5099,6 +5531,11 @@ def main():
         "        if (up) {\n"
         "          if (up.pts) u.pts = up.pts;\n"
         "          if (up.editionTag) u.editionTag = up.editionTag;\n"
+        "          if (up.stats && u.stats) {\n"
+        "            const keepRangedOnly = Boolean(u.stats.invRangedOnly && up.stats.Inv && !('invRangedOnly' in up.stats));\n"
+        "            Object.assign(u.stats, up.stats);\n"
+        "            if (keepRangedOnly) u.stats.invRangedOnly = true;\n"
+        "          }\n"
         "          if (up.coreAbilities && up.coreAbilities.length) u.coreAbilities = up.coreAbilities;\n"
         "          if (up.factionAbilities && up.factionAbilities.length) u.factionAbilities = up.factionAbilities;\n"
         "          if (up.extraAbilities && up.extraAbilities.length) {\n"
@@ -5221,12 +5658,58 @@ def main():
         except Exception as exc:
             print(f"[warn] Mission deck probe skipped ({exc})")
 
-    # Write lightweight `data/sync-meta.json` so the live app & PWA detect new Wahapedia syncs immediately!
+    # Write live GW Downloads + Source.csv Errata Tracker + Automatic Diff Changelog (`data/errata-live-11th.js`)
+    synced_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    errata_sources, mfm_version, dataslate_ver = extract_errata_sources(sources_map, gw_docs)
+    iso_dates = [d["updated"] for d in gw_docs if re.match(r"^\d{4}-\d{2}-\d{2}$", str(d.get("updated") or ""))]
+    iso_dates += [s["errataDate"] for s in errata_sources if re.match(r"^\d{4}-\d{2}-\d{2}$", str(s.get("errataDate") or ""))]
+    latest_gw_date = max(iso_dates) if iso_dates else last_updated
+    latest_gw_doc = next((d for d in gw_docs if d.get("updated") == latest_gw_date), (gw_docs[0] if gw_docs else None))
+    mfm_label = f" · MFM {mfm_version}" if mfm_version else ""
+    dataslate_label = f"11th Ed Live Errata ({format_month_year_from_iso(latest_gw_date)}{mfm_label})"
+
+    diff_entry = compute_errata_diff(
+        prev_snap, flagship_base_by_id, flagship_sync, compiled, codex_data, enh_compiled, gw_docs,
+        waha_timestamp, last_updated, synced_utc,
+    )
+    prev_changelog = list(prev_errata.get("CHANGELOG") or [])
+    if prev_changelog and prev_changelog[0].get("wahapediaTimestamp") == waha_timestamp and prev_errata.get("GW_DOWNLOADS_HASH") == gw_hash:
+        if diff_entry["hasChanges"] or not prev_changelog[0].get("hasChanges"):
+            prev_changelog[0] = diff_entry
+        changelog = prev_changelog[:15]
+    else:
+        changelog = [diff_entry] + prev_changelog[:14]
+
+    errata_payload = {
+        "WAHAPEDIA_DATE": last_updated,
+        "WAHAPEDIA_TIMESTAMP": waha_timestamp,
+        "LAST_SYNCED_UTC": synced_utc,
+        "MFM_VERSION": mfm_version or "v1.4",
+        "DATASLATE_VERSION": dataslate_ver or "",
+        "LATEST_GW_DATE": latest_gw_date,
+        "GW_DOWNLOADS_HASH": gw_hash,
+        "DATASLATE_LABEL": dataslate_label,
+        "CORE_RULE_OVERRIDES": dict(prev_errata.get("CORE_RULE_OVERRIDES") or {}),
+        "OFFICIAL_DOWNLOADS": gw_docs,
+        "ERRATA_SOURCES": errata_sources,
+        "CHANGELOG": changelog,
+    }
+    write_live_errata_module(errata_payload)
+
+    # Write lightweight `data/sync-meta.json` so the live app & PWA detect new Wahapedia & GW Errata syncs immediately!
     all_factions_count = len(set(u["faction"].lower() for u in compiled) | set(k[0] for k in flagship_fn_map.keys()))
     sync_meta = {
         "wahapediaDate": last_updated,
         "wahapediaTimestamp": waha_timestamp,
-        "lastSyncedUtc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "lastSyncedUtc": synced_utc,
+        "dataslateLabel": dataslate_label,
+        "mfmVersion": errata_payload["MFM_VERSION"],
+        "latestGwDate": latest_gw_date,
+        "latestGwDocTitle": (latest_gw_doc or {}).get("title") or "",
+        "gwDownloadsHash": gw_hash,
+        "officialDocsCount": len(gw_docs),
+        "errataSourcesCount": len(errata_sources),
+        "latestChangelogSummary": changelog[0]["summary"] if changelog else "",
         "totalUnits": len(compiled) + len(flagship_ids),
         "totalFactions": all_factions_count,
         "totalDetachments": len(codex_data["DETACHMENTS"]),
@@ -5238,6 +5721,7 @@ def main():
         "flagshipPointsSynced": len(flagship_sync),
         "missionDeck": mission_deck_meta,
         "sourceUrl": WAHA_BASE_URL,
+        "gwDownloadsUrl": "https://www.warhammer-community.com/en-gb/downloads/warhammer-40000/",
     }
     with open(OUT_SYNC_META, "w", encoding="utf-8", newline="\n") as f:
         json.dump(sync_meta, f, indent=2)
@@ -5251,9 +5735,10 @@ def main():
     by_f = defaultdict(int)
     for u in compiled:
         by_f[u["faction"]] += 1
-    print(f"Compiled {len(compiled)} additional datasheets (+ {len(flagship_ids)} flagship = {len(compiled) + len(flagship_ids)} TOTAL; synced pts on {len(flagship_sync)} flagships) -> {OUT_ROSTER_JS} ({os.path.getsize(OUT_ROSTER_JS)/1024:.1f} KB)")
+    print(f"Compiled {len(compiled)} additional datasheets (+ {len(flagship_ids)} flagship = {len(compiled) + len(flagship_ids)} TOTAL; synced pts+stats on {len(flagship_sync)} flagships) -> {OUT_ROSTER_JS} ({os.path.getsize(OUT_ROSTER_JS)/1024:.1f} KB)")
     print(f"Compiled {len(enh_compiled)} official enhancements -> {OUT_ENH_JS} ({os.path.getsize(OUT_ENH_JS)/1024:.1f} KB)")
     print(f"Compiled {len(codex_data['DETACHMENTS'])} detachments, {codex_data['TOTAL_STRATAGEMS']} stratagems, {len(codex_data['LEADERS'])} leaders, {len(codex_data['COST_TIERS'])} cost-tier tables -> {OUT_CODEX_JS} ({os.path.getsize(OUT_CODEX_JS)/1024:.1f} KB)")
+    print(f"Compiled live errata & GW downloads ({len(gw_docs)} GW PDFs, {len(errata_sources)} Source.csv entries, diff: {diff_entry['summary']}) -> {OUT_ERRATA_JS} ({os.path.getsize(OUT_ERRATA_JS)/1024:.1f} KB)")
     print(f"Wrote sync metadata -> {OUT_SYNC_META} (Wahapedia: {waha_timestamp})")
     for f_name, cnt in sorted(by_f.items()):
         print(f"  {f_name:24s}: +{cnt}")

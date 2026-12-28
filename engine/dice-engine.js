@@ -22,6 +22,41 @@
 }(typeof self !== 'undefined' ? self : this, function () {
 
   // =========================================================================
+  // 0. LIVE CORE RULES / DAY-0 ERRATA OVERRIDES (Default = Official 11th Ed)
+  // =========================================================================
+  const DEFAULT_CORE_RULE_OVERRIDES = {
+    coverMode: 'bs-1',               // 'bs-1' (11th Ed Sec. 13.08) | 'save+1' (Errata/Legacy +1 Armor Save)
+    stealthBlocksIgnoresCover: true, // true (11th Ed Sec. 24.18) | false
+    devWoundsSpillover: false,       // false (11th Ed Sec. 24.10: max 1 model) | true (spill over)
+    hazardousFailMax: 2,             // 2 (11th Ed Sec. 06.03: fails on 1-2) | 1 (fails on 1 only)
+    hazardousNonVehMw: 1,            // 1 (11th Ed: 1 MW Infantry / 3 MW Monster/Vehicle) | 3 (3 MW all)
+    overwatchHitOn: 6,               // 6 (11th Ed: Unmodified 6+) | 5 (Unmodified 5+)
+    indirectUnspottedMin: 6          // 6 (11th Ed Sec. 10.07: 1-5 fail unspotted) | 4 (1-3 fail)
+  };
+  let _runtimeRuleOverrides = {};
+
+  function getActiveCoreRuleOverrides(optOverrides) {
+    const remote = (typeof self !== 'undefined' && self.W40K_LIVE_ERRATA && self.W40K_LIVE_ERRATA.CORE_RULE_OVERRIDES)
+      ? self.W40K_LIVE_ERRATA.CORE_RULE_OVERRIDES
+      : null;
+    return Object.assign({}, DEFAULT_CORE_RULE_OVERRIDES, remote || {}, _runtimeRuleOverrides || {}, optOverrides || {});
+  }
+
+  function setCoreRuleOverrides(next) {
+    _runtimeRuleOverrides = (next && typeof next === 'object') ? Object.assign({}, next) : {};
+    return getActiveCoreRuleOverrides();
+  }
+
+  function countActiveRuleOverrides(optOverrides) {
+    const cur = getActiveCoreRuleOverrides(optOverrides);
+    let n = 0;
+    for (const k of Object.keys(DEFAULT_CORE_RULE_OVERRIDES)) {
+      if (cur[k] !== DEFAULT_CORE_RULE_OVERRIDES[k]) n++;
+    }
+    return n;
+  }
+
+  // =========================================================================
   // 1. DICE EXPRESSION PARSER & ROLLER (e.g. "3", "D6", "D3+3", "2D6+2")
   // =========================================================================
   function parseDiceExpr(expr) {
@@ -829,10 +864,11 @@
         active = phase === 'fighting' && Boolean(atkOpts.charged);
         reason = active ? '+1 Wound (Charged)' : 'Requires Charge move';
       } else if (ab.id === 'IGNORES COVER') {
-        if (effDef.stealth) {
+        const coreRules = getActiveCoreRuleOverrides(opts && opts.ruleOverrides);
+        if (effDef.stealth && coreRules.stealthBlocksIgnoresCover) {
           active = false;
           reason = 'Blocked by Target [STEALTH] (11th Ed Sec. 24.18)';
-        } else if (effDef.inCover || (atkOpts.indirectFire && allAbilities.some((x) => x.id === 'INDIRECT FIRE'))) {
+        } else if (effDef.inCover || effDef.stealth || (atkOpts.indirectFire && allAbilities.some((x) => x.id === 'INDIRECT FIRE'))) {
           active = true;
           reason = 'Negates Benefit of Cover';
         } else {
@@ -840,9 +876,11 @@
           reason = 'Target has no Cover';
         }
       } else if (ab.id === 'INDIRECT FIRE') {
+        const coreRules = getActiveCoreRuleOverrides(opts && opts.ruleOverrides);
+        const indUnspot = Number(coreRules.indirectUnspottedMin) === 4 ? 4 : 6;
         active = phase === 'shooting' && Boolean(atkOpts.indirectFire);
         reason = active
-          ? (atkOpts.indirectSpotted ? 'Indirect (Spotted+Stationary: 1–3 fail)' : 'Indirect (Unspotted: 1–5 fail)')
+          ? (atkOpts.indirectSpotted ? 'Indirect (Spotted+Stationary: 1–3 fail)' : `Indirect (Unspotted: 1–${indUnspot - 1} fail)`)
           : 'Direct LOS';
       }
 
@@ -900,14 +938,16 @@
       ? `${formatDiceExprWithFlatAdd(weapon.A, bonusFlatA)}+${bonusDiceExprs.map((d) => d.raw).join('+')}`
       : formatDiceExprWithFlatAdd(weapon.A, bonusFlatA);
 
-    // --- 2. EFFECTIVE SKILL (BS/WS), BENEFIT OF COVER (11th Ed: BS -1), & HIT ROLL ---
+    // --- 2. EFFECTIVE SKILL (BS/WS), BENEFIT OF COVER (11th Ed: BS -1 or Errata Override), & HIT ROLL ---
+    const coreRules = getActiveCoreRuleOverrides(opts && opts.ruleOverrides);
     const baseSkill = isTorrent ? null : Math.max(2, Math.min(6, Number(weapon.skill) || 4));
     let effSkill = baseSkill;
     const skillReasons = [];
 
-    // Benefit of Cover in 11th Edition (Sec 13.08): Worsens BS by 1 for ranged attacks
+    // Benefit of Cover in 11th Edition (Sec 13.08): Worsens BS by 1 for ranged attacks (or +1 Armor Save if errata override enabled)
     const targetHasCover = phase === 'shooting' && (effDef.inCover || effDef.stealth || isIndirect);
     const coverApplies = !isTorrent && targetHasCover && !hasIgnoresCoverEffective;
+    const coverSaveMode = coverApplies && coreRules.coverMode === 'save+1';
 
     if (!isTorrent && abilityBsImprove) {
       effSkill = Math.max(2, effSkill - abilityBsImprove);
@@ -918,16 +958,20 @@
       skillReasons.push(`-${abilityWsImprove} WS (Order/Ability)`);
     }
     if (coverApplies) {
-      // Official 11th Ed Sec. 03.05: BS/WS cannot be worsened past 6+ (or improved past 2+)
-      effSkill = Math.min(6, effSkill + 1);
-      if (effDef.stealth && hasAny('IGNORES COVER')) {
-        skillReasons.push('BS+1 Cover (Stealth blocks Ignores Cover!)');
-      } else if (effDef.stealth) {
-        skillReasons.push('BS+1 Cover (Stealth)');
-      } else if (isIndirect) {
-        skillReasons.push('BS+1 Cover (Indirect Fire)');
+      if (coverSaveMode) {
+        skillReasons.push('+1 Armour Save Benefit of Cover (Errata Override)');
       } else {
-        skillReasons.push('BS+1 Benefit of Cover');
+        // Official 11th Ed Sec. 03.05: BS/WS cannot be worsened past 6+ (or improved past 2+)
+        effSkill = Math.min(6, effSkill + 1);
+        if (effDef.stealth && coreRules.stealthBlocksIgnoresCover && hasAny('IGNORES COVER')) {
+          skillReasons.push('BS+1 Cover (Stealth blocks Ignores Cover!)');
+        } else if (effDef.stealth) {
+          skillReasons.push('BS+1 Cover (Stealth)');
+        } else if (isIndirect) {
+          skillReasons.push('BS+1 Cover (Indirect Fire)');
+        } else {
+          skillReasons.push('BS+1 Benefit of Cover');
+        }
       }
     }
 
@@ -960,13 +1004,15 @@
     const lethalAb = hasActive('LETHAL HITS');
     const hasLethalAbility = Boolean(lethalAb);
 
-    // Indirect Fire unmodified fail floor (11th Ed Sec 10.07) & Fire Overwatch (unmodified 6+ only; Torrent still auto-hits!)
+    // Indirect Fire unmodified fail floor (11th Ed Sec 10.07) & Fire Overwatch (unmodified 6+ only, or 5+ errata override; Torrent still auto-hits!)
     const isOverwatch = phase === 'shooting' && Boolean(atkOpts.overwatchMode || (opts && opts.overwatchMode)) && !isTorrent;
-    const indirectMinUnmod = isOverwatch ? 6 : (isIndirect ? (atkOpts.indirectSpotted ? 4 : 6) : 2);
+    const owHitMin = Number(coreRules.overwatchHitOn) === 5 ? 5 : 6;
+    const indUnspottedMin = Number(coreRules.indirectUnspottedMin) === 4 ? 4 : 6;
+    const indirectMinUnmod = isOverwatch ? owHitMin : (isIndirect ? (atkOpts.indirectSpotted ? 4 : indUnspottedMin) : 2);
     if (isOverwatch) {
-      effSkill = 6;
+      effSkill = owHitMin;
       critHitThreshold = 6;
-      skillReasons.push('Fire Overwatch (Unmodified 6+ only)');
+      skillReasons.push(`Fire Overwatch (Unmodified ${owHitMin}+ only)`);
     }
 
     // --- 3. EFFECTIVE STRENGTH, AP, & WOUND ROLL ---
@@ -1011,8 +1057,9 @@
     let woundReroll = bestReroll(atkOpts.woundReroll || 'none', abilityWoundReroll);
     if (isTwinLinked) woundReroll = bestReroll(woundReroll, 'failed');
 
-    // --- 4. SAVING THROW (NO COVER BONUS TO SAVE IN 11th ED!) ---
-    const armorSaveNeeded = effDef.effSv - effAP; // e.g. 2 - (-2) = 4+
+    // --- 4. SAVING THROW (NO COVER BONUS TO SAVE IN 11th ED unless Errata Override save+1 active!) ---
+    const coverSaveBonus = coverSaveMode ? 1 : 0;
+    const armorSaveNeeded = Math.max(2, effDef.effSv - effAP - coverSaveBonus); // e.g. 2 - (-2) = 4+
     const bestSaveNeeded = effDef.effInv ? Math.min(armorSaveNeeded, effDef.effInv) : armorSaveNeeded;
     const usingInvuln = Boolean(effDef.effInv && effDef.effInv < armorSaveNeeded);
 
@@ -1171,12 +1218,14 @@
       if (isTorrent) {
         hitFaces[f] = { result: 'success', label: 'Auto-Hit' };
       } else if (f === 1 || f < indirectMinUnmod) {
-        hitFaces[f] = { result: 'fail', label: isOverwatch ? 'Overwatch Miss (Need 6)' : (isIndirect ? `Indirect Fail (1–${indirectMinUnmod - 1})` : 'Fail') };
+        hitFaces[f] = { result: 'fail', label: isOverwatch ? `Overwatch Miss (Need ${owHitMin}+)` : (isIndirect ? `Indirect Fail (1–${indirectMinUnmod - 1})` : 'Fail') };
       } else if (f >= critHitThreshold) {
         hitFaces[f] = {
           result: 'crit',
           label: useLethalHits && sustainedExpr ? 'Lethal+Sust' : useLethalHits ? 'Lethal Crit' : sustainedExpr ? 'Sust Crit' : 'Crit Hit'
         };
+      } else if (isOverwatch && f >= owHitMin) {
+        hitFaces[f] = { result: 'success', label: 'Overwatch Hit' };
       } else if (!isOverwatch && f + netHitMod >= effSkill) {
         hitFaces[f] = { result: 'success', label: 'Hit' };
       } else {
@@ -1204,8 +1253,9 @@
     const expTotalUnsaved = expUnsavedNormal + expDevWounds;
     const expRawDamage = expTotalUnsaved * avgDmgAfterFnp;
 
-    // 11th Ed Hazardous: fails on unmodified 1–2 (2/6 = 33.33% per Hazardous weapon used)
-    const expHazardFails = isHazardous ? weaponCount * (2 / 6) : 0;
+    // 11th Ed Hazardous: fails on unmodified 1–2 (or 1 only if Errata Override set)
+    const hazardousFailMax = Number(coreRules.hazardousFailMax) === 1 ? 1 : 2;
+    const expHazardFails = isHazardous ? weaponCount * (hazardousFailMax / 6) : 0;
 
     return {
       weapon,
@@ -1231,6 +1281,8 @@
       isIndirect,
       indirectMinUnmod,
       isHazardous,
+      hazardousFailMax,
+      devWoundsSpillover: Boolean(coreRules.devWoundsSpillover),
       isExtraAttacks,
       isPrecision,
       sustainedExpr,
@@ -1309,10 +1361,10 @@
     return false;
   }
 
-  function applyDamageToSquad(dmgPool, state, effDef, rng, recordDice, isPrecision) {
+  function applyDamageToSquad(dmgPool, state, effDef, rng, recordDice, isPrecision, devSpillover) {
     // Applies an array of damage instances (each { amount, isDevastating })
-    // enforcing 11th Ed no-spillover, Devastating Wounds 1-model cap, Feel No Pain,
-    // AND separate Bodyguard / Primary Leader / Support Character wound pools!
+    // enforcing 11th Ed no-spillover, Devastating Wounds 1-model cap (or optional Day-0 Errata spillover),
+    // Feel No Pain, AND separate Bodyguard / Primary Leader / Support Character wound pools!
     const fnpLog = [];
     let totalDamageApplied = 0;
     let bodyguardDamage = 0;
@@ -1320,6 +1372,51 @@
     let leaderDamage = 0;
     let modelsSlainNow = 0;
     let leaderSlainNow = 0;
+
+    const applySingleUnitWound = (dmg, hitLeader, activeCharPool) => {
+      if (hitLeader) {
+        if (activeCharPool) {
+          const applied = Math.min(dmg, activeCharPool.woundedModelHp);
+          totalDamageApplied += applied;
+          leaderDamage += applied;
+          activeCharPool.dmgTaken += applied;
+          activeCharPool.woundedModelHp -= dmg;
+          if (activeCharPool.woundedModelHp <= 0) {
+            activeCharPool.survivingModels -= 1;
+            activeCharPool.slain += 1;
+            modelsSlainNow += 1;
+            leaderSlainNow += 1;
+            activeCharPool.woundedModelHp = activeCharPool.survivingModels > 0 ? activeCharPool.maxW : 0;
+          }
+          syncAttachedSummary(state);
+        } else {
+          const applied = Math.min(dmg, state.leaderHp);
+          totalDamageApplied += applied;
+          leaderDamage += applied;
+          state.leaderHp -= dmg;
+          if (state.leaderHp <= 0) {
+            state.leaderModels -= 1;
+            modelsSlainNow += 1;
+            leaderSlainNow += 1;
+            state.leaderHp = state.leaderModels > 0 ? (state.leaderMaxW || effDef.leaderW || 4) : 0;
+          }
+        }
+      } else {
+        const applied = Math.min(dmg, state.woundedModelHp);
+        totalDamageApplied += applied;
+        bodyguardDamage += applied;
+        state.bodyDmgTaken = (state.bodyDmgTaken || 0) + applied;
+        state.woundedModelHp -= dmg;
+
+        if (state.woundedModelHp <= 0) {
+          state.survivingModels -= 1;
+          modelsSlainNow += 1;
+          bodyguardSlain += 1;
+          state.bodySlain = (state.bodySlain || 0) + 1;
+          state.woundedModelHp = state.survivingModels > 0 ? effDef.W : 0;
+        }
+      }
+    };
 
     for (let i = 0; i < dmgPool.length; i++) {
       const hasBody = state.survivingModels > 0;
@@ -1346,47 +1443,20 @@
 
       if (finalDmg <= 0) continue;
 
-      if (hitLeader) {
-        if (activeCharPool) {
-          const applied = Math.min(finalDmg, activeCharPool.woundedModelHp);
-          totalDamageApplied += applied;
-          leaderDamage += applied;
-          activeCharPool.dmgTaken += applied;
-          activeCharPool.woundedModelHp -= finalDmg;
-          if (activeCharPool.woundedModelHp <= 0) {
-            activeCharPool.survivingModels -= 1;
-            activeCharPool.slain += 1;
-            modelsSlainNow += 1;
-            leaderSlainNow += 1;
-            activeCharPool.woundedModelHp = activeCharPool.survivingModels > 0 ? activeCharPool.maxW : 0;
-          }
-          syncAttachedSummary(state);
-        } else {
-          const applied = Math.min(finalDmg, state.leaderHp);
-          totalDamageApplied += applied;
-          leaderDamage += applied;
-          state.leaderHp -= finalDmg;
-          if (state.leaderHp <= 0) {
-            state.leaderModels -= 1;
-            modelsSlainNow += 1;
-            leaderSlainNow += 1;
-            state.leaderHp = state.leaderModels > 0 ? (state.leaderMaxW || effDef.leaderW || 4) : 0;
-          }
+      if (hit.isDevastating && devSpillover) {
+        // Day-0 Errata Override: Devastating Wounds spill over 1 mortal wound at a time across models!
+        for (let mw = 0; mw < finalDmg; mw++) {
+          const hb = state.survivingModels > 0;
+          const hl = (state.leaderModels || 0) > 0;
+          if (!hb && !hl) break;
+          const hlNow = (Boolean(isPrecision) && hl) || (!hb && hl);
+          const poolNow = (hlNow && Array.isArray(state.attachedPools))
+            ? (state.attachedPools.find((p) => p.survivingModels > 0) || null)
+            : null;
+          applySingleUnitWound(1, hlNow, poolNow);
         }
       } else {
-        const applied = Math.min(finalDmg, state.woundedModelHp);
-        totalDamageApplied += applied;
-        bodyguardDamage += applied;
-        state.bodyDmgTaken = (state.bodyDmgTaken || 0) + applied;
-        state.woundedModelHp -= finalDmg;
-
-        if (state.woundedModelHp <= 0) {
-          state.survivingModels -= 1;
-          modelsSlainNow += 1;
-          bodyguardSlain += 1;
-          state.bodySlain = (state.bodySlain || 0) + 1;
-          state.woundedModelHp = state.survivingModels > 0 ? effDef.W : 0;
-        }
+        applySingleUnitWound(finalDmg, hitLeader, activeCharPool);
       }
     }
 
@@ -1569,15 +1639,16 @@
     for (let i = 0; i < unsavedNormal; i++) rollOneDmg(false);
     for (let i = 0; i < devWounds; i++) rollOneDmg(true);
 
-    const applied = applyDamageToSquad(dmgPool, state, effDef, rng, recordDice, eff.isPrecision);
+    const applied = applyDamageToSquad(dmgPool, state, effDef, rng, recordDice, eff.isPrecision, Boolean(eff.devWoundsSpillover));
 
-    // 11th Edition Hazardous roll: 1D6 per Hazardous weapon, fails on 1–2
+    // 11th Edition Hazardous roll: 1D6 per Hazardous weapon, fails on 1–2 (or 1 if Errata Override)
     let hazardFails = 0;
     const hazardDice = [];
     if (eff.isHazardous) {
+      const hazMax = eff.hazardousFailMax || 2;
       for (let c = 0; c < eff.weaponCount; c++) {
         const hf = rollD(6, rng);
-        const fail = hf <= 2;
+        const fail = hf <= hazMax;
         if (fail) hazardFails++;
         if (recordDice) hazardDice.push({ face: hf, fail });
       }
@@ -2253,7 +2324,8 @@
     if (!hazardFails || hazardFails <= 0 || ((atkState.survivingModels || 0) + (atkState.leaderModels || 0)) <= 0) return 0;
     const kw = normalizeKeywords(atkUnit.keywords);
     const isMonsterOrVehicle = kw.includes('MONSTER') || kw.includes('VEHICLE');
-    const mwPerFail = isMonsterOrVehicle ? 3 : 1;
+    const coreRules = getActiveCoreRuleOverrides();
+    const mwPerFail = (isMonsterOrVehicle || Number(coreRules.hazardousNonVehMw) === 3) ? 3 : 1;
     const totalRawMw = hazardFails * mwPerFail;
     let slain = 0;
 
@@ -6585,6 +6657,10 @@
   }
 
   return {
+    DEFAULT_CORE_RULE_OVERRIDES,
+    getActiveCoreRuleOverrides,
+    setCoreRuleOverrides,
+    countActiveRuleOverrides,
     parseDiceExpr,
     avgDiceExpr,
     minDiceExpr,

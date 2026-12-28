@@ -5,6 +5,7 @@
   'use strict';
 
   const RULES = window.W40K_RULES;
+  const LIVE_ERRATA = window.W40K_LIVE_ERRATA || null;
   const DATA = window.W40K_DATASHEETS;
   const ENH = window.W40K_ENHANCEMENTS;
   const PRICES = window.W40K_PRICES || null;
@@ -207,8 +208,46 @@
 
   const STORAGE_KEY = 'w40k_11th_datasheets_v1';
   const ENH_STORAGE_KEY = 'w40k_11th_custom_enhancements_v1';
+  const ERRATA_OVERRIDES_KEY = 'w40k_11th_errata_overrides_v1';
   const THEME_KEY = 'w40k_11th_theme';
   const UI_MODE_KEY = 'w40k_11th_ui_mode';
+
+  function loadAndApplySavedRuleOverrides() {
+    if (!ENGINE || typeof ENGINE.setCoreRuleOverrides !== 'function') return {};
+    let saved = {};
+    try {
+      const raw = localStorage.getItem(ERRATA_OVERRIDES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') saved = parsed;
+      }
+    } catch { /* ignore */ }
+    ENGINE.setCoreRuleOverrides(saved);
+    return saved;
+  }
+
+  function saveCoreRuleOverrides(nextObj) {
+    const clean = (nextObj && typeof nextObj === 'object') ? nextObj : {};
+    try {
+      if (Object.keys(clean).length === 0) localStorage.removeItem(ERRATA_OVERRIDES_KEY);
+      else localStorage.setItem(ERRATA_OVERRIDES_KEY, JSON.stringify(clean));
+    } catch { /* ignore */ }
+    if (ENGINE && typeof ENGINE.setCoreRuleOverrides === 'function') {
+      ENGINE.setCoreRuleOverrides(clean);
+    }
+    syncRulesOverrideButtonBadge();
+  }
+
+  function syncRulesOverrideButtonBadge() {
+    const btn = document.getElementById('btnRulesGlossary');
+    if (!btn) return;
+    const cnt = (ENGINE && typeof ENGINE.countActiveRuleOverrides === 'function') ? ENGINE.countActiveRuleOverrides() : 0;
+    btn.innerHTML = cnt > 0
+      ? `📖 Rules <span class="rules-override-badge" title="${cnt} custom Day-0 Core Rule errata override(s) active">⚡${cnt}</span>`
+      : '📖 Rules';
+  }
+
+  loadAndApplySavedRuleOverrides();
 
   const LEGACY_UNIT_ID_MAP = {
     'orks-boyz': 'ork-boyz',
@@ -6566,26 +6605,31 @@
   // =========================================================================
   function openManagerModal() {
     const customCount = state.catalog.filter((u) => u.isCustomUpdated).length;
-    const loadedDate = (DATA && DATA.ROSTER_LAST_UPDATED) || (CODEX && CODEX.LAST_UPDATED) || '2026-12-19';
-    const loadedTs = (DATA && DATA.WAHAPEDIA_TIMESTAMP) || loadedDate;
+    const loadedDate = (LIVE_ERRATA && LIVE_ERRATA.WAHAPEDIA_DATE) || (DATA && DATA.ROSTER_LAST_UPDATED) || (CODEX && CODEX.LAST_UPDATED) || '2026-12-28';
+    const loadedTs = (LIVE_ERRATA && LIVE_ERRATA.WAHAPEDIA_TIMESTAMP) || (DATA && DATA.WAHAPEDIA_TIMESTAMP) || loadedDate;
     const detCount = (CODEX && CODEX.DETACHMENTS && CODEX.DETACHMENTS.length) || 0;
     const stratCount = (CODEX && CODEX.TOTAL_STRATAGEMS) || 0;
+    const gwCount = (LIVE_ERRATA && Array.isArray(LIVE_ERRATA.OFFICIAL_DOWNLOADS)) ? LIVE_ERRATA.OFFICIAL_DOWNLOADS.length : 0;
+    const gwDate = (LIVE_ERRATA && LIVE_ERRATA.LATEST_GW_DATE) || loadedDate;
+    const latestChange = (LIVE_ERRATA && Array.isArray(LIVE_ERRATA.CHANGELOG) && LIVE_ERRATA.CHANGELOG[0]) ? LIVE_ERRATA.CHANGELOG[0].summary : '';
     const body = document.getElementById('managerModalBody');
     body.innerHTML = `
       <div style="margin-bottom:12px;padding:12px;border-radius:9px;background:var(--bg);border:1px solid var(--brass-dim);border-left:3px solid var(--success);">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:5px;">
-          <strong style="color:var(--fg);">🟢 Wahapedia 11th Edition Auto-Sync Active</strong>
+          <strong style="color:var(--fg);">🟢 Live 11th Ed Rules, GW Errata &amp; Wahapedia Auto-Sync Active</strong>
           <span class="bf-pts-badge" style="background:var(--success-soft);color:var(--success);border:1px solid rgba(34,197,94,0.4);">Synced: ${esc(loadedDate)}</span>
         </div>
         <div style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:9px;">
-          GitHub Actions automatically checks <strong>wahapedia.ru/wh40k11ed</strong> every day (08:00 UTC), compiles any new datasheets, MFM points, detachments (1–3 DP), stratagems, enhancements &amp; leaders, runs all 51 rules verification suites, and publishes straight to your live phone &amp; desktop link.
+          GitHub Actions automatically checks <strong>Warhammer Community Official Downloads</strong> &amp; <strong>wahapedia.ru/wh40k11ed</strong> <strong>every 6 hours</strong>, compiles new Balance Dataslates, statline erratas, MFM points, detachments (1–3 DP), stratagems, enhancements &amp; leaders, runs all 55 verification suites, and publishes live to phone &amp; desktop.
           <div style="margin-top:4px;font-family:var(--font-mono);font-size:11px;color:var(--fg);">
-            Loaded: <strong>${state.catalog.length.toLocaleString()}</strong> units · <strong>${detCount}</strong> detachments · <strong>${stratCount.toLocaleString()}</strong> stratagems · Stamp: ${esc(loadedTs)}
+            Loaded: <strong>${state.catalog.length.toLocaleString()}</strong> units · <strong>${detCount}</strong> detachments · <strong>${stratCount.toLocaleString()}</strong> stratagems · <strong>${gwCount}</strong> GW PDFs (${esc(gwDate)}) · Stamp: ${esc(loadedTs)}
           </div>
+          ${latestChange ? `<div style="margin-top:4px;font-size:11.5px;color:var(--primary);font-weight:700;">📡 Latest Sync Diff: ${esc(latestChange)}</div>` : ''}
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-          <button type="button" class="btn btn-sm btn-primary" id="btnCheckWahaUpdate">🔄 Check for New Sync</button>
-          <a class="btn btn-sm" href="https://github.com/Sil3ntAzn/warhammer-40k-dice-calculator/actions/workflows/sync-wahapedia.yml" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">⚙️ Daily Auto-Sync Log</a>
+          <button type="button" class="btn btn-sm btn-primary" id="btnCheckWahaUpdate">🔄 Check Live Updates Now</button>
+          <button type="button" class="btn btn-sm" id="btnJumpLiveErrata">📡 View Errata Feed &amp; Day-0 Rules</button>
+          <a class="btn btn-sm" href="https://github.com/Sil3ntAzn/warhammer-40k-dice-calculator/actions/workflows/sync-wahapedia.yml" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">⚙️ 6-Hourly Auto-Sync Log</a>
           <span id="wahaCheckStatus" style="font-size:11.5px;color:var(--muted);"></span>
         </div>
       </div>
@@ -6623,8 +6667,15 @@
     if (btnCheckWaha) {
       btnCheckWaha.addEventListener('click', () => {
         const statusEl = body.querySelector('#wahaCheckStatus');
-        if (statusEl) statusEl.textContent = 'Checking live sync manifest…';
+        if (statusEl) statusEl.textContent = 'Checking live GW Errata & Wahapedia manifest…';
         checkForWahapediaUpdates(true, statusEl);
+      });
+    }
+    const btnJumpErrata = body.querySelector('#btnJumpLiveErrata');
+    if (btnJumpErrata) {
+      btnJumpErrata.addEventListener('click', () => {
+        closeModal('managerModal');
+        openRulesModal(null, { tab: 'live' });
       });
     }
 
@@ -6732,8 +6783,193 @@
   }
 
   // =========================================================================
-  // 14. OFFICIAL 11TH EDITION RULES & 23 WEAPON ABILITIES GLOSSARY MODAL
+  // 14. OFFICIAL 11TH EDITION RULES, LIVE GW ERRATA FEED & DAY-0 OVERRIDES
   // =========================================================================
+  function renderLiveErrataTabHTML(query) {
+    const q = (query || '').trim().toLowerCase();
+    const le = LIVE_ERRATA || {};
+    const gwDocs = Array.isArray(le.OFFICIAL_DOWNLOADS) ? le.OFFICIAL_DOWNLOADS : [];
+    const changelog = Array.isArray(le.CHANGELOG) ? le.CHANGELOG : [];
+    const wahaDate = le.WAHAPEDIA_DATE || (DATA && DATA.ROSTER_LAST_UPDATED) || '2026-12-28';
+    const wahaTs = le.WAHAPEDIA_TIMESTAMP || (DATA && DATA.WAHAPEDIA_TIMESTAMP) || wahaDate;
+    const gwDate = le.LATEST_GW_DATE || wahaDate;
+    const mfmVer = le.MFM_VERSION || 'v1.4';
+    const metaInfo = window.W40K_META_STATS || {};
+    const metaDate = metaInfo.LATEST_EVENT_DATE || metaInfo.LAST_GAME_DATE || 'Synced Daily';
+    const priceDate = (PRICES && PRICES.LAST_UPDATED_DATE) || 'Synced Daily';
+    const activeRules = (ENGINE && ENGINE.getActiveCoreRuleOverrides) ? ENGINE.getActiveCoreRuleOverrides() : {};
+    const defRules = (ENGINE && ENGINE.DEFAULT_CORE_RULE_OVERRIDES) || {};
+    const overrideCnt = (ENGINE && ENGINE.countActiveRuleOverrides) ? ENGINE.countActiveRuleOverrides() : 0;
+
+    const filteredDocs = gwDocs.filter((d) => !q || (d.title || '').toLowerCase().includes(q) || (d.category || '').toLowerCase().includes(q) || (d.version || '').toLowerCase().includes(q));
+
+    const renderDiffEntry = (entry) => {
+      const chips = [];
+      for (const gd of (entry.gwDocUpdates || []).slice(0, 6)) {
+        chips.push(`<a class="errata-chip gw" href="${esc(gd.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">📄 ${esc(gd.title)} (${esc(gd.newDate)}) ↗</a>`);
+      }
+      for (const pc of (entry.pointsChanges || []).slice(0, 12)) {
+        const cls = pc.delta < 0 ? 'buff' : 'nerf';
+        const sign = pc.delta > 0 ? `+${pc.delta}` : `${pc.delta}`;
+        chips.push(`<span class="errata-chip ${cls}" title="${esc(pc.faction)}">${esc(pc.name)}: ${pc.from}→${pc.to} (${sign} pts)</span>`);
+      }
+      for (const sc of (entry.statChanges || []).slice(0, 12)) {
+        chips.push(`<span class="errata-chip stat" title="${esc(sc.faction)}">${esc(sc.name)}: ${esc((sc.changes || []).join(', '))}</span>`);
+      }
+      for (const au of (entry.addedUnits || []).slice(0, 6)) {
+        chips.push(`<span class="errata-chip buff">+ Unit: ${esc(au.name)} (${au.pts} pts)</span>`);
+      }
+      for (const ad of (entry.addedDetachments || []).slice(0, 4)) {
+        chips.push(`<span class="errata-chip gw">+ Detachment: ${esc(ad.name)}</span>`);
+      }
+      for (const us of (entry.updatedStratagems || []).slice(0, 6)) {
+        chips.push(`<span class="errata-chip stat">⚡ Strat: ${esc(us.name)} (${esc(us.faction)})</span>`);
+      }
+      if (!chips.length && entry.weaponChanges && entry.weaponChanges.length) {
+        for (const wc of entry.weaponChanges.slice(0, 8)) {
+          chips.push(`<span class="errata-chip stat">🔫 ${esc(wc.name)} (${esc(wc.faction)})</span>`);
+        }
+      }
+      return `
+        <div class="errata-diff-entry">
+          <div class="errata-diff-top">
+            <strong>📅 ${esc(entry.date || 'Synced')} · ${esc(entry.summary || 'Compendium Verified')}</strong>
+            <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted);">Stamp: ${esc(entry.wahapediaTimestamp || '')}</span>
+          </div>
+          ${chips.length ? `<div class="errata-diff-chips">${chips.join('')}</div>` : `<div style="font-size:11.5px;color:var(--muted);">All ${state.catalog.length.toLocaleString()} datasheets, points, stratagems &amp; official GW PDFs verified against latest upstream release.</div>`}
+        </div>
+      `;
+    };
+
+    const dialRow = (key, title, hint, options) => {
+      const curVal = String(activeRules[key]);
+      const isCustom = activeRules[key] !== defRules[key];
+      return `
+        <div class="errata-dial-card ${isCustom ? 'is-custom' : ''}">
+          <label for="errDial-${esc(key)}">
+            <span>${esc(title)}</span>
+            ${isCustom ? '<span class="edition-pill" style="font-size:9px;">CUSTOM</span>' : '<span style="font-size:10px;color:var(--success);font-weight:750;">11th Official</span>'}
+          </label>
+          <select id="errDial-${esc(key)}" data-errata-dial="${esc(key)}">
+            ${options.map((o) => `<option value="${esc(o.v)}" ${curVal === String(o.v) ? 'selected' : ''}>${esc(o.lbl)}</option>`).join('')}
+          </select>
+          <div class="errata-dial-hint">${esc(hint)}</div>
+        </div>
+      `;
+    };
+
+    return `
+      <div class="errata-live-wrap">
+        <div class="errata-status-grid">
+          <div class="errata-stat-card accent-gold">
+            <span class="errata-stat-label">🟢 Official GW PDFs</span>
+            <span class="errata-stat-val">${esc(gwDate)}</span>
+            <span class="errata-stat-sub">${gwDocs.length} Core, Errata &amp; Faction Packs · MFM ${esc(mfmVer)}</span>
+          </div>
+          <div class="errata-stat-card">
+            <span class="errata-stat-label">🟢 Wahapedia 11th Ed</span>
+            <span class="errata-stat-val">${esc(wahaDate)}</span>
+            <span class="errata-stat-sub">${state.catalog.length.toLocaleString()} units · ${(CODEX && CODEX.DETACHMENTS ? CODEX.DETACHMENTS.length : 0)} dets · ${(CODEX && CODEX.TOTAL_STRATAGEMS ? CODEX.TOTAL_STRATAGEMS.toLocaleString() : 0)} strats</span>
+          </div>
+          <div class="errata-stat-card accent-sky">
+            <span class="errata-stat-label">📊 40kstats GT Meta</span>
+            <span class="errata-stat-val">${esc(metaDate)}</span>
+            <span class="errata-stat-sub">Auto-synced daily via GitHub Actions</span>
+          </div>
+          <div class="errata-stat-card accent-sky">
+            <span class="errata-stat-label">💵 ThriftHammer USD</span>
+            <span class="errata-stat-val">${esc(priceDate)}</span>
+            <span class="errata-stat-sub">Live US retail &amp; MSRP deals</span>
+          </div>
+        </div>
+
+        <div class="errata-action-bar">
+          <div style="flex:1;min-width:220px;font-size:12px;color:var(--fg);line-height:1.4;">
+            <strong>Auto-Sync Every 6 Hours:</strong> Checks Official Warhammer Community Downloads &amp; Wahapedia 11th Ed (<code>${esc(wahaTs)}</code>). Flagship + full roster stats, MFM points, detachments, stratagems &amp; GW PDF links deploy live automatically — plus your phone checks silently whenever you reopen the app.
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+            <button type="button" class="btn btn-sm btn-primary" id="btnRulesCheckLiveNow">🔄 Check Live Updates Now</button>
+            <a class="btn btn-sm" href="https://www.warhammer-community.com/en-gb/downloads/warhammer-40000/" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">🌐 GW Downloads ↗</a>
+            <button type="button" class="btn btn-sm" id="btnRulesOpenJsonMgr">📦 Custom JSON / Units</button>
+          </div>
+          <div id="rulesLiveCheckStatus" style="flex:1 1 100%;font-size:11.5px;color:var(--muted);"></div>
+        </div>
+
+        <div class="errata-section-box">
+          <div class="errata-section-head">
+            <strong>📋 Auto-Detected Errata &amp; Balance Dataslate Diff Log</strong>
+            <span style="font-size:11px;color:var(--muted);">Tracked automatically across every 6-hourly sync</span>
+          </div>
+          ${changelog.length ? changelog.slice(0, 6).map(renderDiffEntry).join('') : '<div style="font-size:12px;color:var(--muted);">No changelog entries recorded yet.</div>'}
+        </div>
+
+        <div class="errata-section-box">
+          <div class="errata-section-head">
+            <strong>⚡ Day-0 Core Rules Errata Overrides ${overrideCnt > 0 ? `<span class="edition-pill">${overrideCnt} Active</span>` : ''}</strong>
+            <button type="button" class="btn btn-xs" id="btnResetErrataDials" ${overrideCnt === 0 ? 'disabled' : ''}>↺ Reset to Official 11th Ed</button>
+          </div>
+          <div style="font-size:11.8px;color:var(--muted);line-height:1.4;">
+            GW just drop a surprise Core Rules Errata or Balance Dataslate mid-tournament? Flip any live Dice Engine rule below immediately (persists in your browser &amp; Full Profile Backup):
+          </div>
+          <div class="errata-dials-grid">
+            ${dialRow('coverMode', 'Benefit of Cover (Sec. 13.08)', 'Official 11th Ed worsens attacker BS by 1. Switch to +1 Save if an errata or narrative event reverts Cover.', [
+              { v: 'bs-1', lbl: 'BS -1 (Official 11th Ed)' },
+              { v: 'save+1', lbl: '+1 Armour Save (Errata / Legacy)' }
+            ])}
+            ${dialRow('stealthBlocksIgnoresCover', 'Stealth vs [IGNORES COVER] (Sec. 24.18)', 'Official 11th Ed: [IGNORES COVER] has NO EFFECT against targets with [STEALTH].', [
+              { v: 'true', lbl: 'Stealth Blocks Ignores Cover (Official 11th Ed)' },
+              { v: 'false', lbl: 'Ignores Cover Bypasses Stealth (Errata)' }
+            ])}
+            ${dialRow('devWoundsSpillover', '[DEVASTATING WOUNDS] Spillover (Sec. 24.10)', 'Official 11th Ed caps each Devastating Wound at 1 destroyed model (no spillover).', [
+              { v: 'false', lbl: 'Max 1 Model — No Spillover (Official 11th Ed)' },
+              { v: 'true', lbl: 'Mortal Wounds Spill Over (Errata)' }
+            ])}
+            ${dialRow('hazardousFailMax', '[HAZARDOUS] Fail Threshold (Sec. 06.03)', 'Official 11th Ed fails Hazard rolls on unmodified 1–2 (33.3%).', [
+              { v: '2', lbl: 'Fails on 1–2 (Official 11th Ed)' },
+              { v: '1', lbl: 'Fails on 1 Only (Errata / Legacy)' }
+            ])}
+            ${dialRow('hazardousNonVehMw', '[HAZARDOUS] Infantry Damage (Sec. 06.03)', 'Official 11th Ed deals 1 MW on non-Monster/Vehicle units (3 MW on Monster/Vehicle).', [
+              { v: '1', lbl: '1 MW Infantry / 3 MW Mon-Veh (Official 11th Ed)' },
+              { v: '3', lbl: '3 MW on All Units (Errata / Legacy)' }
+            ])}
+            ${dialRow('overwatchHitOn', 'Fire Overwatch Hit Roll', 'Official 11th Ed Fire Overwatch hits only on unmodified 6+ (Torrent still auto-hits).', [
+              { v: '6', lbl: 'Unmodified 6+ Only (Official 11th Ed)' },
+              { v: '5', lbl: 'Unmodified 5+ (Faction / Errata Override)' }
+            ])}
+            ${dialRow('indirectUnspottedMin', '[INDIRECT FIRE] Unspotted Hit Floor (Sec. 10.07)', 'Official 11th Ed fails unmodified 1–5 when shooting unspotted indirect (1–3 if Stationary & Spotted).', [
+              { v: '6', lbl: 'Unspotted 6+ / Spotted 4+ (Official 11th Ed)' },
+              { v: '4', lbl: 'Always 4+ Floor (Errata / Legacy)' }
+            ])}
+          </div>
+        </div>
+
+        <div class="errata-section-box">
+          <div class="errata-section-head">
+            <strong>📄 Official Warhammer Community 40K Downloads (${filteredDocs.length} / ${gwDocs.length})</strong>
+            <span style="font-size:11px;color:var(--muted);">Direct GW PDFs &amp; Faction Pack versions</span>
+          </div>
+          <div class="errata-docs-grid">
+            ${filteredDocs.map((d) => {
+              const catCls = d.category === 'core' ? 'cat-core' : (d.category === 'event' ? 'cat-event' : 'cat-faction');
+              return `
+                <a class="errata-doc-card ${catCls}" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">
+                  <div class="errata-doc-info">
+                    <div class="errata-doc-title">${esc(d.title)}</div>
+                    <div class="errata-doc-meta">
+                      ${d.version ? `<span class="errata-doc-ver">${esc(d.version)}</span>` : ''}
+                      ${esc(d.updated || '')}${d.fileSize ? ` · ${esc(d.fileSize)}` : ''}
+                    </div>
+                  </div>
+                  <span style="font-size:11px;font-weight:800;color:var(--primary);white-space:nowrap;">PDF ↗</span>
+                </a>
+              `;
+            }).join('') || '<div style="font-size:12px;color:var(--muted);">No official GW documents match that filter.</div>'}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function openRulesModal(highlightAbilityId, unitRuleInfo) {
     const body = document.getElementById('rulesModalBody');
     const allWeaponAb = Object.values(RULES.WEAPON_ABILITIES);
@@ -6743,6 +6979,9 @@
       : null;
 
     const renderList = (query, filter) => {
+      if (filter === 'live') {
+        return renderLiveErrataTabHTML(query);
+      }
       const q = (query || '').trim().toLowerCase();
       if (filter === 'core') {
         const filteredCore = allCoreAb.filter((a) => !q || a.label.toLowerCase().includes(q) || a.description.toLowerCase().includes(q) || (a.beginnerTip || '').toLowerCase().includes(q));
@@ -6778,7 +7017,9 @@
       `).join('');
     };
 
-    const initialFilter = (featuredRule && featuredRule.kind === 'core') ? 'core' : 'all';
+    const initialFilter = (unitRuleInfo && unitRuleInfo.tab === 'live')
+      ? 'live'
+      : ((featuredRule && featuredRule.kind === 'core') ? 'core' : 'all');
 
     body.innerHTML = `
       ${featuredRule ? `
@@ -6794,8 +7035,9 @@
       ` : ''}
 
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px;">
-        <input type="text" id="inpRuleSearch" placeholder="Search 11th Ed Core &amp; Weapon abilities (e.g. Deep Strike, Deadly Demise, Scouts, Cleave)…" style="flex:1;min-width:220px;" />
+        <input type="text" id="inpRuleSearch" placeholder="Search 11th Ed Core, Weapon abilities, or GW Errata PDFs…" style="flex:1;min-width:220px;" />
         <div class="tab-strip" id="ruleFilterTabs">
+          <button class="tab-btn ${initialFilter === 'live' ? 'active' : ''}" data-rf="live">📡 Live Errata</button>
           <button class="tab-btn ${initialFilter === 'core' ? 'active' : ''}" data-rf="core">Core Unit (${allCoreAb.length})</button>
           <button class="tab-btn ${initialFilter === 'all' ? 'active' : ''}" data-rf="all">Weapons (${allWeaponAb.length})</button>
           <button class="tab-btn" data-rf="changed">11th Ed Changes</button>
@@ -6804,27 +7046,87 @@
         </div>
       </div>
 
-      <div class="rules-grid" id="rulesCardsGrid" style="margin-bottom:16px;">${renderList('', initialFilter)}</div>
+      <div class="${initialFilter === 'live' ? '' : 'rules-grid'}" id="rulesCardsGrid" style="margin-bottom:16px;">${renderList('', initialFilter)}</div>
 
-      <div class="section-subhead" style="margin-top:0;"><span>Key 11th Edition Core Rules Updates (June–Dec 2026)</span></div>
-      <div class="rules-grid">
-        ${RULES.CORE_RULES_11TH.map((c) => `
-          <div class="rule-card changed-11th">
-            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
-              <strong>${esc(c.title)}</strong>
-              <span class="edition-pill" style="font-size:9.5px;">${esc(c.badge)}</span>
+      <div id="rulesCoreUpdatesSection" ${initialFilter === 'live' ? 'hidden' : ''}>
+        <div class="section-subhead" style="margin-top:0;"><span>Key 11th Edition Core Rules Updates (${esc(RULES.RULES_VERSION.dataslate)})</span></div>
+        <div class="rules-grid">
+          ${RULES.CORE_RULES_11TH.map((c) => `
+            <div class="rule-card changed-11th">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+                <strong>${esc(c.title)}</strong>
+                <span class="edition-pill" style="font-size:9.5px;">${esc(c.badge)}</span>
+              </div>
+              <div style="font-size:12px;font-weight:700;margin-bottom:3px;">${esc(c.summary)}</div>
+              <div style="font-size:12px;color:var(--muted);">${esc(c.detail)}</div>
             </div>
-            <div style="font-size:12px;font-weight:700;margin-bottom:3px;">${esc(c.summary)}</div>
-            <div style="font-size:12px;color:var(--muted);">${esc(c.detail)}</div>
-          </div>
-        `).join('')}
+          `).join('')}
+        </div>
       </div>
     `;
 
     let curFilter = initialFilter;
     const inp = body.querySelector('#inpRuleSearch');
     const grid = body.querySelector('#rulesCardsGrid');
-    const update = () => { grid.innerHTML = renderList(inp.value, curFilter); };
+    const coreSec = body.querySelector('#rulesCoreUpdatesSection');
+
+    const bindLiveErrataHandlers = () => {
+      if (curFilter !== 'live') return;
+      const btnChk = grid.querySelector('#btnRulesCheckLiveNow');
+      if (btnChk) {
+        btnChk.addEventListener('click', () => {
+          const st = grid.querySelector('#rulesLiveCheckStatus');
+          if (st) st.textContent = 'Checking live GW Downloads & Wahapedia manifest…';
+          checkForWahapediaUpdates(true, st);
+        });
+      }
+      const btnMgr = grid.querySelector('#btnRulesOpenJsonMgr');
+      if (btnMgr) {
+        btnMgr.addEventListener('click', () => {
+          closeModal('rulesModal');
+          openManagerModal();
+        });
+      }
+      const btnResetDials = grid.querySelector('#btnResetErrataDials');
+      if (btnResetDials) {
+        btnResetDials.addEventListener('click', () => {
+          saveCoreRuleOverrides({});
+          recomputeAndRender(false);
+          update();
+          showToast('↺ Restored all Core Rules to Official 11th Edition baseline');
+        });
+      }
+      grid.querySelectorAll('[data-errata-dial]').forEach((sel) => {
+        sel.addEventListener('change', () => {
+          const key = sel.dataset.errataDial;
+          const raw = sel.value;
+          const defVal = ENGINE && ENGINE.DEFAULT_CORE_RULE_OVERRIDES ? ENGINE.DEFAULT_CORE_RULE_OVERRIDES[key] : undefined;
+          let parsed = raw;
+          if (typeof defVal === 'boolean') parsed = raw === 'true';
+          else if (typeof defVal === 'number') parsed = Number(raw);
+          const cur = (ENGINE && ENGINE.getActiveCoreRuleOverrides) ? { ...ENGINE.getActiveCoreRuleOverrides() } : {};
+          cur[key] = parsed;
+          const customOnly = {};
+          for (const k of Object.keys(ENGINE.DEFAULT_CORE_RULE_OVERRIDES || {})) {
+            if (cur[k] !== ENGINE.DEFAULT_CORE_RULE_OVERRIDES[k]) customOnly[k] = cur[k];
+          }
+          saveCoreRuleOverrides(customOnly);
+          recomputeAndRender(false);
+          update();
+          showToast(Object.keys(customOnly).length > 0
+            ? `⚡ Live Core Rule updated (${Object.keys(customOnly).length} Day-0 override${Object.keys(customOnly).length > 1 ? 's' : ''} active)`
+            : '✓ Back to Official 11th Edition Core Rules');
+        });
+      });
+    };
+
+    const update = () => {
+      grid.className = curFilter === 'live' ? '' : 'rules-grid';
+      if (coreSec) coreSec.hidden = curFilter === 'live';
+      grid.innerHTML = renderList(inp.value, curFilter);
+      bindLiveErrataHandlers();
+    };
+    bindLiveErrataHandlers();
 
     inp.addEventListener('input', update);
     body.querySelectorAll('#ruleFilterTabs .tab-btn').forEach((btn) => {
@@ -7326,6 +7628,7 @@
     'w40k_11th_custom_photos_v1',
     'w40k_11th_datasheets_v1',
     'w40k_11th_custom_enhancements_v1',
+    'w40k_11th_errata_overrides_v1',
     'w40k_11th_arena_biome_v1',
     'w40k_11th_theme',
     'w40k_11th_ui_mode',
@@ -7357,7 +7660,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.5.4',
+      appVersion: '4.6.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -7415,8 +7718,11 @@
       const updated = exportFullProfileBackup();
       badgeEl.textContent = formatBackupSummary(updated.summary);
     }
+    loadAndApplySavedRuleOverrides();
+    syncRulesOverrideButtonBadge();
     renderAttackerPanel();
     renderDefenderPanel();
+    recomputeAndRender(false);
     return {
       restoredKeys,
       armies: (state.armyBuilder && state.armyBuilder.armies.length) || 0,
@@ -8014,20 +8320,35 @@
       if (btnInstall) btnInstall.style.display = 'none';
     });
 
-    // 4. Silent live Wahapedia update check on boot (detects newly auto-synced data on GitHub Pages / PWA!)
+    // 4. Live Wahapedia & Official GW Errata update check on boot + whenever the phone/tab returns from background!
     if (window.location && /^https?:$/i.test(window.location.protocol)) {
-      setTimeout(() => checkForWahapediaUpdates(false, null), 2200);
+      let lastLiveCheckMs = 0;
+      const runLivePoll = () => {
+        const now = Date.now();
+        if (now - lastLiveCheckMs < 15 * 60 * 1000) return;
+        lastLiveCheckMs = now;
+        checkForWahapediaUpdates(false, null);
+        if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistration) {
+          navigator.serviceWorker.getRegistration().then((reg) => { if (reg && reg.update) reg.update().catch(() => {}); }).catch(() => {});
+        }
+      };
+      setTimeout(runLivePoll, 2200);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) runLivePoll();
+      });
     }
   }
 
   function checkForWahapediaUpdates(interactive, statusEl) {
     if (!window.location || !/^https?:$/i.test(window.location.protocol)) {
-      const msg = 'Run Sync-Wahapedia-Now.bat locally, or open the hosted GitHub Pages link for automatic cloud sync.';
+      const msg = 'Run Sync-Wahapedia-Now.bat locally, or open the hosted GitHub Pages link for automatic 6-hourly cloud sync.';
       if (statusEl) statusEl.textContent = msg;
       if (interactive) showToast('ℹ️ ' + msg);
       return;
     }
-    const loadedTs = (DATA && DATA.WAHAPEDIA_TIMESTAMP) || (DATA && DATA.ROSTER_LAST_UPDATED) || (CODEX && CODEX.LAST_UPDATED) || '';
+    const loadedTs = (LIVE_ERRATA && LIVE_ERRATA.WAHAPEDIA_TIMESTAMP) || (DATA && DATA.WAHAPEDIA_TIMESTAMP) || (DATA && DATA.ROSTER_LAST_UPDATED) || (CODEX && CODEX.LAST_UPDATED) || '';
+    const loadedGwHash = (LIVE_ERRATA && LIVE_ERRATA.GW_DOWNLOADS_HASH) || '';
+    const loadedSyncUtc = (LIVE_ERRATA && LIVE_ERRATA.LAST_SYNCED_UTC) || '';
     fetch(`./data/sync-meta.json?t=${Date.now()}`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((meta) => {
@@ -8036,11 +8357,17 @@
           return;
         }
         state.syncMeta = meta;
-        const isNewer = Boolean(loadedTs && meta.wahapediaTimestamp > loadedTs);
-        if (isNewer) {
-          const msg = `New Wahapedia 11th Ed data (${meta.wahapediaDate}) available — tap Refresh!`;
+        const wahaNewer = Boolean(loadedTs && meta.wahapediaTimestamp > loadedTs);
+        const gwNewer = Boolean(loadedGwHash && meta.gwDownloadsHash && meta.gwDownloadsHash !== loadedGwHash);
+        const utcNewer = Boolean(loadedSyncUtc && meta.lastSyncedUtc && meta.lastSyncedUtc > loadedSyncUtc && (wahaNewer || gwNewer));
+        if (wahaNewer || gwNewer || utcNewer) {
+          const diffBit = meta.latestChangelogSummary ? ` (${meta.latestChangelogSummary})` : '';
+          const msg = `New 11th Ed Errata & Wahapedia data (${meta.wahapediaDate})${diffBit} — tap Refresh!`;
           if (statusEl) statusEl.textContent = '✓ ' + msg;
           showPwaUpdateBanner(`✨ ${msg}`);
+          if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistration) {
+            navigator.serviceWorker.getRegistration().then((reg) => { if (reg && reg.update) reg.update().catch(() => {}); }).catch(() => {});
+          }
           if ('caches' in window) {
             caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))).finally(() => {
               if (interactive) window.location.reload();
@@ -8049,14 +8376,15 @@
             window.location.reload();
           }
         } else {
-          const okMsg = `✓ Up to date (Wahapedia ${meta.wahapediaDate} · ${meta.totalUnits.toLocaleString()} units)`;
+          const gwTxt = meta.officialDocsCount ? ` · ${meta.officialDocsCount} GW PDFs` : '';
+          const okMsg = `✓ Live & up to date (Wahapedia ${meta.wahapediaDate}${gwTxt} · ${meta.totalUnits.toLocaleString()} units)`;
           if (statusEl) statusEl.textContent = okMsg;
           if (interactive) showToast(okMsg);
         }
       })
       .catch(() => {
-        if (statusEl) statusEl.textContent = 'Offline — using cached 11th Ed Wahapedia data.';
-        if (interactive) showToast('Offline — using cached 11th Ed Wahapedia data.');
+        if (statusEl) statusEl.textContent = 'Offline — using cached 11th Ed GW Errata & Wahapedia data.';
+        if (interactive) showToast('Offline — using cached 11th Ed GW Errata & Wahapedia data.');
       });
   }
 
@@ -9116,6 +9444,7 @@
   }
 
   initPwaAndMobileSupport();
+  syncRulesOverrideButtonBadge();
   if (state.armyBuilder) {
     renderAttackerPanel();
     renderDefenderPanel();
