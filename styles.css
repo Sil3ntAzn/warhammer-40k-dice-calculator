@@ -10415,16 +10415,18 @@ html, body {
   .sf-picker-bar .ff-select-wide { flex: 1 1 100%; width: 100%; max-width: 100%; }
   .crus-add-selects { width: 100%; display: grid; grid-template-columns: 1fr; gap: 6px; }
   .crus-sel { width: 100%; max-width: 100%; }
-  .bf-rc-controls .bf-inline-lbl {
+  .bf-rc-controls .bf-inline-lbl,
+  .bf-roster-card .bf-inline-lbl {
     width: 100%;
     flex-direction: column;
     align-items: stretch;
     gap: 4px;
   }
-  .bf-rc-controls .bf-inline-lbl select {
+  .bf-rc-controls .bf-inline-lbl select,
+  .bf-roster-card .bf-inline-lbl select {
     width: 100%;
     max-width: 100%;
-    font-size: 13.5px;
+    font-size: 16px;
   }
   .fr-action-row {
     display: grid;
@@ -10883,6 +10885,34 @@ html, body {
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--muted);
+  }
+}
+.bf-hm-mob-hint { display: none; }
+@media (max-width: 680px) {
+  .bf-hm-mob-hint {
+    display: block;
+    font-size: 10.8px;
+    color: var(--muted);
+    text-align: center;
+    margin-bottom: 5px;
+  }
+  .bf-hm-table th:first-child,
+  .bf-hm-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--card);
+    min-width: 118px;
+    max-width: 138px;
+    box-shadow: 3px 0 8px rgba(0, 0, 0, 0.32);
+  }
+  .bf-hm-table th:first-child {
+    z-index: 3;
+    background: var(--card-subtle);
+  }
+  [data-theme="light"] .bf-hm-table th:first-child,
+  [data-theme="light"] .bf-hm-table td:first-child {
+    box-shadow: 3px 0 8px rgba(41, 30, 14, 0.14);
   }
 }
 .sb-tour-mob-lbl,

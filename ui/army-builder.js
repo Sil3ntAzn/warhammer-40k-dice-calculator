@@ -4120,7 +4120,8 @@
           ` : ''}
 
           ${mat.myUnits.length && mat.enemyUnits.length ? `
-            <div class="bench-table-wrap">
+            <div class="bf-hm-mob-hint">← Swipe grid sideways to compare all ${mat.enemyUnits.length} enemy squads · Tap any cell to duel →</div>
+            <div class="bench-table-wrap bf-hm-scroll-wrap">
               <table class="bench-table bf-hm-table">
                 <thead>
                   <tr>

@@ -4536,6 +4536,7 @@ test('54. v4.4.0 Split-Fire Optimizer, Map Turn-1 Movement+Charge Threat Rings &
   assert.ok(sbSrc.includes('sb-mobile-hud') && sbSrc.includes('data-sb-mob-focus') && cssSrc.includes('sb-vp-mob-totals'), 'Scoreboard must include sticky mobile HUD, 1-tap player focus switcher, and stacked mobile VP cards');
   assert.ok(sbSrc.includes("e.key !== 'Enter'") && sbSrc.includes('data-tour-col="opp"') && bfSrc.includes('bf-brief-table'), 'Scoreboard Enter-key submit and stacked mobile Tournament Pack & Opponent Briefing cards must be wired');
   assert.ok(appSrc.includes('mob-bench-cards') && appSrc.includes('mob-cmp-cards') && bfSrc.includes('mob-audit-cards') && sbSrc.includes('mob-hist-cards'), 'All 4 remaining wide tables (Benchmark, Compare, Army Auditor, Match History) must wire zero-scroll mobile card classes');
+  assert.ok(bfSrc.includes('bf-hm-mob-hint') && cssSrc.includes('.bf-hm-table td:first-child'), 'Battle Forge 2D Matchup Heatmap must freeze the 1st squad column and show a swipe cue on phones');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);
