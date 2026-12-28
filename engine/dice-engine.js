@@ -3120,8 +3120,9 @@
   function runSingleDuel(unitA, unitB, options, rng, recordTimeline) {
     const defOptsB = options.defender || {};
     const atkOptsA = options.attacker || {};
-    const meleeOnly = Boolean(options.meleeOnly);
-    const shootOnly = Boolean(options.shootOnly) && !meleeOnly;
+    const oneWayShoot = Boolean(options.oneWayShoot);
+    const meleeOnly = !oneWayShoot && Boolean(options.meleeOnly);
+    const shootOnly = oneWayShoot || (Boolean(options.shootOnly) && !meleeOnly);
     const statPhase = meleeOnly ? 'fighting' : 'shooting';
 
     // Compute starting pools for both units (A = Attacker on Left, B = Defender on Right)
@@ -3164,8 +3165,9 @@
     const captureSnap = Boolean(options.captureRoundSnapshots);
     const roundSnapshots = [];
     let regenWoundsA = 0, regenWoundsB = 0;
+    let totalDmgToB = 0;
     let rounds = 0;
-    const maxRounds = options.maxRounds || 5;
+    const maxRounds = options.maxRounds || (oneWayShoot ? 20 : 5);
 
     const shootA = getActiveWeaponsForPhase(unitA, 'shooting');
     const fightA = getActiveWeaponsForPhase(unitA, 'fighting');
@@ -3209,7 +3211,7 @@
     };
 
     const fireSide = (round, phase, side, atkUnit, defUnit, atkState, defState, weaponList, startAtkBody, atkBaseOpts, defBaseOpts, effAtkDef, isEngaged, extraTag, overwatchMode) => {
-      if (totalAlive(atkState) <= 0 || totalAlive(defState) <= 0) return;
+      if (totalAlive(atkState) <= 0 || totalAlive(defState) <= 0) return { firedAny: false, dmgDealt: 0 };
       const baseFiltered = (phase === 'shooting' && isEngaged && !overwatchMode)
         ? filterEngagedShootingWeapons(atkUnit, weaponList, atkBaseOpts, defUnit)
         : weaponList;
@@ -3232,7 +3234,7 @@
             stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
           ));
         }
-        return;
+        return { firedAny: false, dmgDealt: 0 };
       }
       const isDamaged = Boolean(atkUnit.damagedAt && startAtkBody === 1 && !atkUnit.attachedLeader && atkState.woundedModelHp <= atkUnit.damagedAt);
       const baseModelsForWeapons = Math.max(1, Number(atkUnit.models) || startAtkBody || 1);
@@ -3240,6 +3242,7 @@
       const allocated = allocateWeaponsForSurvivors(effectiveList, baseModelsForWeapons, startAtkBody, atkState.survivingModels, atkState.leaderModels || 0);
       const phaseCp = { atkUsed: false, defUsed: false };
       let firedAny = false;
+      let sideDmgDealt = 0;
       let blockedReason = '';
       for (const { weapon: w, count: scaledCount } of allocated) {
         if (totalAlive(defState) <= 0 || totalAlive(atkState) <= 0) break;
@@ -3270,6 +3273,8 @@
         const isOneShot = isOneShotWeapon(w);
         if (isOneShot) usedOneShot[side].add(w.id || w.name);
         const res = resolveWeaponInstance(eff, defState, rng, recordTimeline, phaseCp);
+        sideDmgDealt += Number(res.damageDealt) || 0;
+        if (side === 'A') totalDmgToB += Number(res.damageDealt) || 0;
         // Apply 11th Ed [HAZARDOUS] self-casualties immediately (06.03: 1 MW, or 3 MW Monster/Vehicle)
         const hazardSlain = res.hazardFails > 0
           ? applyHazardousSelfCasualties(atkUnit, atkState, effAtkDef, res.hazardFails, rng)
@@ -3311,6 +3316,7 @@
           stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
         ));
       }
+      return { firedAny, dmgDealt: sideDmgDealt };
     };
 
     const defOptsForA = {
@@ -3352,7 +3358,7 @@
       regenMode: defOptsB.regenMode || 'off'
     };
 
-    const firstSide = options.firstSide === 'B' ? 'B' : 'A';
+    const firstSide = oneWayShoot ? 'A' : (options.firstSide === 'B' ? 'B' : 'A');
     const sideConfigs = {
       A: { side: 'A', unit: unitA, state: stateA, shoot: shootA, fight: fightA, startBody: startBodyA, atkOpts: atkOptsA, defOpts: defOptsForA, effDef: effDefA, maxW: effDefA.W, rawOpts: atkOptsA },
       B: { side: 'B', unit: unitB, state: stateB, shoot: shootB, fight: fightB, startBody: startBodyB, atkOpts: atkOptsForB, defOpts: defOptsB, effDef: effDefB, maxW: effDefB.W, rawOpts: defOptsB }
@@ -3373,6 +3379,7 @@
         gDice.push({ face: f, outcome: hit ? 'crit' : 'fail', badges: hit ? ['MW'] : [] });
       }
       const res = mw > 0 ? applyMortalWoundsToState(mw, target.state, target.effDef, rng, recordTimeline) : { totalDamageApplied: 0, modelsSlainNow: 0 };
+      if (target.side === 'B') totalDmgToB += Number(res.totalDamageApplied) || 0;
       if (recordTimeline) {
         events.push(makeSpecialDuelEvent(
           round, 'shooting', actor.side, actor.unit, target.unit,
@@ -3383,7 +3390,7 @@
           stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
         ));
       }
-      if (res.modelsSlainNow > 0) maybeTriggerDeadlyDemise(round, res.modelsSlainNow, target.side, target.unit, actor.unit, actor.state, actor.effDef);
+      if (!oneWayShoot && res.modelsSlainNow > 0) maybeTriggerDeadlyDemise(round, res.modelsSlainNow, target.side, target.unit, actor.unit, actor.state, actor.effDef);
     };
 
     const runTankShockFor = (round, actor, target) => {
@@ -3413,7 +3420,11 @@
     };
 
     while (rounds < maxRounds && totalAlive(stateA) > 0 && totalAlive(stateB) > 0) {
-      if (shootOnly && first.shoot.length === 0 && second.shoot.length === 0) {
+      if (oneWayShoot && first.shoot.length === 0 && !hasStratFlag(first.rawOpts, 'useGrenades', 'useGrenades')) {
+        rounds = 1;
+        break;
+      }
+      if (!oneWayShoot && shootOnly && first.shoot.length === 0 && second.shoot.length === 0) {
         rounds = 1;
         break;
       }
@@ -3438,14 +3449,32 @@
         }
       }
 
-      // Shooting Phase (Round 1 & all Shoot Duel rounds: unengaged normal shooting; Full Duel Round 2+: official 11th Ed 10.06 Engaged Close-Quarters Shooting!)
+      // Shooting Phase (Round 1 & all Shoot Duel / One-Way Shoot-to-Wipe rounds: ranged shooting; Full Duel Round 2+: official 11th Ed 10.06 Engaged Close-Quarters Shooting!)
       if (!meleeOnly) {
         runGrenadesFor(rounds, first, second);
         if (totalAlive(second.state) <= 0 || totalAlive(first.state) <= 0) break;
 
         const secBeforeShoot1 = totalAlive(second.state);
-        fireSide(rounds, 'shooting', first.side, first.unit, second.unit, first.state, second.state, first.shoot, first.startBody, first.atkOpts, second.defOpts, first.effDef, isEngaged, null, false);
+        const fireRes1 = fireSide(rounds, 'shooting', first.side, first.unit, second.unit, first.state, second.state, first.shoot, first.startBody, first.atkOpts, second.defOpts, first.effDef, isEngaged, null, false);
         const secSlainShoot = secBeforeShoot1 - totalAlive(second.state);
+        if (oneWayShoot) {
+          if (captureSnap) {
+            const sA = getStateHpSummary(stateA);
+            const sB = getStateHpSummary(stateB);
+            roundSnapshots.push({
+              round: rounds,
+              hpA: sA.totalHp,
+              hpB: sB.totalHp,
+              modelsA: totalAlive(stateA),
+              modelsB: totalAlive(stateB),
+              aliveA: totalAlive(stateA) > 0,
+              aliveB: totalAlive(stateB) > 0
+            });
+          }
+          // In One-Way Shoot to Wipe, Unit B never returns fire. Stop cleanly if Unit B is wiped OR Unit A had 0 fireable ranged weapons!
+          if (totalAlive(second.state) <= 0 || totalAlive(first.state) <= 0 || !fireRes1.firedAny) break;
+          continue;
+        }
         if (secSlainShoot > 0) {
           maybeTriggerDeadlyDemise(rounds, secSlainShoot, second.side, second.unit, first.unit, first.state, first.effDef);
         }
@@ -3586,11 +3615,16 @@
       else winner = pctA > pctB ? 'A' : 'B';
     }
 
+    const eliminatedB = totalAlive(stateB) === 0;
     return {
       winner,
       firstSide,
       meleeOnly,
       shootOnly,
+      oneWayShoot,
+      eliminatedB,
+      roundsToWipe: eliminatedB ? rounds : null,
+      totalDmgToB,
       rounds,
       remHpA,
       maxHpA,
@@ -3632,11 +3666,13 @@
   function simulateMultiRoundAttrition(config) {
     const { attacker, defender, mode = 'duel', options = {}, maxRounds = 3, trials = 3500, seed = null } = config;
     const cappedRounds = Math.max(1, Math.min(5, Number(maxRounds) || 3));
-    const baseOpts = (mode === 'melee-duel' || mode === 'fighting' || options.meleeOnly)
-      ? { ...options, meleeOnly: true, shootOnly: false }
-      : ((mode === 'shoot-duel' || mode === 'shooting' || options.shootOnly)
-        ? { ...options, shootOnly: true, meleeOnly: false }
-        : { ...options, meleeOnly: false, shootOnly: false });
+    const baseOpts = (mode === 'shoot-wipe' || options.oneWayShoot)
+      ? { ...options, oneWayShoot: true, shootOnly: true, meleeOnly: false }
+      : ((mode === 'melee-duel' || mode === 'fighting' || options.meleeOnly)
+        ? { ...options, meleeOnly: true, shootOnly: false, oneWayShoot: false }
+        : ((mode === 'shoot-duel' || mode === 'shooting' || options.shootOnly)
+          ? { ...options, shootOnly: true, meleeOnly: false, oneWayShoot: false }
+          : { ...options, meleeOnly: false, shootOnly: false, oneWayShoot: false }));
     const duelOpts = { ...baseOpts, maxRounds: cappedRounds, captureRoundSnapshots: true };
     const rng = createRng(seed);
 
@@ -3713,7 +3749,7 @@
     return {
       trials,
       maxRounds: cappedRounds,
-      mode: baseOpts.meleeOnly ? 'melee-duel' : (baseOpts.shootOnly ? 'shoot-duel' : 'duel'),
+      mode: baseOpts.oneWayShoot ? 'shoot-wipe' : (baseOpts.meleeOnly ? 'melee-duel' : (baseOpts.shootOnly ? 'shoot-duel' : 'duel')),
       maxHpA,
       maxHpB,
       startModelsA,
@@ -3731,21 +3767,30 @@
 
   function simulateDuel(config) {
     const { attacker, defender, mode = 'duel', options = {}, trials = 12000, seed = null } = config;
-    const duelOpts = (mode === 'melee-duel' || options.meleeOnly)
-      ? { ...options, meleeOnly: true, shootOnly: false }
-      : ((mode === 'shoot-duel' || options.shootOnly)
-        ? { ...options, shootOnly: true, meleeOnly: false }
-        : options);
+    const isOneWayShoot = mode === 'shoot-wipe' || Boolean(options.oneWayShoot);
+    const maxR = Number(options.maxRounds) || (isOneWayShoot ? 20 : 5);
+    const duelOpts = isOneWayShoot
+      ? { ...options, oneWayShoot: true, shootOnly: true, meleeOnly: false, maxRounds: maxR }
+      : ((mode === 'melee-duel' || options.meleeOnly)
+        ? { ...options, meleeOnly: true, shootOnly: false, oneWayShoot: false }
+        : ((mode === 'shoot-duel' || options.shootOnly)
+          ? { ...options, shootOnly: true, meleeOnly: false, oneWayShoot: false }
+          : options));
     const rng = createRng(seed);
     let winA = 0, winB = 0, draw = 0, sumRounds = 0, sumRemA = 0, sumRemB = 0;
     let sumBodyA = 0, sumBodyB = 0, sumLdrA = 0, sumLdrB = 0;
     let bodyWipeA = 0, bodyWipeB = 0;
     let bodyMaxHpA = 0, bodyMaxHpB = 0, ldrMaxHpA = 0, ldrMaxHpB = 0;
+    let maxHpA = 0, maxHpB = 0;
+    let wipedBCount = 0, sumRoundsToWipe = 0, sumTotalDmgToB = 0, sumRegenB = 0;
+    const wipeRoundCounts = new Array(maxR + 1).fill(0);
     let charAccA = null, charAccB = null;
 
     for (let t = 0; t < trials; t++) {
       const res = runSingleDuel(attacker, defender, duelOpts, rng, false);
       if (t === 0) {
+        maxHpA = res.maxHpA;
+        maxHpB = res.maxHpB;
         bodyMaxHpA = res.bodyMaxHpA;
         bodyMaxHpB = res.bodyMaxHpB;
         ldrMaxHpA = res.leaderMaxHpA;
@@ -3763,6 +3808,13 @@
       sumBodyB += res.remBodyHpB;
       sumLdrA += res.remLeaderHpA;
       sumLdrB += res.remLeaderHpB;
+      sumTotalDmgToB += Number(res.totalDmgToB) || 0;
+      sumRegenB += Number(res.regenWoundsB) || 0;
+      if (res.eliminatedB) {
+        wipedBCount++;
+        sumRoundsToWipe += res.rounds;
+        if (res.rounds >= 1 && res.rounds <= maxR) wipeRoundCounts[res.rounds]++;
+      }
       if (res.remBodyA <= 0) bodyWipeA++;
       if (res.remBodyB <= 0) bodyWipeB++;
       for (let i = 0; i < (charAccA || []).length; i++) {
@@ -3779,15 +3831,45 @@
       }
     }
 
+    let medianRoundsToWipe = null;
+    let p90RoundsToWipe = null;
+    let cumWipe = 0;
+    const wipeByRound = [];
+    for (let r = 1; r <= maxR; r++) {
+      cumWipe += wipeRoundCounts[r];
+      const cumProb = cumWipe / trials;
+      if (medianRoundsToWipe === null && cumProb >= 0.5) medianRoundsToWipe = r;
+      if (p90RoundsToWipe === null && cumProb >= 0.9) p90RoundsToWipe = r;
+      if (r <= 5) {
+        wipeByRound.push({ round: r, label: `Volley ${r}`, exactProb: wipeRoundCounts[r] / trials, cumProb });
+      }
+    }
+    if (maxR > 5) {
+      let lateCount = 0;
+      for (let r = 6; r <= maxR; r++) lateCount += wipeRoundCounts[r];
+      wipeByRound.push({ round: 6, label: `Volley 6–${maxR}`, exactProb: lateCount / trials, cumProb: wipedBCount / trials });
+    }
+
     return {
       trials,
-      firstSide: duelOpts.firstSide === 'B' ? 'B' : 'A',
+      maxRounds: maxR,
+      firstSide: isOneWayShoot ? 'A' : (duelOpts.firstSide === 'B' ? 'B' : 'A'),
       meleeOnly: Boolean(duelOpts.meleeOnly),
       shootOnly: Boolean(duelOpts.shootOnly),
+      oneWayShoot: isOneWayShoot,
       winAProb: winA / trials,
       winBProb: winB / trials,
       drawProb: draw / trials,
+      wipeProb: wipedBCount / trials,
       avgRounds: sumRounds / trials,
+      avgRoundsToWipe: wipedBCount > 0 ? sumRoundsToWipe / wipedBCount : null,
+      medianRoundsToWipe,
+      p90RoundsToWipe,
+      wipeByRound,
+      avgTotalDmgToB: sumTotalDmgToB / trials,
+      avgRegenB: sumRegenB / trials,
+      maxHpA,
+      maxHpB,
       avgRemHpA: sumRemA / trials,
       avgRemHpB: sumRemB / trials,
       avgRemBodyHpA: sumBodyA / trials,
@@ -3815,10 +3897,12 @@
     const { attacker, defender, mode = 'both', options = {} } = config;
     const rng = Math.random;
 
-    if (mode === 'duel' || mode === 'melee-duel' || mode === 'shoot-duel') {
-      const duelOpts = mode === 'melee-duel'
-        ? { ...options, meleeOnly: true, shootOnly: false }
-        : (mode === 'shoot-duel' ? { ...options, shootOnly: true, meleeOnly: false } : options);
+    if (mode === 'duel' || mode === 'melee-duel' || mode === 'shoot-duel' || mode === 'shoot-wipe') {
+      const duelOpts = mode === 'shoot-wipe'
+        ? { ...options, oneWayShoot: true, shootOnly: true, meleeOnly: false, maxRounds: options.maxRounds || 20 }
+        : (mode === 'melee-duel'
+          ? { ...options, meleeOnly: true, shootOnly: false, oneWayShoot: false }
+          : (mode === 'shoot-duel' ? { ...options, shootOnly: true, meleeOnly: false, oneWayShoot: false } : options));
       return runSingleDuel(attacker, defender, duelOpts, rng, true);
     }
 
@@ -6569,7 +6653,7 @@
     const rawMode = c.mode || 'both';
     const evalMode = (rawMode === 'fighting' || rawMode === 'melee-duel')
       ? 'fighting'
-      : ((rawMode === 'shooting' || rawMode === 'shoot-duel') ? 'shooting' : 'both');
+      : ((rawMode === 'shooting' || rawMode === 'shoot-duel' || rawMode === 'shoot-wipe') ? 'shooting' : 'both');
     const trials = Math.max(400, Math.min(4000, Number(c.trials) || 1400));
     const seed = Number(c.seed) || 62000;
     const baseOpts = c.options || {};

@@ -253,6 +253,11 @@ a:focus-visible {
   color: var(--shoot);
   border-color: rgba(56, 189, 248, 0.45);
 }
+.phase-btn.active[data-mode="shoot-wipe"] {
+  background: linear-gradient(135deg, var(--shoot-soft), rgba(239, 68, 68, 0.22));
+  color: var(--shoot);
+  border-color: rgba(56, 189, 248, 0.65);
+}
 .phase-btn.active[data-mode="fighting"] {
   background: var(--fight-soft);
   color: var(--fight);

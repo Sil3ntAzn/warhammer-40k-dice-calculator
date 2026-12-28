@@ -348,7 +348,7 @@
   const state = {
     catalog: loadDatasheetCatalog(),
     enhancementCatalog: loadEnhancementCatalog(),
-    mode: 'duel', // 'duel' | 'shoot-duel' | 'melee-duel' | 'both' | 'shooting' | 'fighting'
+    mode: 'duel', // 'duel' | 'shoot-duel' | 'melee-duel' | 'both' | 'shooting' | 'shoot-wipe' | 'fighting'
     attackerId: 'ael-wraithlord',
     defenderId: 'ik-armiger-warglaive',
     attackerLeaderId: null,
@@ -945,17 +945,21 @@
     return mode === 'duel' || mode === 'melee-duel' || mode === 'shoot-duel';
   }
 
+  function isMultiRoundMode(mode) {
+    return isDuelMode(mode) || mode === 'shoot-wipe';
+  }
+
   function getVolleyMode(mode) {
     if (mode === 'duel') return 'both';
     if (mode === 'melee-duel') return 'fighting';
-    if (mode === 'shoot-duel') return 'shooting';
+    if (mode === 'shoot-duel' || mode === 'shoot-wipe') return 'shooting';
     return mode;
   }
 
   function recomputeAndRender(autoPlayArena) {
     syncSideDetachmentAndStratagems('attacker');
     syncSideDetachmentAndStratagems('defender');
-    const isDuel = isDuelMode(state.mode);
+    const isMulti = isMultiRoundMode(state.mode);
     const volleyMode = getVolleyMode(state.mode);
     state.simResults = ENGINE.simulateCombat({
       attacker: state.attacker,
@@ -965,15 +969,16 @@
       trials: 16000
     });
 
-    state.duelSim = isDuel
+    state.duelSim = isMulti
       ? ENGINE.simulateDuel({
           attacker: state.attacker,
           defender: state.defender,
           mode: state.mode,
           options: {
             ...state.options,
+            oneWayShoot: state.mode === 'shoot-wipe',
             meleeOnly: state.mode === 'melee-duel',
-            shootOnly: state.mode === 'shoot-duel'
+            shootOnly: state.mode === 'shoot-duel' || state.mode === 'shoot-wipe'
           },
           trials: 10000
         })
@@ -1048,9 +1053,17 @@
     renderLiveDiceTray();
     renderChart();
     const duelLabel = state.mode === 'melee-duel' ? 'melee duel' : (state.mode === 'shoot-duel' ? 'shoot duel' : 'duel');
-    showToast(isDuel
-      ? `${state.mode === 'shoot-duel' ? '🎯' : '⚔️'} Rolling live ${duelLabel}: ${state.attacker.name} vs ${state.defender.name}!`
-      : `🎲 Rolled: ${state.lastRoll.totalSlain} slain (${state.lastRoll.totalDmg} W) — ${state.lastRoll.luck.luckTier}`);
+    if (state.mode === 'shoot-wipe') {
+      const tl = state.timeline;
+      const dmg = tl && tl.totalDmgToB != null ? tl.totalDmgToB : (tl ? (tl.maxHpB - tl.remHpB) : 0);
+      showToast(tl && tl.eliminatedB
+        ? `🎯☠️ ${state.attacker.name} eliminated ${state.defender.name} in ${tl.rounds} volley${tl.rounds === 1 ? '' : 's'} (${dmg} total DMG)!`
+        : `🎯 ${state.attacker.name} dealt ${dmg} DMG across ${tl ? tl.rounds : 1} volley${(tl && tl.rounds === 1) ? '' : 's'} (${tl ? tl.remHpB : 0}W left)`);
+    } else {
+      showToast(isDuel
+        ? `${state.mode === 'shoot-duel' ? '🎯' : '⚔️'} Rolling live ${duelLabel}: ${state.attacker.name} vs ${state.defender.name}!`
+        : `🎲 Rolled: ${state.lastRoll.totalSlain} slain (${state.lastRoll.totalDmg} W) — ${state.lastRoll.luck.luckTier}`);
+    }
   }
 
   function syncFirstStrikeButton() {
@@ -1736,7 +1749,7 @@
       trials: 1800,
       seed: 40400 + (state.attacker.models || 1) * 17 + (state.options.defender.models || 1) * 31
     });
-    const modeLbl = att.mode === 'melee-duel' ? 'Fight Duel' : (att.mode === 'shoot-duel' ? 'Shoot Duel' : 'Full Shoot + Fight Duel');
+    const modeLbl = att.mode === 'shoot-wipe' ? 'One-Way Shoot to Wipe' : (att.mode === 'melee-duel' ? 'Fight Duel' : (att.mode === 'shoot-duel' ? 'Shoot Duel' : 'Full Shoot + Fight Duel'));
     const ruleBadges = [];
     if (att.regenInfoA && att.regenInfoA.active) ruleBadges.push(`💚 Unit A Regen: ${att.regenInfoA.label} (+${att.avgRegenA.toFixed(1)}W avg)`);
     if (att.regenInfoB && att.regenInfoB.active) ruleBadges.push(`💚 Unit B Regen: ${att.regenInfoB.label} (+${att.avgRegenB.toFixed(1)}W avg)`);
@@ -2177,13 +2190,21 @@
     const sim = state.simResults;
     const ds = state.duelSim;
     const isDuel = isDuelMode(state.mode);
-    const modeTitle = state.mode === 'melee-duel' ? 'Fight Duel' : (state.mode === 'shoot-duel' ? 'Shoot Duel' : (state.mode === 'duel' ? 'Full Duel' : (state.mode === 'both' ? 'Shoot → Fight' : (state.mode === 'shooting' ? 'Shooting' : 'Melee'))));
+    const modeTitle = state.mode === 'shoot-wipe' ? 'Shoot to Wipe (One-Way)' : (state.mode === 'melee-duel' ? 'Fight Duel' : (state.mode === 'shoot-duel' ? 'Shoot Duel' : (state.mode === 'duel' ? 'Full Duel' : (state.mode === 'both' ? 'Shoot → Fight' : (state.mode === 'shooting' ? 'Shooting' : 'Melee')))));
     const coverHint = (ENGINE && ENGINE.getActiveCoreRuleOverrides && ENGINE.getActiveCoreRuleOverrides().coverMode === 'save+1')
       ? 'Cover (+1 Save)'
       : 'Cover (BS -1)';
 
     let takeawayHtml = '';
-    if (isDuel && ds) {
+    if (state.mode === 'shoot-wipe' && ds) {
+      const avgVol = ds.avgRoundsToWipe != null ? `<strong>${ds.avgRoundsToWipe.toFixed(1)} shooting volleys</strong>` : `<strong>over ${ds.maxRounds || 20} volleys</strong>`;
+      const medTxt = ds.medianRoundsToWipe != null ? ` (median <strong>${ds.medianRoundsToWipe}</strong>${ds.p90RoundsToWipe != null ? ` · 90% wiped by Volley <strong>${ds.p90RoundsToWipe}</strong>` : ''})` : '';
+      const regenTxt = ds.avgRegenB > 0.05 ? ` including <strong>+${ds.avgRegenB.toFixed(1)} W</strong> regenerated` : '';
+      takeawayHtml = `
+        <strong>Plain-English Takeaway (${esc(modeTitle)}):</strong> Firing alone with zero return fire, <strong>${esc(a.name)}</strong> needs ${avgVol}${medTxt} and <strong>${fmt(ds.avgTotalDmgToB, 1)} total wounds</strong>${regenTxt} to eliminate <strong>${esc(b.name)}</strong> (${pct(sim.summary.wipeProb)} 1-volley wipe · ${pct(ds.wipeProb)} wiped within ${ds.maxRounds || 20} volleys).
+        <span class="bib-hint">Click <strong>▶ Play</strong> above to watch every volley play out until elimination, or click <strong>⇄ Swap</strong> to test the other side shooting!</span>
+      `;
+    } else if (isDuel && ds) {
       const aPct = (ds.winAProb * 100).toFixed(1);
       const bPct = (ds.winBProb * 100).toFixed(1);
       const fav = ds.winAProb >= ds.winBProb ? a.name : b.name;
@@ -2242,7 +2263,7 @@
       const tabs = [
         ['newcomer', '🧭 New to Warhammer 40K?'],
         ['dice', '🎲 4-Step Dice Sequence'],
-        ['modes', '⚔️ 6 Combat Modes'],
+        ['modes', '⚔️ 7 Combat Modes'],
         ['leaders', '👑 Leaders & Separate Wounds'],
         ['army', '🛡️ Armies & Meta Stats']
       ];
@@ -2353,17 +2374,18 @@
         `;
       } else if (activeTab === 'modes') {
         content = `
-          <div class="guide-lead">Pick how you want Unit A and Unit B to clash using the <strong>6 mode pills</strong> in the command bar:</div>
+          <div class="guide-lead">Pick how you want Unit A and Unit B to clash using the <strong>7 mode pills</strong> in the command bar:</div>
           <div class="guide-mode-grid">
             <div class="guide-mode-card"><strong>⚔️ Full Duel</strong><p>Both units shoot and charge into melee round-by-round (up to 5 rounds) until one side is eliminated. Shows 10,000-duel win odds!</p></div>
             <div class="guide-mode-card"><strong>🎯⚔️ Shoot Duel</strong><p>Pure ranged firefight! Both units stay at shooting distance and trade volleys round-by-round with zero melee (Cover &amp; [BLAST] stay active every round).</p></div>
             <div class="guide-mode-card"><strong>🗡️⚔️ Fight Duel</strong><p>Pure melee brawl! Both units start locked in close combat and trade melee swings round-by-round (no shooting).</p></div>
             <div class="guide-mode-card"><strong>🎯→🗡️ Shoot → Fight</strong><p>One-way full turn test: Unit A shoots Unit B, surviving target models carry over, then Unit A charges and fights in melee.</p></div>
             <div class="guide-mode-card"><strong>🎯 Shooting</strong><p>One-way ranged mathhammer: How much damage does Unit A deal to Unit B in one Shooting phase?</p></div>
+            <div class="guide-mode-card"><strong>🎯☠️ Shoot to Wipe</strong><p>One-way shooting until elimination! Only Unit A shoots round-by-round (no return fire) to show exact volleys &amp; total damage needed to wipe Unit B.</p></div>
             <div class="guide-mode-card"><strong>🗡️ Fighting</strong><p>One-way melee mathhammer: How much damage does Unit A deal to Unit B in one Fight phase?</p></div>
           </div>
           <div class="guide-callout">
-            <strong>⚡ Pro Tip:</strong> Use <strong>⇄ 1st</strong> in any Duel mode to test who wins when Unit B gets to shoot or swing first!
+            <strong>⚡ Pro Tip:</strong> Use <strong>⇄ 1st</strong> in any Duel mode to test who wins when Unit B gets to shoot or swing first, or swap shooter/target in one-way modes!
           </div>
         `;
       } else if (activeTab === 'leaders') {
@@ -2961,6 +2983,20 @@
         <div class="kpi-sub">Median: <strong>${s.medianDmg} W</strong> · After Saves &amp; FNP${fdEffSub}</div>
       </div>
     `);
+
+    if (state.mode === 'shoot-wipe' && state.duelSim) {
+      const ds = state.duelSim;
+      const volVal = ds.avgRoundsToWipe != null ? `${fmt(ds.avgRoundsToWipe, 2)} <span style="font-size:13px;color:var(--muted)">volleys</span>` : `>${ds.maxRounds || 20} <span style="font-size:13px;color:var(--muted)">volleys</span>`;
+      const medBit = ds.medianRoundsToWipe != null ? `Median: <strong>${ds.medianRoundsToWipe}</strong>${ds.p90RoundsToWipe != null ? ` · 90% by V${ds.p90RoundsToWipe}` : ''}` : `Wiped in ${ds.maxRounds || 20} rds: <strong>${pct(ds.wipeProb)}</strong>`;
+      const regBit = ds.avgRegenB > 0.05 ? ` (+${fmt(ds.avgRegenB, 1)}W regen)` : '';
+      cards.push(`
+        <div class="kpi-box accent-shoot">
+          <div class="kpi-label">🎯☠️ Volleys to Eliminate (One-Way)</div>
+          <div class="kpi-value" style="color:var(--shoot)">${volVal}</div>
+          <div class="kpi-sub">${medBit} · Total DMG: <strong>${fmt(ds.avgTotalDmgToB, 1)} W</strong>${regBit}</div>
+        </div>
+      `);
+    }
 
     if (state.mode === 'both') {
       cards.push(`
@@ -3673,7 +3709,7 @@
       if (!list.length) return '';
       const isRanged = phase === 'shooting';
       const phaseActive = isAtk
-        ? (state.mode === 'both' || state.mode === 'duel' || (state.mode === 'melee-duel' && !isRanged) || (state.mode === 'shoot-duel' && isRanged) || state.mode === phase)
+        ? (state.mode === 'both' || state.mode === 'duel' || (state.mode === 'melee-duel' && !isRanged) || ((state.mode === 'shoot-duel' || state.mode === 'shoot-wipe') && isRanged) || state.mode === phase)
         : (state.mode === 'duel' || (state.mode === 'melee-duel' && !isRanged) || (state.mode === 'shoot-duel' && isRanged));
       const grouped = groupWeaponsBy40kProfile(list);
 
@@ -5777,7 +5813,7 @@
     const funnelEl = document.getElementById('attackFunnel');
     let funnelHtml = '';
 
-    if (state.mode === 'shooting' || state.mode === 'both' || state.mode === 'duel' || state.mode === 'shoot-duel') {
+    if (state.mode === 'shooting' || state.mode === 'shoot-wipe' || state.mode === 'both' || state.mode === 'duel' || state.mode === 'shoot-duel') {
       funnelHtml += renderFunnelBlock(
         (state.mode === 'both' || state.mode === 'duel') ? 'Phase 1 · Shooting Sequence' : 'Shooting Sequence',
         'shoot',
@@ -7800,7 +7836,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.9.0',
+      appVersion: '4.10.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -8085,12 +8121,12 @@
       }
     }
 
-    // 2. Incoming Shared Arena Matchup (?v=arena&a=...&b=...)
+    // 2. Incoming Shared Arena Matchup (?v=arena&a=...&b=... or ?v=arena&m=...)
     const unitAId = migrateUnitId(params.get('a'));
     const unitBId = migrateUnitId(params.get('b'));
-    if (unitAId || unitBId) {
-      const validModes = new Set(['duel', 'shoot-duel', 'melee-duel', 'both', 'shooting', 'fighting']);
-      const modeParam = params.get('m');
+    const validModes = new Set(['duel', 'shoot-duel', 'melee-duel', 'both', 'shooting', 'shoot-wipe', 'fighting']);
+    const modeParam = params.get('m');
+    if (unitAId || unitBId || (modeParam && validModes.has(modeParam))) {
       if (modeParam && validModes.has(modeParam)) state.mode = modeParam;
       if (params.get('fs') === 'B') state.options.firstSide = 'B';
       else if (params.get('fs') === 'A') state.options.firstSide = 'A';
@@ -8646,9 +8682,9 @@
           }
         }
         if (!pickB) pickB = pool[(pool.indexOf(pickA) + 1) % pool.length];
-        if (!isDuelMode(state.mode)) state.mode = 'duel';
-        // If already in Shoot Duel, prefer units that actually carry ranged weapons!
-        if (state.mode === 'shoot-duel') {
+        if (!isMultiRoundMode(state.mode)) state.mode = 'duel';
+        // If already in Shoot Duel or Shoot to Wipe, prefer units that actually carry ranged weapons!
+        if (state.mode === 'shoot-duel' || state.mode === 'shoot-wipe') {
           const shooters = pool.filter((u) => (u.weapons || []).some((w) => w.phase === 'shooting' && w.active && Number(w.count) > 0));
           if (shooters.length >= 2) {
             pickA = shooters[Math.floor(Math.random() * shooters.length)];
@@ -8683,7 +8719,7 @@
       const oA = state.options.attacker;
       const oB = state.options.defender;
       const sim = state.simResults;
-      const modeNames = { duel: 'Full Duel', 'shoot-duel': 'Shoot Duel (Shooting Only)', 'melee-duel': 'Fight Duel (Melee Only)', both: 'Shoot → Fight', shooting: 'Shooting', fighting: 'Fighting' };
+      const modeNames = { duel: 'Full Duel', 'shoot-duel': 'Shoot Duel (Shooting Only)', 'melee-duel': 'Fight Duel (Melee Only)', both: 'Shoot → Fight', shooting: 'Shooting', 'shoot-wipe': 'Shoot to Wipe (One-Way Shooting Until Elimination)', fighting: 'Fighting' };
       const tagsA = [oA.stealth ? 'Stealth' : (oA.inCover ? 'Cover (BS-1)' : null), oA.fnp ? `FNP ${oA.fnp}+` : null, oA.armorOfContempt ? 'AoC' : null].filter(Boolean);
       const tagsB = [oB.stealth ? 'Stealth' : (oB.inCover ? 'Cover (BS-1)' : null), oB.fnp ? `FNP ${oB.fnp}+` : null, oB.armorOfContempt ? 'AoC' : null].filter(Boolean);
       const lines = [
@@ -8691,7 +8727,11 @@
         `• Unit A: ${a.models}× ${a.name} (${a.faction}${a.pts ? `, ${a.pts} pts` : ''})${tagsA.length ? ` [${tagsA.join(', ')}]` : ''}`,
         `• Unit B: ${oB.models}× ${b.name} (${b.faction}${b.pts ? `, ${b.pts} pts` : ''})${tagsB.length ? ` [${tagsB.join(', ')}]` : ''}`
       ];
-      if (state.duelSim) {
+      if (state.duelSim && state.mode === 'shoot-wipe') {
+        const ds = state.duelSim;
+        const avgV = ds.avgRoundsToWipe != null ? `${fmt(ds.avgRoundsToWipe, 2)} volleys` : `>${ds.maxRounds || 20} volleys`;
+        lines.push(`• One-Way Shoot to Wipe (10,000 runs): Avg ${avgV}${ds.medianRoundsToWipe != null ? ` (Median ${ds.medianRoundsToWipe}${ds.p90RoundsToWipe != null ? `, 90% by Volley ${ds.p90RoundsToWipe}` : ''})` : ''} · Total DMG: ${fmt(ds.avgTotalDmgToB, 1)} / ${ds.maxHpB} W · Wipe Rate: ${pct(ds.wipeProb)}`);
+      } else if (state.duelSim) {
         const firstUnit = state.options.firstSide === 'B' ? b.name : a.name;
         lines.push(`• 1st Striker: ${firstUnit}`);
         lines.push(`• 10,000-Duel Win Odds: ${a.name} ${pct(state.duelSim.winAProb)} | ${b.name} ${pct(state.duelSim.winBProb)}${state.duelSim.drawProb > 0.001 ? ` | Draw ${pct(state.duelSim.drawProb)}` : ''} (Avg ${fmt(state.duelSim.avgRounds, 1)} rds)`);

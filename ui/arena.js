@@ -583,7 +583,14 @@
       const firstSide = this.timeline.firstSide === 'B' ? 'B' : 'A';
       const firstName = firstSide === 'B' ? this.unitB.name : this.unitA.name;
       let outcomeText = '';
-      if (this.mode === 'duel' || this.mode === 'melee-duel' || this.mode === 'shoot-duel') {
+      if (this.mode === 'shoot-wipe') {
+        const dmg = this.timeline.totalDmgToB != null ? this.timeline.totalDmgToB : (this.timeline.maxHpB - this.timeline.remHpB);
+        if (this.timeline.eliminatedB) {
+          outcomeText = `🎯☠️ Wiped in ${this.timeline.rounds} Volley${this.timeline.rounds === 1 ? '' : 's'} (${dmg} DMG)`;
+        } else {
+          outcomeText = `🎯 ${dmg} DMG · ${this.timeline.remHpB}/${this.timeline.maxHpB}W Left (${this.timeline.rounds} Rds)`;
+        }
+      } else if (this.mode === 'duel' || this.mode === 'melee-duel' || this.mode === 'shoot-duel') {
         const tag = this.mode === 'melee-duel' ? 'Melee · ' : (this.mode === 'shoot-duel' ? 'Shoot · ' : '');
         if (this.timeline.winner === 'A') outcomeText = `🏆 ${tag}${this.unitA.name} Wins (R${this.timeline.rounds})`;
         else if (this.timeline.winner === 'B') outcomeText = `🏆 ${tag}${this.unitB.name} Wins (R${this.timeline.rounds})`;
@@ -1809,11 +1816,15 @@
       // 10. Top-Center Phase / Weapon Banner + Bottom Corner Exact Model-Count Badges
       const curEv = this.eventIndex >= 0 && this.timeline && this.timeline.events[this.eventIndex];
       const bannerTxt = this.finished
-        ? ((this.mode === 'duel' || this.mode === 'melee-duel' || this.mode === 'shoot-duel')
-          ? (this.timeline.winner === 'A' ? `🏆 ${this.unitA.name.toUpperCase()} WINS!`
-            : this.timeline.winner === 'B' ? `🏆 ${this.unitB.name.toUpperCase()} WINS!`
-              : '⚔️ DOUBLE KILL / DRAW!')
-          : `VOLLEY COMPLETE · ${this.dispB.maxHp - this.dispB.hp} DAMAGE DEALT`)
+        ? (this.mode === 'shoot-wipe'
+          ? (this.timeline && this.timeline.eliminatedB
+            ? `🎯☠️ ${this.unitB.name.toUpperCase()} WIPED IN ${this.timeline.rounds} VOLLEY${this.timeline.rounds === 1 ? '' : 'S'} (${this.timeline.totalDmgToB != null ? this.timeline.totalDmgToB : this.dispB.maxHp} DMG)!`
+            : `🎯 ${this.timeline ? this.timeline.rounds : 1} VOLLEYS · ${this.timeline && this.timeline.totalDmgToB != null ? this.timeline.totalDmgToB : (this.dispB.maxHp - this.dispB.hp)} DMG (${this.dispB.hp}W LEFT)`)
+          : ((this.mode === 'duel' || this.mode === 'melee-duel' || this.mode === 'shoot-duel')
+            ? (this.timeline.winner === 'A' ? `🏆 ${this.unitA.name.toUpperCase()} WINS!`
+              : this.timeline.winner === 'B' ? `🏆 ${this.unitB.name.toUpperCase()} WINS!`
+                : '⚔️ DOUBLE KILL / DRAW!')
+            : `VOLLEY COMPLETE · ${this.dispB.maxHp - this.dispB.hp} DAMAGE DEALT`))
         : curEv
           ? `ROUND 0${curEv.round} · ${curEv.phase.toUpperCase()} — ${curEv.attackerName.toUpperCase()}`
           : `${this.unitA.name.toUpperCase()}  vs  ${this.unitB.name.toUpperCase()}`;
@@ -3069,14 +3080,16 @@
     renderDiceConsole() {
       if (!this.consoleEl) return;
       if (!this.timeline || !this.timeline.events.length) {
-        this.consoleEl.innerHTML = this.mode === 'shoot-duel'
-          ? `<div class="empty-note">Neither unit currently has an active <strong>SHOOT</strong> weapon enabled for Shoot Duel. Enable a ranged weapon or switch to <strong>Full Duel</strong> / <strong>Fight Duel</strong>.</div>`
-          : `<div class="empty-note">Select active weapons and click <strong>▶ Watch Battle</strong> to roll live dice in the arena.</div>`;
+        this.consoleEl.innerHTML = this.mode === 'shoot-wipe'
+          ? `<div class="empty-note"><strong>${esc(this.unitA ? this.unitA.name : 'Unit A')}</strong> currently has no active <strong>SHOOT</strong> weapon enabled for Shoot to Wipe. Enable a ranged weapon or click <strong>⇄ Swap</strong>!</div>`
+          : (this.mode === 'shoot-duel'
+            ? `<div class="empty-note">Neither unit currently has an active <strong>SHOOT</strong> weapon enabled for Shoot Duel. Enable a ranged weapon or switch to <strong>Full Duel</strong> / <strong>Fight Duel</strong>.</div>`
+            : `<div class="empty-note">Select active weapons and click <strong>▶ Watch Battle</strong> to roll live dice in the arena.</div>`);
         return;
       }
 
       const ev = this.eventIndex >= 0 ? this.timeline.events[this.eventIndex] : null;
-      const showSummaryBar = (this.mode === 'duel' || this.mode === 'melee-duel' || this.mode === 'shoot-duel') && this.duelSim;
+      const showSummaryBar = (this.mode === 'duel' || this.mode === 'melee-duel' || this.mode === 'shoot-duel' || this.mode === 'shoot-wipe') && this.duelSim;
 
       let consoleHtml = '';
 
@@ -3157,30 +3170,58 @@
         `;
       }
 
-      // Hivemind Dice "SIMULATED DUELS" Win-Rate Probability Card (in Full Duel mode!)
+      // Hivemind Dice "SIMULATED DUELS" Win-Rate / "SHOOT TO WIPE" Probability Card
       if (showSummaryBar) {
         const ds = this.duelSim;
         const fColA = (this.DATA.FACTION_META[this.unitA.faction] && this.DATA.FACTION_META[this.unitA.faction].accent) || '#fb7185';
         const fColB = (this.DATA.FACTION_META[this.unitB.faction] && this.DATA.FACTION_META[this.unitB.faction].accent) || '#fbbf24';
-        const firstUnitLabel = ds.firstSide === 'B' ? this.unitB.name.toUpperCase() : this.unitA.name.toUpperCase();
-        const duelKindLabel = ds.meleeOnly ? 'SIMULATED MELEE DUELS' : (ds.shootOnly ? 'SIMULATED SHOOT DUELS' : 'SIMULATED DUELS');
-        consoleHtml += `
-          <div class="hm-duel-summary">
-            <div class="hm-duel-title">${ds.trials.toLocaleString()} ${duelKindLabel} (AVG ${ds.avgRounds.toFixed(1)} ROUNDS · FIRST: ${esc(firstUnitLabel)})</div>
-            <div class="hm-bar-row">
-              <div class="hm-bar-head"><span>${esc(this.unitA.name.toUpperCase())}</span><strong style="color:${fColA}">${(ds.winAProb * 100).toFixed(2)}%</strong></div>
-              <div class="hm-bar-track"><div class="hm-bar-fill" style="width:${(ds.winAProb * 100).toFixed(1)}%;background:${fColA};"></div></div>
+        if (this.mode === 'shoot-wipe' || ds.oneWayShoot) {
+          const avgVolleysTxt = ds.avgRoundsToWipe != null ? `${ds.avgRoundsToWipe.toFixed(2)} VOLLEYS` : `>${ds.maxRounds || 20} VOLLEYS`;
+          const medTxt = ds.medianRoundsToWipe != null ? `MEDIAN ${ds.medianRoundsToWipe}` : `NOT WIPED IN ${ds.maxRounds || 20}`;
+          const p90Txt = ds.p90RoundsToWipe != null ? ` · 90% BY V${ds.p90RoundsToWipe}` : '';
+          const regenTag = ds.avgRegenB > 0.05 ? ` (+${ds.avgRegenB.toFixed(1)}W REGEN)` : '';
+          const rows = (ds.wipeByRound || []).map((r) => {
+            const p = (r.cumProb * 100).toFixed(1);
+            return `
+              <div class="hm-bar-row">
+                <div class="hm-bar-head"><span>WIPED BY ${esc(r.label.toUpperCase())}</span><strong style="color:${fColA}">${p}%</strong></div>
+                <div class="hm-bar-track"><div class="hm-bar-fill" style="width:${p}%;background:${fColA};"></div></div>
+              </div>
+            `;
+          }).join('');
+          consoleHtml += `
+            <div class="hm-duel-summary">
+              <div class="hm-duel-title">🎯☠️ ${ds.trials.toLocaleString()} ONE-WAY SHOOTING RUNS — ${esc(this.unitA.name.toUpperCase())} ONLY (NO RETURN FIRE)</div>
+              <div class="hm-bar-row" style="margin-bottom:8px;">
+                <div class="hm-bar-head">
+                  <span>AVG TO ELIMINATE: <strong style="color:${fColA}">${avgVolleysTxt}</strong> (${medTxt}${p90Txt})</span>
+                  <strong style="color:${fColB}">TOTAL DMG: ${(ds.avgTotalDmgToB || 0).toFixed(1)} W / ${ds.maxHpB || this.dispB.maxHp} W${regenTag}</strong>
+                </div>
+              </div>
+              ${rows}
             </div>
-            <div class="hm-bar-row">
-              <div class="hm-bar-head"><span>${esc(this.unitB.name.toUpperCase())}</span><strong style="color:${fColB}">${(ds.winBProb * 100).toFixed(2)}%</strong></div>
-              <div class="hm-bar-track"><div class="hm-bar-fill" style="width:${(ds.winBProb * 100).toFixed(1)}%;background:${fColB};"></div></div>
+          `;
+        } else {
+          const firstUnitLabel = ds.firstSide === 'B' ? this.unitB.name.toUpperCase() : this.unitA.name.toUpperCase();
+          const duelKindLabel = ds.meleeOnly ? 'SIMULATED MELEE DUELS' : (ds.shootOnly ? 'SIMULATED SHOOT DUELS' : 'SIMULATED DUELS');
+          consoleHtml += `
+            <div class="hm-duel-summary">
+              <div class="hm-duel-title">${ds.trials.toLocaleString()} ${duelKindLabel} (AVG ${ds.avgRounds.toFixed(1)} ROUNDS · FIRST: ${esc(firstUnitLabel)})</div>
+              <div class="hm-bar-row">
+                <div class="hm-bar-head"><span>${esc(this.unitA.name.toUpperCase())}</span><strong style="color:${fColA}">${(ds.winAProb * 100).toFixed(2)}%</strong></div>
+                <div class="hm-bar-track"><div class="hm-bar-fill" style="width:${(ds.winAProb * 100).toFixed(1)}%;background:${fColA};"></div></div>
+              </div>
+              <div class="hm-bar-row">
+                <div class="hm-bar-head"><span>${esc(this.unitB.name.toUpperCase())}</span><strong style="color:${fColB}">${(ds.winBProb * 100).toFixed(2)}%</strong></div>
+                <div class="hm-bar-track"><div class="hm-bar-fill" style="width:${(ds.winBProb * 100).toFixed(1)}%;background:${fColB};"></div></div>
+              </div>
+              <div class="hm-bar-row">
+                <div class="hm-bar-head"><span>DOUBLE KILL / DRAW</span><strong style="color:#cbd5e1">${(ds.drawProb * 100).toFixed(2)}%</strong></div>
+                <div class="hm-bar-track"><div class="hm-bar-fill" style="width:${(ds.drawProb * 100).toFixed(1)}%;background:#64748b;"></div></div>
+              </div>
             </div>
-            <div class="hm-bar-row">
-              <div class="hm-bar-head"><span>DOUBLE KILL / DRAW</span><strong style="color:#cbd5e1">${(ds.drawProb * 100).toFixed(2)}%</strong></div>
-              <div class="hm-bar-track"><div class="hm-bar-fill" style="width:${(ds.drawProb * 100).toFixed(1)}%;background:#64748b;"></div></div>
-            </div>
-          </div>
-        `;
+          `;
+        }
       }
 
       // Chronological Battle Dice Log + Persistent Session Roll History

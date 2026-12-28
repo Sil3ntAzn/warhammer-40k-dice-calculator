@@ -5160,13 +5160,94 @@ test('59. v4.9.0 Live Phone-to-Phone Scoreboard Sync (MQTT 3.1.1 Codec, Offline 
   // Index & Service Worker wiring check
   const idxHtml = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
   const swJs = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
-  assert.ok(idxHtml.includes('ui/live-sync.js?v=4.9.0'), 'index.html must load ui/live-sync.js');
+  assert.ok(idxHtml.includes('ui/live-sync.js'), 'index.html must load ui/live-sync.js');
   assert.ok(idxHtml.includes('id="sbLiveSyncModal"'), 'index.html must include #sbLiveSyncModal');
   assert.ok(swJs.includes("'./ui/live-sync.js'"), 'sw.js must precache ui/live-sync.js for offline PWA');
 
   host.destroy();
   guest.destroy();
   spec.destroy();
+});
+
+test('60. v4.10.0 One-Way Shoot to Wipe (shoot-wipe): Zero Return Fire, Multi-Volley Elimination, Regen Accounting & Blocked Early-Exit', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const findU = (fac, nm) => fullRoster.find((u) => u.faction === fac && u.name.toLowerCase() === nm.toLowerCase());
+  const redemptor = findU('Space Marines', 'Redemptor Dreadnought');
+  const intercessors = findU('Space Marines', 'Intercessor Squad');
+  const necWarriors = findU('Necrons', 'Necron Warriors');
+  assert.ok(redemptor && intercessors && necWarriors, 'Test datasheets must exist');
+
+  // 1. Live timeline: 5x Intercessors shoot a Redemptor Dreadnought (12W) round-by-round until wiped — ZERO return fire!
+  const tl = ENGINE.rollLiveTimeline({
+    attacker: { ...intercessors, models: 5 },
+    defender: redemptor,
+    mode: 'shoot-wipe',
+    options: { attacker: { models: 5 }, defender: { models: 1 } }
+  });
+  assert.equal(tl.oneWayShoot, true, 'Timeline must flag oneWayShoot=true');
+  assert.equal(tl.shootOnly, true, 'Timeline must flag shootOnly=true');
+  assert.ok(tl.events.length >= 1, 'Intercessors must fire at least 1 shooting event');
+  assert.equal(tl.events.some((e) => e.attackerSide === 'B'), false, 'Unit B must NEVER fire back or swing in Shoot to Wipe');
+  assert.equal(tl.events.some((e) => e.phase === 'fighting'), false, 'Shoot to Wipe must NEVER enter Fight phase');
+  assert.equal(tl.remHpA, tl.maxHpA, 'Non-Hazardous Unit A must take 0 damage in Shoot to Wipe');
+  if (tl.eliminatedB) {
+    assert.equal(tl.remHpB, 0, 'Eliminated target must have 0 remaining HP');
+    assert.ok(tl.totalDmgToB >= tl.maxHpB, `Total damage to eliminate (${tl.totalDmgToB}) must be >= target HP (${tl.maxHpB})`);
+  }
+
+  // 2. Monte Carlo 2,000 runs: Intercessors shooting Necron Warriors WITH Reanimation Protocols -> total dmg > maxHpB!
+  const simRegen = ENGINE.simulateDuel({
+    attacker: { ...intercessors, models: 5 },
+    defender: { ...necWarriors, models: 10 },
+    mode: 'shoot-wipe',
+    options: {
+      attacker: { models: 5 },
+      defender: { models: 10, regenMode: 'auto' }
+    },
+    trials: 2000,
+    seed: 41001
+  });
+  assert.equal(simRegen.oneWayShoot, true);
+  assert.equal(simRegen.firstSide, 'A');
+  assert.ok(simRegen.wipeProb > 0.95, `5 Intercessors should reliably wipe 10 Necron Warriors within 20 volleys, got ${simRegen.wipeProb}`);
+  assert.ok(simRegen.avgRoundsToWipe > 1.2, `Should take >1 volley to wipe 10 Reanimating Warriors, got ${simRegen.avgRoundsToWipe}`);
+  assert.ok(simRegen.medianRoundsToWipe >= 2, `Median volleys should be >= 2, got ${simRegen.medianRoundsToWipe}`);
+  assert.ok(simRegen.p90RoundsToWipe >= simRegen.medianRoundsToWipe, 'P90 volleys must be >= median');
+  assert.ok(simRegen.avgRegenB > 0.5, `Necron Warriors must regenerate between volleys, got ${simRegen.avgRegenB}`);
+  assert.ok(simRegen.avgTotalDmgToB > simRegen.maxHpB, `Total damage to eliminate (${simRegen.avgTotalDmgToB}) must exceed base HP (${simRegen.maxHpB}) due to Reanimation`);
+  // Monotonic cumulative wipeByRound probabilities
+  assert.ok(Array.isArray(simRegen.wipeByRound) && simRegen.wipeByRound.length >= 5);
+  for (let i = 1; i < simRegen.wipeByRound.length; i++) {
+    assert.ok(simRegen.wipeByRound[i].cumProb >= simRegen.wipeByRound[i - 1].cumProb - 1e-9, 'Cumulative wipeByRound must be non-decreasing');
+  }
+
+  // 3. Blocked weapons (e.g. Combat Distance 48" out of 24" range) stop cleanly in 1 round without spinning 20 empty rounds!
+  const blockedTl = ENGINE.rollLiveTimeline({
+    attacker: { ...intercessors, models: 5 },
+    defender: redemptor,
+    mode: 'shoot-wipe',
+    options: { combatDistance: 48, attacker: { models: 5 }, defender: { models: 1 } }
+  });
+  assert.equal(blockedTl.rounds, 1, `Out-of-range Shoot to Wipe must stop cleanly after 1 round, got ${blockedTl.rounds}`);
+  assert.equal(blockedTl.eliminatedB, false);
+  assert.equal(blockedTl.totalDmgToB, 0);
+
+  // 4. 3-Round Attrition Forecast respects shoot-wipe (Unit A takes 0 damage)
+  const attr = ENGINE.simulateMultiRoundAttrition({
+    attacker: { ...intercessors, models: 5 },
+    defender: redemptor,
+    mode: 'shoot-wipe',
+    options: { attacker: { models: 5 }, defender: { models: 1 } },
+    maxRounds: 3,
+    trials: 600,
+    seed: 41002
+  });
+  assert.equal(attr.mode, 'shoot-wipe');
+  assert.equal(attr.rounds[2].surviveProbA, 1, 'Unit A must have 100% survival in one-way Shoot to Wipe attrition');
+
+  // 5. UI wiring in index.html
+  const idxHtml = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  assert.ok(idxHtml.includes('data-mode="shoot-wipe"'), 'index.html must expose Shoot to Wipe mode button');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);
