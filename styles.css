@@ -11452,3 +11452,35 @@ html, body {
 [data-theme="light"] .errata-spotlight-card {
   background: linear-gradient(135deg, rgba(217, 119, 6, 0.10), rgba(252, 249, 242, 0.96));
 }
+.arena-errata-override-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.18), rgba(245, 158, 11, 0.08));
+  border: 1px solid rgba(234, 179, 8, 0.58);
+  border-left: 3px solid var(--primary);
+  font-size: 12px;
+  color: var(--fg);
+}
+[data-theme="light"] .arena-errata-override-bar {
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.14), rgba(254, 243, 199, 0.9));
+  border-color: rgba(180, 83, 9, 0.52);
+}
+.arena-errata-override-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  line-height: 1.35;
+}
+.arena-errata-override-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}

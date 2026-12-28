@@ -2102,12 +2102,50 @@
   let beginnerBarCollapsed = false;
   try { beginnerBarCollapsed = localStorage.getItem(GUIDE_HIDDEN_KEY) === '1'; } catch { /* ignore */ }
 
+  function formatActiveCoreRuleOverridesHTML() {
+    if (!ENGINE || typeof ENGINE.countActiveRuleOverrides !== 'function') return '';
+    const cnt = ENGINE.countActiveRuleOverrides();
+    if (cnt <= 0) return '';
+    const cur = ENGINE.getActiveCoreRuleOverrides();
+    const def = ENGINE.DEFAULT_CORE_RULE_OVERRIDES || {};
+    const labels = [];
+    if (cur.coverMode !== def.coverMode) labels.push('Cover: +1 Save');
+    if (cur.stealthBlocksIgnoresCover !== def.stealthBlocksIgnoresCover) labels.push('Ignores Cover Bypasses Stealth');
+    if (cur.devWoundsSpillover !== def.devWoundsSpillover) labels.push('Dev Wounds Spillover');
+    if (cur.hazardousFailMax !== def.hazardousFailMax) labels.push('Hazardous Fails on 1 Only');
+    if (cur.hazardousNonVehMw !== def.hazardousNonVehMw) labels.push('Hazardous 3 MW All');
+    if (cur.overwatchHitOn !== def.overwatchHitOn) labels.push('Overwatch 5+');
+    if (cur.indirectUnspottedMin !== def.indirectUnspottedMin) labels.push('Indirect 4+ Floor');
+    return `
+      <div class="arena-errata-override-bar" role="status">
+        <div class="arena-errata-override-text">
+          <strong>⚡ ${cnt} Day-0 Core Rule Override${cnt > 1 ? 's' : ''} Active:</strong>
+          <span>${esc(labels.join(' · '))}</span>
+        </div>
+        <div class="arena-errata-override-actions">
+          <button type="button" class="btn btn-xs" data-open-live-errata="1">⚙️ Edit</button>
+          <button type="button" class="btn btn-xs btn-primary" id="btnArenaResetRuleOverrides">↺ Reset to 11th Ed</button>
+        </div>
+      </div>
+    `;
+  }
+
   function renderBeginnerMatchupBanner() {
     const el = document.getElementById('beginnerMatchupBanner');
     if (!el || !state.attacker || !state.defender || !state.simResults) return;
+    const overrideBarHtml = formatActiveCoreRuleOverridesHTML();
+    const bindResetOverrideBtn = () => {
+      const rBtn = el.querySelector('#btnArenaResetRuleOverrides');
+      if (rBtn) rBtn.addEventListener('click', () => {
+        saveCoreRuleOverrides({});
+        recomputeAndRender(false);
+        showToast('↺ Restored all Core Rules to Official 11th Edition baseline');
+      });
+    };
     if (beginnerBarCollapsed) {
       el.classList.add('is-collapsed');
       el.innerHTML = `
+        ${overrideBarHtml}
         <div class="bib-collapsed-row">
           <span>💡 <strong>Beginner Tips Hidden</strong> — Click anytime for plain-English matchup takeaways &amp; 40K dice help.</span>
           <div class="bib-actions">
@@ -2116,6 +2154,7 @@
           </div>
         </div>
       `;
+      bindResetOverrideBtn();
       const tBtn = el.querySelector('#btnToggleBeginnerBar');
       if (tBtn) tBtn.addEventListener('click', () => {
         beginnerBarCollapsed = false;
@@ -2132,6 +2171,9 @@
     const ds = state.duelSim;
     const isDuel = isDuelMode(state.mode);
     const modeTitle = state.mode === 'melee-duel' ? 'Fight Duel' : (state.mode === 'shoot-duel' ? 'Shoot Duel' : (state.mode === 'duel' ? 'Full Duel' : (state.mode === 'both' ? 'Shoot → Fight' : (state.mode === 'shooting' ? 'Shooting' : 'Melee'))));
+    const coverHint = (ENGINE && ENGINE.getActiveCoreRuleOverrides && ENGINE.getActiveCoreRuleOverrides().coverMode === 'save+1')
+      ? 'Cover (+1 Save)'
+      : 'Cover (BS -1)';
 
     let takeawayHtml = '';
     if (isDuel && ds) {
@@ -2146,7 +2188,7 @@
       takeawayHtml = `
         <strong>Plain-English Takeaway (${esc(modeTitle)}):</strong> ${closeness}
         Expected length: <strong>~${ds.avgRounds.toFixed(1)} rounds</strong> with <strong>${esc(firstNm)}</strong> acting first (${esc(a.name)} ${aPct}% vs ${esc(b.name)} ${bPct}%).
-        <span class="bib-hint">Try toggling <strong>Cover (BS -1)</strong>, attaching a <strong>👑 Leader</strong>, or clicking <strong>⇄ 1st</strong> above to see how the odds swing!</span>
+        <span class="bib-hint">Try toggling <strong>${coverHint}</strong>, attaching a <strong>👑 Leader</strong>, or clicking <strong>⇄ 1st</strong> above to see how the odds swing!</span>
       `;
     } else {
       const s = sim.summary;
@@ -2161,6 +2203,7 @@
     }
 
     el.innerHTML = `
+      ${overrideBarHtml}
       <div class="bib-main">
         <div class="bib-icon" aria-hidden="true">💡</div>
         <div class="bib-text">${takeawayHtml}</div>
@@ -2174,6 +2217,7 @@
         <button type="button" class="bib-hide-btn" id="btnToggleBeginnerBar" title="Hide beginner tips (re-open anytime via 🎓 Guide)">Hide</button>
       </div>
     `;
+    bindResetOverrideBtn();
     const tBtn = el.querySelector('#btnToggleBeginnerBar');
     if (tBtn) tBtn.addEventListener('click', () => {
       beginnerBarCollapsed = true;
@@ -7708,7 +7752,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.7.1',
+      appVersion: '4.7.2',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

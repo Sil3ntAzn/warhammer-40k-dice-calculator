@@ -3316,10 +3316,14 @@
         if (cloneBtn) {
           const orig = army.entries.find((x) => x.entryId === cloneBtn.dataset.bfClone);
           if (orig) {
+            const origU = catMap.get(orig.unitId);
+            const cloneModels = Math.max(1, Number(orig.models) || (origU && origU.models) || 1);
             army.entries.push({
               entryId: 'e-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
               unitId: orig.unitId,
-              models: orig.models,
+              models: cloneModels,
+              savedModels: cloneModels,
+              savedBasePts: origU ? computeBaseUnitPoints({ models: cloneModels }, origU, this.CODEX) : (orig.savedBasePts || undefined),
               isWarlord: false,
               enhancementId: null,
               wargearChoices: orig.wargearChoices ? JSON.parse(JSON.stringify(orig.wargearChoices)) : null

@@ -4720,8 +4720,10 @@ test('56. v4.7.0 58/58 Flagship Live Weapon Profile Sync, Battle Forge Errata Dr
   const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
   assert.ok(bfSrc.includes('bf-errata-banner') && bfSrc.includes('btnBfDismissErrata') && bfSrc.includes('data-open-unit-errata') && bfSrc.includes("this.catalogRole === 'errata'"), 'Battle Forge must wire errata drift banner, dismiss button, clickable unit Errata pills, and Errata catalog filter chip');
-  assert.ok(appSrc.includes('renderUnitErrataBadgeHTML') && appSrc.includes('errata-spotlight-card') && appSrc.includes('btnClearErrataSpotlight') && appSrc.includes('loadedMdHash') && appSrc.includes('w40k_11th_errata_ack_v1'), 'app.js must wire Arena unit Errata pills, spotlight clear, Mission Deck hash polling, and backup ack key');
-  assert.ok(cssSrc.includes('.bf-errata-banner') && cssSrc.includes('.unit-errata-pill') && cssSrc.includes('.errata-spotlight-card'), 'styles.css must style errata banner, pills, and spotlight card');
+  assert.ok(appSrc.includes('renderUnitErrataBadgeHTML') && appSrc.includes('errata-spotlight-card') && appSrc.includes('btnClearErrataSpotlight') && appSrc.includes('btnArenaResetRuleOverrides') && appSrc.includes('loadedMdHash') && appSrc.includes('w40k_11th_errata_ack_v1'), 'app.js must wire Arena unit Errata pills, active Day-0 errata safety bar, spotlight clear, Mission Deck hash polling, and backup ack key');
+  assert.ok(cssSrc.includes('.bf-errata-banner') && cssSrc.includes('.unit-errata-pill') && cssSrc.includes('.errata-spotlight-card') && cssSrc.includes('.arena-errata-override-bar'), 'styles.css must style errata banner, pills, spotlight card, and Arena Day-0 override bar');
+  const pySrc = fs.readFileSync(path.join(PROJECT_ROOT, 'tools', 'sync_wahapedia.py'), 'utf8');
+  assert.ok(pySrc.includes('not md_changed'), 'sync_wahapedia.py --if-changed must also trigger on Day-0 Chapter Approved Mission Deck hash updates');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

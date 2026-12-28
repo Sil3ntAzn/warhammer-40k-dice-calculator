@@ -5418,12 +5418,47 @@ def main():
         except Exception as exc:
             print(f"[warn] Official GW Downloads API probe skipped ({exc}); preserving cached list ({len(gw_docs)} docs)")
 
+    # Optional non-fatal probe of Wahapedia 11th Ed Chapter Approved 2026-27 Mission Deck (checked BEFORE --if-changed so Day-0 Mission Deck edits deploy!)
+    prev_md_meta = existing_meta.get("missionDeck") or prev_errata.get("MISSION_DECK") or {}
+    prev_md_hash = prev_md_meta.get("contentHash") or ""
+    mission_deck_meta = {
+        "name": "Chapter Approved 2026-27",
+        "sourceUrl": "https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/",
+        "secondaryCards": prev_md_meta.get("secondaryCards") or 18,
+        "fixedSecondaryCards": 4,
+        "primaryMissions": 25,
+        "forceDispositions": 5,
+        "twistCards": 6,
+        "deployments": 6,
+    }
+    if prev_md_hash:
+        mission_deck_meta["contentHash"] = prev_md_hash
+    md_changed = False
+    if args.download or not prev_md_hash:
+        try:
+            req_md = urllib.request.Request(
+                mission_deck_meta["sourceUrl"],
+                headers={"User-Agent": "Mozilla/5.0 (40K-Dice-Arena-Sync)"},
+            )
+            with urllib.request.urlopen(req_md, timeout=18) as resp_md:
+                md_html = resp_md.read().decode("utf-8", errors="replace")
+            sec_idx = md_html.find('id="Secondary-Mission-deck"')
+            tw_idx = md_html.find('id="Twist-deck"')
+            if sec_idx > 0 and tw_idx > sec_idx:
+                sec_slice = md_html[sec_idx:tw_idx]
+                mission_deck_meta["secondaryCards"] = max(1, sec_slice.count('class="cgCardCA7'))
+                fresh_md_hash = hashlib.sha256(sec_slice.encode("utf-8")).hexdigest()[:12]
+                md_changed = bool(prev_md_hash and fresh_md_hash != prev_md_hash)
+                mission_deck_meta["contentHash"] = fresh_md_hash
+        except Exception as exc:
+            print(f"[warn] Mission deck probe skipped ({exc})")
+
     if args.download:
         remote_ts, pre_fetched_lu = fetch_remote_last_update()
         prev_ts = existing_meta.get("wahapediaTimestamp", "")
         print(f"Wahapedia live Last_update: {remote_ts or '(empty)'} | Repo synced: {prev_ts or '(none)'}")
-        if args.if_changed and not args.force and remote_ts and prev_ts == remote_ts and not gw_changed and os.path.exists(OUT_ERRATA_JS):
-            print("Already up to date with Wahapedia & Official GW Downloads. Skipping full download & compile.")
+        if args.if_changed and not args.force and remote_ts and prev_ts == remote_ts and not gw_changed and not md_changed and os.path.exists(OUT_ERRATA_JS):
+            print("Already up to date with Wahapedia, Official GW Downloads & Mission Deck. Skipping full download & compile.")
             return
         download_csvs(args.cache, pre_fetched_last_update=pre_fetched_lu)
 
@@ -5810,38 +5845,6 @@ def main():
     )
     with open(OUT_CODEX_JS, "w", encoding="utf-8", newline="\n") as f:
         f.write(codex_js)
-
-    # Optional non-fatal probe of Wahapedia 11th Ed Chapter Approved 2026-27 Mission Deck for automated update detection
-    prev_md_meta = existing_meta.get("missionDeck") or prev_errata.get("MISSION_DECK") or {}
-    prev_md_hash = prev_md_meta.get("contentHash") or ""
-    mission_deck_meta = {
-        "name": "Chapter Approved 2026-27",
-        "sourceUrl": "https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/",
-        "secondaryCards": prev_md_meta.get("secondaryCards") or 18,
-        "fixedSecondaryCards": 4,
-        "primaryMissions": 25,
-        "forceDispositions": 5,
-        "twistCards": 6,
-        "deployments": 6,
-    }
-    if prev_md_hash:
-        mission_deck_meta["contentHash"] = prev_md_hash
-    if args.download or not prev_md_hash:
-        try:
-            req_md = urllib.request.Request(
-                mission_deck_meta["sourceUrl"],
-                headers={"User-Agent": "Mozilla/5.0 (40K-Dice-Arena-Sync)"},
-            )
-            with urllib.request.urlopen(req_md, timeout=18) as resp_md:
-                md_html = resp_md.read().decode("utf-8", errors="replace")
-            sec_idx = md_html.find('id="Secondary-Mission-deck"')
-            tw_idx = md_html.find('id="Twist-deck"')
-            if sec_idx > 0 and tw_idx > sec_idx:
-                sec_slice = md_html[sec_idx:tw_idx]
-                mission_deck_meta["secondaryCards"] = max(1, sec_slice.count('class="cgCardCA7'))
-                mission_deck_meta["contentHash"] = hashlib.sha256(sec_slice.encode("utf-8")).hexdigest()[:12]
-        except Exception as exc:
-            print(f"[warn] Mission deck probe skipped ({exc})")
 
     # Write live GW Downloads + Source.csv Errata Tracker + Automatic Diff Changelog (`data/errata-live-11th.js`)
     synced_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
