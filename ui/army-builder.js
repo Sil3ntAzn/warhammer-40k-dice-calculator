@@ -4365,16 +4365,16 @@
             </div>
           ` : ''}
           <div class="bench-table-wrap">
-            <table class="bench-table">
+            <table class="bench-table mob-audit-cards">
               <thead><tr><th>Target Profile</th><th>Shoot Output</th><th>Melee Output</th><th>Combined Total W/Turn</th><th>Equiv. Target Squads Wiped</th></tr></thead>
               <tbody>
                 ${audit.targets.map((row) => `
                   <tr>
-                    <td><span class="bench-code">${esc(row.target.code)}</span><strong>${esc(row.target.label)}</strong></td>
-                    <td class="mono">${row.shootDmg.toFixed(1)} W</td>
-                    <td class="mono">${row.fightDmg.toFixed(1)} W</td>
-                    <td class="mono"><strong>${row.totalDmg.toFixed(1)} W</strong></td>
-                    <td class="mono">${row.avgWipeUnits.toFixed(2)}× squads/turn</td>
+                    <td data-ma-col="profile"><span class="bench-code">${esc(row.target.code)}</span><strong>${esc(row.target.label)}</strong></td>
+                    <td data-ma-col="stat" data-ma-lbl="Shoot" class="mono">${row.shootDmg.toFixed(1)} W</td>
+                    <td data-ma-col="stat" data-ma-lbl="Melee" class="mono">${row.fightDmg.toFixed(1)} W</td>
+                    <td data-ma-col="stat" data-ma-lbl="Total" class="mono"><strong>${row.totalDmg.toFixed(1)} W</strong></td>
+                    <td data-ma-col="stat" data-ma-lbl="Wipes/Rd" class="mono">${row.avgWipeUnits.toFixed(2)}×</td>
                   </tr>
                 `).join('')}
               </tbody>

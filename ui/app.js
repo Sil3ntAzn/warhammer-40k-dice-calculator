@@ -1142,7 +1142,7 @@
         </div>
       </div>
       <div class="bench-table-wrap">
-        <table class="bench-table">
+        <table class="bench-table mob-bench-cards">
           <thead>
             <tr>
               <th>Target Profile</th>
@@ -1161,19 +1161,19 @@
               const testId = benchUnitMap[r.target.id] || '';
               return `
                 <tr>
-                  <td>
+                  <td data-mb-col="profile">
                     <div><span class="bench-code">${esc(r.target.code)}</span><strong>${esc(r.target.label)}</strong></div>
                     <div class="bench-sub">${esc(r.target.subtitle)} · ${r.target.pts} pts</div>
                   </td>
-                  <td class="mono">
+                  <td data-mb-col="dmg" class="mono">
                     <strong>${fmt(r.meanDmg, 1)}</strong> / ${r.totalHp} W <span style="color:var(--muted);">(${Math.round(r.dmgPct)}%)</span>
                     <div class="bench-bar-track"><div class="bench-bar-fill" style="width:${Math.round(r.dmgPct)}%;background:${barCol};"></div></div>
                   </td>
-                  <td class="mono"><strong>${fmt(r.meanSlain, 1)}</strong> / ${r.target.models}</td>
-                  <td class="mono"><strong>${pct(r.wipeProb, 0)}</strong></td>
-                  <td class="mono">~${Math.round(r.ptsValue)} pts</td>
-                  <td><span class="bench-eff-pill ${effCls}">${r.efficiency.toFixed(2)}×</span></td>
-                  <td>
+                  <td data-mb-col="stat" data-mb-lbl="Slain" class="mono"><span><strong>${fmt(r.meanSlain, 1)}</strong>/${r.target.models}</span></td>
+                  <td data-mb-col="stat" data-mb-lbl="Wipe" class="mono"><strong>${pct(r.wipeProb, 0)}</strong></td>
+                  <td data-mb-col="stat" data-mb-lbl="Value" class="mono">~${Math.round(r.ptsValue)} pts</td>
+                  <td data-mb-col="stat" data-mb-lbl="Eff."><span class="bench-eff-pill ${effCls}">${r.efficiency.toFixed(2)}×</span></td>
+                  <td data-mb-col="act">
                     ${testId ? `<button type="button" class="btn btn-xs" data-bench-test="${esc(testId)}" data-bench-models="${r.target.models}" title="Load a real matching ${esc(r.target.label)} datasheet as Unit B">⚔️ Test</button>` : ''}
                   </td>
                 </tr>
@@ -1630,7 +1630,7 @@
         </div>
 
         <div class="bench-table-wrap">
-          <table class="bench-table">
+          <table class="bench-table mob-cmp-cards">
             <thead>
               <tr>
                 <th>Target Profile</th>
@@ -1652,12 +1652,12 @@
                 const winCls = dEff > 0.02 ? 'great' : (dEff < -0.02 ? 'ok' : 'low');
                 return `
                   <tr>
-                    <td><span class="bench-code">${esc(r1.target.code)}</span><strong>${esc(r1.target.label)}</strong></td>
-                    <td class="mono">${fmt(r1.meanDmg, 1)} W <span style="color:var(--muted);">(${pct(r1.wipeProb, 0)})</span></td>
-                    <td class="mono"><strong>${fmt(r2.meanDmg, 1)} W</strong> <span style="color:var(--muted);">(${pct(r2.wipeProb, 0)})</span></td>
-                    <td class="mono ${dmgCls}"><strong>${dDmg >= 0 ? '+' : ''}${fmt(dDmg, 1)} W</strong></td>
-                    <td class="mono ${effCls}"><strong>${dEff >= 0 ? '+' : ''}${dEff.toFixed(2)}×</strong></td>
-                    <td><span class="bench-eff-pill ${winCls}">${winLbl}</span></td>
+                    <td data-mc-col="profile"><span class="bench-code">${esc(r1.target.code)}</span><strong>${esc(r1.target.label)}</strong></td>
+                    <td data-mc-col="stat" data-mc-lbl="Build 1" class="mono"><span>${fmt(r1.meanDmg, 1)} W <span style="color:var(--muted);">(${pct(r1.wipeProb, 0)})</span></span></td>
+                    <td data-mc-col="stat" data-mc-lbl="Build 2" class="mono"><span><strong>${fmt(r2.meanDmg, 1)} W</strong> <span style="color:var(--muted);">(${pct(r2.wipeProb, 0)})</span></span></td>
+                    <td data-mc-col="stat" data-mc-lbl="Δ Dmg" class="mono ${dmgCls}"><strong>${dDmg >= 0 ? '+' : ''}${fmt(dDmg, 1)} W</strong></td>
+                    <td data-mc-col="stat" data-mc-lbl="Δ Eff." class="mono ${effCls}"><strong>${dEff >= 0 ? '+' : ''}${dEff.toFixed(2)}×</strong></td>
+                    <td data-mc-col="win"><span class="bench-eff-pill ${winCls}">${winLbl}</span></td>
                   </tr>
                 `;
               }).join('')}
@@ -7357,7 +7357,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.5.2',
+      appVersion: '4.5.3',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

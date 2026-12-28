@@ -2681,7 +2681,7 @@
             </div>
 
             <div class="bench-table-wrap">
-              <table class="bench-table">
+              <table class="bench-table mob-hist-cards">
                 <thead>
                   <tr><th>Date</th><th>Mission</th><th>Your Army</th><th>Opponent</th><th>Score</th><th>Result</th><th></th></tr>
                 </thead>
@@ -2691,13 +2691,13 @@
                     const cls = out === 'WIN' ? 'great' : (out === 'DRAW' ? 'ok' : 'low');
                     return `
                       <tr>
-                        <td class="mono">${esc(m.date)}</td>
-                        <td>${esc(m.mission)}</td>
-                        <td><strong>${esc(m.p1Faction)}</strong>${m.p1Detachment ? ` <span class="bench-sub" style="display:inline;">(${esc(m.p1Detachment)})</span>` : ''}</td>
-                        <td>${esc(m.p2Faction)}${m.p2Detachment ? ` <span class="bench-sub" style="display:inline;">(${esc(m.p2Detachment)})</span>` : ''}</td>
-                        <td class="mono"><strong>${m.p1Total} – ${m.p2Total}</strong></td>
-                        <td><span class="bench-eff-pill ${cls}">${out}</span></td>
-                        <td><button type="button" class="btn btn-xs bf-rm-btn" data-sb-del-hist="${esc(m.id)}" title="Delete match">✕</button></td>
+                        <td data-mh-col="date" class="mono">${esc(m.date)}</td>
+                        <td data-mh-col="mission">${esc(m.mission)}</td>
+                        <td data-mh-col="mine" data-mh-lbl="Your Army"><strong>${esc(m.p1Faction)}</strong>${m.p1Detachment ? ` <span class="bench-sub" style="display:inline;">(${esc(m.p1Detachment)})</span>` : ''}</td>
+                        <td data-mh-col="opp" data-mh-lbl="Opponent">${esc(m.p2Faction)}${m.p2Detachment ? ` <span class="bench-sub" style="display:inline;">(${esc(m.p2Detachment)})</span>` : ''}</td>
+                        <td data-mh-col="score" class="mono"><strong>${m.p1Total} – ${m.p2Total}</strong></td>
+                        <td data-mh-col="res"><span class="bench-eff-pill ${cls}">${out}</span></td>
+                        <td data-mh-col="del"><button type="button" class="btn btn-xs bf-rm-btn" data-sb-del-hist="${esc(m.id)}" title="Delete match">✕</button></td>
                       </tr>
                     `;
                   }).join('')}

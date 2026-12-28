@@ -10890,6 +10890,182 @@ html, body {
 @media (max-width: 680px) {
   .sb-tour-mob-lbl { display: block; }
   .sb-tour-mob-imp-txt { display: inline; }
+
+  /* v4.5.3 — Stacked Zero-Scroll Phone Cards for Target Benchmark, Compare Builds, Army Auditor & Match History */
+  .mob-bench-cards, .mob-bench-cards tbody,
+  .mob-cmp-cards, .mob-cmp-cards tbody,
+  .mob-audit-cards, .mob-audit-cards tbody,
+  .mob-hist-cards, .mob-hist-cards tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    width: 100%;
+    min-width: 0;
+  }
+  .mob-bench-cards thead,
+  .mob-cmp-cards thead,
+  .mob-audit-cards thead,
+  .mob-hist-cards thead { display: none; }
+  .mob-bench-cards tbody td,
+  .mob-cmp-cards tbody td,
+  .mob-audit-cards tbody td,
+  .mob-hist-cards tbody td { padding: 0; border: none; min-width: 0; }
+
+  /* 1. Arena Target Benchmark Mobile Cards */
+  .mob-bench-cards tbody tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px 5px;
+    padding: 9px 10px;
+    border-radius: 9px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .mob-bench-cards td[data-mb-col="profile"] {
+    grid-column: 1 / 4;
+    grid-row: 1;
+  }
+  .mob-bench-cards td[data-mb-col="act"] {
+    grid-column: 4;
+    grid-row: 1;
+    display: flex;
+    justify-content: flex-end;
+    align-items: flex-start;
+  }
+  .mob-bench-cards td[data-mb-col="dmg"] {
+    grid-column: 1 / -1;
+    font-size: 11.8px;
+    padding: 4px 0 6px;
+    border-bottom: 1px dashed var(--border);
+  }
+  .mob-bench-cards td[data-mb-col="dmg"] .bench-bar-track {
+    width: 100%;
+    max-width: 100%;
+    margin-top: 4px;
+  }
+  .mob-bench-cards td[data-mb-col="stat"] {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    font-size: 11px;
+    gap: 2px;
+  }
+  .mob-bench-cards td[data-mb-col="stat"]::before {
+    content: attr(data-mb-lbl);
+    font-family: var(--font-sans);
+    font-size: 9px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+
+  /* 2. Arena Compare Builds Mobile Cards */
+  .mob-cmp-cards tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 8px;
+    padding: 9px 10px;
+    border-radius: 9px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .mob-cmp-cards td[data-mc-col="profile"] {
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-bottom: 5px;
+    border-bottom: 1px dashed var(--border);
+  }
+  .mob-cmp-cards td[data-mc-col="win"] {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    padding-bottom: 5px;
+    border-bottom: 1px dashed var(--border);
+  }
+  .mob-cmp-cards td[data-mc-col="stat"] {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 11.5px;
+  }
+  .mob-cmp-cards td[data-mc-col="stat"]::before {
+    content: attr(data-mc-lbl);
+    font-family: var(--font-sans);
+    font-size: 9.2px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+
+  /* 3. Battle Forge Whole-Army Auditor Mobile Cards */
+  .mob-audit-cards tbody tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px 4px;
+    padding: 8px 9px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .mob-audit-cards td[data-ma-col="profile"] {
+    grid-column: 1 / -1;
+    padding-bottom: 5px;
+    border-bottom: 1px dashed var(--border);
+    font-size: 12px;
+  }
+  .mob-audit-cards td[data-ma-col="stat"] {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    font-size: 11px;
+    gap: 2px;
+  }
+  .mob-audit-cards td[data-ma-col="stat"]::before {
+    content: attr(data-ma-lbl);
+    font-family: var(--font-sans);
+    font-size: 8.8px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+
+  /* 4. Scoreboard Match History Saved Games Mobile Cards */
+  .mob-hist-cards tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 5px 8px;
+    padding: 9px 10px;
+    border-radius: 9px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .mob-hist-cards td[data-mh-col="res"] { grid-column: 1; grid-row: 1; display: flex; align-items: center; }
+  .mob-hist-cards td[data-mh-col="score"] { grid-column: 2; grid-row: 1; display: flex; align-items: center; justify-content: flex-end; font-size: 13.5px; color: var(--primary); }
+  .mob-hist-cards td[data-mh-col="del"] { grid-column: 3; grid-row: 1; display: flex; align-items: center; justify-content: flex-end; }
+  .mob-hist-cards td[data-mh-col="date"] { grid-column: 1 / -1; font-size: 10.5px; color: var(--muted); }
+  .mob-hist-cards td[data-mh-col="mission"] { grid-column: 1 / -1; font-size: 11.5px; padding-bottom: 5px; border-bottom: 1px dashed var(--border); }
+  .mob-hist-cards td[data-mh-col="mine"] { grid-column: 1 / 2; display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; }
+  .mob-hist-cards td[data-mh-col="opp"] { grid-column: 2 / -1; display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; }
+  .mob-hist-cards td[data-mh-col="mine"]::before,
+  .mob-hist-cards td[data-mh-col="opp"]::before {
+    content: attr(data-mh-lbl);
+    font-size: 9px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
 }
 
 .bf-print-sheet { display: none; }
