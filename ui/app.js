@@ -7841,7 +7841,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.10.2',
+      appVersion: '4.10.3',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

@@ -1220,12 +1220,26 @@
     }
 
     _undo() {
-      if (!this._canEditGlobal(false)) return;
+      if (this.isLiveSyncActive() && this.liveSync.role === 'spectator') {
+        this.onToast('👁️ Spectator Mode is read-only.');
+        return;
+      }
       if (!this._undoStack.length) {
         this.onToast('Nothing to undo yet.');
         return;
       }
+      // Preserve live running tournament chess clock elapsed time across Undo & re-anchor cleanly
+      if (this.timerRunning) this._commitClockElapsed();
+      const liveElapsed = [
+        Math.max(0, Math.floor(Number(this.game.players[0] && this.game.players[0].elapsedSec) || 0)),
+        Math.max(0, Math.floor(Number(this.game.players[1] && this.game.players[1].elapsedSec) || 0))
+      ];
       this.game = this._undoStack.pop();
+      if (this.timerRunning && Array.isArray(this.game.players) && this.game.players.length === 2) {
+        this.game.players[0].elapsedSec = liveElapsed[0];
+        this.game.players[1].elapsedSec = liveElapsed[1];
+      }
+      this._reanchorClock();
       this._save();
       this.render();
       this.onToast('↶ Undid last Scoreboard action.');

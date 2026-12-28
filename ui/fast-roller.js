@@ -344,7 +344,7 @@
           const list = this.getArmyWeapons() || [];
           const p = list[idx];
           if (p) {
-            Object.assign(this.cfg, p);
+            Object.assign(this.cfg, { hitReroll: 'none', woundReroll: 'none', torrent: false, lethal: false, sustained: 0, devastating: false }, p);
             this.hitRes = null;
             this.woundRes = null;
             this.saveRes = null;
@@ -399,8 +399,9 @@
         if (e.target.closest('#btnFrRollSaves')) {
           if (!this.hitRes) this.hitRes = rollHitStep(this.cfg);
           if (!this.woundRes) this.woundRes = rollWoundStep(this.hitRes.normalHits, this.hitRes.autoWounds, this.cfg);
+          const prevSlain = this.saveRes ? (Number(this.saveRes.modelsSlain) || 0) : 0;
           this.saveRes = rollSaveStep(this.woundRes.normalWounds, this.woundRes.devWounds, this.cfg);
-          this.sessionSlain += this.saveRes.modelsSlain;
+          this.sessionSlain = Math.max(0, this.sessionSlain - prevSlain + this.saveRes.modelsSlain);
           this._playSfx(this.woundRes.normalWounds);
           this.render();
           return;
@@ -434,10 +435,12 @@
             if (ok === false) return;
           }
           if (st === 'hit' && this.hitRes) {
+            if (this.saveRes) this.sessionSlain = Math.max(0, this.sessionSlain - (Number(this.saveRes.modelsSlain) || 0));
             this.hitRes = commandRerollDie('hit', this.hitRes, idx, this.cfg);
             this.woundRes = null;
             this.saveRes = null;
           } else if (st === 'wound' && this.woundRes) {
+            if (this.saveRes) this.sessionSlain = Math.max(0, this.sessionSlain - (Number(this.saveRes.modelsSlain) || 0));
             this.woundRes = commandRerollDie('wound', this.woundRes, idx, this.cfg);
             this.saveRes = null;
           } else if (st === 'save' && this.saveRes) {
@@ -512,7 +515,12 @@
             <label><span>Strength (S)</span><input type="number" min="1" max="24" value="${c.S}" data-fr-field="S" /></label>
             <label><span>Target T</span><input type="number" min="1" max="16" value="${c.T}" data-fr-field="T" /></label>
             <label><span>AP</span><select data-fr-field="ap">${[0,1,2,3,4,5].map((v) => `<option value="${v}" ${c.ap===v?'selected':''}>-${v}</option>`).join('')}</select></label>
-            <label><span>Damage</span><select data-fr-field="damage">${['1','2','3','4','D3','D6','D6+1','D6+2','D3+3'].map((v) => `<option value="${v}" ${c.damage===v?'selected':''}>${v}</option>`).join('')}</select></label>
+            <label><span>Damage</span><select data-fr-field="damage">${(() => {
+              const baseDmgOpts = ['1','2','3','4','5','6','D3','D3+1','D3+2','D3+3','D6','D6+1','D6+2','D6+3','D6+4','2D6'];
+              const curD = String(c.damage || '1').trim().toUpperCase();
+              const opts = baseDmgOpts.includes(curD) ? baseDmgOpts : [curD, ...baseDmgOpts];
+              return opts.map((v) => `<option value="${esc(v)}" ${curD===v?'selected':''}>${esc(v)}</option>`).join('');
+            })()}</select></label>
             <label><span>Target Sv</span><select data-fr-field="sv">${[2,3,4,5,6,7].map((v) => `<option value="${v}" ${c.sv===v?'selected':''}>${v===7?'None':`${v}+`}</option>`).join('')}</select></label>
             <label><span>Invuln</span><select data-fr-field="inv"><option value="" ${!c.inv?'selected':''}>None</option>${[3,4,5,6].map((v) => `<option value="${v}" ${String(c.inv)===String(v)?'selected':''}>${v}++</option>`).join('')}</select></label>
             <label><span>Target W</span><input type="number" min="1" max="30" value="${c.targetW}" data-fr-field="targetW" /></label>

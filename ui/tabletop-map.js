@@ -426,6 +426,14 @@
         }
       });
 
+      this.container.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target.id === 'inpMapNewToken') {
+          e.preventDefault();
+          const btn = this.container.querySelector('[data-map-add-side="A"]');
+          if (btn) btn.click();
+        }
+      });
+
       this.container.addEventListener('click', (e) => {
         if (e.target.closest('#btnMapToggleScreen')) {
           this.state.showScreen9 = !this.state.showScreen9;
@@ -495,6 +503,7 @@
             side,
             x: side === 'A' ? 12 : 48,
             y: 22,
+            moveIn: 6,
             rangeIn: 24,
             radiusIn: 1.4,
             screenIn: 9
@@ -517,6 +526,8 @@
         if (e.target.closest('#btnMapReset')) {
           this.state.tokens = createDefaultTokens();
           this.selectedId = this.state.tokens[0].id;
+          this.ruler = null;
+          this.rulerMode = false;
           this._save();
           this.render();
           this.onToast('↺ Reset 60"×44" deployment tokens.');
