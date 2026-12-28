@@ -1,7 +1,7 @@
 {
   "name": "40K Visual Dice Arena & Battle Forge (11th Ed)",
   "short_name": "40K Dice Arena",
-  "description": "Warhammer 40,000 11th Edition HD-2D Visual Dice Arena, 20,000-Trial Mathhammer Calculator, Battle Forge Army Builder, 309 Detachments & 1,417 Stratagems.",
+  "description": "Warhammer 40,000 11th Edition HD-2D Visual Dice Arena, 20,000-Trial Mathhammer Calculator, Battle Forge Army Builder across 1,006 Units, 256 Detachments & 1,213 Stratagems, plus Live Tabletop Scoreboard.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

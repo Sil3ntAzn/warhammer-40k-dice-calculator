@@ -4967,8 +4967,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .meta-global-controls { flex-direction: column; align-items: stretch; padding: 9px; }
   .meta-ctrl-lbl-select { flex-direction: column; align-items: stretch; gap: 4px; }
   .meta-ctrl-lbl-select select,
-  .meta-ctrl-lbl select { width: 100%; font-size: 14px !important; }
-  .meta-search { max-width: none; width: 100%; min-width: 0; }
+  .meta-ctrl-lbl select { width: 100%; font-size: 16px !important; }
+  .meta-search { max-width: none; width: 100%; min-width: 0; font-size: 16px !important; }
   .meta-panel { padding: 10px; }
   .meta-g-scale-head { display: none; }
   .meta-g-row {
@@ -7092,6 +7092,9 @@ html, body {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 6px 10px;
   margin: 6px 0 8px;
   background: var(--bg);
@@ -7104,6 +7107,8 @@ html, body {
   align-items: center;
   gap: 7px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
   font-size: 11.8px;
   color: var(--muted);
 }
@@ -7493,12 +7498,16 @@ html, body {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
 }
 .enh-quick-row {
   margin-top: 7px;
 }
 .enh-quick-select {
   flex: 1 1 210px;
+  width: 0;
   min-width: 0;
   max-width: 100%;
   padding: 5px 8px;
@@ -7509,6 +7518,7 @@ html, body {
   background: var(--card);
   color: var(--fg);
   cursor: pointer;
+  text-overflow: ellipsis;
 }
 .enh-quick-select:focus {
   outline: none;
@@ -10479,6 +10489,31 @@ html, body {
   }
   .attr-avg-sub {
     font-size: 9.8px;
+  }
+  .enh-quick-select {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
+  }
+  .enh-quick-controls .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  #btnSbRollMatch {
+    width: 100%;
+    justify-content: center;
+  }
+}
+@media (max-width: 480px) {
+  .picker-search-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .picker-search-row select,
+  .picker-search-row input {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
   }
 }
 

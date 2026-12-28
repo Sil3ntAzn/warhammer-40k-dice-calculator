@@ -1503,6 +1503,11 @@
 
       const showHoverTip = (anchorEl, st, kind) => {
         if (!anchorEl || !st) return;
+        // On touch devices (no true mouse hover), skip floating hover popovers so they never stick on screen —
+        // tapping any Core or Detachment Stratagem opens its full inline rule card directly!
+        if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+          if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+        }
         const tip = ensureHoverTip();
         if (!tip) return;
         const tCls = stratTurnClass(st.turn);

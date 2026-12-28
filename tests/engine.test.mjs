@@ -4531,6 +4531,8 @@ test('54. v4.4.0 Split-Fire Optimizer, Map Turn-1 Movement+Charge Threat Rings &
   assert.ok(appSrc.includes('_hideStratTooltip()'), 'switchAppView must dismiss Scoreboard stratagem hover popover when switching tabs');
   assert.ok(appSrc.includes('getDetachmentsForFaction:') && sbSrc.includes('sb-det-sel'), 'Scoreboard must populate official per-faction detachment dropdown and sync detachment on faction switch');
   assert.ok(appSrc.includes('r.width > 0 && r.height > 0') && appSrc.includes('if (tourActive) stopNewcomerTour(false);'), 'Guided Tour must guard zero-size hidden targets and dismiss cleanly on modal open or nav tab switch');
+  assert.ok(sbSrc.includes('(hover: hover) and (pointer: fine)'), 'Scoreboard hover popover must skip touch-only phones so floating tooltips never stick on mobile');
+  assert.ok(!cssSrc.includes('font-size: 14px !important;'), 'Mobile Meta selects must use 16px (not 14px) to prevent iOS Safari forced page zoom');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);
