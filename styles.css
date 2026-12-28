@@ -7205,15 +7205,16 @@ html, body {
     padding: 7px 9px;
     gap: 7px;
   }
-  /* Clean 3x2 grid — every combat mode visible without horizontal clipping! */
+  /* Balanced 3 + 2 + 2 grid (3 Duels across top, 2x2 One-Way modes below — zero orphaned pill & full labels on 360px phones!) */
   .top-bar-arena .phase-switcher {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 4px;
     overflow: visible;
     padding: 3px;
   }
   .top-bar-arena .phase-btn {
+    grid-column: span 3;
     justify-content: center;
     padding: 6px 4px;
     font-size: 11px;
@@ -7221,6 +7222,11 @@ html, body {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .top-bar-arena .phase-btn[data-mode="duel"],
+  .top-bar-arena .phase-btn[data-mode="shoot-duel"],
+  .top-bar-arena .phase-btn[data-mode="melee-duel"] {
+    grid-column: span 2;
   }
   .top-bar-arena .top-actions {
     display: grid;

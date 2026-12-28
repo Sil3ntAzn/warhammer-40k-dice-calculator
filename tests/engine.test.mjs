@@ -5232,6 +5232,25 @@ test('60. v4.10.0 One-Way Shoot to Wipe (shoot-wipe): Zero Return Fire, Multi-Vo
   assert.equal(blockedTl.eliminatedB, false);
   assert.equal(blockedTl.totalDmgToB, 0);
 
+  // 3b. [ONE SHOT]-only shooter stops cleanly at 1 volley without spinning Round 2 or triggering phantom Round-2 Regeneration!
+  const oneShotOnly = {
+    ...intercessors,
+    models: 1,
+    weapons: [{
+      id: 'hk-only', name: 'Hunter-killer missile', phase: 'shooting', range: '48"',
+      count: 1, A: '1', skill: 2, S: 14, AP: -3, D: 'D6', active: true,
+      abilities: [{ id: 'ONE SHOT' }]
+    }]
+  };
+  const oneShotTl = ENGINE.rollLiveTimeline({
+    attacker: oneShotOnly,
+    defender: redemptor,
+    mode: 'shoot-wipe',
+    options: { attacker: { models: 1 }, defender: { models: 1, regenMode: 'd3' } }
+  });
+  assert.equal(oneShotTl.rounds, 1, `[ONE SHOT]-only Shoot to Wipe must stop after 1 volley, got ${oneShotTl.rounds}`);
+  assert.equal(oneShotTl.regenWoundsB, 0, '[ONE SHOT]-only Shoot to Wipe must NOT trigger phantom Round-2 regeneration');
+
   // 4. 3-Round Attrition Forecast respects shoot-wipe (Unit A takes 0 damage)
   const attr = ENGINE.simulateMultiRoundAttrition({
     attacker: { ...intercessors, models: 5 },

@@ -1078,7 +1078,8 @@
     const isRev = isDuel && state.options.firstSide === 'B';
     const firstUnit = isRev ? state.defender : state.attacker;
     const shortName = firstUnit.name.length > 18 ? firstUnit.name.slice(0, 17) + '…' : firstUnit.name;
-    btn.textContent = `⇄ 1st: ${shortName}`;
+    const lblPrefix = isDuel ? '1st' : ((state.mode === 'shooting' || state.mode === 'shoot-wipe') ? 'Shooter' : 'Attacker');
+    btn.textContent = `⇄ ${lblPrefix}: ${shortName}`;
     btn.classList.toggle('reversed', isRev);
   }
 
@@ -3028,7 +3029,7 @@
     // Separate Bodyguard / Primary Leader / Attached Support Wound Pools Simulation Breakdown!
     const isDuelNow = isDuelMode(state.mode);
     const ds = state.duelSim;
-    const hasAttachedA = Boolean(ds && ds.attachedCharsA && ds.attachedCharsA.length);
+    const hasAttachedA = Boolean(isDuelNow && ds && ds.attachedCharsA && ds.attachedCharsA.length);
     const hasAttachedB = Boolean(
       (isDuelNow && ds && ds.attachedCharsB && ds.attachedCharsB.length) ||
       (!isDuelNow && sim.attachedBreakdown && sim.attachedBreakdown.hasAttached)
@@ -3077,12 +3078,14 @@
         const ab = sim.attachedBreakdown;
         blocks.push(renderSidePoolLines('Unit B (Target)', state.defender, ab.bodyguard.meanRemHp, ab.bodyguard.startHp, ab.bodyguard.wipeProb, ab.characters, true));
       }
-      cards.push(`
-        <div class="kpi-box kpi-attached-breakdown accent-primary">
-          <div class="kpi-label">🛡️ Separate Bodyguard / 👑 Leader / ✚ Support Wounds</div>
-          <div class="akpi-grid">${blocks.join('')}</div>
-        </div>
-      `);
+      if (blocks.length > 0) {
+        cards.push(`
+          <div class="kpi-box kpi-attached-breakdown accent-primary">
+            <div class="kpi-label">🛡️ Separate Bodyguard / 👑 Leader / ✚ Support Wounds</div>
+            <div class="akpi-grid">${blocks.join('')}</div>
+          </div>
+        `);
+      }
     }
 
     document.getElementById('kpiStrip').innerHTML = cards.join('');
@@ -7836,7 +7839,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.10.0',
+      appVersion: '4.10.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -8741,8 +8744,15 @@
       }
       if (state.timeline) {
         const tl = state.timeline;
-        const winLabel = tl.winner === 'A' ? `${a.name} Victory` : (tl.winner === 'B' ? `${b.name} Victory` : 'Ongoing / Draw');
-        lines.push(`• Live Roll Result: ${winLabel} (${a.name}: ${tl.remHpA}/${tl.maxHpA}W, ${b.name}: ${tl.remHpB}/${tl.maxHpB}W in ${tl.rounds} rd${tl.rounds > 1 ? 's' : ''})`);
+        if (state.mode === 'shoot-wipe') {
+          const dmg = tl.totalDmgToB != null ? tl.totalDmgToB : (tl.maxHpB - tl.remHpB);
+          lines.push(tl.eliminatedB
+            ? `• Live Roll Result: ${b.name} eliminated in ${tl.rounds} volley${tl.rounds === 1 ? '' : 's'} (${dmg} total DMG)`
+            : `• Live Roll Result: ${b.name} survived with ${tl.remHpB}/${tl.maxHpB}W left after ${tl.rounds} volley${tl.rounds === 1 ? '' : 's'} (${dmg} DMG)`);
+        } else {
+          const winLabel = tl.winner === 'A' ? `${a.name} Victory` : (tl.winner === 'B' ? `${b.name} Victory` : 'Ongoing / Draw');
+          lines.push(`• Live Roll Result: ${winLabel} (${a.name}: ${tl.remHpA}/${tl.maxHpA}W, ${b.name}: ${tl.remHpB}/${tl.maxHpB}W in ${tl.rounds} rd${tl.rounds > 1 ? 's' : ''})`);
+        }
       }
       return lines.join('\n');
     }

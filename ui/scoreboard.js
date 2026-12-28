@@ -1080,6 +1080,7 @@
       ];
       this.liveSync = null;
       this.liveStatus = null;
+      this._hasInitialLiveSync = false;
       this._suppressSyncBroadcast = false;
       this._secretOpen = false;
       this._secret = {
@@ -1391,14 +1392,21 @@
       if (this.isLiveSyncActive() && this.liveSync.permMode === 'seats') {
         const isTurnAdvance = (Number(incoming.round) || 1) !== (Number(this.game.round) || 1)
           || (incoming.activePlayer !== this.game.activePlayer);
+        const isFreshReset = Number(incoming.round) === 1 && Number(incoming.phaseIdx) === 0
+          && (incoming.log || []).length === 0
+          && inP0.rounds.every((r) => !r.primary && !r.secondary)
+          && inP1.rounds.every((r) => !r.primary && !r.secondary);
+        const isRevealSync = (incoming.log || []).some((ln) => String(ln).includes('Simultaneous Reveal'))
+          && !(this.game.log || []).some((ln) => String(ln).includes('Simultaneous Reveal'));
         if (this.liveSync.role === 'host' && payload.senderRole === 'guest' && !isTurnAdvance) {
           // Preserve Host's P1 card while accepting Guest's P2 edits
           nextPlayers = [this.game.players[0], inP1];
-        } else if (this.liveSync.role === 'guest' && payload.senderRole === 'host' && !isTurnAdvance) {
-          // Host is authoritative for global setup & P1; preserve Guest P2 only if Host didn't intentionally reset
-          nextPlayers = [inP0, inP1];
+        } else if (this.liveSync.role === 'guest' && payload.senderRole === 'host' && this._hasInitialLiveSync && !isTurnAdvance && !isFreshReset && !isRevealSync) {
+          // After initial join sync, preserve Guest's P2 edits against simultaneous Host P1 taps
+          nextPlayers = [inP0, this.game.players[1]];
         }
       }
+      this._hasInitialLiveSync = true;
 
       const pm1 = resolvePrimaryMission(nextPlayers[0].forceDisposition, nextPlayers[1].forceDisposition);
       this.game = {
@@ -1425,12 +1433,21 @@
         this._suppressSyncBroadcast = false;
       }
 
-      this._renderPreservingFocus();
+      this._renderIfOnScoreTab();
+    }
+
+    _renderIfOnScoreTab() {
+      this._syncBadge();
       this._refreshLiveSyncModalIfOpen();
+      // Never destroy/remount active Map canvas, 120-D6 Roller tray, or History inputs when remote sync updates arrive!
+      if (this.subView === 'score') {
+        this._renderPreservingFocus();
+      }
     }
 
     _renderPreservingFocus() {
       let activeSelector = null;
+      let savedVal = null;
       let selStart = null;
       let selEnd = null;
       if (typeof document !== 'undefined' && this.container && document.activeElement && this.container.contains(document.activeElement)) {
@@ -1438,6 +1455,7 @@
         if (ae.tagName === 'INPUT' && (ae.type === 'text' || ae.type === 'search' || !ae.type)) {
           if (ae.id) activeSelector = `#${ae.id}`;
           else if (ae.dataset && ae.dataset.sbPname !== undefined) activeSelector = `[data-sb-pname="${ae.dataset.sbPname}"]`;
+          savedVal = ae.value;
           selStart = ae.selectionStart;
           selEnd = ae.selectionEnd;
         }
@@ -1446,6 +1464,7 @@
       if (activeSelector && this.container) {
         const restored = this.container.querySelector(activeSelector);
         if (restored && typeof restored.focus === 'function') {
+          if (savedVal !== null && restored.value !== savedVal) restored.value = savedVal;
           restored.focus({ preventScroll: true });
           try {
             if (selStart !== null && selEnd !== null) restored.setSelectionRange(selStart, selEnd);
@@ -1515,10 +1534,21 @@
         this.liveSync.destroy();
         this.liveSync = null;
         this.liveStatus = null;
+        this._hasInitialLiveSync = false;
         this._secretOpen = false;
         this._resetSecretStateLocal();
-        this.render();
-        this._refreshLiveSyncModalIfOpen();
+        // Clean ?room= and &role= from URL bar so refreshing later doesn't unexpectedly rejoin an ended room
+        if (typeof window !== 'undefined' && window.location && window.history && typeof window.history.replaceState === 'function') {
+          try {
+            const url = new URL(window.location.href);
+            if (url.searchParams.has('room') || url.searchParams.has('role')) {
+              url.searchParams.delete('room');
+              url.searchParams.delete('role');
+              window.history.replaceState({}, '', url.pathname + (url.searchParams.toString() ? `?${url.searchParams.toString()}` : '') + url.hash);
+            }
+          } catch { /* ignore on file:// */ }
+        }
+        this._renderIfOnScoreTab();
         this.onToast(`🔌 Left Live Room ${code}. Your match stays saved locally!`);
       }
     }
@@ -1529,6 +1559,7 @@
         this.liveSync.destroy();
         this.liveSync = null;
       }
+      this._hasInitialLiveSync = false;
       this._resetSecretStateLocal();
       let prevPeerCount = 0;
 
@@ -1540,8 +1571,7 @@
         disableNetwork: cfg.disableNetwork,
         onStatus: (st) => {
           this.liveStatus = st;
-          this.render();
-          this._refreshLiveSyncModalIfOpen();
+          this._renderIfOnScoreTab();
         },
         onPeerChange: (st) => {
           this.liveStatus = st;
@@ -1554,8 +1584,7 @@
             this.onToast(`📡 A device disconnected from Room ${st.roomCode} (auto-reconnect ready).`);
           }
           prevPeerCount = st.peerCount;
-          this.render();
-          this._refreshLiveSyncModalIfOpen();
+          this._renderIfOnScoreTab();
         },
         onSyncRequest: () => {
           if (this.liveSync && this.liveSync.role === 'host') {
@@ -1623,7 +1652,7 @@
       if (!msg || !this.isLiveSyncActive()) return;
       if (msg.type === 'secret_reset') {
         this._resetSecretStateLocal();
-        this.render();
+        this._renderIfOnScoreTab();
         return;
       }
       const seat = msg.seat === 1 ? 1 : 0;
@@ -1636,7 +1665,7 @@
         } else {
           this.onToast(`🕵️ Player ${seat + 1} locked in their Secret Force Disposition! Lock yours in to reveal.`);
         }
-        this.render();
+        this._renderIfOnScoreTab();
       } else if (msg.type === 'secret_reveal' && msg.choice) {
         this._secret[seat] = {
           committed: true,
@@ -1651,7 +1680,7 @@
           this._sendMySecretReveal();
         }
         this._tryFinalizeSecretReveal();
-        this.render();
+        this._renderIfOnScoreTab();
       }
     }
 

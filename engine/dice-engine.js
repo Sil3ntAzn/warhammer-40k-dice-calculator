@@ -3420,9 +3420,13 @@
     };
 
     while (rounds < maxRounds && totalAlive(stateA) > 0 && totalAlive(stateB) > 0) {
-      if (oneWayShoot && first.shoot.length === 0 && !hasStratFlag(first.rawOpts, 'useGrenades', 'useGrenades')) {
-        rounds = 1;
-        break;
+      if (oneWayShoot) {
+        const hasRemainingShoot = first.shoot.some((w) => !isOneShotWeapon(w) || !usedOneShot.A.has(w.id || w.name));
+        const hasRd1Grenades = rounds === 0 && hasStratFlag(first.rawOpts, 'useGrenades', 'useGrenades');
+        if (!hasRemainingShoot && !hasRd1Grenades) {
+          if (rounds === 0) rounds = 1;
+          break;
+        }
       }
       if (!oneWayShoot && shootOnly && first.shoot.length === 0 && second.shoot.length === 0) {
         rounds = 1;
