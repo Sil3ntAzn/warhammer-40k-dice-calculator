@@ -4918,6 +4918,11 @@ test('57. v4.7.4 Engagement Range [BLAST] Lockout & Special-Ability Exceptions (
   assert.ok(restoreBlock.includes('state.arena.setBiome(') && restoreBlock.includes('dataset.uiViewMode'), 'restoreFullProfileBackup must live-reload restored Arena Biome and Beginner/Full UI mode without requiring a page reload');
   const metaSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'meta-stats.js'), 'utf8');
   assert.ok(metaSrc.includes('Math.max(20, pt.rad + 10)') && metaSrc.includes("addEventListener('touchstart'"), 'Meta Matrix canvas must provide mobile-friendly >=20px tap radius and touchstart tooltip preview');
+
+  // 12. v4.7.9 Regression Guard: parseArmyImport handles bracketed [TAG] 40K App / BCP tournament list titles cleanly without JSON.parse crash
+  const bracketList = ARMY_BUILDER.parseArmyImport('[CUSTO] Tournament List (2000 Points)\nAdeptus Custodes\nShield Host\n5x Custodian Guard (200 Points)\n', fullRoster, CODEX, { factionHint: 'Adeptus Custodes' });
+  assert.equal(bracketList.formatDetected, 'text', 'Bracketed [CUSTO] list titles must fall through cleanly to 40K App text parsing');
+  assert.ok(bracketList.armies[0] && bracketList.armies[0].entries.length >= 1, 'Bracketed [CUSTO] list must parse unit entries cleanly');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

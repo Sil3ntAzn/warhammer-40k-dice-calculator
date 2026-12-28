@@ -2155,7 +2155,7 @@
     return { armies: [army], warnings, formatDetected: 'text' };
   }
 
-  function parseArmyImport(rawInput, catalog, codex) {
+  function parseArmyImport(rawInput, catalog, codex, hints) {
     const raw = String(rawInput || '').trim();
     if (!raw) throw new Error('Nothing to import — paste an army JSON, shared link, or 40K App text list.');
 
@@ -2166,33 +2166,42 @@
     }
 
     if (raw.startsWith('{') || raw.startsWith('[')) {
-      const parsed = JSON.parse(raw);
-      const warnings = [];
-      if (Array.isArray(parsed)) {
-        const list = parsed.map((item) => hydrateNormalizedArmy(item.army || item, catalog, codex, warnings));
-        if (!list.length) throw new Error('JSON array did not contain any armies.');
-        return { armies: list, warnings, formatDetected: 'bundle' };
+      let parsed = null;
+      let isJson = false;
+      try {
+        parsed = JSON.parse(raw);
+        isJson = true;
+      } catch {
+        // Not valid JSON (e.g. a 40K App / BCP list title starting with "[CUSTO]" or "[WTC]") — fall through to text parser!
       }
-      if (parsed && Array.isArray(parsed.armies)) {
-        const list = parsed.armies.map((item) => hydrateNormalizedArmy(item.army || item, catalog, codex, warnings));
-        if (!list.length) throw new Error('Army backup bundle is empty.');
-        return { armies: list, warnings, formatDetected: 'bundle' };
+      if (isJson) {
+        const warnings = [];
+        if (Array.isArray(parsed)) {
+          const list = parsed.map((item) => hydrateNormalizedArmy(item.army || item, catalog, codex, warnings));
+          if (!list.length) throw new Error('JSON array did not contain any armies.');
+          return { armies: list, warnings, formatDetected: 'bundle' };
+        }
+        if (parsed && Array.isArray(parsed.armies)) {
+          const list = parsed.armies.map((item) => hydrateNormalizedArmy(item.army || item, catalog, codex, warnings));
+          if (!list.length) throw new Error('Army backup bundle is empty.');
+          return { armies: list, warnings, formatDetected: 'bundle' };
+        }
+        if (parsed && parsed.army && typeof parsed.army === 'object') {
+          return {
+            armies: [hydrateNormalizedArmy(parsed.army, catalog, codex, warnings)],
+            warnings,
+            formatDetected: 'json'
+          };
+        }
+        if (parsed && (Array.isArray(parsed.entries) || Array.isArray(parsed.e))) {
+          return {
+            armies: [hydrateNormalizedArmy(parsed, catalog, codex, warnings)],
+            warnings,
+            formatDetected: 'json'
+          };
+        }
+        throw new Error('Unrecognized JSON army structure.');
       }
-      if (parsed && parsed.army && typeof parsed.army === 'object') {
-        return {
-          armies: [hydrateNormalizedArmy(parsed.army, catalog, codex, warnings)],
-          warnings,
-          formatDetected: 'json'
-        };
-      }
-      if (parsed && (Array.isArray(parsed.entries) || Array.isArray(parsed.e))) {
-        return {
-          armies: [hydrateNormalizedArmy(parsed, catalog, codex, warnings)],
-          warnings,
-          formatDetected: 'json'
-        };
-      }
-      throw new Error('Unrecognized JSON army structure.');
     }
 
     if (/^[A-Za-z0-9\-_]{24,}$/.test(raw)) {
@@ -2204,7 +2213,7 @@
       }
     }
 
-    return parseArmyFromText(raw, catalog, codex);
+    return parseArmyFromText(raw, catalog, codex, hints);
   }
 
   // =========================================================================
