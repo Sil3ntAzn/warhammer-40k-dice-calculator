@@ -1710,10 +1710,11 @@
     const m = MODEL_CATALOG[modelKey] || MODEL_CATALOG['intercessor'];
     const savedPhoto = !customPhotoUrl && unitId ? getCustomPhoto(unitId) : null;
     const effectivePhoto = customPhotoUrl || savedPhoto || null;
-    const srcUrl = effectivePhoto || m.sprite || null;
+    const versionedSprite = m.sprite ? `${m.sprite}?v=${SPRITE_ASSET_VER}` : null;
+    const srcUrl = effectivePhoto || versionedSprite || null;
     const cacheKey = effectivePhoto
       ? 'photo:' + effectivePhoto.slice(0, 64) + ':' + effectivePhoto.length
-      : (srcUrl ? 'png:' + modelKey : 'svg:' + modelKey);
+      : (srcUrl ? `png:${modelKey}:${SPRITE_ASSET_VER}` : 'svg:' + modelKey);
 
     const cached = spriteCache.get(cacheKey);
     if (cached && cached.loaded) return cached.img;

@@ -2473,9 +2473,9 @@
       view: 'arena',
       selector: '#arenaCommandRow',
       badge: 'STEP 2 OF 7 · MODES & VIEW',
-      title: '🎯 Pick a Combat Mode (Full Duel, Shoot Duel, Fight Duel)',
-      body: 'Choose how the two units fight: <strong>Full Duel</strong> (both shoot &amp; charge until elimination), <strong>Shoot Duel</strong> (pure gunfight), <strong>Fight Duel</strong> (pure melee), or one-way tests. Use <strong>✨ Beginner</strong> for a clean layout or <strong>⚙️ Full</strong> to expand every tabletop matrix.',
-      tryTip: 'Click ⇄ 1st on the Arena bar to flip who shoots or swings first and watch how the win probability swings!'
+      title: '🎯 Pick a Combat Mode (Full Duel, Shoot Duel, Shoot to Wipe)',
+      body: 'Choose how the two units fight: <strong>Full Duel</strong> (both shoot &amp; charge until elimination), <strong>Shoot Duel</strong> (pure gunfight), <strong>Fight Duel</strong> (pure melee), <strong>🎯☠️ Shoot to Wipe</strong> (one-way shooting to see how many volleys to eliminate Unit B), or 1-turn checks. Use <strong>✨ Beginner</strong> for a clean layout or <strong>⚙️ Full</strong> for every matrix.',
+      tryTip: 'Click ⇄ 1st / ⇄ Shooter on the Arena bar to flip who shoots first or swap shooter &amp; target!'
     },
     {
       view: 'arena',
@@ -2512,9 +2512,9 @@
     {
       view: 'meta',
       selector: '#navBtnMeta',
-      badge: 'STEP 7 OF 7 · COMPETITIVE META STATS',
-      title: '🏆 See Tournament Win Rates & Play 226 Winning GT Lists',
-      body: 'Check real Grand Tournament faction win rates, explore Games Workshop\'s healthy <strong>45%–55% Goldilocks Zone</strong>, and click <strong>🛡️ Play in Battle Forge</strong> on any of <strong>226 real top-finishing tournament lists</strong> to inspect or duel their units!',
+      badge: 'STEP 7 OF 7 · META STATS & LIVE TWO-PHONE SCOREBOARD',
+      title: '🏆 Tournament Meta, 226 GT Lists & 📡 Live Phone Scoreboard',
+      body: 'Explore real Grand Tournament win rates &amp; <strong>226 playable GT lists</strong> right here — and whenever you play on the tabletop, tap <strong>🏆 Scoreboard → 📡 Link Phones</strong> to sync VP, CP, Chess Clocks &amp; Secret 11th Ed Force Dispositions live between two phones via QR code!',
       tryTip: 'You are all set! Re-open 🧭 New to 40K? or 🎓 Guide in the top-right bar anytime you want a refresher.'
     }
   ];
@@ -6436,8 +6436,11 @@
 
   function renderEditorBody() {
     const d = state.editorDraft;
-    const modelKeys = Object.keys(MODELS.MODEL_CATALOG);
-    const factionList = Object.keys(DATA.FACTION_META);
+    const modelKeys = Object.keys(MODELS.MODEL_CATALOG).sort((a, b) =>
+      String((MODELS.MODEL_CATALOG[a] && MODELS.MODEL_CATALOG[a].label) || a)
+        .localeCompare(String((MODELS.MODEL_CATALOG[b] && MODELS.MODEL_CATALOG[b].label) || b))
+    );
+    const factionList = Object.keys(DATA.FACTION_META).sort();
     const abKeys = Object.keys(RULES.WEAPON_ABILITIES);
 
     const html = `
@@ -7841,7 +7844,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.10.3',
+      appVersion: '4.10.4',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -7894,14 +7897,23 @@
           b.setAttribute('aria-pressed', String(on));
         });
       }
+      beginnerBarCollapsed = localStorage.getItem(GUIDE_HIDDEN_KEY) === '1';
     } catch { /* ignore */ }
+    state.catalog = loadDatasheetCatalog();
+    state.enhancementCatalog = loadEnhancementCatalog();
+    if (state.catalog.some((u) => u.id === state.attackerId)) loadAttacker(state.attackerId, false);
+    if (state.catalog.some((u) => u.id === state.defenderId)) loadDefender(state.defenderId, false);
     if (state.armyBuilder) {
       state.armyBuilder.armies = state.armyBuilder._loadArmies();
       state.armyBuilder.activeArmyId = state.armyBuilder.armies[0] ? state.armyBuilder.armies[0].id : null;
       state.armyBuilder.render();
     }
     if (state.scoreboard) {
+      if (state.scoreboard.timerRunning && typeof state.scoreboard._stopClockTicker === 'function') {
+        state.scoreboard._stopClockTicker();
+      }
       state.scoreboard.game = state.scoreboard._load();
+      if (typeof state.scoreboard._reanchorClock === 'function') state.scoreboard._reanchorClock();
       state.scoreboard.history = state.scoreboard._loadHistory();
       if (typeof state.scoreboard._loadTournaments === 'function') {
         state.scoreboard.tournaments = state.scoreboard._loadTournaments();
