@@ -4885,6 +4885,25 @@ test('57. v4.7.4 Engagement Range [BLAST] Lockout & Special-Ability Exceptions (
   assert.match(roiBlocked.verdict, /blocked.*\[BLAST\]/i, 'ROI Sensitivity Matrix must explain blocked [BLAST] weapons instead of falsely claiming Target is already overkilled');
   const arenaSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'arena.js'), 'utf8');
   assert.ok(arenaSrc.includes('_startsEngaged()') && arenaSrc.includes('[BLAST] BLOCKED!'), 'Arena canvas must start engaged for Engaged/melee-duel/1-inch setups and short-circuit blocked-shooting VFX without phantom projectiles');
+
+  // 9. v4.7.6 Regression Guards: Fast-Roller no double-reroll / Torrent guard / rolledAttackExpr preservation + Scoreboard Mirrored World shared Primary sync
+  const frHit = FAST_ROLLER.rollHitStep({ attacks: '2D6+2', skill: 3, torrent: false, hitReroll: 'none' }, () => 0.1);
+  assert.ok(frHit.rolledAttackExpr && /2D6\+2/.test(frHit.rolledAttackExpr), 'Fast-Roller must record rolledAttackExpr for random attack formulas');
+  const frRr1 = FAST_ROLLER.commandRerollDie('hit', frHit, 0, { lethal: false, sustained: 0 }, () => 0.9);
+  assert.equal(frRr1.dice[0].rerolled, true, 'First Command Re-roll must succeed and mark die rerolled=true');
+  assert.equal(frRr1.rolledAttackExpr, frHit.rolledAttackExpr, 'Command Re-roll on hit die must preserve rolledAttackExpr');
+  const frRr2 = FAST_ROLLER.commandRerollDie('hit', frRr1, 0, { lethal: false, sustained: 0 }, () => 0.1);
+  assert.equal(frRr2.dice[0].face, frRr1.dice[0].face, '40K Core Rule: commandRerollDie must refuse to re-roll an already re-rolled die');
+  const frTor = FAST_ROLLER.rollHitStep({ attacks: '4', skill: 3, torrent: true }, () => 0.1);
+  const frTorRr = FAST_ROLLER.commandRerollDie('hit', frTor, 0, {}, () => 0.1);
+  assert.equal(frTorRr.dice[0].status, 'auto', 'commandRerollDie must refuse to re-roll Torrent auto-hit dice');
+
+  const mirGame = SCOREBOARD.createDefaultGameState();
+  mirGame.twistId = 'mirrored-world';
+  mirGame.mirroredPrimaryId = 'gather-intel';
+  const mirRep = SCOREBOARD.formatMatchReportText(mirGame);
+  const mirMatches = mirRep.match(/Gather Intel \(Mirrored\)/g) || [];
+  assert.equal(mirMatches.length, 2, 'Mirrored World twist must sync BOTH players to the shared Primary Mission in match reports');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

@@ -238,6 +238,9 @@
 
   function commandRerollDie(stepKind, resultObj, dieIdx, cfg, rng) {
     if (!resultObj || !Array.isArray(resultObj.dice) || !resultObj.dice[dieIdx]) return resultObj;
+    const origDie = resultObj.dice[dieIdx];
+    // Official Warhammer 40K Core Rule: A die can NEVER be re-rolled more than once, and Torrent auto-hits are not rolled dice!
+    if (origDie.rerolled || origDie.status === 'auto') return resultObj;
     const dice = resultObj.dice.map((d) => ({ ...d }));
     const nextFace = rollD6(rng);
     if (stepKind === 'hit') {
@@ -246,7 +249,9 @@
       const isCrit = nextFace >= critOn;
       const isHit = isCrit || (nextFace > 1 && nextFace >= target);
       dice[dieIdx] = { face: nextFace, status: isCrit ? 'crit' : (isHit ? 'hit' : 'fail'), rerolled: true };
-      return summarizeHitDice(dice, { target, critOn, lethal: cfg.lethal, sustained: cfg.sustained });
+      const out = summarizeHitDice(dice, { target, critOn, lethal: cfg.lethal, sustained: cfg.sustained });
+      out.rolledAttackExpr = resultObj.rolledAttackExpr || null;
+      return out;
     }
     if (stepKind === 'wound') {
       const target = resultObj.target || 4;
@@ -328,7 +333,7 @@
           const btnHits = this.container.querySelector('#btnFrRollHits');
           if (btnHits && k === 'attacks') {
             const needHit = this.cfg.torrent ? 'Auto' : `${this.cfg.skill}+`;
-            btnHits.textContent = `🎯 1. Roll ${this.cfg.attacks || '1'} Hits (${needHit})`;
+            btnHits.textContent = `🎲 1. Roll ${this.cfg.attacks || '1'} Hits (${needHit})`;
           }
         }
       });
@@ -350,9 +355,17 @@
         }
         const k = e.target.dataset && e.target.dataset.frField;
         if (k) {
-          this.cfg[k] = (k === 'attacks' || k === 'damage' || k === 'hitReroll' || k === 'woundReroll' || k === 'inv' || k === 'fnp')
-            ? e.target.value
-            : Number(e.target.value);
+          if (k === 'attacks' || k === 'damage' || k === 'hitReroll' || k === 'woundReroll' || k === 'inv' || k === 'fnp') {
+            this.cfg[k] = e.target.value;
+          } else if (k === 'S') {
+            this.cfg.S = Math.max(1, Math.min(24, Math.round(Number(e.target.value) || 4)));
+          } else if (k === 'T') {
+            this.cfg.T = Math.max(1, Math.min(16, Math.round(Number(e.target.value) || 4)));
+          } else if (k === 'targetW') {
+            this.cfg.targetW = Math.max(1, Math.min(30, Math.round(Number(e.target.value) || 1)));
+          } else {
+            this.cfg[k] = Number(e.target.value);
+          }
           this.render();
         }
       });
@@ -405,6 +418,17 @@
         if (rrDie) {
           const st = rrDie.dataset.frRrStep;
           const idx = parseInt(rrDie.dataset.frRrIdx, 10);
+          const stepRes = st === 'hit' ? this.hitRes : (st === 'wound' ? this.woundRes : this.saveRes);
+          const dieObj = stepRes && Array.isArray(stepRes.dice) ? stepRes.dice[idx] : null;
+          if (!dieObj) return;
+          if (dieObj.status === 'auto') {
+            this.onToast('🔥 [TORRENT] auto-hits do not roll Hit dice — no Command Re-roll needed!');
+            return;
+          }
+          if (dieObj.rerolled) {
+            this.onToast('⚖️ 40K Core Rule: A die can NEVER be re-rolled more than once!');
+            return;
+          }
           if (this.syncCpWithScoreboard && this.onSpendCp) {
             const ok = this.onSpendCp(1, `Fast-Roller Command Re-roll (${st})`);
             if (ok === false) return;
@@ -444,11 +468,19 @@
       if (!this.container) return;
       const c = this.cfg;
       const presets = this.getArmyWeapons() || [];
-      const renderDiceChips = (step, dice) => dice.map((d, i) => `
-        <button type="button" class="fr-die fr-die-${d.status} ${d.rerolled ? 'is-rr' : ''}" data-fr-rr-step="${step}" data-fr-rr-idx="${i}" title="${d.status === 'fail' ? 'Tap to spend 1 CP Command Re-roll on this die!' : `Rolled ${d.face}${d.rerolled ? ' (Re-rolled)' : ''}`}">
-          ${d.face}${d.rerolled ? '<sup>↺</sup>' : ''}
+      const renderDiceChips = (step, dice) => dice.map((d, i) => {
+        const locked = Boolean(d.rerolled || d.status === 'auto');
+        const tip = d.status === 'auto'
+          ? 'Torrent Auto-Hit (no roll)'
+          : (d.rerolled
+            ? `Rolled ${d.face} (Already re-rolled — 40K rule forbids re-rolling twice)`
+            : (d.status === 'fail' ? 'Tap to spend 1 CP Command Re-roll on this die!' : `Rolled ${d.face} — tap to spend 1 CP Command Re-roll`));
+        return `
+        <button type="button" class="fr-die fr-die-${d.status} ${d.rerolled ? 'is-rr' : ''}" data-fr-rr-step="${step}" data-fr-rr-idx="${i}" ${locked ? 'aria-disabled="true"' : ''} title="${tip}">
+          ${d.status === 'auto' ? 'A' : d.face}${d.rerolled ? '<sup>↺</sup>' : ''}
         </button>
-      `).join('');
+      `;
+      }).join('');
 
       this.container.innerHTML = `
         <div class="fr-shell">
@@ -467,7 +499,7 @@
           ${presets.length ? `
             <div class="fr-preset-row">
               <span class="sb-mini-lbl">🛡️ Load Weapon from Active Battle Forge Army:</span>
-              <select id="selFrWeaponPreset" class="ff-select ff-select-wide">
+              <select id="selFrWeaponPreset" class="ff-select ff-select-wide" aria-label="Load Weapon from Active Battle Forge Army">
                 <option value="">Choose a configured squad weapon…</option>
                 ${presets.map((p, idx) => `<option value="${idx}">${esc(p.label)} (${p.attacks}A · ${p.skill}+ · S${p.S} · AP-${p.ap} · D${p.damage})</option>`).join('')}
               </select>

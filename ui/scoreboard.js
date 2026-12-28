@@ -55,7 +55,7 @@
   const TWIST_DECK = [
     { id: 'none', name: 'None (Standard)', summary: 'Standard matched play rules with no active Twist card.' },
     { id: 'nowhere-to-hide', name: 'Nowhere to Hide', summary: 'Terrain features do not have the Solid rule — models draw true line of sight through gaps in terrain.' },
-    { id: 'mirrored-world', name: 'Mirrored World', summary: 'Both players share the SAME Primary Mission (agree on or roll D6: 1 Battlefield Dominance, 2 Meatgrinder, 3 Outmanoeuvre, 4 Gather Intel, 5 Sabotage, 6 Reroll).' },
+    { id: 'mirrored-world', name: 'Mirrored World', mirrorsPrimary: true, summary: 'Both players share the SAME Primary Mission (agree on or roll D6: 1 Battlefield Dominance, 2 Meatgrinder, 3 Outmanoeuvre, 4 Gather Intel, 5 Sabotage, 6 Reroll).' },
     { id: 'scrambled-communications', name: 'Scrambled Communications', swapsPrimary: true, summary: 'Both players EXCHANGE their Primary Mission cards (auto-swapped below!).' },
     { id: 'martial-pride', name: 'Martial Pride', summary: 'BATTLELINE units can start an Action in a turn they Advanced, AND can still shoot in a turn they started an Action.' },
     { id: 'ruinscape', name: 'Ruinscape', summary: 'When a unit makes a Normal or Advance move, models in that unit gain the MOBILE keyword until that move ends.' },
@@ -163,6 +163,14 @@
     { id: 'extract-relic', disposition: 'priority-assets', name: 'Extract Relic', summary: 'Any Rd End: 4 VP sensor sweep, 3 VP kill enemy on obj, 4 VP clear last enemy op marker terrain. Rd 2+ Cmd: hold objectives.' },
     { id: 'vanguard-operation', disposition: 'priority-assets', name: 'Vanguard Operation', summary: 'Any Rd End: 4 VP vanguard operation, 2 VP kill 1+ unit. Rd 2+ Cmd: 4 VP hold 1+ non-home obj. End of battle: 10 VP enemy Home obj.' },
     { id: 'sabotage-primary', disposition: 'priority-assets', name: 'Sabotage', summary: 'Any Rd End: 3 VP per unit committing Sabotage (+2 VP if on obj in enemy territory). Rd 2+ Cmd: 4 VP hold 1+ non-home objective.' }
+  ];
+
+  const MIRRORED_PRIMARY_IDS = [
+    'battlefield-dominance',
+    'meatgrinder',
+    'outmanoeuvre',
+    'gather-intel',
+    'sabotage-primary'
   ];
 
   // ALL 18 Official Warhammer 40,000 11th Edition Chapter Approved 2026–27 Secondary Mission Cards
@@ -816,6 +824,7 @@
       clockBudgetSec: 0, // 0 = Count Up, 5400 = 1h30m GT Countdown, 4500 = 1h15m RTT, 3600 = 1h00m
       deploymentId: 'tipping-point',
       twistId: 'none',
+      mirroredPrimaryId: 'battlefield-dominance',
       primaryMissionId: 'immovable-object', // P1 Take and Hold vs P2 Purge the Foe
       missionName: 'Chapter Approved 2026–27 · Strike Force (2,000 pts)',
       players: [
@@ -854,8 +863,12 @@
     const curTwist = TWIST_DECK.find((t) => t.id === game.twistId) || TWIST_DECK[0];
     const rawPm1 = resolvePrimaryMission(p1.forceDisposition, p2.forceDisposition);
     const rawPm2 = resolvePrimaryMission(p2.forceDisposition, p1.forceDisposition);
-    const pm1 = curTwist.swapsPrimary ? rawPm2 : rawPm1;
-    const pm2 = curTwist.swapsPrimary ? rawPm1 : rawPm2;
+    const mirroredPm = curTwist.mirrorsPrimary
+      ? (PRIMARY_MISSIONS.find((m) => m.id === game.mirroredPrimaryId) || PRIMARY_MISSIONS[0])
+      : null;
+    const pm1 = mirroredPm || (curTwist.swapsPrimary ? rawPm2 : rawPm1);
+    const pm2 = mirroredPm || (curTwist.swapsPrimary ? rawPm1 : rawPm2);
+    const pmTag = mirroredPm ? ' (Mirrored)' : (curTwist.swapsPrimary ? ' (Swapped)' : '');
     const dep = DEPLOYMENTS.find((d) => d.id === game.deploymentId) || DEPLOYMENTS[0];
     const d1 = FORCE_DISPOSITIONS.find((d) => d.id === p1.forceDisposition) || FORCE_DISPOSITIONS[0];
     const d2 = FORCE_DISPOSITIONS.find((d) => d.id === p2.forceDisposition) || FORCE_DISPOSITIONS[0];
@@ -868,8 +881,8 @@
       `${game.missionName || 'Chapter Approved 2026–27'} · Deployment: ${dep.name}${twistTag} · Round ${game.round}/5`,
       `Result: ${winner}`,
       '',
-      `• ${p1.name} (${p1.faction}${p1.detachment ? ` — ${p1.detachment}` : ''}) [${d1.name} → ${pm1.name}${curTwist.swapsPrimary ? ' (Swapped)' : ''}]: ${s1.total} VP [Primary ${s1.primary}/45 · Secondary ${s1.secondary}/45 (${p1.secondaryMode === 'fixed' ? 'Fixed' : 'Tactical'}) · Painted ${s1.painted}/10] · ${p1.cp} CP · Clock ${formatClock(p1.elapsedSec)}`,
-      `• ${p2.name} (${p2.faction}${p2.detachment ? ` — ${p2.detachment}` : ''}) [${d2.name} → ${pm2.name}${curTwist.swapsPrimary ? ' (Swapped)' : ''}]: ${s2.total} VP [Primary ${s2.primary}/45 · Secondary ${s2.secondary}/45 (${p2.secondaryMode === 'fixed' ? 'Fixed' : 'Tactical'}) · Painted ${s2.painted}/10] · ${p2.cp} CP · Clock ${formatClock(p2.elapsedSec)}`,
+      `• ${p1.name} (${p1.faction}${p1.detachment ? ` — ${p1.detachment}` : ''}) [${d1.name} → ${pm1.name}${pmTag}]: ${s1.total} VP [Primary ${s1.primary}/45 · Secondary ${s1.secondary}/45 (${p1.secondaryMode === 'fixed' ? 'Fixed' : 'Tactical'}) · Painted ${s1.painted}/10] · ${p1.cp} CP · Clock ${formatClock(p1.elapsedSec)}`,
+      `• ${p2.name} (${p2.faction}${p2.detachment ? ` — ${p2.detachment}` : ''}) [${d2.name} → ${pm2.name}${pmTag}]: ${s2.total} VP [Primary ${s2.primary}/45 · Secondary ${s2.secondary}/45 (${p2.secondaryMode === 'fixed' ? 'Fixed' : 'Tactical'}) · Painted ${s2.painted}/10] · ${p2.cp} CP · Clock ${formatClock(p2.elapsedSec)}`,
       '',
       'Round-by-Round (Primary / Secondary — max 15/rd each):',
       ...Array.from({ length: 5 }, (_, i) => {
@@ -1682,6 +1695,18 @@
           }
           return;
         }
+        if (e.target.closest('#btnSbRollMirrored')) {
+          this._pushUndo();
+          const roll = 1 + Math.floor(Math.random() * 5); // Official D6 (1–5; 6 rerolls)
+          const pid = MIRRORED_PRIMARY_IDS[roll - 1] || MIRRORED_PRIMARY_IDS[0];
+          g.mirroredPrimaryId = pid;
+          const pm = PRIMARY_MISSIONS.find((m) => m.id === pid) || PRIMARY_MISSIONS[0];
+          this._pushLog(`Mirrored World rolled D6 (${roll}): Both players share "${pm.name}"`);
+          this._save();
+          this.render();
+          this.onToast(`🪞 Mirrored World (D6=${roll}): Both players share "${pm.name}"!`);
+          return;
+        }
         if (e.target.closest('#btnSbUndo')) {
           this._undo();
           return;
@@ -2062,9 +2087,21 @@
           this.onToast(`⏰ Clock set to ${preset.label}${g.clockBudgetSec > 0 ? ' (15m & 5m audio chimes active!)' : ''}`);
           return;
         }
+        if (e.target.id === 'selSbMirroredPrim') {
+          this._pushUndo();
+          g.mirroredPrimaryId = e.target.value || MIRRORED_PRIMARY_IDS[0];
+          const pm = PRIMARY_MISSIONS.find((m) => m.id === g.mirroredPrimaryId) || PRIMARY_MISSIONS[0];
+          this._pushLog(`Mirrored World Primary set to: ${pm.name}`);
+          this._save();
+          this.render();
+          return;
+        }
         if (e.target.id === 'selSbTwist') {
           this._pushUndo();
           g.twistId = e.target.value || 'none';
+          if (g.twistId === 'mirrored-world' && !MIRRORED_PRIMARY_IDS.includes(g.mirroredPrimaryId)) {
+            g.mirroredPrimaryId = MIRRORED_PRIMARY_IDS[0];
+          }
           const tw = TWIST_DECK.find((t) => t.id === g.twistId) || TWIST_DECK[0];
           this._pushLog(`Twist Card set to: ${tw.name}`);
           this._save();
@@ -2257,7 +2294,10 @@
         const oppFd = FORCE_DISPOSITIONS.find((d) => d.id === opp.forceDisposition) || FORCE_DISPOSITIONS[0];
         const rawMyPrim = resolvePrimaryMission(p.forceDisposition, opp.forceDisposition);
         const rawOppPrim = resolvePrimaryMission(opp.forceDisposition, p.forceDisposition);
-        const myPrim = curTwist.swapsPrimary ? rawOppPrim : rawMyPrim;
+        const mirroredPrim = curTwist.mirrorsPrimary
+          ? (PRIMARY_MISSIONS.find((m) => m.id === g.mirroredPrimaryId) || PRIMARY_MISSIONS[0])
+          : null;
+        const myPrim = mirroredPrim || (curTwist.swapsPrimary ? rawOppPrim : rawMyPrim);
         const hasRichSavedStrats = Array.isArray(p.detachmentStratagems) && p.detachmentStratagems.length > 0 && p.detachmentStratagems.some((s) => s && (s.effect || s.when || s.description));
         const detStrats = hasRichSavedStrats
           ? p.detachmentStratagems
@@ -2310,7 +2350,7 @@
                   ${FORCE_DISPOSITIONS.map((d) => `<option value="${esc(d.id)}" ${d.id === myFd.id ? 'selected' : ''}>${d.icon} ${esc(d.name)}</option>`).join('')}
                 </select>
                 <span class="sb-prim-arrow">vs ${oppFd.icon} ${esc(oppFd.name)} →</span>
-                <strong class="sb-prim-name">${esc(myPrim.name)}${curTwist.swapsPrimary ? ' 🔀 (Swapped!)' : ''}</strong>
+                <strong class="sb-prim-name">${esc(myPrim.name)}${curTwist.mirrorsPrimary ? ' 🪞 (Mirrored!)' : (curTwist.swapsPrimary ? ' 🔀 (Swapped!)' : '')}</strong>
               </div>
               <div class="sb-prim-summary">${esc(myPrim.summary)}</div>
             </div>
@@ -2729,6 +2769,15 @@
                 <select id="selSbTwist" class="sb-twist-sel" aria-label="Official 11th Ed Twist Card (Optional)">
                   ${TWIST_DECK.map((t) => `<option value="${esc(t.id)}" ${t.id === curTwist.id ? 'selected' : ''}>🌀 Twist: ${esc(t.name)}</option>`).join('')}
                 </select>
+                ${curTwist.mirrorsPrimary ? `
+                  <select id="selSbMirroredPrim" class="sb-twist-sel" aria-label="Mirrored World Shared Primary Mission">
+                    ${MIRRORED_PRIMARY_IDS.map((pid, idx) => {
+                      const pm = PRIMARY_MISSIONS.find((m) => m.id === pid);
+                      return pm ? `<option value="${esc(pid)}" ${pid === (g.mirroredPrimaryId || MIRRORED_PRIMARY_IDS[0]) ? 'selected' : ''}>🪞 Shared (${idx + 1}): ${esc(pm.name)}</option>` : '';
+                    }).join('')}
+                  </select>
+                  <button type="button" id="btnSbRollMirrored" class="btn btn-xs" title="Roll D6 (1–5; 6 rerolls) to pick the shared Mirrored World Primary Mission">🎲 Roll D6</button>
+                ` : ''}
                 <button type="button" id="btnSbRollMatch" class="btn btn-xs" title="Roll a random official 11th Ed Deployment (and Twist if enabled) and sync directly to the 60&quot;×44&quot; Map!">🎲 Roll Match</button>
                 <input type="text" id="inpSbMission" class="sb-mission-inp" value="${esc(g.missionName || '')}" aria-label="Mission Name" />
               </div>
