@@ -1714,12 +1714,10 @@
           <table class="bench-table attr-table">
             <thead>
               <tr>
-                <th>Battle Round</th>
-                <th>Unit A Survival (${esc(state.attacker.name)})</th>
-                <th>Unit A Avg Left</th>
-                <th>Unit B Survival (${esc(state.defender.name)})</th>
-                <th>Unit B Avg Left</th>
-                <th>Unit B Wiped %</th>
+                <th>Rd</th>
+                <th>Unit A (${esc(state.attacker.name)})</th>
+                <th>Unit B (${esc(state.defender.name)})</th>
+                <th>B Wiped</th>
               </tr>
             </thead>
             <tbody>
@@ -1730,21 +1728,21 @@
                 const wCls = wB >= 75 ? 'great' : (wB >= 40 ? 'ok' : 'low');
                 return `
                   <tr>
-                    <td><strong>Round ${r.round}</strong></td>
+                    <td><strong>Rd ${r.round}</strong></td>
                     <td>
                       <div class="attr-bar-cell">
                         <div class="attr-bar-track"><div class="attr-bar-fill side-a" style="width:${pA}%;"></div></div>
                         <span class="mono"><strong>${pA}%</strong></span>
                       </div>
+                      <div class="attr-avg-sub mono">${r.meanModelsA.toFixed(1)}/${att.startModelsA}m · ${r.meanHpA.toFixed(1)}/${att.maxHpA}W</div>
                     </td>
-                    <td class="mono">${r.meanModelsA.toFixed(1)}/${att.startModelsA}m · ${r.meanHpA.toFixed(1)}/${att.maxHpA}W</td>
                     <td>
                       <div class="attr-bar-cell">
                         <div class="attr-bar-track"><div class="attr-bar-fill side-b" style="width:${pB}%;"></div></div>
                         <span class="mono"><strong>${pB}%</strong></span>
                       </div>
+                      <div class="attr-avg-sub mono">${r.meanModelsB.toFixed(1)}/${att.startModelsB}m · ${r.meanHpB.toFixed(1)}/${att.maxHpB}W</div>
                     </td>
-                    <td class="mono">${r.meanModelsB.toFixed(1)}/${att.startModelsB}m · ${r.meanHpB.toFixed(1)}/${att.maxHpB}W</td>
                     <td><span class="bench-eff-pill ${wCls}">${wB}%</span></td>
                   </tr>
                 `;
@@ -7358,7 +7356,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.4.7',
+      appVersion: '4.4.8',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -7795,7 +7793,7 @@
             <button type="button" id="btnIoShareLink" class="btn btn-primary">🔗 Share Phone Link</button>
             <button type="button" id="btnIoDownloadJson" class="btn">💾 Download Army (.json)</button>
             <button type="button" id="btnIoCopyText" class="btn">📋 Copy 40K App Text</button>
-            <button type="button" id="btnIoDownloadAll" class="btn">📦 Backup All ${allArmies.length} Armies (.json)</button>
+            <button type="button" id="btnIoDownloadAll" class="btn">📦 ${allArmies.length === 1 ? 'Backup 1 Army (.json)' : `Backup All ${allArmies.length} Armies (.json)`}</button>
           </div>
           <label class="bf-field-lbl" style="margin-top:10px;">Direct Shareable Phone URL
             <div class="army-io-url-row">
@@ -9002,9 +9000,24 @@
           allBattleReady
         };
       },
+      getDetachmentsForFaction: (faction) => {
+        if (!CODEX || !Array.isArray(CODEX.DETACHMENTS) || !faction) return [];
+        const smChapters = new Set(['Blood Angels', 'Dark Angels', 'Space Wolves', 'Black Templars', 'Deathwatch', 'Imperial Fists', 'Iron Hands', 'Raven Guard', 'Salamanders', 'Ultramarines', 'White Scars']);
+        const own = CODEX.DETACHMENTS.filter((d) => d.faction === faction).map((d) => d.name);
+        const shared = smChapters.has(faction)
+          ? CODEX.DETACHMENTS.filter((d) => d.faction === 'Space Marines').map((d) => d.name)
+          : [];
+        const seen = new Set();
+        return [...own, ...shared].filter((nm) => {
+          const k = String(nm || '').toLowerCase();
+          if (!k || seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        });
+      },
       getStratagemsForDetachment: (faction, detNameStr) => {
         if (!CODEX || !Array.isArray(CODEX.DETACHMENTS)) return [];
-        const names = String(detNameStr || '').split(/\s*\+\s*/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+        const names = String(detNameStr || '').split(/\s*[+,]\s*/).map((s) => s.trim().toLowerCase()).filter(Boolean);
         let dets = [];
         if (names.length) {
           dets = CODEX.DETACHMENTS.filter((d) => names.includes(String(d.name || '').toLowerCase()) && (!faction || d.faction === faction || d.faction === 'Space Marines'));

@@ -4529,6 +4529,7 @@ test('54. v4.4.0 Split-Fire Optimizer, Map Turn-1 Movement+Charge Threat Rings &
   const beaconRd5Mine = SCOREBOARD.getPhaseActionsForPlayer({ activeSecondaries: ['beacon'], secondaryMode: 'tactical' }, 'fight', true, 5, null);
   assert.equal(beaconRd5Mine.some((a) => a.label.includes('Beacon')), true, 'Beacon (or Rd 5) MUST flag during Round 5 Your Fight phase');
   assert.ok(appSrc.includes('_hideStratTooltip()'), 'switchAppView must dismiss Scoreboard stratagem hover popover when switching tabs');
+  assert.ok(appSrc.includes('getDetachmentsForFaction:') && sbSrc.includes('sb-det-sel'), 'Scoreboard must populate official per-faction detachment dropdown and sync detachment on faction switch');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

@@ -9626,7 +9626,8 @@ html, body {
   border: 1px solid var(--border-strong);
   color: var(--fg);
 }
-.attr-bar-cell { display: flex; align-items: center; gap: 8px; min-width: 120px; }
+.attr-bar-cell { display: flex; align-items: center; gap: 8px; min-width: 110px; }
+.attr-avg-sub { font-size: 10.6px; color: var(--muted); margin-top: 3px; white-space: nowrap; }
 .attr-bar-track {
   flex: 1;
   height: 9px;
@@ -10448,6 +10449,25 @@ html, body {
   .ff-table td:nth-child(n+2) {
     white-space: nowrap;
     text-align: right;
+  }
+  .attr-table {
+    min-width: 0;
+    width: 100%;
+    font-size: 11px;
+  }
+  .attr-table th,
+  .attr-table td {
+    padding: 6px 5px;
+  }
+  .attr-table td:first-child {
+    white-space: nowrap;
+  }
+  .attr-bar-cell {
+    min-width: 0;
+    gap: 5px;
+  }
+  .attr-avg-sub {
+    font-size: 9.8px;
   }
 }
 

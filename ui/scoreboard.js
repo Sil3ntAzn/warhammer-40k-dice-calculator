@@ -1032,6 +1032,7 @@
       this.badgeEl = opts.badgeEl || null;
       this.getActiveBattleForgeArmy = opts.getActiveBattleForgeArmy || (() => null);
       this.getStratagemsForDetachment = opts.getStratagemsForDetachment || (() => []);
+      this.getDetachmentsForFaction = opts.getDetachmentsForFaction || (() => []);
       this.getArmyTokens = opts.getArmyTokens || (() => []);
       this.getArmyWeapons = opts.getArmyWeapons || (() => []);
       this.getFactions = opts.getFactions || (() => ['Space Marines', 'Orks']);
@@ -2086,7 +2087,15 @@
           const pi = parseInt(fSel.dataset.sbFaction, 10);
           if (g.players[pi]) {
             g.players[pi].faction = fSel.value;
+            const facDets = this.getDetachmentsForFaction(fSel.value) || [];
+            const curDetLow = String(g.players[pi].detachment || '').trim().toLowerCase();
+            if (!facDets.some((dn) => dn.toLowerCase() === curDetLow)) {
+              g.players[pi].detachment = facDets[0] || '';
+            }
             g.players[pi].detachmentStratagems = null;
+            for (const k of [...this._expandedDetStrats]) {
+              if (k.startsWith(`${pi}::`)) this._expandedDetStrats.delete(k);
+            }
             this._save();
             this.render();
           }
@@ -2107,6 +2116,9 @@
           if (g.players[pi]) {
             g.players[pi].detachment = dInp.value.trim();
             g.players[pi].detachmentStratagems = null;
+            for (const k of [...this._expandedDetStrats]) {
+              if (k.startsWith(`${pi}::`)) this._expandedDetStrats.delete(k);
+            }
             this._save();
             this.render();
           }
@@ -2224,7 +2236,21 @@
                   <select data-sb-faction="${pi}" aria-label="Player ${pi + 1} Faction">
                     ${factions.map((f) => `<option value="${esc(f)}" ${f === p.faction ? 'selected' : ''}>${esc(f)}</option>`).join('')}
                   </select>
-                  <input type="text" class="sb-det-inp" data-sb-det="${pi}" value="${esc(p.detachment || '')}" placeholder="Detachment…" aria-label="Player ${pi + 1} Detachment" />
+                  ${(() => {
+                    const facDets = this.getDetachmentsForFaction(p.faction) || [];
+                    const curDet = String(p.detachment || '').trim();
+                    if (facDets.length) {
+                      const hasCur = curDet && facDets.some((dn) => dn.toLowerCase() === curDet.toLowerCase());
+                      const opts = hasCur ? facDets : (curDet ? [curDet, ...facDets] : facDets);
+                      const selVal = curDet || facDets[0];
+                      return `
+                        <select class="sb-det-sel" data-sb-det="${pi}" aria-label="Player ${pi + 1} Detachment">
+                          ${opts.map((dn) => `<option value="${esc(dn)}" ${dn.toLowerCase() === selVal.toLowerCase() ? 'selected' : ''}>${esc(dn)}</option>`).join('')}
+                        </select>
+                      `;
+                    }
+                    return `<input type="text" class="sb-det-inp" data-sb-det="${pi}" value="${esc(curDet)}" placeholder="Detachment…" aria-label="Player ${pi + 1} Detachment" />`;
+                  })()}
                   <button type="button" class="btn btn-xs" data-sb-load-bf="${pi}" title="Fill faction, detachment & Force Disposition from your active Battle Forge army">🛡️ Load Army</button>
                 </div>
               </div>
