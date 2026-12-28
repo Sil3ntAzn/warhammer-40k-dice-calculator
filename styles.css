@@ -7400,7 +7400,18 @@ html, body {
     width: calc(100% - 28px);
     max-width: calc(100% - 28px);
   }
+  .w40k-weapon-table tr.w40k-pg-header {
+    background: linear-gradient(90deg, rgba(212, 166, 74, 0.14), rgba(30, 41, 59, 0.45));
+    border-top: 1px solid var(--border-strong);
+    border-bottom: 1px dashed var(--border);
+  }
+  [data-theme="light"] .w40k-weapon-table tr.w40k-pg-header {
+    background: linear-gradient(90deg, rgba(180, 118, 16, 0.14), rgba(236, 227, 208, 0.85));
+  }
   .w40k-weapon-table tr.w40k-pg-header td {
+    background: transparent !important;
+    border-top: none !important;
+    border-bottom: none !important;
     padding-top: 7px;
     padding-bottom: 7px;
   }

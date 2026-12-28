@@ -2428,8 +2428,8 @@
     const vw = window.innerWidth || 1200;
     const vh = window.innerHeight || 800;
 
-    if (target) {
-      const r = target.getBoundingClientRect();
+    const r = target ? target.getBoundingClientRect() : null;
+    if (target && r && r.width > 0 && r.height > 0) {
       const pad = 8;
       const sx = Math.max(4, r.left - pad);
       const sy = Math.max(4, r.top - pad);
@@ -6234,6 +6234,7 @@
   // 12. INLINE LIVE DATASHEET EDITOR MODAL
   // =========================================================================
   function openModal(id) {
+    if (tourActive) stopNewcomerTour(false);
     document.getElementById(id).classList.add('open');
   }
   function closeModal(id) {
@@ -7356,7 +7357,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.4.8',
+      appVersion: '4.4.9',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -8759,7 +8760,10 @@
   }
 
   document.querySelectorAll('.app-view-tab').forEach((btn) => {
-    btn.addEventListener('click', () => switchAppView(btn.dataset.appView));
+    btn.addEventListener('click', () => {
+      if (tourActive) stopNewcomerTour(false);
+      switchAppView(btn.dataset.appView);
+    });
   });
 
   // Clicking "Watch Battle" while in Army Builder switches smoothly back to the Arena!

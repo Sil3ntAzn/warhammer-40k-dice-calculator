@@ -4530,6 +4530,7 @@ test('54. v4.4.0 Split-Fire Optimizer, Map Turn-1 Movement+Charge Threat Rings &
   assert.equal(beaconRd5Mine.some((a) => a.label.includes('Beacon')), true, 'Beacon (or Rd 5) MUST flag during Round 5 Your Fight phase');
   assert.ok(appSrc.includes('_hideStratTooltip()'), 'switchAppView must dismiss Scoreboard stratagem hover popover when switching tabs');
   assert.ok(appSrc.includes('getDetachmentsForFaction:') && sbSrc.includes('sb-det-sel'), 'Scoreboard must populate official per-faction detachment dropdown and sync detachment on faction switch');
+  assert.ok(appSrc.includes('r.width > 0 && r.height > 0') && appSrc.includes('if (tourActive) stopNewcomerTour(false);'), 'Guided Tour must guard zero-size hidden targets and dismiss cleanly on modal open or nav tab switch');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);
