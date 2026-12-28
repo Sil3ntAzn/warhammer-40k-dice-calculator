@@ -4,15 +4,18 @@
    ========================================================================== */
 
 :root {
+  color-scheme: dark;
   --bg: #070a12;
   --bg-elevated: #0d1322;
   --card: #11192b;
   --card-subtle: #162036;
+  --surface: #141e33;
   --border: #25334d;
   --border-strong: #3d5276;
   --brass: #d9ac50;
   --brass-dim: rgba(217, 172, 80, 0.36);
   --fg: #f4f1ea;
+  --text: #f4f1ea;
   --muted: #9ba9c0;
   --dim: #687891;
 
@@ -49,15 +52,18 @@
 
 /* Imperial Parchment / Administratum Codex Light Theme */
 [data-theme="light"] {
+  color-scheme: light;
   --bg: #f3ede0;
   --bg-elevated: #e8dfcd;
   --card: #fcf9f2;
   --card-subtle: #f1e9d8;
+  --surface: #ffffff;
   --border: #cfc1a6;
   --border-strong: #a8926e;
   --brass: #a16207;
   --brass-dim: rgba(161, 98, 7, 0.32);
   --fg: #1c1917;
+  --text: #1c1917;
   --muted: #57534e;
   --dim: #78716c;
 
@@ -1129,6 +1135,46 @@ select, input[type="number"], input[type="text"], textarea {
   font-size: 12.5px;
   outline: none;
   transition: border-color 0.15s;
+}
+select {
+  color-scheme: dark;
+  background-color: var(--surface);
+  color: var(--fg);
+}
+select option,
+select optgroup {
+  background-color: #11192b;
+  color: #f4f1ea;
+}
+select optgroup {
+  color: #eab308;
+  font-weight: 800;
+}
+select option:checked,
+select option:hover,
+select option:focus {
+  background-color: #243656;
+  color: #fde047;
+}
+[data-theme="light"] select {
+  color-scheme: light;
+  background-color: #ffffff;
+  color: #1c1917;
+}
+[data-theme="light"] select option,
+[data-theme="light"] select optgroup {
+  background-color: #fcf9f2;
+  color: #1c1917;
+}
+[data-theme="light"] select optgroup {
+  color: #b45309;
+  font-weight: 800;
+}
+[data-theme="light"] select option:checked,
+[data-theme="light"] select option:hover,
+[data-theme="light"] select option:focus {
+  background-color: #fde68a;
+  color: #78350f;
 }
 select:focus, input:focus, textarea:focus { border-color: var(--primary); }
 
@@ -8282,9 +8328,14 @@ html, body {
   font-size: 11.5px;
   padding: 4px 8px;
   border-radius: 7px;
-  background: rgba(234, 179, 8, 0.08);
-  border: 1px solid rgba(234, 179, 8, 0.36);
+  background-color: #1b2234;
+  border: 1px solid rgba(234, 179, 8, 0.45);
   color: var(--fg);
+}
+[data-theme="light"] .saved-army-pick-row select {
+  background-color: #fef9e7;
+  border-color: rgba(180, 83, 9, 0.45);
+  color: #1c1917;
 }
 .w-out-of-range { opacity: 0.52; }
 .w-oor-tag {
@@ -8547,44 +8598,65 @@ html, body {
 .sb-primary-sel {
   padding: 5px 8px;
   border-radius: 7px;
-  border: 1px solid rgba(234, 179, 8, 0.45);
-  background: rgba(234, 179, 8, 0.1);
-  color: var(--fg);
+  border: 1px solid rgba(234, 179, 8, 0.55);
+  background-color: #1d2538;
+  color: #f4f1ea;
   font-size: 12px;
   font-weight: 800;
   max-width: 100%;
+}
+[data-theme="light"] .sb-primary-sel {
+  background-color: #fef6dc;
+  border-color: rgba(180, 83, 9, 0.5);
+  color: #1c1917;
 }
 .sb-primary-note { font-size: 11.5px; color: var(--muted); }
 .sb-primary-note strong { color: var(--primary); }
 .sb-sec-deck {
   padding: 8px 10px;
   border-radius: 9px;
-  background: rgba(15, 23, 42, 0.42);
-  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.52);
+  border: 1px solid rgba(148, 163, 184, 0.25);
   display: flex;
   flex-direction: column;
   gap: 7px;
 }
-[data-theme="light"] .sb-sec-deck { background: rgba(241, 245, 249, 0.85); }
+[data-theme="light"] .sb-sec-deck {
+  background: #efe8d8;
+  border-color: var(--border-strong);
+}
 .sb-sec-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .sb-sec-mode-group { display: inline-flex; gap: 3px; }
 .sb-fixed-sel {
-  flex: 1 1 160px;
+  flex: 1 1 200px;
   min-width: 0;
   max-width: 100%;
-  padding: 3px 7px;
+  padding: 4px 8px;
   border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  background-color: var(--surface);
   color: var(--fg);
-  font-size: 11.5px;
+  font-size: 11.8px;
+  font-weight: 650;
+}
+[data-theme="light"] .sb-fixed-sel {
+  background-color: #ffffff;
+  border-color: #a8926e;
+  color: #1c1917;
 }
 .sb-sec-cards { display: flex; flex-direction: column; gap: 6px; }
 .sb-sec-card {
-  padding: 7px 9px;
+  padding: 8px 10px;
   border-radius: 8px;
   background: var(--surface);
-  border: 1px solid rgba(234, 179, 8, 0.36);
+  border: 1px solid rgba(234, 179, 8, 0.42);
+  border-left: 3px solid var(--primary);
+}
+[data-theme="light"] .sb-sec-card {
+  background: #ffffff;
+  border-color: var(--border-strong);
+  border-left: 3px solid var(--primary);
+  box-shadow: 0 1px 4px rgba(41, 30, 14, 0.08);
 }
 .sb-sec-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
 .sb-sec-card-top strong { font-size: 12.2px; color: var(--primary); }

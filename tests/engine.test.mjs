@@ -4456,6 +4456,16 @@ test('54. v4.4.0 Split-Fire Optimizer, Map Turn-1 Movement+Charge Threat Rings &
   assert.ok(htmlSrc.includes('data-deck="splitfire"') && htmlSrc.includes('id="splitFireRoot"'), 'index.html must wire Split Fire Optimizer tab');
   assert.ok(mapSrc.includes('btnMapToggleThreat') && mapSrc.includes('selMapTkMove'), 'ui/tabletop-map.js must wire Turn-1 Threat Zones toggle and Move selector');
   assert.ok(bfSrc.includes('btnBfCrusadeToggle') && bfSrc.includes('crus-unit-strip'), 'ui/army-builder.js must wire Crusade toggle and unit strip');
+
+  // 5. v4.4.5 Global <select>/<option> Dark & Light Contrast + Zero Undefined CSS Tokens Guard
+  const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
+  assert.ok(cssSrc.includes('color-scheme: dark;') && cssSrc.includes('color-scheme: light;'), 'styles.css must set color-scheme dark & light so native select popups never render white-on-white');
+  assert.ok(cssSrc.includes('select option,') && cssSrc.includes('[data-theme="light"] select option,'), 'styles.css must style select option & optgroup explicitly in both themes');
+  const cssDefs = new Set([...cssSrc.matchAll(/(--[a-z0-9-]+)\s*:/gi)].map((m) => m[1]));
+  const cssRefs = new Set([...cssSrc.matchAll(/var\(\s*(--[a-z0-9-]+)/gi)].map((m) => m[1]));
+  const jsInlineVars = new Set(['--fac-col', '--sb-col', '--fac-dark', '--fac-light']);
+  const undefinedCssVars = [...cssRefs].filter((v) => !cssDefs.has(v) && !jsInlineVars.has(v));
+  assert.deepEqual(undefinedCssVars, [], `styles.css must have zero undefined global CSS custom properties (found: ${undefinedCssVars.join(', ')})`);
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);
