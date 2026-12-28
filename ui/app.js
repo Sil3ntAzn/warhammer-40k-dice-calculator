@@ -1179,7 +1179,7 @@
       <div class="bench-head">
         <div class="bench-title-wrap">
           <strong>🎯 ${esc(state.attacker.models)}× ${esc(state.attacker.name)} (${atkPts} pts) vs 7 Standard 40K Target Profiles · ${esc(modeLbl)}</strong>
-          <span>Includes your active Leaders, Enhancements, Detachment, Stratagems, Firing Deck &amp; Range${state.options.combatDistance ? ` (${state.options.combatDistance}")` : ''}.</span>
+          <span>Includes your active Leaders, Enhancements, Detachment, Stratagems, Firing Deck${state.options.combatDistance ? `, Range (${state.options.combatDistance}")` : ''}${(state.options.attacker.engaged || (state.options.combatDistance != null && Number(state.options.combatDistance) <= 1)) ? ' · ⚔️ In Engagement Range (No [BLAST])' : ''}.</span>
         </div>
         <div class="bench-controls">
           <button type="button" class="toggle-chip ${state.benchmarkDefCover ? 'def-on' : ''}" id="btnBenchCover">
@@ -2025,12 +2025,16 @@
           <div class="sf-wpn-list">
             ${activeWpns.map((w) => {
               const slot = Number(sf.assignments[w.id]) === 2 ? 2 : 1;
+              const tgtObj = slot === 2 ? target2 : state.defender;
+              const tgtModels = slot === 2 ? target2.models : (state.options.defender.models || state.defender.models || 1);
+              const wEff = ENGINE.computeEffectiveWeapon(w, state.attacker, tgtObj, w.phase, tgtModels, state.options);
               return `
-                <div class="sf-wpn-row">
+                <div class="sf-wpn-row${wEff.outOfRange ? ' w-out-of-range' : ''}">
                   <div class="sf-wpn-info">
                     <span class="phase-tag ${w.phase === 'fighting' ? 'fight' : 'shoot'}">${w.phase === 'fighting' ? 'MELEE' : 'SHOOT'}</span>
                     <strong>${w.count || 1}× ${esc(w.name)}</strong>
                     <span class="mono sf-wpn-prof">A:${esc(w.A)} · ${w.skill ? `${w.skill}+` : 'Auto'} · S${w.S} · AP${w.AP} · D:${esc(w.D)}</span>
+                    ${wEff.outOfRange ? `<div class="w-oor-tag">${wEff.blockedByEngaged ? '🚫 ' : (wEff.blockedByLoneOp ? '👁️ ' : '📏 ')}${esc(wEff.outOfRangeReason)}</div>` : (wEff.blastOverrideSource ? `<div class="w-blast-ok-tag">💥 ${esc(wEff.blastOverrideSource)}: [BLAST] OK</div>` : '')}
                   </div>
                   <div class="sf-wpn-toggle">
                     <button type="button" class="btn btn-xs ${slot === 1 ? 'sf-pick-t1' : ''}" data-sf-wpn="${esc(w.id)}" data-sf-slot="1">→ Target 1</button>
@@ -7796,7 +7800,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.7.4',
+      appVersion: '4.7.5',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

@@ -553,7 +553,7 @@
       this.stepIndex = ev.steps.length;
       this.finished = clamped === this.timeline.events.length - 1;
       const hadFight = this.timeline.events.slice(0, clamped + 1).some((x) => x.phase === 'fighting');
-      this.engageTarget = (this.mode === 'fighting' || hadFight) ? 1 : 0;
+      this.engageTarget = (this._startsEngaged() || hadFight) ? 1 : 0;
       this.engageLerp = this.engageTarget;
       if (ev.snapshotA) this.dispA = { ...ev.snapshotA };
       if (ev.snapshotB) this.dispB = { ...ev.snapshotB };
@@ -635,12 +635,21 @@
       }
     }
 
+    _startsEngaged() {
+      const opt = this.options || {};
+      const d = (opt.combatDistance != null && opt.combatDistance !== '') ? Number(opt.combatDistance) : null;
+      return this.mode === 'fighting' || this.mode === 'melee-duel'
+        || Boolean(opt.attacker && opt.attacker.engaged)
+        || Boolean(opt.defender && opt.defender.engaged)
+        || (Number.isFinite(d) && d > 0 && d <= 1);
+    }
+
     resetToStart() {
       this.stopPlayback();
       this.eventIndex = -1;
       this.stepIndex = -1;
       this.finished = false;
-      this.engageTarget = (this.mode === 'fighting') ? 1 : 0;
+      this.engageTarget = this._startsEngaged() ? 1 : 0;
       this.engageLerp = this.engageTarget;
       this.chargeAnim = null;
       this.meleeAnim = null;
@@ -1115,6 +1124,16 @@
         this.shockwaves.push({ x: tc.x, y: tc.y, life: 0, maxLife: 0.45, maxRx: 0.13, color: isTs ? '#f59e0b' : '#ef4444', ground: false });
         this.shakeTime = Math.max(this.shakeTime, 0.22);
         this.spawnFloatText(tc.x, Math.max(0.18, tc.y - 0.18), isTs ? '🚜 TANK SHOCK!' : '💣 GRENADES!', isTs ? '#fbbf24' : '#f87171');
+        return;
+      }
+      if (mods.some((m) => /BLOCKED|LONE OPERATIVE|OUT OF RANGE|ENGAGED LOCK/i.test(String(m))) || /^🚫/.test(String(ev.weaponName || ''))) {
+        const sc = this.getSideCentroid(ev.side);
+        const isBlastBlk = mods.some((m) => /BLAST/i.test(String(m))) || /\[BLAST\]/i.test(String(ev.weaponName || ''));
+        const isLoBlk = mods.some((m) => /LONE OPERATIVE/i.test(String(m))) || /lone operative/i.test(String(ev.weaponName || ''));
+        const isOorBlk = mods.some((m) => /OUT OF RANGE/i.test(String(m))) || /out of range/i.test(String(ev.weaponName || ''));
+        const lbl = isBlastBlk ? '🚫 [BLAST] BLOCKED!' : (isLoBlk ? '👁️ LONE OPERATIVE!' : (isOorBlk ? '📏 OUT OF RANGE!' : '🚫 ENGAGED LOCK!'));
+        this.shockwaves.push({ x: sc.x, y: sc.y, life: 0, maxLife: 0.42, maxRx: 0.09, color: '#f87171', ground: false });
+        this.spawnFloatText(sc.x, Math.max(0.18, sc.y - 0.17), lbl, '#fca5a5');
         return;
       }
 

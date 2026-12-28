@@ -6675,6 +6675,9 @@
       verdict = `Best Offensive 1 CP: ${topOffense.label} (+${topOffense.deltaDmg.toFixed(1)} W · +${topOffense.pctGain.toFixed(0)}% output).`;
     } else if (topDefense) {
       verdict = `Best Defensive 1 CP: ${topDefense.label} (prevents ${topDefense.deltaDmg.toFixed(1)} W).`;
+    } else if (baseDmg < 0.01 && baseSim.shootEffList && baseSim.shootEffList.length > 0 && baseSim.shootEffList.every((e) => e.outOfRange)) {
+      const rsn = baseSim.shootEffList[0].outOfRangeReason || 'Out of Range / Blocked';
+      verdict = `All active ranged weapons are currently blocked (${rsn}) — clear the restriction or switch weapons before spending CP!`;
     } else {
       verdict = 'Target is already overkilled or unaffected by standard modifiers — save your Command Points for another fight!';
     }

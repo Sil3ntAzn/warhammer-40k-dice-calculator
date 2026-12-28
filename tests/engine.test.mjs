@@ -4872,6 +4872,19 @@ test('57. v4.7.4 Engagement Range [BLAST] Lockout & Special-Ability Exceptions (
   const demoEv = tlDemo.events.find((e) => e.phase === 'shooting' && /demolisher battle cannon/i.test(e.weaponName));
   assert.ok(demoEv && demoEv.modifiers.some((m) => /LINE-BREAKER/i.test(m)), 'Full Duel must fire Leman Russ Demolisher battle cannon in Engagement Range and tag LINE-BREAKER');
   assert.ok(!demoEv.modifiers.includes('ENGAGED -1 HIT'), 'Leman Russ Demolisher must not receive ENGAGED -1 HIT modifier tag');
+
+  // 8. v4.7.5 Regression Guards: ROI Matrix blocked-weapons verdict, Arena blocked-shooting VFX guard & _startsEngaged()
+  const roiBlocked = ENGINE.computeBuffRoiSensitivity({
+    attacker: redBlastOnly,
+    defender: intercessors,
+    mode: 'shooting',
+    options: { attacker: { engaged: true }, defender: { models: 10 } },
+    trials: 400,
+    seed: 5704
+  });
+  assert.match(roiBlocked.verdict, /blocked.*\[BLAST\]/i, 'ROI Sensitivity Matrix must explain blocked [BLAST] weapons instead of falsely claiming Target is already overkilled');
+  const arenaSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'arena.js'), 'utf8');
+  assert.ok(arenaSrc.includes('_startsEngaged()') && arenaSrc.includes('[BLAST] BLOCKED!'), 'Arena canvas must start engaged for Engaged/melee-duel/1-inch setups and short-circuit blocked-shooting VFX without phantom projectiles');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);
