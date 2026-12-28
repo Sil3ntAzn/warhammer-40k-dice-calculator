@@ -10389,9 +10389,10 @@ html, body {
   }
 }
 @media (max-width: 640px) {
-  .sf-picker-bar select { width: 100%; max-width: 100%; }
-  .crus-add-selects { width: 100%; }
-  .crus-sel { flex: 1 1 140px; max-width: 100%; }
+  .sf-picker-bar select,
+  .sf-picker-bar .ff-select-wide { flex: 1 1 100%; width: 100%; max-width: 100%; }
+  .crus-add-selects { width: 100%; display: grid; grid-template-columns: 1fr; gap: 6px; }
+  .crus-sel { width: 100%; max-width: 100%; }
   .bf-rc-controls .bf-inline-lbl {
     width: 100%;
     flex-direction: column;

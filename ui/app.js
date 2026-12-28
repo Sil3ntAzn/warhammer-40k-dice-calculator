@@ -7358,7 +7358,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.4.6',
+      appVersion: '4.4.7',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -8737,6 +8737,9 @@
     if (cmdRow) cmdRow.style.display = isArena ? '' : 'none';
     const phaseBar = document.getElementById('arenaPhaseSwitcher');
     if (phaseBar) phaseBar.style.display = isArena ? '' : 'none';
+    if (!isScore && state.scoreboard && typeof state.scoreboard._hideStratTooltip === 'function') {
+      state.scoreboard._hideStratTooltip();
+    }
     if (!isArena && state.arena && state.arena.playing) {
       // Pause Arena playback & SFX cleanly when switching tabs so battle audio doesn't play invisibly!
       state.arena.stopPlayback();

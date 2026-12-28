@@ -603,19 +603,8 @@
     if (rd === 1 && (restr.includes('first battle round') || String(st.id || '') === 'core-rapid-ingress')) {
       return false;
     }
-    // 1. Check Turn eligibility (Your turn / Opponent's turn / Either player's turn)
+    // 1. Check Phase eligibility first (handles single or multi-phase strings like "Shooting or Fight phase")
     const turn = String(st.turn || '').toLowerCase();
-    let turnOk = true;
-    if (turn.includes('either') || turn.includes('any')) {
-      turnOk = true;
-    } else if (turn.includes('opponent')) {
-      turnOk = !isActivePlayerTurn;
-    } else if (turn.includes('your')) {
-      turnOk = Boolean(isActivePlayerTurn);
-    }
-    if (!turnOk) return false;
-
-    // 2. Check Phase eligibility (handles single or multi-phase strings like "Shooting or Fight phase")
     const phase = String(st.phase || '').toLowerCase();
     const when = String(st.when || '').toLowerCase();
     const pid = String(phaseId || 'command').toLowerCase();
@@ -629,17 +618,24 @@
     else if (pid === 'fight' && when.includes('fight phase')) phaseOk = true;
     if (!phaseOk) return false;
 
-    // 3. Split-turn precision (e.g. Armour of Contempt: "Your opponent's Shooting phase or the Fight phase"):
-    // If "when" binds this specific phase strictly to opponent's turn (or strictly to your turn), enforce it!
-    if (when && (turn.includes('either') || turn.includes('any') || !turn)) {
+    // 2. Check explicit verbatim WHEN turn binding for this phase first (catches split-turn stratagems like
+    //    Armour of Contempt AND source metadata typos like Dispersed Formation saying "Your Shooting phase").
+    if (when) {
       const oppRe = new RegExp(`opponent['’]?s\\s+${pid}\\s+phase`);
       const yourRe = new RegExp(`(?<!opponent['’]?s\\s+)your\\s+${pid}\\s+phase`);
       const anyPhaseRe = new RegExp(`(either\\s+player['’]?s|any)\\s+${pid}\\s+phase`);
       const oppSpecific = oppRe.test(when);
       const yourSpecific = yourRe.test(when);
-      if (oppSpecific && !yourSpecific && !anyPhaseRe.test(when) && isActivePlayerTurn) return false;
-      if (yourSpecific && !oppSpecific && !anyPhaseRe.test(when) && !isActivePlayerTurn) return false;
+      if (!anyPhaseRe.test(when)) {
+        if (oppSpecific && !yourSpecific) return !isActivePlayerTurn;
+        if (yourSpecific && !oppSpecific) return Boolean(isActivePlayerTurn);
+      }
     }
+
+    // 3. Fallback to standard Turn metadata (Your turn / Opponent's turn / Either player's turn)
+    if (turn.includes('either') || turn.includes('any')) return true;
+    if (turn.includes('opponent')) return !isActivePlayerTurn;
+    if (turn.includes('your')) return Boolean(isActivePlayerTurn);
     return true;
   }
 
@@ -689,14 +685,21 @@
       out.push({ icon: '⚔️', label: isActivePlayerTurn ? 'Fights First (opponent picks 1st), then Alternating Fight + End-of-Turn VP' : 'Fights First (you pick 1st!), Counter-Offensive (2 CP) & End-of-Turn VP' });
     }
 
-    // Surface any currently held Secondary Mission cards that act or score in this phase!
+    // Surface any currently held Secondary Mission cards that act or score in this phase (strict Turn & Round accuracy!)
     for (const c of cards) {
-      const tLow = `${c.timing || ''} ${c.hint || ''}`.toLowerCase();
-      if (pid === 'shooting' && isActivePlayerTurn && tLow.includes('shooting action')) {
+      const timing = String(c.timing || '').toLowerCase();
+      if (timing.includes('rd 2+') && rd < 2) continue;
+      if (pid === 'shooting' && isActivePlayerTurn && timing.includes('shooting action')) {
         out.push({ icon: '🃏', label: `${c.name}: Shooting Action available now!` });
-      } else if (pid === 'fight' && (tLow.includes('end of your turn') || tLow.includes('end of a turn') || tLow.includes('end of either') || (!isActivePlayerTurn && tLow.includes("end of opponent")))) {
-        out.push({ icon: '🃏', label: `${c.name}: Score at End of Turn (${c.timing})` });
-      } else if (pid === 'command' && tLow.includes('command')) {
+      } else if (pid === 'fight') {
+        const bothTurns = timing.includes('end of a turn') || timing.includes("your or opponent") || timing.includes('either');
+        const yourTurnOnly = !bothTurns && timing.includes('end of your turn');
+        const oppTurn = !bothTurns && timing.includes("end of opponent");
+        const rd5Bonus = oppTurn && rd === 5 && timing.includes('rd 5');
+        if (bothTurns || (yourTurnOnly && isActivePlayerTurn) || (oppTurn && !isActivePlayerTurn) || rd5Bonus) {
+          out.push({ icon: '🃏', label: `${c.name}: Score at End of Turn (${c.timing})` });
+        }
+      } else if (pid === 'command' && timing.includes('command')) {
         out.push({ icon: '🃏', label: `${c.name}: ${c.timing}` });
       }
     }
@@ -1567,6 +1570,15 @@
       }, true);
       if (typeof window !== 'undefined') {
         window.addEventListener('scroll', hideHoverTip, { passive: true });
+        window.addEventListener('blur', hideHoverTip);
+        window.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') hideHoverTip();
+        });
+      }
+      if (typeof document !== 'undefined') {
+        document.addEventListener('pointerdown', (e) => {
+          if (!this.container || !this.container.contains(e.target)) hideHoverTip();
+        }, true);
       }
 
       this.container.addEventListener('click', (e) => {

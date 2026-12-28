@@ -4502,6 +4502,33 @@ test('54. v4.4.0 Split-Fire Optimizer, Map Turn-1 Movement+Charge Threat Rings &
   }
   const pActionsShoot = SCOREBOARD.getPhaseActionsForPlayer({ activeSecondaries: ['cleanse'], secondaryMode: 'tactical' }, 'shooting', true, 2, null);
   assert.ok(pActionsShoot.some((a) => a.label.includes('Cleanse')), 'Phase actions must surface active Shooting Action Secondary cards during Shooting phase');
+
+  // 8. v4.4.7 Exhaustive 1,203-Stratagem Coverage, Strict Secondary Turn/Round Timing & Popover Cleanup Guard
+  const allPhases = ['command', 'movement', 'shooting', 'charge', 'fight'];
+  let totalDetStratsChecked = 0;
+  for (const det of CODEX.DETACHMENTS) {
+    for (const st of (det.stratagems || [])) {
+      totalDetStratsChecked++;
+      const matchedAny = allPhases.some((ph) => SCOREBOARD.isStratUsableInPhase(st, ph, true, 2) || SCOREBOARD.isStratUsableInPhase(st, ph, false, 2));
+      assert.ok(matchedAny, `Detachment stratagem "${det.name} / ${st.name}" must match at least one phase/turn`);
+    }
+  }
+  assert.ok(totalDetStratsChecked >= 1200, `Expected >=1200 detachment stratagems audited, got ${totalDetStratsChecked}`);
+  // Verbatim WHEN override check (Dispersed Formation says "Your Shooting phase")
+  const persec = CODEX.DETACHMENTS.find((d) => d.name === 'Persecution Prospect');
+  const dispForm = persec && persec.stratagems.find((s) => /dispersed formation/i.test(s.name));
+  if (dispForm) {
+    assert.equal(SCOREBOARD.isStratUsableInPhase(dispForm, 'shooting', true, 2), true, 'Dispersed Formation must match Your Shooting phase per verbatim WHEN text');
+    assert.equal(SCOREBOARD.isStratUsableInPhase(dispForm, 'shooting', false, 2), false, 'Dispersed Formation must NOT match Opponent Shooting phase');
+  }
+  // Strict Secondary Turn & Round checks
+  const cleanseOppFight = SCOREBOARD.getPhaseActionsForPlayer({ activeSecondaries: ['cleanse'], secondaryMode: 'tactical' }, 'fight', false, 2, null);
+  assert.equal(cleanseOppFight.some((a) => a.label.includes('Cleanse')), false, 'End-of-your-turn card Cleanse must NOT flag during Opponent Fight phase');
+  const defendRd1 = SCOREBOARD.getPhaseActionsForPlayer({ activeSecondaries: ['defend-stronghold'], secondaryMode: 'tactical' }, 'fight', false, 1, null);
+  assert.equal(defendRd1.some((a) => a.label.includes('Defend Stronghold')), false, 'Defend Stronghold (Rd 2+) must NOT flag during Round 1');
+  const beaconRd5Mine = SCOREBOARD.getPhaseActionsForPlayer({ activeSecondaries: ['beacon'], secondaryMode: 'tactical' }, 'fight', true, 5, null);
+  assert.equal(beaconRd5Mine.some((a) => a.label.includes('Beacon')), true, 'Beacon (or Rd 5) MUST flag during Round 5 Your Fight phase');
+  assert.ok(appSrc.includes('_hideStratTooltip()'), 'switchAppView must dismiss Scoreboard stratagem hover popover when switching tabs');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);
