@@ -4724,6 +4724,25 @@ test('56. v4.7.0 58/58 Flagship Live Weapon Profile Sync, Battle Forge Errata Dr
   assert.ok(cssSrc.includes('.bf-errata-banner') && cssSrc.includes('.unit-errata-pill') && cssSrc.includes('.errata-spotlight-card') && cssSrc.includes('.arena-errata-override-bar'), 'styles.css must style errata banner, pills, spotlight card, and Arena Day-0 override bar');
   const pySrc = fs.readFileSync(path.join(PROJECT_ROOT, 'tools', 'sync_wahapedia.py'), 'utf8');
   assert.ok(pySrc.includes('not md_changed'), 'sync_wahapedia.py --if-changed must also trigger on Day-0 Chapter Approved Mission Deck hash updates');
+
+  // 6. v4.7.3 Regression Guards: GT List Diff detachment-granted Battleline role accuracy & imported army MFM snapshot stamping
+  const runtDet = CODEX.DETACHMENTS.find((d) => d.faction === 'Orks' && /runt/i.test(d.name));
+  const gretchinU = fullRoster.find((u) => u.faction === 'Orks' && /^gretchin$/i.test(u.name));
+  if (runtDet && gretchinU) {
+    const runtArmy = {
+      id: 'runt-diff-check', name: 'Runt Swarm', faction: 'Orks', battleSize: 'strike-force',
+      detachmentId: runtDet.id, detachmentIds: [runtDet.id],
+      entries: [{ entryId: 'g1', unitId: gretchinU.id, models: 11, isWarlord: false }]
+    };
+    const cmp = ARMY_BUILDER.compareArmyAgainstMetaList(runtArmy, { faction: 'Orks', detachment: runtDet.name, text: '11x Gretchin' }, fullRoster, CODEX);
+    assert.equal(cmp.mySummary.roles.battleline, 1, 'compareArmyAgainstMetaList must classify Runt Swarm Gretchin as battleline via correct classifyEffectiveUnitRole signature');
+    assert.equal(cmp.gtSummary.roles.battleline, 1, 'compareArmyAgainstMetaList must also classify parsed GT Runt Swarm Gretchin as battleline');
+  }
+  const impSnap = ARMY_BUILDER.parseArmyImport(JSON.stringify({
+    name: 'Imported Test', faction: 'Space Marines', battleSize: 'strike-force',
+    entries: [{ unitId: 'sm-intercessor-squad', models: 5 }]
+  }), fullRoster, CODEX);
+  assert.ok(impSnap.armies[0].entries[0].savedModels === 5 && impSnap.armies[0].entries[0].savedBasePts > 0, 'Imported armies must stamp savedModels & savedBasePts for future MFM errata tracking');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

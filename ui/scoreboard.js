@@ -2326,9 +2326,9 @@
               })()}
               <div class="sb-cp-box">
                 <span class="sb-cp-lbl">CP</span>
-                <button type="button" class="btn btn-xs" data-sb-p="${pi}" data-sb-cp="-1">−</button>
+                <button type="button" class="btn btn-xs" data-sb-p="${pi}" data-sb-cp="-1" aria-label="Decrease ${esc(p.name)} Command Points">−</button>
                 <strong class="sb-cp-val">${p.cp}</strong>
-                <button type="button" class="btn btn-xs btn-primary" data-sb-p="${pi}" data-sb-cp="1">+</button>
+                <button type="button" class="btn btn-xs btn-primary" data-sb-p="${pi}" data-sb-cp="1" aria-label="Increase ${esc(p.name)} Command Points">+</button>
               </div>
               <button type="button" class="toggle-chip ${p.painted ? 'on' : ''}" data-sb-painted="${pi}" style="padding:3px 8px;font-size:11px;">
                 <span class="dot"></span> 🎨 Battle Ready (+10)
@@ -2479,21 +2479,21 @@
                         <td data-vp-col="primary">
                           <span class="sb-vp-mob-lbl">PRI</span>
                           <div class="sb-vp-step">
-                            <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="primary" data-sb-vp="-5">−5</button>
-                            <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="primary" data-sb-vp="-1">−</button>
+                            <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="primary" data-sb-vp="-5" aria-label="Subtract 5 Round ${ri + 1} Primary VP">−5</button>
+                            <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="primary" data-sb-vp="-1" aria-label="Subtract 1 Round ${ri + 1} Primary VP">−</button>
                             <span>${r.primary}</span>
-                            <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="primary" data-sb-vp="1">+</button>
-                            <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="primary" data-sb-vp="5">+5</button>
+                            <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="primary" data-sb-vp="1" aria-label="Add 1 Round ${ri + 1} Primary VP">+</button>
+                            <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="primary" data-sb-vp="5" aria-label="Add 5 Round ${ri + 1} Primary VP">+5</button>
                           </div>
                         </td>
                         <td data-vp-col="secondary">
                           <span class="sb-vp-mob-lbl">SEC</span>
                           <div class="sb-vp-step">
-                            <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="secondary" data-sb-vp="-3">−3</button>
-                            <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="secondary" data-sb-vp="-1">−</button>
+                            <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="secondary" data-sb-vp="-3" aria-label="Subtract 3 Round ${ri + 1} Secondary VP">−3</button>
+                            <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="secondary" data-sb-vp="-1" aria-label="Subtract 1 Round ${ri + 1} Secondary VP">−</button>
                             <span>${r.secondary}</span>
-                            <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="secondary" data-sb-vp="1">+</button>
-                            <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="secondary" data-sb-vp="3">+3</button>
+                            <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="secondary" data-sb-vp="1" aria-label="Add 1 Round ${ri + 1} Secondary VP">+</button>
+                            <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="secondary" data-sb-vp="3" aria-label="Add 3 Round ${ri + 1} Secondary VP">+3</button>
                           </div>
                         </td>
                         <td data-vp-col="total" class="mono"><strong>${rdSum}</strong><span class="sb-vp-tot-unit"> VP</span></td>

@@ -1792,10 +1792,13 @@
         if (enhObj) resolvedEnhId = enhObj.id;
       }
 
+      const resolvedModels = Math.max(1, Math.min(30, Number(models) || unit.models || 1));
       const newEntry = {
         entryId: 'e-' + Date.now().toString(36) + '-' + i.toString(36) + '-' + Math.random().toString(36).slice(2, 6),
         unitId: unit.id,
-        models: Math.max(1, Math.min(30, Number(models) || unit.models || 1)),
+        models: resolvedModels,
+        savedModels: (item && !Array.isArray(item) && Number(item.savedModels) > 0) ? Number(item.savedModels) : resolvedModels,
+        savedBasePts: (item && !Array.isArray(item) && Number(item.savedBasePts) > 0) ? Number(item.savedBasePts) : computeBaseUnitPoints({ models: resolvedModels }, unit, codex),
         isWarlord: Boolean(isWarlord),
         enhancementId: resolvedEnhId,
         attachedToEntryId: null,
@@ -2227,7 +2230,7 @@
     const gtEntries = (gtArmy && Array.isArray(gtArmy.entries)) ? gtArmy.entries : [];
     const gtDets = gtArmy ? getSelectedDetachments(gtArmy, codex) : [];
 
-    const summarizeEntries = (entries, dets) => {
+    const summarizeEntries = (entries, dets, armyObj) => {
       const byKey = new Map();
       let totalPts = 0;
       let totalModels = 0;
@@ -2236,7 +2239,7 @@
         const u = catMap.get(e.unitId);
         const pts = u ? computeEntryPoints(e, u, codex, dets) : (Number(e.pts) || 0);
         const models = Math.max(1, Number(e.models) || (u && u.models) || 1);
-        const role = u ? classifyEffectiveUnitRole(u, dets, Boolean(e.isWarlord)) : 'other';
+        const role = u ? classifyEffectiveUnitRole(u, armyObj, codex, catMap, dets) : 'other';
         totalPts += pts;
         totalModels += models;
         roles[role] = (roles[role] || 0) + 1;
@@ -2259,8 +2262,8 @@
       return { byKey, totalPts, unitCount: (entries || []).length, totalModels, roles };
     };
 
-    const myS = summarizeEntries((myArmy && myArmy.entries) || [], myDets);
-    const gtS = summarizeEntries(gtEntries, gtDets);
+    const myS = summarizeEntries((myArmy && myArmy.entries) || [], myDets, myArmy);
+    const gtS = summarizeEntries(gtEntries, gtDets, gtArmy);
 
     const shared = [];
     const gtOnly = [];
@@ -2413,10 +2416,13 @@
           const found = (gladius.enhancements || []).find((e) => e.name.toLowerCase().includes(enhName.toLowerCase()));
           if (found) enhId = found.id;
         }
+        const mCount = models || u.models || 1;
         entries.push({
           entryId: 'e-' + Math.random().toString(36).slice(2, 9),
           unitId: u.id,
-          models: models || u.models || 1,
+          models: mCount,
+          savedModels: mCount,
+          savedBasePts: computeBaseUnitPoints({ models: mCount }, u, this.CODEX),
           isWarlord: Boolean(warlord),
           enhancementId: enhId
         });
@@ -5022,9 +5028,9 @@
                                               <div class="bf-wg-step-item ${q > 0 ? 'is-chosen' : ''}">
                                                 <span class="bf-wg-step-lbl">${esc(ch.l)}<strong>${esc(costTagForChoice(ch))}</strong>${ch.n ? ` <em style="color:var(--muted);">(${esc(ch.n)})</em>` : ''}</span>
                                                 <div class="stepper" style="transform:scale(0.9);">
-                                                  <button type="button" data-bf-wg-step="-1" data-bf-entry="${esc(e.entryId)}" data-bf-opt="${oi}" data-bf-choice="${ci}" ${q <= 0 ? 'disabled' : ''}>−</button>
+                                                  <button type="button" data-bf-wg-step="-1" data-bf-entry="${esc(e.entryId)}" data-bf-opt="${oi}" data-bf-choice="${ci}" aria-label="Decrease ${esc(ch.l)}" ${q <= 0 ? 'disabled' : ''}>−</button>
                                                   <span>${q}</span>
-                                                  <button type="button" data-bf-wg-step="1" data-bf-entry="${esc(e.entryId)}" data-bf-opt="${oi}" data-bf-choice="${ci}" ${!canInc ? 'disabled' : ''}>+</button>
+                                                  <button type="button" data-bf-wg-step="1" data-bf-entry="${esc(e.entryId)}" data-bf-opt="${oi}" data-bf-choice="${ci}" aria-label="Increase ${esc(ch.l)}" ${!canInc ? 'disabled' : ''}>+</button>
                                                 </div>
                                               </div>
                                             `;
@@ -6012,9 +6018,9 @@
                           </div>
                           <div class="crus-banner-ctrls">
                             <span class="crus-lbl">RP:</span>
-                            <button type="button" class="btn btn-xs" data-crus-rp="-1">−</button>
+                            <button type="button" class="btn btn-xs" data-crus-rp="-1" aria-label="Decrease Crusade Requisition Points">−</button>
                             <strong class="mono">${cs.rp} / 10</strong>
-                            <button type="button" class="btn btn-xs" data-crus-rp="1">＋</button>
+                            <button type="button" class="btn btn-xs" data-crus-rp="1" aria-label="Increase Crusade Requisition Points">＋</button>
                             <button type="button" id="btnCrusIncSupply" class="btn btn-xs btn-primary" title="Spend 1 Requisition Point to raise Crusade Supply Limit by +200 PTS">＋200 Supply (1 RP)</button>
                           </div>
                         </div>

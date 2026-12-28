@@ -2627,7 +2627,8 @@
       });
     });
 
-    // Position immediately AND re-settle after smooth scroll completes
+    // Position synchronously on Frame 0 (zero flash) AND re-settle after smooth scroll completes
+    positionTourSpotlight();
     requestAnimationFrame(positionTourSpotlight);
     setTimeout(positionTourSpotlight, 260);
     setTimeout(positionTourSpotlight, 520);
@@ -2776,17 +2777,17 @@
                   <div class="fd-p-controls">
                     <span class="fd-ctrl-grp">Models:
                       <span class="stepper" style="transform:scale(0.88);">
-                        <button type="button" data-fd-mstep="-1" data-fd-side="${side}" data-fd-idx="${idx}" ${p.models <= 1 ? 'disabled' : ''}>−</button>
+                        <button type="button" data-fd-mstep="-1" data-fd-side="${side}" data-fd-idx="${idx}" aria-label="Decrease embarked ${esc(p.unit.name)} models" ${p.models <= 1 ? 'disabled' : ''}>−</button>
                         <span>${p.models}</span>
-                        <button type="button" data-fd-mstep="1" data-fd-side="${side}" data-fd-idx="${idx}" ${maxMoreModels <= 0 ? 'disabled' : ''}>+</button>
+                        <button type="button" data-fd-mstep="1" data-fd-side="${side}" data-fd-idx="${idx}" aria-label="Increase embarked ${esc(p.unit.name)} models" ${maxMoreModels <= 0 ? 'disabled' : ''}>+</button>
                       </span>
                     </span>
                     ${fdGuns.length ? `
                       <span class="fd-ctrl-grp">🔥 Firing Ports (${p.slotsConsumed} used):
                         <span class="stepper" style="transform:scale(0.88);">
-                          <button type="button" data-fd-fstep="-1" data-fd-side="${side}" data-fd-idx="${idx}" ${p.firingModels <= 0 ? 'disabled' : ''}>−</button>
+                          <button type="button" data-fd-fstep="-1" data-fd-side="${side}" data-fd-idx="${idx}" aria-label="Decrease firing ports for ${esc(p.unit.name)}" ${p.firingModels <= 0 ? 'disabled' : ''}>−</button>
                           <span>${p.firingModels}</span>
-                          <button type="button" data-fd-fstep="1" data-fd-side="${side}" data-fd-idx="${idx}" ${p.firingModels >= maxFireForThis ? 'disabled' : ''}>+</button>
+                          <button type="button" data-fd-fstep="1" data-fd-side="${side}" data-fd-idx="${idx}" aria-label="Increase firing ports for ${esc(p.unit.name)}" ${p.firingModels >= maxFireForThis ? 'disabled' : ''}>+</button>
                         </span>
                       </span>
                     ` : ''}
@@ -3189,9 +3190,9 @@
                               <div class="bf-wg-step-item ${q > 0 ? 'is-chosen' : ''}">
                                 <span class="bf-wg-step-lbl">${esc(ch.l)}<strong>${esc(costTagForChoice(ch))}</strong>${ch.n ? ` <em style="color:var(--muted);">(${esc(ch.n)})</em>` : ''}</span>
                                 <div class="stepper" style="transform:scale(0.9);">
-                                  <button type="button" data-arena-wg-step="-1" data-arena-wg-side="${side}" data-arena-wg-opt="${oi}" data-arena-wg-choice="${ci}" ${q <= 0 ? 'disabled' : ''}>−</button>
+                                  <button type="button" data-arena-wg-step="-1" data-arena-wg-side="${side}" data-arena-wg-opt="${oi}" data-arena-wg-choice="${ci}" aria-label="Decrease ${esc(ch.l)}" ${q <= 0 ? 'disabled' : ''}>−</button>
                                   <span>${q}</span>
-                                  <button type="button" data-arena-wg-step="1" data-arena-wg-side="${side}" data-arena-wg-opt="${oi}" data-arena-wg-choice="${ci}" ${!canInc ? 'disabled' : ''}>+</button>
+                                  <button type="button" data-arena-wg-step="1" data-arena-wg-side="${side}" data-arena-wg-opt="${oi}" data-arena-wg-choice="${ci}" aria-label="Increase ${esc(ch.l)}" ${!canInc ? 'disabled' : ''}>+</button>
                                 </div>
                               </div>
                             `;
@@ -3712,9 +3713,9 @@
                         </td>
                         <td class="num w40k-col-qty">
                           <div class="stepper" style="transform:scale(0.9);">
-                            <button type="button" ${grpQtyAttr}="${esc(grpIds)}" data-delta="-1">−</button>
+                            <button type="button" ${grpQtyAttr}="${esc(grpIds)}" data-delta="-1" aria-label="Decrease ${esc(entry.groupTitle)} count">−</button>
                             <span>${grpQty}</span>
-                            <button type="button" ${grpQtyAttr}="${esc(grpIds)}" data-delta="1">+</button>
+                            <button type="button" ${grpQtyAttr}="${esc(grpIds)}" data-delta="1" aria-label="Increase ${esc(entry.groupTitle)} count">+</button>
                           </div>
                         </td>
                         <td colspan="5" class="w40k-pg-hint-cell">Click any <strong>➤ profile</strong> below to switch</td>
@@ -3790,9 +3791,9 @@
                       <td class="num w40k-rng-cell w40k-col-stat" data-lbl="RNG">${esc(w.range)}</td>
                       <td class="num w40k-col-qty">
                         <div class="stepper" style="transform:scale(0.9);">
-                          <button type="button" ${qtyAttr}="${esc(w.id)}" data-delta="-1">−</button>
+                          <button type="button" ${qtyAttr}="${esc(w.id)}" data-delta="-1" aria-label="Decrease ${esc(w.name)} count">−</button>
                           <span>${w.count}</span>
-                          <button type="button" ${qtyAttr}="${esc(w.id)}" data-delta="1">+</button>
+                          <button type="button" ${qtyAttr}="${esc(w.id)}" data-delta="1" aria-label="Increase ${esc(w.name)} count">+</button>
                         </div>
                       </td>
                       <td class="num w40k-col-stat" data-lbl="A">${renderStatCell(eff.baseA, eff.effectiveA, 'eff-better', 'A', eff.aReasons.join(', '))}</td>
@@ -7752,7 +7753,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.7.2',
+      appVersion: '4.7.3',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
