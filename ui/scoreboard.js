@@ -1043,6 +1043,7 @@
       this.tournaments = this._loadTournaments();
       this.activeTournamentId = this.tournaments[0] ? this.tournaments[0].id : null;
       this.subView = 'score'; // 'score' | 'map' | 'roller' | 'history'
+      this.mobileFocus = 'both'; // 'both' | '0' | '1' (1-tap phone player focus switcher)
       this.mapCtrl = null;
       this.rollerCtrl = null;
       this._undoStack = [];
@@ -1595,8 +1596,25 @@
           this.toggleWakeLock();
           return;
         }
-        if (e.target.closest('button[data-sb-vp], button[data-sb-cp], button[data-sb-strat], button[data-sb-draw-sec], button[data-sb-score-sec], #btnSbNextPhase, #btnSbGainBothCp, #btnSbToggleClock')) {
+        if (e.target.closest('button[data-sb-vp], button[data-sb-cp], button[data-sb-strat], button[data-sb-draw-sec], button[data-sb-score-sec], #btnSbNextPhase, [data-sb-quick-next], [data-sb-mob-focus], #btnSbGainBothCp, #btnSbToggleClock')) {
           triggerHaptic(10);
+        }
+
+        const mobFocBtn = e.target.closest('[data-sb-mob-focus]');
+        if (mobFocBtn) {
+          const val = mobFocBtn.dataset.sbMobFocus;
+          this.mobileFocus = (val === '0' || val === '1') ? val : 'both';
+          this.render();
+          return;
+        }
+        if (e.target.closest('[data-sb-quick-next]')) {
+          const prevActive = g.activePlayer;
+          this._advancePhase();
+          if ((this.mobileFocus === '0' || this.mobileFocus === '1') && this.game.activePlayer !== prevActive) {
+            this.mobileFocus = String(this.game.activePlayer);
+            this.render();
+          }
+          return;
         }
 
         const svBtn = e.target.closest('[data-sb-subview]');
@@ -2418,6 +2436,11 @@
 
             <!-- Round-by-Round Primary (max 45, 15/rd) & Secondary (max 45, 15/rd) Grid -->
             <div class="sb-vp-table-wrap">
+              <div class="sb-vp-mob-totals">
+                <span>Primary: <b>${sc.primary}</b>/45</span>
+                <span>Secondary: <b>${sc.secondary}</b>/45</span>
+                <span>Total: <b>${sc.total}</b>/100</span>
+              </div>
               <table class="sb-vp-table">
                 <thead>
                   <tr>
@@ -2433,8 +2456,9 @@
                     const rdSum = (Number(r.primary) || 0) + (Number(r.secondary) || 0);
                     return `
                       <tr class="${isCur ? 'cur-round' : ''}">
-                        <td><strong>R${ri + 1}</strong></td>
-                        <td>
+                        <td data-vp-col="rd"><strong>R${ri + 1}</strong>${isCur ? '<span class="sb-vp-cur-tag">NOW</span>' : ''}</td>
+                        <td data-vp-col="primary">
+                          <span class="sb-vp-mob-lbl">PRI</span>
                           <div class="sb-vp-step">
                             <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="primary" data-sb-vp="-5">−5</button>
                             <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="primary" data-sb-vp="-1">−</button>
@@ -2443,7 +2467,8 @@
                             <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="primary" data-sb-vp="5">+5</button>
                           </div>
                         </td>
-                        <td>
+                        <td data-vp-col="secondary">
+                          <span class="sb-vp-mob-lbl">SEC</span>
                           <div class="sb-vp-step">
                             <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="secondary" data-sb-vp="-3">−3</button>
                             <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="secondary" data-sb-vp="-1">−</button>
@@ -2452,7 +2477,7 @@
                             <button type="button" data-sb-p="${pi}" data-sb-ri="${ri}" data-sb-kind="secondary" data-sb-vp="3">+3</button>
                           </div>
                         </td>
-                        <td class="mono"><strong>${rdSum}</strong></td>
+                        <td data-vp-col="total" class="mono"><strong>${rdSum}</strong><span class="sb-vp-tot-unit"> VP</span></td>
                       </tr>
                     `;
                   }).join('')}
@@ -2741,8 +2766,26 @@
             })()}
           </div>
 
+          <!-- Sticky One-Thumb Phone Scoreboard HUD + 1-Tap Player Focus Switcher (Mobile/Tablet) -->
+          <div class="sb-mobile-hud" aria-label="Quick Mobile Scoreboard Controls">
+            <div class="sb-mh-top">
+              <div class="sb-mh-scores">
+                <span class="sb-mh-score ${g.activePlayer === 0 ? 'is-act' : ''}">P1 <b>${s0.total}</b> <small>${g.players[0].cp}CP</small></span>
+                <span class="sb-mh-sep">·</span>
+                <span class="sb-mh-score ${g.activePlayer === 1 ? 'is-act' : ''}">P2 <b>${s1.total}</b> <small>${g.players[1].cp}CP</small></span>
+              </div>
+              <span class="sb-mh-phase">Rd ${g.round} · ${esc(curPhase.short)}</span>
+              <button type="button" class="btn btn-xs btn-primary sb-mh-next" data-sb-quick-next="1">Next →</button>
+            </div>
+            <div class="sb-mh-focus-row" role="tablist" aria-label="Mobile Player Focus">
+              <button type="button" class="sb-mh-tab ${this.mobileFocus === '0' ? 'active' : ''}" data-sb-mob-focus="0">👤 P1 (${s0.total})</button>
+              <button type="button" class="sb-mh-tab ${this.mobileFocus === '1' ? 'active' : ''}" data-sb-mob-focus="1">👤 P2 (${s1.total})</button>
+              <button type="button" class="sb-mh-tab ${this.mobileFocus === 'both' ? 'active' : ''}" data-sb-mob-focus="both">👥 Both</button>
+            </div>
+          </div>
+
           <!-- Player 1 vs Player 2 Scoreboard Grid -->
-          <div class="sb-players-grid">
+          <div class="sb-players-grid mob-focus-${esc(this.mobileFocus)}">
             ${renderPlayerCard(g.players[0], 0, s0, s1)}
             ${renderPlayerCard(g.players[1], 1, s1, s0)}
           </div>
