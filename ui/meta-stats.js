@@ -1264,12 +1264,11 @@
           let bestD = Infinity;
           for (const pt of this.matrixPoints) {
             const d = Math.hypot(mx - pt.cx, my - pt.cy);
-            if (d <= pt.rad + 7 && d < bestD) { best = pt; bestD = d; }
+            if (d <= Math.max(20, pt.rad + 10) && d < bestD) { best = pt; bestD = d; }
           }
           return { best, mx, my };
         };
-        canvas.addEventListener('mousemove', (ev) => {
-          const { best, mx, my } = findHit(ev.clientX, ev.clientY);
+        const showBubbleTip = (best, mx, my) => {
           if (!tip) return;
           if (!best) {
             tip.style.display = 'none';
@@ -1282,15 +1281,28 @@
             <strong>${esc(r.faction)}</strong><br/>
             ${this.winMetric === 'trueWinRate' ? 'Real Win %' : 'Win %'}: <strong>${fmtPct(r.activeWinRate)}</strong> (${r.games} games)<br/>
             Field Share: <strong>${fmtPct(r.playShare)}</strong> · Top 4s: <strong>${r.top4s}</strong> (🏆 ${r.wins1st})<br/>
-            <span style="opacity:0.75;">Click bubble to inspect lists</span>
+            <span style="opacity:0.75;">Tap bubble to inspect lists</span>
           `;
           tip.style.display = 'block';
           tip.style.left = `${Math.min(canvas.clientWidth - 190, Math.max(8, mx + 12))}px`;
           tip.style.top = `${Math.max(8, my - 56)}px`;
+        };
+        canvas.addEventListener('mousemove', (ev) => {
+          const { best, mx, my } = findHit(ev.clientX, ev.clientY);
+          showBubbleTip(best, mx, my);
         });
         canvas.addEventListener('mouseleave', () => {
           if (tip) tip.style.display = 'none';
         });
+        canvas.addEventListener('touchstart', (ev) => {
+          const t = ev.touches && ev.touches[0];
+          if (!t) return;
+          const { best, mx, my } = findHit(t.clientX, t.clientY);
+          if (best) {
+            showBubbleTip(best, mx, my);
+            setTimeout(() => { if (tip) tip.style.display = 'none'; }, 2400);
+          }
+        }, { passive: true });
         canvas.addEventListener('click', (ev) => {
           const { best } = findHit(ev.clientX, ev.clientY);
           if (best) {

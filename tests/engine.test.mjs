@@ -4911,6 +4911,13 @@ test('57. v4.7.4 Engagement Range [BLAST] Lockout & Special-Ability Exceptions (
   assert.ok(pdBlock.includes('this.draw()') && !pdBlock.includes('this.render()'), 'Tabletop Map pointerdown must call this.draw() instead of this.render() so pointer capture is not destroyed mid-drag');
   const swSrc2 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
   assert.ok(swSrc2.includes("url.searchParams.has('t')") && swSrc2.includes('canonicalKey'), 'sw.js must bypass cache writes on ?t= live polls and normalize asset cache keys to prevent phone cache bloat');
+
+  // 11. v4.7.8 Regression Guards: Full Backup live-reloads Arena Biome & UI Mode + Meta Matrix phone tap radius
+  const appSrc2 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  const restoreBlock = appSrc2.slice(appSrc2.indexOf('function restoreFullProfileBackup('), appSrc2.indexOf('function openQrShareModal('));
+  assert.ok(restoreBlock.includes('state.arena.setBiome(') && restoreBlock.includes('dataset.uiViewMode'), 'restoreFullProfileBackup must live-reload restored Arena Biome and Beginner/Full UI mode without requiring a page reload');
+  const metaSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'meta-stats.js'), 'utf8');
+  assert.ok(metaSrc.includes('Math.max(20, pt.rad + 10)') && metaSrc.includes("addEventListener('touchstart'"), 'Meta Matrix canvas must provide mobile-friendly >=20px tap radius and touchstart tooltip preview');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

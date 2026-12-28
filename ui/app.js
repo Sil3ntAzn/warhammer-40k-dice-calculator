@@ -7800,7 +7800,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.7.7',
+      appVersion: '4.7.8',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -7836,6 +7836,22 @@
         const metaTheme = document.getElementById('metaThemeColor');
         if (metaTheme) metaTheme.setAttribute('content', savedTheme === 'light' ? '#f3ede0' : '#080b12');
         window.dispatchEvent(new Event('themechange'));
+      }
+      const savedBiome = localStorage.getItem('w40k_11th_arena_biome_v1');
+      if (savedBiome && state.arena && typeof state.arena.setBiome === 'function') {
+        state.arena.setBiome(savedBiome);
+        const biomeSel = document.getElementById('selArenaBiome');
+        if (biomeSel) biomeSel.value = savedBiome;
+      }
+      const savedUiMode = localStorage.getItem(UI_MODE_KEY);
+      if (savedUiMode === 'full' || savedUiMode === 'beginner') {
+        state.uiMode = savedUiMode;
+        document.documentElement.dataset.uiViewMode = savedUiMode;
+        document.querySelectorAll('[data-ui-mode]').forEach((b) => {
+          const on = b.dataset.uiMode === savedUiMode;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-pressed', String(on));
+        });
       }
     } catch { /* ignore */ }
     if (state.armyBuilder) {
