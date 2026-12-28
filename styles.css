@@ -8371,6 +8371,18 @@ html, body {
   margin-top: 3px;
 }
 [data-theme="light"] .w-oor-tag { color: #b91c1c; }
+.w-blast-ok-tag {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.16);
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  border-radius: 5px;
+  padding: 1px 6px;
+  margin-top: 3px;
+}
+[data-theme="light"] .w-blast-ok-tag { color: #166534; }
 .toggle-chip.bshock-on {
   background: rgba(239, 68, 68, 0.22);
   border-color: rgba(248, 113, 113, 0.72);

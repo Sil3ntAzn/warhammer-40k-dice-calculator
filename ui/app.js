@@ -93,10 +93,11 @@
       const atkLo = ENGINE && ENGINE.getLoneOperativeRange ? ENGINE.getLoneOperativeRange(state.attacker) : 0;
       const loHint = defLo || atkLo ? ` · Lone Op (${defLo || atkLo}") active` : '';
       chips.push(`
-        <label class="field-inline fod-control ${distVal ? 'regen-active' : ''}" title="Optional Engagement Distance (inches): Auto-checks weapon Max Range, Half-Range (Rapid Fire / Melta), and Lone Operative (12&quot;/15&quot;)! Leave on Auto for classic manual Half-Range.">
+        <label class="field-inline fod-control ${distVal ? 'regen-active' : ''}" title="Optional Engagement Distance (inches): Auto-checks Engagement Range (≤1&quot; blocks [BLAST] unless special ability), weapon Max Range, Half-Range (Rapid Fire / Melta), and Lone Operative (12&quot;/15&quot;)!">
           <span>📏 Range</span>
           <select data-global-select="combatDistance">
             <option value="" ${!distVal ? 'selected' : ''}>Auto (Classic${esc(loHint)})</option>
+            <option value="1" ${distVal === '1' ? 'selected' : ''}>1" (Engagement Range — No [BLAST])</option>
             <option value="6" ${distVal === '6' ? 'selected' : ''}>6" (Point-Blank / Melta)</option>
             <option value="9" ${distVal === '9' ? 'selected' : ''}>9" (Deep Strike / Close)</option>
             <option value="12" ${distVal === '12' ? 'selected' : ''}>12" (Rapid Fire / Lone Op)</option>
@@ -367,6 +368,7 @@
       attacker: {
         withinHalfRange: true,
         movedLe3: false,
+        engaged: false,
         charged: true,
         inCover: false,
         stealth: false,
@@ -403,6 +405,7 @@
         woundedFirstModelHp: null,
         withinHalfRange: true,
         movedLe3: false,
+        engaged: false,
         charged: true,
         indirectFire: false,
         indirectSpotted: true,
@@ -3385,6 +3388,10 @@
     if (e.saveReroll === 'ones') parts.push('RR Save 1s');
     else if (e.saveReroll === 'failed') parts.push('RR Saves');
     if (e.fightsFirst) parts.push('Fights First');
+    if (e.ignoreEngagementForShooting) parts.push('Shoot / [BLAST] in Engagement');
+    else if (e.allowBlastInEngagement) parts.push(e.blastInEngagementWeapon ? `${e.blastInEngagementWeapon} [BLAST] OK in Engagement` : '[BLAST] OK in Engagement');
+    if (e.ignoreEngagedHitPenalty) parts.push('No Engaged -1 Hit');
+    if (e.blastSelfMwOn1) parts.push('Hit 1 = 1 Self MW');
     if (e.fightOnDeathOn) parts.push(e.fightOnDeathOn === 1 ? 'Fight on Death' : `Fight on Death ${e.fightOnDeathOn}+`);
     if (e.shootOnDeathOn) parts.push(e.shootOnDeathOn === 1 ? 'Shoot on Death' : `Shoot on Death ${e.shootOnDeathOn}+`);
     return parts.join(', ');
@@ -3731,7 +3738,7 @@
                       const apDir = eff.effAP < eff.baseAP ? 'eff-better' : 'eff-worse';
                       const sDir = eff.effS > eff.baseS ? 'eff-better' : 'eff-worse';
                       return `
-                        <tr class="w40k-pg-subrow ${w.active ? 'is-selected' : 'is-alt'} ${!anyActive ? 'is-group-off' : ''}">
+                        <tr class="w40k-pg-subrow ${w.active ? 'is-selected' : 'is-alt'} ${!anyActive ? 'is-group-off' : ''}${eff.outOfRange ? ' w-out-of-range' : ''}">
                           <td class="w40k-col-use" style="text-align:center;">
                             <button type="button" class="w40k-profile-radio ${w.active ? 'active' : ''}" ${pickAttr}="${esc(w.id)}" data-group-ids="${esc(grpIds)}" aria-label="Select ${esc(w.name)}" title="Switch to ${esc(profile)} profile">${w.active ? '●' : '○'}</button>
                           </td>
@@ -3742,6 +3749,8 @@
                                 <span class="w40k-prof-lbl">${esc(profile)}</span>
                                 ${w.active ? '<span class="w40k-active-tag">ACTIVE</span>' : '<span class="w40k-switch-tag">Switch</span>'}
                               </button>
+                              ${eff.outOfRange ? `<div class="w-oor-tag">${eff.blockedByEngaged ? '🚫 ' : (eff.blockedByLoneOp ? '👁️ ' : '📏 ')}${esc(eff.outOfRangeReason)}</div>` : ''}
+                              ${!eff.outOfRange && eff.blastOverrideSource ? `<div class="w-blast-ok-tag">💥 ${esc(eff.blastOverrideSource)}: [BLAST] OK in Engagement${eff.ignoreEngagedHitPenalty ? ' (No -1 Hit)' : ''}</div>` : (!eff.outOfRange && eff.ignoreEngagedHitPenalty && eff.ignoreEngagedHitPenaltySource && eff.ignoreEngagedHitPenaltySource !== 'Close-Quarters' ? `<div class="w-blast-ok-tag">🎯 ${esc(eff.ignoreEngagedHitPenaltySource)}: No Engaged -1 Hit</div>` : '')}
                               ${renderAbilityPills(eff)}
                             </div>
                           </td>
@@ -3783,7 +3792,8 @@
                             <span>${esc(w.name)}</span>
                             ${wLegalInfo && wLegalInfo.ptsEach > 0 ? `<span class="wg-pts-mini">+${wLegalInfo.ptsEach}pts</span>` : ''}
                           </div>
-                          ${eff.outOfRange ? `<div class="w-oor-tag">${eff.blockedByLoneOp ? '👁️ ' : '📏 '}${esc(eff.outOfRangeReason)}</div>` : ''}
+                          ${eff.outOfRange ? `<div class="w-oor-tag">${eff.blockedByEngaged ? '🚫 ' : (eff.blockedByLoneOp ? '👁️ ' : '📏 ')}${esc(eff.outOfRangeReason)}</div>` : ''}
+                          ${!eff.outOfRange && eff.blastOverrideSource ? `<div class="w-blast-ok-tag">💥 ${esc(eff.blastOverrideSource)}: [BLAST] OK in Engagement${eff.ignoreEngagedHitPenalty ? ' (No -1 Hit)' : ''}</div>` : (!eff.outOfRange && eff.ignoreEngagedHitPenalty && eff.ignoreEngagedHitPenaltySource && eff.ignoreEngagedHitPenaltySource !== 'Close-Quarters' ? `<div class="w-blast-ok-tag">🎯 ${esc(eff.ignoreEngagedHitPenaltySource)}: No Engaged -1 Hit</div>` : '')}
                           ${w.isFiringDeckWeapon ? `<div class="weapon-rule-tag tag-fd">🔥 Embarked via Firing Deck (Rule 24.14 · Shooting Only)</div>` : (wLegalInfo && wLegalInfo.badge ? `<div class="weapon-rule-tag tag-${wLegalInfo.status}" title="${esc(wLegalInfo.rulesText)}">${wLegalInfo.status === 'replace' ? '🔄 ' : (wLegalInfo.status === 'addon' ? '＋ ' : '')}${esc(wLegalInfo.badge)}</div>` : '')}
                           ${renderAbilityPills(eff)}
                         </div>
@@ -4521,6 +4531,9 @@
         <button class="toggle-chip ${o.movedLe3 ? 'on' : ''}" data-atk-toggle="movedLe3" title="11th Ed [HEAVY] (Sec 24.16): +1 to Hit if unengaged &amp; moved ≤ 3&quot;">
           <span class="dot"></span> Moved ≤ 3" (Heavy +1 Hit)
         </button>
+        <button class="toggle-chip ${(o.engaged || (state.options.combatDistance != null && Number(state.options.combatDistance) <= 1)) ? 'bshock-on' : ''}" data-atk-toggle="engaged" title="11th Ed Sec 10.06 &amp; 24.04 (Engagement Range): Blocks [BLAST] weapons unless a special ability overrides it (e.g. Line-breaker, Siege Shield, Point-Blank Barrage); non-MONSTER/VEHICLE units may only fire [CLOSE-QUARTERS]/[PISTOL]; MONSTER/VEHICLE suffer -1 Hit on non-CQ guns.">
+          <span class="dot"></span> ⚔️ In Engagement Range (No [BLAST])
+        </button>
         <button class="toggle-chip ${o.charged ? 'on' : ''}" data-atk-toggle="charged" title="Triggers [LANCE] (+1 Wound) and Charge abilities">
           <span class="dot"></span> Charged This Turn (Lance)
         </button>
@@ -4743,7 +4756,15 @@
     panel.querySelectorAll('[data-atk-toggle]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.atkToggle;
-        o[key] = !o[key];
+        if (key === 'engaged') {
+          const curEng = Boolean(o.engaged || (state.options.combatDistance != null && Number(state.options.combatDistance) <= 1));
+          o.engaged = !curEng;
+          if (curEng && state.options.combatDistance != null && Number(state.options.combatDistance) <= 1) {
+            state.options.combatDistance = null;
+          }
+        } else {
+          o[key] = !o[key];
+        }
         recomputeAndRender(false);
       });
     });
@@ -4759,6 +4780,10 @@
         const key = sel.dataset.globalSelect;
         if (key === 'combatDistance') {
           state.options.combatDistance = e.target.value ? Number(e.target.value) : null;
+          if (state.options.combatDistance != null && state.options.combatDistance > 1) {
+            state.options.attacker.engaged = false;
+            state.options.defender.engaged = false;
+          }
         } else {
           state.options[key] = e.target.value || null;
         }
@@ -5143,6 +5168,7 @@
         const activeCondBadges = [
           showShootCond && o.withinHalfRange ? '½ Range' : '',
           showShootCond && o.movedLe3 ? 'Heavy' : '',
+          showShootCond && o.engaged ? 'Engaged' : '',
           showMeleeCond && o.charged ? 'Charged' : ''
         ].filter(Boolean).join(' · ') || 'Default';
         return `
@@ -5159,6 +5185,9 @@
                 </button>
                 <button type="button" class="toggle-chip ${o.movedLe3 ? 'def-on' : ''}" data-def-toggle="movedLe3" title="11th Ed [HEAVY] (Sec 24.16): +1 to Hit if unengaged &amp; moved ≤ 3&quot;">
                   <span class="dot"></span> Moved ≤ 3" (Heavy +1 Hit)
+                </button>
+                <button type="button" class="toggle-chip ${(o.engaged || (state.options.combatDistance != null && Number(state.options.combatDistance) <= 1)) ? 'bshock-on' : ''}" data-def-toggle="engaged" title="11th Ed Sec 10.06 &amp; 24.04 (Engagement Range): Blocks [BLAST] weapons unless a special ability overrides it; non-MONSTER/VEHICLE limited to [CLOSE-QUARTERS]/[PISTOL].">
+                  <span class="dot"></span> ⚔️ In Engagement Range (No [BLAST])
                 </button>
               ` : ''}
               ${showMeleeCond ? `
@@ -5409,7 +5438,15 @@
     panel.querySelectorAll('[data-def-toggle]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.defToggle;
-        o[key] = !o[key];
+        if (key === 'engaged') {
+          const curEng = Boolean(o.engaged || (state.options.combatDistance != null && Number(state.options.combatDistance) <= 1));
+          o.engaged = !curEng;
+          if (curEng && state.options.combatDistance != null && Number(state.options.combatDistance) <= 1) {
+            state.options.combatDistance = null;
+          }
+        } else {
+          o[key] = !o[key];
+        }
         recomputeAndRender(false);
       });
     });
@@ -6189,13 +6226,19 @@
           </span>
         </div>
 
+        ${eff.outOfRange ? `
+          <div class="dice-stage-row">
+            <div class="w-oor-tag">${eff.blockedByEngaged ? '🚫 ' : (eff.blockedByLoneOp ? '👁️ ' : '📏 ')}${esc(eff.outOfRangeReason)}</div>
+          </div>
+        ` : `
         <div class="dice-stage-row">
           <div class="dice-stage-label">
-            <span>Hits: <strong>${res.totalHits}</strong> / ${res.attacks} Attacks ${res.autoWounds ? `(${res.autoWounds} Lethal)` : ''}${res.sustainedBonus ? ` (+${res.sustainedBonus} Sust)` : ''}</span>
+            <span>Hits: <strong>${res.totalHits}</strong> / ${res.attacks} Attacks ${res.autoWounds ? `(${res.autoWounds} Lethal)` : ''}${res.sustainedBonus ? ` (+${res.sustainedBonus} Sust)` : ''}${res.pointBlankSelfMw ? ` · <span style="color:var(--danger);">💥 ${res.pointBlankSelfMw} Self MW</span>` : ''}</span>
             <span style="font-family:var(--font-mono);">${pct(hitActualRate, 0)} vs ${pct(hitExpRate, 0)} exp</span>
           </div>
           <div class="rolled-dice-flex">${renderPool(d.hitDice, 'hit')}</div>
         </div>
+        `}
 
         ${d.woundDice.length ? `
           <div class="dice-stage-row">
@@ -7753,7 +7796,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.7.3',
+      appVersion: '4.7.4',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -7980,6 +8023,8 @@
     if (ob.regenMode && ob.regenMode !== 'auto') params.set('rb', ob.regenMode);
     if (state.options.deadlyDemise === false) params.set('dd', '0');
     if (state.options.combatDistance != null && Number(state.options.combatDistance) > 0) params.set('dist', String(state.options.combatDistance));
+    if (oa.engaged) params.set('ea', '1');
+    if (ob.engaged) params.set('eb', '1');
     if (oa.battleShocked) params.set('bsa', '1');
     if (ob.battleShocked) params.set('bsb', '1');
     const encodeFd = (list) => (list || []).map((x) => `${x.unitId}:${x.models || 1}:${x.fdModels !== undefined ? x.fdModels : ''}`).join('|');
@@ -8090,6 +8135,8 @@
       if (params.get('dd') === '0') state.options.deadlyDemise = false;
       const distP = Number(params.get('dist'));
       if (Number.isFinite(distP) && distP > 0 && distP <= 96) state.options.combatDistance = distP;
+      if (params.get('ea') === '1') oa.engaged = true;
+      if (params.get('eb') === '1') ob.engaged = true;
       if (params.get('bsa') === '1') oa.battleShocked = true;
       if (params.get('bsb') === '1') ob.battleShocked = true;
 
@@ -8715,7 +8762,7 @@
         const prevDefA = {
           inCover: state.options.attacker.inCover, stealth: state.options.attacker.stealth, fnp: state.options.attacker.fnp,
           armorOfContempt: state.options.attacker.armorOfContempt, fightOnDeathOn: state.options.attacker.fightOnDeathOn,
-          withinHalfRange: state.options.attacker.withinHalfRange, movedLe3: state.options.attacker.movedLe3, charged: state.options.attacker.charged,
+          withinHalfRange: state.options.attacker.withinHalfRange, movedLe3: state.options.attacker.movedLe3, engaged: state.options.attacker.engaged, charged: state.options.attacker.charged,
           hitMod: state.options.attacker.hitMod, woundMod: state.options.attacker.woundMod, hitReroll: state.options.attacker.hitReroll,
           woundReroll: state.options.attacker.woundReroll, critHitOn: state.options.attacker.critHitOn,
           detachmentId: state.options.attacker.detachmentId, detachmentRuleOn: state.options.attacker.detachmentRuleOn,
@@ -8724,7 +8771,7 @@
         const prevDefB = {
           inCover: state.options.defender.inCover, stealth: state.options.defender.stealth, fnp: state.options.defender.fnp,
           armorOfContempt: state.options.defender.armorOfContempt, fightOnDeathOn: state.options.defender.fightOnDeathOn,
-          withinHalfRange: state.options.defender.withinHalfRange, movedLe3: state.options.defender.movedLe3, charged: state.options.defender.charged,
+          withinHalfRange: state.options.defender.withinHalfRange, movedLe3: state.options.defender.movedLe3, engaged: state.options.defender.engaged, charged: state.options.defender.charged,
           hitMod: state.options.defender.hitMod, woundMod: state.options.defender.woundMod, hitReroll: state.options.defender.hitReroll,
           woundReroll: state.options.defender.woundReroll, critHitOn: state.options.defender.critHitOn,
           detachmentId: state.options.defender.detachmentId, detachmentRuleOn: state.options.defender.detachmentRuleOn,
@@ -8878,7 +8925,7 @@
       const prevDefA = {
         inCover: state.options.attacker.inCover, stealth: state.options.attacker.stealth, fnp: state.options.attacker.fnp,
         armorOfContempt: state.options.attacker.armorOfContempt, fightOnDeathOn: state.options.attacker.fightOnDeathOn,
-        withinHalfRange: state.options.attacker.withinHalfRange, movedLe3: state.options.attacker.movedLe3, charged: state.options.attacker.charged,
+        withinHalfRange: state.options.attacker.withinHalfRange, movedLe3: state.options.attacker.movedLe3, engaged: state.options.attacker.engaged, charged: state.options.attacker.charged,
         hitMod: state.options.attacker.hitMod, woundMod: state.options.attacker.woundMod, hitReroll: state.options.attacker.hitReroll,
         woundReroll: state.options.attacker.woundReroll, critHitOn: state.options.attacker.critHitOn,
         detachmentId: state.options.attacker.detachmentId, detachmentRuleOn: state.options.attacker.detachmentRuleOn,
@@ -8887,7 +8934,7 @@
       const prevDefB = {
         inCover: state.options.defender.inCover, stealth: state.options.defender.stealth, fnp: state.options.defender.fnp,
         armorOfContempt: state.options.defender.armorOfContempt, fightOnDeathOn: state.options.defender.fightOnDeathOn,
-        withinHalfRange: state.options.defender.withinHalfRange, movedLe3: state.options.defender.movedLe3, charged: state.options.defender.charged,
+        withinHalfRange: state.options.defender.withinHalfRange, movedLe3: state.options.defender.movedLe3, engaged: state.options.defender.engaged, charged: state.options.defender.charged,
         hitMod: state.options.defender.hitMod, woundMod: state.options.defender.woundMod, hitReroll: state.options.defender.hitReroll,
         woundReroll: state.options.defender.woundReroll, critHitOn: state.options.defender.critHitOn,
         detachmentId: state.options.defender.detachmentId, detachmentRuleOn: state.options.defender.detachmentRuleOn,

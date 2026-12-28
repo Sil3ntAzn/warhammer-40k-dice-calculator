@@ -2844,6 +2844,15 @@ def _format_effect_summary(eff, phase):
         parts.append("RR Saves")
     if eff.get("fightsFirst"):
         parts.append("Fights First")
+    if eff.get("ignoreEngagementForShooting"):
+        parts.append("Shoot / [BLAST] in Engagement")
+    elif eff.get("allowBlastInEngagement"):
+        bw = eff.get("blastInEngagementWeapon")
+        parts.append(f"{bw} [BLAST] OK in Engagement" if bw else "[BLAST] OK in Engagement")
+    if eff.get("ignoreEngagedHitPenalty"):
+        parts.append("No Engaged -1 Hit")
+    if eff.get("blastSelfMwOn1"):
+        parts.append("Hit 1 = 1 Self MW")
     if eff.get("fightOnDeathOn"):
         v = eff["fightOnDeathOn"]
         parts.append("Fight on Death" if v == 1 else f"Fight on Death {v}+")
@@ -2865,6 +2874,8 @@ OFF_KEYS = {
     "attacksMod", "strengthMod", "apMod", "damageMod", "hitMod", "woundMod",
     "bsImprove", "wsImprove", "critHitOn", "critWoundOn", "hitReroll",
     "woundReroll", "damageReroll", "grantAbilities", "targetToughnessMod",
+    "allowBlastInEngagement", "blastInEngagementWeapon", "ignoreEngagedHitPenalty",
+    "ignoreEngagementForShooting", "blastSelfMwOn1",
 }
 DEF_KEYS = {
     "toughnessMod", "woundsMod", "setSv", "saveMod", "grantInv", "invRangedOnly",
@@ -3210,6 +3221,33 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
                     man = re.match(r"^anti-(.+?)\s+(\d)\+?$", tlow)
                     if man:
                         _add_grant_ability(eff, {"id": "ANTI", "keyword": man.group(1).strip().upper(), "value": int(man.group(2))})
+
+    # Official 11th Ed Engagement Range Shooting & [BLAST] Special-Ability Overrides
+    # (Line-breaker, Siege Shield, Close-quarters Warfare, Point-Blank Barrage, Callous Sacrifice, Ficklefire, All Is Rot)
+    if "engagement range" in blow:
+        m_wep_blast = re.search(
+            r"when making ranged attacks with its ([^,.;]+?),\s*this model can target enemy units within engagement range",
+            blow,
+        )
+        if m_wep_blast:
+            eff["allowBlastInEngagement"] = True
+            eff["blastInEngagementWeapon"] = m_wep_blast.group(1).strip()
+        if (
+            re.search(r"when making ranged attacks with blast weapons[^.]*can target enemy units within engagement range", blow)
+            or re.search(r"blast weapons[^.]*can target enemy units within engagement range", blow)
+        ):
+            eff["allowBlastInEngagement"] = True
+            eff.pop("blastInEngagementWeapon", None)
+        if re.search(r"not considered to be within engagement range[^.]*(?:selecting targets|resolving attacks)[^.]*ranged weapons", blow):
+            eff["ignoreEngagementForShooting"] = True
+            eff["allowBlastInEngagement"] = True
+            eff.pop("blastInEngagementWeapon", None)
+            if "and resolving attacks with" in blow:
+                eff["ignoreEngagedHitPenalty"] = True
+        if re.search(r"does not suffer the penalty to (?:its|their) hit rolls for (?:making ranged attacks while|being within engagement range)", blow):
+            eff["ignoreEngagedHitPenalty"] = True
+        if re.search(r"blast weapon[^.]*unmodified hit roll of 1[^.]*suffers 1 mortal wound", blow):
+            eff["blastSelfMwOn1"] = True
 
     if not eff:
         return {

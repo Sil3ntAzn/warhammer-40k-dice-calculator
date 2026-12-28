@@ -821,12 +821,22 @@
     const effectiveWithinHalfRange = (phase === 'shooting' && combatDistance !== null && weaponRange > 0)
       ? (combatDistance <= (weaponRange / 2))
       : Boolean(atkOpts.withinHalfRange);
+    const isOverwatchOpt = Boolean(atkOpts.overwatchMode || (opts && opts.overwatchMode));
+    const effectiveEngaged = Boolean(atkOpts.engaged) || (combatDistance !== null && combatDistance <= 1);
+    const isEngagedShooting = phase === 'shooting' && effectiveEngaged && !isOverwatchOpt;
+    const engPerm = isEngagedShooting
+      ? getEngagedShootingPermission(attacker, weapon, atkOpts, defender, allAbilities)
+      : { allowed: true, blockedByEngaged: false, blockedByBlast: false, blockedReason: '', blastOverrideSource: '', ignoreHitPenalty: false, ignoreHitPenaltySource: '', blastSelfMwOn1: false };
+    const blockedByEngaged = Boolean(isEngagedShooting && !engPerm.allowed);
+    const blockedByBlast = Boolean(isEngagedShooting && engPerm.blockedByBlast);
     const blockedByLoneOp = phase === 'shooting' && combatDistance !== null && effDef.loneOperativeRange > 0 && combatDistance > effDef.loneOperativeRange;
     const outOfWeaponRange = phase === 'shooting' && combatDistance !== null && weaponRange > 0 && combatDistance > weaponRange;
-    const outOfRange = blockedByLoneOp || outOfWeaponRange;
-    const outOfRangeReason = blockedByLoneOp
-      ? `Blocked by Lone Operative (${combatDistance}" > ${effDef.loneOperativeRange}")`
-      : (outOfWeaponRange ? `Out of range (${combatDistance}" > ${weaponRange}")` : '');
+    const outOfRange = blockedByEngaged || blockedByLoneOp || outOfWeaponRange;
+    const outOfRangeReason = blockedByEngaged
+      ? engPerm.blockedReason
+      : (blockedByLoneOp
+        ? `Blocked by Lone Operative (${combatDistance}" > ${effDef.loneOperativeRange}")`
+        : (outOfWeaponRange ? `Out of range (${combatDistance}" > ${weaponRange}")` : ''));
 
     // Evaluate each weapon ability against target keywords & tactical state
     const abilityStatus = allAbilities.map((ab) => {
@@ -849,15 +859,21 @@
           : (active ? `Active (+${ab.value || 1} Dmg at half range)` : 'Requires half range');
       } else if (ab.id === 'BLAST') {
         const bonus = Math.floor(targetModelCount / 5) * (Number(ab.value) || 1);
-        active = phase === 'shooting' && bonus > 0;
-        reason = bonus > 0 ? `+${bonus} A (${targetModelCount} target models)` : 'Need 5+ target models';
+        if (blockedByBlast) {
+          active = false;
+          reason = 'Blocked in Engagement Range (11th Ed Sec. 10.06 / 24.04)';
+        } else {
+          active = phase === 'shooting' && bonus > 0 && !outOfRange;
+          const ovNote = (isEngagedShooting && engPerm.blastOverrideSource) ? ` · Allowed via ${engPerm.blastOverrideSource}` : '';
+          reason = bonus > 0 ? `+${bonus} A (${targetModelCount} target models)${ovNote}` : `Need 5+ target models${ovNote}`;
+        }
       } else if (ab.id === 'CLEAVE') {
         const bonus = Math.floor(targetModelCount / 5) * (Number(ab.value) || 1);
         active = phase === 'fighting' && bonus > 0;
         reason = bonus > 0 ? `+${bonus} A (${targetModelCount} target models)` : 'Need 5+ target models';
       } else if (ab.id === 'HEAVY') {
-        active = phase === 'shooting' && Boolean(atkOpts.movedLe3) && !Boolean(atkOpts.engaged);
-        reason = Boolean(atkOpts.engaged)
+        active = phase === 'shooting' && Boolean(atkOpts.movedLe3) && !effectiveEngaged;
+        reason = effectiveEngaged
           ? 'Disabled while Engaged (11th Ed Sec. 24.16)'
           : (active ? '+1 Hit (moved ≤ 3")' : 'Requires moving ≤ 3"');
       } else if (ab.id === 'LANCE') {
@@ -980,10 +996,15 @@
     if (effDef.defHitPenalty) skillReasons.push('-1 Hit (Target Leader Aura)');
     if (hasActive('HEAVY')) rawHitMod += 1;
     // Official 11th Ed Close-Quarters Shooting (10.06): Engaged Monsters/Vehicles suffer -1 Hit on non-[CLOSE-QUARTERS] ranged guns
+    // unless a special ability (e.g. Line-breaker, Siege Shield, Close-quarters Warfare, Point-Blank Barrage, Ficklefire) waives it.
     const isCloseQuarters = Boolean(hasAny('CLOSE-QUARTERS') || hasAny('PISTOL'));
-    if (phase === 'shooting' && Boolean(atkOpts.engaged) && !isCloseQuarters && !isTorrent) {
-      rawHitMod -= 1;
-      skillReasons.push('-1 Hit (Engaged Shooting)');
+    if (isEngagedShooting && !blockedByEngaged && !isCloseQuarters && !isTorrent) {
+      if (engPerm.ignoreHitPenalty) {
+        skillReasons.push(`No Engaged -1 Hit (${engPerm.ignoreHitPenaltySource || 'Special Ability'})`);
+      } else {
+        rawHitMod -= 1;
+        skillReasons.push('-1 Hit (Engaged Shooting)');
+      }
     }
     const netHitMod = Math.max(-1, Math.min(1, rawHitMod));
 
@@ -1315,6 +1336,12 @@
       effectiveWithinHalfRange,
       outOfRange,
       blockedByLoneOp,
+      blockedByEngaged,
+      blockedByBlast,
+      blastOverrideSource: (isEngagedShooting && engPerm.allowed && hasAny('BLAST') && engPerm.blastOverrideSource) ? engPerm.blastOverrideSource : '',
+      ignoreEngagedHitPenalty: Boolean(isEngagedShooting && engPerm.ignoreHitPenalty),
+      ignoreEngagedHitPenaltySource: (isEngagedShooting && engPerm.ignoreHitPenalty) ? (engPerm.ignoreHitPenaltySource || '') : '',
+      blastSelfMwOn1: Boolean(isEngagedShooting && engPerm.allowed && hasAny('BLAST') && engPerm.blastSelfMwOn1),
       outOfRangeReason,
       resolveSingleDamageValue,
       avgDmgBeforeFnp,
@@ -1495,6 +1522,7 @@
     let autoWounds = 0;
     let critHits = 0;
     let sustainedBonus = 0;
+    let pointBlankSelfMw = 0;
 
     if (eff.isTorrent) {
       hitsToWound = attacks;
@@ -1512,6 +1540,10 @@
         const res = eff.hitFaces[f].result;
         const badges = [];
         if (orig !== null) badges.push('REROLL');
+        if (eff.blastSelfMwOn1 && f === 1) {
+          pointBlankSelfMw++;
+          badges.push('1 MW SELF');
+        }
 
         if (res === 'crit') {
           critHits++;
@@ -1670,6 +1702,7 @@
       modelsSlain: applied.modelsSlainNow,
       leaderSlain: applied.leaderSlainNow || 0,
       hazardFails,
+      pointBlankSelfMw,
       dice: recordDice ? { hitDice, woundDice, saveDice, damageDice, fnpLog: applied.fnpLog, hazardDice } : null
     };
   }
@@ -2562,21 +2595,201 @@
   }
 
   /**
-   * Filters a unit's shooting weapons when Engaged in Melee per official 11th Edition Sec. 10.06 & 24.07:
-   *  - Non-MONSTER/Non-VEHICLE units can ONLY shoot [CLOSE-QUARTERS] (or legacy [PISTOL]) weapons while engaged.
-   *  - MONSTER/VEHICLE units can shoot non-[BLAST] ranged weapons while engaged (-1 Hit on non-[CLOSE-QUARTERS]).
+   * Detects official 11th Edition Engagement Range shooting exceptions on a unit ability,
+   * enhancement, detachment rule, or stratagem (e.g. Leman Russ Demolisher 'Line-breaker',
+   * Chaos Vindicator 'Siege Shield', Hellhammer 'Close-quarters Warfare', Imperial Knights
+   * 'POINT-BLANK BARRAGE', Astra Militarum 'CALLOUS SACRIFICE', Chaos Daemons 'FICKLEFIRE',
+   * Death Guard 'ALL IS ROT').
    */
-  function filterEngagedShootingWeapons(unit, shootWeapons) {
-    const kw = normalizeKeywords(unit.keywords);
+  function extractEngagedShootingOverride(item) {
+    if (!item) return null;
+    const eff = item.combatEffect || item.effect || {};
+    let allowBlast = Boolean(eff.allowBlastInEngagement || eff.ignoreEngagementForShooting);
+    let blastWeapon = eff.blastInEngagementWeapon ? String(eff.blastInEngagementWeapon).trim().toLowerCase() : null;
+    let ignoreHitPenalty = Boolean(eff.ignoreEngagedHitPenalty);
+    let ignoreEngagement = Boolean(eff.ignoreEngagementForShooting);
+    let blastSelfMwOn1 = Boolean(eff.blastSelfMwOn1);
+
+    const txt = String(item.description || item.effectText || item.text || '').replace(/\s+/g, ' ');
+    if (txt && /engagement range/i.test(txt)) {
+      const mWep = txt.match(/when making ranged attacks with its ([^,.;]+?),\s*this model can target enemy units within engagement range/i);
+      if (mWep) {
+        allowBlast = true;
+        blastWeapon = mWep[1].trim().toLowerCase();
+      }
+      if (/when making ranged attacks with blast weapons[^.]*can target enemy units within engagement range/i.test(txt)
+        || /blast weapons[^.]*can target enemy units within engagement range/i.test(txt)) {
+        allowBlast = true;
+        blastWeapon = null;
+      }
+      if (/not considered to be within engagement range[^.]*(?:selecting targets|resolving attacks)[^.]*ranged weapons/i.test(txt)) {
+        ignoreEngagement = true;
+        allowBlast = true;
+        blastWeapon = null;
+        if (/and resolving attacks with/i.test(txt)) {
+          ignoreHitPenalty = true;
+        }
+      }
+      if (/does not suffer the penalty to (?:its|their) hit rolls for (?:making ranged attacks while|being within engagement range)/i.test(txt)) {
+        ignoreHitPenalty = true;
+      }
+      if (/blast weapon[^.]*unmodified hit roll of 1[^.]*suffers 1 mortal wound/i.test(txt)) {
+        blastSelfMwOn1 = true;
+      }
+    }
+
+    if (!allowBlast && !ignoreHitPenalty && !ignoreEngagement && !blastSelfMwOn1) return null;
+    return {
+      source: item.name || 'Special Ability',
+      allowBlast,
+      blastWeapon,
+      ignoreHitPenalty,
+      ignoreEngagement,
+      blastSelfMwOn1
+    };
+  }
+
+  /**
+   * Evaluates whether `unit` may shoot `weapon` while within Engagement Range per official
+   * 11th Edition Core Rules Sec. 10.06 & 24.04 (Big Guns Never Tire / Close-Quarters / Blast),
+   * factoring in active special unit abilities, enhancements, detachment rules, stratagems,
+   * Battle-shock, and target FORTIFICATION rules.
+   */
+  function getEngagedShootingPermission(unit, weapon, atkOpts, defender, allAbilities) {
+    const kw = normalizeKeywords(unit && unit.keywords);
     const isMonsterOrVehicle = kw.includes('MONSTER') || kw.includes('VEHICLE');
-    return shootWeapons.filter((w) => {
-      const abs = w.abilities || [];
-      const hasBlast = abs.some((a) => a.id === 'BLAST');
-      const hasCQ = abs.some((a) => a.id === 'CLOSE-QUARTERS' || a.id === 'PISTOL');
-      if (hasBlast) return false;
-      if (isMonsterOrVehicle) return true;
-      return hasCQ;
-    });
+    const abs = Array.isArray(allAbilities) ? allAbilities : ((weapon && weapon.abilities) || []);
+    const hasBlast = abs.some((a) => a && a.id === 'BLAST');
+    const hasCQ = abs.some((a) => a && (a.id === 'CLOSE-QUARTERS' || a.id === 'PISTOL'));
+    const wNameLow = String((weapon && weapon.name) || '').toLowerCase();
+
+    const defKw = normalizeKeywords(defender && defender.keywords);
+    const targetIsFortification = defKw.includes('FORTIFICATION')
+      || Boolean(defender && (defender.abilities || []).some((a) => /^fortification$/i.test((a && a.name) || '')));
+
+    const opts = atkOpts || {};
+    const activeMap = opts.activeAbilities || {};
+    const overrides = [];
+
+    if (opts.allowBlastInEngagement) {
+      overrides.push({ source: 'Special Ability Override', allowBlast: true, blastWeapon: null, ignoreHitPenalty: Boolean(opts.ignoreEngagedHitPenalty), ignoreEngagement: false, blastSelfMwOn1: false });
+    } else if (opts.ignoreEngagedHitPenalty) {
+      overrides.push({ source: 'Special Ability Override', allowBlast: false, blastWeapon: null, ignoreHitPenalty: true, ignoreEngagement: false, blastSelfMwOn1: false });
+    }
+
+    // 1. Unit datasheet abilities (respecting explicit user toggle off, while auto-enabling passive built-in traits like Line-breaker / Siege Shield / Close-quarters Warfare)
+    for (const ab of ((unit && unit.abilities) || [])) {
+      if (!ab) continue;
+      if (ab.requiresLeaderAlive && opts.leaderAlive === false) continue;
+      const ov = extractEngagedShootingOverride(ab);
+      if (!ov) continue;
+      const toggled = (ab.id && (ab.id in activeMap))
+        ? Boolean(activeMap[ab.id])
+        : (ab.category === 'optional' ? Boolean(ab.defaultActive) : true);
+      if (toggled) overrides.push(ov);
+    }
+
+    // 2. Equipped Enhancements
+    for (const en of (opts.enhancements || [])) {
+      const ov = extractEngagedShootingOverride(en);
+      if (ov) overrides.push(ov);
+    }
+
+    // 3. Active Detachment Rules & non-Battle-shocked Combat Stratagems
+    for (const dr of (opts.detachmentRules || [])) {
+      const ov = extractEngagedShootingOverride(dr);
+      if (ov) overrides.push(ov);
+    }
+    if (!opts.battleShocked) {
+      for (const st of (opts.stratagems || [])) {
+        const ov = extractEngagedShootingOverride(st);
+        if (ov) overrides.push(ov);
+      }
+    }
+
+    let blastAllowed = false;
+    let blastOverrideSource = '';
+    let ignoreEngagement = false;
+    let ignoreHitPenalty = false;
+    let ignoreHitPenaltySource = '';
+    let blastSelfMwOn1 = false;
+
+    for (const ov of overrides) {
+      if (ov.ignoreEngagement) ignoreEngagement = true;
+      if (ov.ignoreHitPenalty && !ignoreHitPenalty) {
+        ignoreHitPenalty = true;
+        ignoreHitPenaltySource = ov.source;
+      }
+      if (ov.allowBlast) {
+        const wepMatch = !ov.blastWeapon || wNameLow.includes(ov.blastWeapon);
+        if (wepMatch) {
+          blastAllowed = true;
+          if (!blastOverrideSource) blastOverrideSource = ov.source;
+          if (ov.blastSelfMwOn1) blastSelfMwOn1 = true;
+        }
+      }
+    }
+
+    if (hasBlast) {
+      if (!blastAllowed) {
+        return {
+          allowed: false,
+          blockedByEngaged: true,
+          blockedByBlast: true,
+          blockedReason: 'Blocked: [BLAST] cannot shoot into Engagement Range (Sec. 10.06 / 24.04)',
+          blastOverrideSource: '',
+          ignoreHitPenalty: false,
+          ignoreHitPenaltySource: '',
+          blastSelfMwOn1: false
+        };
+      }
+      return {
+        allowed: true,
+        blockedByEngaged: false,
+        blockedByBlast: false,
+        blockedReason: '',
+        blastOverrideSource,
+        ignoreHitPenalty: ignoreHitPenalty || hasCQ,
+        ignoreHitPenaltySource: ignoreHitPenalty ? ignoreHitPenaltySource : (hasCQ ? 'Close-Quarters' : ''),
+        blastSelfMwOn1
+      };
+    }
+
+    if (isMonsterOrVehicle || hasCQ || ignoreEngagement || targetIsFortification) {
+      return {
+        allowed: true,
+        blockedByEngaged: false,
+        blockedByBlast: false,
+        blockedReason: '',
+        blastOverrideSource: '',
+        ignoreHitPenalty: ignoreHitPenalty || hasCQ,
+        ignoreHitPenaltySource: ignoreHitPenalty ? ignoreHitPenaltySource : (hasCQ ? 'Close-Quarters' : ''),
+        blastSelfMwOn1: false
+      };
+    }
+
+    return {
+      allowed: false,
+      blockedByEngaged: true,
+      blockedByBlast: false,
+      blockedReason: 'Blocked: Engaged (Requires [CLOSE-QUARTERS] / [PISTOL] or MONSTER/VEHICLE)',
+      blastOverrideSource: '',
+      ignoreHitPenalty: false,
+      ignoreHitPenaltySource: '',
+      blastSelfMwOn1: false
+    };
+  }
+
+  /**
+   * Filters a unit's shooting weapons when Engaged in Melee per official 11th Edition Sec. 10.06 & 24.04:
+   *  - [BLAST] weapons are strictly blocked unless an active special ability or stratagem explicitly allows them
+   *    (e.g. Leman Russ Demolisher 'Line-breaker', Chaos Vindicator 'Siege Shield', 'POINT-BLANK BARRAGE', 'CALLOUS SACRIFICE').
+   *  - Non-MONSTER/Non-VEHICLE units can ONLY shoot [CLOSE-QUARTERS] (or legacy [PISTOL]) weapons while engaged
+   *    (unless overridden by a stratagem or targeting a FORTIFICATION).
+   *  - MONSTER/VEHICLE units can shoot non-[BLAST] ranged weapons while engaged (-1 Hit unless [CLOSE-QUARTERS] or waived).
+   */
+  function filterEngagedShootingWeapons(unit, shootWeapons, atkOpts, defender) {
+    return (shootWeapons || []).filter((w) => getEngagedShootingPermission(unit, w, atkOpts, defender).allowed);
   }
 
   /**
@@ -2897,7 +3110,9 @@
       enhancements: baseOpts.enhancements || [],
       detachmentRules: baseOpts.detachmentRules || [],
       stratagems: baseOpts.stratagems || [],
-      battleShocked: Boolean(baseOpts.battleShocked)
+      battleShocked: Boolean(baseOpts.battleShocked),
+      allowBlastInEngagement: Boolean(baseOpts.allowBlastInEngagement),
+      ignoreEngagedHitPenalty: Boolean(baseOpts.ignoreEngagedHitPenalty)
     };
     return atk;
   }
@@ -2996,7 +3211,7 @@
     const fireSide = (round, phase, side, atkUnit, defUnit, atkState, defState, weaponList, startAtkBody, atkBaseOpts, defBaseOpts, effAtkDef, isEngaged, extraTag, overwatchMode) => {
       if (totalAlive(atkState) <= 0 || totalAlive(defState) <= 0) return;
       const baseFiltered = (phase === 'shooting' && isEngaged && !overwatchMode)
-        ? filterEngagedShootingWeapons(atkUnit, weaponList)
+        ? filterEngagedShootingWeapons(atkUnit, weaponList, atkBaseOpts, defUnit)
         : weaponList;
       // Enforce 11th Ed [ONE SHOT] weapons: fire once per battle, skipped in subsequent rounds!
       const effectiveList = baseFiltered.filter((w) => {
@@ -3004,7 +3219,21 @@
         const wk = w.id || w.name;
         return !usedOneShot[side].has(wk);
       });
-      if (!effectiveList.length) return;
+      if (!effectiveList.length) {
+        if (recordTimeline && phase === 'shooting' && isEngaged && !overwatchMode && weaponList.length > 0 && baseFiltered.length === 0) {
+          const hadBlastBlocked = weaponList.some((w) => getEngagedShootingPermission(atkUnit, w, atkBaseOpts, defUnit).blockedByBlast);
+          events.push(makeSpecialDuelEvent(
+            round, 'shooting', side, atkUnit, defUnit,
+            hadBlastBlocked
+              ? '🚫 Shooting Blocked — [BLAST] cannot fire into Engagement Range (Sec. 10.06 / 24.04)'
+              : '🚫 Shooting Blocked — Engaged (Requires [CLOSE-QUARTERS] / [PISTOL] or MONSTER/VEHICLE)',
+            [hadBlastBlocked ? '🚫 [BLAST] BLOCKED' : '🚫 ENGAGED LOCK'],
+            [], 0, 0,
+            stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
+          ));
+        }
+        return;
+      }
       const isDamaged = Boolean(atkUnit.damagedAt && startAtkBody === 1 && !atkUnit.attachedLeader && atkState.woundedModelHp <= atkUnit.damagedAt);
       const baseModelsForWeapons = Math.max(1, Number(atkUnit.models) || startAtkBody || 1);
       // Strictly allocate Bodyguard weapons to surviving Bodyguard models AND Leader weapons only if Leader is alive!
@@ -3045,6 +3274,10 @@
         const hazardSlain = res.hazardFails > 0
           ? applyHazardousSelfCasualties(atkUnit, atkState, effAtkDef, res.hazardFails, rng)
           : 0;
+        // Apply Point-Blank Barrage self mortal wounds on unmodified Hit rolls of 1 with [BLAST] in Engagement Range
+        const pbSelfDmg = (res.pointBlankSelfMw > 0 && totalAlive(atkState) > 0)
+          ? applyMortalWoundsToState(res.pointBlankSelfMw, atkState, effAtkDef, rng, false).totalDamageApplied
+          : 0;
         if (recordTimeline) {
           const ev = makeLiveWeaponEvent(round, phase, side, atkUnit, defUnit, eff, res, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB);
           if (isDamaged) ev.modifiers.unshift('DAMAGED -1 HIT');
@@ -3052,10 +3285,20 @@
           if (overwatchMode) ev.modifiers.unshift('🔥 FIRE OVERWATCH (6+)');
           if (phase === 'shooting' && isEngaged && !overwatchMode) {
             const isCQ = (w.abilities || []).some((a) => a.id === 'CLOSE-QUARTERS' || a.id === 'PISTOL');
-            ev.modifiers.unshift(isCQ ? 'CLOSE-QUARTERS' : 'ENGAGED -1 HIT');
+            if (eff.blastOverrideSource) {
+              ev.modifiers.unshift(`💥 ${eff.blastOverrideSource.toUpperCase()} ([BLAST] OK)`);
+            }
+            if (isCQ) {
+              ev.modifiers.unshift('CLOSE-QUARTERS');
+            } else if (eff.ignoreEngagedHitPenalty) {
+              ev.modifiers.unshift(`🎯 NO ENGAGED -1 HIT (${(eff.ignoreEngagedHitPenaltySource || 'ABILITY').toUpperCase()})`);
+            } else {
+              ev.modifiers.unshift('ENGAGED -1 HIT');
+            }
           }
           if (extraTag) ev.modifiers.unshift(extraTag);
           if (hazardSlain > 0) ev.modifiers.push(`⚠ ${hazardSlain} HAZARD SLAIN`);
+          if (pbSelfDmg > 0) ev.modifiers.push(`💥 ${pbSelfDmg} SELF MW`);
           events.push(ev);
         }
       }
@@ -3116,7 +3359,8 @@
     };
     const first = sideConfigs[firstSide];
     const second = sideConfigs[firstSide === 'A' ? 'B' : 'A'];
-    let isEngaged = meleeOnly;
+    const startDist = (options.combatDistance != null && options.combatDistance !== '') ? Number(options.combatDistance) : null;
+    let isEngaged = meleeOnly || Boolean(atkOptsA.engaged) || Boolean(defOptsB.engaged) || (Number.isFinite(startDist) && startDist > 0 && startDist <= 1);
 
     const runGrenadesFor = (round, actor, target) => {
       if (round !== 1 || !hasStratFlag(actor.rawOpts, 'useGrenades', 'useGrenades') || totalAlive(actor.state) <= 0 || totalAlive(target.state) <= 0) return;
@@ -3632,16 +3876,42 @@
     const shootWeapons = (mode === 'shooting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'shooting') : [];
     const fightWeapons = (mode === 'fighting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'fighting') : [];
 
+    let oneWayFiredAny = false;
+    let oneWayBlockedReason = '';
+    let oneWayBlockedByBlast = false;
     for (const w of shootWeapons) {
       if (aliveB() <= 0 || aliveA() <= 0) break;
       const eff = computeEffectiveWeapon(w, attacker, defender, 'shooting', startModelsB, options);
+      if (eff.outOfRange) {
+        if (!oneWayBlockedReason) oneWayBlockedReason = eff.outOfRangeReason || 'Out of range';
+        if (eff.blockedByBlast) oneWayBlockedByBlast = true;
+        continue;
+      }
+      oneWayFiredAny = true;
       const res = resolveWeaponInstance(eff, stateB, rng, true);
       const hazardSlain = res.hazardFails > 0
         ? applyHazardousSelfCasualties(attacker, stateA, effDefA, res.hazardFails, rng)
         : 0;
+      const pbSelfDmg = (res.pointBlankSelfMw > 0 && aliveA() > 0)
+        ? applyMortalWoundsToState(res.pointBlankSelfMw, stateA, effDefA, rng, false).totalDamageApplied
+        : 0;
       const ev = makeLiveWeaponEvent(1, 'shooting', 'A', attacker, defender, eff, res, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB);
+      if (eff.blastOverrideSource) ev.modifiers.unshift(`💥 ${eff.blastOverrideSource.toUpperCase()} ([BLAST] OK)`);
+      if (eff.ignoreEngagedHitPenalty && eff.ignoreEngagedHitPenaltySource && eff.ignoreEngagedHitPenaltySource !== 'Close-Quarters') {
+        ev.modifiers.unshift(`🎯 NO ENGAGED -1 HIT (${eff.ignoreEngagedHitPenaltySource.toUpperCase()})`);
+      }
       if (hazardSlain > 0) ev.modifiers.push(`⚠ ${hazardSlain} HAZARD SLAIN`);
+      if (pbSelfDmg > 0) ev.modifiers.push(`💥 ${pbSelfDmg} SELF MW`);
       events.push(ev);
+    }
+    if (!oneWayFiredAny && oneWayBlockedReason && shootWeapons.length > 0) {
+      events.push(makeSpecialDuelEvent(
+        1, 'shooting', 'A', attacker, defender,
+        `🚫 Shooting Blocked — ${oneWayBlockedReason}`,
+        [oneWayBlockedByBlast ? '🚫 [BLAST] BLOCKED' : (/lone operative/i.test(oneWayBlockedReason) ? '👁️ LONE OPERATIVE' : '🚫 BLOCKED')],
+        [], 0, 0,
+        stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
+      ));
     }
 
     // Optional Charge event in Shoot -> Fight (only if BOTH attacker & defender still have surviving models!)
@@ -6698,6 +6968,8 @@
     rollLiveTimeline,
     scaleWeaponCountForSurvivors,
     allocateWeaponsForSurvivors,
+    extractEngagedShootingOverride,
+    getEngagedShootingPermission,
     filterEngagedShootingWeapons,
     findLeaderRule,
     canLeaderLeadUnit,

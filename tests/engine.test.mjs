@@ -4745,4 +4745,133 @@ test('56. v4.7.0 58/58 Flagship Live Weapon Profile Sync, Battle Forge Errata Dr
   assert.ok(impSnap.armies[0].entries[0].savedModels === 5 && impSnap.armies[0].entries[0].savedBasePts > 0, 'Imported armies must stamp savedModels & savedBasePts for future MFM errata tracking');
 });
 
+test('57. v4.7.4 Engagement Range [BLAST] Lockout & Special-Ability Exceptions (Line-breaker, Siege Shield, Close-quarters Warfare, Point-Blank Barrage)', () => {
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const findUnit = (id) => fullRoster.find((u) => u.id === id);
+  const intercessors = clone(findUnit('sm-intercessor-squad'));
+  const redemptor = clone(findUnit('sm-redemptor-dreadnought'));
+  const macroPlasma = redemptor.weapons.find((w) => /macro plasma/i.test(w.name) && (w.abilities || []).some((a) => a.id === 'BLAST'));
+  const gatling = redemptor.weapons.find((w) => /onslaught gatling/i.test(w.name));
+  assert.ok(macroPlasma && gatling, 'Redemptor must have a [BLAST] weapon and a non-[BLAST] gun for Engagement Range checks');
+
+  // 1. Standard VEHICLE in Engagement Range (via engaged:true AND via combatDistance:1): [BLAST] is strictly blocked, non-Blast shoots at -1 Hit!
+  for (const engOpts of [{ attacker: { engaged: true, movedLe3: true } }, { combatDistance: 1, attacker: { movedLe3: true } }]) {
+    const effBlast = ENGINE.computeEffectiveWeapon(macroPlasma, redemptor, intercessors, 'shooting', 10, engOpts);
+    assert.equal(effBlast.blockedByEngaged, true, 'Standard [BLAST] weapon must be blocked in Engagement Range');
+    assert.equal(effBlast.blockedByBlast, true, 'Standard [BLAST] block must set blockedByBlast=true');
+    assert.equal(effBlast.outOfRange, true, 'Blocked [BLAST] weapon must set outOfRange=true for 0 attacks');
+    assert.equal(effBlast.weaponCount, 0, 'Blocked [BLAST] weapon must have weaponCount=0');
+    assert.equal(effBlast.analytical.attacks, 0, 'Blocked [BLAST] weapon must produce 0 expected attacks');
+    assert.match(effBlast.outOfRangeReason, /\[BLAST\].*Engagement Range/i, 'Blocked [BLAST] weapon must cite 11th Ed Engagement Range rule');
+
+    const effGat = ENGINE.computeEffectiveWeapon(gatling, redemptor, intercessors, 'shooting', 10, engOpts);
+    assert.equal(effGat.blockedByEngaged, false, 'VEHICLE non-[BLAST] gun must remain legal in Engagement Range');
+    assert.equal(effGat.netHitMod, -1, 'VEHICLE non-[BLAST] gun must suffer -1 Hit in Engagement Range (and lose Heavy)');
+  }
+
+  // 2. Single-phase simulateCombat() enforces 0 shooting damage when ONLY [BLAST] weapons are active in Engagement Range
+  const redBlastOnly = clone(redemptor);
+  redBlastOnly.weapons.forEach((w) => { w.active = (w.id === macroPlasma.id); });
+  const simBlastBlocked = ENGINE.simulateCombat({
+    attacker: redBlastOnly,
+    defender: intercessors,
+    mode: 'shooting',
+    options: { attacker: { engaged: true }, defender: { models: 10 } },
+    trials: 200,
+    seed: 5701
+  });
+  assert.equal(simBlastBlocked.summary.meanDmg, 0, 'Single-phase Shooting must deal 0 damage when only [BLAST] weapons are active in Engagement Range');
+
+  // 3. Leman Russ Demolisher (Line-breaker): Demolisher battle cannon [BLAST] IS allowed with NO -1 Hit, Heavy bolter has NO -1 Hit, sponson Plasma cannon [BLAST] stays BLOCKED!
+  const demolisher = clone(fullRoster.find((u) => /^Leman Russ Demolisher$/i.test(u.name)));
+  assert.ok(demolisher, 'Leman Russ Demolisher must exist in roster');
+  const demoCannon = demolisher.weapons.find((w) => /demolisher battle cannon/i.test(w.name));
+  const demoPlasma = demolisher.weapons.find((w) => /plasma cannon/i.test(w.name));
+  const demoBolter = demolisher.weapons.find((w) => /heavy bolter/i.test(w.name));
+  assert.ok(demoCannon && demoPlasma && demoBolter, 'Demolisher must have Demolisher battle cannon, Plasma cannon, and Heavy bolter');
+
+  const effDemoCanon = ENGINE.computeEffectiveWeapon(demoCannon, demolisher, intercessors, 'shooting', 10, { attacker: { engaged: true } });
+  assert.equal(effDemoCanon.blockedByEngaged, false, 'Line-breaker must allow Demolisher battle cannon [BLAST] in Engagement Range');
+  assert.equal(effDemoCanon.blastOverrideSource, 'Line-breaker', 'Must report Line-breaker as the Blast override source');
+  assert.equal(effDemoCanon.netHitMod, 0, 'Line-breaker must remove the Engaged -1 Hit penalty');
+  assert.ok(effDemoCanon.analytical.attacks > 0, 'Demolisher battle cannon must fire attacks in Engagement Range');
+
+  const effDemoPlasma = ENGINE.computeEffectiveWeapon(demoPlasma, demolisher, intercessors, 'shooting', 10, { attacker: { engaged: true } });
+  assert.equal(effDemoPlasma.blockedByBlast, true, 'Line-breaker only applies to Demolisher battle cannon — sponson Plasma cannon [BLAST] must remain blocked!');
+
+  const effDemoBolter = ENGINE.computeEffectiveWeapon(demoBolter, demolisher, intercessors, 'shooting', 10, { attacker: { engaged: true } });
+  assert.equal(effDemoBolter.blockedByEngaged, false);
+  assert.equal(effDemoBolter.netHitMod, 0, 'Line-breaker waives Engaged -1 Hit for ALL ranged attacks on the Demolisher');
+
+  // 4. Chaos Vindicator (Siege Shield): Demolisher cannon [BLAST] allowed with NO -1 Hit; Havoc launcher [BLAST] stays blocked!
+  const vindicator = clone(fullRoster.find((u) => /^Chaos Vindicator$/i.test(u.name)));
+  assert.ok(vindicator, 'Chaos Vindicator must exist in roster');
+  const vindDemo = vindicator.weapons.find((w) => /demolisher cannon/i.test(w.name));
+  const vindHavoc = vindicator.weapons.find((w) => /havoc launcher/i.test(w.name));
+  const effVindDemo = ENGINE.computeEffectiveWeapon(vindDemo, vindicator, intercessors, 'shooting', 10, { attacker: { engaged: true } });
+  assert.equal(effVindDemo.blockedByEngaged, false, 'Siege Shield must allow Chaos Vindicator Demolisher cannon [BLAST] in Engagement Range');
+  assert.equal(effVindDemo.blastOverrideSource, 'Siege Shield');
+  assert.equal(effVindDemo.netHitMod, 0, 'Siege Shield must waive Engaged -1 Hit penalty');
+  const effVindHavoc = ENGINE.computeEffectiveWeapon(vindHavoc, vindicator, intercessors, 'shooting', 10, { attacker: { engaged: true } });
+  assert.equal(effVindHavoc.blockedByBlast, true, 'Siege Shield must NOT unlock Havoc launcher [BLAST] in Engagement Range');
+
+  // 5. Hellhammer (Close-quarters Warfare): No Engaged -1 Hit on non-Blast guns, but [BLAST] guns still blocked!
+  const hellhammer = clone(fullRoster.find((u) => /^Hellhammer$/i.test(u.name)));
+  assert.ok(hellhammer, 'Hellhammer must exist in roster');
+  const hhCannon = hellhammer.weapons.find((w) => /hellhammer cannon/i.test(w.name));
+  const hhLas = hellhammer.weapons.find((w) => /lascannon/i.test(w.name));
+  assert.equal(ENGINE.computeEffectiveWeapon(hhCannon, hellhammer, intercessors, 'shooting', 10, { attacker: { engaged: true } }).blockedByBlast, true, 'Hellhammer Close-quarters Warfare waives -1 Hit ONLY and must keep [BLAST] blocked');
+  assert.equal(ENGINE.computeEffectiveWeapon(hhLas, hellhammer, intercessors, 'shooting', 10, { attacker: { engaged: true } }).netHitMod, 0, 'Hellhammer Close-quarters Warfare must waive Engaged -1 Hit on non-Blast guns');
+
+  // 6. Stratagem overrides (Imperial Knights POINT-BLANK BARRAGE & Siege Regiment CALLOUS SACRIFICE) + Battle-shock lockout!
+  const pbStrat = CODEX.DETACHMENTS.flatMap((d) => d.stratagems || []).find((s) => s.id === 'st-01145-point-blank-barrage');
+  const csStrat = CODEX.DETACHMENTS.flatMap((d) => d.stratagems || []).find((s) => s.id === 'st-01010-callous-sacrifice');
+  assert.ok(pbStrat && pbStrat.combatEffect && pbStrat.combatEffect.allowBlastInEngagement, 'POINT-BLANK BARRAGE must carry live allowBlastInEngagement combatEffect');
+  assert.ok(csStrat && csStrat.combatEffect && csStrat.combatEffect.ignoreEngagementForShooting, 'CALLOUS SACRIFICE must carry live ignoreEngagementForShooting combatEffect');
+
+  const effWithPb = ENGINE.computeEffectiveWeapon(macroPlasma, redemptor, intercessors, 'shooting', 10, {
+    attacker: { engaged: true, stratagems: [pbStrat] }
+  });
+  assert.equal(effWithPb.blockedByEngaged, false, 'POINT-BLANK BARRAGE must unlock [BLAST] in Engagement Range');
+  assert.equal(effWithPb.netHitMod, 0, 'POINT-BLANK BARRAGE must waive Engaged -1 Hit');
+  assert.equal(effWithPb.blastSelfMwOn1, true, 'POINT-BLANK BARRAGE must arm Hit-1 self MW hazard');
+
+  const effPbShocked = ENGINE.computeEffectiveWeapon(macroPlasma, redemptor, intercessors, 'shooting', 10, {
+    attacker: { engaged: true, battleShocked: true, stratagems: [pbStrat] }
+  });
+  assert.equal(effPbShocked.blockedByBlast, true, 'Battle-shocked unit cannot use POINT-BLANK BARRAGE to unlock [BLAST] in Engagement Range');
+
+  // 7. Full Duel & Single-Phase Shooting Live Timelines log explicit [BLAST] Blocked event & fire Demolisher Line-breaker in melee!
+  const tlBlocked = ENGINE.rollLiveTimeline({
+    attacker: redBlastOnly,
+    defender: intercessors,
+    mode: 'duel',
+    options: { attacker: { engaged: true }, defender: { models: 10 }, maxRounds: 1 },
+    seed: 5702
+  });
+  assert.ok(tlBlocked.events.some((e) => e.phase === 'shooting' && /\[BLAST\]/i.test(e.weaponName) && /Blocked/i.test(e.weaponName)), 'Full Duel must log an explicit Shooting Blocked [BLAST] event when all ranged weapons are locked in Engagement Range');
+
+  const tlOneWayBlocked = ENGINE.rollLiveTimeline({
+    attacker: redBlastOnly,
+    defender: intercessors,
+    mode: 'shooting',
+    options: { attacker: { engaged: true }, defender: { models: 10 } }
+  });
+  assert.ok(tlOneWayBlocked.events.some((e) => e.phase === 'shooting' && /\[BLAST\]/i.test(e.weaponName) && /Blocked/i.test(e.weaponName)), 'One-way Shooting timeline must also log an explicit Shooting Blocked [BLAST] event in Engagement Range');
+
+  const demoOnly = clone(demolisher);
+  demoOnly.weapons.forEach((w) => { w.active = (w.id === demoCannon.id || w.phase === 'fighting'); });
+  const tlDemo = ENGINE.rollLiveTimeline({
+    attacker: demoOnly,
+    defender: intercessors,
+    mode: 'duel',
+    options: { attacker: { engaged: true }, defender: { models: 10 }, maxRounds: 1 },
+    seed: 5703
+  });
+  const demoEv = tlDemo.events.find((e) => e.phase === 'shooting' && /demolisher battle cannon/i.test(e.weaponName));
+  assert.ok(demoEv && demoEv.modifiers.some((m) => /LINE-BREAKER/i.test(m)), 'Full Duel must fire Leman Russ Demolisher battle cannon in Engagement Range and tag LINE-BREAKER');
+  assert.ok(!demoEv.modifiers.includes('ENGAGED -1 HIT'), 'Leman Russ Demolisher must not receive ENGAGED -1 HIT modifier tag');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);
