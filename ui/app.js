@@ -175,6 +175,13 @@
     return chips.join('');
   }
 
+  function renderUnitErrataBadgeHTML(unit) {
+    if (!LIVE_ERRATA || !LIVE_ERRATA.UNIT_ERRATA_MAP || !unit || !unit.id) return '';
+    const rec = LIVE_ERRATA.UNIT_ERRATA_MAP[unit.id];
+    if (!rec) return '';
+    return `<button type="button" class="unit-errata-pill" data-open-unit-errata="${esc(unit.id)}" title="Updated ${esc(rec.date || '')}: ${esc(rec.summary || 'Errata updated')} — Click to inspect diff">📡 Errata</button>`;
+  }
+
   function renderUnitPriceBadgeHTML(unit, modelsOverride) {
     if (!PRICES || !unit) return '';
     const info = PRICES.getUnitPrice(unit, modelsOverride || unit.models || 1);
@@ -4384,6 +4391,7 @@
             <span class="faction-badge" style="background:${fCol}">${esc(u.faction)}</span>
             ${u.pts ? `<span class="edition-pill" style="font-size:10.5px;">${u.pts} PTS</span>` : ''}
             ${renderUnitPriceBadgeHTML(u, u.models)}
+            ${renderUnitErrataBadgeHTML(u)}
             <span class="source-tag">${esc(u.editionTag || '11th Ed')}</span>
             ${u.isCustomUpdated ? `<span class="updated-badge">Updated ${esc(u.lastUpdated || '')}</span>` : ''}
           </div>
@@ -4859,6 +4867,7 @@
             <span class="faction-badge" style="background:${fCol}">${esc(u.faction)}</span>
             ${u.pts ? `<span class="edition-pill" style="font-size:10.5px;">${u.pts} PTS</span>` : ''}
             ${renderUnitPriceBadgeHTML(u, o.models)}
+            ${renderUnitErrataBadgeHTML(u)}
             <span class="source-tag">${esc(u.editionTag || '11th Ed')}</span>
             ${u.isCustomUpdated ? `<span class="updated-badge">Updated ${esc(u.lastUpdated || '')}</span>` : ''}
           </div>
@@ -6620,7 +6629,7 @@
           <span class="bf-pts-badge" style="background:var(--success-soft);color:var(--success);border:1px solid rgba(34,197,94,0.4);">Synced: ${esc(loadedDate)}</span>
         </div>
         <div style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:9px;">
-          GitHub Actions automatically checks <strong>Warhammer Community Official Downloads</strong> &amp; <strong>wahapedia.ru/wh40k11ed</strong> <strong>every 6 hours</strong>, compiles new Balance Dataslates, statline erratas, MFM points, detachments (1–3 DP), stratagems, enhancements &amp; leaders, runs all 55 verification suites, and publishes live to phone &amp; desktop.
+          GitHub Actions automatically checks <strong>Warhammer Community Official Downloads</strong> &amp; <strong>wahapedia.ru/wh40k11ed</strong> <strong>every 6 hours</strong>, compiles new Balance Dataslates, statline &amp; weapon erratas, MFM points, detachments (1–3 DP), stratagems, enhancements &amp; leaders, runs all 56 verification suites, and publishes live to phone &amp; desktop.
           <div style="margin-top:4px;font-family:var(--font-mono);font-size:11px;color:var(--fg);">
             Loaded: <strong>${state.catalog.length.toLocaleString()}</strong> units · <strong>${detCount}</strong> detachments · <strong>${stratCount.toLocaleString()}</strong> stratagems · <strong>${gwCount}</strong> GW PDFs (${esc(gwDate)}) · Stamp: ${esc(loadedTs)}
           </div>
@@ -6785,7 +6794,7 @@
   // =========================================================================
   // 14. OFFICIAL 11TH EDITION RULES, LIVE GW ERRATA FEED & DAY-0 OVERRIDES
   // =========================================================================
-  function renderLiveErrataTabHTML(query) {
+  function renderLiveErrataTabHTML(query, focusUnitId) {
     const q = (query || '').trim().toLowerCase();
     const le = LIVE_ERRATA || {};
     const gwDocs = Array.isArray(le.OFFICIAL_DOWNLOADS) ? le.OFFICIAL_DOWNLOADS : [];
@@ -6794,17 +6803,23 @@
     const wahaTs = le.WAHAPEDIA_TIMESTAMP || (DATA && DATA.WAHAPEDIA_TIMESTAMP) || wahaDate;
     const gwDate = le.LATEST_GW_DATE || wahaDate;
     const mfmVer = le.MFM_VERSION || 'v1.4';
+    const mdInfo = le.MISSION_DECK || {};
     const metaInfo = window.W40K_META_STATS || {};
     const metaDate = metaInfo.LATEST_EVENT_DATE || metaInfo.LAST_GAME_DATE || 'Synced Daily';
     const priceDate = (PRICES && PRICES.LAST_UPDATED_DATE) || 'Synced Daily';
     const activeRules = (ENGINE && ENGINE.getActiveCoreRuleOverrides) ? ENGINE.getActiveCoreRuleOverrides() : {};
     const defRules = (ENGINE && ENGINE.DEFAULT_CORE_RULE_OVERRIDES) || {};
     const overrideCnt = (ENGINE && ENGINE.countActiveRuleOverrides) ? ENGINE.countActiveRuleOverrides() : 0;
+    const focusRec = (focusUnitId && le.UNIT_ERRATA_MAP) ? le.UNIT_ERRATA_MAP[focusUnitId] : null;
 
     const filteredDocs = gwDocs.filter((d) => !q || (d.title || '').toLowerCase().includes(q) || (d.category || '').toLowerCase().includes(q) || (d.version || '').toLowerCase().includes(q));
 
     const renderDiffEntry = (entry) => {
       const chips = [];
+      if (entry.missionDeckUpdate) {
+        const md = entry.missionDeckUpdate;
+        chips.push(`<a class="errata-chip gw" href="${esc(md.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">🃏 ${esc(md.name)} Updated (${md.secondaryCards} cards · ${esc(md.newHash)}) ↗</a>`);
+      }
       for (const gd of (entry.gwDocUpdates || []).slice(0, 6)) {
         chips.push(`<a class="errata-chip gw" href="${esc(gd.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">📄 ${esc(gd.title)} (${esc(gd.newDate)}) ↗</a>`);
       }
@@ -6816,6 +6831,10 @@
       for (const sc of (entry.statChanges || []).slice(0, 12)) {
         chips.push(`<span class="errata-chip stat" title="${esc(sc.faction)}">${esc(sc.name)}: ${esc((sc.changes || []).join(', '))}</span>`);
       }
+      for (const wc of (entry.weaponChanges || []).slice(0, 12)) {
+        const detail = (wc.changes && wc.changes.length) ? wc.changes.join(' · ') : 'Weapon profile updated';
+        chips.push(`<span class="errata-chip stat" title="${esc(wc.faction)}">🔫 ${esc(wc.name)} — ${esc(detail)}</span>`);
+      }
       for (const au of (entry.addedUnits || []).slice(0, 6)) {
         chips.push(`<span class="errata-chip buff">+ Unit: ${esc(au.name)} (${au.pts} pts)</span>`);
       }
@@ -6825,21 +6844,30 @@
       for (const us of (entry.updatedStratagems || []).slice(0, 6)) {
         chips.push(`<span class="errata-chip stat">⚡ Strat: ${esc(us.name)} (${esc(us.faction)})</span>`);
       }
-      if (!chips.length && entry.weaponChanges && entry.weaponChanges.length) {
-        for (const wc of entry.weaponChanges.slice(0, 8)) {
-          chips.push(`<span class="errata-chip stat">🔫 ${esc(wc.name)} (${esc(wc.faction)})</span>`);
-        }
-      }
       return `
         <div class="errata-diff-entry">
           <div class="errata-diff-top">
             <strong>📅 ${esc(entry.date || 'Synced')} · ${esc(entry.summary || 'Compendium Verified')}</strong>
             <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted);">Stamp: ${esc(entry.wahapediaTimestamp || '')}</span>
           </div>
-          ${chips.length ? `<div class="errata-diff-chips">${chips.join('')}</div>` : `<div style="font-size:11.5px;color:var(--muted);">All ${state.catalog.length.toLocaleString()} datasheets, points, stratagems &amp; official GW PDFs verified against latest upstream release.</div>`}
+          ${chips.length ? `<div class="errata-diff-chips">${chips.join('')}</div>` : `<div style="font-size:11.5px;color:var(--muted);">All ${state.catalog.length.toLocaleString()} datasheets, points, weapons, stratagems &amp; official GW PDFs verified against latest upstream release.</div>`}
         </div>
       `;
     };
+
+    const spotlightHtml = focusRec ? `
+      <div class="errata-spotlight-card">
+        <div class="errata-section-head">
+          <strong>📡 Unit Errata Spotlight: ${esc(focusRec.name)} <span style="font-weight:600;color:var(--muted);">(${esc(focusRec.faction)})</span></strong>
+          <span class="edition-pill" style="font-size:10px;">Synced ${esc(focusRec.date || wahaDate)}</span>
+        </div>
+        <div class="errata-diff-chips">
+          ${focusRec.ptsDelta ? `<span class="errata-chip ${focusRec.ptsDelta < 0 ? 'buff' : 'nerf'}">Pts: ${focusRec.ptsFrom}→${focusRec.ptsTo} (${focusRec.ptsDelta > 0 ? `+${focusRec.ptsDelta}` : focusRec.ptsDelta})</span>` : ''}
+          ${(focusRec.statChanges || []).map((c) => `<span class="errata-chip stat">📊 ${esc(c)}</span>`).join('')}
+          ${(focusRec.weaponChanges || []).map((w) => `<span class="errata-chip stat">🔫 ${esc(w)}</span>`).join('')}
+        </div>
+      </div>
+    ` : '';
 
     const dialRow = (key, title, hint, options) => {
       const curVal = String(activeRules[key]);
@@ -6860,6 +6888,7 @@
 
     return `
       <div class="errata-live-wrap">
+        ${spotlightHtml}
         <div class="errata-status-grid">
           <div class="errata-stat-card accent-gold">
             <span class="errata-stat-label">🟢 Official GW PDFs</span>
@@ -6869,17 +6898,17 @@
           <div class="errata-stat-card">
             <span class="errata-stat-label">🟢 Wahapedia 11th Ed</span>
             <span class="errata-stat-val">${esc(wahaDate)}</span>
-            <span class="errata-stat-sub">${state.catalog.length.toLocaleString()} units · ${(CODEX && CODEX.DETACHMENTS ? CODEX.DETACHMENTS.length : 0)} dets · ${(CODEX && CODEX.TOTAL_STRATAGEMS ? CODEX.TOTAL_STRATAGEMS.toLocaleString() : 0)} strats</span>
+            <span class="errata-stat-sub">${state.catalog.length.toLocaleString()} units (58/58 flagships) · ${(CODEX && CODEX.DETACHMENTS ? CODEX.DETACHMENTS.length : 0)} dets</span>
           </div>
           <div class="errata-stat-card accent-sky">
-            <span class="errata-stat-label">📊 40kstats GT Meta</span>
+            <span class="errata-stat-label">🃏 Mission Deck 26–27</span>
+            <span class="errata-stat-val">${mdInfo.secondaryCards || 18} Sec · ${mdInfo.primaryMissions || 25} Prim</span>
+            <span class="errata-stat-sub">Hash: ${esc(mdInfo.contentHash || 'verified')} · Auto-monitored</span>
+          </div>
+          <div class="errata-stat-card accent-sky">
+            <span class="errata-stat-label">📊 Meta &amp; 💵 Prices</span>
             <span class="errata-stat-val">${esc(metaDate)}</span>
-            <span class="errata-stat-sub">Auto-synced daily via GitHub Actions</span>
-          </div>
-          <div class="errata-stat-card accent-sky">
-            <span class="errata-stat-label">💵 ThriftHammer USD</span>
-            <span class="errata-stat-val">${esc(priceDate)}</span>
-            <span class="errata-stat-sub">Live US retail &amp; MSRP deals</span>
+            <span class="errata-stat-sub">40kstats GT · ThriftHammer (${esc(priceDate)})</span>
           </div>
         </div>
 
@@ -6978,9 +7007,11 @@
       ? RULES.explainUnitRuleTag(unitRuleInfo.tag, unitRuleInfo.kind || 'core', CODEX)
       : null;
 
+    const focusUnitId = (unitRuleInfo && unitRuleInfo.focusUnitId) || null;
+
     const renderList = (query, filter) => {
       if (filter === 'live') {
-        return renderLiveErrataTabHTML(query);
+        return renderLiveErrataTabHTML(query, focusUnitId);
       }
       const q = (query || '').trim().toLowerCase();
       if (filter === 'core') {
@@ -7629,6 +7660,7 @@
     'w40k_11th_datasheets_v1',
     'w40k_11th_custom_enhancements_v1',
     'w40k_11th_errata_overrides_v1',
+    'w40k_11th_errata_ack_v1',
     'w40k_11th_arena_biome_v1',
     'w40k_11th_theme',
     'w40k_11th_ui_mode',
@@ -7660,7 +7692,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.6.0',
+      appVersion: '4.7.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -8881,6 +8913,15 @@
     const btnGuide = document.getElementById('btnBeginnerGuide');
     if (btnGuide) btnGuide.addEventListener('click', () => openBeginnerGuideModal('dice'));
     document.addEventListener('click', (e) => {
+      const unitErrBtn = e.target.closest('[data-open-unit-errata]');
+      if (unitErrBtn) {
+        openRulesModal(null, { tab: 'live', focusUnitId: unitErrBtn.dataset.openUnitErrata });
+        return;
+      }
+      if (e.target.closest('[data-open-live-errata]')) {
+        openRulesModal(null, { tab: 'live' });
+        return;
+      }
       const tourBtn = e.target.closest('[data-start-tour]');
       if (tourBtn) {
         startNewcomerTour(0);

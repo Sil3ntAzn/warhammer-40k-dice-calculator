@@ -23,9 +23,85 @@
   'use strict';
 
   const ARMIES_STORAGE_KEY = 'w40k_11th_battle_forge_armies_v1';
+  const ERRATA_ACK_KEY = 'w40k_11th_errata_ack_v1';
   const SM_CHAPTERS = new Set(['Blood Angels', 'Dark Angels', 'Space Wolves', 'Black Templars', 'Deathwatch']);
   const IMPERIUM_ALLIES = new Set(['Imperial Agents', 'Imperial Knights', 'Adeptus Titanicus']);
   const CHAOS_ALLIES = new Set(['Chaos Daemons', 'Chaos Knights']);
+
+  function getUnitErrataEntry(unitId, liveErrata) {
+    const le = liveErrata || (typeof window !== 'undefined' ? window.W40K_LIVE_ERRATA : null);
+    if (!le || !le.UNIT_ERRATA_MAP || !unitId) return null;
+    return le.UNIT_ERRATA_MAP[unitId] || null;
+  }
+
+  function detectArmyErrataDrift(army, catMap, codex, liveErrata) {
+    const le = liveErrata || (typeof window !== 'undefined' ? window.W40K_LIVE_ERRATA : null);
+    const entries = Array.isArray(army && army.entries) ? army.entries : [];
+    const stamp = (le && (le.WAHAPEDIA_TIMESTAMP || le.WAHAPEDIA_DATE)) || '';
+    const date = (le && le.WAHAPEDIA_DATE) || '';
+    const selectedDets = getSelectedDetachments(army, codex);
+    const bs = BATTLE_SIZES.find((b) => b.id === (army && army.battleSize)) || BATTLE_SIZES[1];
+    const affected = [];
+    const seenUid = new Set();
+    let totalPts = 0;
+    let netPtsDelta = 0;
+    for (const e of entries) {
+      const u = catMap && catMap.get(e.unitId);
+      if (!u) continue;
+      const curPts = computeEntryPoints(e, u, codex, selectedDets);
+      totalPts += curPts;
+      const errRec = getUnitErrataEntry(u.id, le);
+      const savedPtsNum = Number(e.savedPts);
+      const hasSavedDelta = Number.isFinite(savedPtsNum) && savedPtsNum > 0 && savedPtsNum !== curPts;
+      const ptsDelta = hasSavedDelta ? (curPts - savedPtsNum) : (errRec && errRec.ptsDelta ? errRec.ptsDelta : 0);
+      if (ptsDelta) netPtsDelta += ptsDelta;
+      if ((errRec || hasSavedDelta) && !seenUid.has(u.id)) {
+        seenUid.add(u.id);
+        affected.push({
+          entryId: e.entryId,
+          unitId: u.id,
+          name: u.name,
+          faction: u.faction,
+          ptsFrom: hasSavedDelta ? savedPtsNum : (errRec && errRec.ptsFrom),
+          ptsTo: hasSavedDelta ? curPts : (errRec && errRec.ptsTo),
+          ptsDelta,
+          statChanges: (errRec && errRec.statChanges) ? errRec.statChanges : [],
+          weaponChanges: (errRec && errRec.weaponChanges) ? errRec.weaponChanges : [],
+          summary: hasSavedDelta && !errRec
+            ? `Pts ${savedPtsNum}→${curPts} (${ptsDelta > 0 ? '+' : ''}${ptsDelta})`
+            : ((errRec && errRec.summary) || 'Updated in latest sync')
+        });
+      }
+    }
+    return {
+      stamp,
+      date,
+      affectedUnits: affected,
+      netPtsDelta,
+      totalPts,
+      limitPts: bs.limit,
+      overBudgetAfterErrata: totalPts > bs.limit && affected.length > 0
+    };
+  }
+
+  function isArmyErrataAcked(armyId, stamp) {
+    if (!armyId || !stamp) return false;
+    try {
+      const map = JSON.parse(localStorage.getItem(ERRATA_ACK_KEY) || '{}');
+      return map && map[armyId] === stamp;
+    } catch {
+      return false;
+    }
+  }
+
+  function ackArmyErrata(armyId, stamp) {
+    if (!armyId || !stamp) return;
+    try {
+      const map = JSON.parse(localStorage.getItem(ERRATA_ACK_KEY) || '{}');
+      map[armyId] = stamp;
+      localStorage.setItem(ERRATA_ACK_KEY, JSON.stringify(map));
+    } catch { /* ignore */ }
+  }
 
   const BATTLE_SIZES = [
     { id: 'incursion', label: 'Incursion', limit: 1000, dpLimit: 2, enhLimit: 3 },
@@ -3172,6 +3248,20 @@
           }
           return;
         }
+        if (e.target.closest('#btnBfDismissErrata')) {
+          const btn = e.target.closest('#btnBfDismissErrata');
+          const stamp = btn.dataset.errataStamp || '';
+          const selectedDetsNow = getSelectedDetachments(army, this.CODEX);
+          army.entries.forEach((en) => {
+            const uu = catMap.get(en.unitId);
+            if (uu) en.savedPts = computeEntryPoints(en, uu, this.CODEX, selectedDetsNow);
+          });
+          this._saveArmies();
+          ackArmyErrata(army.id, stamp);
+          this.render();
+          this.onToast('✓ Errata changes acknowledged for this army roster');
+          return;
+        }
         if (e.target.closest('#btnBfMarkAllPainted')) {
           const allReady = army.entries.length > 0 && army.entries.every((x) => x.paintStatus === 'battle-ready');
           const nextSt = allReady ? 'unbuilt' : 'battle-ready';
@@ -3880,6 +3970,10 @@
             <div class="bf-cat-info">
               <div class="bf-cat-name">
                 <span>${esc(u.name)}</span>
+                ${(() => {
+                  const er = getUnitErrataEntry(u.id);
+                  return er ? `<button type="button" class="unit-errata-pill" data-open-unit-errata="${esc(u.id)}" title="Updated ${esc(er.date)}: ${esc(er.summary)} — Click to inspect diff">📡 Errata</button>` : '';
+                })()}
                 ${inArmy ? `<span class="bf-qty-pill ${qtyCls}" title="In roster: ${inArmy} of max ${copyInfo.max}">×${inArmy}/${copyInfo.max}</span>` : ''}
                 ${u.firingDeck ? `<span class="fd-badge" style="font-size:9.5px;padding:1px 6px;" title="Official 11th Ed Firing Deck ${u.firingDeck} (Cap ${u.transportCap || u.firingDeck})">🔥 FD ${u.firingDeck}</span>` : ''}
                 ${catLdrRule ? `<span class="bf-attach-role-tag ${catIsSup ? 'support' : 'leader'}" title="${esc(catLdrRule.coLeadNote || '')}">${catIsSup ? '✚ SUPPORT' : '👑 LEADER'}</span>` : ''}
@@ -4555,6 +4649,10 @@
                       <div class="bf-rc-main">
                         <div class="bf-rc-title-row">
                           <strong class="bf-rc-name">${esc(u.name)}</strong>
+                          ${(() => {
+                            const er = getUnitErrataEntry(u.id);
+                            return er ? `<button type="button" class="unit-errata-pill" data-open-unit-errata="${esc(u.id)}" title="Updated ${esc(er.date)}: ${esc(er.summary)} — Click to inspect diff">📡 Errata</button>` : '';
+                          })()}
                           ${u.faction !== army.faction ? `<span class="bf-chap-pill">${esc(u.faction)}</span>` : ''}
                           ${rcBlGrant && rcBlGrant.active ? `<span class="bf-det-bl-pill" title="Granted BATTLELINE by ${esc(rcBlGrant.detachmentName)} (${esc(rcBlGrant.ruleName)}) — up to 6 units allowed">⚔️ BATTLELINE · ${esc(rcBlGrant.detachmentName)} (Max 6)</span>` : ''}
                           ${e.isWarlord ? `<span class="bf-warlord-pill">👑 WARLORD</span>` : ''}
@@ -5810,6 +5908,36 @@
                   })()}
                   ${(() => {
                     if (!army.entries.length) return '';
+                    const drift = detectArmyErrataDrift(army, this._getCatalogMap(), this.CODEX);
+                    if (!drift.affectedUnits.length || isArmyErrataAcked(army.id, drift.stamp)) return '';
+                    const deltaPill = drift.netPtsDelta
+                      ? `<span class="errata-chip ${drift.netPtsDelta < 0 ? 'buff' : 'nerf'}">${drift.netPtsDelta > 0 ? `+${drift.netPtsDelta}` : drift.netPtsDelta} pts net</span>`
+                      : '';
+                    return `
+                      <div class="bf-errata-banner ${drift.overBudgetAfterErrata ? 'over-cap' : ''}">
+                        <div class="bf-errata-top">
+                          <div class="bf-errata-title">
+                            <strong>📡 Live 11th Ed Errata Updated ${drift.affectedUnits.length} Unit${drift.affectedUnits.length === 1 ? '' : 's'} in This Army (${esc(drift.date || 'Latest Sync')})</strong>
+                            ${deltaPill}
+                            ${drift.overBudgetAfterErrata ? `<span class="errata-chip nerf">⚠️ Now Over ${drift.limitPts.toLocaleString()} pts Cap (${drift.totalPts.toLocaleString()} pts)</span>` : ''}
+                          </div>
+                          <div class="bf-errata-actions">
+                            <button type="button" class="btn btn-xs" data-open-live-errata="1">📡 Full Errata Feed</button>
+                            <button type="button" id="btnBfDismissErrata" class="btn btn-xs btn-primary" data-errata-stamp="${esc(drift.stamp)}">✓ Acknowledge</button>
+                          </div>
+                        </div>
+                        <div class="errata-diff-chips">
+                          ${drift.affectedUnits.map((au) => `
+                            <button type="button" class="errata-chip stat bf-errata-unit-chip" data-open-unit-errata="${esc(au.unitId)}" title="Click to inspect full errata diff for ${esc(au.name)}">
+                              <strong>${esc(au.name)}:</strong> ${esc(au.summary)}
+                            </button>
+                          `).join('')}
+                        </div>
+                      </div>
+                    `;
+                  })()}
+                  ${(() => {
+                    if (!army.entries.length) return '';
                     const prog = computeArmyPaintProgress(army, this._getCatalogMap(), this.CODEX);
                     return `
                       <div class="bf-paint-bar">
@@ -5971,6 +6099,8 @@
     computeCrusadeRank,
     computeCrusadeSummary,
     computeArmyPaintProgress,
+    detectArmyErrataDrift,
+    getUnitErrataEntry,
     compareArmyAgainstMetaList,
     ALLIANCE_ORDER,
     FACTION_ALLIANCE,

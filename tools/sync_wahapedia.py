@@ -299,19 +299,21 @@ try {
   const fsync = rosterMod.FLAGSHIP_SYNC || {};
   const allU = base.map((u) => {
     const up = fsync[u.id] || {};
+    const wpMap = new Map((up.weaponPatches || []).map((p) => [p.id, p]));
+    const wpns = (u.weapons || []).map((w) => wpMap.has(w.id) ? Object.assign({}, w, wpMap.get(w.id)) : w);
     return {
       id: u.id, name: u.name, faction: u.faction,
       pts: up.pts || u.pts || 0,
       stats: Object.assign({}, u.stats || {}, up.stats || {}),
-      wCount: (u.weapons || []).length,
-      wSig: (u.weapons || []).map((w) => [w.name, w.A, w.skill, w.S, w.AP, w.D].join('|')).sort().join(';')
+      wCount: wpns.length,
+      wSig: wpns.map((w) => [w.name, w.A, w.skill === null ? '' : w.skill, w.S, w.AP, w.D].join('|')).sort().join(';')
     };
   }).concat((rosterMod.ROSTER_DATASHEETS || []).map((u) => ({
     id: u.id, name: u.name, faction: u.faction,
     pts: u.pts || 0,
     stats: u.stats || {},
     wCount: (u.weapons || []).length,
-    wSig: (u.weapons || []).map((w) => [w.name, w.A, w.skill, w.S, w.AP, w.D].join('|')).sort().join(';')
+    wSig: (u.weapons || []).map((w) => [w.name, w.A, w.skill === null ? '' : w.skill, w.S, w.AP, w.D].join('|')).sort().join(';')
   })));
   for (const u of allU) out.units[u.id] = u;
 } catch {}
@@ -345,7 +347,7 @@ console.log(JSON.stringify(out));
         return {"units": {}, "detachments": {}, "stratagems": {}, "enhancements": {}, "prevErrata": None}
 
 
-def compute_errata_diff(prev_snap, flagship_base_by_id, flagship_sync, compiled_roster, codex_data, enh_compiled, gw_docs, waha_ts, last_updated, synced_utc):
+def compute_errata_diff(prev_snap, flagship_base_by_id, flagship_sync, flagship_weapon_notes, compiled_roster, codex_data, enh_compiled, gw_docs, waha_ts, last_updated, synced_utc, prev_md_hash="", new_md_hash="", md_meta=None):
     """Compare previous compiled snapshot vs newly synced 11th Ed data and return a structured live errata diff entry."""
     prev_units = (prev_snap or {}).get("units") or {}
     prev_dets = (prev_snap or {}).get("detachments") or {}
@@ -354,24 +356,28 @@ def compute_errata_diff(prev_snap, flagship_base_by_id, flagship_sync, compiled_
     prev_errata = (prev_snap or {}).get("prevErrata") or {}
     prev_gw = {d.get("slug"): d for d in (prev_errata.get("OFFICIAL_DOWNLOADS") or []) if d.get("slug")}
 
+    def _w_field(w, k):
+        v = w.get(k)
+        return "" if v is None else str(v)
+
     new_units = {}
     for fid, base_u in flagship_base_by_id.items():
         up = flagship_sync.get(fid) or {}
         st = dict(base_u.get("stats") or {})
         if up.get("stats"):
             st.update(up["stats"])
+        wp_map = {p["id"]: p for p in (up.get("weaponPatches") or [])}
+        merged_wpns = [dict(w, **wp_map[w["id"]]) if w.get("id") in wp_map else w for w in (base_u.get("weapons") or [])]
+        wsig = ";".join(sorted(f"{_w_field(w,'name')}|{_w_field(w,'A')}|{_w_field(w,'skill')}|{_w_field(w,'S')}|{_w_field(w,'AP')}|{_w_field(w,'D')}" for w in merged_wpns))
         new_units[fid] = {
             "id": fid,
             "name": base_u["name"],
             "faction": base_u["faction"],
             "pts": up.get("pts") or base_u.get("pts") or 0,
             "stats": st,
-            "wSig": base_u.get("wSig") or "",
+            "wSig": wsig,
+            "weaponNotes": flagship_weapon_notes.get(fid) or [],
         }
-    def _w_field(w, k):
-        v = w.get(k)
-        return "" if v is None else str(v)
-
     for u in compiled_roster:
         wsig = ";".join(sorted(f"{_w_field(w,'name')}|{_w_field(w,'A')}|{_w_field(w,'skill')}|{_w_field(w,'S')}|{_w_field(w,'AP')}|{_w_field(w,'D')}" for w in (u.get("weapons") or [])))
         new_units[u["id"]] = {
@@ -381,6 +387,7 @@ def compute_errata_diff(prev_snap, flagship_base_by_id, flagship_sync, compiled_
             "pts": u.get("pts") or 0,
             "stats": u.get("stats") or {},
             "wSig": wsig,
+            "weaponNotes": [],
         }
 
     points_changes = []
@@ -413,7 +420,10 @@ def compute_errata_diff(prev_snap, flagship_base_by_id, flagship_sync, compiled_
             if diffs:
                 stat_changes.append({"id": uid, "name": nu["name"], "faction": nu["faction"], "changes": diffs})
             if pu.get("wSig") and nu.get("wSig") and pu["wSig"] != nu["wSig"]:
-                weapon_changes.append({"id": uid, "name": nu["name"], "faction": nu["faction"]})
+                wc_obj = {"id": uid, "name": nu["name"], "faction": nu["faction"]}
+                if nu.get("weaponNotes"):
+                    wc_obj["changes"] = nu["weaponNotes"][:4]
+                weapon_changes.append(wc_obj)
         for uid, pu in prev_units.items():
             if uid not in new_units:
                 removed_units.append({"id": uid, "name": pu["name"], "faction": pu["faction"]})
@@ -447,11 +457,23 @@ def compute_errata_diff(prev_snap, flagship_base_by_id, flagship_sync, compiled_
             elif pd.get("updated") != d.get("updated") or pd.get("file") != d.get("file"):
                 gw_doc_updates.append({"title": d["title"], "prevDate": pd.get("updated") or "", "newDate": d["updated"], "url": d["url"]})
 
+    mission_deck_update = None
+    if prev_md_hash and new_md_hash and prev_md_hash != new_md_hash:
+        mission_deck_update = {
+            "name": (md_meta or {}).get("name") or "Chapter Approved 2026-27",
+            "prevHash": prev_md_hash,
+            "newHash": new_md_hash,
+            "secondaryCards": (md_meta or {}).get("secondaryCards") or 18,
+            "url": (md_meta or {}).get("sourceUrl") or "https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/",
+        }
+
     points_changes.sort(key=lambda x: (-abs(x["delta"]), x["faction"], x["name"]))
     stat_changes.sort(key=lambda x: (x["faction"], x["name"]))
     weapon_changes.sort(key=lambda x: (x["faction"], x["name"]))
 
     parts = []
+    if mission_deck_update:
+        parts.append("Chapter Approved Mission Deck updated")
     if gw_doc_updates:
         parts.append(f"{len(gw_doc_updates)} GW PDF update{'s' if len(gw_doc_updates) != 1 else ''}")
     if points_changes:
@@ -488,17 +510,63 @@ def compute_errata_diff(prev_snap, flagship_base_by_id, flagship_sync, compiled_
             "stratagems": len(added_strats) + len(updated_strats),
             "enhancements": len(added_enhs),
             "gwDocs": len(gw_doc_updates),
+            "missionDeck": 1 if mission_deck_update else 0,
         },
+        "missionDeckUpdate": mission_deck_update,
         "gwDocUpdates": gw_doc_updates[:20],
         "pointsChanges": points_changes[:45],
         "statChanges": stat_changes[:45],
-        "weaponChanges": weapon_changes[:30],
+        "weaponChanges": weapon_changes[:50],
         "addedUnits": added_units[:30],
         "removedUnits": removed_units[:20],
         "addedDetachments": added_dets[:20],
         "updatedStratagems": (added_strats + updated_strats)[:30],
         "addedEnhancements": added_enhs[:25],
     }
+
+
+def build_unit_errata_index(changelog):
+    """Build O(1) unitId -> latest errata summary map from recent changelog entries so Arena & Battle Forge can show instant Errata badges & saved-army drift alerts."""
+    by_uid = {}
+    for entry in (changelog or [])[:3]:
+        if not entry or not entry.get("hasChanges"):
+            continue
+        edate = entry.get("date") or ""
+        ets = entry.get("wahapediaTimestamp") or edate
+        for pc in (entry.get("pointsChanges") or []):
+            uid = pc.get("id")
+            if not uid:
+                continue
+            rec = by_uid.setdefault(uid, {"id": uid, "name": pc.get("name", ""), "faction": pc.get("faction", ""), "date": edate, "stamp": ets, "statChanges": [], "weaponChanges": []})
+            if "ptsDelta" not in rec:
+                rec["ptsFrom"] = pc.get("from")
+                rec["ptsTo"] = pc.get("to")
+                rec["ptsDelta"] = pc.get("delta")
+        for sc in (entry.get("statChanges") or []):
+            uid = sc.get("id")
+            if not uid:
+                continue
+            rec = by_uid.setdefault(uid, {"id": uid, "name": sc.get("name", ""), "faction": sc.get("faction", ""), "date": edate, "stamp": ets, "statChanges": [], "weaponChanges": []})
+            if not rec["statChanges"]:
+                rec["statChanges"] = list(sc.get("changes") or [])[:6]
+        for wc in (entry.get("weaponChanges") or []):
+            uid = wc.get("id")
+            if not uid:
+                continue
+            rec = by_uid.setdefault(uid, {"id": uid, "name": wc.get("name", ""), "faction": wc.get("faction", ""), "date": edate, "stamp": ets, "statChanges": [], "weaponChanges": []})
+            if not rec["weaponChanges"]:
+                rec["weaponChanges"] = list(wc.get("changes") or ["Weapon profile updated"])[:4]
+    for uid, rec in by_uid.items():
+        bits = []
+        if rec.get("ptsDelta"):
+            d = rec["ptsDelta"]
+            bits.append(f"Pts {rec.get('ptsFrom')}→{rec.get('ptsTo')} ({'+' if d > 0 else ''}{d})")
+        if rec.get("statChanges"):
+            bits.append(", ".join(rec["statChanges"][:3]))
+        if rec.get("weaponChanges"):
+            bits.append(rec["weaponChanges"][0] if len(rec["weaponChanges"]) == 1 else f"{len(rec['weaponChanges'])} weapons updated")
+        rec["summary"] = " · ".join(bits) if bits else "Errata updated"
+    return by_uid
 
 
 def write_live_errata_module(errata_payload):
@@ -606,13 +674,103 @@ FLAGSHIP_WAHA_ALIASES = {
     ("space marines", "eradicatorsquadwithmeltarifles"): "sm-eradicator-squad",
 }
 
+# Non-suppressing mirrors: keep the Wahapedia roster datasheet intact AND mirror live pts/stats/weapons onto our generic quick-duel flagship!
+FLAGSHIP_SYNC_MIRRORS = {
+    ("t'au empire", "crisissunforgebattlesuits"): "tau-crisis-suits",
+}
+
+
+def norm_weapon_match_key(name):
+    s = strip_html(name or "").lower()
+    s = re.sub(r"\s*\([^)]*\)", "", s)
+    s = s.replace("—", " ").replace("–", " ").replace("-", " ")
+    return re.sub(r"[^a-z0-9]+", "", s)
+
+
+def build_flagship_weapon_patches(flagship_weapons, waha_wargear_rows):
+    """Match flagship hand-crafted weapons to live Wahapedia Datasheets_wargear.csv rows and emit compact stat/ability patches."""
+    if not flagship_weapons or not waha_wargear_rows:
+        return [], []
+    waha_by_key = {}
+    for wr in waha_wargear_rows:
+        wn = strip_html(wr.get("name") or "")
+        if not wn:
+            continue
+        rng_raw = strip_html(wr.get("range") or "")
+        w_phase = "fighting" if rng_raw.lower() == "melee" else "shooting"
+        k_exact = (w_phase, re.sub(r"[^a-z0-9]+", "", wn.lower()))
+        k_loose = (w_phase, norm_weapon_match_key(wn))
+        if k_exact not in waha_by_key:
+            waha_by_key[k_exact] = wr
+        if k_loose not in waha_by_key:
+            waha_by_key[k_loose] = wr
+
+    patches = []
+    change_notes = []
+    for fw in flagship_weapons:
+        f_phase = fw.get("phase") or "shooting"
+        fn = fw.get("name") or ""
+        wr = waha_by_key.get((f_phase, re.sub(r"[^a-z0-9]+", "", fn.lower()))) or waha_by_key.get((f_phase, norm_weapon_match_key(fn)))
+        if not wr:
+            continue
+        rng_raw = strip_html(wr.get("range") or "")
+        w_range = "Melee" if f_phase == "fighting" else (rng_raw if rng_raw.endswith('"') else (f'{rng_raw}"' if re.search(r"\d", rng_raw) else fw.get("range", '24"')))
+        w_a = strip_html(wr.get("A") or "").upper() or str(fw.get("A", "1"))
+        sk_raw = strip_html(wr.get("BS_WS") or "")
+        abs_parsed = parse_wargear_abilities(wr.get("description") or "")
+        is_torrent = any(a.get("id") == "TORRENT" for a in abs_parsed)
+        w_skill = None if (is_torrent or sk_raw.upper() in ("N/A", "-", "")) else max(2, min(6, parse_int(sk_raw, fw.get("skill") or 4)))
+        s_raw = strip_html(wr.get("S") or "")
+        w_s = max(1, parse_int(s_raw, fw.get("S") or 4)) if re.search(r"\d", s_raw) else (fw.get("S") or 4)
+        ap_raw = strip_html(wr.get("AP") or "")
+        w_ap = min(0, parse_int(ap_raw, fw.get("AP") or 0)) if re.search(r"\d", ap_raw) else 0
+        w_d = strip_html(wr.get("D") or "").upper() or str(fw.get("D", "1"))
+
+        diffs = []
+        if str(fw.get("A", "")).upper() != w_a:
+            diffs.append(f"A {fw.get('A')}→{w_a}")
+        if fw.get("skill") != w_skill and not (fw.get("skill") is None and w_skill is None):
+            f_sk = "Auto" if fw.get("skill") is None else f"{fw.get('skill')}+"
+            n_sk = "Auto" if w_skill is None else f"{w_skill}+"
+            diffs.append(f"{'WS' if f_phase == 'fighting' else 'BS'} {f_sk}→{n_sk}")
+        if int(fw.get("S") or 0) != w_s:
+            diffs.append(f"S {fw.get('S')}→{w_s}")
+        if int(fw.get("AP") or 0) != w_ap:
+            diffs.append(f"AP {fw.get('AP')}→{w_ap}")
+        if str(fw.get("D", "")).upper() != w_d:
+            diffs.append(f"D {fw.get('D')}→{w_d}")
+        if f_phase == "shooting" and (fw.get("range") or "") != w_range:
+            diffs.append(f"Rng {fw.get('range')}→{w_range}")
+
+        old_ab_sig = json.dumps(sorted(fw.get("abilities") or [], key=lambda x: (x.get("id", ""), str(x.get("value", "")))), sort_keys=True)
+        new_ab_sig = json.dumps(sorted(abs_parsed, key=lambda x: (x.get("id", ""), str(x.get("value", "")))), sort_keys=True)
+        ab_changed = old_ab_sig != new_ab_sig
+
+        if diffs or ab_changed:
+            patch = {
+                "id": fw["id"],
+                "range": w_range,
+                "A": w_a,
+                "skill": w_skill,
+                "S": w_s,
+                "AP": w_ap,
+                "D": w_d,
+                "abilities": abs_parsed,
+            }
+            patches.append(patch)
+            if diffs:
+                change_notes.append(f"{fn}: {', '.join(diffs)}")
+            elif ab_changed:
+                change_notes.append(f"{fn}: weapon abilities updated")
+    return patches, change_notes
+
 
 def load_existing_flagship_units():
-    """Query Node.js to get our 58 hand-verified flagship units so we never duplicate them, while still syncing their live MFM points & statline erratas."""
+    """Query Node.js to get our 58 hand-verified flagship units so we never duplicate them, while still syncing their live MFM points, statline & weapon erratas."""
     cmd = [
         "node", "-e",
         "const d = require('./data/datasheets-11th.js').OFFICIAL_DATASHEETS;"
-        "console.log(JSON.stringify(d.map(u => ({ id: u.id, faction: u.faction, name: u.name, pts: u.pts || 0, models: u.models || 1, stats: u.stats || {}, wSig: (u.weapons || []).map(w => [w.name, w.A, w.skill, w.S, w.AP, w.D].join('|')).sort().join(';') }))));"
+        "console.log(JSON.stringify(d.map(u => ({ id: u.id, faction: u.faction, name: u.name, pts: u.pts || 0, models: u.models || 1, stats: u.stats || {}, weapons: (u.weapons || []).map(w => ({ id: w.id, name: w.name, phase: w.phase, range: w.range, A: w.A, skill: w.skill, S: w.S, AP: w.AP, D: w.D, abilities: w.abilities || [] })), wSig: (u.weapons || []).map(w => [w.name, w.A, w.skill === null ? '' : w.skill, w.S, w.AP, w.D].join('|')).sort().join(';') }))));"
     ]
     out = subprocess.check_output(cmd, cwd=PROJECT_DIR, text=True)
     items = json.loads(out)
@@ -5302,6 +5460,7 @@ def main():
 
     flagship_ids, flagship_fn_map, flagship_models, flagship_base_by_id = load_existing_flagship_units()
     flagship_sync = {}
+    flagship_weapon_notes = {}
 
     # Detect Boarding Actions detachment IDs up front so Boarding Actions 0-pt enhancements never pollute Matched Play!
     ba_det_ids = set()
@@ -5355,10 +5514,13 @@ def main():
             continue
 
         norm_key = (display_faction.lower(), re.sub(r"[^a-z0-9]+", "", name.lower()))
-        if norm_key in flagship_fn_map:
-            # Keep flagship profile hand-crafted weapons while syncing live Wahapedia MFM points,
-            # official statline erratas (M/T/Sv/Inv/W/Ld/OC), AND Core/Faction/Datasheet abilities!
-            fid_match = flagship_fn_map[norm_key]
+        is_direct_flagship = norm_key in flagship_fn_map
+        mirror_fid = FLAGSHIP_SYNC_MIRRORS.get(norm_key)
+        if is_direct_flagship or mirror_fid:
+            # Keep flagship profile hand-crafted while syncing live Wahapedia MFM points,
+            # official statline erratas (M/T/Sv/Inv/W/Ld/OC), matched weapon profile erratas (A/BS/S/AP/D/abilities),
+            # AND Core/Faction/Datasheet abilities!
+            fid_match = flagship_fn_map[norm_key] if is_direct_flagship else mirror_fid
             want_models = flagship_models.get(fid_match, 1)
             tiers_match = parse_cost_tiers(costs_by_ds.get(ds_id, []))
             exact_tier = next((t for t in tiers_match if t["models"] == want_models), None)
@@ -5395,12 +5557,17 @@ def main():
                 }
                 if f_inv and "ranged" in f_inv_descr:
                     live_stats["invRangedOnly"] = True
+            base_fw = (flagship_base_by_id.get(fid_match) or {}).get("weapons") or []
+            wp_patches, wp_notes = build_flagship_weapon_patches(base_fw, wg_by_ds.get(ds_id, []))
             if fid_match not in flagship_sync:
                 fs_obj = {"editionTag": f"11th Ed ({last_updated})"}
                 if live_pts > 0:
                     fs_obj["pts"] = live_pts
                 if live_stats:
                     fs_obj["stats"] = live_stats
+                if wp_patches:
+                    fs_obj["weaponPatches"] = wp_patches
+                    flagship_weapon_notes[fid_match] = wp_notes
                 if flag_core:
                     fs_obj["coreAbilities"] = flag_core
                 if flag_fac:
@@ -5408,7 +5575,8 @@ def main():
                 if extra_ds_abs:
                     fs_obj["extraAbilities"] = extra_ds_abs
                 flagship_sync[fid_match] = fs_obj
-            continue
+            if is_direct_flagship:
+                continue
         if norm_key in seen_fn:
             continue
 
@@ -5536,6 +5704,20 @@ def main():
         "            Object.assign(u.stats, up.stats);\n"
         "            if (keepRangedOnly) u.stats.invRangedOnly = true;\n"
         "          }\n"
+        "          if (up.weaponPatches && up.weaponPatches.length && Array.isArray(u.weapons)) {\n"
+        "            const wpById = new Map(up.weaponPatches.map((p) => [p.id, p]));\n"
+        "            for (const w of u.weapons) {\n"
+        "              const p = wpById.get(w.id);\n"
+        "              if (!p) continue;\n"
+        "              if (p.range) w.range = p.range;\n"
+        "              if (p.A !== undefined) w.A = p.A;\n"
+        "              if ('skill' in p) w.skill = p.skill;\n"
+        "              if (p.S !== undefined) w.S = p.S;\n"
+        "              if (p.AP !== undefined) w.AP = p.AP;\n"
+        "              if (p.D !== undefined) w.D = p.D;\n"
+        "              if (Array.isArray(p.abilities)) w.abilities = JSON.parse(JSON.stringify(p.abilities));\n"
+        "            }\n"
+        "          }\n"
         "          if (up.coreAbilities && up.coreAbilities.length) u.coreAbilities = up.coreAbilities;\n"
         "          if (up.factionAbilities && up.factionAbilities.length) u.factionAbilities = up.factionAbilities;\n"
         "          if (up.extraAbilities && up.extraAbilities.length) {\n"
@@ -5630,19 +5812,22 @@ def main():
         f.write(codex_js)
 
     # Optional non-fatal probe of Wahapedia 11th Ed Chapter Approved 2026-27 Mission Deck for automated update detection
+    prev_md_meta = existing_meta.get("missionDeck") or prev_errata.get("MISSION_DECK") or {}
+    prev_md_hash = prev_md_meta.get("contentHash") or ""
     mission_deck_meta = {
         "name": "Chapter Approved 2026-27",
         "sourceUrl": "https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/",
-        "secondaryCards": 18,
+        "secondaryCards": prev_md_meta.get("secondaryCards") or 18,
         "fixedSecondaryCards": 4,
         "primaryMissions": 25,
         "forceDispositions": 5,
         "twistCards": 6,
         "deployments": 6,
     }
-    if args.download:
+    if prev_md_hash:
+        mission_deck_meta["contentHash"] = prev_md_hash
+    if args.download or not prev_md_hash:
         try:
-            import hashlib
             req_md = urllib.request.Request(
                 mission_deck_meta["sourceUrl"],
                 headers={"User-Agent": "Mozilla/5.0 (40K-Dice-Arena-Sync)"},
@@ -5669,16 +5854,20 @@ def main():
     dataslate_label = f"11th Ed Live Errata ({format_month_year_from_iso(latest_gw_date)}{mfm_label})"
 
     diff_entry = compute_errata_diff(
-        prev_snap, flagship_base_by_id, flagship_sync, compiled, codex_data, enh_compiled, gw_docs,
+        prev_snap, flagship_base_by_id, flagship_sync, flagship_weapon_notes, compiled, codex_data, enh_compiled, gw_docs,
         waha_timestamp, last_updated, synced_utc,
+        prev_md_hash=prev_md_hash, new_md_hash=mission_deck_meta.get("contentHash", ""), md_meta=mission_deck_meta,
     )
     prev_changelog = list(prev_errata.get("CHANGELOG") or [])
     if prev_changelog and prev_changelog[0].get("wahapediaTimestamp") == waha_timestamp and prev_errata.get("GW_DOWNLOADS_HASH") == gw_hash:
+        # Merge newly detected flagship weapon/stat/pts changes with any existing entry for the same Wahapedia timestamp
         if diff_entry["hasChanges"] or not prev_changelog[0].get("hasChanges"):
             prev_changelog[0] = diff_entry
         changelog = prev_changelog[:15]
     else:
         changelog = [diff_entry] + prev_changelog[:14]
+
+    unit_errata_map = build_unit_errata_index(changelog)
 
     errata_payload = {
         "WAHAPEDIA_DATE": last_updated,
@@ -5689,9 +5878,11 @@ def main():
         "LATEST_GW_DATE": latest_gw_date,
         "GW_DOWNLOADS_HASH": gw_hash,
         "DATASLATE_LABEL": dataslate_label,
+        "MISSION_DECK": mission_deck_meta,
         "CORE_RULE_OVERRIDES": dict(prev_errata.get("CORE_RULE_OVERRIDES") or {}),
         "OFFICIAL_DOWNLOADS": gw_docs,
         "ERRATA_SOURCES": errata_sources,
+        "UNIT_ERRATA_MAP": unit_errata_map,
         "CHANGELOG": changelog,
     }
     write_live_errata_module(errata_payload)

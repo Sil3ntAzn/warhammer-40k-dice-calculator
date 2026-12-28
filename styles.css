@@ -11361,3 +11361,94 @@ html, body {
   .errata-dials-grid { grid-template-columns: 1fr; }
   .errata-dial-card select { font-size: 16px; }
 }
+
+/* v4.7.0 — Unit Errata Pills, Unit Errata Spotlight & Battle Forge Saved-Army Drift Banner */
+.unit-errata-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 850;
+  font-family: inherit;
+  cursor: pointer;
+  background: rgba(234, 179, 8, 0.16);
+  border: 1px solid rgba(234, 179, 8, 0.55);
+  color: var(--primary);
+  line-height: 1.4;
+  white-space: nowrap;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+.unit-errata-pill:hover {
+  transform: translateY(-1px);
+  background: rgba(234, 179, 8, 0.28);
+}
+.bf-errata-banner {
+  margin: 8px 0 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.13), rgba(15, 23, 42, 0.52));
+  border: 1px solid rgba(234, 179, 8, 0.5);
+  border-left: 3.5px solid var(--primary);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bf-errata-banner.over-cap {
+  border-color: rgba(239, 68, 68, 0.6);
+  border-left-color: var(--danger);
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.13), rgba(15, 23, 42, 0.52));
+}
+[data-theme="light"] .bf-errata-banner {
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.11), rgba(252, 249, 242, 0.96));
+  border-color: rgba(180, 83, 9, 0.45);
+}
+[data-theme="light"] .bf-errata-banner.over-cap {
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.10), rgba(254, 242, 242, 0.96));
+  border-color: rgba(220, 38, 38, 0.5);
+}
+.bf-errata-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.bf-errata-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--fg);
+}
+.bf-errata-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.bf-errata-unit-chip {
+  display: inline-block;
+  line-height: 1.38;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+.bf-errata-unit-chip:hover {
+  border-color: var(--primary);
+}
+.errata-spotlight-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.14), rgba(56, 189, 248, 0.08));
+  border: 1.5px solid var(--primary);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+[data-theme="light"] .errata-spotlight-card {
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.10), rgba(252, 249, 242, 0.96));
+}

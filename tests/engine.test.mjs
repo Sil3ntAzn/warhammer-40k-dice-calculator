@@ -4647,4 +4647,64 @@ test('55. v4.6.0 Live GW Errata Feed, Flagship Statline Sync, Auto-Diff Changelo
   assert.ok(appSrc.includes('w40k_11th_errata_overrides_v1') && appSrc.includes('renderLiveErrataTabHTML') && appSrc.includes('visibilitychange'), 'ui/app.js must wire Live Errata tab, Day-0 backup persistence, and tab-return live polling');
 });
 
+test('56. v4.7.0 58/58 Flagship Live Weapon Profile Sync, Battle Forge Errata Drift Detector, Mission Deck Hash & Unit Errata Pills', () => {
+  const ERRATA = require(path.join(PROJECT_ROOT, 'data', 'errata-live-11th.js'));
+  const flagships = DATA.OFFICIAL_DATASHEETS;
+  // 1. 100% (58/58) Flagship coverage including tau-crisis-suits without duplicating specialized T'au Crisis variants
+  assert.equal(Object.keys(ROSTER.FLAGSHIP_SYNC || {}).length, flagships.length, `All ${flagships.length} flagships must be synced in FLAGSHIP_SYNC`);
+  assert.ok(ROSTER.FLAGSHIP_SYNC['tau-crisis-suits'] && ROSTER.FLAGSHIP_SYNC['tau-crisis-suits'].pts > 0, '58th flagship tau-crisis-suits must sync live points & stats');
+  const tauVariants = ROSTER.ROSTER_DATASHEETS.filter((u) => u.faction === "T'au Empire" && /crisis (starscythe|fireknife|sunforge)/i.test(u.name));
+  assert.equal(tauVariants.length, 3, 'All 3 specialized T\'au Crisis Battlesuit roster datasheets must remain intact');
+
+  // 2. Flagship live weapon profile patches (valid schema + valid 11th Ed weapon abilities)
+  let totalWeaponPatches = 0;
+  for (const [fid, syncRec] of Object.entries(ROSTER.FLAGSHIP_SYNC)) {
+    for (const wp of (syncRec.weaponPatches || [])) {
+      totalWeaponPatches++;
+      assert.ok(wp.id && wp.A && wp.D && wp.S >= 1 && wp.AP <= 0, `Invalid weaponPatch on ${fid}: ${JSON.stringify(wp)}`);
+      for (const ab of (wp.abilities || [])) {
+        assert.ok(RULES.WEAPON_ABILITIES[ab.id], `Unknown patched weapon ability ${ab.id} on ${fid}:${wp.id}`);
+      }
+    }
+  }
+  assert.ok(totalWeaponPatches >= 25, `Expected >=25 live flagship weaponPatches synced from Wahapedia, got ${totalWeaponPatches}`);
+  const allarusSync = ROSTER.FLAGSHIP_SYNC['custodes-allarus'];
+  assert.ok(allarusSync && Array.isArray(allarusSync.weaponPatches) && allarusSync.weaponPatches.length >= 2, 'Allarus Custodians must carry live synced weaponPatches');
+
+  // 3. O(1) UNIT_ERRATA_MAP & Chapter Approved Mission Deck hash tracking
+  assert.ok(ERRATA.UNIT_ERRATA_MAP && Object.keys(ERRATA.UNIT_ERRATA_MAP).length >= 15, 'UNIT_ERRATA_MAP must index recently updated units');
+  assert.ok(ERRATA.MISSION_DECK && ERRATA.MISSION_DECK.contentHash && ERRATA.MISSION_DECK.secondaryCards === 18, 'ERRATA.MISSION_DECK must track Chapter Approved contentHash');
+
+  // 4. Battle Forge Saved-Army Errata / MFM Drift Detector (unit errata + over-cap detection!)
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const catMap = new Map(fullRoster.map((u) => [u.id, u]));
+  const custDet = CODEX.DETACHMENTS.find((d) => d.faction === 'Adeptus Custodes');
+  const testArmy = {
+    id: 'errata-drift-test',
+    name: 'Custodes Shield Host',
+    faction: 'Adeptus Custodes',
+    battleSize: 'incursion', // 1,000 pts cap
+    detachmentId: custDet.id,
+    detachmentIds: [custDet.id],
+    entries: [
+      { entryId: 'e1', unitId: 'custodes-allarus', models: 6, savedPts: 300 },
+      { entryId: 'e2', unitId: 'custodes-allarus', models: 6, savedPts: 300 },
+      { entryId: 'e3', unitId: 'custodes-guard', models: 5, savedPts: 200 },
+      { entryId: 'e4', unitId: 'custodes-guard', models: 5, savedPts: 200 }
+    ]
+  };
+  const drift = ARMY_BUILDER.detectArmyErrataDrift(testArmy, catMap, CODEX, ERRATA);
+  assert.ok(drift.affectedUnits.length >= 2, `Expected >=2 errata-affected units in Custodes army, got ${drift.affectedUnits.length}`);
+  assert.ok(drift.affectedUnits.some((x) => x.unitId === 'custodes-allarus' && x.statChanges.length > 0 && x.weaponChanges.length > 0), 'Allarus Custodians drift record must include both statChanges and weaponChanges');
+  assert.equal(drift.overBudgetAfterErrata, true, 'Over-cap saved army after MFM points hike must flag overBudgetAfterErrata=true');
+
+  // 5. UI & Backup Wiring (Errata pills, Battle Forge drift banner, Spotlight card, ack backup key)
+  const bfSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'army-builder.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
+  assert.ok(bfSrc.includes('bf-errata-banner') && bfSrc.includes('btnBfDismissErrata') && bfSrc.includes('data-open-unit-errata'), 'Battle Forge must wire errata drift banner, dismiss button, and clickable unit Errata pills');
+  assert.ok(appSrc.includes('renderUnitErrataBadgeHTML') && appSrc.includes('errata-spotlight-card') && appSrc.includes('w40k_11th_errata_ack_v1'), 'app.js must wire Arena unit Errata pills, spotlight modal focus, and backup ack key');
+  assert.ok(cssSrc.includes('.bf-errata-banner') && cssSrc.includes('.unit-errata-pill') && cssSrc.includes('.errata-spotlight-card'), 'styles.css must style errata banner, pills, and spotlight card');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);
