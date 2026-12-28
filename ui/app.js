@@ -1411,10 +1411,10 @@
             <thead>
               <tr>
                 <th>Wave / Attacker</th>
-                <th>Points</th>
-                <th>Avg Damage</th>
-                <th>Avg Models Slain</th>
-                <th>Wipe Contribution</th>
+                <th>Pts</th>
+                <th>Avg Dmg</th>
+                <th>Slain</th>
+                <th>Wipe</th>
               </tr>
             </thead>
             <tbody>
@@ -1423,14 +1423,14 @@
                 <td class="mono">${u1.pts} pts</td>
                 <td class="mono"><strong>${fmt(u1.meanDmg, 1)} W</strong></td>
                 <td class="mono"><strong>${fmt(u1.meanSlain, 1)}</strong></td>
-                <td class="mono">Solo Wipe: <strong>${pct(u1.soloWipeProb, 1)}</strong></td>
+                <td class="mono">Solo: <strong>${pct(u1.soloWipeProb, 1)}</strong></td>
               </tr>
               <tr>
                 <td><span class="bench-code" style="border-color:rgba(249,115,22,0.55);color:#fb923c;background:rgba(249,115,22,0.14);">#2</span><strong>${esc(u2.models)}× ${esc(u2.name)}</strong> <span class="bench-sub" style="display:inline;">(${esc(u2.faction)})</span></td>
                 <td class="mono">${u2.pts} pts</td>
                 <td class="mono"><strong>${fmt(u2.meanDmg, 1)} W</strong></td>
                 <td class="mono"><strong>${fmt(u2.meanSlain, 1)}</strong></td>
-                <td class="mono">Finishes Wipe: <strong>+${pct(u2.finishWipeProb, 1)}</strong></td>
+                <td class="mono"><strong>+${pct(u2.finishWipeProb, 1)}</strong></td>
               </tr>
               ${u3 ? `
                 <tr>
@@ -1438,15 +1438,15 @@
                   <td class="mono">${u3.pts} pts</td>
                   <td class="mono"><strong>${fmt(u3.meanDmg, 1)} W</strong></td>
                   <td class="mono"><strong>${fmt(u3.meanSlain, 1)}</strong></td>
-                  <td class="mono">Finishes Wipe: <strong>+${pct(u3.finishWipeProb, 1)}</strong></td>
+                  <td class="mono"><strong>+${pct(u3.finishWipeProb, 1)}</strong></td>
                 </tr>
               ` : ''}
               <tr class="ff-total-row">
-                <td><strong>🔥 Combined Focus Fire Total (${use3 ? '3v1' : '2v1'})</strong></td>
+                <td><strong>🔥 Combined Total (${use3 ? '3v1' : '2v1'})</strong></td>
                 <td class="mono"><strong>${res.totalAtkPts} pts</strong></td>
                 <td class="mono"><strong>${fmt(comb.meanDmg, 1)} / ${res.maxTotalHp} W</strong></td>
                 <td class="mono"><strong>${fmt(comb.meanSlain, 1)} / ${res.startModels}</strong></td>
-                <td class="mono"><strong style="color:${comb.wipeProb >= 0.5 ? 'var(--success)' : 'var(--primary)'};">${pct(comb.wipeProb, 1)} Wipe</strong></td>
+                <td class="mono"><strong style="color:${comb.wipeProb >= 0.5 ? 'var(--success)' : 'var(--primary)'};">${pct(comb.wipeProb, 1)}</strong></td>
               </tr>
             </tbody>
           </table>
@@ -6733,7 +6733,7 @@
   }
 
   // =========================================================================
-  // 14. OFFICIAL 11TH EDITION RULES & 22 WEAPON ABILITIES GLOSSARY MODAL
+  // 14. OFFICIAL 11TH EDITION RULES & 23 WEAPON ABILITIES GLOSSARY MODAL
   // =========================================================================
   function openRulesModal(highlightAbilityId, unitRuleInfo) {
     const body = document.getElementById('rulesModalBody');
@@ -6798,7 +6798,7 @@
         <input type="text" id="inpRuleSearch" placeholder="Search 11th Ed Core &amp; Weapon abilities (e.g. Deep Strike, Deadly Demise, Scouts, Cleave)…" style="flex:1;min-width:220px;" />
         <div class="tab-strip" id="ruleFilterTabs">
           <button class="tab-btn ${initialFilter === 'core' ? 'active' : ''}" data-rf="core">Core Unit (${allCoreAb.length})</button>
-          <button class="tab-btn ${initialFilter === 'all' ? 'active' : ''}" data-rf="all">Weapons (23)</button>
+          <button class="tab-btn ${initialFilter === 'all' ? 'active' : ''}" data-rf="all">Weapons (${allWeaponAb.length})</button>
           <button class="tab-btn" data-rf="changed">11th Ed Changes</button>
           <button class="tab-btn" data-rf="shooting">Shooting</button>
           <button class="tab-btn" data-rf="fighting">Fighting</button>
@@ -7333,6 +7333,12 @@
     'w40k_11th_hide_beginner_bar'
   ];
 
+  function formatBackupSummary(sum) {
+    const s = sum || {};
+    const p = (n, sing, plur) => `${n} ${n === 1 ? sing : plur}`;
+    return `${p(s.armies || 0, 'Army', 'Armies')} · ${p(s.matches || 0, 'Match', 'Matches')} · ${p(s.tournaments || 0, 'Event', 'Events')} · ${p(s.customPhotos || 0, 'Photo', 'Photos')}`;
+  }
+
   function exportFullProfileBackup() {
     const stores = {};
     for (const k of FULL_BACKUP_KEYS) {
@@ -7341,13 +7347,18 @@
         if (raw !== null) stores[k] = raw;
       } catch { /* ignore */ }
     }
+    if (!stores.w40k_11th_battle_forge_armies_v1 && state.armyBuilder && Array.isArray(state.armyBuilder.armies) && state.armyBuilder.armies.length > 0) {
+      try {
+        stores.w40k_11th_battle_forge_armies_v1 = JSON.stringify(state.armyBuilder.armies);
+      } catch { /* ignore */ }
+    }
     const armiesArr = (() => { try { return JSON.parse(stores.w40k_11th_battle_forge_armies_v1 || '[]'); } catch { return []; } })();
     const histArr = (() => { try { return JSON.parse(stores.w40k_11th_match_history_v1 || '[]'); } catch { return []; } })();
     const tourArr = (() => { try { return JSON.parse(stores.w40k_11th_tournaments_v1 || '[]'); } catch { return []; } })();
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.4.3',
+      appVersion: '4.4.4',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -7403,7 +7414,7 @@
     const badgeEl = document.getElementById('qrBackupSummaryBadge');
     if (badgeEl) {
       const updated = exportFullProfileBackup();
-      badgeEl.textContent = `${updated.summary.armies} Armies · ${updated.summary.matches} Matches · ${updated.summary.tournaments} Events · ${updated.summary.customPhotos} Photos`;
+      badgeEl.textContent = formatBackupSummary(updated.summary);
     }
     renderAttackerPanel();
     renderDefenderPanel();
@@ -7453,7 +7464,7 @@
         <section class="qr-backup-box">
           <div class="army-io-head">
             <strong>📦 One-Click Full Profile Backup &amp; Restore</strong>
-            <span id="qrBackupSummaryBadge" class="bf-pts-badge">${backupPreview.summary.armies} Armies · ${backupPreview.summary.matches} Matches · ${backupPreview.summary.tournaments} Events · ${backupPreview.summary.customPhotos} Photos</span>
+            <span id="qrBackupSummaryBadge" class="bf-pts-badge">${formatBackupSummary(backupPreview.summary)}</span>
           </div>
           <p class="army-io-desc">
             Save <strong>everything</strong> to one portable <code>.json</code> file — all Battle Forge armies (wargear, transports &amp; Hobby Painting progress), Career Match History, Scoreboard, 60"×44" Map, and Custom Painted Mini Photos — to move cleanly between phone and PC!
@@ -7514,7 +7525,13 @@
 
   function shareUrlOrCopy(url, title, text, fallbackToast) {
     copyTextToClipboard(url, fallbackToast);
-    openQrShareModal({ url, title, text, subtitle: text });
+    const cleanSubtitle = String(text || '').trim().replace(/:\s*$/, '');
+    openQrShareModal({
+      url,
+      title,
+      text,
+      subtitle: cleanSubtitle ? `${cleanSubtitle}. Scan with any phone camera — works 100% offline!` : undefined
+    });
   }
 
   function downloadJsonFile(filename, dataObj) {

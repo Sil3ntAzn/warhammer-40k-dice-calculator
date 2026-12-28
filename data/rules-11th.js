@@ -1,5 +1,5 @@
 /**
- * Warhammer 40,000 — 11th Edition Official Core Rules & 22 Weapon Abilities
+ * Warhammer 40,000 — 11th Edition Official Core Rules & 23 Weapon Abilities
  * Baseline: 11th Edition Core Rules (June 2026) + December 2026 Balance Dataslate / MFM v1.7
  */
 (function (root, factory) {
@@ -21,7 +21,7 @@
   };
 
   /**
-   * Complete 22 Official 11th Edition Core Weapon Abilities
+   * Complete 23 Official 11th Edition Core Weapon Abilities
    */
   const WEAPON_ABILITIES = {
     'ANTI': {

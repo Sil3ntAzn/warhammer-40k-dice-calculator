@@ -1,4 +1,4 @@
-# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v4.4.3`)
+# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v4.4.4`)
 
 An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** HD-2D combat simulator, 20,000-trial Mathhammer, 2–3v1 Focus Fire, Split-Fire Optimizer & CP/Buff ROI calculator, Battle Forge Army Builder across all 29 Codexes (with 5–0 GT Winner Diff & Crusade Narrative Tracker), Live Game-Day Tabletop Scoreboard, `60"×44"` Deployment Map (GW Layouts 1–8, Inch Ruler & Turn-1 Charge Threat Zones) & RTT/GT Tournament Pack, live ThriftHammer retail pricing tracker, Offline QR Share & Full Profile Backup, and Competitive GT Meta Stats Hub — running standalone on Windows, iPhone, Android, and desktop browsers (100% offline PWA capable).
 
@@ -22,7 +22,7 @@ An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** 
     - **Unified 11th Ed Core Stratagems + `🎲 Command Re-roll (1 CP)`**: Toggling `FIRE OVERWATCH (1 CP)`, `EXPLOSIVES (1 CP)` (*Grenades*, `6D6` on `4+` MW), `CRUSHING IMPACT (1 CP)` (*Tank Shock*, `T D6` on `5+` MW, max 6), or **`COMMAND RE-ROLL (1 CP)`** (1 free Save re-roll / Damage-or-Wound re-roll / Charge re-roll per phase) in either the Arena Tactics Strip or the Core Stratagems drawer stays 100% synced and fires identically in live battles & 10,000-trial Mathhammer!
     - **`💚 Between-Round Regeneration`** (auto-detects Necrons *Reanimation Protocols D3* & attached Apothecary *Narthecium +1 Bodyguard* in Round 2+, with manual override).
     - **`☠️ Fight on Death`** (visible condition selector + live HUD badge, auto-detecting abilities, stratagems, or manual `4+ / 3+ / 2+ / Always` override).
-    - **Dual-Unit Benefit of Cover (Sec. `13.08`, BS `-1`) & Stealth (Sec. `24.18`, blocks `[IGNORES COVER]`)**, **Engaged Close-Quarters Shooting (`10.06`)**, **Fights First (`24.13`)**, **Firing Deck X (`24.14`)** mix-and-match embarked passengers, **Official 40K App Multi-Profile Weapon Switchers (`➤ Strike / Sweep`)**, **Dice (`D3`) vs Flat (`3`) styling**, **Verbatim 11th Ed `[HAZARDOUS]`**, **Optional `[LETHAL HITS]`**, and **All 22 Official 11th Edition Weapon Abilities**.
+    - **Dual-Unit Benefit of Cover (Sec. `13.08`, BS `-1`) & Stealth (Sec. `24.18`, blocks `[IGNORES COVER]`)**, **Engaged Close-Quarters Shooting (`10.06`)**, **Fights First (`24.13`)**, **Firing Deck X (`24.14`)** mix-and-match embarked passengers, **Official 40K App Multi-Profile Weapon Switchers (`➤ Strike / Sweep`)**, **Dice (`D3`) vs Flat (`3`) styling**, **Verbatim 11th Ed `[HAZARDOUS]`**, **Optional `[LETHAL HITS]`**, and **All 23 Official 11th Edition Weapon Abilities**.
 - **60 FPS HD-2D Dawn of War Arena, 4 Selectable Battlefield Biomes, 565 Bespoke Hand-Inked Sprites & Procedural Combat SFX**:
   - Switch between **4 Grimdark Battlefield Biomes** (**🌆 Hive City Ruins**, **🔴 Mars Forge World**, **❄️ Fenris Ice World**, **💚 Necron Tomb World**) with live reactive Cover walls, drifting Stealth shrouding mist, and Deadly Demise double shockwaves!
   - **565 unique hand-inked HD-2D painted transparent PNG sprites** (`assets/sprites/*.png`, 0 duplicates) across all **1,006 official datasheets** — including **100% unique 1-to-1 art for all 23 Imperial Knights & all 20 Chaos Knights**, all 6 Chaos Daemon Prince variants, Custodes Venatari, Death Company Jump Marines, Assault Terminators, Arjac Rockfist, Victrix Honour Guard, Ork Big Mek w/ Shokk Attack Gun/Beastboss/Snikrot/Tankbustas, CSM Venomcrawler/Warpsmith/Obliterators/Predator Destructor, Thousand Sons Sekhetar Robots, Harlequin Solitaire/Death Jester/Shadowseer/Starweaver, Drukhari Lelith Hesperax, Votann Kâhl, Astorath, AdMech Skatros/Dominus/Manipulus, Necron Immortals/Cryptothralls, GSC Metamorphs/Biophagus, all 8 Leman Russ & 8 Baneblade gun variants, and iconic Chapter heroes!
@@ -75,7 +75,7 @@ warhammer-40k-dice-calculator/
 │   ├── icons/                      # PWA Home Screen icons & Share Preview Card
 │   └── sprites/                    # 565 unique hand-inked HD-2D transparent PNG sprites
 ├── data/
-│   ├── rules-11th.js               # 22 official 11th Ed weapon abilities & core rules
+│   ├── rules-11th.js               # 23 official 11th Ed weapon abilities & core rules
 │   ├── datasheets-11th.js          # 58 flagship profiles + 29-army FACTION_META
 │   ├── datasheets-roster-11th.js   # 948 Wahapedia 11th Ed datasheets (1,006 total)
 │   ├── enhancements-11th.js        # Curated interactive enhancements

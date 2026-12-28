@@ -10024,6 +10024,39 @@ html, body {
     white-space: normal;
     line-height: 1.25;
   }
+  #ruleFilterTabs {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  #ruleFilterTabs .tab-btn {
+    flex: 1 1 auto;
+    text-align: center;
+    white-space: nowrap;
+    padding: 5px 8px;
+    font-size: 11.5px;
+  }
+  .ff-controls .ff-select-wide {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .ff-controls .ff-select:not(.ff-select-wide) {
+    flex: 1 1 140px;
+  }
+  .ff-table {
+    min-width: 0;
+    width: 100%;
+    font-size: 11px;
+  }
+  .ff-table th,
+  .ff-table td {
+    padding: 6px 5px;
+  }
+  .ff-table th:nth-child(n+2),
+  .ff-table td:nth-child(n+2) {
+    white-space: nowrap;
+    text-align: right;
+  }
 }
 
 .bf-print-sheet { display: none; }
