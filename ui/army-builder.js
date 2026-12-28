@@ -34,6 +34,21 @@
     return le.UNIT_ERRATA_MAP[unitId] || null;
   }
 
+  function computeBaseUnitPoints(entry, unit, codex) {
+    if (!unit) return 0;
+    const tiers = getCostTiersForUnit(codex, unit);
+    const models = Math.max(1, Number(entry && entry.models) || unit.models || 1);
+    const exact = tiers.find((t) => t.models === models);
+    if (exact) return exact.pts;
+    if (tiers.length) {
+      const sorted = tiers.slice().sort((a, b) => a.models - b.models);
+      const base = sorted[0];
+      return Math.round((base.pts / Math.max(1, base.models)) * models);
+    }
+    const baseM = Math.max(1, Number(unit.models) || 1);
+    return Math.round(((Number(unit.pts) || 0) / baseM) * models);
+  }
+
   function detectArmyErrataDrift(army, catMap, codex, liveErrata) {
     const le = liveErrata || (typeof window !== 'undefined' ? window.W40K_LIVE_ERRATA : null);
     const entries = Array.isArray(army && army.entries) ? army.entries : [];
@@ -49,11 +64,16 @@
       const u = catMap && catMap.get(e.unitId);
       if (!u) continue;
       const curPts = computeEntryPoints(e, u, codex, selectedDets);
+      const curBasePts = computeBaseUnitPoints(e, u, codex);
       totalPts += curPts;
       const errRec = getUnitErrataEntry(u.id, le);
-      const savedPtsNum = Number(e.savedPts);
-      const hasSavedDelta = Number.isFinite(savedPtsNum) && savedPtsNum > 0 && savedPtsNum !== curPts;
-      const ptsDelta = hasSavedDelta ? (curPts - savedPtsNum) : (errRec && errRec.ptsDelta ? errRec.ptsDelta : 0);
+      const modelsNow = Math.max(1, Number(e.models) || u.models || 1);
+      const hasSameModels = !e.savedModels || Number(e.savedModels) === modelsNow;
+      const savedBase = Number(e.savedBasePts);
+      const legacySaved = (!e.enhancementId && !e.wargearChoices) ? Number(e.savedPts) : NaN;
+      const refBase = Number.isFinite(savedBase) && savedBase > 0 ? savedBase : legacySaved;
+      const hasSavedDelta = hasSameModels && Number.isFinite(refBase) && refBase > 0 && refBase !== curBasePts;
+      const ptsDelta = hasSavedDelta ? (curBasePts - refBase) : (errRec && errRec.ptsDelta ? errRec.ptsDelta : 0);
       if (ptsDelta) netPtsDelta += ptsDelta;
       if ((errRec || hasSavedDelta) && !seenUid.has(u.id)) {
         seenUid.add(u.id);
@@ -62,13 +82,13 @@
           unitId: u.id,
           name: u.name,
           faction: u.faction,
-          ptsFrom: hasSavedDelta ? savedPtsNum : (errRec && errRec.ptsFrom),
-          ptsTo: hasSavedDelta ? curPts : (errRec && errRec.ptsTo),
+          ptsFrom: hasSavedDelta ? refBase : (errRec && errRec.ptsFrom),
+          ptsTo: hasSavedDelta ? curBasePts : (errRec && errRec.ptsTo),
           ptsDelta,
           statChanges: (errRec && errRec.statChanges) ? errRec.statChanges : [],
           weaponChanges: (errRec && errRec.weaponChanges) ? errRec.weaponChanges : [],
           summary: hasSavedDelta && !errRec
-            ? `Pts ${savedPtsNum}→${curPts} (${ptsDelta > 0 ? '+' : ''}${ptsDelta})`
+            ? `Pts ${refBase}→${curBasePts} (${ptsDelta > 0 ? '+' : ''}${ptsDelta})`
             : ((errRec && errRec.summary) || 'Updated in latest sync')
         });
       }
@@ -2750,10 +2770,13 @@
       const selectedDets = getSelectedDetachments(army, this.CODEX);
       const canAutoWl = classifyUnitRole(unit) === 'character' || (hasHoundpackLance(selectedDets) && isUnitWarDog(unit));
       const autoWarlord = !hasWarlord && canAutoWl;
+      const basePtsNow = computeBaseUnitPoints({ models: defaultModels }, unit, this.CODEX);
       army.entries.push({
         entryId: 'e-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
         unitId: unit.id,
         models: defaultModels,
+        savedModels: defaultModels,
+        savedBasePts: basePtsNow,
         isWarlord: autoWarlord,
         enhancementId: null
       });
@@ -3251,10 +3274,13 @@
         if (e.target.closest('#btnBfDismissErrata')) {
           const btn = e.target.closest('#btnBfDismissErrata');
           const stamp = btn.dataset.errataStamp || '';
-          const selectedDetsNow = getSelectedDetachments(army, this.CODEX);
           army.entries.forEach((en) => {
             const uu = catMap.get(en.unitId);
-            if (uu) en.savedPts = computeEntryPoints(en, uu, this.CODEX, selectedDetsNow);
+            if (uu) {
+              en.savedModels = Math.max(1, Number(en.models) || uu.models || 1);
+              en.savedBasePts = computeBaseUnitPoints(en, uu, this.CODEX);
+              delete en.savedPts;
+            }
           });
           this._saveArmies();
           ackArmyErrata(army.id, stamp);
@@ -3586,6 +3612,11 @@
             entry.models = Math.max(1, Math.min(30, parseInt(e.target.value, 10) || 1));
             const catMap = this._getCatalogMap();
             const u = catMap.get(entry.unitId);
+            if (u) {
+              entry.savedModels = entry.models;
+              entry.savedBasePts = computeBaseUnitPoints(entry, u, this.CODEX);
+              delete entry.savedPts;
+            }
             if (u && hasCustomWargearChoices(entry.wargearChoices)) {
               const issues = validateEntryWargearChoices(entry, u, this.CODEX);
               if (issues.length) {
@@ -3899,8 +3930,12 @@
       for (const e of (army.entries || [])) countMap.set(e.unitId, (countMap.get(e.unitId) || 0) + 1);
 
       const filtered = units.filter((u) => {
-        const effRole = classifyEffectiveUnitRole(u, army, this.CODEX, catMap, selectedDets);
-        if (this.catalogRole !== 'all' && effRole !== this.catalogRole) return false;
+        if (this.catalogRole === 'errata') {
+          if (!getUnitErrataEntry(u.id)) return false;
+        } else if (this.catalogRole !== 'all') {
+          const effRole = classifyEffectiveUnitRole(u, army, this.CODEX, catMap, selectedDets);
+          if (effRole !== this.catalogRole) return false;
+        }
         if (q) {
           return u.name.toLowerCase().includes(q)
             || (u.faction || '').toLowerCase().includes(q)
@@ -5776,7 +5811,7 @@
                 <!-- LEFT: ADD UNITS CATALOG -->
                 <section class="bf-pane">
                   <div class="bf-pane-head">
-                    <strong>Add Units — ${this.catalogScope === 'all' ? 'All 29 Armies (1,010 Units)' : esc(army.faction)}</strong>
+                    <strong>Add Units — ${this.catalogScope === 'all' ? `All 29 Armies (${(this.getCatalog() || []).length.toLocaleString()} Units)` : esc(army.faction)}</strong>
                     <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
                       ${SM_CHAPTERS.has(army.faction) && this.catalogScope !== 'all' ? `
                         <button type="button" id="btnBfToggleSharedSM" class="toggle-chip ${this.includeSharedSM ? 'on' : ''}" style="padding:3px 8px;font-size:11px;">
@@ -5791,15 +5826,21 @@
                       ${hasAllies ? `<button type="button" class="preset-pill ${this.catalogScope === 'allies' ? 'active-pill' : ''}" data-bf-scope="allies">+ Allied Units</button>` : ''}
                       <button type="button" class="preset-pill ${this.catalogScope === 'all' ? 'active-pill' : ''}" data-bf-scope="all">🌐 All 29 Armies</button>
                     </div>
-                    <input type="text" id="inpBfUnitSearch" class="bf-search-input" value="${esc(this.catalogSearch)}" placeholder="Search ${this.catalogScope === 'all' ? 'all 1,010 units across 29 armies' : esc(army.faction) + ' units'}…" aria-label="Search units" />
+                    <input type="text" id="inpBfUnitSearch" class="bf-search-input" value="${esc(this.catalogSearch)}" placeholder="Search ${this.catalogScope === 'all' ? `all ${(this.getCatalog() || []).length.toLocaleString()} units across 29 armies` : esc(army.faction) + ' units'}…" aria-label="Search units" />
                     <div class="bf-pill-group">
-                      ${[
-                        ['all', 'All'],
-                        ['character', 'Characters'],
-                        ['battleline', 'Battleline'],
-                        ['transport', 'Transports'],
-                        ['other', 'Other']
-                      ].map(([k, lbl]) => `<button type="button" class="preset-pill ${this.catalogRole === k ? 'active-pill' : ''}" data-bf-role="${k}">${lbl}</button>`).join('')}
+                      ${(() => {
+                        const availU = this._getAvailableUnitsForFaction(army.faction, army);
+                        const errCnt = availU.filter((u) => Boolean(getUnitErrataEntry(u.id))).length;
+                        const roleBtns = [
+                          ['all', 'All'],
+                          ['character', 'Characters'],
+                          ['battleline', 'Battleline'],
+                          ['transport', 'Transports'],
+                          ['other', 'Other']
+                        ];
+                        if (errCnt > 0) roleBtns.push(['errata', `📡 Errata (${errCnt})`]);
+                        return roleBtns.map(([k, lbl]) => `<button type="button" class="preset-pill ${this.catalogRole === k ? 'active-pill' : ''}" data-bf-role="${k}">${lbl}</button>`).join('');
+                      })()}
                     </div>
                   </div>
                   <div id="bfCatalogList" class="bf-catalog-list">

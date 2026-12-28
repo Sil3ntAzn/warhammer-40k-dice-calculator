@@ -4698,12 +4698,29 @@ test('56. v4.7.0 58/58 Flagship Live Weapon Profile Sync, Battle Forge Errata Dr
   assert.ok(drift.affectedUnits.some((x) => x.unitId === 'custodes-allarus' && x.statChanges.length > 0 && x.weaponChanges.length > 0), 'Allarus Custodians drift record must include both statChanges and weaponChanges');
   assert.equal(drift.overBudgetAfterErrata, true, 'Over-cap saved army after MFM points hike must flag overBudgetAfterErrata=true');
 
-  // 5. UI & Backup Wiring (Errata pills, Battle Forge drift banner, Spotlight card, ack backup key)
+  // 4b. Regression guard: resizing squad or equipping Enhancement must NOT trigger false-positive MFM pts drift!
+  const noFalseDriftArmy = {
+    id: 'errata-nodrift-test',
+    name: 'Clean Army',
+    faction: 'Space Marines',
+    battleSize: 'strike-force',
+    detachmentId: CODEX.DETACHMENTS.find((d) => d.faction === 'Space Marines').id,
+    detachmentIds: [CODEX.DETACHMENTS.find((d) => d.faction === 'Space Marines').id],
+    entries: [
+      { entryId: 'e1', unitId: 'sm-intercessor-squad', models: 10, savedModels: 5, savedBasePts: 80 },
+      { entryId: 'e2', unitId: 'sm-intercessor-squad', models: 5, savedModels: 5, savedBasePts: 80, enhancementId: 'fake-enh' }
+    ]
+  };
+  const cleanDrift = ARMY_BUILDER.detectArmyErrataDrift(noFalseDriftArmy, catMap, CODEX, { WAHAPEDIA_TIMESTAMP: 't', WAHAPEDIA_DATE: 'd', UNIT_ERRATA_MAP: {} });
+  assert.equal(cleanDrift.affectedUnits.length, 0, 'Resizing squad or adding Enhancement must NOT cause false-positive MFM errata drift');
+  assert.equal(cleanDrift.netPtsDelta, 0, 'Clean army must have 0 netPtsDelta');
+
+  // 5. UI & Backup Wiring (Errata pills, Battle Forge drift banner, Errata filter chip, Diff Log search, Spotlight clear & Mission Deck poll)
   const bfSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'army-builder.js'), 'utf8');
   const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
-  assert.ok(bfSrc.includes('bf-errata-banner') && bfSrc.includes('btnBfDismissErrata') && bfSrc.includes('data-open-unit-errata'), 'Battle Forge must wire errata drift banner, dismiss button, and clickable unit Errata pills');
-  assert.ok(appSrc.includes('renderUnitErrataBadgeHTML') && appSrc.includes('errata-spotlight-card') && appSrc.includes('w40k_11th_errata_ack_v1'), 'app.js must wire Arena unit Errata pills, spotlight modal focus, and backup ack key');
+  assert.ok(bfSrc.includes('bf-errata-banner') && bfSrc.includes('btnBfDismissErrata') && bfSrc.includes('data-open-unit-errata') && bfSrc.includes("this.catalogRole === 'errata'"), 'Battle Forge must wire errata drift banner, dismiss button, clickable unit Errata pills, and Errata catalog filter chip');
+  assert.ok(appSrc.includes('renderUnitErrataBadgeHTML') && appSrc.includes('errata-spotlight-card') && appSrc.includes('btnClearErrataSpotlight') && appSrc.includes('loadedMdHash') && appSrc.includes('w40k_11th_errata_ack_v1'), 'app.js must wire Arena unit Errata pills, spotlight clear, Mission Deck hash polling, and backup ack key');
   assert.ok(cssSrc.includes('.bf-errata-banner') && cssSrc.includes('.unit-errata-pill') && cssSrc.includes('.errata-spotlight-card'), 'styles.css must style errata banner, pills, and spotlight card');
 });
 

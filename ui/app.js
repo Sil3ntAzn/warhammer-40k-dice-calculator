@@ -6814,36 +6814,39 @@
 
     const filteredDocs = gwDocs.filter((d) => !q || (d.title || '').toLowerCase().includes(q) || (d.category || '').toLowerCase().includes(q) || (d.version || '').toLowerCase().includes(q));
 
+    const matchText = (...parts) => !q || parts.some((p) => String(p || '').toLowerCase().includes(q));
+
     const renderDiffEntry = (entry) => {
       const chips = [];
-      if (entry.missionDeckUpdate) {
+      if (entry.missionDeckUpdate && matchText(entry.missionDeckUpdate.name, 'mission deck', 'chapter approved')) {
         const md = entry.missionDeckUpdate;
         chips.push(`<a class="errata-chip gw" href="${esc(md.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">🃏 ${esc(md.name)} Updated (${md.secondaryCards} cards · ${esc(md.newHash)}) ↗</a>`);
       }
-      for (const gd of (entry.gwDocUpdates || []).slice(0, 6)) {
+      for (const gd of (entry.gwDocUpdates || []).filter((x) => matchText(x.title, x.newDate)).slice(0, 8)) {
         chips.push(`<a class="errata-chip gw" href="${esc(gd.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">📄 ${esc(gd.title)} (${esc(gd.newDate)}) ↗</a>`);
       }
-      for (const pc of (entry.pointsChanges || []).slice(0, 12)) {
+      for (const pc of (entry.pointsChanges || []).filter((x) => matchText(x.name, x.faction, 'points')).slice(0, q ? 30 : 12)) {
         const cls = pc.delta < 0 ? 'buff' : 'nerf';
         const sign = pc.delta > 0 ? `+${pc.delta}` : `${pc.delta}`;
         chips.push(`<span class="errata-chip ${cls}" title="${esc(pc.faction)}">${esc(pc.name)}: ${pc.from}→${pc.to} (${sign} pts)</span>`);
       }
-      for (const sc of (entry.statChanges || []).slice(0, 12)) {
+      for (const sc of (entry.statChanges || []).filter((x) => matchText(x.name, x.faction, (x.changes || []).join(' '))).slice(0, q ? 30 : 12)) {
         chips.push(`<span class="errata-chip stat" title="${esc(sc.faction)}">${esc(sc.name)}: ${esc((sc.changes || []).join(', '))}</span>`);
       }
-      for (const wc of (entry.weaponChanges || []).slice(0, 12)) {
+      for (const wc of (entry.weaponChanges || []).filter((x) => matchText(x.name, x.faction, (x.changes || []).join(' '))).slice(0, q ? 30 : 12)) {
         const detail = (wc.changes && wc.changes.length) ? wc.changes.join(' · ') : 'Weapon profile updated';
         chips.push(`<span class="errata-chip stat" title="${esc(wc.faction)}">🔫 ${esc(wc.name)} — ${esc(detail)}</span>`);
       }
-      for (const au of (entry.addedUnits || []).slice(0, 6)) {
+      for (const au of (entry.addedUnits || []).filter((x) => matchText(x.name, x.faction)).slice(0, 8)) {
         chips.push(`<span class="errata-chip buff">+ Unit: ${esc(au.name)} (${au.pts} pts)</span>`);
       }
-      for (const ad of (entry.addedDetachments || []).slice(0, 4)) {
+      for (const ad of (entry.addedDetachments || []).filter((x) => matchText(x.name, x.faction)).slice(0, 6)) {
         chips.push(`<span class="errata-chip gw">+ Detachment: ${esc(ad.name)}</span>`);
       }
-      for (const us of (entry.updatedStratagems || []).slice(0, 6)) {
+      for (const us of (entry.updatedStratagems || []).filter((x) => matchText(x.name, x.faction, x.det)).slice(0, q ? 20 : 6)) {
         chips.push(`<span class="errata-chip stat">⚡ Strat: ${esc(us.name)} (${esc(us.faction)})</span>`);
       }
+      if (q && !chips.length) return '';
       return `
         <div class="errata-diff-entry">
           <div class="errata-diff-top">
@@ -6859,7 +6862,10 @@
       <div class="errata-spotlight-card">
         <div class="errata-section-head">
           <strong>📡 Unit Errata Spotlight: ${esc(focusRec.name)} <span style="font-weight:600;color:var(--muted);">(${esc(focusRec.faction)})</span></strong>
-          <span class="edition-pill" style="font-size:10px;">Synced ${esc(focusRec.date || wahaDate)}</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="edition-pill" style="font-size:10px;">Synced ${esc(focusRec.date || wahaDate)}</span>
+            <button type="button" class="btn btn-xs" id="btnClearErrataSpotlight" aria-label="Clear Unit Spotlight">✕ Clear</button>
+          </div>
         </div>
         <div class="errata-diff-chips">
           ${focusRec.ptsDelta ? `<span class="errata-chip ${focusRec.ptsDelta < 0 ? 'buff' : 'nerf'}">Pts: ${focusRec.ptsFrom}→${focusRec.ptsTo} (${focusRec.ptsDelta > 0 ? `+${focusRec.ptsDelta}` : focusRec.ptsDelta})</span>` : ''}
@@ -6927,9 +6933,12 @@
         <div class="errata-section-box">
           <div class="errata-section-head">
             <strong>📋 Auto-Detected Errata &amp; Balance Dataslate Diff Log</strong>
-            <span style="font-size:11px;color:var(--muted);">Tracked automatically across every 6-hourly sync</span>
+            <span style="font-size:11px;color:var(--muted);">${q ? `Filtered by "${esc(query.trim())}"` : 'Tracked automatically across every 6-hourly sync'}</span>
           </div>
-          ${changelog.length ? changelog.slice(0, 6).map(renderDiffEntry).join('') : '<div style="font-size:12px;color:var(--muted);">No changelog entries recorded yet.</div>'}
+          ${(() => {
+            const renderedDiffs = changelog.slice(0, 6).map(renderDiffEntry).filter(Boolean).join('');
+            return renderedDiffs || `<div style="font-size:12px;color:var(--muted);">${q ? `No recent errata diffs match "${esc(query.trim())}".` : 'No changelog entries recorded yet.'}</div>`;
+          })()}
         </div>
 
         <div class="errata-section-box">
@@ -7007,7 +7016,7 @@
       ? RULES.explainUnitRuleTag(unitRuleInfo.tag, unitRuleInfo.kind || 'core', CODEX)
       : null;
 
-    const focusUnitId = (unitRuleInfo && unitRuleInfo.focusUnitId) || null;
+    let focusUnitId = (unitRuleInfo && unitRuleInfo.focusUnitId) || null;
 
     const renderList = (query, filter) => {
       if (filter === 'live') {
@@ -7103,6 +7112,13 @@
 
     const bindLiveErrataHandlers = () => {
       if (curFilter !== 'live') return;
+      const btnClrSpot = grid.querySelector('#btnClearErrataSpotlight');
+      if (btnClrSpot) {
+        btnClrSpot.addEventListener('click', () => {
+          focusUnitId = null;
+          update();
+        });
+      }
       const btnChk = grid.querySelector('#btnRulesCheckLiveNow');
       if (btnChk) {
         btnChk.addEventListener('click', () => {
@@ -7692,7 +7708,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.7.0',
+      appVersion: '4.7.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -8380,6 +8396,7 @@
     }
     const loadedTs = (LIVE_ERRATA && LIVE_ERRATA.WAHAPEDIA_TIMESTAMP) || (DATA && DATA.WAHAPEDIA_TIMESTAMP) || (DATA && DATA.ROSTER_LAST_UPDATED) || (CODEX && CODEX.LAST_UPDATED) || '';
     const loadedGwHash = (LIVE_ERRATA && LIVE_ERRATA.GW_DOWNLOADS_HASH) || '';
+    const loadedMdHash = (LIVE_ERRATA && LIVE_ERRATA.MISSION_DECK && LIVE_ERRATA.MISSION_DECK.contentHash) || '';
     const loadedSyncUtc = (LIVE_ERRATA && LIVE_ERRATA.LAST_SYNCED_UTC) || '';
     fetch(`./data/sync-meta.json?t=${Date.now()}`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
@@ -8391,8 +8408,9 @@
         state.syncMeta = meta;
         const wahaNewer = Boolean(loadedTs && meta.wahapediaTimestamp > loadedTs);
         const gwNewer = Boolean(loadedGwHash && meta.gwDownloadsHash && meta.gwDownloadsHash !== loadedGwHash);
-        const utcNewer = Boolean(loadedSyncUtc && meta.lastSyncedUtc && meta.lastSyncedUtc > loadedSyncUtc && (wahaNewer || gwNewer));
-        if (wahaNewer || gwNewer || utcNewer) {
+        const mdNewer = Boolean(loadedMdHash && meta.missionDeck && meta.missionDeck.contentHash && meta.missionDeck.contentHash !== loadedMdHash);
+        const utcNewer = Boolean(loadedSyncUtc && meta.lastSyncedUtc && meta.lastSyncedUtc > loadedSyncUtc && (wahaNewer || gwNewer || mdNewer));
+        if (wahaNewer || gwNewer || mdNewer || utcNewer) {
           const diffBit = meta.latestChangelogSummary ? ` (${meta.latestChangelogSummary})` : '';
           const msg = `New 11th Ed Errata & Wahapedia data (${meta.wahapediaDate})${diffBit} — tap Refresh!`;
           if (statusEl) statusEl.textContent = '✓ ' + msg;
