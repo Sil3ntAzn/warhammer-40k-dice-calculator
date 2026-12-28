@@ -5111,8 +5111,10 @@ test('59. v4.9.0 Live Phone-to-Phone Scoreboard Sync (MQTT 3.1.1 Codec, Offline 
     onSecretEvent: (m) => hostSecrets.push(m),
     onSyncRequest: () => { hostSyncRequests++; }
   });
+  const guestStatuses = [];
   const guest = new LIVE_SYNC.LiveSyncSession({
     roomCode: 'TEST-99', role: 'guest', peerId: 'g-0002', disableNetwork: true,
+    onStatus: (st) => guestStatuses.push(st),
     onRemoteState: (p) => guestReceived.push(p),
     onSecretEvent: (m) => guestSecrets.push(m)
   });
@@ -5156,6 +5158,21 @@ test('59. v4.9.0 Live Phone-to-Phone Scoreboard Sync (MQTT 3.1.1 Codec, Offline 
   assert.equal(guestSecrets.filter((m) => m.type === 'secret_reveal').length, 1);
   assert.equal(hostSecrets.filter((m) => m.type === 'secret_reveal').length, 1);
   assert.equal(hostSecrets.find((m) => m.type === 'secret_reveal').choice.fd, 'reconnaissance');
+
+  // Host toggles permMode live (seats -> shared) and broadcasts -> Guest immediately emits updated status!
+  const beforeGuestStatusCnt = guestStatuses.length;
+  host.setPermMode('shared');
+  host.broadcastState(g, null);
+  assert.equal(guest.permMode, 'shared', 'Guest permMode must update live when Host switches control mode');
+  assert.ok(guestStatuses.length > beforeGuestStatusCnt && guestStatuses[guestStatuses.length - 1].permMode === 'shared', 'Guest must emit updated status immediately on Host permMode toggle');
+
+  // Stale P2P peer (>50s silent, e.g. airplane mode/crash) must be pruned by heartbeat even if p2pOpen was true
+  const pRef = host.peers.get('g-0002');
+  assert.ok(pRef, 'Host must track Guest peer before timeout');
+  pRef.p2pOpen = true;
+  pRef.lastSeen = Date.now() - 60000;
+  host._tickHeartbeat();
+  assert.equal(host.peers.has('g-0002'), false, 'Heartbeat must prune silent P2P peer after >50s');
 
   // Index & Service Worker wiring check
   const idxHtml = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');

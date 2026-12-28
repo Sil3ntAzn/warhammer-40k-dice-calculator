@@ -1142,6 +1142,21 @@
       return this.tournaments.find((t) => t.id === this.activeTournamentId) || this.tournaments[0];
     }
 
+    _resolveEffectivePrimaryMission(pi) {
+      const g = this.game;
+      const p = g.players[pi];
+      const opp = g.players[1 - pi];
+      const curTwist = TWIST_DECK.find((t) => t.id === g.twistId) || TWIST_DECK[0];
+      if (curTwist.mirrorsPrimary) {
+        const pm = PRIMARY_MISSIONS.find((m) => m.id === g.mirroredPrimaryId) || PRIMARY_MISSIONS[0];
+        return { mission: pm, tag: 'Mirrored' };
+      }
+      if (curTwist.swapsPrimary) {
+        return { mission: resolvePrimaryMission(opp.forceDisposition, p.forceDisposition), tag: 'Swapped' };
+      }
+      return { mission: resolvePrimaryMission(p.forceDisposition, opp.forceDisposition), tag: '' };
+    }
+
     _importScoreboardIntoTournamentRound(roundIdx) {
       const run = this._getActiveTournament();
       if (!run || !run.rounds || !run.rounds[roundIdx]) return;
@@ -1150,13 +1165,14 @@
       const p2 = g.players[1];
       const s1 = computePlayerScore(p1);
       const s2 = computePlayerScore(p2);
-      const pm1 = resolvePrimaryMission(p1.forceDisposition, p2.forceDisposition);
+      const { mission: pm1, tag: pmTag } = this._resolveEffectivePrimaryMission(0);
       const dep = DEPLOYMENTS.find((d) => d.id === g.deploymentId);
+      const metaBits = [dep ? dep.name : '', pmTag].filter(Boolean).join(' · ');
       const slot = run.rounds[roundIdx];
       slot.played = true;
       slot.oppFaction = p2.faction || 'Opponent';
       slot.oppName = p2.name && p2.name !== 'Player 2 (Defender)' ? p2.name : '';
-      slot.mission = `${pm1.name}${dep ? ` (${dep.name})` : ''}`;
+      slot.mission = `${pm1.name}${metaBits ? ` (${metaBits})` : ''}`;
       slot.myVp = s1.total;
       slot.oppVp = s2.total;
       this._saveTournaments();
@@ -1170,12 +1186,13 @@
       const p2 = g.players[1];
       const s1 = computePlayerScore(p1);
       const s2 = computePlayerScore(p2);
-      const pm1 = resolvePrimaryMission(p1.forceDisposition, p2.forceDisposition);
+      const { mission: pm1, tag: pmTag } = this._resolveEffectivePrimaryMission(0);
       const dep = DEPLOYMENTS.find((d) => d.id === g.deploymentId);
+      const metaBits = [dep ? dep.name : '', pmTag].filter(Boolean).join(' · ');
       const rec = {
         id: `m-${Date.now()}`,
         date: new Date().toISOString().slice(0, 10),
-        mission: `${pm1.name}${dep ? ` (${dep.name})` : ''}`,
+        mission: `${pm1.name}${metaBits ? ` (${metaBits})` : ''}`,
         round: g.round,
         p1Name: p1.name,
         p1Faction: p1.faction,

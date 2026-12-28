@@ -5818,7 +5818,9 @@
 
     if (state.mode === 'shooting' || state.mode === 'shoot-wipe' || state.mode === 'both' || state.mode === 'duel' || state.mode === 'shoot-duel') {
       funnelHtml += renderFunnelBlock(
-        (state.mode === 'both' || state.mode === 'duel') ? 'Phase 1 · Shooting Sequence' : 'Shooting Sequence',
+        (state.mode === 'both' || state.mode === 'duel')
+          ? 'Phase 1 · Shooting Sequence'
+          : (state.mode === 'shoot-wipe' ? 'Shooting Sequence (Per Volley)' : 'Shooting Sequence'),
         'shoot',
         sim.pipeline.shooting,
         sim.summary.meanShootSlain,
@@ -7839,7 +7841,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '4.10.1',
+      appVersion: '4.10.2',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

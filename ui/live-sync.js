@@ -823,6 +823,16 @@
     }
 
     _handleWakeOrOnline() {
+      // Clear any dead/failed WebRTC PeerConnections so peers cleanly re-upgrade to Direct P2P after screen sleep
+      for (const peer of this.peers.values()) {
+        if (peer.pc && (peer.pc.connectionState === 'failed' || peer.pc.connectionState === 'closed' || peer.pc.iceConnectionState === 'disconnected' || peer.pc.iceConnectionState === 'failed')) {
+          try { if (peer.dc) peer.dc.close(); } catch { /* ignore */ }
+          try { peer.pc.close(); } catch { /* ignore */ }
+          peer.dc = null;
+          peer.pc = null;
+          peer.p2pOpen = false;
+        }
+      }
       if (!this.disableNetwork) {
         if (!this._mqttWs || this._mqttWs.readyState !== 1) {
           this._mqttRetryMs = 1500;
@@ -841,7 +851,8 @@
       const now = Date.now();
       let removed = false;
       for (const [pid, peer] of this.peers.entries()) {
-        if (now - peer.lastSeen > 48000 && !peer.p2pOpen) {
+        // Live peers send a ping every 15s (even over P2P); >50s silence means tab crash or airplane mode!
+        if (now - peer.lastSeen > 50000) {
           try { if (peer.dc) peer.dc.close(); } catch { /* ignore */ }
           try { if (peer.pc) peer.pc.close(); } catch { /* ignore */ }
           this.peers.delete(pid);
@@ -932,6 +943,16 @@
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
           peer.p2pOpen = false;
+          if (peer.pc === pc) peer.pc = null;
+          this._emitStatus('connected');
+        }
+      };
+      pc.oniceconnectionstatechange = () => {
+        if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'closed') {
+          peer.p2pOpen = false;
+          if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'closed') {
+            if (peer.pc === pc) peer.pc = null;
+          }
           this._emitStatus('connected');
         }
       };
@@ -940,7 +961,7 @@
 
     async _maybeStartWebRtc(peer) {
       if (this.destroyed || typeof RTCPeerConnection === 'undefined') return;
-      if (peer.p2pOpen || peer.pc) return;
+      if (peer.p2pOpen || (peer.pc && peer.pc.connectionState !== 'failed' && peer.pc.connectionState !== 'closed')) return;
       // Deterministic initiator avoids WebRTC offer glare cleanly across 2+ peers
       if (this.peerId >= peer.id) return;
       try {
@@ -1059,7 +1080,9 @@
           // Spectators can NEVER mutate game state!
           if (msg.senderRole === 'spectator') return;
           if (msg.senderRole === 'host' && (msg.permMode === 'seats' || msg.permMode === 'shared')) {
+            const permChanged = this.permMode !== msg.permMode;
             this.permMode = msg.permMode;
+            if (permChanged) this._emitStatus('connected');
           }
           if (Number(msg.rev) > this.rev) this.rev = Number(msg.rev);
           this.onRemoteState({
