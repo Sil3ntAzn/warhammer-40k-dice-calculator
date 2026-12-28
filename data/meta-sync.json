@@ -1,13 +1,13 @@
 {
   "sourceUrl": "https://40kstats.tabletopbattles.com/#home",
-  "lastGameUnix": 1797984000,
-  "lastGameDate": "2026-12-23",
+  "lastGameUnix": 1798156800,
+  "lastGameDate": "2026-12-25",
   "latestEventDate": "2026-12-19",
-  "lastSyncedUtc": "2026-12-27T15:35:16Z",
+  "lastSyncedUtc": "2026-12-28T19:22:14Z",
   "totalFactions": 28,
   "totalEvents": 362,
   "totalTop4s": 1448,
-  "recentGtGames": 5012,
-  "recentGtPlayers": 971,
+  "recentGtGames": 798,
+  "recentGtPlayers": 168,
   "bundledLists": 226
 }
