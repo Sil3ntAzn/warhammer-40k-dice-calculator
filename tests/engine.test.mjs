@@ -5760,6 +5760,11 @@ await testAsync('66. v5.3.0 Mega Upgrade: Offline GW Faction FAQs, 18 Iconic Leg
   const losLow = MAP.evaluateLineOfSight({ x: 18, y: 5, radiusIn: 1.4, rangeIn: 24 }, { x: 35, y: 5, radiusIn: 1.4 }, testTerrain);
   assert.equal(losLow.status, 'cover', 'Shot across Low Ruin must grant Benefit of Cover without Obscuring block');
 
+  // v5.3.2 Official 11th Ed Rule: Shooter standing inside a Ruin shooting OUT at an open-ground target must NOT give the open target Cover!
+  const losShootOut = MAP.evaluateLineOfSight({ x: 26, y: 22, radiusIn: 1.4, rangeIn: 24 }, { x: 42, y: 22, radiusIn: 1.4 }, testTerrain);
+  assert.equal(losShootOut.status, 'clear', 'Shooter inside a ruin shooting OUT at an enemy in open ground must be Clear Shot (No Cover)');
+  assert.equal(losShootOut.benefitOfCover, false);
+
   // 4. Shareable Match Recap PNG Card payload builders (Live Game & Match History)
   const gameState = SB.createDefaultGameState();
   gameState.players[0].rounds[0].primary = 10;
@@ -5784,7 +5789,10 @@ await testAsync('66. v5.3.0 Mega Upgrade: Offline GW Faction FAQs, 18 Iconic Leg
           {
             name: 'Captain', type: 'model', number: 1, costs: [{ name: 'pts', value: 80 }],
             categories: [{ name: 'Character' }],
-            selections: [{ name: 'Warlord', type: 'upgrade' }]
+            selections: [
+              { name: 'Warlord', type: 'upgrade' },
+              { name: 'Enhancements', type: 'upgrade', selections: [{ name: 'Artificer Armour (15 pts)', type: 'upgrade', categories: [{ name: 'Enhancement' }] }] }
+            ]
           },
           {
             name: 'Intercessor Squad', type: 'unit', number: 1, costs: [{ name: 'pts', value: 160 }],
@@ -5800,6 +5808,7 @@ await testAsync('66. v5.3.0 Mega Upgrade: Offline GW Faction FAQs, 18 Iconic Leg
   assert.equal(nrRes.armies[0].faction, 'Space Marines');
   assert.equal(nrRes.armies[0].entries.length, 2);
   assert.equal(nrRes.armies[0].entries[0].isWarlord, true, 'NewRecruit Warlord selection must set isWarlord');
+  assert.ok(nrRes.armies[0].entries[0].enhancementId && /artificer/i.test(nrRes.armies[0].entries[0].enhancementId), 'NewRecruit Enhancement with trailing (15 pts) must resolve cleanly');
   assert.equal(nrRes.armies[0].entries[1].models, 10, 'NewRecruit nested model counts (1+9) must sum to 10');
 
   const rosXml = `<?xml version="1.0" encoding="UTF-8"?>

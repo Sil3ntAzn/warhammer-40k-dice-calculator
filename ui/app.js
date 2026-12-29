@@ -2149,26 +2149,36 @@
     };
 
     const AB = window.W40K_ARMY_BUILDER;
-    const calcMfmPts = (u, models) => {
-      if (AB && typeof AB.computeEntryPoints === 'function') {
-        const p = AB.computeEntryPoints({ entryId: 'as-tmp', unitId: u.id, models }, u, CODEX, []);
-        if (p > 0) return p;
-      }
-      return Math.max(10, Math.round((Number(u.pts) || 100) * (models / Math.max(1, Number(u.models) || 1))));
+    const buildSideMfmInputs = (slots, sideFac, includeTargets) => {
+      const seenCopies = new Map();
+      return (slots || []).map((s, idx) => {
+        const u = resolveSlotUnit(s);
+        if (!u) return null;
+        const m = Math.max(1, Math.min(30, Number(s.models) || u.models || 1));
+        const copyKey = u.ruleOfThreeGroup || u.id;
+        const copyIndex = (seenCopies.get(copyKey) || 0) + 1;
+        seenCopies.set(copyKey, copyIndex);
+        let pts = 0;
+        if (AB && typeof AB.computeEntryPoints === 'function') {
+          pts = AB.computeEntryPoints(
+            { entryId: `as-${idx}`, unitId: u.id, models: m },
+            u,
+            CODEX,
+            [],
+            { copyIndex, armyFaction: (sideFac && sideFac !== 'ALL') ? sideFac : u.faction }
+          );
+        }
+        if (!(pts > 0)) {
+          pts = Math.max(10, Math.round((Number(u.pts) || 100) * (m / Math.max(1, Number(u.models) || 1))));
+        }
+        return includeTargets
+          ? { unit: u, models: m, pts, targetIdx: s.targetIdx === 'auto' ? 'auto' : Number(s.targetIdx) }
+          : { unit: u, models: m, pts };
+      }).filter(Boolean);
     };
 
-    const atkInput = (as.attackers || []).map((s) => {
-      const u = resolveSlotUnit(s);
-      if (!u) return null;
-      const m = Math.max(1, Math.min(30, Number(s.models) || u.models || 1));
-      return { unit: u, models: m, pts: calcMfmPts(u, m), targetIdx: s.targetIdx === 'auto' ? 'auto' : Number(s.targetIdx) };
-    }).filter(Boolean);
-    const defInput = (as.defenders || []).map((s) => {
-      const u = resolveSlotUnit(s);
-      if (!u) return null;
-      const m = Math.max(1, Math.min(30, Number(s.models) || u.models || 1));
-      return { unit: u, models: m, pts: calcMfmPts(u, m) };
-    }).filter(Boolean);
+    const atkInput = buildSideMfmInputs(as.attackers, as.atkFaction, true);
+    const defInput = buildSideMfmInputs(as.defenders, as.defFaction, false);
 
     const sim = ENGINE.simulateAlphaStrike({
       attackers: atkInput,
@@ -2515,7 +2525,14 @@
         const idx = Number(btn.dataset.asIdx);
         if (list.length > 1) {
           list.splice(idx, 1);
-          if (!isAtk) as.attackers.forEach((a) => { if (a.targetIdx !== 'auto' && a.targetIdx >= as.defenders.length) a.targetIdx = 'auto'; });
+          if (!isAtk) {
+            as.attackers.forEach((a) => {
+              if (a.targetIdx === 'auto') return;
+              const ti = Number(a.targetIdx);
+              if (ti === idx) a.targetIdx = 'auto';
+              else if (ti > idx) a.targetIdx = ti - 1;
+            });
+          }
           renderAlphaStrikePanel();
         }
       });

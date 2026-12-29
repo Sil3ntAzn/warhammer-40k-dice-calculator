@@ -409,7 +409,8 @@
         if (!isLow && !fromIn && !toIn) {
           rayBlocked = true;
           blockingSet.add(ri);
-        } else {
+        } else if (toIn || !fromIn) {
+          // Official 11th Ed: Shooting OUT of a ruin you stand in at an open-ground target does NOT grant that target Cover!
           rayCover = true;
           coverSet.add(ri);
         }

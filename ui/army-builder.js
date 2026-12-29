@@ -2035,8 +2035,11 @@
 
       let resolvedEnhId = null;
       if (allEnh.length && (enhId || enhName)) {
+        const cleanEnhName = String(enhName || '')
+          .replace(/\s*[\(\[]\s*(?:\+?\d+\s*(?:pts?|points?)|aura|upgrade|psychic)\s*[\)\]]\s*/gi, ' ')
+          .trim();
         const enhObj = allEnh.find((x) => x.id === enhId)
-          || (enhName ? allEnh.find((x) => normalizeLooseName(x.name) === normalizeLooseName(enhName)) : null);
+          || (cleanEnhName ? allEnh.find((x) => normalizeLooseName(x.name) === normalizeLooseName(cleanEnhName)) : null);
         if (enhObj) resolvedEnhId = enhObj.id;
       }
 
@@ -2539,7 +2542,9 @@
         if (depth > 0) {
           if (/^warlord$/i.test(nm) || cats.includes('warlord')) isWarlord = true;
           if (cats.some((c) => c.includes('enhancement')) || (/enhancement/i.test(String(node.group || '')) && nm)) {
-            if (!enhancementName && !/^enhancements?$/i.test(nm)) enhancementName = nm;
+            if (!enhancementName && !/^enhancements?$/i.test(nm)) {
+              enhancementName = nm.replace(/\s*[\(\[]\s*(?:\+?\d+\s*(?:pts?|points?)|aura|upgrade|psychic)\s*[\)\]]\s*/gi, ' ').trim();
+            }
           }
           if (node.type === 'model') {
             modelCount += Math.max(1, Number(node.number) || 1);

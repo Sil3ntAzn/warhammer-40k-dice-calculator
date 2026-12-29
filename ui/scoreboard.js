@@ -1017,9 +1017,7 @@
         const iconUrl = mods.getSpriteUrl(ab.FACTION_ICON_SPRITE[faction]);
         if (iconUrl) return iconUrl;
       }
-      const baseDs = (typeof window !== 'undefined' && window.W40K_DATASHEETS && window.W40K_DATASHEETS.OFFICIAL_DATASHEETS) || [];
-      const rosterDs = (typeof window !== 'undefined' && window.W40K_ROSTER_DATASHEETS && window.W40K_ROSTER_DATASHEETS.ROSTER_DATASHEETS) || [];
-      const allDs = baseDs.concat(rosterDs);
+      const allDs = (typeof window !== 'undefined' && window.W40K_DATASHEETS && window.W40K_DATASHEETS.OFFICIAL_DATASHEETS) || [];
       const facUnits = allDs.filter((u) => u && String(u.faction || '').toLowerCase() === target && u.modelKey);
       const pick = facUnits.find((u) => (u.keywords || []).some((k) => /EPIC HERO/i.test(String(k))))
         || facUnits.find((u) => (u.keywords || []).some((k) => /CHARACTER/i.test(String(k))))
