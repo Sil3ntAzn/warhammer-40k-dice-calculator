@@ -12197,4 +12197,5 @@ html, body {
   .as-slot-row .as-tgt-sel { flex: 1 1 auto; }
   .tmap-los-pickers { width: 100%; }
   .tmap-los-pickers select { max-width: 100%; }
+  #sbRecapPngModal .modal-footer .btn { flex: 1 1 auto; justify-content: center; min-height: 38px; }
 }

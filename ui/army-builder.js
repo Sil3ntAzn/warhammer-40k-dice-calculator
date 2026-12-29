@@ -2172,12 +2172,43 @@
     };
 
     let bodyStart = 0;
-    for (let i = 0; i < Math.min(lines.length, 10); i++) {
+    for (let i = 0; i < Math.min(lines.length, 16); i++) {
       const ln = lines[i];
       const upper = ln.toUpperCase().replace(/:$/, '').trim();
-      if (SECTION_HEADERS.has(upper) || /^ATTACHED\s+UNIT\s+\d+$/i.test(upper)) {
+      if (SECTION_HEADERS.has(upper) || /^ATTACHED\s+UNIT\s+\d+$/i.test(upper) || /^CHAR\d*\s*:\s*CHARACTERS?$/i.test(upper)) {
         bodyStart = i;
         break;
+      }
+      // Best Coast Pairings (BCP) / WTC Tournament Header Block (`+++++` and `+ KEY: Value`)
+      if (/^\+{5,}$/.test(ln)) {
+        bodyStart = i + 1;
+        continue;
+      }
+      const mBcp = ln.match(/^\+\s*([A-Z][A-Z0-9\s/_-]+?)\s*:\s*(.*)$/i);
+      if (mBcp) {
+        const key = mBcp[1].trim().toUpperCase();
+        const val = mBcp[2].trim();
+        if (key === 'LIST NAME' || key === 'PLAYER / LIST' || key === 'ARMY NAME') {
+          if (val) name = val;
+        } else if (key === 'FACTION KEYWORD' || key === 'FACTION') {
+          const cleanFac = val.replace(/\s*\(Allies:.*$/i, '').replace(/^Imperium\s*[-–—]\s*|^Chaos\s*[-–—]\s*|^Xenos\s*[-–—]\s*/i, '').trim();
+          const hitF = factions.find((f) => normalizeLooseName(f) === normalizeLooseName(cleanFac))
+            || resolveCatalogueFaction(cleanFac, catalog);
+          if (hitF) faction = hitF;
+        } else if (key === 'DETACHMENT') {
+          const cleanDet = val.replace(/\s*\[[^\]]*\]\s*$/g, '').trim();
+          const matchedDets = matchDetachmentComboLine(cleanDet, faction);
+          if (matchedDets.length) {
+            detachmentNames = matchedDets.map((d) => d.name);
+            if (!faction) faction = matchedDets[0].faction;
+          }
+        } else if (key === 'TOTAL ARMY POINTS' || key === 'BATTLE SIZE') {
+          if (/incursion|1,?000/i.test(val)) battleSize = 'incursion';
+          else if (/onslaught|3,?000/i.test(val)) battleSize = 'onslaught';
+          else battleSize = 'strike-force';
+        }
+        bodyStart = i + 1;
+        continue;
       }
       if (i === 0) {
         const mTitle = ln.match(/^(.+?)\s*\(\s*[\d,\s]+\s*(?:points|pts)\s*\)$/i);
@@ -2245,12 +2276,13 @@
         currentIdx = -1;
         continue;
       }
-      if (SECTION_HEADERS.has(upper)) {
+      if (SECTION_HEADERS.has(upper) || /^CHAR\d*\s*:\s*CHARACTERS?$/i.test(upper)) {
         if (upper !== 'ATTACHED UNITS') activeAttachedGroup = null;
         current = null;
         currentIdx = -1;
         continue;
       }
+      if (/^\+{5,}$/.test(ln) || /^\+\s*(?:WARLORD|ENHANCEMENTS|NUMBER OF UNITS|TOTAL ARMY POINTS|DETACHMENT|FACTION|LIST NAME|PLAYER)\b/i.test(ln)) continue;
       if (/^exported\s+with\b/i.test(ln) || /^created\s+with\b/i.test(ln)) continue;
 
       const isSubWargearBullet = /^◦/.test(ln) || indent >= 4;
@@ -2308,7 +2340,12 @@
       }
 
       let qtyOverride = null;
-      const lnNoNote = ln.replace(/\s*\[[^\]]+\]\s*$/g, '').trim();
+      let inlineWarlord = false;
+      let lnNoNote = ln.replace(/\s*\[[^\]]+\]\s*$/g, '').trim();
+      if (/,\s*warlord\s*$/i.test(lnNoNote)) {
+        inlineWarlord = true;
+        lnNoNote = lnNoNote.replace(/,\s*warlord\s*$/i, '').trim();
+      }
       const mPts = lnNoNote.match(/\(\s*([\d,\s]+)\s*(?:points|pts)\s*\)\s*$/i);
       const parsedPts = mPts ? parseInt(mPts[1].replace(/[,\s]/g, ''), 10) : null;
       let candidate = lnNoNote.replace(/\s*\(\s*[\d,\s]+\s*(?:points|pts)\s*\)\s*$/i, '').trim();
@@ -2349,7 +2386,7 @@
           _hasExplicitModels: Boolean(qtyOverride),
           _bulletModelSum: 0,
           _unitMaxTierModels: maxTierModels,
-          isWarlord: false,
+          isWarlord: inlineWarlord,
           enhancementName: null,
           attachedToIndex: -1
         };
@@ -2714,6 +2751,8 @@
       const localHdrOff = view.getUint32(cdPos + 42, true);
       const fname = td.decode(bytes.subarray(cdPos + 46, cdPos + 46 + nameLen));
       cdPos += 46 + nameLen + extraLen + commentLen;
+      // Skip macOS AppleDouble metadata (__MACOSX/._*) and directory entries
+      if (!fname || fname.endsWith('/') || /^__MACOSX\//i.test(fname) || /(?:^|\/)\._/.test(fname)) continue;
       if (/\.(ros|xml|json)$/i.test(fname) || !bestEntry) {
         bestEntry = { fname, compMethod, compSize, localHdrOff };
         if (/\.ros$/i.test(fname)) break;
@@ -3438,6 +3477,8 @@
           this.browseFaction = fac === army.faction ? null : fac;
           this.browseDetId = null;
           this.detDpFilter = 'all';
+          this.faqSearch = '';
+          this.faqKind = 'all';
           this.pickingNewArmyFaction = false;
           this.subTab = 'detachment';
           this.render();

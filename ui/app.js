@@ -467,14 +467,16 @@
       autoTarget: true,
       defenderCover: false,
       counterPunch: true,
+      atkFaction: 'Space Marines',
+      defFaction: 'Orks',
       attackers: [
         { unitId: 'sm-hellblasters', models: 10, targetIdx: 'auto' },
         { unitId: 'sm-eradicator-squad', models: 3, targetIdx: 'auto' },
         { unitId: 'sm-ballistus-dreadnought', models: 1, targetIdx: 'auto' }
       ],
       defenders: [
-        { unitId: 'ik-armiger-warglaive', models: 1 },
-        { unitId: 'sm-terminator-squad', models: 5 },
+        { unitId: 'ork-deff-dread', models: 1 },
+        { unitId: 'ork-meganobz', models: 5 },
         { unitId: 'ork-boyz', models: 10 }
       ],
       metaListId: ''
@@ -2146,13 +2148,26 @@
       return u || null;
     };
 
+    const AB = window.W40K_ARMY_BUILDER;
+    const calcMfmPts = (u, models) => {
+      if (AB && typeof AB.computeEntryPoints === 'function') {
+        const p = AB.computeEntryPoints({ entryId: 'as-tmp', unitId: u.id, models }, u, CODEX, []);
+        if (p > 0) return p;
+      }
+      return Math.max(10, Math.round((Number(u.pts) || 100) * (models / Math.max(1, Number(u.models) || 1))));
+    };
+
     const atkInput = (as.attackers || []).map((s) => {
       const u = resolveSlotUnit(s);
-      return u ? { unit: u, models: Math.max(1, Math.min(30, Number(s.models) || u.models || 1)), targetIdx: s.targetIdx === 'auto' ? 'auto' : Number(s.targetIdx) } : null;
+      if (!u) return null;
+      const m = Math.max(1, Math.min(30, Number(s.models) || u.models || 1));
+      return { unit: u, models: m, pts: calcMfmPts(u, m), targetIdx: s.targetIdx === 'auto' ? 'auto' : Number(s.targetIdx) };
     }).filter(Boolean);
     const defInput = (as.defenders || []).map((s) => {
       const u = resolveSlotUnit(s);
-      return u ? { unit: u, models: Math.max(1, Math.min(30, Number(s.models) || u.models || 1)) } : null;
+      if (!u) return null;
+      const m = Math.max(1, Math.min(30, Number(s.models) || u.models || 1));
+      return { unit: u, models: m, pts: calcMfmPts(u, m) };
     }).filter(Boolean);
 
     const sim = ENGINE.simulateAlphaStrike({
@@ -2166,18 +2181,30 @@
       seed: 53001
     });
 
-    // Build sorted catalog <option> list grouped by faction once
+    // Build sorted catalog grouped by faction (filtered by side faction for 16x smaller DOM on phones, ALWAYS preserving current slot unit + Legends!)
     const byFac = new Map();
+    const allFactions = [];
     for (const u of state.catalog) {
-      if (u.isLegends) continue;
       if (!byFac.has(u.faction)) byFac.set(u.faction, []);
       byFac.get(u.faction).push(u);
     }
-    const buildUnitOptionsHtml = (selectedId) => {
+    for (const f of [...byFac.keys()].sort()) {
+      allFactions.push(f);
+      byFac.get(f).sort((a, b) => (Boolean(a.isLegends) - Boolean(b.isLegends)) || a.name.localeCompare(b.name));
+    }
+    const buildUnitOptionsHtml = (selectedId, filterFac) => {
+      const selU = catMap.get(selectedId);
       const out = [];
-      for (const fac of [...byFac.keys()].sort()) {
-        const list = byFac.get(fac).sort((a, b) => a.name.localeCompare(b.name));
-        out.push(`<optgroup label="${esc(fac)}">${list.map((u) => `<option value="${esc(u.id)}" ${u.id === selectedId ? 'selected' : ''}>${esc(u.name)} (${u.models}m · ${u.pts} pts)</option>`).join('')}</optgroup>`);
+      const facKeys = (filterFac && filterFac !== 'ALL' && byFac.has(filterFac)) ? [filterFac] : allFactions;
+      let includedSel = false;
+      for (const fac of facKeys) {
+        const list = byFac.get(fac).filter((u) => !u.isLegends || (filterFac && filterFac !== 'ALL') || u.id === selectedId);
+        if (!list.length) continue;
+        if (list.some((u) => u.id === selectedId)) includedSel = true;
+        out.push(`<optgroup label="${esc(fac)}">${list.map((u) => `<option value="${esc(u.id)}" ${u.id === selectedId ? 'selected' : ''}>${u.isLegends ? '📜 ' : ''}${esc(u.name)} (${u.models}m · ${u.pts} pts)</option>`).join('')}</optgroup>`);
+      }
+      if (selU && !includedSel) {
+        out.unshift(`<optgroup label="Selected (${esc(selU.faction)})"><option value="${esc(selU.id)}" selected>${selU.isLegends ? '📜 ' : ''}${esc(selU.name)} (${selU.models}m · ${selU.pts} pts)</option></optgroup>`);
       }
       return out.join('');
     };
@@ -2251,18 +2278,23 @@
           <div class="as-col">
             <div class="as-col-head">
               <strong>🔵 Attacking Strike Force (${as.attackers.length}/5 · ${sim.totalCommittedPts} pts)</strong>
-              <button type="button" id="btnAsAddAtk" class="btn btn-xs btn-primary" ${as.attackers.length >= 5 ? 'disabled' : ''}>＋ Add Attacker</button>
+              <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                <select id="selAsAtkFac" class="ff-select" style="max-width:145px;" aria-label="Filter Attacker Units by Faction">
+                  <option value="ALL" ${as.atkFaction === 'ALL' ? 'selected' : ''}>All 29 Armies</option>
+                  ${allFactions.map((f) => `<option value="${esc(f)}" ${as.atkFaction === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}
+                </select>
+                <button type="button" id="btnAsAddAtk" class="btn btn-xs btn-primary" ${as.attackers.length >= 5 ? 'disabled' : ''}>＋ Add</button>
+              </div>
             </div>
             <div class="as-slots">
               ${as.attackers.map((slot, idx) => {
                 const aRes = sim.attackers[idx];
                 const tgtIdx = aRes ? aRes.assignedTarget : 0;
-                const tgtName = sim.defenders[tgtIdx] ? sim.defenders[tgtIdx].unit.name : 'Target 1';
                 return `
                   <div class="as-slot-row">
                     <span class="as-idx-badge atk">A${idx + 1}</span>
                     <select class="ff-select as-unit-sel" data-as-side="atk" data-as-idx="${idx}" aria-label="Attacker ${idx + 1} Unit">
-                      ${buildUnitOptionsHtml(slot.unitId)}
+                      ${buildUnitOptionsHtml(slot.unitId, as.atkFaction)}
                     </select>
                     <input type="number" class="as-mod-inp" min="1" max="30" value="${slot.models}" data-as-mod-side="atk" data-as-idx="${idx}" title="Models in unit" aria-label="Attacker ${idx + 1} models" />
                     <select class="ff-select as-tgt-sel" data-as-tgt-idx="${idx}" title="Target Priority Assignment">
@@ -2279,14 +2311,20 @@
           <div class="as-col">
             <div class="as-col-head">
               <strong>🔴 Enemy Target Group (${as.defenders.length}/5 · ${sim.totalEnemyPts} pts)</strong>
-              <button type="button" id="btnAsAddDef" class="btn btn-xs" ${as.defenders.length >= 5 ? 'disabled' : ''}>＋ Add Defender</button>
+              <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                <select id="selAsDefFac" class="ff-select" style="max-width:145px;" aria-label="Filter Defender Units by Faction">
+                  <option value="ALL" ${as.defFaction === 'ALL' ? 'selected' : ''}>All 29 Armies</option>
+                  ${allFactions.map((f) => `<option value="${esc(f)}" ${as.defFaction === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}
+                </select>
+                <button type="button" id="btnAsAddDef" class="btn btn-xs" ${as.defenders.length >= 5 ? 'disabled' : ''}>＋ Add</button>
+              </div>
             </div>
             <div class="as-slots">
               ${as.defenders.map((slot, idx) => `
                 <div class="as-slot-row">
                   <span class="as-idx-badge def">D${idx + 1}</span>
                   <select class="ff-select as-unit-sel" data-as-side="def" data-as-idx="${idx}" aria-label="Defender ${idx + 1} Unit">
-                    ${buildUnitOptionsHtml(slot.unitId)}
+                    ${buildUnitOptionsHtml(slot.unitId, as.defFaction)}
                   </select>
                   <input type="number" class="as-mod-inp" min="1" max="30" value="${slot.models}" data-as-mod-side="def" data-as-idx="${idx}" title="Models in unit" aria-label="Defender ${idx + 1} models" />
                   <button type="button" class="btn btn-xs bf-rm-btn" data-as-rm-side="def" data-as-idx="${idx}" ${as.defenders.length <= 1 ? 'disabled' : ''} aria-label="Remove defender">✕</button>
@@ -2363,16 +2401,22 @@
     // Bind interactive controls
     const bind = (sel, evt, fn) => { const el = root.querySelector(sel); if (el) el.addEventListener(evt, fn); };
     bind('#selAsMode', 'change', (e) => { as.mode = e.target.value; renderAlphaStrikePanel(); });
+    bind('#selAsAtkFac', 'change', (e) => { as.atkFaction = e.target.value || 'ALL'; renderAlphaStrikePanel(); });
+    bind('#selAsDefFac', 'change', (e) => { as.defFaction = e.target.value || 'ALL'; renderAlphaStrikePanel(); });
     bind('#btnAsToggleCover', 'click', () => { as.defenderCover = !as.defenderCover; renderAlphaStrikePanel(); });
     bind('#btnAsToggleCounter', 'click', () => { as.counterPunch = !as.counterPunch; renderAlphaStrikePanel(); });
     bind('#btnAsAddAtk', 'click', () => {
       if (as.attackers.length >= 5) return;
-      as.attackers.push({ unitId: state.attacker ? state.attacker.id : fallbackId, models: (state.attacker && state.attacker.models) || 5, targetIdx: 'auto' });
+      const pool = (as.atkFaction && as.atkFaction !== 'ALL' && byFac.get(as.atkFaction)) || [];
+      const pick = pool[0] || state.attacker || catMap.get(fallbackId);
+      as.attackers.push({ unitId: pick ? pick.id : fallbackId, models: (pick && pick.models) || 5, targetIdx: 'auto' });
       renderAlphaStrikePanel();
     });
     bind('#btnAsAddDef', 'click', () => {
       if (as.defenders.length >= 5) return;
-      as.defenders.push({ unitId: state.defender ? state.defender.id : fallbackId, models: (state.defender && state.defender.models) || 5 });
+      const pool = (as.defFaction && as.defFaction !== 'ALL' && byFac.get(as.defFaction)) || [];
+      const pick = pool[0] || state.defender || catMap.get(fallbackId);
+      as.defenders.push({ unitId: pick ? pick.id : fallbackId, models: (pick && pick.models) || 5 });
       renderAlphaStrikePanel();
     });
     bind('#btnAsLoadBattleForge', 'click', () => {
@@ -2397,6 +2441,7 @@
         showToast('No armed units found in your active Battle Forge army.');
         return;
       }
+      as.atkFaction = army.faction || 'ALL';
       as.attackers = ranked.map((r) => ({ unitId: r.unitId, models: r.models, targetIdx: 'auto' }));
       renderAlphaStrikePanel();
       showToast(`🛡️ Loaded top ${ranked.length} strike units from "${army.name}"!`);
@@ -2421,6 +2466,7 @@
             .sort((a, b) => b.pts - a.pts)
             .slice(0, 5);
           if (topDef.length) {
+            as.defFaction = gt.faction || 'ALL';
             as.defenders = topDef.map((x) => ({ unitId: x.unitId, models: x.models }));
             as.attackers.forEach((a) => { a.targetIdx = 'auto'; });
             renderAlphaStrikePanel();
@@ -8491,6 +8537,8 @@
   const OFFLINE_SPRITE_CACHE = 'w40k-arena-sprites-v330';
   let offlinePackAbort = false;
   let offlinePackRunning = false;
+  let lastOfflineCacheStats = null;
+  let lastOfflineCacheCheckedAt = 0;
 
   function getAllSpriteUrlsForOfflinePack(scope) {
     const M = window.W40K_MODELS;
@@ -8521,20 +8569,30 @@
     return out;
   }
 
-  async function inspectOfflineSpriteCacheStats() {
+  async function inspectOfflineSpriteCacheStats(forceRefresh) {
+    const now = Date.now();
+    if (!forceRefresh && lastOfflineCacheStats && (now - lastOfflineCacheCheckedAt) < 4000) {
+      return lastOfflineCacheStats;
+    }
     const allUrls = getAllSpriteUrlsForOfflinePack('all');
     const armyUrls = getAllSpriteUrlsForOfflinePack('armies');
     const isFileProto = typeof location !== 'undefined' && location.protocol === 'file:';
     if (isFileProto || typeof caches === 'undefined') {
-      return { supported: !isFileProto, isLocalFile: isFileProto, cachedCount: isFileProto ? allUrls.length : 0, totalCount: allUrls.length, armyCount: armyUrls.length };
+      lastOfflineCacheStats = { supported: !isFileProto, isLocalFile: isFileProto, cachedCount: isFileProto ? allUrls.length : 0, totalCount: allUrls.length, armyCount: armyUrls.length };
+      lastOfflineCacheCheckedAt = now;
+      return lastOfflineCacheStats;
     }
     try {
       const cache = await caches.open(OFFLINE_SPRITE_CACHE);
       const keys = await cache.keys();
       const cachedCount = keys.filter((k) => k.url && k.url.includes('/assets/sprites/')).length;
-      return { supported: true, isLocalFile: false, cachedCount, totalCount: allUrls.length, armyCount: armyUrls.length };
+      lastOfflineCacheStats = { supported: true, isLocalFile: false, cachedCount, totalCount: allUrls.length, armyCount: armyUrls.length };
+      lastOfflineCacheCheckedAt = now;
+      return lastOfflineCacheStats;
     } catch {
-      return { supported: false, isLocalFile: false, cachedCount: 0, totalCount: allUrls.length, armyCount: armyUrls.length };
+      lastOfflineCacheStats = { supported: false, isLocalFile: false, cachedCount: 0, totalCount: allUrls.length, armyCount: armyUrls.length };
+      lastOfflineCacheCheckedAt = now;
+      return lastOfflineCacheStats;
     }
   }
 
@@ -8625,8 +8683,8 @@
     const progFill = rootEl.querySelector(`#${prefix}OfflineProgressFill`);
     const progTxt = rootEl.querySelector(`#${prefix}OfflineProgressText`);
 
-    const refreshBadge = async () => {
-      const st = await inspectOfflineSpriteCacheStats();
+    const refreshBadge = async (force) => {
+      const st = await inspectOfflineSpriteCacheStats(Boolean(force));
       if (!badge) return;
       if (st.isLocalFile) {
         badge.textContent = `✓ ${st.totalCount}/${st.totalCount} Local Disk`;
@@ -8635,14 +8693,25 @@
       } else {
         badge.textContent = `${st.cachedCount} / ${st.totalCount} Cached`;
       }
+      if (offlinePackRunning) {
+        if (btnArmies) btnArmies.disabled = true;
+        if (btnAll) btnAll.disabled = true;
+        if (btnClear) btnClear.disabled = true;
+        if (btnCancel) btnCancel.hidden = false;
+      }
     };
-    refreshBadge();
+    refreshBadge(false);
 
     const startJob = async (scope) => {
+      if (offlinePackRunning) {
+        showToast('⏳ An offline sprite download is already in progress!');
+        return;
+      }
       if (progWrap) progWrap.hidden = false;
       if (btnCancel) btnCancel.hidden = false;
       if (btnArmies) btnArmies.disabled = true;
       if (btnAll) btnAll.disabled = true;
+      if (btnClear) btnClear.disabled = true;
       if (progTxt) progTxt.textContent = scope === 'armies' ? 'Caching your Battle Forge army sprites…' : 'Downloading full HD-2D sprite library for offline play…';
       const res = await runOfflineSpritePreCache(scope, ({ done, total }) => {
         const pct = Math.round((done / Math.max(1, total)) * 100);
@@ -8652,7 +8721,8 @@
       if (btnCancel) btnCancel.hidden = true;
       if (btnArmies) btnArmies.disabled = false;
       if (btnAll) btnAll.disabled = false;
-      await refreshBadge();
+      if (btnClear) btnClear.disabled = false;
+      await refreshBadge(true);
       if (res.cancelled) {
         if (progTxt) progTxt.textContent = `Paused at ${res.done}/${res.total} sprites (progress kept in offline cache).`;
         showToast(`⏹ Paused offline download (${res.done}/${res.total} sprites cached).`);
@@ -8668,9 +8738,13 @@
     if (btnCancel) btnCancel.addEventListener('click', () => { offlinePackAbort = true; });
     if (btnClear) {
       btnClear.addEventListener('click', async () => {
+        if (offlinePackRunning) {
+          showToast('⚠️ Cancel the active download before clearing the cache.');
+          return;
+        }
         if (typeof caches !== 'undefined') {
           await caches.delete(OFFLINE_SPRITE_CACHE).catch(() => {});
-          await refreshBadge();
+          await refreshBadge(true);
           if (progWrap) progWrap.hidden = true;
           showToast('🗑 Cleared offline sprite cache.');
         }

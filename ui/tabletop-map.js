@@ -227,11 +227,11 @@
 
   function createDefaultTokens() {
     return [
-      { id: 'tk-1', label: 'Intercessors', side: 'A', x: 9, y: 22, moveIn: 6, rangeIn: 24, radiusIn: 1.4 },
-      { id: 'tk-2', label: 'Infiltrators', side: 'A', x: 16, y: 10, moveIn: 6, rangeIn: 24, radiusIn: 1.4, screenIn: 12 },
-      { id: 'tk-3', label: 'Redemptor', side: 'A', x: 14, y: 31, moveIn: 8, rangeIn: 36, radiusIn: 1.9 },
-      { id: 'tk-4', label: 'Boyz', side: 'B', x: 46, y: 22, moveIn: 6, rangeIn: 12, radiusIn: 1.6 },
-      { id: 'tk-5', label: 'Trukk', side: 'B', x: 49, y: 12, moveIn: 12, rangeIn: 24, radiusIn: 2.0 }
+      { id: 'tk-1', unitId: 'sm-intercessor-squad', label: 'Intercessors', side: 'A', x: 9, y: 22, moveIn: 6, rangeIn: 24, radiusIn: 1.4 },
+      { id: 'tk-2', unitId: 'space--infiltrator-squad', label: 'Infiltrators', side: 'A', x: 16, y: 10, moveIn: 6, rangeIn: 24, radiusIn: 1.4, screenIn: 12 },
+      { id: 'tk-3', unitId: 'sm-redemptor-dreadnought', label: 'Redemptor', side: 'A', x: 14, y: 31, moveIn: 8, rangeIn: 36, radiusIn: 1.9 },
+      { id: 'tk-4', unitId: 'ork-boyz', label: 'Boyz', side: 'B', x: 46, y: 22, moveIn: 6, rangeIn: 12, radiusIn: 1.6 },
+      { id: 'tk-5', unitId: 'orks-trukk', label: 'Trukk', side: 'B', x: 49, y: 12, moveIn: 12, rangeIn: 24, radiusIn: 2.0 }
     ];
   }
 
@@ -672,6 +672,9 @@
           });
           this.state.tokens = [...deployed, ...enemies];
           this.selectedId = deployed[0] ? deployed[0].id : null;
+          this.losFromId = null;
+          this.losToId = null;
+          if (this.losMode) this._ensureLosPair();
           this._save();
           this.render();
           this.onToast(`🗺️ Deployed ${deployed.length} units from your Battle Forge Army onto the 60"×44" board!`);
@@ -711,6 +714,9 @@
         if (e.target.closest('#btnMapReset')) {
           this.state.tokens = createDefaultTokens();
           this.selectedId = this.state.tokens[0].id;
+          this.losFromId = null;
+          this.losToId = null;
+          if (this.losMode) this._ensureLosPair();
           this.ruler = null;
           this.rulerMode = false;
           this._save();
@@ -855,9 +861,13 @@
     }
 
     _updateLosStripDOM() {
+      const selFrom = this.container && this.container.querySelector('#selMapLosFrom');
+      const selTo = this.container && this.container.querySelector('#selMapLosTo');
+      const info = this._getActiveLosEvaluation();
+      if (selFrom && this.losFromId && selFrom.value !== this.losFromId) selFrom.value = this.losFromId;
+      if (selTo && this.losToId && selTo.value !== this.losToId) selTo.value = this.losToId;
       const box = this.container && this.container.querySelector('#mapLosVerdictText');
       if (!box) return;
-      const info = this._getActiveLosEvaluation();
       if (!info || !info.result) { box.textContent = 'Place at least 2 units to cast Line-of-Sight.'; return; }
       const r = info.result;
       const flags = [];

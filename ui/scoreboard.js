@@ -1008,12 +1008,22 @@
 
   function findFactionHeroSpriteUrl(faction) {
     try {
-      const ds = (typeof window !== 'undefined' && window.W40K_DATASHEETS && window.W40K_DATASHEETS.OFFICIAL_DATASHEETS) || [];
       const mods = (typeof window !== 'undefined' && window.W40K_MODELS) || null;
       if (!mods || typeof mods.getSpriteUrl !== 'function') return null;
       const target = String(faction || '').trim().toLowerCase();
-      const facUnits = ds.filter((u) => u && String(u.faction || '').toLowerCase() === target && u.modelKey);
-      const pick = facUnits.find((u) => (u.keywords || []).some((k) => /EPIC HERO|CHARACTER/i.test(String(k)))) || facUnits[0];
+      // Prefer official faction crest icon hero sprite first, then search ALL 1,019 Matched Play units (flagships + full roster)!
+      const ab = (typeof window !== 'undefined' && window.W40K_ARMY_BUILDER) || null;
+      if (ab && ab.FACTION_ICON_SPRITE && ab.FACTION_ICON_SPRITE[faction]) {
+        const iconUrl = mods.getSpriteUrl(ab.FACTION_ICON_SPRITE[faction]);
+        if (iconUrl) return iconUrl;
+      }
+      const baseDs = (typeof window !== 'undefined' && window.W40K_DATASHEETS && window.W40K_DATASHEETS.OFFICIAL_DATASHEETS) || [];
+      const rosterDs = (typeof window !== 'undefined' && window.W40K_ROSTER_DATASHEETS && window.W40K_ROSTER_DATASHEETS.ROSTER_DATASHEETS) || [];
+      const allDs = baseDs.concat(rosterDs);
+      const facUnits = allDs.filter((u) => u && String(u.faction || '').toLowerCase() === target && u.modelKey);
+      const pick = facUnits.find((u) => (u.keywords || []).some((k) => /EPIC HERO/i.test(String(k))))
+        || facUnits.find((u) => (u.keywords || []).some((k) => /CHARACTER/i.test(String(k))))
+        || facUnits[0];
       return pick ? mods.getSpriteUrl(pick.modelKey) : null;
     } catch { return null; }
   }
@@ -1022,7 +1032,8 @@
     return new Promise((resolve) => {
       if (!url || typeof Image === 'undefined') { resolve(null); return; }
       const img = new Image();
-      img.crossOrigin = 'anonymous';
+      const isCrossOrigin = /^https?:\/\//i.test(url) && (typeof location === 'undefined' || !url.startsWith(location.origin));
+      if (isCrossOrigin) img.crossOrigin = 'anonymous';
       const timer = setTimeout(() => resolve(null), 2200);
       img.onload = () => { clearTimeout(timer); resolve(img); };
       img.onerror = () => { clearTimeout(timer); resolve(null); };
@@ -1143,258 +1154,262 @@
       else ctx.rect(x, y, w, h);
     };
 
+    const drawCard = (img1, img2) => {
+      const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+      bgGrad.addColorStop(0, '#070b14');
+      bgGrad.addColorStop(0.5, '#0d1424');
+      bgGrad.addColorStop(1, '#090d18');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      const drawGlow = (cx, cy, col) => {
+        const g = ctx.createRadialGradient(cx, cy, 20, cx, cy, 340);
+        g.addColorStop(0, `${col}2e`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+      };
+      drawGlow(260, 260, payload.p1.color || '#38bdf8');
+      drawGlow(940, 260, payload.p2.color || '#f43f5e');
+
+      ctx.strokeStyle = 'rgba(234, 179, 8, 0.58)';
+      ctx.lineWidth = 3;
+      rr(14, 14, W - 28, H - 28, 18);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(234, 179, 8, 0.18)';
+      ctx.lineWidth = 1;
+      rr(22, 22, W - 44, H - 44, 14);
+      ctx.stroke();
+
+      ctx.fillStyle = '#eab308';
+      ctx.font = '800 15px system-ui, -apple-system, Segoe UI, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('WARHAMMER 40,000  ·  11TH EDITION  ·  CHAPTER APPROVED 2026–27', 44, 54);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '700 14px ui-monospace, SFMono-Regular, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${payload.date}  ·  BR ${payload.round}/5`, W - 44, 54);
+
+      const metaTags = [payload.mission, payload.deployment && !String(payload.mission || '').includes(payload.deployment) ? payload.deployment : '', payload.twist ? `Twist: ${payload.twist}` : ''].filter(Boolean).join('   •   ');
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '700 21px system-ui, -apple-system, Segoe UI, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(metaTags.slice(0, 82), 44, 86);
+
+      ctx.strokeStyle = 'rgba(234, 179, 8, 0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(44, 102); ctx.lineTo(W - 44, 102); ctx.stroke();
+
+      const p1Win = payload.p1.total > payload.p2.total;
+      const p2Win = payload.p2.total > payload.p1.total;
+      const isDraw = payload.p1.total === payload.p2.total;
+
+      const drawPlayerBox = (pl, x, y, w, h, sprite, isWinner, alignRight) => {
+        const accent = pl.color || (alignRight ? '#f43f5e' : '#38bdf8');
+        rr(x, y, w, h, 14);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+        ctx.fill();
+        ctx.strokeStyle = isWinner ? '#facc15' : 'rgba(148, 163, 184, 0.28)';
+        ctx.lineWidth = isWinner ? 2.8 : 1.5;
+        ctx.stroke();
+
+        ctx.save();
+        rr(x, y, w, h, 14);
+        ctx.clip();
+        ctx.fillStyle = accent;
+        ctx.fillRect(x, y, w, 7);
+        ctx.restore();
+
+        const spSize = 148;
+        const spX = alignRight ? (x + w - spSize - 16) : (x + 16);
+        const spY = y + 36;
+        if (sprite) {
+          ctx.save();
+          if (alignRight) {
+            ctx.translate(spX + spSize, spY);
+            ctx.scale(-1, 1);
+            ctx.drawImage(sprite, 0, 0, spSize, spSize);
+          } else {
+            ctx.drawImage(sprite, spX, spY, spSize, spSize);
+          }
+          ctx.restore();
+        }
+
+        const txtX = alignRight ? (x + w - spSize - 30) : (x + spSize + 28);
+        ctx.textAlign = alignRight ? 'right' : 'left';
+
+        const badgeTxt = isWinner ? '👑 VICTORY' : (isDraw ? '🤝 DRAW' : 'DEFEAT');
+        ctx.fillStyle = isWinner ? '#facc15' : (isDraw ? '#38bdf8' : '#94a3b8');
+        ctx.font = '800 13px system-ui, sans-serif';
+        ctx.fillText(badgeTxt, txtX, y + 38);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '800 25px system-ui, sans-serif';
+        ctx.fillText(String(pl.faction || 'Army').slice(0, 22), txtX, y + 68);
+
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '600 13.5px system-ui, sans-serif';
+        const subLine = [pl.name, pl.detachment].filter(Boolean).join(' · ');
+        ctx.fillText(subLine.slice(0, 46), txtX, y + 92);
+
+        if (pl.fd) {
+          ctx.fillStyle = '#fde047';
+          ctx.font = '700 12.5px system-ui, sans-serif';
+          ctx.fillText(`Force Disposition: ${pl.fd}`, txtX, y + 114);
+        }
+
+        ctx.fillStyle = isWinner ? '#fef08a' : '#ffffff';
+        ctx.font = '900 72px ui-monospace, SFMono-Regular, monospace';
+        ctx.fillText(String(pl.total), txtX, y + 188);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '700 13px ui-monospace, SFMono-Regular, monospace';
+        ctx.fillText(`PRI ${pl.primary}/45 · SEC ${pl.secondary}/45 · PAINT ${pl.painted}/10`, txtX, y + 216);
+
+        const extraBits = [];
+        if (pl.cp != null) extraBits.push(`${pl.cp} CP`);
+        if (pl.clockSec > 0) extraBits.push(`⏱ ${formatClockShort(pl.clockSec)}`);
+        if (extraBits.length) {
+          ctx.fillStyle = '#64748b';
+          ctx.font = '700 12.5px ui-monospace, SFMono-Regular, monospace';
+          ctx.fillText(extraBits.join('  ·  '), txtX, y + 238);
+        }
+      };
+
+      drawPlayerBox(payload.p1, 44, 122, 536, 260, img1, p1Win, false);
+      drawPlayerBox(payload.p2, 620, 122, 536, 260, img2, p2Win, true);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(W / 2, 252, 28, 0, Math.PI * 2);
+      ctx.fillStyle = '#0b1120';
+      ctx.fill();
+      ctx.strokeStyle = '#eab308';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = '#facc15';
+      ctx.font = '900 18px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('VS', W / 2, 258);
+      ctx.restore();
+
+      const chartX = 44;
+      const chartY = 404;
+      const chartW = W - 88;
+      const chartH = 204;
+      rr(chartX, chartY, chartW, chartH, 14);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.80)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '800 14px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('BATTLE ROUND VP BREAKDOWN (PRIMARY + SECONDARY PER ROUND)', chartX + 22, chartY + 30);
+
+      const c1 = payload.p1.color || '#38bdf8';
+      const c2 = payload.p2.color || '#f43f5e';
+      ctx.fillStyle = c2;
+      ctx.fillRect(chartX + chartW - 220, chartY + 18, 12, 12);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '700 12px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(String(payload.p2.faction || 'P2').slice(0, 18), chartX + chartW - 202, chartY + 28);
+
+      ctx.fillStyle = c1;
+      ctx.fillRect(chartX + chartW - 410, chartY + 18, 12, 12);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillText(String(payload.p1.faction || 'P1').slice(0, 18), chartX + chartW - 392, chartY + 28);
+
+      const r1 = (payload.p1.rounds && payload.p1.rounds.length === 5) ? payload.p1.rounds : [0, 0, 0, 0, 0];
+      const r2 = (payload.p2.rounds && payload.p2.rounds.length === 5) ? payload.p2.rounds : [0, 0, 0, 0, 0];
+      const hasRoundData = r1.some((v) => v > 0) || r2.some((v) => v > 0);
+      const maxRd = Math.max(20, ...r1, ...r2);
+      const plotTop = chartY + 52;
+      const plotBottom = chartY + chartH - 36;
+      const plotH = plotBottom - plotTop;
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(chartX + 26, plotBottom); ctx.lineTo(chartX + chartW - 26, plotBottom); ctx.stroke();
+
+      if (hasRoundData) {
+        const slotW = (chartW - 80) / 5;
+        for (let i = 0; i < 5; i++) {
+          const cx = chartX + 40 + slotW * i + slotW / 2;
+          const barW = 46;
+          const h1 = Math.max(4, (r1[i] / maxRd) * plotH);
+          const h2 = Math.max(4, (r2[i] / maxRd) * plotH);
+
+          rr(cx - barW - 5, plotBottom - h1, barW, h1, 5);
+          ctx.fillStyle = c1;
+          ctx.fill();
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = '800 13px ui-monospace, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(String(r1[i]), cx - barW / 2 - 5, plotBottom - h1 - 6);
+
+          rr(cx + 5, plotBottom - h2, barW, h2, 5);
+          ctx.fillStyle = c2;
+          ctx.fill();
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillText(String(r2[i]), cx + barW / 2 + 5, plotBottom - h2 - 6);
+
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '700 13px ui-monospace, monospace';
+          ctx.fillText(`ROUND ${i + 1}`, cx, plotBottom + 22);
+        }
+      } else {
+        const cats = [
+          ['PRIMARY (Max 45)', payload.p1.primary, payload.p2.primary, 45],
+          ['SECONDARY (Max 45)', payload.p1.secondary, payload.p2.secondary, 45],
+          ['BATTLE READY (Max 10)', payload.p1.painted, payload.p2.painted, 10]
+        ];
+        const slotW = (chartW - 80) / 3;
+        cats.forEach(([lbl, v1, v2, cap], i) => {
+          const cx = chartX + 40 + slotW * i + slotW / 2;
+          const barW = 54;
+          const h1 = Math.max(4, (v1 / cap) * plotH);
+          const h2 = Math.max(4, (v2 / cap) * plotH);
+          rr(cx - barW - 6, plotBottom - h1, barW, h1, 5);
+          ctx.fillStyle = c1;
+          ctx.fill();
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = '800 13px ui-monospace, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(String(v1), cx - barW / 2 - 6, plotBottom - h1 - 6);
+
+          rr(cx + 6, plotBottom - h2, barW, h2, 5);
+          ctx.fillStyle = c2;
+          ctx.fill();
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillText(String(v2), cx + barW / 2 + 6, plotBottom - h2 - 6);
+
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '700 12px ui-monospace, monospace';
+          ctx.fillText(lbl, cx, plotBottom + 22);
+        });
+      }
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '700 12.5px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Generated by Warhammer 40K Dice Arena & Battle Forge (11th Edition)', 44, H - 34);
+      ctx.fillStyle = '#eab308';
+      ctx.textAlign = 'right';
+      ctx.fillText('sil3ntazn.github.io/warhammer-40k-dice-calculator', W - 44, H - 34);
+    };
+
+    // Immediate zero-latency first paint so canvas is NEVER blank while sprites load!
+    drawCard(null, null);
     const [img1, img2] = await Promise.all([
       loadImageSafe(findFactionHeroSpriteUrl(payload.p1.faction)),
       loadImageSafe(findFactionHeroSpriteUrl(payload.p2.faction))
     ]);
-
-    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-    bgGrad.addColorStop(0, '#070b14');
-    bgGrad.addColorStop(0.5, '#0d1424');
-    bgGrad.addColorStop(1, '#090d18');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, W, H);
-
-    const drawGlow = (cx, cy, col) => {
-      const g = ctx.createRadialGradient(cx, cy, 20, cx, cy, 340);
-      g.addColorStop(0, `${col}2e`);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-    };
-    drawGlow(260, 260, payload.p1.color || '#38bdf8');
-    drawGlow(940, 260, payload.p2.color || '#f43f5e');
-
-    ctx.strokeStyle = 'rgba(234, 179, 8, 0.58)';
-    ctx.lineWidth = 3;
-    rr(14, 14, W - 28, H - 28, 18);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(234, 179, 8, 0.18)';
-    ctx.lineWidth = 1;
-    rr(22, 22, W - 44, H - 44, 14);
-    ctx.stroke();
-
-    ctx.fillStyle = '#eab308';
-    ctx.font = '800 15px system-ui, -apple-system, Segoe UI, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('WARHAMMER 40,000  ·  11TH EDITION  ·  CHAPTER APPROVED 2026–27', 44, 54);
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '700 14px ui-monospace, SFMono-Regular, monospace';
-    ctx.textAlign = 'right';
-    ctx.fillText(`${payload.date}  ·  BR ${payload.round}/5`, W - 44, 54);
-
-    const metaTags = [payload.mission, payload.deployment && !String(payload.mission || '').includes(payload.deployment) ? payload.deployment : '', payload.twist ? `Twist: ${payload.twist}` : ''].filter(Boolean).join('   •   ');
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '700 21px system-ui, -apple-system, Segoe UI, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(metaTags.slice(0, 82), 44, 86);
-
-    ctx.strokeStyle = 'rgba(234, 179, 8, 0.25)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(44, 102); ctx.lineTo(W - 44, 102); ctx.stroke();
-
-    const p1Win = payload.p1.total > payload.p2.total;
-    const p2Win = payload.p2.total > payload.p1.total;
-    const isDraw = payload.p1.total === payload.p2.total;
-
-    const drawPlayerBox = (pl, x, y, w, h, sprite, isWinner, alignRight) => {
-      const accent = pl.color || (alignRight ? '#f43f5e' : '#38bdf8');
-      rr(x, y, w, h, 14);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
-      ctx.fill();
-      ctx.strokeStyle = isWinner ? '#facc15' : 'rgba(148, 163, 184, 0.28)';
-      ctx.lineWidth = isWinner ? 2.8 : 1.5;
-      ctx.stroke();
-
-      ctx.save();
-      rr(x, y, w, h, 14);
-      ctx.clip();
-      ctx.fillStyle = accent;
-      ctx.fillRect(x, y, w, 7);
-      ctx.restore();
-
-      const spSize = 148;
-      const spX = alignRight ? (x + w - spSize - 16) : (x + 16);
-      const spY = y + 36;
-      if (sprite) {
-        ctx.save();
-        if (alignRight) {
-          ctx.translate(spX + spSize, spY);
-          ctx.scale(-1, 1);
-          ctx.drawImage(sprite, 0, 0, spSize, spSize);
-        } else {
-          ctx.drawImage(sprite, spX, spY, spSize, spSize);
-        }
-        ctx.restore();
-      }
-
-      const txtX = alignRight ? (x + w - spSize - 30) : (x + spSize + 28);
-      ctx.textAlign = alignRight ? 'right' : 'left';
-
-      const badgeTxt = isWinner ? '👑 VICTORY' : (isDraw ? '🤝 DRAW' : 'DEFEAT');
-      ctx.fillStyle = isWinner ? '#facc15' : (isDraw ? '#38bdf8' : '#94a3b8');
-      ctx.font = '800 13px system-ui, sans-serif';
-      ctx.fillText(badgeTxt, txtX, y + 38);
-
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = '800 25px system-ui, sans-serif';
-      ctx.fillText(String(pl.faction || 'Army').slice(0, 22), txtX, y + 68);
-
-      ctx.fillStyle = '#cbd5e1';
-      ctx.font = '600 13.5px system-ui, sans-serif';
-      const subLine = [pl.name, pl.detachment].filter(Boolean).join(' · ');
-      ctx.fillText(subLine.slice(0, 46), txtX, y + 92);
-
-      if (pl.fd) {
-        ctx.fillStyle = '#fde047';
-        ctx.font = '700 12.5px system-ui, sans-serif';
-        ctx.fillText(`Force Disposition: ${pl.fd}`, txtX, y + 114);
-      }
-
-      ctx.fillStyle = isWinner ? '#fef08a' : '#ffffff';
-      ctx.font = '900 72px ui-monospace, SFMono-Regular, monospace';
-      ctx.fillText(String(pl.total), txtX, y + 188);
-
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '700 13px ui-monospace, SFMono-Regular, monospace';
-      ctx.fillText(`PRI ${pl.primary}/45 · SEC ${pl.secondary}/45 · PAINT ${pl.painted}/10`, txtX, y + 216);
-
-      const extraBits = [];
-      if (pl.cp != null) extraBits.push(`${pl.cp} CP`);
-      if (pl.clockSec > 0) extraBits.push(`⏱ ${formatClockShort(pl.clockSec)}`);
-      if (extraBits.length) {
-        ctx.fillStyle = '#64748b';
-        ctx.font = '700 12.5px ui-monospace, SFMono-Regular, monospace';
-        ctx.fillText(extraBits.join('  ·  '), txtX, y + 238);
-      }
-    };
-
-    drawPlayerBox(payload.p1, 44, 122, 536, 260, img1, p1Win, false);
-    drawPlayerBox(payload.p2, 620, 122, 536, 260, img2, p2Win, true);
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(W / 2, 252, 28, 0, Math.PI * 2);
-    ctx.fillStyle = '#0b1120';
-    ctx.fill();
-    ctx.strokeStyle = '#eab308';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-    ctx.fillStyle = '#facc15';
-    ctx.font = '900 18px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('VS', W / 2, 258);
-    ctx.restore();
-
-    const chartX = 44;
-    const chartY = 404;
-    const chartW = W - 88;
-    const chartH = 204;
-    rr(chartX, chartY, chartW, chartH, 14);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.80)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '800 14px system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('BATTLE ROUND VP BREAKDOWN (PRIMARY + SECONDARY PER ROUND)', chartX + 22, chartY + 30);
-
-    const c1 = payload.p1.color || '#38bdf8';
-    const c2 = payload.p2.color || '#f43f5e';
-    ctx.fillStyle = c2;
-    ctx.fillRect(chartX + chartW - 220, chartY + 18, 12, 12);
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '700 12px system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(String(payload.p2.faction || 'P2').slice(0, 18), chartX + chartW - 202, chartY + 28);
-
-    ctx.fillStyle = c1;
-    ctx.fillRect(chartX + chartW - 410, chartY + 18, 12, 12);
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillText(String(payload.p1.faction || 'P1').slice(0, 18), chartX + chartW - 392, chartY + 28);
-
-    const r1 = (payload.p1.rounds && payload.p1.rounds.length === 5) ? payload.p1.rounds : [0, 0, 0, 0, 0];
-    const r2 = (payload.p2.rounds && payload.p2.rounds.length === 5) ? payload.p2.rounds : [0, 0, 0, 0, 0];
-    const hasRoundData = r1.some((v) => v > 0) || r2.some((v) => v > 0);
-    const maxRd = Math.max(20, ...r1, ...r2);
-    const plotTop = chartY + 52;
-    const plotBottom = chartY + chartH - 36;
-    const plotH = plotBottom - plotTop;
-
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(chartX + 26, plotBottom); ctx.lineTo(chartX + chartW - 26, plotBottom); ctx.stroke();
-
-    if (hasRoundData) {
-      const slotW = (chartW - 80) / 5;
-      for (let i = 0; i < 5; i++) {
-        const cx = chartX + 40 + slotW * i + slotW / 2;
-        const barW = 46;
-        const h1 = Math.max(4, (r1[i] / maxRd) * plotH);
-        const h2 = Math.max(4, (r2[i] / maxRd) * plotH);
-
-        rr(cx - barW - 5, plotBottom - h1, barW, h1, 5);
-        ctx.fillStyle = c1;
-        ctx.fill();
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = '800 13px ui-monospace, monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(String(r1[i]), cx - barW / 2 - 5, plotBottom - h1 - 6);
-
-        rr(cx + 5, plotBottom - h2, barW, h2, 5);
-        ctx.fillStyle = c2;
-        ctx.fill();
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillText(String(r2[i]), cx + barW / 2 + 5, plotBottom - h2 - 6);
-
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '700 13px ui-monospace, monospace';
-        ctx.fillText(`ROUND ${i + 1}`, cx, plotBottom + 22);
-      }
-    } else {
-      const cats = [
-        ['PRIMARY (Max 45)', payload.p1.primary, payload.p2.primary, 45],
-        ['SECONDARY (Max 45)', payload.p1.secondary, payload.p2.secondary, 45],
-        ['BATTLE READY (Max 10)', payload.p1.painted, payload.p2.painted, 10]
-      ];
-      const slotW = (chartW - 80) / 3;
-      cats.forEach(([lbl, v1, v2, cap], i) => {
-        const cx = chartX + 40 + slotW * i + slotW / 2;
-        const barW = 54;
-        const h1 = Math.max(4, (v1 / cap) * plotH);
-        const h2 = Math.max(4, (v2 / cap) * plotH);
-        rr(cx - barW - 6, plotBottom - h1, barW, h1, 5);
-        ctx.fillStyle = c1;
-        ctx.fill();
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = '800 13px ui-monospace, monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(String(v1), cx - barW / 2 - 6, plotBottom - h1 - 6);
-
-        rr(cx + 6, plotBottom - h2, barW, h2, 5);
-        ctx.fillStyle = c2;
-        ctx.fill();
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillText(String(v2), cx + barW / 2 + 6, plotBottom - h2 - 6);
-
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '700 12px ui-monospace, monospace';
-        ctx.fillText(lbl, cx, plotBottom + 22);
-      });
-    }
-
-    ctx.fillStyle = '#64748b';
-    ctx.font = '700 12.5px system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('Generated by Warhammer 40K Dice Arena & Battle Forge (11th Edition)', 44, H - 34);
-    ctx.fillStyle = '#eab308';
-    ctx.textAlign = 'right';
-    ctx.fillText('sil3ntazn.github.io/warhammer-40k-dice-calculator', W - 44, H - 34);
-
+    if (img1 || img2) drawCard(img1, img2);
     return canvas;
   }
 
@@ -4404,17 +4419,28 @@
             backdrop.classList.remove('open');
           }
         });
+        document.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Escape' && backdrop.classList.contains('open')) {
+            backdrop.classList.remove('open');
+          }
+        });
         document.body.appendChild(backdrop);
       }
       backdrop.classList.add('open');
       const canvas = backdrop.querySelector('#sbRecapPngCanvas');
+      const btnDl = backdrop.querySelector('#btnSbRecapDownload');
+      const btnCopy = backdrop.querySelector('#btnSbRecapCopyImg');
+      const btnShare = backdrop.querySelector('#btnSbRecapNativeShare');
+      if (btnDl) btnDl.disabled = true;
+      if (btnCopy) btnCopy.disabled = true;
       await renderMatchRecapCanvas(payload, canvas);
+      if (btnDl) btnDl.disabled = false;
+      if (btnCopy) btnCopy.disabled = false;
 
       const safeSlug = (s) => String(s || 'army').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'army';
       const fileName = `w40k-recap-${safeSlug(payload.p1.faction)}-vs-${safeSlug(payload.p2.faction)}-${payload.date || 'match'}.png`;
       const toBlobAsync = () => new Promise((res) => canvas.toBlob((b) => res(b), 'image/png'));
 
-      const btnDl = backdrop.querySelector('#btnSbRecapDownload');
       if (btnDl) {
         btnDl.onclick = () => {
           const url = canvas.toDataURL('image/png');
@@ -4425,7 +4451,6 @@
           this.onToast(`📥 Downloaded ${fileName}!`);
         };
       }
-      const btnCopy = backdrop.querySelector('#btnSbRecapCopyImg');
       if (btnCopy) {
         btnCopy.onclick = async () => {
           try {
@@ -4441,7 +4466,6 @@
           }
         };
       }
-      const btnShare = backdrop.querySelector('#btnSbRecapNativeShare');
       if (btnShare) {
         const canShareFiles = Boolean(navigator.share && navigator.canShare);
         btnShare.hidden = !canShareFiles;

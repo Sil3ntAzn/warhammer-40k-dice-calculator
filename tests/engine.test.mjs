@@ -5867,6 +5867,18 @@ await testAsync('66. v5.3.0 Mega Upgrade: Offline GW Faction FAQs, 18 Iconic Leg
   const bcpTxt = ARMY_BUILDER.formatArmyExportBcpWtc(nrRes.armies[0], catalogById, CODEX);
   assert.ok(bcpTxt.includes('+ FACTION KEYWORD: Space Marines') && bcpTxt.includes('+ TOTAL ARMY POINTS:') && bcpTxt.includes('Warlord'), 'BCP/WTC export must include standard tournament headers & Warlord tag');
 
+  // v5.3.1 Regression: BCP/WTC Export -> parseArmyImport round-trip must recover exact name, faction, detachment, Warlord, Enhancement & zero duplicate Captains!
+  const bcpRt = ARMY_BUILDER.parseArmyImport(bcpTxt, allUnits, CODEX);
+  assert.equal(bcpRt.armies[0].name, 'NewRecruit Ironstorm Test', 'BCP/WTC round-trip must preserve + LIST NAME');
+  assert.equal(bcpRt.armies[0].faction, 'Space Marines', 'BCP/WTC round-trip must preserve + FACTION KEYWORD');
+  assert.equal(bcpRt.armies[0].entries.length, 2, `BCP/WTC round-trip must not create duplicate Warlord units (got ${bcpRt.armies[0].entries.length})`);
+  assert.equal(bcpRt.armies[0].entries[0].isWarlord, true, 'BCP/WTC round-trip must preserve trailing ", Warlord" flag');
+  assert.ok(bcpRt.armies[0].detachmentIds.some((id) => /gladius/i.test(id)), 'BCP/WTC round-trip must preserve Gladius Task Force detachment');
+
+  // v5.3.1 Regression: Default Map tokens carry valid datasheet unitIds for instant Send-to-Arena
+  const defTokens = MAP.createDefaultTokens();
+  assert.ok(defTokens.every((t) => t.unitId && catalogById.has(t.unitId)), 'All default 60x44 map tokens must carry valid datasheet unitIds');
+
   // 6. Multi-Unit Alpha-Strike & Trade Simulator (3v3 + Auto-Target + Enemy Counter-Punch)
   const asRes = ENGINE.simulateAlphaStrike({
     attackers: [
