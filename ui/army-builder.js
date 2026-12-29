@@ -1814,6 +1814,7 @@
       .toLowerCase()
       .replace(/[’'`]/g, '')
       .replace(/[^a-z0-9]+/g, ' ')
+      .replace(/\bdemon\b/g, 'daemon')
       .trim();
   }
 
@@ -1841,8 +1842,13 @@
       return false;
     };
     const inFac = catalog.filter(isSameOrSm);
+    const stemTarget = target.length > 4 && target.endsWith('s') ? target.slice(0, -1) : target;
     return inFac.find((u) => normalizeLooseName(u.name) === target)
       || catalog.find((u) => normalizeLooseName(u.name) === target)
+      || inFac.find((u) => {
+        const nu = normalizeLooseName(u.name);
+        return nu === `${stemTarget} squad` || nu.replace(/\s+squad$/, '') === stemTarget;
+      })
       || inFac.find((u) => normalizeLooseName(u.name).includes(target) || target.includes(normalizeLooseName(u.name)))
       || null;
   }
@@ -2258,7 +2264,12 @@
         currentIdx = entries.length;
         entries.push(current);
       } else if (!isBullet && mPts) {
-        warnings.push(`Could not match unit "${candidate}" in catalog.`);
+        // Ignore custom tournament army-title lines at the top of a list (e.g. "My Army Name (2000 Points)") before any units are parsed
+        if (entries.length === 0 && parsedPts && parsedPts >= 900) {
+          if (!name) name = candidate;
+        } else {
+          warnings.push(`Could not match unit "${candidate}" in catalog.`);
+        }
         current = null;
         currentIdx = -1;
       }

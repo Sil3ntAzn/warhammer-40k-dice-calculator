@@ -5664,6 +5664,17 @@ test('65. v5.2.0 Direct Official GW 40k-rules.warhammer-community.com (v1.7) Liv
   assert.ok(rtInter && rtInter.embarkedInEntryId, 'Round-trip must preserve Embarked inside transport link');
   const sfNull = ENGINE.simulateSplitFire({ attacker: findU('Space Marines', 'Drop Pod'), targets: [smInter, smLr], trials: 200 });
   assert.equal(sfNull.totalMeanDmg, 0, 'simulateSplitFire must handle unarmed attackers and targets array safely without throwing');
+
+  // 8. v5.2.3 GT List Import Polish (Demon->Daemon, Custodes Prosecutors/Witchseekers plural stem, & ThriftHammer 1,037+ kits incl. Drop Pod & Kratos!)
+  const gtTestTxt = `My Funny Title (2000 Points)\nThousand Sons\nCHARACTERS\nDemon Prince of Tzeentch with Wings (170 Points)\n`;
+  const gtRes = ARMY_BUILDER.parseArmyFromText(gtTestTxt, allUnits, CODEX);
+  assert.equal(gtRes.armies[0].entries.length, 1, 'Demon Prince typo must match Daemon Prince of Tzeentch with Wings');
+  assert.equal(gtRes.warnings.length, 0, '2000-pt title line before units must not emit false unmatched warning');
+  const custTxt = `Adeptus Custodes\nOTHER DATASHEETS\nProsecutors (40 Points)\nWitchseekers (50 Points)\n`;
+  const custRes = ARMY_BUILDER.parseArmyFromText(custTxt, allUnits, CODEX);
+  assert.equal(custRes.armies[0].entries.length, 2, '10th/11th shorthand Prosecutors & Witchseekers must match Prosecutor Squad & Witchseeker Squad');
+  const PRICES = require('../data/unit-prices-thrifthammer.js');
+  assert.ok(PRICES.MATCHED_UNITS >= 1030, `ThriftHammer must price >=1,030 total datasheets including restored & Legends kits (got ${PRICES.MATCHED_UNITS})`);
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

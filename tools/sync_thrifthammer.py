@@ -518,9 +518,11 @@ def fetch_army_calculator_units():
 
 def load_app_units():
     script = r"""
+const fs = require('fs');
 const d = require('./data/datasheets-11th.js');
 const r = require('./data/datasheets-roster-11th.js');
-const all = [...d.OFFICIAL_DATASHEETS, ...r.ROSTER_DATASHEETS];
+const l = fs.existsSync('./data/datasheets-legends-11th.js') ? require('./data/datasheets-legends-11th.js') : { LEGENDS_DATASHEETS: [] };
+const all = [...d.OFFICIAL_DATASHEETS, ...r.ROSTER_DATASHEETS, ...(l.LEGENDS_DATASHEETS || [])];
 console.log(JSON.stringify(all.map(u => ({
   id: u.id, name: u.name, faction: u.faction, models: u.models || 1,
   pts: u.pts || 0, keywords: u.keywords || []
