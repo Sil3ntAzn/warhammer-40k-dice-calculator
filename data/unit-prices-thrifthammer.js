@@ -11,7 +11,7 @@
   }
 }(typeof self !== 'undefined' ? self : this, function () {
   const SOURCE_URL = 'https://thrifthammer.com/';
-  const LAST_UPDATED = '2026-12-29 16:11 UTC';
+  const LAST_UPDATED = '2026-12-29 16:52 UTC';
   const LAST_UPDATED_DATE = '2026-12-29';
   const TOTAL_KITS_SCANNED = 1003;
   const MATCHED_UNITS = 1037;
