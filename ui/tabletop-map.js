@@ -1043,9 +1043,8 @@
       if (totEl) {
         totEl.innerHTML = `
           <span class="tmap-oc-p1">🔵 P1 Holds ${ocEval.heldA}/${ocEval.objectives.length} (~${ocEval.estPrimaryA} VP)</span>
-          <span style="color:var(--muted);">·</span>
           <span class="tmap-oc-p2">🔴 P2 Holds ${ocEval.heldB}/${ocEval.objectives.length} (~${ocEval.estPrimaryB} VP)</span>
-          ${ocEval.contested ? `<span style="color:var(--muted);">·</span><span class="tmap-oc-tie">⚔️ ${ocEval.contested} Contested</span>` : ''}
+          ${ocEval.contested ? `<span class="tmap-oc-tie">⚔️ ${ocEval.contested} Contested</span>` : ''}
         `;
       }
       ocEval.objectives.forEach((ob) => {
@@ -1552,9 +1551,8 @@
             <div class="tmap-oc-bar">
               <div class="tmap-oc-totals">
                 <span class="tmap-oc-p1">🔵 P1 Holds ${ocEval.heldA}/${ocEval.objectives.length} (~${ocEval.estPrimaryA} VP)</span>
-                <span style="color:var(--muted);">·</span>
                 <span class="tmap-oc-p2">🔴 P2 Holds ${ocEval.heldB}/${ocEval.objectives.length} (~${ocEval.estPrimaryB} VP)</span>
-                ${ocEval.contested ? `<span style="color:var(--muted);">·</span><span class="tmap-oc-tie">⚔️ ${ocEval.contested} Contested</span>` : ''}
+                ${ocEval.contested ? `<span class="tmap-oc-tie">⚔️ ${ocEval.contested} Contested</span>` : ''}
               </div>
               <div class="tmap-sticky-pills">
                 <span style="font-size:10.5px;color:var(--muted);font-weight:700;">Tap to Sticky:</span>

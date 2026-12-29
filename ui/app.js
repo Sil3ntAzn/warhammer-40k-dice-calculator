@@ -1316,6 +1316,11 @@
       defOpts.damageMod === 'half' ? 'Half Dmg' : (defOpts.damageMod === 'minus1' ? '-1 Dmg' : '')
     ].filter(Boolean);
 
+    const shortNm = (nm, fb) => {
+      const s = String(nm || fb || '').trim();
+      return s.length > 18 ? `${s.slice(0, 17).trimEnd()}…` : s;
+    };
+
     root.innerHTML = `
       <div class="bench-head">
         <div class="bench-title-wrap">
@@ -1324,8 +1329,8 @@
         </div>
         <div class="bench-controls">
           <div class="tab-strip">
-            <button type="button" class="tab-btn ${!isUnitA ? 'active' : ''}" data-dur-side="defender">🛡️ Test Unit B (${esc(state.defender ? state.defender.name.slice(0, 14) : 'Def')})</button>
-            <button type="button" class="tab-btn ${isUnitA ? 'active' : ''}" data-dur-side="attacker">⚔️ Test Unit A (${esc(state.attacker ? state.attacker.name.slice(0, 14) : 'Atk')})</button>
+            <button type="button" class="tab-btn ${!isUnitA ? 'active' : ''}" data-dur-side="defender">🛡️ Test Unit B (${esc(shortNm(state.defender && state.defender.name, 'Def'))})</button>
+            <button type="button" class="tab-btn ${isUnitA ? 'active' : ''}" data-dur-side="attacker">⚔️ Test Unit A (${esc(shortNm(state.attacker && state.attacker.name, 'Atk'))})</button>
           </div>
         </div>
       </div>
@@ -8622,7 +8627,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.4.1',
+      appVersion: '5.4.2',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

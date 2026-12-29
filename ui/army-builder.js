@@ -4433,6 +4433,9 @@
               if (en.attachedToEntryId && !remainingEntryIds.has(en.attachedToEntryId)) {
                 en.attachedToEntryId = null;
               }
+              if (en.embarkedInEntryId && !remainingEntryIds.has(en.embarkedInEntryId)) {
+                en.embarkedInEntryId = null;
+              }
             }
             this._saveArmies();
             this.render();
@@ -7130,6 +7133,11 @@
         `;
         backdrop.addEventListener('click', (ev) => {
           if (ev.target === backdrop || ev.target.closest('[data-close-dc]')) {
+            backdrop.classList.remove('open');
+          }
+        });
+        document.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Escape' && backdrop.classList.contains('open')) {
             backdrop.classList.remove('open');
           }
         });

@@ -344,7 +344,9 @@
     _playSfx(n, isBurst) {
       try {
         if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-          navigator.vibrate(isBurst ? [12, 22, 14] : 10);
+          if (!navigator.userActivation || navigator.userActivation.hasBeenActive) {
+            navigator.vibrate(isBurst ? [12, 22, 14] : 10);
+          }
         }
       } catch { /* ignore */ }
       if (typeof window !== 'undefined' && window.W40K_SFX) {

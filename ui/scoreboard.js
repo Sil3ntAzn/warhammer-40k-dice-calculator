@@ -1315,7 +1315,7 @@
         if (pl.cp != null) extraBits.push(`${pl.cp} CP`);
         if (pl.clockSec > 0) extraBits.push(`⏱ ${formatClockShort(pl.clockSec)}`);
         if (extraBits.length) {
-          ctx.fillStyle = '#64748b';
+          ctx.fillStyle = '#94a3b8';
           ctx.font = '700 12.5px ui-monospace, SFMono-Regular, monospace';
           ctx.fillText(fitText(extraBits.join('  ·  '), maxTxtW), txtX, y + 238);
         }
@@ -1483,6 +1483,7 @@
   function triggerHaptic(pattern) {
     try {
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return false;
         navigator.vibrate(pattern == null ? 10 : pattern);
         return true;
       }
@@ -2111,6 +2112,11 @@
       if (this.liveSync) {
         this.liveSync.destroy();
         this.liveSync = null;
+      }
+      if (cfg.role === 'spectator' && this.voiceListening) {
+        this.voiceListening = false;
+        try { if (this._voiceRecog) this._voiceRecog.stop(); } catch { /* ignore */ }
+        this._voiceRecog = null;
       }
       this._hasInitialLiveSync = false;
       this._resetSecretStateLocal();
@@ -2762,8 +2768,9 @@
         return true;
       }
       if (cmd.action === 'clock') {
-        if (cmd.running && !this.timerRunning) this._toggleClock();
-        else if (!cmd.running && this.timerRunning) this._toggleClock();
+        if (!this._canEditGlobal(true)) return false;
+        if (cmd.running && !this.timerRunning) this._toggleTimer();
+        else if (!cmd.running && this.timerRunning) this._toggleTimer();
         this._speak(cmd.running ? 'Clock started.' : 'Clock paused.');
         return true;
       }
@@ -2779,6 +2786,11 @@
         return true;
       }
       if (cmd.action === 'undo') {
+        if (!this._canEditGlobal(true)) return false;
+        if (!this._undoStack || !this._undoStack.length) {
+          this.onToast('Nothing to undo.');
+          return false;
+        }
         this._undo();
         this._speak('Undid last action.');
         return true;

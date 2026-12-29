@@ -70,6 +70,9 @@
 
     _ensureContext() {
       if (typeof window === 'undefined') return null;
+      if (!this.ctx && typeof navigator !== 'undefined' && navigator.userActivation && !navigator.userActivation.hasBeenActive) {
+        return null;
+      }
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
       if (!this.ctx) {

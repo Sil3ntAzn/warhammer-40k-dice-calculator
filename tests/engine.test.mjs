@@ -6166,6 +6166,32 @@ test('69. v5.4.0 Mega Feature Release: Printable Datasheet Cards, Durability Mat
     const u = LEGENDS.LEGENDS_DATASHEETS.find((x) => x.faction === fac && x.name === uname);
     assert.ok(u && u.modelKey === key, `Legends ${fac} ${uname} must map to ${key} (got ${u && u.modelKey})`);
   }
+
+  // 8. v5.4.2: Static class this.<method>() integrity gate + Voice Clock command + User-Activation guards
+  for (const dir of ['ui', 'engine']) {
+    const dirPath = path.join(PROJECT_ROOT, dir);
+    for (const f of fs.readdirSync(dirPath).filter((x) => x.endsWith('.js'))) {
+      const code = fs.readFileSync(path.join(dirPath, f), 'utf8');
+      if (!/\bclass\s+\w+\s*\{/.test(code)) continue;
+      const defined = new Set();
+      for (const m of code.matchAll(/^\s+(?:async\s+)?([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/gm)) defined.add(m[1]);
+      for (const m of code.matchAll(/this\.([A-Za-z_$][A-Za-z0-9_$]*)\s*=/g)) defined.add(m[1]);
+      for (const m of code.matchAll(/\bthis\.([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/g)) {
+        assert.ok(defined.has(m[1]), `Undefined method call this.${m[1]}() in ${dir}/${f}`);
+      }
+    }
+  }
+  const sbCtrl = new SB.ScoreboardController({ container: null, onToast: () => {} });
+  assert.equal(sbCtrl.timerRunning, false);
+  assert.equal(sbCtrl._executeVoiceCommand('start clock'), true, 'Voice "start clock" must succeed without throwing');
+  assert.equal(sbCtrl.timerRunning, true, 'Voice "start clock" must start tournament timer via _toggleTimer()');
+  assert.equal(sbCtrl._executeVoiceCommand('pause clock'), true, 'Voice "pause clock" must pause tournament timer');
+  assert.equal(sbCtrl.timerRunning, false, 'Voice "pause clock" must stop timer');
+  sbCtrl._stopClockTicker();
+  for (const rel of ['ui/scoreboard.js', 'ui/fast-roller.js', 'ui/sfx.js']) {
+    const src = fs.readFileSync(path.join(PROJECT_ROOT, rel), 'utf8');
+    assert.ok(src.includes('userActivation'), `${rel} must guard vibrate/AudioContext with navigator.userActivation`);
+  }
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);
