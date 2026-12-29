@@ -653,6 +653,7 @@
       this.container.addEventListener('change', (e) => {
         if (e.target.id === 'selMapDeployment') {
           this.state.deploymentId = e.target.value;
+          this.state.stickyObjectives = {};
           this._save();
           if (typeof this.onDeploymentChange === 'function') this.onDeploymentChange(this.state.deploymentId);
           this.render();
@@ -692,7 +693,8 @@
         } else if (e.target.id === 'selMapTkOc') {
           const tk = this.state.tokens.find((t) => t.id === this.selectedId);
           if (tk) {
-            tk.oc = Math.max(0, Math.min(12, parseInt(e.target.value, 10)));
+            const parsedOc = parseInt(e.target.value, 10);
+            tk.oc = Number.isFinite(parsedOc) ? Math.max(0, Math.min(12, parsedOc)) : 2;
             this._save();
             this.render();
           }
@@ -958,6 +960,7 @@
         const coordEl = this.container.querySelector('#mapSelectedReadout');
         if (coordEl) coordEl.textContent = this._formatSelectedReadout(tk);
         if (this.losMode) this._updateLosStripDOM();
+        if (this.state.showOcControl) this._updateOcBarDOM();
       });
 
       const stopDrag = () => {
@@ -1029,6 +1032,29 @@
       if (r.withinEngagement) flags.push('⚔️ Engagement Range (≤1")');
       else if (r.loneOpSafe) flags.push('👻 >12" (Lone Op Protected)');
       box.innerHTML = `<strong style="color:${r.color};">${esc(r.label)}</strong> · <span>${esc(flags.join(' · '))}</span>`;
+    }
+
+    _updateOcBarDOM() {
+      const bar = this.container && this.container.querySelector('.tmap-oc-bar');
+      if (!bar) return;
+      const dep = DEPLOYMENTS.find((d) => d.id === this.state.deploymentId) || DEPLOYMENTS[0];
+      const ocEval = evaluateObjectives(this.state.tokens, dep, this.state.stickyObjectives);
+      const totEl = bar.querySelector('.tmap-oc-totals');
+      if (totEl) {
+        totEl.innerHTML = `
+          <span class="tmap-oc-p1">🔵 P1 Holds ${ocEval.heldA}/${ocEval.objectives.length} (~${ocEval.estPrimaryA} VP)</span>
+          <span style="color:var(--muted);">·</span>
+          <span class="tmap-oc-p2">🔴 P2 Holds ${ocEval.heldB}/${ocEval.objectives.length} (~${ocEval.estPrimaryB} VP)</span>
+          ${ocEval.contested ? `<span style="color:var(--muted);">·</span><span class="tmap-oc-tie">⚔️ ${ocEval.contested} Contested</span>` : ''}
+        `;
+      }
+      ocEval.objectives.forEach((ob) => {
+        const btn = bar.querySelector(`[data-map-sticky-obj="${ob.idx}"]`);
+        if (btn) {
+          const badge = ob.stickySide ? `📌${ob.stickySide === 'A' ? 'P1' : 'P2'}` : (ob.controller === 'A' ? '🔵' : (ob.controller === 'B' ? '🔴' : (ob.controller === 'contested' ? '⚔️' : '○')));
+          btn.textContent = `${ob.code} ${badge} (${ob.ocA}v${ob.ocB})`;
+        }
+      });
     }
 
     _formatRulerReadout() {
@@ -1525,10 +1551,10 @@
           ${this.state.showOcControl ? `
             <div class="tmap-oc-bar">
               <div class="tmap-oc-totals">
-                <span style="color:#38bdf8;font-weight:800;">🔵 P1 Holds ${ocEval.heldA}/${ocEval.objectives.length} (~${ocEval.estPrimaryA} VP)</span>
+                <span class="tmap-oc-p1">🔵 P1 Holds ${ocEval.heldA}/${ocEval.objectives.length} (~${ocEval.estPrimaryA} VP)</span>
                 <span style="color:var(--muted);">·</span>
-                <span style="color:#f43f5e;font-weight:800;">🔴 P2 Holds ${ocEval.heldB}/${ocEval.objectives.length} (~${ocEval.estPrimaryB} VP)</span>
-                ${ocEval.contested ? `<span style="color:var(--muted);">·</span><span style="color:#f59e0b;font-weight:800;">⚔️ ${ocEval.contested} Contested</span>` : ''}
+                <span class="tmap-oc-p2">🔴 P2 Holds ${ocEval.heldB}/${ocEval.objectives.length} (~${ocEval.estPrimaryB} VP)</span>
+                ${ocEval.contested ? `<span style="color:var(--muted);">·</span><span class="tmap-oc-tie">⚔️ ${ocEval.contested} Contested</span>` : ''}
               </div>
               <div class="tmap-sticky-pills">
                 <span style="font-size:10.5px;color:var(--muted);font-weight:700;">Tap to Sticky:</span>

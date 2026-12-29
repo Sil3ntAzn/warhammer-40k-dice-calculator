@@ -1510,10 +1510,10 @@
     if (/\b(next\s+phase|advance\s+phase|next\s+turn)\b/.test(norm)) return { action: 'next_phase' };
     if (/\b(start\s+clock|resume\s+clock|begin\s+clock)\b/.test(norm)) return { action: 'clock', running: true };
     if (/\b(pause\s+clock|stop\s+clock|halt\s+clock)\b/.test(norm)) return { action: 'clock', running: false };
-    if (/\b(switch\s+player|swap\s+player|switch\s+turn|pass\s+turn)\b/.test(norm)) return { action: 'switch_player' };
+    if (/\b(switch\s+player|swap\s+player|switch\s+turn|pass\s+turn|end\s+turn)\b/.test(norm)) return { action: 'switch_player' };
     if (/\b(undo|undo\s+last)\b/.test(norm)) return { action: 'undo' };
     if (/\b(gain\s+cp|plus\s+1\s+cp\s+both|both\s+cp|command\s+phase\s+cp)\b/.test(norm)) return { action: 'gain_both_cp' };
-    if (/\b(draw\s+secondar|draw\s+tactical|draw\s+cards?)\b/.test(norm)) {
+    if (/\bdraw\s+(?:secondar\w*|tactical\w*|cards?)\b/.test(norm)) {
       const pi = /\b(?:player\s*2|p2)\b/.test(norm) ? 1 : (/\b(?:player\s*1|p1)\b/.test(norm) ? 0 : null);
       return { action: 'draw_sec', playerIdx: pi };
     }
@@ -2825,6 +2825,10 @@
     }
 
     _toggleVoiceCommands() {
+      if (this.isLiveSyncActive() && this.liveSync.role === 'spectator') {
+        this.onToast('👁️ Spectator Mode is read-only — voice commands are disabled.');
+        return;
+      }
       const SR = (typeof window !== 'undefined') && (window.SpeechRecognition || window.webkitSpeechRecognition);
       if (!SR) {
         this.onToast('🎙️ Voice recognition requires Chrome, Edge, or Safari with microphone support.');

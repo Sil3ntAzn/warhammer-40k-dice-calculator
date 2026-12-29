@@ -1201,7 +1201,7 @@
     });
     const atkPts = Math.max(1, Number(state.attacker.pts) || 100);
     const benchUnitMap = {
-      'bench-geq': 'am-cadian-shock-troops',
+      'bench-geq': 'am-cadian-shock',
       'bench-meq': 'sm-intercessor-squad',
       'bench-teq': 'sm-terminator-squad',
       'bench-cust': 'custodes-guard',
@@ -1350,6 +1350,23 @@
               : `<strong class="ff-kpi-val">—</strong>`;
           })()}
         </div>
+        <div class="ff-kpi">
+          <span class="ff-kpi-lbl">Best Overall 1-CP Save</span>
+          ${(() => {
+            const byStrat = new Map();
+            for (const r of res.rows) {
+              if (!r.bestStrat || r.bestStrat.ptsSaved < 2) continue;
+              const cur = byStrat.get(r.bestStrat.label) || { label: r.bestStrat.label, wins: 0, totalSaved: 0 };
+              cur.wins += 1;
+              cur.totalSaved += r.bestStrat.ptsSaved;
+              byStrat.set(r.bestStrat.label, cur);
+            }
+            const top = [...byStrat.values()].sort((a, b) => (b.totalSaved - a.totalSaved) || (b.wins - a.wins))[0];
+            return top
+              ? `<strong class="ff-kpi-val" style="font-size:15px;color:var(--primary);">${esc(top.label)}</strong><span class="ff-kpi-sub">Best vs ${top.wins} threat${top.wins === 1 ? '' : 's'} (avg ~${Math.round(top.totalSaved / top.wins)} pts saved)</span>`
+              : `<strong class="ff-kpi-val" style="font-size:15px;">Already Maxed</strong><span class="ff-kpi-sub">Core defensive buffs active</span>`;
+          })()}
+        </div>
       </div>
 
       <div class="bench-table-wrap">
@@ -1380,7 +1397,7 @@
                     <strong>${fmt(r.meanDmg, 1)}</strong> / ${r.totalHp} W <span style="color:var(--muted);">(${Math.round(r.dmgPct)}%)</span>
                     <div class="bench-bar-track"><div class="bench-bar-fill" style="width:${Math.max(4, 100 - Math.round(r.dmgPct))}%;background:${barCol};"></div></div>
                   </td>
-                  <td data-mb-col="stat" data-mb-lbl="Alive" class="mono"><strong>${fmt(r.survModels, 1)}</strong>/${res.startModels}</td>
+                  <td data-mb-col="stat" data-mb-lbl="Alive" class="mono"><span style="white-space:nowrap;"><strong>${fmt(r.survModels, 1)}</strong>/${res.startModels}</span></td>
                   <td data-mb-col="stat" data-mb-lbl="Survive"><span class="bench-eff-pill ${survCls}">${survPct}%</span></td>
                   <td data-mb-col="stat" data-mb-lbl="Rem OC" class="mono">${fmt(r.remOc, 1)} OC</td>
                   <td data-mb-col="stat" data-mb-lbl="Best CP" class="mono">
@@ -8605,7 +8622,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.4.0',
+      appVersion: '5.4.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

@@ -5905,7 +5905,7 @@
   const DEFENSIVE_THREATS = [
     {
       id: 'threat-horde-shoot', code: 'HORDE', label: '20× Lasgun / Shoota Horde',
-      subtitle: '40A · BS4+ · S3 · AP0 · D1', phase: 'shooting', faction: 'Astra Militarum', pts: 130, models: 20, testUnitId: 'am-cadian-shock-troops',
+      subtitle: '40A · BS4+ · S3 · AP0 · D1', phase: 'shooting', faction: 'Astra Militarum', pts: 130, models: 20, testUnitId: 'am-cadian-shock',
       keywords: ['INFANTRY', 'BATTLELINE'], abilities: [],
       weapons: [{ id: 'th-las', name: 'Massed Lasfire', phase: 'shooting', range: '24"', A: '2', skill: 4, S: 3, AP: 0, D: '1', count: 20, active: true, abilities: [] }]
     },
@@ -5923,7 +5923,7 @@
     },
     {
       id: 'threat-indirect', code: 'ARTY', label: 'Artillery / Indirect Barrage',
-      subtitle: '2D6+6 · BS4+ · S8 · AP-1 · D2 [BLAST, IND]', phase: 'shooting', faction: 'Astra Militarum', pts: 160, models: 1, testUnitId: 'am-basilisk',
+      subtitle: '2D6+6 · BS4+ · S8 · AP-1 · D2 [BLAST, IND]', phase: 'shooting', faction: 'Astra Militarum', pts: 160, models: 1, testUnitId: 'astra--basilisk',
       keywords: ['VEHICLE'], abilities: [],
       weapons: [{ id: 'th-art', name: 'Siege Earthshaker', phase: 'shooting', range: '120"', A: '2D6+6', skill: 4, S: 8, AP: -1, D: '2', count: 1, active: true, abilities: [{ id: 'BLAST', value: 1 }, { id: 'INDIRECT FIRE' }] }]
     },
@@ -5953,7 +5953,7 @@
     },
     {
       id: 'threat-haywire', code: 'HAYWIRE', label: 'Anti-Vehicle Haywire Volley',
-      subtitle: '12A · BS3+ · S4 · AP-1 · D3 [ANTI-VEH 4+, DEV]', phase: 'shooting', faction: 'Drukhari', pts: 140, models: 5, testUnitId: 'dru-scourges',
+      subtitle: '12A · BS3+ · S4 · AP-1 · D3 [ANTI-VEH 4+, DEV]', phase: 'shooting', faction: 'Drukhari', pts: 140, models: 5, testUnitId: 'drukha-scourges-with-heavy-weapons',
       keywords: ['INFANTRY'], abilities: [],
       weapons: [{ id: 'th-hay', name: 'Haywire Blasters', phase: 'shooting', range: '24"', A: '12', skill: 3, S: 4, AP: -1, D: '3', count: 1, active: true, abilities: [{ id: 'ANTI', keyword: 'VEHICLE', value: 4 }, { id: 'DEVASTATING WOUNDS' }] }]
     },
@@ -5985,11 +5985,17 @@
       seed = 41500
     } = config || {};
     if (!defender) return { defenderPts: 0, startModels: 1, totalHp: 1, startOc: 0, avgSurvivalProb: 0, threatsWiping: 0, rows: [] };
-    const startModels = Math.max(1, Math.min(30, Number(defenderOptions.models || defender.models) || 1));
+    const bgModels = Math.max(1, Math.min(30, Number(defenderOptions.models || defender.models) || 1));
     const perW = Math.max(1, Number(defender.stats && defender.stats.W) || 1);
     const perOc = Math.max(0, Number(defender.stats && defender.stats.OC) || 0);
-    const totalHp = startModels * perW;
-    const startOc = startModels * perOc;
+    const attLeaders = Array.isArray(defender.attachedLeaders) ? defender.attachedLeaders : [];
+    const leaderModels = attLeaders.reduce((s, l) => s + Math.max(1, Number(l && l.models) || 1), 0);
+    const leaderHp = attLeaders.reduce((s, l) => s + Math.max(1, Number(l && l.models) || 1) * Math.max(1, Number(l && l.stats && l.stats.W) || 1), 0);
+    const leaderOc = attLeaders.reduce((s, l) => s + Math.max(1, Number(l && l.models) || 1) * Math.max(0, Number(l && l.stats && l.stats.OC) || 0), 0);
+    const startModels = bgModels + leaderModels;
+    const totalHp = bgModels * perW + leaderHp;
+    const startOc = bgModels * perOc + leaderOc;
+    const avgOcPerModel = startModels > 0 ? (startOc / startModels) : perOc;
     const defPts = Math.max(1, Number(defender.pts) || 100);
 
     const rows = DEFENSIVE_THREATS.map((threat, idx) => {
@@ -6000,7 +6006,7 @@
         indirectFire: threat.id === 'threat-indirect',
         indirectSpotted: threat.id === 'threat-indirect'
       };
-      const baseDefOpts = { ...defenderOptions, models: startModels };
+      const baseDefOpts = { ...defenderOptions, models: bgModels };
       const sim = simulateCombat({
         attacker: threat,
         defender,
@@ -6014,7 +6020,7 @@
       const wipeProb = Number(sim && sim.summary && sim.summary.wipeProb) || 0;
       const survivalProb = Math.max(0, 1 - wipeProb);
       const survModels = Math.max(0, startModels - meanSlain);
-      const remOc = survModels * perOc;
+      const remOc = survModels * avgOcPerModel;
       const dmgPct = Math.min(100, (meanDmg / Math.max(1, totalHp)) * 100);
       const ptsLost = startModels > 1 ? (meanSlain / startModels) * defPts : (dmgPct / 100) * defPts;
 
@@ -6028,6 +6034,9 @@
       }
       if (!baseDefOpts.armorOfContempt) {
         levers.push({ label: 'AoC (-1 AP)', patch: { armorOfContempt: true } });
+      }
+      if (!baseDefOpts.minusOneToWound) {
+        levers.push({ label: '-1 to Wound', patch: { minusOneToWound: true } });
       }
       if (!baseDefOpts.fnp || Number(baseDefOpts.fnp) > 5) {
         levers.push({ label: '5+++ FNP', patch: { fnp: 5 } });

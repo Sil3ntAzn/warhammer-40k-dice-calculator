@@ -6062,12 +6062,21 @@ test('69. v5.4.0 Mega Feature Release: Printable Datasheet Cards, Durability Mat
 
   // 2. Reverse Durability / Survival Matrix (1 Defender vs 12 Iconic Meta Threats)
   assert.equal(ENGINE.DEFENSIVE_THREATS.length, 12, 'DEFENSIVE_THREATS must ship all 12 competitive meta threats');
+  for (const th of ENGINE.DEFENSIVE_THREATS) {
+    assert.ok(byId.has(th.testUnitId), `DEFENSIVE_THREATS ${th.id} testUnitId "${th.testUnitId}" must exist exactly in catalog`);
+  }
   const term = byId.get('sm-terminator-squad');
   const dur = ENGINE.runDurabilityMatrix({ defender: term, defenderOptions: { models: 5 }, trials: 500, seed: 41500 });
   assert.equal(dur.rows.length, 12);
   assert.ok(dur.avgSurvivalProb > 0 && dur.avgSurvivalProb <= 1, 'Durability Matrix must compute valid average survival probability');
   assert.ok(dur.rows.some((r) => r.bestStrat && r.bestStrat.ptsSaved > 5), 'Durability Matrix must recommend high-impact 1-CP defensive stratagems');
   assert.ok(dur.rows.every((r) => Number.isFinite(r.meanDmg) && Number.isFinite(r.remOc) && r.survivalProb >= 0 && r.survivalProb <= 1), 'All 12 durability threat rows must have finite stats');
+  // Attached Unit Durability must include Leader wounds, models & OC in totals (5x Intercessors 10W + Captain 5W = 15W, 6 models, 11 OC)
+  const attachedInter = ENGINE.buildAttachedUnit(inter, [cap], []);
+  const durAtt = ENGINE.runDurabilityMatrix({ defender: attachedInter, defenderOptions: { models: 5 }, trials: 400, seed: 41501 });
+  assert.equal(durAtt.startModels, 6, 'Attached Unit durability startModels must include Bodyguard + Leader');
+  assert.equal(durAtt.totalHp, 15, 'Attached Unit durability totalHp must include Bodyguard (10W) + Captain (5W)');
+  assert.equal(durAtt.startOc, 11, 'Attached Unit durability startOc must include Bodyguard (10 OC) + Captain (1 OC)');
 
   // 3. 60"x44" Map Live Objective Control (OC), Battle-shock (OC 0) & Sticky Objectives
   const dep = MAP.DEPLOYMENTS[0]; // Hammer and Anvil: O1 at (8, 22), O2 at (52, 22), O3 at (30, 8)...
@@ -6120,6 +6129,8 @@ test('69. v5.4.0 Mega Feature Release: Printable Datasheet Cards, Durability Mat
   assert.deepEqual(SB.parseVoiceCommand('pause clock'), { action: 'clock', running: false });
   assert.deepEqual(SB.parseVoiceCommand('start clock'), { action: 'clock', running: true });
   assert.deepEqual(SB.parseVoiceCommand('switch player'), { action: 'switch_player' });
+  assert.deepEqual(SB.parseVoiceCommand('end turn'), { action: 'switch_player' });
+  assert.deepEqual(SB.parseVoiceCommand('player 2 draw secondaries'), { action: 'draw_sec', playerIdx: 1 });
   assert.deepEqual(SB.parseVoiceCommand('undo'), { action: 'undo' });
 
   // 6. Automated GitHub Actions CI Workflow Gate
