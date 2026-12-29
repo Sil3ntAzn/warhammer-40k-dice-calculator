@@ -7030,6 +7030,321 @@
     };
   }
 
+  /**
+   * Multi-Unit Alpha-Strike & Turn-1/Turn-2 Trade Simulator (v5.3.0)
+   * Simulates 1–5 attacking units vs 1–5 defending units with:
+   * - Pairwise N×M Target Priority Matrix (expected dmg, wipe %, points destroyed)
+   * - Anti-Overkill Smart Auto-Targeting (or manual per-attacker target assignments)
+   * - Combined-Volley Monte Carlo Focus Fire per defender (exact Wipe %, Models Slain, Remaining OC, Overkill %)
+   * - Optional Surviving-Defender Counter-Punch to compute Net Points Traded!
+   */
+  function simulateAlphaStrike(cfg) {
+    const c = cfg || {};
+    const rawAtk = (c.attackers || []).filter((a) => a && a.unit).slice(0, 5);
+    const rawDef = (c.defenders || []).filter((d) => d && d.unit).slice(0, 5);
+    const simMode = (c.mode === 'fighting' || c.mode === 'both') ? c.mode : 'shooting';
+    const trials = Math.max(400, Math.min(6000, Number(c.trials) || 1500));
+    const seedBase = Number(c.seed) || 53000;
+    const defCover = Boolean(c.defenderCover);
+    const counterPunch = Boolean(c.counterPunch);
+    const autoTarget = c.autoTarget !== false;
+
+    if (!rawAtk.length || !rawDef.length) {
+      return {
+        mode: simMode,
+        trials: 0,
+        attackers: [],
+        defenders: [],
+        pairMatrix: [],
+        assignments: [],
+        totalCommittedPts: 0,
+        totalEnemyPts: 0,
+        expectedPtsDestroyed: 0,
+        tradeEfficiency: 0,
+        expectedTargetsWiped: 0,
+        startEnemyOc: 0,
+        remainingEnemyOc: 0,
+        overkillPct: 0,
+        counterPunch: null
+      };
+    }
+
+    const scaleUnit = (item) => {
+      const baseU = item.unit;
+      const baseM = Math.max(1, Number(baseU.models) || 1);
+      const tgtM = Math.max(1, Math.min(30, Number(item.models) || baseM));
+      const scaled = tgtM === baseM ? baseU : {
+        ...baseU,
+        models: tgtM,
+        weapons: (baseU.weapons || []).map((w) => ({
+          ...w,
+          count: scaleWeaponCountForSurvivors(w, baseM, tgtM)
+        }))
+      };
+      const pts = Number(item.pts) > 0
+        ? Number(item.pts)
+        : Math.max(10, Math.round((Number(baseU.pts) || 100) * (tgtM / baseM)));
+      const perModelW = Math.max(1, Number(baseU.stats && baseU.stats.W) || 1);
+      const perModelOc = Math.max(0, Number(baseU.stats && baseU.stats.OC) || 0);
+      return {
+        unit: scaled,
+        models: tgtM,
+        pts,
+        maxHp: tgtM * perModelW,
+        startOc: tgtM * perModelOc,
+        perModelOc,
+        targetIdx: item.targetIdx,
+        options: item.options || {}
+      };
+    };
+
+    const attackers = rawAtk.map(scaleUnit);
+    const defenders = rawDef.map(scaleUnit);
+
+    // Step 1: N×M Pairwise Target Priority Evaluation
+    const pairMatrix = attackers.map((atk, ai) => defenders.map((def, di) => {
+      const sim = simulateCombat({
+        attacker: atk.unit,
+        defender: def.unit,
+        mode: simMode,
+        options: {
+          attacker: { withinHalfRange: true, charged: simMode !== 'shooting', ...(atk.options || {}) },
+          defender: { models: def.models, inCover: defCover, ...(def.options || {}) }
+        },
+        trials: 350,
+        seed: seedBase + ai * 97 + di * 13
+      });
+      const meanDmg = Number(sim && sim.summary && sim.summary.meanDmg) || 0;
+      const meanSlain = Number(sim && sim.summary && sim.summary.meanSlain) || 0;
+      const wipeProb = Number(sim && sim.summary && sim.summary.wipeProb) || 0;
+      const rawPotential = Number(sim && sim.summary && sim.summary.meanRawDmg) || meanDmg;
+      const hpFrac = Math.min(1, meanDmg / Math.max(1, def.maxHp));
+      const ptsKilled = hpFrac * def.pts;
+      return {
+        attackerIdx: ai,
+        defenderIdx: di,
+        meanDmg,
+        rawPotential,
+        meanSlain,
+        wipeProb,
+        ptsKilled
+      };
+    }));
+
+    // Step 2: Target Assignment (Greedy Anti-Overkill Optimization for 'auto' slots)
+    const remHp = defenders.map((d) => d.maxHp);
+    const assignments = new Array(attackers.length).fill(0);
+
+    // First honor any explicitly pinned manual target slots so auto-slots fill remaining gaps cleanly
+    for (let ai = 0; ai < attackers.length; ai++) {
+      const pin = attackers[ai].targetIdx;
+      if (!autoTarget && typeof pin === 'number' && pin >= 0 && pin < defenders.length) {
+        assignments[ai] = pin;
+        remHp[pin] = Math.max(0, remHp[pin] - pairMatrix[ai][pin].meanDmg);
+      } else if (typeof pin === 'number' && pin >= 0 && pin < defenders.length) {
+        assignments[ai] = pin;
+        remHp[pin] = Math.max(0, remHp[pin] - pairMatrix[ai][pin].meanDmg);
+      } else {
+        assignments[ai] = -1;
+      }
+    }
+    // Sort remaining auto attackers by highest peak points-kill potential first (heavy hitters pick optimal targets first)
+    const autoIndices = [];
+    for (let ai = 0; ai < attackers.length; ai++) {
+      if (assignments[ai] === -1) autoIndices.push(ai);
+    }
+    autoIndices.sort((a, b) => {
+      const bestA = Math.max(...pairMatrix[a].map((x) => x.ptsKilled));
+      const bestB = Math.max(...pairMatrix[b].map((x) => x.ptsKilled));
+      return bestB - bestA;
+    });
+    for (const ai of autoIndices) {
+      let bestDi = 0;
+      let bestScore = -1;
+      for (let di = 0; di < defenders.length; di++) {
+        const cell = pairMatrix[ai][di];
+        const effectiveDmg = Math.min(remHp[di], cell.meanDmg);
+        const marginalPts = (effectiveDmg / Math.max(1, defenders[di].maxHp)) * defenders[di].pts;
+        // Slight finish-off bonus if this attacker pushes the target over a wipe threshold
+        const finishBonus = remHp[di] > 0 && cell.meanDmg >= remHp[di] * 0.85 ? defenders[di].pts * 0.14 : 0;
+        const score = marginalPts + finishBonus + cell.ptsKilled * 0.02;
+        if (score > bestScore) {
+          bestScore = score;
+          bestDi = di;
+        }
+      }
+      assignments[ai] = bestDi;
+      remHp[bestDi] = Math.max(0, remHp[bestDi] - pairMatrix[ai][bestDi].meanDmg);
+    }
+
+    // Step 3: Combined-Volley Monte Carlo Focus Fire on each Defender
+    let expectedPtsDestroyed = 0;
+    let expectedTargetsWiped = 0;
+    let totalEffectiveDmg = 0;
+    let totalStandaloneDmg = 0;
+    let startEnemyOc = 0;
+    let remainingEnemyOc = 0;
+
+    const defenderResults = defenders.map((def, di) => {
+      startEnemyOc += def.startOc;
+      const assignedIdx = [];
+      for (let ai = 0; ai < attackers.length; ai++) {
+        if (assignments[ai] === di) assignedIdx.push(ai);
+      }
+      if (!assignedIdx.length) {
+        remainingEnemyOc += def.startOc;
+        return {
+          idx: di,
+          unit: def.unit,
+          models: def.models,
+          pts: def.pts,
+          maxHp: def.maxHp,
+          startOc: def.startOc,
+          assignedAttackers: [],
+          meanDmg: 0,
+          meanSlain: 0,
+          survivingModels: def.models,
+          remainingOc: def.startOc,
+          wipeProb: 0,
+          ptsKilled: 0,
+          overkillDmg: 0
+        };
+      }
+      const ff = simulateFocusFire({
+        attackers: assignedIdx.map((ai) => attackers[ai].unit),
+        attackerOptions: assignedIdx.map((ai) => ({ withinHalfRange: true, charged: simMode !== 'shooting', ...(attackers[ai].options || {}) })),
+        defender: def.unit,
+        defenderOptions: { models: def.models, inCover: defCover, ...(def.options || {}) },
+        mode: simMode,
+        trials,
+        seed: seedBase + 2000 + di * 131
+      });
+      const meanDmg = Number(ff && ff.combined && ff.combined.meanDmg) || 0;
+      const meanSlain = Number(ff && ff.combined && ff.combined.meanSlain) || 0;
+      const wipeProb = Number(ff && ff.combined && ff.combined.wipeProb) || 0;
+      const survModels = Math.max(0, def.models - meanSlain);
+      const remOc = survModels * def.perModelOc;
+      const hpFrac = Math.min(1, meanDmg / Math.max(1, def.maxHp));
+      // Expected value destroyed blends wipe full-value + proportional chip value
+      const ptsKilled = Math.min(def.pts, hpFrac * def.pts);
+      const sumIndividual = assignedIdx.reduce((acc, ai) => acc + pairMatrix[ai][di].meanDmg, 0);
+      const overkillDmg = Math.max(0, sumIndividual - meanDmg);
+
+      expectedPtsDestroyed += ptsKilled;
+      expectedTargetsWiped += wipeProb;
+      totalEffectiveDmg += meanDmg;
+      totalStandaloneDmg += sumIndividual;
+      remainingEnemyOc += remOc;
+
+      return {
+        idx: di,
+        unit: def.unit,
+        models: def.models,
+        pts: def.pts,
+        maxHp: def.maxHp,
+        startOc: def.startOc,
+        assignedAttackers: assignedIdx,
+        meanDmg,
+        meanSlain,
+        survivingModels: survModels,
+        remainingOc: remOc,
+        wipeProb,
+        ptsKilled,
+        overkillDmg
+      };
+    });
+
+    const totalCommittedPts = attackers.reduce((s, a) => s + a.pts, 0);
+    const totalEnemyPts = defenders.reduce((s, d) => s + d.pts, 0);
+    const tradeEfficiency = totalCommittedPts > 0 ? expectedPtsDestroyed / totalCommittedPts : 0;
+    const overkillPct = totalStandaloneDmg > 0 ? Math.max(0, Math.min(99, ((totalStandaloneDmg - totalEffectiveDmg) / totalStandaloneDmg) * 100)) : 0;
+
+    // Step 4: Optional Enemy Counter-Punch from Surviving Defenders
+    let counterResult = null;
+    if (counterPunch) {
+      const survivors = defenderResults
+        .filter((dr) => dr.survivingModels >= 0.45)
+        .map((dr) => {
+          const aliveM = Math.max(1, Math.min(dr.models, Math.round(dr.survivingModels)));
+          const baseD = defenders[dr.idx].unit;
+          const survUnit = aliveM === dr.models ? baseD : {
+            ...baseD,
+            models: aliveM,
+            weapons: (baseD.weapons || []).map((w) => ({
+              ...w,
+              count: scaleWeaponCountForSurvivors(w, dr.models, aliveM)
+            }))
+          };
+          return { unit: survUnit, aliveModels: aliveM, origModels: dr.models, survivalWeight: Math.min(1, dr.survivingModels / aliveM) };
+        });
+
+      let friendlyPtsLost = 0;
+      const attackerLosses = attackers.map((atk, ai) => ({ idx: ai, name: atk.unit.name, pts: atk.pts, models: atk.models, meanSlain: 0, wipeProb: 0, ptsLost: 0 }));
+
+      if (survivors.length) {
+        // Enemy survivors focus-fire our attackers in descending order of points value (greedy counter-trade)
+        const atkOrder = attackers.map((a, i) => i).sort((a, b) => attackers[b].pts - attackers[a].pts);
+        const targetBuckets = new Map(atkOrder.map((i) => [i, []]));
+        survivors.forEach((sv, si) => {
+          const tgtAi = atkOrder[si % atkOrder.length];
+          targetBuckets.get(tgtAi).push(sv);
+        });
+        for (const [ai, bucket] of targetBuckets.entries()) {
+          if (!bucket.length) continue;
+          const atk = attackers[ai];
+          const ffBack = simulateFocusFire({
+            attackers: bucket.map((b) => b.unit),
+            attackerOptions: bucket.map(() => ({ withinHalfRange: true, charged: simMode !== 'shooting' })),
+            defender: atk.unit,
+            defenderOptions: { models: atk.models, inCover: false },
+            mode: simMode,
+            trials: Math.min(1200, trials),
+            seed: seedBase + 5000 + ai * 71
+          });
+          const avgWeight = bucket.reduce((s, b) => s + b.survivalWeight, 0) / bucket.length;
+          const dmgBack = (Number(ffBack && ffBack.combined && ffBack.combined.meanDmg) || 0) * avgWeight;
+          const slainBack = Math.min(atk.models, (Number(ffBack && ffBack.combined && ffBack.combined.meanSlain) || 0) * avgWeight);
+          const wipeBack = Math.min(1, (Number(ffBack && ffBack.combined && ffBack.combined.wipeProb) || 0) * avgWeight);
+          const lostPts = Math.min(atk.pts, (dmgBack / Math.max(1, atk.maxHp)) * atk.pts);
+          friendlyPtsLost += lostPts;
+          attackerLosses[ai] = { idx: ai, name: atk.unit.name, pts: atk.pts, models: atk.models, meanSlain: slainBack, wipeProb: wipeBack, ptsLost: lostPts };
+        }
+      }
+      const netPtsTrade = expectedPtsDestroyed - friendlyPtsLost;
+      const verdict = netPtsTrade >= 120
+        ? '🔥 Decisive Winning Trade'
+        : (netPtsTrade >= 25
+          ? '✅ Positive Trade'
+          : (netPtsTrade >= -25 ? '⚖️ Even Trade' : '⚠️ Negative Trade (Over-Committed)'));
+      counterResult = {
+        survivingDefendersCount: survivors.length,
+        friendlyPtsLost,
+        netPtsTrade,
+        verdict,
+        attackerLosses
+      };
+    }
+
+    return {
+      mode: simMode,
+      trials,
+      autoTarget,
+      attackers: attackers.map((a, idx) => ({ idx, name: a.unit.name, faction: a.unit.faction, modelKey: a.unit.modelKey, models: a.models, pts: a.pts, assignedTarget: assignments[idx] })),
+      defenders: defenderResults,
+      pairMatrix,
+      assignments,
+      totalCommittedPts,
+      totalEnemyPts,
+      expectedPtsDestroyed,
+      tradeEfficiency,
+      expectedTargetsWiped,
+      startEnemyOc,
+      remainingEnemyOc,
+      overkillPct,
+      counterPunch: counterResult
+    };
+  }
+
   return {
     DEFAULT_CORE_RULE_OVERRIDES,
     getActiveCoreRuleOverrides,
@@ -7069,6 +7384,7 @@
     computeKillBreakpoints,
     simulateSplitFire,
     autoOptimizeSplitFire,
+    simulateAlphaStrike,
     rollLiveTimeline,
     scaleWeaponCountForSurvivors,
     allocateWeaponsForSurvivors,

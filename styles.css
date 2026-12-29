@@ -11856,3 +11856,345 @@ html, body {
   .sb-sync-modal-panel .army-io-url-row .btn { flex: 1 1 auto; justify-content: center; }
   .sb-secret-controls > * { width: 100%; }
 }
+
+/* ==========================================================================
+   v5.3.0: GW FACTION FAQs · MAP LoS RAYCASTER · DROPZONE · ALPHA-STRIKE · OFFLINE PACK
+   ========================================================================== */
+.gw-faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gw-codex-faq-scroll {
+  max-height: 460px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.gw-faq-card {
+  background: var(--card-subtle);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--brass);
+  border-radius: 9px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.gw-faq-card.kind-faq {
+  border-left-color: #a78bfa;
+}
+.gw-faq-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gw-faq-badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.gw-faq-kind-pill {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  letter-spacing: 0.04em;
+}
+.gw-faq-kind-pill.is-errata {
+  background: rgba(234, 179, 8, 0.16);
+  color: var(--primary);
+  border: 1px solid rgba(234, 179, 8, 0.42);
+}
+.gw-faq-kind-pill.is-faq {
+  background: rgba(167, 139, 250, 0.18);
+  color: #c4b5fd;
+  border: 1px solid rgba(167, 139, 250, 0.45);
+}
+[data-theme="light"] .gw-faq-kind-pill.is-faq {
+  color: #6d28d9;
+  background: rgba(124, 58, 237, 0.11);
+}
+.gw-faq-ver-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--fg);
+}
+.gw-faq-fac-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  color: #38bdf8;
+}
+[data-theme="light"] .gw-faq-fac-pill { color: #0369a1; }
+.gw-faq-date {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+.gw-faq-link {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--primary);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.gw-faq-link:hover { text-decoration: underline; }
+.gw-faq-title {
+  font-size: 12.8px;
+  font-weight: 800;
+  color: var(--fg);
+  line-height: 1.38;
+}
+.gw-faq-body {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.48;
+  white-space: pre-line;
+}
+
+/* 60"x44" Map Line-of-Sight & Cover Raycaster Bar */
+.tmap-los-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 11px;
+  background: var(--card-subtle);
+  border: 1px solid var(--brass-dim);
+  border-radius: 9px;
+}
+.tmap-los-pickers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.tmap-los-verdict {
+  flex: 1 1 240px;
+  font-size: 12px;
+  color: var(--fg);
+  line-height: 1.35;
+}
+
+/* Army Import Drag-and-Drop Zone (.rosz / .ros / .json / .txt) */
+.army-io-dropzone {
+  border: 1.8px dashed var(--brass-dim);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 9px;
+  background: var(--card-subtle);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.army-io-dropzone.drag-over {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+/* Multi-Unit Alpha-Strike & Trade Simulator */
+.as-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.as-header-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px 12px;
+}
+.as-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  gap: 12px;
+}
+.as-col {
+  background: var(--card-subtle);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.as-col-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.2px;
+}
+.as-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.as-slot-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.as-unit-sel {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.as-tgt-sel {
+  flex: 0 1 140px;
+  min-width: 112px;
+}
+.as-mod-inp {
+  width: 52px;
+  text-align: center;
+  padding: 4px 5px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 12px;
+}
+.as-idx-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 900;
+}
+.as-idx-badge.atk {
+  background: rgba(56, 189, 248, 0.18);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+}
+.as-idx-badge.def {
+  background: rgba(244, 63, 94, 0.18);
+  color: #fb7185;
+  border: 1px solid rgba(244, 63, 94, 0.45);
+}
+[data-theme="light"] .as-idx-badge.atk { color: #0369a1; }
+[data-theme="light"] .as-idx-badge.def { color: #be123c; }
+.as-results-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+.as-target-card {
+  background: var(--card-subtle);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.as-target-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.as-mini-sprite {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.45));
+}
+.as-target-name {
+  font-size: 12.8px;
+  font-weight: 800;
+  color: var(--fg);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.as-target-sub {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.as-hp-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.25);
+  overflow: hidden;
+}
+.as-hp-rem {
+  height: 100%;
+  background: linear-gradient(90deg, #10b981, #22c55e);
+  transition: width 0.22s ease;
+}
+.as-target-metrics {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+.as-target-metrics strong { color: var(--fg); }
+.as-hm-cell.is-assigned {
+  background: rgba(234, 179, 8, 0.14);
+  box-shadow: inset 0 0 0 1.5px rgba(234, 179, 8, 0.55);
+}
+
+/* Offline Tournament Sprite Pack Card */
+.offline-pack-box {
+  background: var(--card-subtle);
+  border: 1px solid var(--brass-dim);
+  border-radius: 10px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.offline-pack-prog-wrap {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.offline-pack-prog-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.offline-pack-prog-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--brass), #22c55e);
+  transition: width 0.15s ease;
+}
+.offline-pack-prog-txt {
+  font-size: 11.5px;
+  font-family: var(--font-mono);
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .as-roster-grid { grid-template-columns: 1fr; }
+  .as-slot-row .as-unit-sel { flex: 1 1 100%; }
+  .as-slot-row .as-tgt-sel { flex: 1 1 auto; }
+  .tmap-los-pickers { width: 100%; }
+  .tmap-los-pickers select { max-width: 100%; }
+}

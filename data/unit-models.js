@@ -1897,10 +1897,30 @@
     'chaos-warhound-titan':         { label: "Chaos Warhound Titan (Legio Mortis)", heightMm: 215, sprite: 'assets/sprites/chaos-warhound-titan.png', proj: 'plasma', p: '#7f1d1d', s: '#18181b', t: '#b45309', g: '#22c55e', draw: (u) => drawKnightPaladin(u) },
     'chaos-reaver-titan':           { label: "Chaos Reaver Titan (Black Legion)", heightMm: 255, sprite: 'assets/sprites/chaos-reaver-titan.png', proj: 'lascannon', p: '#27272a', s: '#3b0764', t: '#b45309', g: '#ef4444', draw: (u) => drawKnightPaladin(u) },
     'chaos-warbringer-titan':       { label: "Chaos Warbringer Nemesis Titan", heightMm: 275, sprite: 'assets/sprites/chaos-warbringer-titan.png', proj: 'artillery', p: '#7f1d1d', s: '#18181b', t: '#b45309', g: '#ef4444', draw: (u) => drawKnightPaladin(u) },
-    'chaos-warlord-titan':          { label: "Chaos Warlord Titan (Legio Mortis)", heightMm: 290, sprite: 'assets/sprites/chaos-warlord-titan.png', proj: 'lascannon', p: '#991b1b', s: '#18181b', t: '#ca8a04', g: '#ef4444', draw: (u) => drawKnightPaladin(u) }
+    'chaos-warlord-titan':          { label: "Chaos Warlord Titan (Legio Mortis)", heightMm: 290, sprite: 'assets/sprites/chaos-warlord-titan.png', proj: 'lascannon', p: '#991b1b', s: '#18181b', t: '#ca8a04', g: '#ef4444', draw: (u) => drawKnightPaladin(u) },
+
+    // v5.3.0 Sheets 105-106: 18 Iconic Warhammer Legends Bespoke HD-2D Sprites (916 -> 934 total!)
+    'sm-centurion-assault':         { label: "Space Marine Centurion Assault Squad", heightMm: 52, sprite: 'assets/sprites/sm-centurion-assault.png', proj: 'melta', p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#f97316', draw: (u) => drawTerminatorChassis(u, {}) },
+    'sm-centurion-devastator':      { label: "Space Marine Centurion Devastator Squad", heightMm: 52, sprite: 'assets/sprites/sm-centurion-devastator.png', proj: 'lascannon', p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawTerminatorChassis(u, {}) },
+    'custodes-valerian':            { label: "Shield-Captain Valerian", heightMm: 46, sprite: 'assets/sprites/custodes-valerian.png', proj: 'bolt', p: '#eab308', s: '#991b1b', t: '#fef08a', g: '#38bdf8', draw: (u) => drawCustodian(u) },
+    'custodes-aleya':               { label: "Knight-Centura Aleya", heightMm: 38, sprite: 'assets/sprites/custodes-aleya.png', proj: 'bolt', p: '#b45309', s: '#991b1b', t: '#fde047', g: '#38bdf8', draw: (u) => drawLightInfantry(u, { meleeOnly: true }) },
+    'ael-karandras':                { label: "Phoenix Lord Karandras", heightMm: 42, sprite: 'assets/sprites/ael-karandras.png', proj: 'shuriken', p: '#15803d', s: '#ca8a04', t: '#fef08a', g: '#22c55e', draw: (u) => drawLightInfantry(u, { eldar: true, meleeOnly: true }) },
+    'dru-tantalus':                 { label: "Drukhari Tantalus", heightMm: 120, sprite: 'assets/sprites/dru-tantalus.png', proj: 'darklance', p: '#18181b', s: '#581c87', t: '#c084fc', g: '#a855f7', draw: (u) => drawGladiatorHoverTank(u) },
+    'am-malcador':                  { label: "Astra Militarum Malcador Heavy Tank", heightMm: 92, sprite: 'assets/sprites/am-malcador.png', proj: 'artillery', p: '#4d7c0f', s: '#365314', t: '#eab308', g: '#f97316', draw: (u) => drawTankChassis(u, { dorn: true }) },
+    'am-macharius':                 { label: "Astra Militarum Macharius Super-Heavy Tank", heightMm: 112, sprite: 'assets/sprites/am-macharius.png', proj: 'artillery', p: '#475569', s: '#365314', t: '#eab308', g: '#f97316', draw: (u) => drawTankChassis(u, { dorn: true }) },
+    'sm-sicaran':                   { label: "Space Marine Sicaran Battle Tank", heightMm: 86, sprite: 'assets/sprites/sm-sicaran.png', proj: 'autocannon', p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawTankChassis(u, {}) },
+    'tau-yvahra':                   { label: "T'au Y'vahra Battlesuit", heightMm: 118, sprite: 'assets/sprites/tau-yvahra.png', proj: 'plasma', p: '#f8fafc', s: '#d97706', t: '#38bdf8', g: '#38bdf8', draw: (u) => drawTauMecha(u, { riptide: true }) },
+    'tau-rvarna':                   { label: "T'au R'varna Battlesuit", heightMm: 118, sprite: 'assets/sprites/tau-rvarna.png', proj: 'pulse', p: '#f8fafc', s: '#d97706', t: '#f97316', g: '#38bdf8', draw: (u) => drawTauMecha(u, { riptide: true }) },
+    'necron-tesseract-ark':         { label: "Necron Tesseract Ark", heightMm: 105, sprite: 'assets/sprites/necron-tesseract-ark.png', proj: 'gauss', p: '#18181b', s: '#78716c', t: '#22c55e', g: '#4ade80', draw: (u) => drawGladiatorHoverTank(u) },
+    'necron-tomb-stalker':          { label: "Necron Canoptek Tomb Stalker", heightMm: 88, sprite: 'assets/sprites/necron-tomb-stalker.png', proj: 'gauss', p: '#64748b', s: '#334155', t: '#ca8a04', g: '#22c55e', draw: (u) => drawNecronChassis(u, { skorpekh: true }) },
+    'tyr-barbed-hierodule':         { label: "Tyranid Barbed Hierodule", heightMm: 145, sprite: 'assets/sprites/tyr-barbed-hierodule.png', proj: 'bio', p: '#6b21a8', s: '#e2d9f3', t: '#dc2626', g: '#22c55e', draw: (u) => drawTyranidMonster(u, {}) },
+    'tyr-scythed-hierodule':        { label: "Tyranid Scythed Hierodule", heightMm: 145, sprite: 'assets/sprites/tyr-scythed-hierodule.png', proj: 'bio', p: '#6b21a8', s: '#e2d9f3', t: '#dc2626', g: '#84cc16', draw: (u) => drawTyranidMonster(u, {}) },
+    'csm-brass-scorpion':           { label: "Greater Brass Scorpion of Khorne", heightMm: 150, sprite: 'assets/sprites/csm-brass-scorpion.png', proj: 'artillery', p: '#991b1b', s: '#b45309', t: '#eab308', g: '#f97316', draw: (u) => drawForgefiend(u) },
+    'ork-burna-boyz':               { label: "Ork Burna Boyz", heightMm: 36, sprite: 'assets/sprites/ork-burna-boyz.png', proj: 'flamer', p: '#16a34a', s: '#78350f', t: '#f97316', g: '#fb923c', draw: (u) => drawOrkModel(u, {}) },
+    'ork-lootas':                   { label: "Ork Lootas", heightMm: 38, sprite: 'assets/sprites/ork-lootas.png', proj: 'dakkalas', p: '#16a34a', s: '#52525b', t: '#eab308', g: '#fbbf24', draw: (u) => drawOrkModel(u, { nob: true }) }
   };
 
-  const SPRITE_ASSET_VER = '3.2.0';
+  const SPRITE_ASSET_VER = '3.3.0';
   const CUSTOM_PHOTOS_KEY = 'w40k_11th_custom_photos_v1';
 
   function getAllCustomPhotos() {

@@ -35,6 +35,7 @@ OUT_LEGENDS_JS = os.path.join(PROJECT_DIR, "data", "datasheets-legends-11th.js")
 OUT_ENH_JS = os.path.join(PROJECT_DIR, "data", "enhancements-roster-11th.js")
 OUT_CODEX_JS = os.path.join(PROJECT_DIR, "data", "codex-11th.js")
 OUT_ERRATA_JS = os.path.join(PROJECT_DIR, "data", "errata-live-11th.js")
+OUT_GW_FAQS_JS = os.path.join(PROJECT_DIR, "data", "gw-faction-faqs-11th.js")
 OUT_SYNC_META = os.path.join(PROJECT_DIR, "data", "sync-meta.json")
 SW_JS_PATH = os.path.join(PROJECT_DIR, "sw.js")
 WAHA_BASE_URL = "https://wahapedia.ru/wh40k11ed/"
@@ -393,7 +394,77 @@ def fetch_gw_40k_rules_live():
                 })
             i += 1
 
-    # 2. Fetch all 30 Official GW Faction MFM Pages in parallel
+    def _clean_multiline(s):
+        if not s:
+            return ""
+        s = re.sub(r"<br\s*/?>", "\n", s, flags=re.I)
+        s = re.sub(r"</?(?:li|p|div)[^>]*>", "\n", s, flags=re.I)
+        s = html.unescape(re.sub(r"<[^>]+>", "", s))
+        lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in s.splitlines()]
+        lines = [ln for ln in lines if ln]
+        return "\n".join(lines)
+
+    def _parse_faction_updates(slug, fac):
+        upd_url = f"{GW_RULES_BASE}/en/{slug}/updates"
+        entries = []
+        try:
+            raw_u = _fetch_html(upd_url)
+        except Exception:
+            return entries
+        body_u = re.sub(r"<script[^>]*>.*?</script>|<style[^>]*>.*?</style>", "", raw_u, flags=re.S)
+        # Split by major version headers (<h2 ... text-4xl">v1.7 - December 9, 2026</h2>)
+        ver_parts = re.split(r'<h2[^>]*text-4xl[^>]*>(.*?)</h2>', body_u, flags=re.S)
+        for vi in range(1, len(ver_parts), 2):
+            ver_hdr = _clean(ver_parts[vi])
+            ver_block = ver_parts[vi + 1] if vi + 1 < len(ver_parts) else ""
+            vm2 = re.match(r"^(v\d+\.\d+)\s*[-–]\s*(.+)$", ver_hdr)
+            ver_tag = vm2.group(1) if vm2 else ver_hdr[:12]
+            ver_date = _parse_gw_month_date_to_iso(vm2.group(2)) if vm2 else ""
+            # Track book headings & Errata/FAQs sections in document order
+            toks = re.split(r'(<h2[^>]*text-3xl[^>]*>.*?</h2>|<h3[^>]*text-2xl[^>]*>.*?</h3>|<div id="[^"]+" class="print:break-inside-avoid-page">)', ver_block, flags=re.S)
+            cur_book = fac
+            cur_kind = "errata"
+            ti = 0
+            while ti < len(toks):
+                tk = toks[ti]
+                bm = re.match(r'^<h2[^>]*text-3xl[^>]*>(.*?)</h2>$', tk, flags=re.S)
+                if bm:
+                    cur_book = _clean(bm.group(1)) or fac
+                    ti += 1
+                    continue
+                km = re.match(r'^<h3[^>]*text-2xl[^>]*>(.*?)</h3>$', tk, flags=re.S)
+                if km:
+                    ktxt = _clean(km.group(1)).lower()
+                    cur_kind = "faq" if "faq" in ktxt else "errata"
+                    ti += 1
+                    continue
+                dm = re.match(r'^<div id="([^"]+)" class="print:break-inside-avoid-page">$', tk)
+                if dm and ti + 1 < len(toks):
+                    anchor_id = dm.group(1)
+                    card_html = toks[ti + 1]
+                    # Extract title before <button and body inside the following <span>...</span>
+                    tm = re.search(r'<div id="' + re.escape(anchor_id) + r'"[^>]*class="anchor[^"]*">(.*?)<button\b', card_html, flags=re.S)
+                    title_txt = _clean(tm.group(1)) if tm else ""
+                    # Body is inside the <span> immediately after </span> of the header
+                    bm_body = re.search(r'</div></span>\s*<span>(.*?)</span>\s*</div>', card_html, flags=re.S)
+                    body_txt = _clean_multiline(bm_body.group(1)) if bm_body else ""
+                    if title_txt and body_txt:
+                        entries.append({
+                            "id": anchor_id,
+                            "version": ver_tag,
+                            "date": ver_date,
+                            "book": cur_book,
+                            "kind": cur_kind,
+                            "title": title_txt,
+                            "text": body_txt,
+                            "url": f"{upd_url}#{anchor_id}",
+                        })
+                    ti += 2
+                    continue
+                ti += 1
+        return entries
+
+    # 2. Fetch all 30 Official GW Faction MFM Pages + Official Faction /updates Errata & FAQs in parallel
     def _parse_faction(item):
         slug, fac = item
         url = f"{GW_RULES_BASE}/en/{slug}"
@@ -435,7 +506,8 @@ def fetch_gw_40k_rules_live():
                         brackets.append({"minCopy": min_c, "maxCopy": max_c, "label": blbl, "tiers": rows})
                 if uname and brackets:
                     units.append({"name": uname, "brackets": brackets})
-        return {"slug": slug, "faction": fac, "pointsUrl": url, "updatesUrl": f"{url}/updates", "detachments": dets, "units": units}
+        upd_entries = _parse_faction_updates(slug, fac)
+        return {"slug": slug, "faction": fac, "pointsUrl": url, "updatesUrl": f"{url}/updates", "detachments": dets, "units": units, "updateEntries": upd_entries}
 
     with ThreadPoolExecutor(max_workers=8) as ex:
         pages = list(ex.map(_parse_faction, GW_RULES_FACTIONS))
@@ -446,16 +518,41 @@ def fetch_gw_40k_rules_live():
     det_dp_map = {}
     det_enh_map = {}
     faction_updates = {}
+    faction_faqs = {}
     total_gw_units = 0
+    total_errata_entries = 0
+    total_faq_entries = 0
 
     for p in pages:
         fac = p["faction"]
+        u_entries = p.get("updateEntries") or []
+        if u_entries:
+            existing_ids = set(e["id"] for e in faction_faqs.get(fac, []))
+            merged = list(faction_faqs.get(fac, []))
+            for e in u_entries:
+                if e["id"] not in existing_ids:
+                    merged.append(e)
+                    existing_ids.add(e["id"])
+            faction_faqs[fac] = merged
+        e_cnt = sum(1 for e in faction_faqs.get(fac, []) if e.get("kind") == "errata")
+        f_cnt = sum(1 for e in faction_faqs.get(fac, []) if e.get("kind") == "faq")
+        latest_u = faction_faqs[fac][0] if faction_faqs.get(fac) else None
         if fac not in faction_updates or p["slug"] != "chaos-titan-legions":
             faction_updates[fac] = {
                 "slug": p["slug"],
                 "pointsUrl": p["pointsUrl"],
                 "updatesUrl": p["updatesUrl"],
+                "errataCount": e_cnt,
+                "faqCount": f_cnt,
+                "latestVersion": latest_u["version"] if latest_u else "",
+                "latestDate": latest_u["date"] if latest_u else "",
             }
+        else:
+            faction_updates[fac]["errataCount"] = e_cnt
+            faction_updates[fac]["faqCount"] = f_cnt
+            if latest_u and not faction_updates[fac].get("latestVersion"):
+                faction_updates[fac]["latestVersion"] = latest_u["version"]
+                faction_updates[fac]["latestDate"] = latest_u["date"]
         seen_in_page = set()
         for u in p["units"]:
             total_gw_units += 1
@@ -477,6 +574,10 @@ def fetch_gw_40k_rules_live():
             for e in d["enhancements"]:
                 det_enh_map[(fac.lower(), dk, _gw_norm_key(e["name"]))] = e["pts"]
 
+    for flist in faction_faqs.values():
+        total_errata_entries += sum(1 for e in flist if e.get("kind") == "errata")
+        total_faq_entries += sum(1 for e in flist if e.get("kind") == "faq")
+
     # Mirror GW progressive brackets onto our aliased flagship & dual-kit unit names!
     prog_aliases = [
         ("orks|boyz", "orks|orkboyz"),
@@ -497,6 +598,7 @@ def fetch_gw_40k_rules_live():
         "a": sorted(allied_cost_tiers.items()),
         "e": sorted((k[0] + "|" + k[1] + "|" + k[2], v) for k, v in det_enh_map.items()),
         "c": [x["title"] for x in core_errata],
+        "f": sorted((fac, [x["id"] + ":" + x["version"] for x in items]) for fac, items in faction_faqs.items()),
     }, separators=(",", ":"), sort_keys=True)
     gw_rules_hash = hashlib.sha256(sig_payload.encode("utf-8")).hexdigest()[:12]
 
@@ -508,9 +610,12 @@ def fetch_gw_40k_rules_live():
         "updateLogUrl": f"{GW_RULES_BASE}/en/update-log",
         "coreRulesUrl": f"{GW_RULES_BASE}/en/core-rules",
         "totalGwUnits": total_gw_units,
+        "totalErrataEntries": total_errata_entries,
+        "totalFaqEntries": total_faq_entries,
         "releases": releases[:6],
         "coreErrata": core_errata[:16],
         "factionUpdates": faction_updates,
+        "factionFaqs": faction_faqs,
         "unitPoints": unit_points,
         "progressiveCosts": progressive_costs,
         "alliedCostTiers": allied_cost_tiers,
@@ -872,6 +977,39 @@ def write_live_errata_module(errata_payload):
         "}));\n"
     )
     with open(OUT_ERRATA_JS, "w", encoding="utf-8", newline="\n") as f:
+        f.write(js)
+
+
+def write_gw_faction_faqs_module(gw_live, synced_utc):
+    """Write offline-cached UMD module data/gw-faction-faqs-11th.js containing Official GW Per-Faction Errata & FAQs."""
+    by_fac = (gw_live or {}).get("factionFaqs") or {}
+    if not by_fac and os.path.exists(OUT_GW_FAQS_JS):
+        return  # Keep existing offline cache if GW portal was unreachable during a run
+    payload = {
+        "VERSION": (gw_live or {}).get("version") or "v1.7",
+        "DATE": (gw_live or {}).get("date") or "",
+        "SYNCED_UTC": synced_utc,
+        "TOTAL_ERRATA": sum(sum(1 for e in lst if e.get("kind") == "errata") for lst in by_fac.values()),
+        "TOTAL_FAQS": sum(sum(1 for e in lst if e.get("kind") == "faq") for lst in by_fac.values()),
+        "BY_FACTION": by_fac,
+    }
+    js = (
+        "/**\n"
+        " * Warhammer 40,000 — Offline Official GW 11th Edition Per-Faction Rules Updates & FAQs\n"
+        f" * Auto-synced directly from https://40k-rules.warhammer-community.com/ ({payload['VERSION']} · {payload['DATE']}).\n"
+        " */\n"
+        "(function (root, factory) {\n"
+        "  const mod = factory();\n"
+        "  if (typeof module === 'object' && module.exports) {\n"
+        "    module.exports = mod;\n"
+        "  } else {\n"
+        "    root.W40K_GW_FAQS = mod;\n"
+        "  }\n"
+        "}(typeof self !== 'undefined' ? self : this, function () {\n"
+        "  return " + json.dumps(payload, separators=(",", ":"), ensure_ascii=False) + ";\n"
+        "}));\n"
+    )
+    with open(OUT_GW_FAQS_JS, "w", encoding="utf-8", newline="\n") as f:
         f.write(js)
 
 
@@ -1669,14 +1807,44 @@ EXACT_MODEL_KEY_OVERRIDES = {
     ("Space Marines", "stormraven gunship"): "sm-gunship",
     ("Space Marines", "stormtalon gunship"): "sm-stormtalon",
     ("Space Marines", "stormhawk interceptor"): "sm-stormhawk",
-    ("Space Marines", "centurion devastator squad"): "sm-eradicator-hb",
-    ("Space Marines", "centurion assault squad"): "sm-aggressor",
+    ("Space Marines", "centurion devastator squad"): "sm-centurion-devastator",
+    ("Space Marines", "centurion assault squad"): "sm-centurion-assault",
     ("Space Marines", "hammerfall bunker"): "sm-firestrike-turret",
     ("Adeptus Custodes", "venerable contemptor dreadnought"): "custodes-dreadnought",
     ("Adeptus Custodes", "venerable land raider"): "sm-land-raider",
     ("Grey Knights", "kaldor draigo"): "gk-draigo",
     ("Grey Knights", "grey knights relic razorback"): "sm-razorback",
     ("Grey Knights", "grey knights dreadnought"): "gk-venerable-dread",
+    # v5.3.0 Iconic Warhammer Legends Bespoke HD-2D Sprites (18 new PNGs -> 934 total)
+    ("Adeptus Custodes", "valerian"): "custodes-valerian",
+    ("Adeptus Custodes", "aleya"): "custodes-aleya",
+    ("Aeldari", "karandras"): "ael-karandras",
+    ("Drukhari", "tantalus"): "dru-tantalus",
+    ("Astra Militarum", "malcador"): "am-malcador",
+    ("Astra Militarum", "malcador annihilator"): "am-malcador",
+    ("Astra Militarum", "malcador defender"): "am-malcador",
+    ("Astra Militarum", "malcador infernus"): "am-malcador",
+    ("Astra Militarum", "macharius"): "am-macharius",
+    ("Astra Militarum", "macharius omega"): "am-macharius",
+    ("Astra Militarum", "macharius vanquisher"): "am-macharius",
+    ("Astra Militarum", "macharius vulcan"): "am-macharius",
+    ("Space Marines", "sicaran"): "sm-sicaran",
+    ("Space Marines", "sicaran battle tank"): "sm-sicaran",
+    ("Space Marines", "sicaran arcus"): "sm-sicaran",
+    ("Space Marines", "sicaran omega"): "sm-sicaran",
+    ("Space Marines", "sicaran punisher"): "sm-sicaran",
+    ("Space Marines", "sicaran venator"): "sm-sicaran",
+    ("T'au Empire", "y'vahra battlesuit"): "tau-yvahra",
+    ("T'au Empire", "r'varna battlesuit"): "tau-rvarna",
+    ("Necrons", "tesseract ark"): "necron-tesseract-ark",
+    ("Necrons", "canoptek tomb stalker"): "necron-tomb-stalker",
+    ("Necrons", "canoptek tomb sentinel"): "necron-tomb-stalker",
+    ("Tyranids", "barbed hierodule"): "tyr-barbed-hierodule",
+    ("Tyranids", "scythed hierodule"): "tyr-scythed-hierodule",
+    ("Chaos Space Marines", "greater brass scorpion"): "csm-brass-scorpion",
+    ("World Eaters", "greater brass scorpion"): "csm-brass-scorpion",
+    ("Orks", "burna boyz"): "ork-burna-boyz",
+    ("Orks", "lootas"): "ork-lootas",
 }
 
 
@@ -6948,6 +7116,8 @@ def main():
         "updateLogUrl": f"{GW_RULES_BASE}/en/update-log",
         "coreRulesUrl": f"{GW_RULES_BASE}/en/core-rules",
         "totalGwUnits": (gw_live or prev_gw_live).get("totalGwUnits") or 1149,
+        "totalErrataEntries": (gw_live or prev_gw_live).get("totalErrataEntries") or 0,
+        "totalFaqEntries": (gw_live or prev_gw_live).get("totalFaqEntries") or 0,
         "progressiveCostsCount": len(codex_data.get("PROGRESSIVE_COSTS") or {}),
         "alliedCostsCount": len(codex_data.get("ALLIED_COST_TIERS") or {}),
         "releases": (gw_live or prev_gw_live).get("releases") or [],
@@ -7003,6 +7173,7 @@ def main():
         "CHANGELOG": changelog,
     }
     write_live_errata_module(errata_payload)
+    write_gw_faction_faqs_module(gw_live, synced_utc)
 
     # Write lightweight `data/sync-meta.json` so the live app & PWA detect new Official GW & Wahapedia syncs immediately!
     all_factions_count = len(set(u["faction"].lower() for u in compiled) | set(k[0] for k in flagship_fn_map.keys()))
@@ -7023,6 +7194,8 @@ def main():
         "errataSourcesCount": len(errata_sources),
         "progressiveCostsCount": gw_live_export["progressiveCostsCount"],
         "alliedCostsCount": gw_live_export["alliedCostsCount"],
+        "totalGwErrataEntries": gw_live_export["totalErrataEntries"],
+        "totalGwFaqEntries": gw_live_export["totalFaqEntries"],
         "latestChangelogSummary": changelog[0]["summary"] if changelog else "",
         "totalUnits": len(compiled) + len(flagship_ids),
         "totalLegendsUnits": len(legends_compiled),

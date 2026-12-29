@@ -1006,6 +1006,398 @@
     };
   }
 
+  function findFactionHeroSpriteUrl(faction) {
+    try {
+      const ds = (typeof window !== 'undefined' && window.W40K_DATASHEETS && window.W40K_DATASHEETS.OFFICIAL_DATASHEETS) || [];
+      const mods = (typeof window !== 'undefined' && window.W40K_MODELS) || null;
+      if (!mods || typeof mods.getSpriteUrl !== 'function') return null;
+      const target = String(faction || '').trim().toLowerCase();
+      const facUnits = ds.filter((u) => u && String(u.faction || '').toLowerCase() === target && u.modelKey);
+      const pick = facUnits.find((u) => (u.keywords || []).some((k) => /EPIC HERO|CHARACTER/i.test(String(k)))) || facUnits[0];
+      return pick ? mods.getSpriteUrl(pick.modelKey) : null;
+    } catch { return null; }
+  }
+
+  function loadImageSafe(url) {
+    return new Promise((resolve) => {
+      if (!url || typeof Image === 'undefined') { resolve(null); return; }
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      const timer = setTimeout(() => resolve(null), 2200);
+      img.onload = () => { clearTimeout(timer); resolve(img); };
+      img.onerror = () => { clearTimeout(timer); resolve(null); };
+      img.src = url;
+    });
+  }
+
+  function buildRecapPayloadFromGame(g, opts) {
+    const p1 = g.players[0] || {};
+    const p2 = g.players[1] || {};
+    const s1 = computePlayerScore(p1);
+    const s2 = computePlayerScore(p2);
+    const dep = DEPLOYMENTS.find((d) => d.id === g.deploymentId);
+    const tw = TWIST_DECK.find((t) => t.id === g.twistId);
+    const fd1 = FORCE_DISPOSITIONS.find((f) => f.id === p1.forceDisposition);
+    const fd2 = FORCE_DISPOSITIONS.find((f) => f.id === p2.forceDisposition);
+    const getCol = (opts && opts.getFactionColor) || (() => '#eab308');
+    return {
+      date: new Date().toISOString().slice(0, 10),
+      round: g.round || 5,
+      mission: g.missionName || (dep ? dep.name : 'Chapter Approved 2026–27'),
+      deployment: dep ? dep.name : '',
+      twist: (tw && tw.id !== 'none') ? tw.name : '',
+      p1: {
+        name: p1.name || 'Player 1',
+        faction: p1.faction || 'Space Marines',
+        detachment: p1.detachment || '',
+        fd: fd1 ? fd1.name : '',
+        color: getCol(p1.faction || 'Space Marines'),
+        primary: s1.primary,
+        secondary: s1.secondary,
+        painted: s1.painted,
+        total: s1.total,
+        cp: Number(p1.cp) || 0,
+        clockSec: Number(p1.clockSec) || 0,
+        rounds: (p1.rounds || []).map((r) => (Number(r.primary) || 0) + (Number(r.secondary) || 0))
+      },
+      p2: {
+        name: p2.name || 'Player 2',
+        faction: p2.faction || 'Tyranids',
+        detachment: p2.detachment || '',
+        fd: fd2 ? fd2.name : '',
+        color: getCol(p2.faction || 'Tyranids'),
+        primary: s2.primary,
+        secondary: s2.secondary,
+        painted: s2.painted,
+        total: s2.total,
+        cp: Number(p2.cp) || 0,
+        clockSec: Number(p2.clockSec) || 0,
+        rounds: (p2.rounds || []).map((r) => (Number(r.primary) || 0) + (Number(r.secondary) || 0))
+      }
+    };
+  }
+
+  function buildRecapPayloadFromHistory(m, opts) {
+    const getCol = (opts && opts.getFactionColor) || (() => '#eab308');
+    const p1Painted = m.p1Painted != null ? Number(m.p1Painted) : Math.max(0, (Number(m.p1Total) || 0) - (Number(m.p1Primary) || 0) - (Number(m.p1Secondary) || 0));
+    const p2Painted = m.p2Painted != null ? Number(m.p2Painted) : Math.max(0, (Number(m.p2Total) || 0) - (Number(m.p2Primary) || 0) - (Number(m.p2Secondary) || 0));
+    return {
+      date: m.date || new Date().toISOString().slice(0, 10),
+      round: m.round || 5,
+      mission: m.mission || 'Chapter Approved 2026–27',
+      deployment: m.deployment || '',
+      twist: m.twist || '',
+      p1: {
+        name: m.p1Name || 'Player 1',
+        faction: m.p1Faction || 'Space Marines',
+        detachment: m.p1Detachment || '',
+        fd: m.p1Fd || '',
+        color: getCol(m.p1Faction || 'Space Marines'),
+        primary: Number(m.p1Primary) || 0,
+        secondary: Number(m.p1Secondary) || 0,
+        painted: p1Painted,
+        total: Number(m.p1Total) || 0,
+        cp: m.p1Cp != null ? Number(m.p1Cp) : null,
+        clockSec: Number(m.p1ClockSec) || 0,
+        rounds: Array.isArray(m.p1Rounds) ? m.p1Rounds : []
+      },
+      p2: {
+        name: m.p2Name || 'Player 2',
+        faction: m.p2Faction || 'Tyranids',
+        detachment: m.p2Detachment || '',
+        fd: m.p2Fd || '',
+        color: getCol(m.p2Faction || 'Tyranids'),
+        primary: Number(m.p2Primary) || 0,
+        secondary: Number(m.p2Secondary) || 0,
+        painted: p2Painted,
+        total: Number(m.p2Total) || 0,
+        cp: m.p2Cp != null ? Number(m.p2Cp) : null,
+        clockSec: Number(m.p2ClockSec) || 0,
+        rounds: Array.isArray(m.p2Rounds) ? m.p2Rounds : []
+      }
+    };
+  }
+
+  function formatClockShort(sec) {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    const pad2 = (n) => (n < 10 ? `0${n}` : String(n));
+    return h > 0 ? `${h}:${pad2(m)}:${pad2(r)}` : `${pad2(m)}:${pad2(r)}`;
+  }
+
+  async function renderMatchRecapCanvas(payload, canvasEl) {
+    const W = 1200;
+    const H = 675;
+    const canvas = canvasEl || (typeof document !== 'undefined' ? document.createElement('canvas') : null);
+    if (!canvas) return null;
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    const rr = (x, y, w, h, rad) => {
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, w, h, rad);
+      else ctx.rect(x, y, w, h);
+    };
+
+    const [img1, img2] = await Promise.all([
+      loadImageSafe(findFactionHeroSpriteUrl(payload.p1.faction)),
+      loadImageSafe(findFactionHeroSpriteUrl(payload.p2.faction))
+    ]);
+
+    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+    bgGrad.addColorStop(0, '#070b14');
+    bgGrad.addColorStop(0.5, '#0d1424');
+    bgGrad.addColorStop(1, '#090d18');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    const drawGlow = (cx, cy, col) => {
+      const g = ctx.createRadialGradient(cx, cy, 20, cx, cy, 340);
+      g.addColorStop(0, `${col}2e`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    };
+    drawGlow(260, 260, payload.p1.color || '#38bdf8');
+    drawGlow(940, 260, payload.p2.color || '#f43f5e');
+
+    ctx.strokeStyle = 'rgba(234, 179, 8, 0.58)';
+    ctx.lineWidth = 3;
+    rr(14, 14, W - 28, H - 28, 18);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(234, 179, 8, 0.18)';
+    ctx.lineWidth = 1;
+    rr(22, 22, W - 44, H - 44, 14);
+    ctx.stroke();
+
+    ctx.fillStyle = '#eab308';
+    ctx.font = '800 15px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('WARHAMMER 40,000  ·  11TH EDITION  ·  CHAPTER APPROVED 2026–27', 44, 54);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '700 14px ui-monospace, SFMono-Regular, monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(`${payload.date}  ·  BR ${payload.round}/5`, W - 44, 54);
+
+    const metaTags = [payload.mission, payload.deployment && !String(payload.mission || '').includes(payload.deployment) ? payload.deployment : '', payload.twist ? `Twist: ${payload.twist}` : ''].filter(Boolean).join('   •   ');
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '700 21px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(metaTags.slice(0, 82), 44, 86);
+
+    ctx.strokeStyle = 'rgba(234, 179, 8, 0.25)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(44, 102); ctx.lineTo(W - 44, 102); ctx.stroke();
+
+    const p1Win = payload.p1.total > payload.p2.total;
+    const p2Win = payload.p2.total > payload.p1.total;
+    const isDraw = payload.p1.total === payload.p2.total;
+
+    const drawPlayerBox = (pl, x, y, w, h, sprite, isWinner, alignRight) => {
+      const accent = pl.color || (alignRight ? '#f43f5e' : '#38bdf8');
+      rr(x, y, w, h, 14);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+      ctx.fill();
+      ctx.strokeStyle = isWinner ? '#facc15' : 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = isWinner ? 2.8 : 1.5;
+      ctx.stroke();
+
+      ctx.save();
+      rr(x, y, w, h, 14);
+      ctx.clip();
+      ctx.fillStyle = accent;
+      ctx.fillRect(x, y, w, 7);
+      ctx.restore();
+
+      const spSize = 148;
+      const spX = alignRight ? (x + w - spSize - 16) : (x + 16);
+      const spY = y + 36;
+      if (sprite) {
+        ctx.save();
+        if (alignRight) {
+          ctx.translate(spX + spSize, spY);
+          ctx.scale(-1, 1);
+          ctx.drawImage(sprite, 0, 0, spSize, spSize);
+        } else {
+          ctx.drawImage(sprite, spX, spY, spSize, spSize);
+        }
+        ctx.restore();
+      }
+
+      const txtX = alignRight ? (x + w - spSize - 30) : (x + spSize + 28);
+      ctx.textAlign = alignRight ? 'right' : 'left';
+
+      const badgeTxt = isWinner ? '👑 VICTORY' : (isDraw ? '🤝 DRAW' : 'DEFEAT');
+      ctx.fillStyle = isWinner ? '#facc15' : (isDraw ? '#38bdf8' : '#94a3b8');
+      ctx.font = '800 13px system-ui, sans-serif';
+      ctx.fillText(badgeTxt, txtX, y + 38);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '800 25px system-ui, sans-serif';
+      ctx.fillText(String(pl.faction || 'Army').slice(0, 22), txtX, y + 68);
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '600 13.5px system-ui, sans-serif';
+      const subLine = [pl.name, pl.detachment].filter(Boolean).join(' · ');
+      ctx.fillText(subLine.slice(0, 46), txtX, y + 92);
+
+      if (pl.fd) {
+        ctx.fillStyle = '#fde047';
+        ctx.font = '700 12.5px system-ui, sans-serif';
+        ctx.fillText(`Force Disposition: ${pl.fd}`, txtX, y + 114);
+      }
+
+      ctx.fillStyle = isWinner ? '#fef08a' : '#ffffff';
+      ctx.font = '900 72px ui-monospace, SFMono-Regular, monospace';
+      ctx.fillText(String(pl.total), txtX, y + 188);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '700 13px ui-monospace, SFMono-Regular, monospace';
+      ctx.fillText(`PRI ${pl.primary}/45 · SEC ${pl.secondary}/45 · PAINT ${pl.painted}/10`, txtX, y + 216);
+
+      const extraBits = [];
+      if (pl.cp != null) extraBits.push(`${pl.cp} CP`);
+      if (pl.clockSec > 0) extraBits.push(`⏱ ${formatClockShort(pl.clockSec)}`);
+      if (extraBits.length) {
+        ctx.fillStyle = '#64748b';
+        ctx.font = '700 12.5px ui-monospace, SFMono-Regular, monospace';
+        ctx.fillText(extraBits.join('  ·  '), txtX, y + 238);
+      }
+    };
+
+    drawPlayerBox(payload.p1, 44, 122, 536, 260, img1, p1Win, false);
+    drawPlayerBox(payload.p2, 620, 122, 536, 260, img2, p2Win, true);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(W / 2, 252, 28, 0, Math.PI * 2);
+    ctx.fillStyle = '#0b1120';
+    ctx.fill();
+    ctx.strokeStyle = '#eab308';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = '#facc15';
+    ctx.font = '900 18px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('VS', W / 2, 258);
+    ctx.restore();
+
+    const chartX = 44;
+    const chartY = 404;
+    const chartW = W - 88;
+    const chartH = 204;
+    rr(chartX, chartY, chartW, chartH, 14);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.80)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '800 14px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('BATTLE ROUND VP BREAKDOWN (PRIMARY + SECONDARY PER ROUND)', chartX + 22, chartY + 30);
+
+    const c1 = payload.p1.color || '#38bdf8';
+    const c2 = payload.p2.color || '#f43f5e';
+    ctx.fillStyle = c2;
+    ctx.fillRect(chartX + chartW - 220, chartY + 18, 12, 12);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '700 12px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(String(payload.p2.faction || 'P2').slice(0, 18), chartX + chartW - 202, chartY + 28);
+
+    ctx.fillStyle = c1;
+    ctx.fillRect(chartX + chartW - 410, chartY + 18, 12, 12);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(String(payload.p1.faction || 'P1').slice(0, 18), chartX + chartW - 392, chartY + 28);
+
+    const r1 = (payload.p1.rounds && payload.p1.rounds.length === 5) ? payload.p1.rounds : [0, 0, 0, 0, 0];
+    const r2 = (payload.p2.rounds && payload.p2.rounds.length === 5) ? payload.p2.rounds : [0, 0, 0, 0, 0];
+    const hasRoundData = r1.some((v) => v > 0) || r2.some((v) => v > 0);
+    const maxRd = Math.max(20, ...r1, ...r2);
+    const plotTop = chartY + 52;
+    const plotBottom = chartY + chartH - 36;
+    const plotH = plotBottom - plotTop;
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(chartX + 26, plotBottom); ctx.lineTo(chartX + chartW - 26, plotBottom); ctx.stroke();
+
+    if (hasRoundData) {
+      const slotW = (chartW - 80) / 5;
+      for (let i = 0; i < 5; i++) {
+        const cx = chartX + 40 + slotW * i + slotW / 2;
+        const barW = 46;
+        const h1 = Math.max(4, (r1[i] / maxRd) * plotH);
+        const h2 = Math.max(4, (r2[i] / maxRd) * plotH);
+
+        rr(cx - barW - 5, plotBottom - h1, barW, h1, 5);
+        ctx.fillStyle = c1;
+        ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '800 13px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(r1[i]), cx - barW / 2 - 5, plotBottom - h1 - 6);
+
+        rr(cx + 5, plotBottom - h2, barW, h2, 5);
+        ctx.fillStyle = c2;
+        ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(String(r2[i]), cx + barW / 2 + 5, plotBottom - h2 - 6);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '700 13px ui-monospace, monospace';
+        ctx.fillText(`ROUND ${i + 1}`, cx, plotBottom + 22);
+      }
+    } else {
+      const cats = [
+        ['PRIMARY (Max 45)', payload.p1.primary, payload.p2.primary, 45],
+        ['SECONDARY (Max 45)', payload.p1.secondary, payload.p2.secondary, 45],
+        ['BATTLE READY (Max 10)', payload.p1.painted, payload.p2.painted, 10]
+      ];
+      const slotW = (chartW - 80) / 3;
+      cats.forEach(([lbl, v1, v2, cap], i) => {
+        const cx = chartX + 40 + slotW * i + slotW / 2;
+        const barW = 54;
+        const h1 = Math.max(4, (v1 / cap) * plotH);
+        const h2 = Math.max(4, (v2 / cap) * plotH);
+        rr(cx - barW - 6, plotBottom - h1, barW, h1, 5);
+        ctx.fillStyle = c1;
+        ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '800 13px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(v1), cx - barW / 2 - 6, plotBottom - h1 - 6);
+
+        rr(cx + 6, plotBottom - h2, barW, h2, 5);
+        ctx.fillStyle = c2;
+        ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(String(v2), cx + barW / 2 + 6, plotBottom - h2 - 6);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '700 12px ui-monospace, monospace';
+        ctx.fillText(lbl, cx, plotBottom + 22);
+      });
+    }
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '700 12.5px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('Generated by Warhammer 40K Dice Arena & Battle Forge (11th Edition)', 44, H - 34);
+    ctx.fillStyle = '#eab308';
+    ctx.textAlign = 'right';
+    ctx.fillText('sil3ntazn.github.io/warhammer-40k-dice-calculator', W - 44, H - 34);
+
+    return canvas;
+  }
+
   function formatTournamentRecapText(run) {
     if (!run) return '';
     const st = computeTournamentStats(run);
@@ -1047,6 +1439,7 @@
       this.getStratagemsForDetachment = opts.getStratagemsForDetachment || (() => []);
       this.getDetachmentsForFaction = opts.getDetachmentsForFaction || (() => []);
       this.getArmyTokens = opts.getArmyTokens || (() => []);
+      this.onSendLosToArena = opts.onSendLosToArena || null;
       this.getArmyWeapons = opts.getArmyWeapons || (() => []);
       this.getFactions = opts.getFactions || (() => ['Space Marines', 'Orks']);
       this.getFactionColor = opts.getFactionColor || (() => '#d4a64a');
@@ -1189,23 +1582,38 @@
       const { mission: pm1, tag: pmTag } = this._resolveEffectivePrimaryMission(0);
       const dep = DEPLOYMENTS.find((d) => d.id === g.deploymentId);
       const metaBits = [dep ? dep.name : '', pmTag].filter(Boolean).join(' · ');
+      const p1Fd = FORCE_DISPOSITIONS.find((f) => f.id === p1.forceDisposition);
+      const p2Fd = FORCE_DISPOSITIONS.find((f) => f.id === p2.forceDisposition);
+      const tw = TWIST_DECK.find((t) => t.id === g.twistId);
       const rec = {
         id: `m-${Date.now()}`,
         date: new Date().toISOString().slice(0, 10),
         mission: `${pm1.name}${metaBits ? ` (${metaBits})` : ''}`,
+        deployment: dep ? dep.name : '',
+        twist: (tw && tw.id !== 'none') ? tw.name : '',
         round: g.round,
         p1Name: p1.name,
         p1Faction: p1.faction,
         p1Detachment: p1.detachment || '',
+        p1Fd: p1Fd ? p1Fd.name : '',
         p1Primary: s1.primary,
         p1Secondary: s1.secondary,
+        p1Painted: s1.painted,
         p1Total: s1.total,
+        p1Cp: Number(p1.cp) || 0,
+        p1ClockSec: Number(p1.clockSec) || 0,
+        p1Rounds: (p1.rounds || []).map((r) => (Number(r.primary) || 0) + (Number(r.secondary) || 0)),
         p2Name: p2.name,
         p2Faction: p2.faction,
         p2Detachment: p2.detachment || '',
+        p2Fd: p2Fd ? p2Fd.name : '',
         p2Primary: s2.primary,
         p2Secondary: s2.secondary,
-        p2Total: s2.total
+        p2Painted: s2.painted,
+        p2Total: s2.total,
+        p2Cp: Number(p2.cp) || 0,
+        p2ClockSec: Number(p2.clockSec) || 0,
+        p2Rounds: (p2.rounds || []).map((r) => (Number(r.primary) || 0) + (Number(r.secondary) || 0))
       };
       this.history.unshift(rec);
       if (this.history.length > 200) this.history.length = 200;
@@ -2571,6 +2979,17 @@
           this.render();
           return;
         }
+        if (e.target.closest('#btnSbShareRecapPng')) {
+          this._openRecapPngModal(buildRecapPayloadFromGame(g, { getFactionColor: this.getFactionColor }));
+          return;
+        }
+        const histPngBtn = e.target.closest('[data-sb-hist-png]');
+        if (histPngBtn) {
+          const mid = histPngBtn.dataset.sbHistPng;
+          const m = this.history.find((x) => x.id === mid);
+          if (m) this._openRecapPngModal(buildRecapPayloadFromHistory(m, { getFactionColor: this.getFactionColor }));
+          return;
+        }
         if (e.target.closest('#btnSbSaveMatch')) {
           this._saveCurrentMatchToHistory();
           return;
@@ -3693,7 +4112,10 @@
                         <td data-mh-col="opp" data-mh-lbl="Opponent">${esc(m.p2Faction)}${m.p2Detachment ? ` <span class="bench-sub" style="display:inline;">(${esc(m.p2Detachment)})</span>` : ''}</td>
                         <td data-mh-col="score" class="mono"><strong>${m.p1Total} – ${m.p2Total}</strong></td>
                         <td data-mh-col="res"><span class="bench-eff-pill ${cls}">${out}</span></td>
-                        <td data-mh-col="del"><button type="button" class="btn btn-xs bf-rm-btn" data-sb-del-hist="${esc(m.id)}" title="Delete match">✕</button></td>
+                        <td data-mh-col="del" style="white-space:nowrap;">
+                          <button type="button" class="btn btn-xs" data-sb-hist-png="${esc(m.id)}" title="Generate Shareable PNG Recap Card for Discord/group chat">🖼️</button>
+                          <button type="button" class="btn btn-xs bf-rm-btn" data-sb-del-hist="${esc(m.id)}" title="Delete match">✕</button>
+                        </td>
                       </tr>
                     `;
                   }).join('')}
@@ -3763,6 +4185,7 @@
               <button type="button" id="btnSbGainBothCp" class="btn btn-sm" title="Grant +1 Command Point to both players (Command Phase)">⚡ +1 CP Both</button>
               <button type="button" id="btnSbUndo" class="btn btn-sm" ${this._undoStack.length ? '' : 'disabled'} title="Undo last Scoreboard action">↶ Undo${this._undoStack.length ? ` (${this._undoStack.length})` : ''}</button>
               <button type="button" id="btnSbSaveMatch" class="btn btn-sm btn-primary" title="Save final score to your offline Personal Match History &amp; Win-Rate Tracker">💾 Save Match</button>
+              <button type="button" id="btnSbShareRecapPng" class="btn btn-sm" title="Generate a 1-click Discord-ready Match Recap PNG Scorecard">🖼️ Share PNG Card</button>
               <button type="button" id="btnSbCopyReport" class="btn btn-sm">📋 Copy Report</button>
               <button type="button" id="btnSbResetGame" class="btn btn-sm bf-rm-btn">↺ New Game</button>
             </div>
@@ -3918,6 +4341,7 @@
               this._save();
             },
             getArmyTokens: this.getArmyTokens,
+            onSendLosToArena: this.onSendLosToArena,
             onToast: this.onToast
           });
         }
@@ -3948,6 +4372,96 @@
         }
       }
     }
+
+    async _openRecapPngModal(payload) {
+      if (typeof document === 'undefined') return;
+      let backdrop = document.getElementById('sbRecapPngModal');
+      if (!backdrop) {
+        backdrop = document.createElement('div');
+        backdrop.id = 'sbRecapPngModal';
+        backdrop.className = 'modal-backdrop';
+        backdrop.setAttribute('role', 'dialog');
+        backdrop.setAttribute('aria-modal', 'true');
+        backdrop.innerHTML = `
+          <div class="modal-panel" style="max-width:860px;width:96vw;">
+            <div class="modal-header">
+              <h3>🖼️ Shareable Match Recap PNG Card</h3>
+              <button type="button" class="btn btn-sm" data-close-recap="1">✕ Close</button>
+            </div>
+            <div class="modal-body" style="text-align:center;">
+              <canvas id="sbRecapPngCanvas" width="1200" height="675" style="width:100%;height:auto;border-radius:10px;border:1px solid var(--border);box-shadow:0 8px 28px rgba(0,0,0,0.45);"></canvas>
+              <div style="margin-top:8px;font-size:12px;color:var(--muted);">1200×675 HD Discord &amp; Group-Chat Scorecard — 100% rendered locally offline.</div>
+            </div>
+            <div class="modal-footer" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;">
+              <button type="button" class="btn btn-sm" id="btnSbRecapCopyImg">📋 Copy PNG to Clipboard</button>
+              <button type="button" class="btn btn-sm" id="btnSbRecapNativeShare" hidden>📱 Share Image</button>
+              <button type="button" class="btn btn-sm btn-primary" id="btnSbRecapDownload">📥 Download PNG</button>
+            </div>
+          </div>
+        `;
+        backdrop.addEventListener('click', (ev) => {
+          if (ev.target === backdrop || ev.target.closest('[data-close-recap]')) {
+            backdrop.classList.remove('open');
+          }
+        });
+        document.body.appendChild(backdrop);
+      }
+      backdrop.classList.add('open');
+      const canvas = backdrop.querySelector('#sbRecapPngCanvas');
+      await renderMatchRecapCanvas(payload, canvas);
+
+      const safeSlug = (s) => String(s || 'army').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'army';
+      const fileName = `w40k-recap-${safeSlug(payload.p1.faction)}-vs-${safeSlug(payload.p2.faction)}-${payload.date || 'match'}.png`;
+      const toBlobAsync = () => new Promise((res) => canvas.toBlob((b) => res(b), 'image/png'));
+
+      const btnDl = backdrop.querySelector('#btnSbRecapDownload');
+      if (btnDl) {
+        btnDl.onclick = () => {
+          const url = canvas.toDataURL('image/png');
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = fileName;
+          a.click();
+          this.onToast(`📥 Downloaded ${fileName}!`);
+        };
+      }
+      const btnCopy = backdrop.querySelector('#btnSbRecapCopyImg');
+      if (btnCopy) {
+        btnCopy.onclick = async () => {
+          try {
+            const blob = await toBlobAsync();
+            if (blob && navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof window.ClipboardItem === 'function') {
+              await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]);
+              this.onToast('📋 Copied HD Match Recap PNG to clipboard — paste straight into Discord!');
+            } else if (btnDl) {
+              btnDl.click();
+            }
+          } catch {
+            if (btnDl) btnDl.click();
+          }
+        };
+      }
+      const btnShare = backdrop.querySelector('#btnSbRecapNativeShare');
+      if (btnShare) {
+        const canShareFiles = Boolean(navigator.share && navigator.canShare);
+        btnShare.hidden = !canShareFiles;
+        btnShare.onclick = async () => {
+          try {
+            const blob = await toBlobAsync();
+            const file = new File([blob], fileName, { type: 'image/png' });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+              await navigator.share({
+                title: `${payload.p1.faction} ${payload.p1.total} – ${payload.p2.total} ${payload.p2.faction}`,
+                text: `Warhammer 40K 11th Ed Match Recap (${payload.mission})`,
+                files: [file]
+              });
+            } else if (btnDl) {
+              btnDl.click();
+            }
+          } catch { /* user cancelled share sheet */ }
+        };
+      }
+    }
   }
 
   return {
@@ -3973,6 +4487,9 @@
     createTournamentRun,
     computeTournamentStats,
     formatTournamentRecapText,
+    buildRecapPayloadFromGame,
+    buildRecapPayloadFromHistory,
+    renderMatchRecapCanvas,
     normalizeDispositionId,
     resolvePrimaryMission,
     createPlayerState,

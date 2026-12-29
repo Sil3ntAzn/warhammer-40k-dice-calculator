@@ -321,6 +321,154 @@
     };
   }
 
+  function segmentIntersectsRect(x1, y1, x2, y2, r) {
+    // Liang-Barsky line segment vs axis-aligned rectangle intersection
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    let t0 = 0;
+    let t1 = 1;
+    const checks = [
+      [-dx, x1 - r.x],
+      [dx, (r.x + r.w) - x1],
+      [-dy, y1 - r.y],
+      [dy, (r.y + r.h) - y1]
+    ];
+    for (const [p, q] of checks) {
+      if (Math.abs(p) < 1e-9) {
+        if (q < 0) return false;
+      } else {
+        const t = q / p;
+        if (p < 0) {
+          if (t > t1) return false;
+          if (t > t0) t0 = t;
+        } else {
+          if (t < t0) return false;
+          if (t < t1) t1 = t;
+        }
+      }
+    }
+    return t0 <= t1 && (t1 - t0) > 1e-4;
+  }
+
+  function circleTouchesRect(cx, cy, rad, r) {
+    const nx = Math.max(r.x, Math.min(cx, r.x + r.w));
+    const ny = Math.max(r.y, Math.min(cy, r.y + r.h));
+    return Math.hypot(cx - nx, cy - ny) <= Math.max(0.05, rad);
+  }
+
+  /**
+   * Official 11th Ed Line-of-Sight & Benefit of Cover Raycaster across GW/WTC Ruin footprints.
+   * Casts 5 base-to-base sightlines (center + 4 perpendicular base edges) against every ruin.
+   * - Obscuring/Dense Ruin (non-Low): blocks LoS completely if all rays pass through a ruin neither unit touches.
+   * - Partial Obstruction / Target in Ruin / Low Ruin: Visible + Benefit of Cover (BS -1 in 11th Ed).
+   * - Unobstructed: Clear Shot (No Cover).
+   */
+  function evaluateLineOfSight(fromTk, toTk, terrainLayout) {
+    if (!fromTk || !toTk) return null;
+    const rA = Number(fromTk.radiusIn) || 1.4;
+    const rB = Number(toTk.radiusIn) || 1.4;
+    const dx = (toTk.x || 0) - (fromTk.x || 0);
+    const dy = (toTk.y || 0) - (fromTk.y || 0);
+    const centerDistIn = Math.hypot(dx, dy);
+    const edgeDistIn = Math.max(0, centerDistIn - rA - rB);
+    const len = Math.max(0.001, centerDistIn);
+    const nx = -dy / len;
+    const ny = dx / len;
+
+    // 5 rays: center-to-center, left-to-left, right-to-right, and 2 cross-tangents
+    const raysSpec = [
+      [fromTk.x, fromTk.y, toTk.x, toTk.y],
+      [fromTk.x + nx * rA * 0.88, fromTk.y + ny * rA * 0.88, toTk.x + nx * rB * 0.88, toTk.y + ny * rB * 0.88],
+      [fromTk.x - nx * rA * 0.88, fromTk.y - ny * rA * 0.88, toTk.x - nx * rB * 0.88, toTk.y - ny * rB * 0.88],
+      [fromTk.x + nx * rA * 0.82, fromTk.y + ny * rA * 0.82, toTk.x - nx * rB * 0.82, toTk.y - ny * rB * 0.82],
+      [fromTk.x - nx * rA * 0.82, fromTk.y - ny * rA * 0.82, toTk.x + nx * rB * 0.82, toTk.y + ny * rB * 0.82]
+    ];
+
+    const ruins = (terrainLayout && Array.isArray(terrainLayout.ruins)) ? terrainLayout.ruins : [];
+    const blockingSet = new Set();
+    const coverSet = new Set();
+
+    // If target stands inside any ruin footprint, target has Benefit of Cover!
+    let targetInTerrain = false;
+    for (let ri = 0; ri < ruins.length; ri++) {
+      if (circleTouchesRect(toTk.x, toTk.y, rB * 0.9, ruins[ri])) {
+        targetInTerrain = true;
+        coverSet.add(ri);
+      }
+    }
+
+    const rays = raysSpec.map(([x1, y1, x2, y2]) => {
+      let rayBlocked = false;
+      let rayCover = targetInTerrain;
+      for (let ri = 0; ri < ruins.length; ri++) {
+        const r = ruins[ri];
+        if (!segmentIntersectsRect(x1, y1, x2, y2, r)) continue;
+        const isLow = /low/i.test(r.label || '');
+        const fromIn = circleTouchesRect(fromTk.x, fromTk.y, rA * 0.9, r);
+        const toIn = circleTouchesRect(toTk.x, toTk.y, rB * 0.9, r);
+        if (!isLow && !fromIn && !toIn) {
+          rayBlocked = true;
+          blockingSet.add(ri);
+        } else {
+          rayCover = true;
+          coverSet.add(ri);
+        }
+      }
+      return {
+        x1, y1, x2, y2,
+        status: rayBlocked ? 'blocked' : (rayCover ? 'cover' : 'clear')
+      };
+    });
+
+    const openRays = rays.filter((r) => r.status !== 'blocked').length;
+    const clearRays = rays.filter((r) => r.status === 'clear').length;
+    const blocked = openRays === 0;
+    // Target gets Benefit of Cover if any part is obscured by terrain (not all 5 rays clear) or stands inside terrain
+    const benefitOfCover = !blocked && (targetInTerrain || clearRays < rays.length);
+    const status = blocked ? 'blocked' : (benefitOfCover ? 'cover' : 'clear');
+    const weaponRange = Number(fromTk.rangeIn) || 24;
+    const inRange = edgeDistIn <= weaponRange + 0.05;
+    const halfRange = edgeDistIn <= (weaponRange / 2) + 0.05;
+    const loneOpSafe = edgeDistIn > 12.0;
+    const withinEngagement = edgeDistIn <= 1.05;
+
+    let label = '🎯 CLEAR SHOT (No Cover)';
+    let color = '#22c55e';
+    let detail = 'All 5 base-to-base sightlines are unobstructed.';
+    if (blocked) {
+      label = '🚫 OBSCURING BLOCKED (No LoS)';
+      color = '#ef4444';
+      detail = 'All sightlines pass completely through an Obscuring Ruin footprint (only [INDIRECT FIRE] can shoot).';
+    } else if (benefitOfCover) {
+      label = '🛡️ VISIBLE + BENEFIT OF COVER (BS -1)';
+      color = '#f59e0b';
+      detail = targetInTerrain
+        ? 'Target is inside a terrain footprint — gains 11th Ed Benefit of Cover (BS -1 to hit).'
+        : `${openRays}/5 sightlines visible, partially screened by terrain — target gains Benefit of Cover (BS -1).`;
+    }
+
+    return {
+      status,
+      label,
+      color,
+      detail,
+      blocked,
+      benefitOfCover,
+      edgeDistIn: Math.round(edgeDistIn * 10) / 10,
+      centerDistIn: Math.round(centerDistIn * 10) / 10,
+      weaponRange,
+      inRange,
+      halfRange,
+      loneOpSafe,
+      withinEngagement,
+      openRays,
+      totalRays: rays.length,
+      blockingRuins: [...blockingSet],
+      coverRuins: [...coverSet],
+      rays
+    };
+  }
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
@@ -330,6 +478,7 @@
       this.container = opts.container;
       this.getArmyTokens = opts.getArmyTokens || (() => []);
       this.onDeploymentChange = opts.onDeploymentChange || null;
+      this.onSendLosToArena = opts.onSendLosToArena || null;
       this.onToast = opts.onToast || (() => {});
       this.state = this._load();
       if (opts.initialDeploymentId && DEPLOYMENTS.some((d) => d.id === opts.initialDeploymentId)) {
@@ -341,6 +490,9 @@
       this.rulerMode = false;
       this._measuring = false;
       this.ruler = null; // { x1, y1, x2, y2, fromLabel, toLabel }
+      this.losMode = Boolean(this.state.showLos);
+      this.losFromId = null;
+      this.losToId = null;
       this._canvas = null;
       this._bindContainerEvents();
       this.render();
@@ -358,6 +510,7 @@
               showScreen9: parsed.showScreen9 !== false,
               showRangeRings: Boolean(parsed.showRangeRings),
               showThreatZones: Boolean(parsed.showThreatZones),
+              showLos: Boolean(parsed.showLos),
               showObjectives: parsed.showObjectives !== false,
               tokens: parsed.tokens
             };
@@ -370,6 +523,7 @@
         showScreen9: true,
         showRangeRings: true,
         showThreatZones: false,
+        showLos: false,
         showObjectives: true,
         tokens: createDefaultTokens()
       };
@@ -423,6 +577,12 @@
             this._save();
             this.render();
           }
+        } else if (e.target.id === 'selMapLosFrom') {
+          this.losFromId = e.target.value || null;
+          this.render();
+        } else if (e.target.id === 'selMapLosTo') {
+          this.losToId = e.target.value || null;
+          this.render();
         }
       });
 
@@ -458,6 +618,30 @@
           this.render();
           return;
         }
+        if (e.target.closest('#btnMapToggleLos')) {
+          this.losMode = !this.losMode;
+          this.state.showLos = this.losMode;
+          if (this.losMode) this._ensureLosPair();
+          this._save();
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnMapSwapLos')) {
+          const tmp = this.losFromId;
+          this.losFromId = this.losToId;
+          this.losToId = tmp;
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnMapSendLosArena')) {
+          const losInfo = this._getActiveLosEvaluation();
+          if (losInfo && typeof this.onSendLosToArena === 'function') {
+            this.onSendLosToArena(losInfo);
+          } else if (losInfo) {
+            this.onToast(`⚔️ ${losInfo.from.label} → ${losInfo.to.label}: ${losInfo.result.edgeDistIn}" (${losInfo.result.label})`);
+          }
+          return;
+        }
         if (e.target.closest('#btnMapClearRuler')) {
           this.ruler = null;
           this.render();
@@ -475,6 +659,7 @@
             const row = Math.floor(idx / 2);
             return {
               id: `bf-tk-${Date.now()}-${idx}`,
+              unitId: u.unitId || null,
               label: String(u.label || 'Unit').slice(0, 18),
               side: 'A',
               x: 5 + col * 7,
@@ -567,12 +752,17 @@
         const hit = findTokenAt(cx, cy, pad, scale);
         if (hit && !this.rulerMode && !e.shiftKey) {
           this.selectedId = hit.id;
+          if (this.losMode) {
+            if (hit.side === 'A') this.losFromId = hit.id;
+            else this.losToId = hit.id;
+          }
           this._draggingId = hit.id;
           if (canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ } }
           // Avoid rebuilding innerHTML here — destroying the active canvas severs pointer capture mid-drag!
           this.draw();
           const coordEl = this.container && this.container.querySelector('#mapSelectedReadout');
           if (coordEl) coordEl.textContent = this._formatSelectedReadout(hit);
+          this._updateLosStripDOM();
           return;
         }
         // Interactive Inch-Measure Ruler: active in Ruler Mode, Shift-drag, or dragging anywhere on empty board!
@@ -608,6 +798,7 @@
         this.draw();
         const coordEl = this.container.querySelector('#mapSelectedReadout');
         if (coordEl) coordEl.textContent = this._formatSelectedReadout(tk);
+        if (this.losMode) this._updateLosStripDOM();
       });
 
       const stopDrag = () => {
@@ -626,6 +817,55 @@
       };
       canvas.addEventListener('pointerup', stopDrag);
       canvas.addEventListener('pointercancel', stopDrag);
+    }
+
+    _ensureLosPair() {
+      const tks = this.state.tokens || [];
+      if (tks.length < 2) {
+        this.losFromId = tks[0] ? tks[0].id : null;
+        this.losToId = null;
+        return;
+      }
+      if (!tks.some((t) => t.id === this.losFromId)) {
+        const prefA = tks.find((t) => t.id === this.selectedId && t.side === 'A') || tks.find((t) => t.side === 'A') || tks[0];
+        this.losFromId = prefA.id;
+      }
+      if (!tks.some((t) => t.id === this.losToId) || this.losToId === this.losFromId) {
+        const fromTk = tks.find((t) => t.id === this.losFromId) || tks[0];
+        const opp = tks.filter((t) => t.side !== fromTk.side && t.id !== fromTk.id);
+        const pool = opp.length ? opp : tks.filter((t) => t.id !== fromTk.id);
+        let best = pool[0];
+        let bestD = Infinity;
+        for (const cand of pool) {
+          const d = computeDistanceInches(fromTk, cand);
+          if (d < bestD) { bestD = d; best = cand; }
+        }
+        this.losToId = best ? best.id : null;
+      }
+    }
+
+    _getActiveLosEvaluation() {
+      if (!this.losMode) return null;
+      this._ensureLosPair();
+      const from = (this.state.tokens || []).find((t) => t.id === this.losFromId);
+      const to = (this.state.tokens || []).find((t) => t.id === this.losToId);
+      if (!from || !to || from.id === to.id) return null;
+      const terr = TERRAIN_LAYOUTS.find((t) => t.id === this.state.terrainId) || TERRAIN_LAYOUTS[0];
+      return { from, to, terrain: terr, result: evaluateLineOfSight(from, to, terr) };
+    }
+
+    _updateLosStripDOM() {
+      const box = this.container && this.container.querySelector('#mapLosVerdictText');
+      if (!box) return;
+      const info = this._getActiveLosEvaluation();
+      if (!info || !info.result) { box.textContent = 'Place at least 2 units to cast Line-of-Sight.'; return; }
+      const r = info.result;
+      const flags = [];
+      flags.push(`${r.edgeDistIn}" edge-to-edge`);
+      flags.push(r.inRange ? (r.halfRange ? `In Half-Range (≤${Math.round(r.weaponRange / 2)}")` : `In ${r.weaponRange}" Range`) : `Out of ${r.weaponRange}" Range`);
+      if (r.withinEngagement) flags.push('⚔️ Engagement Range (≤1")');
+      else if (r.loneOpSafe) flags.push('👻 >12" (Lone Op Protected)');
+      box.innerHTML = `<strong style="color:${r.color};">${esc(r.label)}</strong> · <span>${esc(flags.join(' · '))}</span>`;
     }
 
     _formatRulerReadout() {
@@ -806,31 +1046,36 @@
       }
 
       // Terrain Footprints (GW/WTC Obscuring Ruins)
-      for (const r of terr.ruins) {
+      const activeLos = this.losMode ? this._getActiveLosEvaluation() : null;
+      const losBlockingSet = new Set(activeLos && activeLos.result ? activeLos.result.blockingRuins : []);
+      const losCoverSet = new Set(activeLos && activeLos.result ? activeLos.result.coverRuins : []);
+      terr.ruins.forEach((r, ri) => {
         const rx = ox + r.x * scale;
         const ry = oy + r.y * scale;
         const rw = r.w * scale;
         const rh = r.h * scale;
-        ctx.fillStyle = 'rgba(71, 85, 105, 0.55)';
+        const isLosBlock = losBlockingSet.has(ri);
+        const isLosCov = !isLosBlock && losCoverSet.has(ri);
+        ctx.fillStyle = isLosBlock ? 'rgba(239, 68, 68, 0.34)' : (isLosCov ? 'rgba(245, 158, 11, 0.28)' : 'rgba(71, 85, 105, 0.55)');
         ctx.fillRect(rx, ry, rw, rh);
-        ctx.strokeStyle = 'rgba(203, 213, 225, 0.62)';
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = isLosBlock ? '#ef4444' : (isLosCov ? '#f59e0b' : 'rgba(203, 213, 225, 0.62)');
+        ctx.lineWidth = (isLosBlock || isLosCov) ? 2.4 : 1.6;
         ctx.strokeRect(rx, ry, rw, rh);
         // L-shaped solid blocking wall visual inside footprint
-        ctx.strokeStyle = '#f8fafc';
+        ctx.strokeStyle = isLosBlock ? '#fca5a5' : '#f8fafc';
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(rx + 2, ry + rh - 2);
         ctx.lineTo(rx + 2, ry + 2);
         ctx.lineTo(rx + rw - 2, ry + 2);
         ctx.stroke();
-        ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
+        ctx.fillStyle = isLosBlock ? '#fecaca' : (isLosCov ? '#fde68a' : 'rgba(226, 232, 240, 0.72)');
         ctx.font = 'bold 9px system-ui, sans-serif';
         ctx.textAlign = 'center';
         const isLow = /low/i.test(r.label || '');
         const lblY = isLow ? (ry + rh - 6) : (ry + rh / 2 + 3);
-        ctx.fillText(r.label || 'Ruin', rx + rw / 2, lblY);
-      }
+        ctx.fillText(isLosBlock ? 'OBSCURING' : (r.label || 'Ruin'), rx + rw / 2, lblY);
+      });
 
       // Objective Markers (3" control ring + 40mm center marker)
       if (this.state.showObjectives) {
@@ -889,6 +1134,50 @@
         ctx.fillText(tk.label.slice(0, 12), tx, ty - r - 4);
         ctx.font = 'bold 8.5px monospace';
         ctx.fillText(tk.side === 'A' ? `${tk.screenIn || 9}"` : 'FOE', tx, ty + 3);
+        ctx.restore();
+      }
+
+      // Line-of-Sight & Cover 5-Ray Overlay
+      if (activeLos && activeLos.result) {
+        const res = activeLos.result;
+        ctx.save();
+        for (let idx = 0; idx < res.rays.length; idx++) {
+          const ray = res.rays[idx];
+          const [rx1, ry1] = this._boardToCanvas(ray.x1, ray.y1, pad, scale);
+          const [rx2, ry2] = this._boardToCanvas(ray.x2, ray.y2, pad, scale);
+          const isCenter = idx === 0;
+          ctx.beginPath();
+          ctx.moveTo(rx1, ry1);
+          ctx.lineTo(rx2, ry2);
+          ctx.strokeStyle = ray.status === 'blocked' ? 'rgba(239, 68, 68, 0.82)' : (ray.status === 'cover' ? 'rgba(245, 158, 11, 0.88)' : 'rgba(34, 197, 94, 0.90)');
+          ctx.lineWidth = isCenter ? 2.8 : 1.3;
+          ctx.setLineDash(ray.status === 'blocked' ? [6, 5] : (isCenter ? [] : [3, 4]));
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        // Midpoint LoS Verdict Badge on board
+        const [fx, fy] = this._boardToCanvas(activeLos.from.x, activeLos.from.y, pad, scale);
+        const [tx2, ty2] = this._boardToCanvas(activeLos.to.x, activeLos.to.y, pad, scale);
+        const midX = (fx + tx2) / 2;
+        const midY = (fy + ty2) / 2 - 16;
+        const shortTag = res.blocked
+          ? `🚫 BLOCKED · ${res.edgeDistIn}"`
+          : (res.benefitOfCover ? `🛡️ COVER (BS-1) · ${res.edgeDistIn}"` : `🎯 CLEAR · ${res.edgeDistIn}"`);
+        ctx.font = 'bold 11px ui-monospace, SFMono-Regular, monospace';
+        const tw = ctx.measureText(shortTag).width + 16;
+        const px = Math.max(ox + 6, Math.min(ox + bw - tw - 6, midX - tw / 2));
+        const py = Math.max(oy + 6, Math.min(oy + bh - 26, midY - 11));
+        ctx.fillStyle = 'rgba(7, 10, 18, 0.94)';
+        ctx.strokeStyle = res.color;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(px, py, tw, 22, 6);
+        else ctx.rect(px, py, tw, 22);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = res.color;
+        ctx.textAlign = 'center';
+        ctx.fillText(shortTag, px + tw / 2, py + 15);
         ctx.restore();
       }
 
@@ -976,6 +1265,7 @@
       const dep = DEPLOYMENTS.find((d) => d.id === this.state.deploymentId) || DEPLOYMENTS[0];
       const cov = computeDeepStrikeCoverage(this.state.tokens, 'A');
       const selTk = this.state.tokens.find((t) => t.id === this.selectedId) || null;
+      const losInfo = this.losMode ? this._getActiveLosEvaluation() : null;
 
       this.container.innerHTML = `
         <div class="tmap-shell">
@@ -986,6 +1276,9 @@
             <select id="selMapTerrain" class="ff-select" aria-label="Terrain Layout">
               ${TERRAIN_LAYOUTS.map((t) => `<option value="${esc(t.id)}" ${t.id === this.state.terrainId ? 'selected' : ''}>🏛️ ${esc(t.name)}</option>`).join('')}
             </select>
+            <button type="button" id="btnMapToggleLos" class="toggle-chip ${this.losMode ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;" title="Cast 5-ray 11th Ed True Line-of-Sight &amp; Benefit of Cover checks across ruin footprints">
+              <span class="dot"></span> 👁️ LoS &amp; Cover Raycaster
+            </button>
             <button type="button" id="btnMapToggleScreen" class="toggle-chip ${this.state.showScreen9 ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;">
               <span class="dot"></span> 🛡️ 9" Deep Strike Screen (${cov.pctCovered.toFixed(0)}% Board)
             </button>
@@ -1002,6 +1295,32 @@
             <button type="button" id="btnMapImportArmy" class="btn btn-xs btn-primary">🛡️ Deploy Active Army</button>
             <button type="button" id="btnMapReset" class="btn btn-xs">↺ Reset</button>
           </div>
+          ${this.losMode ? `
+            <div class="tmap-los-bar">
+              <div class="tmap-los-pickers">
+                <label style="font-size:11px;font-weight:750;color:var(--muted);">Shooter:
+                  <select id="selMapLosFrom" class="ff-select" style="margin-left:4px;">
+                    ${this.state.tokens.map((t) => `<option value="${esc(t.id)}" ${t.id === this.losFromId ? 'selected' : ''}>${t.side === 'A' ? '🔵' : '🔴'} ${esc(t.label)}</option>`).join('')}
+                  </select>
+                </label>
+                <button type="button" id="btnMapSwapLos" class="btn btn-xs" title="Swap Shooter &amp; Target">⇄</button>
+                <label style="font-size:11px;font-weight:750;color:var(--muted);">Target:
+                  <select id="selMapLosTo" class="ff-select" style="margin-left:4px;">
+                    ${this.state.tokens.map((t) => `<option value="${esc(t.id)}" ${t.id === this.losToId ? 'selected' : ''}>${t.side === 'A' ? '🔵' : '🔴'} ${esc(t.label)}</option>`).join('')}
+                  </select>
+                </label>
+              </div>
+              <div id="mapLosVerdictText" class="tmap-los-verdict">
+                ${losInfo && losInfo.result ? `
+                  <strong style="color:${losInfo.result.color};">${esc(losInfo.result.label)}</strong> ·
+                  <span>${losInfo.result.edgeDistIn}" edge-to-edge · ${losInfo.result.inRange ? (losInfo.result.halfRange ? `In Half-Range (≤${Math.round(losInfo.result.weaponRange / 2)}")` : `In ${losInfo.result.weaponRange}" Range`) : `Out of ${losInfo.result.weaponRange}" Range`}${losInfo.result.withinEngagement ? ' · ⚔️ Engagement Range' : (losInfo.result.loneOpSafe ? ' · 👻 >12" (Lone Op Safe)' : '')}</span>
+                ` : 'Select two units to cast Line-of-Sight.'}
+              </div>
+              ${losInfo && losInfo.result ? `
+                <button type="button" id="btnMapSendLosArena" class="btn btn-xs btn-primary" title="Open Dice Arena with this exact distance &amp; Cover state pre-filled">⚔️ Send to Dice Arena</button>
+              ` : ''}
+            </div>
+          ` : ''}
           <div class="tmap-summary"><strong>${esc(dep.name)}:</strong> ${esc(dep.summary)}</div>
           <div class="tmap-canvas-wrap">
             <canvas id="tabletopMapCanvas" width="940" height="700" class="tmap-canvas ${this.rulerMode ? 'ruler-active' : ''}" aria-label="Interactive 60 by 44 inch Warhammer 40K Tabletop Deployment Map"></canvas>
@@ -1050,6 +1369,7 @@
     measureRulerCallout,
     computeThreatZones,
     computeDeepStrikeCoverage,
+    evaluateLineOfSight,
     TabletopMapController
   };
 }));

@@ -462,6 +462,23 @@
     focusFireUnit3CustomUnit: null,
     focusFireUnit3Opts: null,
     focusFireMode: 'shooting',
+    alphaStrike: {
+      mode: 'shooting',
+      autoTarget: true,
+      defenderCover: false,
+      counterPunch: true,
+      attackers: [
+        { unitId: 'sm-hellblasters', models: 10, targetIdx: 'auto' },
+        { unitId: 'sm-eradicator-squad', models: 3, targetIdx: 'auto' },
+        { unitId: 'sm-ballistus-dreadnought', models: 1, targetIdx: 'auto' }
+      ],
+      defenders: [
+        { unitId: 'ik-armiger-warglaive', models: 1 },
+        { unitId: 'sm-terminator-squad', models: 5 },
+        { unitId: 'ork-boyz', models: 10 }
+      ],
+      metaListId: ''
+    },
     chargeOddsMod: 0,
     chargeOddsReroll: false,
     chargeOdds3d6: false,
@@ -1097,6 +1114,7 @@
     if (state.activeDeck === 'benchmark') renderTargetBenchmarkMatrix();
     if (state.activeDeck === 'focusfire') renderFocusFirePanel();
     if (state.activeDeck === 'splitfire') renderSplitFirePanel();
+    if (state.activeDeck === 'alphastrike') renderAlphaStrikePanel();
     if (state.activeDeck === 'compare') renderBuildComparePanel();
     if (state.activeDeck === 'attrition') renderAttritionPanel();
     if (state.activeDeck === 'roi') renderBuffRoiPanel();
@@ -2112,6 +2130,358 @@
       btn.addEventListener('click', () => {
         sf.assignments[btn.dataset.sfWpn] = Number(btn.dataset.sfSlot) === 2 ? 2 : 1;
         renderSplitFirePanel();
+      });
+    });
+  }
+
+  function renderAlphaStrikePanel() {
+    const root = document.getElementById('alphaStrikeRoot');
+    if (!root || !ENGINE || typeof ENGINE.simulateAlphaStrike !== 'function') return;
+    const as = state.alphaStrike;
+    const catMap = new Map(state.catalog.map((u) => [u.id, u]));
+    const fallbackId = state.catalog[0] ? state.catalog[0].id : 'sm-hellblasters';
+
+    const resolveSlotUnit = (slot) => {
+      const u = catMap.get(slot.unitId) || catMap.get(fallbackId) || state.attacker;
+      return u || null;
+    };
+
+    const atkInput = (as.attackers || []).map((s) => {
+      const u = resolveSlotUnit(s);
+      return u ? { unit: u, models: Math.max(1, Math.min(30, Number(s.models) || u.models || 1)), targetIdx: s.targetIdx === 'auto' ? 'auto' : Number(s.targetIdx) } : null;
+    }).filter(Boolean);
+    const defInput = (as.defenders || []).map((s) => {
+      const u = resolveSlotUnit(s);
+      return u ? { unit: u, models: Math.max(1, Math.min(30, Number(s.models) || u.models || 1)) } : null;
+    }).filter(Boolean);
+
+    const sim = ENGINE.simulateAlphaStrike({
+      attackers: atkInput,
+      defenders: defInput,
+      mode: as.mode,
+      autoTarget: true,
+      defenderCover: Boolean(as.defenderCover),
+      counterPunch: Boolean(as.counterPunch),
+      trials: 1400,
+      seed: 53001
+    });
+
+    // Build sorted catalog <option> list grouped by faction once
+    const byFac = new Map();
+    for (const u of state.catalog) {
+      if (u.isLegends) continue;
+      if (!byFac.has(u.faction)) byFac.set(u.faction, []);
+      byFac.get(u.faction).push(u);
+    }
+    const buildUnitOptionsHtml = (selectedId) => {
+      const out = [];
+      for (const fac of [...byFac.keys()].sort()) {
+        const list = byFac.get(fac).sort((a, b) => a.name.localeCompare(b.name));
+        out.push(`<optgroup label="${esc(fac)}">${list.map((u) => `<option value="${esc(u.id)}" ${u.id === selectedId ? 'selected' : ''}>${esc(u.name)} (${u.models}m · ${u.pts} pts)</option>`).join('')}</optgroup>`);
+      }
+      return out.join('');
+    };
+
+    // Optional GT Meta Lists dropdown for 1-click Enemy List loading
+    const ML = window.W40K_META_LISTS;
+    const rawMetaLists = ML ? (Array.isArray(ML) ? ML : (Array.isArray(ML.LISTS) ? ML.LISTS : (ML.LISTS && typeof ML.LISTS === 'object' ? Object.entries(ML.LISTS).map(([id, obj]) => ({ id, ...obj })) : []))) : [];
+    const topMetaLists = rawMetaLists.filter((x) => x && x.text && x.faction).slice(0, 60);
+
+    const getSpriteImg = (modelKey) => {
+      const M = window.W40K_MODELS;
+      const url = M && typeof M.getSpriteUrl === 'function' ? M.getSpriteUrl(modelKey) : null;
+      return url ? `<img src="${esc(url)}" alt="" class="as-mini-sprite" loading="lazy" />` : '';
+    };
+
+    const cp = sim.counterPunch;
+    const effColor = sim.tradeEfficiency >= 1.15 ? 'var(--success)' : (sim.tradeEfficiency >= 0.85 ? 'var(--primary)' : 'var(--danger)');
+    const netColor = cp ? (cp.netPtsTrade >= 25 ? 'var(--success)' : (cp.netPtsTrade >= -25 ? 'var(--primary)' : 'var(--danger)')) : 'var(--muted)';
+
+    root.innerHTML = `
+      <div class="as-shell">
+        <div class="as-header-bar">
+          <div>
+            <strong style="font-size:13.5px;">⚔️ Multi-Unit Alpha-Strike &amp; Turn-1/Turn-2 Trade Simulator</strong>
+            <div style="font-size:11.5px;color:var(--muted);">Pit 1–5 friendly units against 1–5 enemy units to compute anti-overkill target priority, combined wipe odds, remaining OC, and net points traded!</div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+            <button type="button" id="btnAsLoadBattleForge" class="btn btn-xs btn-primary" title="Load up to 5 units from your active Battle Forge roster as Attackers">🛡️ Pull My Army</button>
+            ${topMetaLists.length ? `
+              <select id="selAsLoadMetaDef" class="ff-select" style="max-width:210px;" aria-label="Load Enemy Defenders from GT Meta List">
+                <option value="">🏆 Load Enemy from GT List…</option>
+                ${topMetaLists.map((l) => `<option value="${esc(l.id)}" ${as.metaListId === l.id ? 'selected' : ''}>${esc(l.faction)} — ${esc(l.player || l.detachment || 'GT')} (${esc(l.date || '')})</option>`).join('')}
+              </select>
+            ` : ''}
+            <select id="selAsMode" class="ff-select" aria-label="Alpha Strike Phase Mode">
+              <option value="shooting" ${as.mode === 'shooting' ? 'selected' : ''}>🔫 Shooting Alpha-Strike</option>
+              <option value="both" ${as.mode === 'both' ? 'selected' : ''}>⚔️ Shoot + Charge Exchange</option>
+              <option value="fighting" ${as.mode === 'fighting' ? 'selected' : ''}>🗡️ Melee Multi-Charge</option>
+            </select>
+            <button type="button" id="btnAsToggleCover" class="toggle-chip ${as.defenderCover ? 'on' : ''}" style="padding:4px 8px;font-size:11.5px;"><span class="dot"></span> 🛡️ Defenders in Cover</button>
+            <button type="button" id="btnAsToggleCounter" class="toggle-chip ${as.counterPunch ? 'on' : ''}" style="padding:4px 8px;font-size:11.5px;"><span class="dot"></span> 🔁 Enemy Counter-Punch</button>
+          </div>
+        </div>
+
+        <!-- KPI Summary Strip -->
+        <div class="ff-kpi-grid" style="margin:10px 0;">
+          <div class="ff-kpi">
+            <span class="ff-kpi-lbl">Expected Enemy Pts Destroyed</span>
+            <strong class="ff-kpi-val" style="color:${effColor};">${Math.round(sim.expectedPtsDestroyed)} <small>/ ${sim.totalEnemyPts} pts</small></strong>
+            <span class="ff-kpi-sub">Committed ${sim.totalCommittedPts} pts · Efficiency <strong>${sim.tradeEfficiency.toFixed(2)}×</strong></span>
+          </div>
+          <div class="ff-kpi">
+            <span class="ff-kpi-lbl">Expected Targets Wiped</span>
+            <strong class="ff-kpi-val">${sim.expectedTargetsWiped.toFixed(2)} <small>/ ${sim.defenders.length}</small></strong>
+            <span class="ff-kpi-sub">Overkill Waste: <strong>${sim.overkillPct.toFixed(0)}%</strong></span>
+          </div>
+          <div class="ff-kpi">
+            <span class="ff-kpi-lbl">Enemy OC Remaining</span>
+            <strong class="ff-kpi-val">${sim.remainingEnemyOc.toFixed(1)} <small>/ ${sim.startEnemyOc} OC</small></strong>
+            <span class="ff-kpi-sub">OC Stripped: <strong>${Math.max(0, sim.startEnemyOc - sim.remainingEnemyOc).toFixed(1)} OC</strong></span>
+          </div>
+          <div class="ff-kpi">
+            <span class="ff-kpi-lbl">${cp ? 'Net Points Trade (After Counter-Punch)' : 'Counter-Punch Disabled'}</span>
+            <strong class="ff-kpi-val" style="color:${netColor};">${cp ? `${cp.netPtsTrade >= 0 ? '+' : ''}${Math.round(cp.netPtsTrade)} pts` : '—'}</strong>
+            <span class="ff-kpi-sub">${cp ? `${esc(cp.verdict)} (−${Math.round(cp.friendlyPtsLost)} friendly pts)` : 'Enable Counter-Punch for net trade'}</span>
+          </div>
+        </div>
+
+        <!-- Side-by-Side Squad Pickers (1–5 Attackers vs 1–5 Defenders) -->
+        <div class="as-roster-grid">
+          <div class="as-col">
+            <div class="as-col-head">
+              <strong>🔵 Attacking Strike Force (${as.attackers.length}/5 · ${sim.totalCommittedPts} pts)</strong>
+              <button type="button" id="btnAsAddAtk" class="btn btn-xs btn-primary" ${as.attackers.length >= 5 ? 'disabled' : ''}>＋ Add Attacker</button>
+            </div>
+            <div class="as-slots">
+              ${as.attackers.map((slot, idx) => {
+                const aRes = sim.attackers[idx];
+                const tgtIdx = aRes ? aRes.assignedTarget : 0;
+                const tgtName = sim.defenders[tgtIdx] ? sim.defenders[tgtIdx].unit.name : 'Target 1';
+                return `
+                  <div class="as-slot-row">
+                    <span class="as-idx-badge atk">A${idx + 1}</span>
+                    <select class="ff-select as-unit-sel" data-as-side="atk" data-as-idx="${idx}" aria-label="Attacker ${idx + 1} Unit">
+                      ${buildUnitOptionsHtml(slot.unitId)}
+                    </select>
+                    <input type="number" class="as-mod-inp" min="1" max="30" value="${slot.models}" data-as-mod-side="atk" data-as-idx="${idx}" title="Models in unit" aria-label="Attacker ${idx + 1} models" />
+                    <select class="ff-select as-tgt-sel" data-as-tgt-idx="${idx}" title="Target Priority Assignment">
+                      <option value="auto" ${slot.targetIdx === 'auto' ? 'selected' : ''}>🤖 Auto (→ D${tgtIdx + 1})</option>
+                      ${sim.defenders.map((d, di) => `<option value="${di}" ${String(slot.targetIdx) === String(di) ? 'selected' : ''}>→ D${di + 1}: ${esc(d.unit.name.slice(0, 18))}</option>`).join('')}
+                    </select>
+                    <button type="button" class="btn btn-xs bf-rm-btn" data-as-rm-side="atk" data-as-idx="${idx}" ${as.attackers.length <= 1 ? 'disabled' : ''} aria-label="Remove attacker">✕</button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <div class="as-col">
+            <div class="as-col-head">
+              <strong>🔴 Enemy Target Group (${as.defenders.length}/5 · ${sim.totalEnemyPts} pts)</strong>
+              <button type="button" id="btnAsAddDef" class="btn btn-xs" ${as.defenders.length >= 5 ? 'disabled' : ''}>＋ Add Defender</button>
+            </div>
+            <div class="as-slots">
+              ${as.defenders.map((slot, idx) => `
+                <div class="as-slot-row">
+                  <span class="as-idx-badge def">D${idx + 1}</span>
+                  <select class="ff-select as-unit-sel" data-as-side="def" data-as-idx="${idx}" aria-label="Defender ${idx + 1} Unit">
+                    ${buildUnitOptionsHtml(slot.unitId)}
+                  </select>
+                  <input type="number" class="as-mod-inp" min="1" max="30" value="${slot.models}" data-as-mod-side="def" data-as-idx="${idx}" title="Models in unit" aria-label="Defender ${idx + 1} models" />
+                  <button type="button" class="btn btn-xs bf-rm-btn" data-as-rm-side="def" data-as-idx="${idx}" ${as.defenders.length <= 1 ? 'disabled' : ''} aria-label="Remove defender">✕</button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+
+        <!-- Per-Target Combined Volley Results -->
+        <div class="as-results-grid">
+          ${sim.defenders.map((dr, di) => {
+            const wipePct = Math.round(dr.wipeProb * 100);
+            const hpPct = Math.max(0, Math.min(100, Math.round(((dr.maxHp - dr.meanDmg) / Math.max(1, dr.maxHp)) * 100)));
+            const wCls = wipePct >= 75 ? 'great' : (wipePct >= 40 ? 'ok' : 'low');
+            const shooters = dr.assignedAttackers.map((ai) => `A${ai + 1}: ${sim.attackers[ai].name}`).join(' + ') || 'Uncontested (0 units assigned)';
+            return `
+              <div class="as-target-card">
+                <div class="as-target-top">
+                  <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                    ${getSpriteImg(dr.unit.modelKey)}
+                    <div style="min-width:0;">
+                      <div class="as-target-name"><span class="as-idx-badge def">D${di + 1}</span> ${dr.models}× ${esc(dr.unit.name)}</div>
+                      <div class="as-target-sub">${dr.pts} pts · Assigned: <strong>${esc(shooters)}</strong></div>
+                    </div>
+                  </div>
+                  <span class="bench-eff-pill ${wCls}">${wipePct}% Wipe</span>
+                </div>
+                <div class="as-hp-bar"><div class="as-hp-rem" style="width:${hpPct}%;"></div></div>
+                <div class="as-target-metrics">
+                  <span>Avg Slain: <strong>${dr.meanSlain.toFixed(1)}/${dr.models}</strong></span>
+                  <span>Rem OC: <strong>${dr.remainingOc.toFixed(1)}/${dr.startOc}</strong></span>
+                  <span>Value Killed: <strong>${Math.round(dr.ptsKilled)} pts</strong></span>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        <!-- Pairwise N×M Target Priority Heatmap -->
+        <details class="w40k-drawer" style="margin-top:10px;" open>
+          <summary><span>🎯 Optimal Target Priority Matrix (Points Destroyed &amp; Solo Wipe % per Pairing)</span><span class="w40k-drawer-meta">Click any cell to pin target ▾</span></summary>
+          <div class="bench-table-wrap" style="margin-top:8px;">
+            <table class="bench-table">
+              <thead>
+                <tr>
+                  <th>Attacker</th>
+                  ${sim.defenders.map((dr, di) => `<th>D${di + 1}: ${esc(dr.unit.name.slice(0, 18))} <span class="bench-sub">(${dr.pts} pts)</span></th>`).join('')}
+                </tr>
+              </thead>
+              <tbody>
+                ${sim.attackers.map((ar, ai) => `
+                  <tr>
+                    <td><strong>A${ai + 1}: ${esc(ar.name)}</strong> <span class="bench-sub">${ar.models}m · ${ar.pts} pts</span></td>
+                    ${sim.pairMatrix[ai].map((cell, di) => {
+                      const isAssigned = sim.assignments[ai] === di;
+                      const wp = Math.round(cell.wipeProb * 100);
+                      return `
+                        <td class="as-hm-cell ${isAssigned ? 'is-assigned' : ''}" data-as-pin-a="${ai}" data-as-pin-d="${di}" style="cursor:pointer;" title="Click to assign ${esc(ar.name)} → ${esc(sim.defenders[di].unit.name)}">
+                          <strong>${Math.round(cell.ptsKilled)} pts</strong>
+                          <span class="bench-sub">${wp}% wipe · ${cell.meanDmg.toFixed(1)} dmg${isAssigned ? ' ★' : ''}</span>
+                        </td>
+                      `;
+                    }).join('')}
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+    `;
+
+    // Bind interactive controls
+    const bind = (sel, evt, fn) => { const el = root.querySelector(sel); if (el) el.addEventListener(evt, fn); };
+    bind('#selAsMode', 'change', (e) => { as.mode = e.target.value; renderAlphaStrikePanel(); });
+    bind('#btnAsToggleCover', 'click', () => { as.defenderCover = !as.defenderCover; renderAlphaStrikePanel(); });
+    bind('#btnAsToggleCounter', 'click', () => { as.counterPunch = !as.counterPunch; renderAlphaStrikePanel(); });
+    bind('#btnAsAddAtk', 'click', () => {
+      if (as.attackers.length >= 5) return;
+      as.attackers.push({ unitId: state.attacker ? state.attacker.id : fallbackId, models: (state.attacker && state.attacker.models) || 5, targetIdx: 'auto' });
+      renderAlphaStrikePanel();
+    });
+    bind('#btnAsAddDef', 'click', () => {
+      if (as.defenders.length >= 5) return;
+      as.defenders.push({ unitId: state.defender ? state.defender.id : fallbackId, models: (state.defender && state.defender.models) || 5 });
+      renderAlphaStrikePanel();
+    });
+    bind('#btnAsLoadBattleForge', 'click', () => {
+      const army = state.armyBuilder && typeof state.armyBuilder.getActiveArmy === 'function' ? state.armyBuilder.getActiveArmy() : null;
+      if (!army || !army.entries || !army.entries.length) {
+        showToast('Add units to your 🛡️ Army Builder roster first!');
+        return;
+      }
+      const AB = window.W40K_ARMY_BUILDER;
+      const dets = AB && AB.getSelectedDetachments ? AB.getSelectedDetachments(army, CODEX) : [];
+      const ranked = army.entries
+        .map((e) => {
+          const u = catMap.get(e.unitId);
+          if (!u || !(u.weapons || []).some((w) => w.active)) return null;
+          const pts = AB && AB.computeEntryPoints ? AB.computeEntryPoints(e, u, CODEX, dets) : (u.pts || 100);
+          return { unitId: u.id, models: e.models || u.models || 1, pts };
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.pts - a.pts)
+        .slice(0, 5);
+      if (!ranked.length) {
+        showToast('No armed units found in your active Battle Forge army.');
+        return;
+      }
+      as.attackers = ranked.map((r) => ({ unitId: r.unitId, models: r.models, targetIdx: 'auto' }));
+      renderAlphaStrikePanel();
+      showToast(`🛡️ Loaded top ${ranked.length} strike units from "${army.name}"!`);
+    });
+    bind('#selAsLoadMetaDef', 'change', (e) => {
+      const gid = e.target.value;
+      as.metaListId = gid;
+      if (!gid) return;
+      const gt = topMetaLists.find((l) => l.id === gid);
+      const AB = window.W40K_ARMY_BUILDER;
+      if (!gt || !AB || typeof AB.parseArmyFromText !== 'function') return;
+      try {
+        const parsed = AB.parseArmyFromText(gt.text, state.catalog, CODEX, { faction: gt.faction, detachmentHint: gt.detachment });
+        const loaded = parsed && ((parsed.armies && parsed.armies[0]) || parsed.army);
+        if (loaded && loaded.entries && loaded.entries.length) {
+          const topDef = loaded.entries
+            .map((en) => {
+              const u = catMap.get(en.unitId);
+              return u ? { unitId: u.id, models: en.models || u.models || 1, pts: u.pts || 100 } : null;
+            })
+            .filter(Boolean)
+            .sort((a, b) => b.pts - a.pts)
+            .slice(0, 5);
+          if (topDef.length) {
+            as.defenders = topDef.map((x) => ({ unitId: x.unitId, models: x.models }));
+            as.attackers.forEach((a) => { a.targetIdx = 'auto'; });
+            renderAlphaStrikePanel();
+            showToast(`🏆 Loaded top ${topDef.length} enemy units from ${gt.faction} GT list!`);
+          }
+        }
+      } catch {
+        showToast('Could not parse selected GT list.');
+      }
+    });
+    root.querySelectorAll('[data-as-side]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const list = sel.dataset.asSide === 'atk' ? as.attackers : as.defenders;
+        const idx = Number(sel.dataset.asIdx);
+        const u = catMap.get(sel.value);
+        if (list[idx] && u) {
+          list[idx].unitId = u.id;
+          list[idx].models = u.models || 1;
+          renderAlphaStrikePanel();
+        }
+      });
+    });
+    root.querySelectorAll('[data-as-mod-side]').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const list = inp.dataset.asModSide === 'atk' ? as.attackers : as.defenders;
+        const idx = Number(inp.dataset.asIdx);
+        if (list[idx]) {
+          list[idx].models = Math.max(1, Math.min(30, parseInt(inp.value, 10) || 1));
+          renderAlphaStrikePanel();
+        }
+      });
+    });
+    root.querySelectorAll('[data-as-tgt-idx]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const idx = Number(sel.dataset.asTgtIdx);
+        if (as.attackers[idx]) {
+          as.attackers[idx].targetIdx = sel.value === 'auto' ? 'auto' : Number(sel.value);
+          renderAlphaStrikePanel();
+        }
+      });
+    });
+    root.querySelectorAll('[data-as-rm-side]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const isAtk = btn.dataset.asRmSide === 'atk';
+        const list = isAtk ? as.attackers : as.defenders;
+        const idx = Number(btn.dataset.asIdx);
+        if (list.length > 1) {
+          list.splice(idx, 1);
+          if (!isAtk) as.attackers.forEach((a) => { if (a.targetIdx !== 'auto' && a.targetIdx >= as.defenders.length) a.targetIdx = 'auto'; });
+          renderAlphaStrikePanel();
+        }
+      });
+    });
+    root.querySelectorAll('[data-as-pin-a]').forEach((td) => {
+      td.addEventListener('click', () => {
+        const ai = Number(td.dataset.asPinA);
+        const di = Number(td.dataset.asPinD);
+        if (as.attackers[ai]) {
+          as.attackers[ai].targetIdx = as.attackers[ai].targetIdx === di ? 'auto' : di;
+          renderAlphaStrikePanel();
+        }
       });
     });
   }
@@ -6987,6 +7357,51 @@
   // =========================================================================
   // 14. OFFICIAL 11TH EDITION RULES, LIVE GW ERRATA FEED & DAY-0 OVERRIDES
   // =========================================================================
+  let errataFaqFaction = 'ALL';
+  let errataFaqKind = 'all';
+
+  function renderGwFactionFaqsListHTML(query, selectedFac, kindFilter, opts) {
+    const gwFaqs = window.W40K_GW_FAQS || {};
+    const byFac = gwFaqs.BY_FACTION || {};
+    const q = (query || '').trim().toLowerCase();
+    const fac = selectedFac || 'ALL';
+    const kind = kindFilter || 'all';
+    const maxItems = (opts && opts.maxItems) || (fac === 'ALL' && !q ? 18 : 80);
+    const items = [];
+    const facNames = fac === 'ALL' ? Object.keys(byFac).sort() : (byFac[fac] ? [fac] : []);
+    for (const f of facNames) {
+      for (const entry of (byFac[f] || [])) {
+        if (kind !== 'all' && entry.kind !== kind) continue;
+        if (q && !(`${f} ${entry.book || ''} ${entry.title || ''} ${entry.text || ''} ${entry.version || ''}`).toLowerCase().includes(q)) continue;
+        items.push({ faction: f, ...entry });
+      }
+    }
+    if (!items.length) {
+      return `<div class="empty-note" style="font-size:12px;">No Official GW Errata or FAQs match ${q ? `"${esc(query.trim())}"` : 'this filter'}.</div>`;
+    }
+    const shown = items.slice(0, maxItems);
+    return `
+      <div class="gw-faq-list">
+        ${shown.map((it) => `
+          <div class="gw-faq-card kind-${it.kind === 'faq' ? 'faq' : 'errata'}">
+            <div class="gw-faq-head">
+              <div class="gw-faq-badges">
+                <span class="gw-faq-kind-pill ${it.kind === 'faq' ? 'is-faq' : 'is-errata'}">${it.kind === 'faq' ? '❓ FAQ' : '📜 ERRATA'}</span>
+                <span class="gw-faq-ver-pill">${esc(it.version || gwFaqs.VERSION || 'v1.7')}</span>
+                ${fac === 'ALL' ? `<span class="gw-faq-fac-pill">${esc(it.faction)}</span>` : ''}
+                ${it.date ? `<span class="gw-faq-date">${esc(it.date)}</span>` : ''}
+              </div>
+              ${it.url ? `<a class="gw-faq-link" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" title="Open official GW ruling on warhammer-community.com">GW ↗</a>` : ''}
+            </div>
+            <div class="gw-faq-title">${esc(it.title)}</div>
+            <div class="gw-faq-body">${esc(it.text).replace(/\n/g, '<br>')}</div>
+          </div>
+        `).join('')}
+      </div>
+      ${items.length > shown.length ? `<div style="font-size:11.5px;color:var(--muted);margin-top:6px;">Showing ${shown.length} of ${items.length} rulings — pick a specific faction or refine your search to view more.</div>` : ''}
+    `;
+  }
+
   function renderLiveErrataTabHTML(query, focusUnitId) {
     const q = (query || '').trim().toLowerCase();
     const le = LIVE_ERRATA || {};
@@ -7131,6 +7546,8 @@
           <div id="rulesLiveCheckStatus" style="flex:1 1 100%;font-size:11.5px;color:var(--muted);"></div>
         </div>
 
+        ${renderOfflineTournamentPackCardHTML('errata')}
+
         ${gwCoreErrata.length ? `
           <div class="errata-section-box">
             <div class="errata-section-head">
@@ -7196,21 +7613,41 @@
           </div>
         </div>
 
-        ${Object.keys(gwFacUpdates).length ? `
-          <div class="errata-section-box">
-            <div class="errata-section-head">
-              <strong>🧭 Official GW Faction Points &amp; Rules Updates (${Object.keys(gwFacUpdates).length} Armies)</strong>
-              <span style="font-size:11px;color:var(--muted);">Direct 40k-rules.warhammer-community.com links</span>
+        ${(() => {
+          const gwFaqs = window.W40K_GW_FAQS || {};
+          const byFac = gwFaqs.BY_FACTION || {};
+          const facList = Object.keys(byFac).sort();
+          if (!facList.length && !Object.keys(gwFacUpdates).length) return '';
+          const activeList = errataFaqFaction === 'ALL'
+            ? facList.flatMap((f) => byFac[f] || [])
+            : (byFac[errataFaqFaction] || []);
+          const eCnt = activeList.filter((x) => x.kind === 'errata').length;
+          const fCnt = activeList.filter((x) => x.kind === 'faq').length;
+          const selInfo = errataFaqFaction !== 'ALL' ? gwFacUpdates[errataFaqFaction] : null;
+          return `
+            <div class="errata-section-box" id="gwOfflineFaqBox">
+              <div class="errata-section-head">
+                <strong>🏛️ Official GW Faction Rules Updates &amp; FAQs — Offline (${(gwFaqs.TOTAL_ERRATA || 0) + (gwFaqs.TOTAL_FAQS || 0)} Rulings · ${facList.length} Armies)</strong>
+                ${selInfo ? `<a href="${esc(selInfo.updatesUrl || selInfo.pointsUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:var(--primary);text-decoration:none;font-weight:700;">Open ${esc(errataFaqFaction)} on GW ↗</a>` : `<span style="font-size:11px;color:var(--muted);">Cached offline from 40k-rules.warhammer-community.com (${esc(gwFaqs.VERSION || mfmVer)})</span>`}
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
+                <select id="selErrataFaqFaction" style="min-width:190px;max-width:260px;" aria-label="Filter Official GW FAQs by Faction">
+                  <option value="ALL" ${errataFaqFaction === 'ALL' ? 'selected' : ''}>All ${facList.length} Factions (${(gwFaqs.TOTAL_ERRATA || 0) + (gwFaqs.TOTAL_FAQS || 0)})</option>
+                  ${facList.map((f) => {
+                    const cnt = (byFac[f] || []).length;
+                    return `<option value="${esc(f)}" ${errataFaqFaction === f ? 'selected' : ''}>${esc(f)} (${cnt})</option>`;
+                  }).join('')}
+                </select>
+                <div class="bf-pill-group">
+                  <button type="button" class="preset-pill ${errataFaqKind === 'all' ? 'active-pill' : ''}" data-errata-faq-kind="all">All (${eCnt + fCnt})</button>
+                  <button type="button" class="preset-pill ${errataFaqKind === 'errata' ? 'active-pill' : ''}" data-errata-faq-kind="errata">📜 Errata (${eCnt})</button>
+                  <button type="button" class="preset-pill ${errataFaqKind === 'faq' ? 'active-pill' : ''}" data-errata-faq-kind="faq">❓ FAQs (${fCnt})</button>
+                </div>
+              </div>
+              ${renderGwFactionFaqsListHTML(query, errataFaqFaction, errataFaqKind)}
             </div>
-            <div class="errata-diff-chips">
-              ${Object.entries(gwFacUpdates)
-                .filter(([fac]) => !q || fac.toLowerCase().includes(q))
-                .sort((a, b) => a[0].localeCompare(b[0]))
-                .map(([fac, info]) => `<a class="errata-chip gw" href="${esc(info.updatesUrl || info.pointsUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;" title="Open Official GW ${esc(fac)} Rules Updates &amp; MFM ${esc(mfmVer)}">${esc(fac)} ↗</a>`)
-                .join('') || '<span style="font-size:11.5px;color:var(--muted);">No factions match that filter.</span>'}
-            </div>
-          </div>
-        ` : ''}
+          `;
+        })()}
 
         <div class="errata-section-box">
           <div class="errata-section-head">
@@ -7358,6 +7795,20 @@
           checkForWahapediaUpdates(true, st);
         });
       }
+      const selFaqFac = grid.querySelector('#selErrataFaqFaction');
+      if (selFaqFac) {
+        selFaqFac.addEventListener('change', () => {
+          errataFaqFaction = selFaqFac.value || 'ALL';
+          update();
+        });
+      }
+      grid.querySelectorAll('[data-errata-faq-kind]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          errataFaqKind = btn.dataset.errataFaqKind || 'all';
+          update();
+        });
+      });
+      bindOfflineTournamentPackHandlers(grid, 'errata');
       const btnMgr = grid.querySelector('#btnRulesOpenJsonMgr');
       if (btnMgr) {
         btnMgr.addEventListener('click', () => {
@@ -8034,6 +8485,199 @@
     };
   }
 
+  // =========================================================================
+  // OFFLINE TOURNAMENT PACK — PWA SPRITE PRE-CACHER (v5.3.0)
+  // =========================================================================
+  const OFFLINE_SPRITE_CACHE = 'w40k-arena-sprites-v330';
+  let offlinePackAbort = false;
+  let offlinePackRunning = false;
+
+  function getAllSpriteUrlsForOfflinePack(scope) {
+    const M = window.W40K_MODELS;
+    if (!M || !M.MODEL_CATALOG) return [];
+    const seen = new Set();
+    const out = [];
+    const addKey = (mk) => {
+      const rec = M.MODEL_CATALOG[mk];
+      if (rec && rec.sprite && !seen.has(rec.sprite)) {
+        seen.add(rec.sprite);
+        out.push(rec.sprite);
+      }
+    };
+    if (scope === 'armies') {
+      const catMap = new Map(state.catalog.map((u) => [u.id, u]));
+      const armies = (state.armyBuilder && Array.isArray(state.armyBuilder.armies)) ? state.armyBuilder.armies : [];
+      for (const a of armies) {
+        for (const e of (a.entries || [])) {
+          const u = catMap.get(e.unitId);
+          if (u && u.modelKey) addKey(u.modelKey);
+        }
+      }
+      if (state.attacker && state.attacker.modelKey) addKey(state.attacker.modelKey);
+      if (state.defender && state.defender.modelKey) addKey(state.defender.modelKey);
+      return out;
+    }
+    for (const mk of Object.keys(M.MODEL_CATALOG)) addKey(mk);
+    return out;
+  }
+
+  async function inspectOfflineSpriteCacheStats() {
+    const allUrls = getAllSpriteUrlsForOfflinePack('all');
+    const armyUrls = getAllSpriteUrlsForOfflinePack('armies');
+    const isFileProto = typeof location !== 'undefined' && location.protocol === 'file:';
+    if (isFileProto || typeof caches === 'undefined') {
+      return { supported: !isFileProto, isLocalFile: isFileProto, cachedCount: isFileProto ? allUrls.length : 0, totalCount: allUrls.length, armyCount: armyUrls.length };
+    }
+    try {
+      const cache = await caches.open(OFFLINE_SPRITE_CACHE);
+      const keys = await cache.keys();
+      const cachedCount = keys.filter((k) => k.url && k.url.includes('/assets/sprites/')).length;
+      return { supported: true, isLocalFile: false, cachedCount, totalCount: allUrls.length, armyCount: armyUrls.length };
+    } catch {
+      return { supported: false, isLocalFile: false, cachedCount: 0, totalCount: allUrls.length, armyCount: armyUrls.length };
+    }
+  }
+
+  async function runOfflineSpritePreCache(scope, onProgress) {
+    if (offlinePackRunning) return { cancelled: false, alreadyRunning: true };
+    const urls = getAllSpriteUrlsForOfflinePack(scope);
+    if (typeof caches === 'undefined' || (typeof location !== 'undefined' && location.protocol === 'file:')) {
+      return { total: urls.length, done: urls.length, newlyCached: 0, skipped: urls.length, isLocalFile: true };
+    }
+    offlinePackRunning = true;
+    offlinePackAbort = false;
+    const cache = await caches.open(OFFLINE_SPRITE_CACHE);
+    const existingKeys = new Set((await cache.keys()).map((k) => new URL(k.url).pathname));
+    let done = 0;
+    let newlyCached = 0;
+    let failed = 0;
+    const concurrency = 8;
+    let cursor = 0;
+
+    const worker = async () => {
+      while (cursor < urls.length && !offlinePackAbort) {
+        const idx = cursor++;
+        const rel = urls[idx];
+        const absUrl = new URL(rel, location.href).href;
+        const pathKey = new URL(absUrl).pathname;
+        if (!existingKeys.has(pathKey)) {
+          try {
+            const resp = await fetch(absUrl, { cache: 'force-cache' });
+            if (resp && resp.ok) {
+              await cache.put(new URL(absUrl).origin + pathKey, resp.clone());
+              existingKeys.add(pathKey);
+              newlyCached++;
+            } else {
+              failed++;
+            }
+          } catch {
+            failed++;
+          }
+        }
+        done++;
+        if (typeof onProgress === 'function') onProgress({ done, total: urls.length, newlyCached, failed });
+      }
+    };
+
+    try {
+      await Promise.all(Array.from({ length: Math.min(concurrency, urls.length || 1) }, () => worker()));
+    } finally {
+      offlinePackRunning = false;
+    }
+    return { total: urls.length, done, newlyCached, failed, cancelled: offlinePackAbort };
+  }
+
+  function renderOfflineTournamentPackCardHTML(prefix) {
+    const allCount = getAllSpriteUrlsForOfflinePack('all').length;
+    const armyCount = getAllSpriteUrlsForOfflinePack('armies').length;
+    const isLocalFile = typeof location !== 'undefined' && location.protocol === 'file:';
+    return `
+      <section class="offline-pack-box" id="${prefix}OfflinePackBox">
+        <div class="army-io-head">
+          <strong>📥 Basement-Tournament Offline Sprite Pack</strong>
+          <span id="${prefix}OfflineCountBadge" class="bf-pts-badge">${isLocalFile ? `✓ ${allCount}/${allCount} Local Disk` : `Checking cache…`}</span>
+        </div>
+        <p class="army-io-desc" style="margin:4px 0 8px;">
+          All 1,272 datasheets, 256 detachments, 1,213 stratagems &amp; 869 Official GW FAQs already run <strong>100% offline</strong>. Pre-cache HD-2D unit sprites below so zero images fail inside zero-signal basement tournament halls!
+        </p>
+        <div class="army-io-actions">
+          <button type="button" id="${prefix}BtnCacheArmies" class="btn btn-sm btn-primary" ${isLocalFile ? 'disabled' : ''}>🛡️ Cache My Saved Armies (${armyCount} sprites)</button>
+          <button type="button" id="${prefix}BtnCacheAll" class="btn btn-sm" ${isLocalFile ? 'disabled' : ''}>📥 Download All ${allCount} Sprites (~74 MB)</button>
+          <button type="button" id="${prefix}BtnCancelCache" class="btn btn-xs bf-rm-btn" hidden>⏹ Cancel</button>
+          <button type="button" id="${prefix}BtnClearCache" class="btn btn-xs" ${isLocalFile ? 'disabled' : ''}>🗑 Clear Cache</button>
+        </div>
+        <div id="${prefix}OfflineProgressWrap" class="offline-pack-prog-wrap" hidden>
+          <div class="offline-pack-prog-bar"><div id="${prefix}OfflineProgressFill" class="offline-pack-prog-fill" style="width:0%;"></div></div>
+          <div id="${prefix}OfflineProgressText" class="offline-pack-prog-txt"></div>
+        </div>
+      </section>
+    `;
+  }
+
+  function bindOfflineTournamentPackHandlers(rootEl, prefix) {
+    if (!rootEl) return;
+    const badge = rootEl.querySelector(`#${prefix}OfflineCountBadge`);
+    const btnArmies = rootEl.querySelector(`#${prefix}BtnCacheArmies`);
+    const btnAll = rootEl.querySelector(`#${prefix}BtnCacheAll`);
+    const btnCancel = rootEl.querySelector(`#${prefix}BtnCancelCache`);
+    const btnClear = rootEl.querySelector(`#${prefix}BtnClearCache`);
+    const progWrap = rootEl.querySelector(`#${prefix}OfflineProgressWrap`);
+    const progFill = rootEl.querySelector(`#${prefix}OfflineProgressFill`);
+    const progTxt = rootEl.querySelector(`#${prefix}OfflineProgressText`);
+
+    const refreshBadge = async () => {
+      const st = await inspectOfflineSpriteCacheStats();
+      if (!badge) return;
+      if (st.isLocalFile) {
+        badge.textContent = `✓ ${st.totalCount}/${st.totalCount} Local Disk`;
+      } else if (!st.supported) {
+        badge.textContent = 'Cache API unavailable';
+      } else {
+        badge.textContent = `${st.cachedCount} / ${st.totalCount} Cached`;
+      }
+    };
+    refreshBadge();
+
+    const startJob = async (scope) => {
+      if (progWrap) progWrap.hidden = false;
+      if (btnCancel) btnCancel.hidden = false;
+      if (btnArmies) btnArmies.disabled = true;
+      if (btnAll) btnAll.disabled = true;
+      if (progTxt) progTxt.textContent = scope === 'armies' ? 'Caching your Battle Forge army sprites…' : 'Downloading full HD-2D sprite library for offline play…';
+      const res = await runOfflineSpritePreCache(scope, ({ done, total }) => {
+        const pct = Math.round((done / Math.max(1, total)) * 100);
+        if (progFill) progFill.style.width = `${pct}%`;
+        if (progTxt) progTxt.textContent = `Cached ${done} / ${total} HD-2D sprites (${pct}%)…`;
+      });
+      if (btnCancel) btnCancel.hidden = true;
+      if (btnArmies) btnArmies.disabled = false;
+      if (btnAll) btnAll.disabled = false;
+      await refreshBadge();
+      if (res.cancelled) {
+        if (progTxt) progTxt.textContent = `Paused at ${res.done}/${res.total} sprites (progress kept in offline cache).`;
+        showToast(`⏹ Paused offline download (${res.done}/${res.total} sprites cached).`);
+      } else {
+        if (progFill) progFill.style.width = '100%';
+        if (progTxt) progTxt.textContent = `✓ Ready for basement tournaments! ${res.done}/${res.total} sprites cached offline${res.newlyCached ? ` (+${res.newlyCached} new)` : ' (already up to date)'}.`;
+        showToast(`📥 Offline Tournament Pack ready (${res.done} HD-2D sprites cached)!`);
+      }
+    };
+
+    if (btnArmies) btnArmies.addEventListener('click', () => startJob('armies'));
+    if (btnAll) btnAll.addEventListener('click', () => startJob('all'));
+    if (btnCancel) btnCancel.addEventListener('click', () => { offlinePackAbort = true; });
+    if (btnClear) {
+      btnClear.addEventListener('click', async () => {
+        if (typeof caches !== 'undefined') {
+          await caches.delete(OFFLINE_SPRITE_CACHE).catch(() => {});
+          await refreshBadge();
+          if (progWrap) progWrap.hidden = true;
+          showToast('🗑 Cleared offline sprite cache.');
+        }
+      });
+    }
+  }
+
   function openQrShareModal(opts) {
     const modal = document.getElementById('qrShareModal');
     const body = document.getElementById('qrShareModalBody');
@@ -8087,8 +8731,12 @@
           </div>
           <div id="qrBackupStatus" class="army-io-feedback" style="display:none;margin-top:8px;"></div>
         </section>
+
+        ${renderOfflineTournamentPackCardHTML('qr')}
       </div>
     `;
+
+    bindOfflineTournamentPackHandlers(body, 'qr');
 
     const copyBtn = body.querySelector('#btnQrCopyUrl');
     if (copyBtn) copyBtn.addEventListener('click', () => copyTextToClipboard(url, '🔗 Copied shareable phone link!'));
@@ -8419,8 +9067,9 @@
           </p>
           <div class="army-io-actions">
             <button type="button" id="btnIoShareLink" class="btn btn-primary">🔗 Share Phone Link</button>
-            <button type="button" id="btnIoDownloadJson" class="btn">💾 Download Army (.json)</button>
+            <button type="button" id="btnIoCopyBcpWtc" class="btn">🏆 Copy BCP / WTC Format</button>
             <button type="button" id="btnIoCopyText" class="btn">📋 Copy 40K App Text</button>
+            <button type="button" id="btnIoDownloadJson" class="btn">💾 Download Army (.json)</button>
             <button type="button" id="btnIoDownloadAll" class="btn">📦 ${allArmies.length === 1 ? 'Backup 1 Army (.json)' : `Backup All ${allArmies.length} Armies (.json)`}</button>
           </div>
           <label class="bf-field-lbl" style="margin-top:10px;">Direct Shareable Phone URL
@@ -8434,19 +9083,21 @@
         <section class="army-io-card">
           <div class="army-io-head">
             <strong>📥 Import Army Roster</strong>
-            <span style="font-size:11px;color:var(--muted);">JSON · Backup Bundle · Share Link · 40K App Text</span>
+            <span style="font-size:11px;color:var(--muted);">NewRecruit .json · BattleScribe .ros/.rosz · 40K App · BCP</span>
           </div>
           <p class="army-io-desc">
-            Upload a previously exported <code>.json</code> or <code>.txt</code> army file, OR paste exported JSON, a shared URL, or a Warhammer 40K App army list below.
+            Drop or choose a <strong>NewRecruit <code>.json</code></strong>, <strong>BattleScribe <code>.ros</code> / <code>.rosz</code></strong>, or 40K App <code>.txt</code> file — or paste any list or shared link below.
           </p>
-          <div class="army-io-file-row">
-            <label class="btn btn-sm" style="cursor:pointer;">
-              📂 Choose .json / .txt File
-              <input type="file" id="inpIoFile" accept=".json,.txt,application/json,text/plain" style="display:none;" />
-            </label>
-            <span id="ioFileStatus" style="font-size:12px;color:var(--muted);">Supports single armies &amp; full multi-army backups</span>
+          <div id="ioDropZone" class="army-io-dropzone">
+            <div class="army-io-file-row" style="margin:0;">
+              <label class="btn btn-sm btn-primary" style="cursor:pointer;">
+                📂 Choose .rosz / .ros / .json / .txt
+                <input type="file" id="inpIoFile" accept=".rosz,.ros,.xml,.json,.txt,application/json,application/xml,text/xml,text/plain,application/zip" style="display:none;" />
+              </label>
+              <span id="ioFileStatus" style="font-size:12px;color:var(--muted);">or drag &amp; drop a file here (native .rosz unzip works 100% offline!)</span>
+            </div>
           </div>
-          <textarea id="txtIoPaste" class="army-io-textarea" rows="7" placeholder="Paste exported Army JSON, multi-army backup JSON, a Shared Army URL (?v=army&army=...), or official Warhammer 40K App army list text here..."></textarea>
+          <textarea id="txtIoPaste" class="army-io-textarea" rows="7" placeholder="Paste NewRecruit JSON, BattleScribe .ros XML, Battle Forge JSON, a Shared Army URL (?v=army&army=...), or 40K App / BCP / WTC text list here..."></textarea>
           <div id="ioImportFeedback" class="army-io-feedback" style="display:none;"></div>
           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
             <button type="button" id="btnIoClearPaste" class="btn btn-sm">Clear</button>
@@ -8510,19 +9161,50 @@
       copyTextToClipboard(txt, `📋 Copied "${activeArmy.name}" in Warhammer 40K App text format!`);
     });
 
-    body.querySelector('#inpIoFile').addEventListener('change', (e) => {
-      const file = e.target.files && e.target.files[0];
+    body.querySelector('#btnIoCopyBcpWtc').addEventListener('click', () => {
+      const txt = AB.formatArmyExportBcpWtc(activeArmy, catMap, CODEX);
+      copyTextToClipboard(txt, `🏆 Copied "${activeArmy.name}" in BCP / WTC Tournament Submission format!`);
+    });
+
+    const handleImportedFile = async (file) => {
       if (!file) return;
       const statusEl = body.querySelector('#ioFileStatus');
-      statusEl.textContent = `Loaded: ${file.name}`;
-      const reader = new FileReader();
-      reader.onload = () => {
-        const text = String(reader.result || '');
-        body.querySelector('#txtIoPaste').value = text;
-        runImport(text);
-      };
-      reader.readAsText(file);
+      statusEl.textContent = `Loading: ${file.name}…`;
+      try {
+        if (/\.rosz$/i.test(file.name) || file.type === 'application/zip') {
+          const buf = await file.arrayBuffer();
+          const extracted = await AB.extractRoszBuffer(buf);
+          statusEl.textContent = `Extracted ${file.name} (${Math.round(extracted.length / 1024)} KB XML)`;
+          body.querySelector('#txtIoPaste').value = extracted.slice(0, 60000);
+          runImport(extracted);
+        } else {
+          const text = await file.text();
+          statusEl.textContent = `Loaded: ${file.name}`;
+          body.querySelector('#txtIoPaste').value = text.slice(0, 60000);
+          runImport(text);
+        }
+      } catch (err) {
+        statusEl.textContent = `Failed to read ${file.name}`;
+        showFeedback(`⚠ ${esc(err.message || 'Could not read file.')}`, true);
+      }
+    };
+
+    body.querySelector('#inpIoFile').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      handleImportedFile(file);
     });
+
+    const dropZone = body.querySelector('#ioDropZone');
+    if (dropZone) {
+      dropZone.addEventListener('dragover', (ev) => { ev.preventDefault(); dropZone.classList.add('drag-over'); });
+      dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+      dropZone.addEventListener('drop', (ev) => {
+        ev.preventDefault();
+        dropZone.classList.remove('drag-over');
+        const file = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+        if (file) handleImportedFile(file);
+      });
+    }
 
     body.querySelector('#btnIoClearPaste').addEventListener('click', () => {
       body.querySelector('#txtIoPaste').value = '';
@@ -9030,6 +9712,7 @@
         if (state.activeDeck === 'benchmark') renderTargetBenchmarkMatrix();
         if (state.activeDeck === 'focusfire') renderFocusFirePanel();
         if (state.activeDeck === 'splitfire') renderSplitFirePanel();
+        if (state.activeDeck === 'alphastrike') renderAlphaStrikePanel();
         if (state.activeDeck === 'compare') renderBuildComparePanel();
         if (state.activeDeck === 'attrition') renderAttritionPanel();
         if (state.activeDeck === 'roi') renderBuffRoiPanel();
@@ -9741,6 +10424,7 @@
           const maxR = (u.weapons || []).filter((w) => w.phase === 'shooting' && w.active).reduce((mx, w) => Math.max(mx, ENGINE.parseWeaponRangeInches ? ENGINE.parseWeaponRangeInches(w.range) : 24), 0);
           const parsedM = parseInt(String((u.stats && u.stats.M) || '6'), 10);
           return {
+            unitId: u.id,
             label: u.name,
             rangeIn: maxR || 12,
             moveIn: Number.isFinite(parsedM) && parsedM > 0 ? parsedM : 6,
@@ -9797,6 +10481,30 @@
       getFactions: () => Object.keys(DATA.FACTION_META || {}).sort(),
       getFactionColor: (f) => factionColor(f),
       getShareBaseUrl: () => getShareBaseUrl(),
+      onSendLosToArena: (losInfo) => {
+        if (!losInfo || !losInfo.result) return;
+        const r = losInfo.result;
+        const catMap = new Map(state.catalog.map((u) => [u.id, u]));
+        if (losInfo.from && losInfo.from.unitId && catMap.has(losInfo.from.unitId)) {
+          loadAttacker(losInfo.from.unitId, false);
+        }
+        if (losInfo.to && losInfo.to.unitId && catMap.has(losInfo.to.unitId)) {
+          loadDefender(losInfo.to.unitId, false);
+        }
+        state.mode = r.withinEngagement ? 'fighting' : 'shooting';
+        const dIn = Math.max(1, Math.round(r.edgeDistIn || 18));
+        // Snap to nearest UI range dropdown step so the control displays cleanly while matching tabletop range bands
+        const steps = [1, 6, 9, 12, 18, 24, 36, 48];
+        state.options.combatDistance = steps.reduce((best, s) => Math.abs(s - dIn) < Math.abs(best - dIn) ? s : best, 18);
+        state.options.defender.inCover = Boolean(r.benefitOfCover);
+        state.options.attacker.engaged = Boolean(r.withinEngagement);
+        state.options.attacker.withinHalfRange = Boolean(r.halfRange);
+        state.options.attacker.indirectFire = Boolean(r.blocked);
+        if (r.blocked) state.options.attacker.indirectSpotted = false;
+        switchAppView('arena');
+        recomputeAndRender(true);
+        showToast(`👁️ Loaded ${r.edgeDistIn}" shot from Map (${r.blocked ? 'Obscuring Blocked → Indirect Fire' : (r.benefitOfCover ? 'Benefit of Cover ON (BS -1)' : 'Clear Shot — No Cover')})!`);
+      },
       onToast: showToast
     });
   }

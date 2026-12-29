@@ -1534,6 +1534,98 @@
     return lines.join('\n').trim();
   }
 
+  /**
+   * Format an army in official Best Coast Pairings (BCP) / WTC Tournament Submission Format
+   * with exact 11th Ed GW MFM v1.7 progressive & allied pricing, DP budget, Warlord & Enhancements summary.
+   */
+  function formatArmyExportBcpWtc(army, catalogById, codex) {
+    const v = validateArmy(army, catalogById, codex);
+    const detLine = v.detachments.length
+      ? v.detachments.map((d) => `${d.name} (${getDetachmentDp(d)} DP)`).join(' + ')
+      : 'No Detachment';
+    const allEnh = getAllSelectedEnhancements(v.detachments);
+    const entries = army.entries || [];
+    const copyIdxMap = buildEntryCopyIndexMap(army, catalogById);
+
+    const warlordEntry = entries.find((e) => e.isWarlord);
+    const warlordUnit = warlordEntry && catalogById.get(warlordEntry.unitId);
+    const enhList = entries
+      .filter((e) => e.enhancementId)
+      .map((e) => {
+        const en = allEnh.find((x) => x.id === e.enhancementId);
+        const u = catalogById.get(e.unitId);
+        return en ? `${en.name} (${en.pts} pts${u ? ` on ${u.name}` : ''})` : null;
+      })
+      .filter(Boolean);
+
+    const allyFactions = [...new Set(
+      entries
+        .map((e) => catalogById.get(e.unitId))
+        .filter((u) => u && u.faction !== army.faction && !(SM_CHAPTERS.has(army.faction) && u.faction === 'Space Marines'))
+        .map((u) => u.faction)
+    )];
+
+    const lines = [
+      '+++++++++++++++++++++++++++++++++++++++++++++++',
+      `+ LIST NAME: ${army.name || 'Untitled Army'}`,
+      `+ FACTION KEYWORD: ${army.faction}${allyFactions.length ? ` (Allies: ${allyFactions.join(', ')})` : ''}`,
+      `+ DETACHMENT: ${detLine} [${v.usedDp}/${v.dpLimit} DP]`,
+      `+ TOTAL ARMY POINTS: ${v.totalPts}pts / ${v.limit}pts (${v.sizeLabel})`,
+      `+ WARLORD: ${warlordUnit ? warlordUnit.name : 'Unassigned'}`,
+      `+ ENHANCEMENTS: ${enhList.length ? enhList.join(', ') : 'None'}`,
+      `+ NUMBER OF UNITS: ${entries.length}`,
+      '+++++++++++++++++++++++++++++++++++++++++++++++',
+      ''
+    ];
+
+    const isAlliedUnit = (u) => u && u.faction !== army.faction && !(SM_CHAPTERS.has(army.faction) && u.faction === 'Space Marines');
+    const sections = [
+      { key: 'character', title: 'CHAR1: CHARACTERS', filter: (u) => !isAlliedUnit(u) && classifyEffectiveUnitRole(u, army, codex, catalogById, v.detachments) === 'character' },
+      { key: 'battleline', title: 'BATTLELINE', filter: (u) => !isAlliedUnit(u) && classifyEffectiveUnitRole(u, army, codex, catalogById, v.detachments) === 'battleline' },
+      { key: 'transport', title: 'DEDICATED TRANSPORTS', filter: (u) => !isAlliedUnit(u) && classifyEffectiveUnitRole(u, army, codex, catalogById, v.detachments) === 'transport' },
+      { key: 'other', title: 'OTHER DATASHEETS', filter: (u) => !isAlliedUnit(u) && classifyEffectiveUnitRole(u, army, codex, catalogById, v.detachments) === 'other' },
+      { key: 'allied', title: 'ALLIED UNITS', filter: (u) => isAlliedUnit(u) }
+    ];
+
+    for (const sec of sections) {
+      const items = entries.filter((e) => {
+        const u = catalogById.get(e.unitId);
+        return u && sec.filter(u);
+      });
+      if (!items.length) continue;
+      lines.push(sec.title);
+      lines.push('');
+      for (const e of items) {
+        const u = catalogById.get(e.unitId);
+        const pInfo = computeEntryPricingDetails(e, u, codex, v.detachments, { copyIndex: copyIdxMap.get(e.entryId) || 1, armyFaction: army.faction });
+        const modelStr = e.models > 1 ? `${e.models}x ` : '1x ';
+        const wlTag = e.isWarlord ? ', Warlord' : '';
+        lines.push(`${modelStr}${u.name} (${pInfo.pts} pts)${wlTag}`);
+        if (e.enhancementId) {
+          const en = allEnh.find((x) => x.id === e.enhancementId);
+          if (en) lines.push(`  • Enhancement: ${en.name} (+${en.pts} pts)`);
+        }
+        const cfg = buildConfiguredUnitForEntry(e, u, codex);
+        const actW = (cfg.unit.weapons || []).filter((w) => w.active && w.count > 0);
+        if (actW.length) {
+          lines.push(`  • Loadout: ${actW.map((w) => `${w.count}x ${w.name}`).join(', ')}`);
+        }
+        if (e.attachedToEntryId) {
+          const bgE = entries.find((x) => x.entryId === e.attachedToEntryId);
+          const bgU = bgE && catalogById.get(bgE.unitId);
+          if (bgU) lines.push(`  • Leading: ${bgU.name}`);
+        }
+        if (e.embarkedInEntryId) {
+          const trE = entries.find((x) => x.entryId === e.embarkedInEntryId);
+          const trU = trE && catalogById.get(trE.unitId);
+          if (trU) lines.push(`  • Embarked inside: ${trU.name}`);
+        }
+      }
+      lines.push('');
+    }
+    return lines.join('\n').trim();
+  }
+
   function buildPrintableArmySheetHTML(army, catalogById, codex) {
     const v = validateArmy(army, catalogById, codex);
     const allEnh = getAllSelectedEnhancements(v.detachments);
@@ -2331,14 +2423,345 @@
     return { armies: [army], warnings, formatDetected: 'text' };
   }
 
+  function resolveCatalogueFaction(catName, catalog) {
+    const raw = String(catName || '').trim();
+    if (!raw) return '';
+    // NewRecruit / BattleScribe catalogueName format: "Imperium - Adeptus Astartes - Blood Angels", "Xenos - Necrons", "Chaos - Death Guard"
+    const parts = raw.split(/\s*[-–—:]\s*/).map((s) => s.trim()).filter(Boolean);
+    const knownFactions = [...new Set((catalog || []).map((u) => u.faction))];
+    const aliasMap = {
+      'adeptus astartes': 'Space Marines',
+      'space marines': 'Space Marines',
+      'heretic astartes': 'Chaos Space Marines',
+      'imperial guard': 'Astra Militarum',
+      'craftworlds': 'Aeldari',
+      'asuryani': 'Aeldari',
+      'harlequins': 'Aeldari',
+      'ynnari': 'Aeldari',
+      'sisters of battle': 'Adepta Sororitas',
+      'tau empire': "T'au Empire",
+      "t'au empire": "T'au Empire",
+      'agents of the imperium': 'Imperial Agents',
+      'chaos daemons': 'Chaos Daemons',
+      'legiones daemonica': 'Chaos Daemons',
+      'questor imperialis': 'Imperial Knights',
+      'questor traitoris': 'Chaos Knights',
+      'titan legions': 'Adeptus Titanicus'
+    };
+    // Match from most specific trailing token backwards (e.g. Blood Angels before Adeptus Astartes!)
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const seg = parts[i];
+      const low = seg.toLowerCase();
+      if (aliasMap[low]) return aliasMap[low];
+      const exact = knownFactions.find((f) => f.toLowerCase() === low);
+      if (exact) return exact;
+      const partial = knownFactions.find((f) => low.includes(f.toLowerCase()) || f.toLowerCase().includes(low));
+      if (partial) return partial;
+    }
+    return '';
+  }
+
+  /**
+   * Parse official NewRecruit .json roster object ({ roster: { name, forces: [...] } })
+   * (Also serves as the shared backend for BattleScribe .ros/.rosz XML rosters!)
+   */
+  function parseNewRecruitJson(obj, catalog, codex) {
+    const roster = obj && obj.roster;
+    if (!roster || !Array.isArray(roster.forces)) {
+      throw new Error('Not a valid NewRecruit / BattleScribe roster structure.');
+    }
+    const warnings = [];
+    const forces = roster.forces || [];
+    let faction = '';
+    for (const f of forces) {
+      const rf = resolveCatalogueFaction(f.catalogueName || f.name, catalog);
+      if (rf) { faction = rf; break; }
+    }
+
+    // Detect Battle Size from roster costLimits
+    let battleSize = 'strike-force';
+    const ptsLim = (roster.costLimits || []).find((c) => /pts|points/i.test(String(c.name || '')));
+    if (ptsLim && Number(ptsLim.value) > 0) {
+      const lim = Number(ptsLim.value);
+      if (lim <= 1050) battleSize = 'incursion';
+      else if (lim <= 2100) battleSize = 'strike-force';
+      else battleSize = 'onslaught';
+    }
+
+    const detachmentNames = [];
+    const entries = [];
+
+    const collectSelectionMeta = (sel) => {
+      let isWarlord = false;
+      let enhancementName = '';
+      let modelCount = 0;
+      const walk = (node, depth) => {
+        if (!node || typeof node !== 'object') return;
+        const nm = String(node.name || '').trim();
+        const cats = (node.categories || []).map((c) => String(c.name || '').toLowerCase());
+        if (depth > 0) {
+          if (/^warlord$/i.test(nm) || cats.includes('warlord')) isWarlord = true;
+          if (cats.some((c) => c.includes('enhancement')) || (/enhancement/i.test(String(node.group || '')) && nm)) {
+            if (!enhancementName && !/^enhancements?$/i.test(nm)) enhancementName = nm;
+          }
+          if (node.type === 'model') {
+            modelCount += Math.max(1, Number(node.number) || 1);
+          }
+        }
+        for (const ch of (node.selections || [])) walk(ch, depth + 1);
+      };
+      walk(sel, 0);
+      if (modelCount <= 0) modelCount = Math.max(1, Number(sel.number) || 1);
+      return { isWarlord, enhancementName, models: modelCount };
+    };
+
+    const inspectTopSelection = (sel, forceFac) => {
+      if (!sel || typeof sel !== 'object') return;
+      const nm = String(sel.name || '').trim();
+      const cats = (sel.categories || []).map((c) => String(c.name || '').toLowerCase());
+      const isConfig = cats.includes('configuration') || /^(battle size|detachment|show\/hide|gametype|game type|army of renown)/i.test(nm);
+      if (isConfig) {
+        if (/detachment/i.test(nm)) {
+          for (const ch of (sel.selections || [])) {
+            const dn = String(ch && ch.name || '').trim();
+            if (dn) detachmentNames.push(dn);
+          }
+        } else if (/battle size/i.test(nm)) {
+          const joined = (sel.selections || []).map((c) => String(c.name || '')).join(' ').toLowerCase();
+          if (joined.includes('incursion') || joined.includes('1000')) battleSize = 'incursion';
+          else if (joined.includes('onslaught') || joined.includes('3000')) battleSize = 'onslaught';
+        }
+        return;
+      }
+
+      const selType = String(sel.type || '').toLowerCase();
+      const hasPtsCost = (sel.costs || []).some((c) => /pts|points/i.test(String(c.name || '')) && Number(c.value) > 0);
+      const looksLikeUnit = selType === 'unit' || selType === 'model' || hasPtsCost || cats.some((c) => /(character|battleline|infantry|vehicle|monster|mounted|transport|epic hero|allied)/i.test(c));
+      if (looksLikeUnit && nm) {
+        const meta = collectSelectionMeta(sel);
+        // Check if any nested upgrade matches a known Enhancement by name if not tagged with category
+        if (!meta.enhancementName && codex && Array.isArray(codex.DETACHMENTS)) {
+          const enhNames = new Set();
+          for (const d of codex.DETACHMENTS) {
+            if (!forceFac || d.faction === forceFac || d.faction === faction || d.faction === 'Space Marines') {
+              for (const en of (d.enhancements || [])) enhNames.add(normalizeLooseName(en.name));
+            }
+          }
+          const findEnh = (n) => {
+            for (const ch of (n.selections || [])) {
+              if (enhNames.has(normalizeLooseName(ch.name))) { meta.enhancementName = ch.name; return; }
+              findEnh(ch);
+              if (meta.enhancementName) return;
+            }
+          };
+          findEnh(sel);
+        }
+        entries.push({
+          unitName: nm,
+          models: meta.models,
+          isWarlord: meta.isWarlord,
+          enhancementName: meta.enhancementName
+        });
+      }
+    };
+
+    for (const force of forces) {
+      const fFac = resolveCatalogueFaction(force.catalogueName || force.name, catalog) || faction;
+      for (const sel of (force.selections || [])) {
+        inspectTopSelection(sel, fFac);
+      }
+      // Nested child forces (e.g. Allied Imperial Knights / Agents)
+      for (const subF of (force.forces || [])) {
+        const sfFac = resolveCatalogueFaction(subF.catalogueName || subF.name, catalog) || fFac;
+        for (const sel of (subF.selections || [])) {
+          inspectTopSelection(sel, sfFac);
+        }
+      }
+    }
+
+    if (!entries.length) {
+      throw new Error('Could not find any units in this NewRecruit / BattleScribe roster.');
+    }
+
+    const army = hydrateNormalizedArmy({
+      name: String(roster.name || 'Imported Roster').trim(),
+      faction: faction || 'Space Marines',
+      battleSize,
+      detachmentNames,
+      detachmentName: detachmentNames[0] || '',
+      entries
+    }, catalog, codex, warnings);
+    return { armies: [army], warnings, formatDetected: obj._fromBattleScribeXml ? 'battlescribe-ros' : 'newrecruit-json' };
+  }
+
+  /**
+   * Pure-JS BattleScribe .ros XML -> NewRecruit-compatible roster object parser
+   * (Works identically in browsers and Node.js without external XML/DOM dependencies!)
+   */
+  function parseBattleScribeXml(xmlText, catalog, codex) {
+    const src = String(xmlText || '');
+    if (!/<roster\b/i.test(src)) {
+      throw new Error('XML file is not a BattleScribe Warhammer 40,000 (.ros) roster.');
+    }
+    const decodeXml = (s) => String(s || '')
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;|&#39;/g, "'")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&');
+
+    const parseAttrs = (attrStr) => {
+      const out = {};
+      const re = /([A-Za-z0-9_:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+      let m;
+      while ((m = re.exec(attrStr || '')) !== null) {
+        out[m[1]] = decodeXml(m[2] !== undefined ? m[2] : m[3]);
+      }
+      return out;
+    };
+
+    // Lightweight stack-based XML tree builder for BattleScribe schema elements
+    const root = { tag: '#root', attrs: {}, children: [] };
+    const stack = [root];
+    const tagRe = /<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<\/([A-Za-z0-9_:-]+)\s*>|<([A-Za-z0-9_:-]+)((?:\s+[^<>]*?)?)(\/?)>/g;
+    let m;
+    while ((m = tagRe.exec(src)) !== null) {
+      if (m[1]) {
+        const closeTag = m[1].toLowerCase();
+        while (stack.length > 1 && stack[stack.length - 1].tag !== closeTag) stack.pop();
+        if (stack.length > 1) stack.pop();
+      } else if (m[2]) {
+        const node = { tag: m[2].toLowerCase(), attrs: parseAttrs(m[3]), children: [] };
+        stack[stack.length - 1].children.push(node);
+        if (!m[4]) stack.push(node);
+      }
+    }
+
+    const rosterEl = root.children.find((c) => c.tag === 'roster');
+    if (!rosterEl) throw new Error('Missing <roster> root element in .ros XML.');
+
+    const childByTag = (el, tag) => (el.children || []).find((c) => c.tag === tag);
+    const childrenByTag = (el, tag) => (el.children || []).filter((c) => c.tag === tag);
+
+    const convertSelection = (selEl) => {
+      const costsWrap = childByTag(selEl, 'costs');
+      const catsWrap = childByTag(selEl, 'categories');
+      const selsWrap = childByTag(selEl, 'selections');
+      return {
+        name: selEl.attrs.name || '',
+        type: selEl.attrs.type || '',
+        number: Number(selEl.attrs.number) || 1,
+        costs: costsWrap ? childrenByTag(costsWrap, 'cost').map((c) => ({ name: c.attrs.name || '', value: Number(c.attrs.value) || 0 })) : [],
+        categories: catsWrap ? childrenByTag(catsWrap, 'category').map((c) => ({ name: c.attrs.name || '', primary: c.attrs.primary === 'true' })) : [],
+        selections: selsWrap ? childrenByTag(selsWrap, 'selection').map(convertSelection) : []
+      };
+    };
+
+    const convertForce = (fEl) => {
+      const selsWrap = childByTag(fEl, 'selections');
+      const subForcesWrap = childByTag(fEl, 'forces');
+      return {
+        name: fEl.attrs.name || '',
+        catalogueName: fEl.attrs.catalogueName || '',
+        selections: selsWrap ? childrenByTag(selsWrap, 'selection').map(convertSelection) : [],
+        forces: subForcesWrap ? childrenByTag(subForcesWrap, 'force').map(convertForce) : []
+      };
+    };
+
+    const limitsWrap = childByTag(rosterEl, 'costlimits');
+    const forcesWrap = childByTag(rosterEl, 'forces');
+    const nrObj = {
+      _fromBattleScribeXml: true,
+      roster: {
+        name: rosterEl.attrs.name || 'BattleScribe Roster',
+        costLimits: limitsWrap ? childrenByTag(limitsWrap, 'costlimit').map((c) => ({ name: c.attrs.name || '', value: Number(c.attrs.value) || 0 })) : [],
+        forces: forcesWrap ? childrenByTag(forcesWrap, 'force').map(convertForce) : []
+      }
+    };
+    return parseNewRecruitJson(nrObj, catalog, codex);
+  }
+
+  /**
+   * Native zero-dependency BattleScribe .rosz (ZIP) extractor!
+   * Reads PKZIP Central Directory + Local Headers and inflates the embedded .ros XML / .json
+   * using Web DecompressionStream('deflate-raw') in browsers or Node zlib in tests.
+   */
+  async function extractRoszBuffer(arrayBuffer) {
+    const bytes = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
+    if (bytes.length < 22) throw new Error('File is too small to be a valid .rosz archive.');
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+    // Find End of Central Directory signature (0x06054b50)
+    let eocdOffset = -1;
+    const minPos = Math.max(0, bytes.length - 65557);
+    for (let p = bytes.length - 22; p >= minPos; p--) {
+      if (view.getUint32(p, true) === 0x06054b50) { eocdOffset = p; break; }
+    }
+    if (eocdOffset < 0) throw new Error('Invalid .rosz ZIP archive (missing End of Central Directory).');
+
+    const cdCount = view.getUint16(eocdOffset + 10, true);
+    let cdPos = view.getUint32(eocdOffset + 16, true);
+    const td = new TextDecoder('utf-8');
+    let bestEntry = null;
+
+    for (let i = 0; i < cdCount && cdPos + 46 <= bytes.length; i++) {
+      if (view.getUint32(cdPos, true) !== 0x02014b50) break;
+      const compMethod = view.getUint16(cdPos + 10, true);
+      const compSize = view.getUint32(cdPos + 20, true);
+      const nameLen = view.getUint16(cdPos + 28, true);
+      const extraLen = view.getUint16(cdPos + 30, true);
+      const commentLen = view.getUint16(cdPos + 32, true);
+      const localHdrOff = view.getUint32(cdPos + 42, true);
+      const fname = td.decode(bytes.subarray(cdPos + 46, cdPos + 46 + nameLen));
+      cdPos += 46 + nameLen + extraLen + commentLen;
+      if (/\.(ros|xml|json)$/i.test(fname) || !bestEntry) {
+        bestEntry = { fname, compMethod, compSize, localHdrOff };
+        if (/\.ros$/i.test(fname)) break;
+      }
+    }
+    if (!bestEntry) throw new Error('No .ros roster file found inside .rosz archive.');
+    if (bestEntry.localHdrOff + 30 > bytes.length || view.getUint32(bestEntry.localHdrOff, true) !== 0x04034b50) {
+      throw new Error('Corrupt local ZIP header in .rosz archive.');
+    }
+    const lfNameLen = view.getUint16(bestEntry.localHdrOff + 26, true);
+    const lfExtraLen = view.getUint16(bestEntry.localHdrOff + 28, true);
+    const dataStart = bestEntry.localHdrOff + 30 + lfNameLen + lfExtraLen;
+    const compBytes = bytes.subarray(dataStart, dataStart + bestEntry.compSize);
+
+    if (bestEntry.compMethod === 0) {
+      return td.decode(compBytes);
+    }
+    if (bestEntry.compMethod === 8) {
+      if (typeof DecompressionStream !== 'undefined') {
+        const ds = new DecompressionStream('deflate-raw');
+        const writer = ds.writable.getWriter();
+        writer.write(compBytes);
+        writer.close();
+        const resp = new Response(ds.readable);
+        return await resp.text();
+      }
+      if (typeof require === 'function') {
+        const zlib = require('zlib');
+        return zlib.inflateRawSync(Buffer.from(compBytes)).toString('utf8');
+      }
+      throw new Error('This browser does not support native DEFLATE decompression for .rosz files — export as .ros or NewRecruit .json instead.');
+    }
+    throw new Error(`Unsupported ZIP compression method (${bestEntry.compMethod}) in .rosz archive.`);
+  }
+
   function parseArmyImport(rawInput, catalog, codex, hints) {
     const raw = String(rawInput || '').trim();
-    if (!raw) throw new Error('Nothing to import — paste an army JSON, shared link, or 40K App text list.');
+    if (!raw) throw new Error('Nothing to import — paste an army JSON, NewRecruit JSON, BattleScribe .ros XML, shared link, or 40K App text list.');
 
     const urlMatch = raw.match(/[?&#]army=([A-Za-z0-9\-_]+)/);
     if (urlMatch) {
       const res = decodeSharedArmy(urlMatch[1], catalog, codex);
       return { armies: [res.army], warnings: res.warnings, formatDetected: 'share-link' };
+    }
+
+    // BattleScribe .ros XML detection
+    if (raw.startsWith('<?xml') || /<roster\b/i.test(raw.slice(0, 600))) {
+      return parseBattleScribeXml(raw, catalog, codex);
     }
 
     if (raw.startsWith('{') || raw.startsWith('[')) {
@@ -2351,6 +2774,10 @@
         // Not valid JSON (e.g. a 40K App / BCP list title starting with "[CUSTO]" or "[WTC]") — fall through to text parser!
       }
       if (isJson) {
+        // Official NewRecruit .json format ({ roster: { forces: [...] } })
+        if (parsed && parsed.roster && Array.isArray(parsed.roster.forces)) {
+          return parseNewRecruitJson(parsed, catalog, codex);
+        }
         const warnings = [];
         if (Array.isArray(parsed)) {
           const list = parsed.map((item) => hydrateNormalizedArmy(item.army || item, catalog, codex, warnings));
@@ -3024,6 +3451,21 @@
           this.pickingNewArmyFaction = false;
           this.subTab = 'stratagems';
           this.render();
+          return;
+        }
+
+        // Official GW Faction FAQ kind filter inside Codex view
+        const faqKindBtn = e.target.closest('[data-bf-faq-kind]');
+        if (faqKindBtn) {
+          this.faqKind = faqKindBtn.dataset.bfFaqKind || 'all';
+          const listEl = this.container.querySelector('#bfCodexFaqList');
+          const fac = faqKindBtn.dataset.bfFaqFac || this.browseFaction || army.faction;
+          if (listEl) {
+            listEl.innerHTML = this._renderCodexGwFaqsItemsHTML(fac);
+            this.container.querySelectorAll('[data-bf-faq-kind]').forEach((b) => b.classList.toggle('active-pill', b.dataset.bfFaqKind === this.faqKind));
+          } else {
+            this.render();
+          }
           return;
         }
 
@@ -3984,6 +4426,13 @@
           this.stratSearch = e.target.value;
           const gridEl = this.container.querySelector('#bfStratGrid');
           if (gridEl) gridEl.innerHTML = this._renderStratagemCardsHTML(army);
+          return;
+        }
+        if (e.target.id === 'inpBfFaqSearch') {
+          this.faqSearch = e.target.value;
+          const listEl = this.container.querySelector('#bfCodexFaqList');
+          const fac = e.target.dataset.bfFaqFac || this.browseFaction || army.faction;
+          if (listEl) listEl.innerHTML = this._renderCodexGwFaqsItemsHTML(fac);
         }
       });
     }
@@ -5744,6 +6193,7 @@
                   `).join('') : `<div class="empty-note">No faction army rules listed.</div>`}
                 </div>
               </section>
+              ${this._renderCodexGwFaqsSectionHTML(viewFac)}
             ` : ''}
           </div>
 
@@ -5812,6 +6262,82 @@
             </div>
           </aside>
         </div>
+      `;
+    }
+
+    _getGwFaqsForFaction(viewFac) {
+      const gwFaqs = (typeof window !== 'undefined' && window.W40K_GW_FAQS) ? window.W40K_GW_FAQS : null;
+      const byFac = (gwFaqs && gwFaqs.BY_FACTION) || {};
+      const own = Array.isArray(byFac[viewFac]) ? byFac[viewFac].map((x) => ({ ...x, _srcFac: viewFac })) : [];
+      if (SM_CHAPTERS.has(viewFac) && Array.isArray(byFac['Space Marines'])) {
+        return own.concat(byFac['Space Marines'].map((x) => ({ ...x, _srcFac: 'Space Marines' })));
+      }
+      return own;
+    }
+
+    _renderCodexGwFaqsItemsHTML(viewFac) {
+      const all = this._getGwFaqsForFaction(viewFac);
+      const kind = this.faqKind || 'all';
+      const q = (this.faqSearch || '').trim().toLowerCase();
+      const filtered = all.filter((it) => {
+        if (kind !== 'all' && it.kind !== kind) return false;
+        if (q && !(`${it.title || ''} ${it.text || ''} ${it.book || ''} ${it.version || ''}`).toLowerCase().includes(q)) return false;
+        return true;
+      });
+      if (!filtered.length) {
+        return `<div class="empty-note" style="font-size:12px;">No official GW ${esc(viewFac)} rulings match "${esc((this.faqSearch || '').trim())}".</div>`;
+      }
+      return `
+        <div class="gw-faq-list">
+          ${filtered.map((it) => `
+            <div class="gw-faq-card kind-${it.kind === 'faq' ? 'faq' : 'errata'}">
+              <div class="gw-faq-head">
+                <div class="gw-faq-badges">
+                  <span class="gw-faq-kind-pill ${it.kind === 'faq' ? 'is-faq' : 'is-errata'}">${it.kind === 'faq' ? '❓ FAQ' : '📜 ERRATA'}</span>
+                  <span class="gw-faq-ver-pill">${esc(it.version || 'v1.7')}</span>
+                  ${it._srcFac && it._srcFac !== viewFac ? `<span class="gw-faq-fac-pill">${esc(it._srcFac)}</span>` : ''}
+                  ${it.date ? `<span class="gw-faq-date">${esc(it.date)}</span>` : ''}
+                </div>
+                ${it.url ? `<a class="gw-faq-link" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">GW ↗</a>` : ''}
+              </div>
+              <div class="gw-faq-title">${esc(it.title)}</div>
+              <div class="gw-faq-body">${esc(it.text).replace(/\n/g, '<br>')}</div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    _renderCodexGwFaqsSectionHTML(viewFac) {
+      const gwFaqs = (typeof window !== 'undefined' && window.W40K_GW_FAQS) ? window.W40K_GW_FAQS : null;
+      const all = this._getGwFaqsForFaction(viewFac);
+      if (!all.length) return '';
+      const eCnt = all.filter((x) => x.kind === 'errata').length;
+      const fCnt = all.filter((x) => x.kind === 'faq').length;
+      const kind = this.faqKind || 'all';
+      const le = (typeof window !== 'undefined' && window.W40K_LIVE_ERRATA) ? window.W40K_LIVE_ERRATA : null;
+      const gwInfo = le && le.GW_LIVE_RULES && le.GW_LIVE_RULES.factionUpdates ? le.GW_LIVE_RULES.factionUpdates[viewFac] : null;
+      return `
+        <section class="bf-codex-card gw-codex-faq-card">
+          <div class="bf-codex-head">
+            <div>
+              <div class="bf-codex-kicker">OFFICIAL GW ${esc((gwFaqs && gwFaqs.VERSION) || 'v1.7')} · OFFLINE CACHED</div>
+              <h3 class="bf-codex-title">🏛️ ${esc(viewFac)} Rules Updates &amp; FAQs (${all.length})</h3>
+            </div>
+            ${gwInfo && gwInfo.updatesUrl ? `<a class="btn btn-sm" href="${esc(gwInfo.updatesUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Official GW ↗</a>` : ''}
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-bottom:10px;">
+            <input type="text" id="inpBfFaqSearch" data-bf-faq-fac="${esc(viewFac)}" class="bf-search-input" value="${esc(this.faqSearch || '')}" placeholder="Search ${esc(viewFac)} official GW Errata &amp; FAQs offline…" style="flex:1;min-width:180px;" aria-label="Search Official GW Faction Errata and FAQs" />
+            <div class="bf-pill-group">
+              <button type="button" class="preset-pill ${kind === 'all' ? 'active-pill' : ''}" data-bf-faq-kind="all" data-bf-faq-fac="${esc(viewFac)}">All (${all.length})</button>
+              <button type="button" class="preset-pill ${kind === 'errata' ? 'active-pill' : ''}" data-bf-faq-kind="errata" data-bf-faq-fac="${esc(viewFac)}">📜 Errata (${eCnt})</button>
+              <button type="button" class="preset-pill ${kind === 'faq' ? 'active-pill' : ''}" data-bf-faq-kind="faq" data-bf-faq-fac="${esc(viewFac)}">❓ FAQs (${fCnt})</button>
+            </div>
+          </div>
+          <div id="bfCodexFaqList" class="gw-codex-faq-scroll">
+            ${this._renderCodexGwFaqsItemsHTML(viewFac)}
+          </div>
+        </section>
       `;
     }
 
@@ -6400,11 +6926,15 @@
     computeEntryPoints,
     validateArmy,
     formatArmyExportText,
+    formatArmyExportBcpWtc,
     buildPrintableArmySheetHTML,
     exportArmyToJson,
     exportAllArmiesToJson,
     encodeArmyForShare,
     decodeSharedArmy,
+    parseNewRecruitJson,
+    parseBattleScribeXml,
+    extractRoszBuffer,
     parseArmyFromText,
     parseArmyImport,
     slugifyFilename

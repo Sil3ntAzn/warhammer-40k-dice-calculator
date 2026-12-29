@@ -24,6 +24,18 @@ const TABLETOP_MAP = require('../ui/tabletop-map.js');
 const FAST_ROLLER = require('../ui/fast-roller.js');
 
 let passed = 0;
+async function testAsync(name, fn) {
+  try {
+    await fn();
+    console.log(`  PASS  ${name}`);
+    passed++;
+  } catch (err) {
+    console.error(`  FAIL  ${name}`);
+    console.error(err);
+    process.exitCode = 1;
+  }
+}
+
 function test(name, fn) {
   try {
     fn();
@@ -615,9 +627,9 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 166 
     assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
   }
 
-  // Verify ALL 916 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  // Verify ALL 934 HD-2D PNG sprite files exist on disk with valid PNG signatures
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 916, `Expected 916 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 934, `Expected 934 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const key of catalogKeys) {
     const m = MODELS.MODEL_CATALOG[key];
     const p = path.join(PROJECT_ROOT, m.sprite);
@@ -2685,17 +2697,17 @@ test('35. 457 Hand-Inked HD-2D Sprites (Sheets 34–52), Accurate Silhouette Rem
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   const byNm = (nm) => fullRoster.find((u) => u.name.toLowerCase() === nm.toLowerCase());
 
-  // 1. All 916 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=3.2.0
+  // 1. All 934 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=3.3.0
   const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
   const pngFiles = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
-  assert.equal(pngFiles.length, 916, `Expected 916 PNGs in assets/sprites, got ${pngFiles.length}`);
+  assert.equal(pngFiles.length, 934, `Expected 934 PNGs in assets/sprites, got ${pngFiles.length}`);
   const hashes = new Set();
   for (const f of pngFiles) {
     const h = crypto.createHash('md5').update(fs.readFileSync(path.join(spriteDir, f))).digest('hex');
     assert.ok(!hashes.has(h), `Duplicate PNG hash detected on ${f}`);
     hashes.add(h);
   }
-  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=3.2.0'), 'getSpriteUrl must append v=3.2.0 cache buster');
+  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=3.3.0'), 'getSpriteUrl must append v=3.3.0 cache buster');
   assert.equal(MODELS.MODEL_CATALOG['csm-defiler'].heightMm, 150, 'Updated 2026 Chaos Defiler must use 150mm miniature height');
   const csmDefiler = fullRoster.find((u) => u.faction === 'Chaos Space Marines' && u.name === 'Defiler');
   const weDefiler = fullRoster.find((u) => u.faction === 'World Eaters' && u.name === 'Defiler');
@@ -5306,9 +5318,9 @@ test('61. v5.0.0 Zero Intra-Faction Duplicate Sprites Across All 29 Armies (903 
   }
   assert.equal(dupGroups.length, 0, `Found intra-faction duplicate sprites:\n${dupGroups.join('\n')}`);
 
-  // 2. All 916 MODEL_CATALOG sprites render valid SVG fallbacks and have non-empty PNGs on disk
+  // 2. All 934 MODEL_CATALOG sprites render valid SVG fallbacks and have non-empty PNGs on disk
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 916, `Expected 916 entries in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 934, `Expected 934 entries in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const k of catalogKeys) {
     const svg = MODELS.renderUnitModelVectorSVG(k, { showBase: false });
     assert.ok(svg.startsWith('<svg ') && svg.endsWith('</svg>'), `Invalid fallback SVG for ${k}`);
@@ -5391,10 +5403,10 @@ test('62. v5.0.1 Polish: Tabletop Height Scale Parity, Arena Pulse FX, Cross-Fac
 });
 
 test('63. v5.0.2 Polish: 903/903 Uniform 256px Tight-Cropped Sprites, Arena Share URL Engaged+Enhancements Isolation & Light-Theme HUD Contrast', () => {
-  // 1. ALL 916 PNGs on disk must have uniform 256px height (zero oversized 512px/360px square-padded sprites!)
+  // 1. ALL 934 PNGs on disk must have uniform 256px height (zero oversized 512px/360px square-padded sprites!)
   const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
   const pngFiles = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
-  assert.equal(pngFiles.length, 916);
+  assert.equal(pngFiles.length, 934);
   const badHeights = [];
   for (const f of pngFiles) {
     const buf = fs.readFileSync(path.join(spriteDir, f));
@@ -5675,6 +5687,213 @@ test('65. v5.2.0 Direct Official GW 40k-rules.warhammer-community.com (v1.7) Liv
   assert.equal(custRes.armies[0].entries.length, 2, '10th/11th shorthand Prosecutors & Witchseekers must match Prosecutor Squad & Witchseeker Squad');
   const PRICES = require('../data/unit-prices-thrifthammer.js');
   assert.ok(PRICES.MATCHED_UNITS >= 1030, `ThriftHammer must price >=1,030 total datasheets including restored & Legends kits (got ${PRICES.MATCHED_UNITS})`);
+});
+
+await testAsync('66. v5.3.0 Mega Upgrade: Offline GW Faction FAQs, 18 Iconic Legends Sprites, Map LoS Raycaster, PNG Recap, NewRecruit/ROSZ/BCP, Alpha-Strike & Offline Pack', async () => {
+  const zlib = require('zlib');
+  const GW_FAQS = require('../data/gw-faction-faqs-11th.js');
+  const LEGENDS = require('../data/datasheets-legends-11th.js');
+  const MAP = require('../ui/tabletop-map.js');
+  const SB = require('../ui/scoreboard.js');
+  const allUnits = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS, ...(LEGENDS.LEGENDS_DATASHEETS || [])];
+  const catalogById = new Map(allUnits.map((u) => [u.id, u]));
+
+  // 1. Offline Official GW Per-Faction Rules Updates & FAQs (29/29 factions, 800+ entries)
+  assert.equal(Object.keys(GW_FAQS.BY_FACTION || {}).length, 29, 'Offline GW FAQs must cover all 29 armies');
+  assert.ok((GW_FAQS.TOTAL_ERRATA || 0) >= 600, `Expected >=600 official GW Errata rulings, got ${GW_FAQS.TOTAL_ERRATA}`);
+  assert.ok((GW_FAQS.TOTAL_FAQS || 0) >= 100, `Expected >=100 official GW FAQ Q&As, got ${GW_FAQS.TOTAL_FAQS}`);
+  assert.ok((GW_FAQS.BY_FACTION['Space Marines'] || []).length >= 5, 'Space Marines must have offline GW Errata/FAQs');
+  assert.ok((GW_FAQS.BY_FACTION['Orks'] || []).some((e) => e.kind === 'faq' && /Grot Shields/i.test(e.title)), 'Orks must include live Grot Shields official GW FAQ');
+  const wfYml = fs.readFileSync(path.join(PROJECT_ROOT, '.github', 'workflows', 'sync-wahapedia.yml'), 'utf8');
+  assert.ok(wfYml.includes('data/gw-faction-faqs-11th.js'), 'CI auto-sync must track data/gw-faction-faqs-11th.js');
+
+  // 2. 18 New Iconic Warhammer Legends Bespoke HD-2D Sprites (934 total PNGs)
+  const legExpected = [
+    ['Space Marines', 'Centurion Assault Squad', 'sm-centurion-assault'],
+    ['Space Marines', 'Centurion Devastator Squad', 'sm-centurion-devastator'],
+    ['Adeptus Custodes', 'Valerian', 'custodes-valerian'],
+    ['Adeptus Custodes', 'Aleya', 'custodes-aleya'],
+    ['Aeldari', 'Karandras', 'ael-karandras'],
+    ['Drukhari', 'Tantalus', 'dru-tantalus'],
+    ['Astra Militarum', 'Malcador', 'am-malcador'],
+    ['Astra Militarum', 'Macharius', 'am-macharius'],
+    ['Space Marines', 'Sicaran', 'sm-sicaran'],
+    ["T'au Empire", "Y'vahra Battlesuit", 'tau-yvahra'],
+    ["T'au Empire", "R'varna Battlesuit", 'tau-rvarna'],
+    ['Necrons', 'Tesseract Ark', 'necron-tesseract-ark'],
+    ['Necrons', 'Canoptek Tomb Stalker', 'necron-tomb-stalker'],
+    ['Tyranids', 'Barbed Hierodule', 'tyr-barbed-hierodule'],
+    ['Tyranids', 'Scythed Hierodule', 'tyr-scythed-hierodule'],
+    ['Chaos Space Marines', 'Greater Brass Scorpion', 'csm-brass-scorpion'],
+    ['Orks', 'Burna Boyz', 'ork-burna-boyz'],
+    ['Orks', 'Lootas', 'ork-lootas']
+  ];
+  for (const [fac, nm, mk] of legExpected) {
+    const u = (LEGENDS.LEGENDS_DATASHEETS || []).find((x) => x.faction === fac && x.name === nm);
+    assert.ok(u, `Missing Legends datasheet ${fac} :: ${nm}`);
+    assert.equal(u.modelKey, mk, `Legends ${nm} must map to bespoke sprite ${mk}, got ${u.modelKey}`);
+    assert.ok(MODELS.MODEL_CATALOG[mk] && MODELS.MODEL_CATALOG[mk].sprite, `MODEL_CATALOG must register ${mk}`);
+  }
+
+  // 3. 60"x44" Map Line-of-Sight & Benefit of Cover Raycaster (Blocked Obscuring vs Cover vs Clear)
+  const testTerrain = {
+    id: 'test-los',
+    name: 'Test',
+    ruins: [
+      { x: 24, y: 16, w: 8, h: 12, label: 'Center L' },
+      { x: 24, y: 2, w: 6, h: 6, label: 'Low Ruin' }
+    ]
+  };
+  const losBlocked = MAP.evaluateLineOfSight({ x: 14, y: 22, radiusIn: 1.4, rangeIn: 24 }, { x: 40, y: 22, radiusIn: 1.4 }, testTerrain);
+  assert.equal(losBlocked.status, 'blocked', 'Shot straight through non-Low Center Ruin must be Obscuring Blocked');
+  assert.equal(losBlocked.blocked, true);
+
+  const losClear = MAP.evaluateLineOfSight({ x: 10, y: 38, radiusIn: 1.4, rangeIn: 24 }, { x: 28, y: 38, radiusIn: 1.4 }, testTerrain);
+  assert.equal(losClear.status, 'clear', 'Unobstructed open-ground shot must be Clear (No Cover)');
+  assert.equal(losClear.benefitOfCover, false);
+  assert.equal(losClear.loneOpSafe, true, '15.2" edge-to-edge shot must flag >12" Lone Op Safe');
+
+  const losCover = MAP.evaluateLineOfSight({ x: 14, y: 22, radiusIn: 1.4, rangeIn: 24 }, { x: 27, y: 22, radiusIn: 1.4 }, testTerrain);
+  assert.equal(losCover.status, 'cover', 'Target inside Ruin footprint must be Visible + Benefit of Cover');
+  assert.equal(losCover.benefitOfCover, true);
+
+  const losLow = MAP.evaluateLineOfSight({ x: 18, y: 5, radiusIn: 1.4, rangeIn: 24 }, { x: 35, y: 5, radiusIn: 1.4 }, testTerrain);
+  assert.equal(losLow.status, 'cover', 'Shot across Low Ruin must grant Benefit of Cover without Obscuring block');
+
+  // 4. Shareable Match Recap PNG Card payload builders (Live Game & Match History)
+  const gameState = SB.createDefaultGameState();
+  gameState.players[0].rounds[0].primary = 10;
+  gameState.players[0].rounds[0].secondary = 8;
+  gameState.players[1].rounds[0].primary = 5;
+  gameState.players[1].rounds[0].secondary = 5;
+  const recapFromGame = SB.buildRecapPayloadFromGame(gameState);
+  assert.equal(recapFromGame.p1.rounds[0], 18, 'Recap payload must compute Round 1 combined VP');
+  assert.equal(recapFromGame.p1.total, 28, 'Recap payload must include Primary + Secondary + Battle Ready');
+  assert.equal(typeof SB.renderMatchRecapCanvas, 'function', 'Scoreboard must export renderMatchRecapCanvas');
+
+  // 5. NewRecruit .json + BattleScribe .ros XML + Binary DEFLATE .rosz ZIP + BCP/WTC Export
+  const nrSample = {
+    roster: {
+      name: 'NewRecruit Ironstorm Test',
+      costLimits: [{ name: 'pts', value: 2000 }],
+      forces: [{
+        name: 'Army Roster',
+        catalogueName: 'Imperium - Adeptus Astartes - Space Marines',
+        selections: [
+          { name: 'Detachment', type: 'upgrade', categories: [{ name: 'Configuration' }], selections: [{ name: 'Gladius Task Force', type: 'upgrade' }] },
+          {
+            name: 'Captain', type: 'model', number: 1, costs: [{ name: 'pts', value: 80 }],
+            categories: [{ name: 'Character' }],
+            selections: [{ name: 'Warlord', type: 'upgrade' }]
+          },
+          {
+            name: 'Intercessor Squad', type: 'unit', number: 1, costs: [{ name: 'pts', value: 160 }],
+            categories: [{ name: 'Battleline' }],
+            selections: [{ name: 'Intercessor Sergeant', type: 'model', number: 1 }, { name: 'Intercessor', type: 'model', number: 9 }]
+          }
+        ]
+      }]
+    }
+  };
+  const nrRes = ARMY_BUILDER.parseArmyImport(JSON.stringify(nrSample), allUnits, CODEX);
+  assert.equal(nrRes.formatDetected, 'newrecruit-json', 'Must auto-detect NewRecruit .json format');
+  assert.equal(nrRes.armies[0].faction, 'Space Marines');
+  assert.equal(nrRes.armies[0].entries.length, 2);
+  assert.equal(nrRes.armies[0].entries[0].isWarlord, true, 'NewRecruit Warlord selection must set isWarlord');
+  assert.equal(nrRes.armies[0].entries[1].models, 10, 'NewRecruit nested model counts (1+9) must sum to 10');
+
+  const rosXml = `<?xml version="1.0" encoding="UTF-8"?>
+<roster name="BattleScribe Blood Angels">
+  <costLimits><costLimit name="pts" value="2000"/></costLimits>
+  <forces>
+    <force name="Army Roster" catalogueName="Imperium - Adeptus Astartes - Blood Angels">
+      <selections>
+        <selection name="Commander Dante" type="model" number="1">
+          <costs><cost name="pts" value="130"/></costs>
+          <categories><category name="Character" primary="true"/></categories>
+          <selections><selection name="Warlord" type="upgrade" number="1"/></selections>
+        </selection>
+        <selection name="Sanguinary Guard" type="unit" number="1">
+          <costs><cost name="pts" value="270"/></costs>
+          <categories><category name="Infantry" primary="true"/></categories>
+          <selections><selection name="Sanguinary Guard" type="model" number="6"/></selections>
+        </selection>
+      </selections>
+    </force>
+  </forces>
+</roster>`;
+  const rosRes = ARMY_BUILDER.parseArmyImport(rosXml, allUnits, CODEX);
+  assert.equal(rosRes.formatDetected, 'battlescribe-ros', 'Must auto-detect BattleScribe .ros XML format');
+  assert.equal(rosRes.armies[0].faction, 'Blood Angels', 'Must detect Blood Angels chapter from trailing catalogueName');
+  assert.equal(rosRes.armies[0].entries.length, 2);
+  assert.equal(rosRes.armies[0].entries[1].models, 6);
+
+  // Build a genuine DEFLATE-compressed PKZIP (.rosz) buffer in memory and test native extractRoszBuffer!
+  const makeZip = (fname, contentStr) => {
+    const fnBuf = Buffer.from(fname, 'utf8');
+    const rawBuf = Buffer.from(contentStr, 'utf8');
+    const compBuf = zlib.deflateRawSync(rawBuf);
+    const lfh = Buffer.alloc(30 + fnBuf.length);
+    lfh.writeUInt32LE(0x04034b50, 0);
+    lfh.writeUInt16LE(20, 4);
+    lfh.writeUInt16LE(8, 8); // deflate
+    lfh.writeUInt32LE(compBuf.length, 18);
+    lfh.writeUInt32LE(rawBuf.length, 22);
+    lfh.writeUInt16LE(fnBuf.length, 26);
+    fnBuf.copy(lfh, 30);
+    const cdOffset = lfh.length + compBuf.length;
+    const cdh = Buffer.alloc(46 + fnBuf.length);
+    cdh.writeUInt32LE(0x02014b50, 0);
+    cdh.writeUInt16LE(20, 4);
+    cdh.writeUInt16LE(20, 6);
+    cdh.writeUInt16LE(8, 10);
+    cdh.writeUInt32LE(compBuf.length, 20);
+    cdh.writeUInt32LE(rawBuf.length, 24);
+    cdh.writeUInt16LE(fnBuf.length, 28);
+    cdh.writeUInt32LE(0, 42);
+    fnBuf.copy(cdh, 46);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(1, 8);
+    eocd.writeUInt16LE(1, 10);
+    eocd.writeUInt32LE(cdh.length, 12);
+    eocd.writeUInt32LE(cdOffset, 16);
+    return Buffer.concat([lfh, compBuf, cdh, eocd]);
+  };
+  const roszBuf = makeZip('blood-angels.ros', rosXml);
+  const extractedXml = await ARMY_BUILDER.extractRoszBuffer(roszBuf);
+  assert.ok(extractedXml.includes('Commander Dante'), 'extractRoszBuffer must cleanly inflate DEFLATE .rosz archives');
+
+  const bcpTxt = ARMY_BUILDER.formatArmyExportBcpWtc(nrRes.armies[0], catalogById, CODEX);
+  assert.ok(bcpTxt.includes('+ FACTION KEYWORD: Space Marines') && bcpTxt.includes('+ TOTAL ARMY POINTS:') && bcpTxt.includes('Warlord'), 'BCP/WTC export must include standard tournament headers & Warlord tag');
+
+  // 6. Multi-Unit Alpha-Strike & Trade Simulator (3v3 + Auto-Target + Enemy Counter-Punch)
+  const asRes = ENGINE.simulateAlphaStrike({
+    attackers: [
+      { unit: catalogById.get('sm-hellblasters'), models: 10, targetIdx: 'auto' },
+      { unit: catalogById.get('sm-eradicator-squad'), models: 3, targetIdx: 'auto' },
+      { unit: catalogById.get('sm-ballistus-dreadnought'), models: 1, targetIdx: 'auto' }
+    ],
+    defenders: [
+      { unit: catalogById.get('ik-armiger-warglaive'), models: 1 },
+      { unit: catalogById.get('sm-terminator-squad'), models: 5 },
+      { unit: catalogById.get('ork-boyz'), models: 10 }
+    ],
+    mode: 'shooting',
+    counterPunch: true,
+    trials: 800,
+    seed: 53001
+  });
+  assert.equal(asRes.attackers.length, 3);
+  assert.equal(asRes.defenders.length, 3);
+  assert.equal(asRes.pairMatrix.length, 3);
+  assert.ok(asRes.expectedPtsDestroyed > 100 && asRes.tradeEfficiency > 0, `Alpha-Strike must compute positive expected pts destroyed (got ${asRes.expectedPtsDestroyed.toFixed(1)})`);
+  assert.ok(asRes.counterPunch && typeof asRes.counterPunch.netPtsTrade === 'number' && asRes.counterPunch.verdict.length > 4, 'Counter-Punch must compute net points trade & verdict');
+  assert.ok(asRes.startEnemyOc > 0 && asRes.remainingEnemyOc <= asRes.startEnemyOc, 'Alpha-Strike must track enemy OC stripped');
+
+  // 7. Offline Tournament Pack Service Worker Persistence
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  assert.ok(swSrc.includes('SPRITE_CACHE_NAME') && swSrc.includes('./data/gw-faction-faqs-11th.js'), 'sw.js must preserve dedicated SPRITE_CACHE_NAME and precache gw-faction-faqs-11th.js');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

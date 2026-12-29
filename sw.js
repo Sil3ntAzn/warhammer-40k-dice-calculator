@@ -4,7 +4,8 @@
  * - Core app shell (HTML/CSS/JS/data): Network-First with cache fallback so updates apply immediately when online AND run 100% offline on phones!
  * - HD-2D PNG sprites & icons: Cache-First so 916 sprites load instantaneously on mobile after first view.
  */
-const CACHE_NAME = 'w40k-arena-hd2d-v523-polish-202612290815';
+const CACHE_NAME = 'w40k-arena-hd2d-v530-20261229';
+const SPRITE_CACHE_NAME = 'w40k-arena-sprites-v330';
 
 const CORE_ASSETS = [
   './',
@@ -16,6 +17,7 @@ const CORE_ASSETS = [
   './assets/icons/apple-touch-icon.png',
   './data/rules-11th.js',
   './data/errata-live-11th.js',
+  './data/gw-faction-faqs-11th.js',
   './data/datasheets-11th.js',
   './data/datasheets-roster-11th.js',
   './data/datasheets-legends-11th.js',
@@ -52,7 +54,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+        keys.filter((k) => k !== CACHE_NAME && k !== SPRITE_CACHE_NAME).map((k) => caches.delete(k))
       ))
       .then(() => self.clients.claim())
   );
@@ -72,15 +74,15 @@ self.addEventListener('fetch', (event) => {
   // Only handle same-origin HTTP(S) requests
   if (url.origin !== self.location.origin) return;
 
-  // Cache-first for sprites & icon images (fast repeat loads on phones)
+  // Cache-first for sprites & icon images (stored in dedicated persistent SPRITE_CACHE_NAME so 6-hr data syncs never wipe offline tournament packs!)
   if (url.pathname.includes('/assets/sprites/') || url.pathname.includes('/assets/icons/')) {
     event.respondWith(
-      caches.match(req).then((cached) => {
+      caches.match(req, { ignoreSearch: true }).then((cached) => {
         if (cached) return cached;
         return fetch(req).then((resp) => {
           if (resp && resp.ok) {
             const copy = resp.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+            caches.open(SPRITE_CACHE_NAME).then((cache) => cache.put(url.origin + url.pathname, copy)).catch(() => {});
           }
           return resp;
         });
