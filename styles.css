@@ -11886,15 +11886,17 @@ html, body {
 .gw-faq-head {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 .gw-faq-badges {
   display: flex;
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .gw-faq-kind-pill {
   font-size: 10px;
@@ -12109,6 +12111,10 @@ html, body {
   justify-content: space-between;
   align-items: flex-start;
   gap: 8px;
+}
+.as-target-top .bench-eff-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .as-mini-sprite {
   width: 42px;
