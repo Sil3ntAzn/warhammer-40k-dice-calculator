@@ -2314,7 +2314,7 @@
             <div class="guide-step-card step-hit">
               <div class="gsc-num">TAB 1 · DICE ARENA</div>
               <h4>⚔️ Test Any Matchup Live</h4>
-              <p>Pick any 2 of <strong>1,006 units</strong>, attach <strong>👑 Leaders &amp; ✚ Supports</strong> (with separate wound bars!), hit <strong>▶ Watch Battle</strong>, and see exact 10,000-duel win odds + live dice rolls.</p>
+              <p>Pick any 2 of <strong>${state.catalog.length.toLocaleString()} units</strong>, attach <strong>👑 Leaders &amp; ✚ Supports</strong> (with separate wound bars!), hit <strong>▶ Watch Battle</strong>, and see exact 10,000-duel win odds + live dice rolls.</p>
             </div>
             <div class="guide-step-card step-wound">
               <div class="gsc-num">TAB 2 · ARMY BUILDER</div>
@@ -2489,7 +2489,7 @@
       view: 'arena',
       selector: '#attackerCard',
       badge: 'STEP 4 OF 7 · UNIT DATASHEETS',
-      title: '🧬 Pick From 1,006 Units, Attach Leaders & Check Prices',
+      title: `🧬 Pick From All Official Units, Attach Leaders & Check Prices`,
       body: 'Filter by any of <strong>29 Armies</strong> or type a unit name to search. Adjust squad size, switch <strong>➤ Strike / Sweep</strong> weapon profiles (note: dice chips like <strong>D3</strong> roll 1–3 randomly!), attach a <strong>👑 Leader + ✚ Support</strong>, and click the green <strong>💵 price badge</strong> for live ThriftHammer US retail deals.',
       tryTip: 'Try searching "Intercessor Squad" and attaching both a Captain (👑) and an Apothecary (✚) to see 3 separate wound pools!'
     },
@@ -7939,7 +7939,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.2.1',
+      appVersion: '5.2.2',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

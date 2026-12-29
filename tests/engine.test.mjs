@@ -5641,6 +5641,29 @@ test('65. v5.2.0 Direct Official GW 40k-rules.warhammer-community.com (v1.7) Liv
   }, catalogById, CODEX);
   assert.equal(serCrusade.supplyUsed, 1110, 'computeCrusadeSummary must include progressive copy pricing');
   assert.ok(findU("T'au Empire", 'TX42 Piranha') && findU("T'au Empire", 'XV9 Hazard Battlesuits'), 'T\'au Legends units must use crisp uppercase TX42 / XV9 acronym casing');
+
+  // 7. v5.2.2 Round-Trip Regression: Export -> parseArmyFromText must recover Allied MFM & Progressive Copy units AND Embarked Transports!
+  const smCap = findU('Space Marines', 'Captain');
+  const smLr = findU('Space Marines', 'Land Raider');
+  const smInter = DATA.OFFICIAL_DATASHEETS.find((u) => u.id === 'sm-intercessor-squad');
+  const rtArmy = {
+    id: 'rt-v522', name: 'SM Roundtrip v522', faction: 'Space Marines', battleSize: 'strike-force', detachmentIds: [],
+    entries: [
+      { entryId: 'e1', unitId: smCap.id, models: 1, isWarlord: true },
+      { entryId: 'e2', unitId: smLr.id, models: 1 },
+      { entryId: 'e3', unitId: smLr.id, models: 1 },
+      { entryId: 'e4', unitId: callidus.id, models: 1 },
+      { entryId: 'e5', unitId: smInter.id, models: 5, embarkedInEntryId: 'e2' }
+    ]
+  };
+  const rtTxt = ARMY_BUILDER.formatArmyExportText(rtArmy, catalogById, CODEX);
+  const rtParsed = ARMY_BUILDER.parseArmyFromText(rtTxt, allUnits, CODEX);
+  assert.equal(rtParsed.armies[0].entries.length, 5, `Text export/import round-trip must recover all 5 units incl. [Allied MFM] & [2nd+ Copy] (got ${rtParsed.armies[0].entries.length})`);
+  assert.ok(rtParsed.armies[0].entries.some((e) => e.unitId === callidus.id), 'Round-trip must preserve Allied Callidus Assassin');
+  const rtInter = rtParsed.armies[0].entries.find((e) => e.unitId === smInter.id);
+  assert.ok(rtInter && rtInter.embarkedInEntryId, 'Round-trip must preserve Embarked inside transport link');
+  const sfNull = ENGINE.simulateSplitFire({ attacker: findU('Space Marines', 'Drop Pod'), targets: [smInter, smLr], trials: 200 });
+  assert.equal(sfNull.totalMeanDmg, 0, 'simulateSplitFire must handle unarmed attackers and targets array safely without throwing');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

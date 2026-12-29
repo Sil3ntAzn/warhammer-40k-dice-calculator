@@ -2129,6 +2129,7 @@
 
     const entries = [];
     const leaderAttachments = [];
+    const embarkAttachments = [];
     const attachedGroups = []; // Track 11th Ed "Attached Unit N" groups ({ leaderIdxs: [], bodyguardIdx: -1 })
     let activeAttachedGroup = null;
     let current = null;
@@ -2189,6 +2190,11 @@
           leaderAttachments.push({ leaderIdx: currentIdx, bgName: mAtt[1].trim() });
           continue;
         }
+        const mEmb = sub.match(/^embarked\s+(?:inside|in)\s*(?:[→\-:>]+)?\s*(.+)$/i);
+        if (mEmb) {
+          embarkAttachments.push({ passengerIdx: currentIdx, trName: mEmb[1].trim() });
+          continue;
+        }
         // Only count top-level model rows (not deeply indented wargear lines, and never inflate 1-model Characters/Monsters/Vehicles!)
         if (!isSubWargearBullet && current._unitMaxTierModels > 1) {
           const mModelRow = sub.match(/^(\d+)\s*[x×]\s+(.+)$/i);
@@ -2204,9 +2210,10 @@
       }
 
       let qtyOverride = null;
-      const mPts = ln.match(/\(\s*([\d,\s]+)\s*(?:points|pts)\s*\)\s*$/i);
+      const lnNoNote = ln.replace(/\s*\[[^\]]+\]\s*$/g, '').trim();
+      const mPts = lnNoNote.match(/\(\s*([\d,\s]+)\s*(?:points|pts)\s*\)\s*$/i);
       const parsedPts = mPts ? parseInt(mPts[1].replace(/[,\s]/g, ''), 10) : null;
-      let candidate = ln.replace(/\s*\(\s*[\d,\s]+\s*(?:points|pts)\s*\)\s*$/i, '').trim();
+      let candidate = lnNoNote.replace(/\s*\(\s*[\d,\s]+\s*(?:points|pts)\s*\)\s*$/i, '').trim();
       const mQty = candidate.match(/^(\d+)\s*[x×]\s+(.+)$/i);
       if (mQty) {
         qtyOverride = parseInt(mQty[1], 10);
@@ -2286,6 +2293,14 @@
       if (fallbackIdx >= 0 && entries[att.leaderIdx]) {
         entries[att.leaderIdx].attachedToIndex = fallbackIdx;
         usedBgIndices.add(fallbackIdx);
+      }
+    }
+
+    for (const emb of embarkAttachments) {
+      const trNorm = normalizeLooseName(emb.trName);
+      const trIdx = entries.findIndex((e, idx) => idx !== emb.passengerIdx && normalizeLooseName(e.unitName) === trNorm);
+      if (trIdx >= 0 && entries[emb.passengerIdx]) {
+        entries[emb.passengerIdx].embarkedInIndex = trIdx;
       }
     }
 
@@ -4903,7 +4918,10 @@
                           ${tiers.length > 1 ? `
                             <label class="bf-inline-lbl">Size
                               <select data-bf-tier="${esc(e.entryId)}">
-                                ${tiers.map((t) => `<option value="${t.models}" ${t.models === e.models ? 'selected' : ''}>${t.models} models · ${t.pts} pts</option>`).join('')}
+                                ${tiers.map((t) => {
+                                  const tPts = computeEntryPricingDetails({ models: t.models }, u, this.CODEX, null, ptsOptsFor(e)).basePts;
+                                  return `<option value="${t.models}" ${t.models === e.models ? 'selected' : ''}>${t.models} models · ${tPts} pts</option>`;
+                                }).join('')}
                               </select>
                             </label>
                           ` : `<span class="bf-size-static">${e.models} model${e.models > 1 ? 's' : ''}</span>`}

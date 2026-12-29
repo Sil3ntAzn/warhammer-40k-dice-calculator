@@ -6903,8 +6903,20 @@
   function simulateSplitFire(cfg) {
     const c = cfg || {};
     const attacker = c.attacker;
-    const target1 = c.target1;
-    const target2 = c.target2;
+    const target1 = c.target1 || (Array.isArray(c.targets) ? c.targets[0] : null);
+    const target2 = c.target2 || (Array.isArray(c.targets) ? c.targets[1] : null);
+    if (!attacker || !target1 || !target2) {
+      return {
+        evalMode: 'shooting',
+        trials: 0,
+        assignments: {},
+        target1: { unit: target1, sim: null, weaponCount: 0, meanDmg: 0, meanSlain: 0, wipeProb: 0, ptsKilled: 0, maxTotalHp: 0, startModels: 0 },
+        target2: { unit: target2, sim: null, weaponCount: 0, meanDmg: 0, meanSlain: 0, wipeProb: 0, ptsKilled: 0, maxTotalHp: 0, startModels: 0 },
+        jointWipeProb: 0,
+        totalMeanDmg: 0,
+        totalPtsKilled: 0
+      };
+    }
     const assignments = c.assignments || {};
     const evalMode = (c.mode === 'fighting' || c.mode === 'melee-duel') ? 'fighting' : (c.mode === 'both' || c.mode === 'duel' ? 'both' : 'shooting');
     const trials = Math.max(400, Math.min(10000, Number(c.trials) || 2500));
