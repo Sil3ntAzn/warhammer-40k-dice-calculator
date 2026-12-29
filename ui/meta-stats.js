@@ -279,6 +279,19 @@
 
       this._bindDelegatedEvents();
       this._initDefaultSelection();
+      if (typeof window !== 'undefined') {
+        this._resizeTimer = null;
+        window.addEventListener('themechange', () => {
+          if (this.subTab === 'matrix') this.drawMatrixChart();
+        });
+        window.addEventListener('resize', () => {
+          if (this.subTab !== 'matrix') return;
+          clearTimeout(this._resizeTimer);
+          this._resizeTimer = setTimeout(() => {
+            if (this.subTab === 'matrix') this.drawMatrixChart();
+          }, 120);
+        });
+      }
       this.render();
     }
 
@@ -1077,7 +1090,7 @@
       canvas.style.height = `${height}px`;
 
       const ctx = canvas.getContext('2d');
-      ctx.scale(dpr, dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const isLight = document.documentElement.getAttribute('data-theme') === 'light';
       const bg = isLight ? '#faf5ea' : '#0b101b';
@@ -1284,8 +1297,8 @@
             <span style="opacity:0.75;">Tap bubble to inspect lists</span>
           `;
           tip.style.display = 'block';
-          tip.style.left = `${Math.min(canvas.clientWidth - 190, Math.max(8, mx + 12))}px`;
-          tip.style.top = `${Math.max(8, my - 56)}px`;
+          tip.style.left = `${Math.min(Math.max(8, canvas.clientWidth - 190), Math.max(8, mx + 12))}px`;
+          tip.style.top = `${Math.min(Math.max(8, canvas.clientHeight - 92), Math.max(8, my - 56))}px`;
         };
         canvas.addEventListener('mousemove', (ev) => {
           const { best, mx, my } = findHit(ev.clientX, ev.clientY);
@@ -1300,7 +1313,8 @@
           const { best, mx, my } = findHit(t.clientX, t.clientY);
           if (best) {
             showBubbleTip(best, mx, my);
-            setTimeout(() => { if (tip) tip.style.display = 'none'; }, 2400);
+            clearTimeout(canvas._tipTimer);
+            canvas._tipTimer = setTimeout(() => { if (tip) tip.style.display = 'none'; }, 2400);
           }
         }, { passive: true });
         canvas.addEventListener('click', (ev) => {

@@ -418,6 +418,8 @@
       this._ntfyWs = null;
       this._ntfyReady = false;
       this._ntfyTimer = null;
+      this._ntfyReconnectTimer = null;
+      this._ntfyRetryMs = 2000;
       this._peerNeedsNtfy = false;
 
       this._heartbeatTimer = null;
@@ -492,6 +494,7 @@
       clearInterval(this._mqttPingTimer);
       clearTimeout(this._mqttReconnectTimer);
       clearTimeout(this._ntfyTimer);
+      clearTimeout(this._ntfyReconnectTimer);
 
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', this._onVisChange);
@@ -803,6 +806,7 @@
           const wrapper = JSON.parse(ev.data);
           if (wrapper.event === 'open') {
             this._ntfyReady = true;
+            this._ntfyRetryMs = 2000;
             this.connected = true;
             if (!this._mqttReady) {
               this._emitStatus('connected');
@@ -819,7 +823,18 @@
           this._ntfyWs = null;
           this._ntfyReady = false;
         }
+        if (!this.destroyed && !this.disableNetwork && this.enableNtfyFallback) {
+          this._scheduleNtfyReconnect();
+        }
       };
+    }
+
+    _scheduleNtfyReconnect() {
+      clearTimeout(this._ntfyReconnectTimer);
+      if (this.destroyed || this.disableNetwork || !this.enableNtfyFallback) return;
+      const delay = this._ntfyRetryMs;
+      this._ntfyRetryMs = Math.min(15000, Math.round(this._ntfyRetryMs * 1.6));
+      this._ntfyReconnectTimer = setTimeout(() => this._connectNtfy(), delay);
     }
 
     _handleWakeOrOnline() {

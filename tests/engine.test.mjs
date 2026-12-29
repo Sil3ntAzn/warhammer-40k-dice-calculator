@@ -6013,4 +6013,28 @@ test('67. v5.3.4 Deep Polish Regressions (Legacy AP 0 Cover, Alpha-Strike Surviv
   assert.ok(/artificer/i.test(bsOut.armies[0].entries[0].enhancementId || ''), 'BattleScribe XML group="Enhancements" with (10 pts) must resolve Artificer Armour');
 });
 
+test('68. v5.3.5 Polish Regressions (Scoreboard Clock elapsedSec in Recap/History, LiveSync Port-443 Reconnect & Share URL Params)', () => {
+  const SB = require('../ui/scoreboard.js');
+  const LS = require('../ui/live-sync.js');
+
+  // 1. Live Scoreboard chess clock elapsedSec MUST propagate into Match Recap PNG payload!
+  const g = SB.createDefaultGameState();
+  g.players[0].elapsedSec = 2485;
+  g.players[1].elapsedSec = 3190;
+  const payload = SB.buildRecapPayloadFromGame(g);
+  assert.equal(payload.p1.clockSec, 2485, 'buildRecapPayloadFromGame must preserve Player 1 elapsedSec chess clock time');
+  assert.equal(payload.p2.clockSec, 3190, 'buildRecapPayloadFromGame must preserve Player 2 elapsedSec chess clock time');
+
+  // 2. LiveSyncSession Port-443 ntfy fallback exposes self-healing reconnect backoff & cleans up timer on destroy()
+  const sess = new LS.LiveSyncSession({ roomCode: 'ABCD-23', role: 'host', disableNetwork: true });
+  assert.equal(typeof sess._scheduleNtfyReconnect, 'function', 'LiveSyncSession must define _scheduleNtfyReconnect');
+  sess.start();
+  sess.destroy();
+  assert.equal(sess.destroyed, true);
+
+  // 3. Share URL encodes/decodes Indirect Fire, AoC, FNP & Alpha-Strike deck
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(appSrc.includes("params.set('ifa', '1')") && appSrc.includes("params.set('aoca', '1')") && appSrc.includes("params.set('fnpa'") && appSrc.includes("'alphastrike'"), 'Share URL codec must support Indirect Fire, AoC, FNP & Alpha-Strike deck');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

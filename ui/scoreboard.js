@@ -1066,7 +1066,7 @@
         painted: s1.painted,
         total: s1.total,
         cp: Number(p1.cp) || 0,
-        clockSec: Number(p1.clockSec) || 0,
+        clockSec: Number(p1.elapsedSec != null ? p1.elapsedSec : p1.clockSec) || 0,
         rounds: (p1.rounds || []).map((r) => (Number(r.primary) || 0) + (Number(r.secondary) || 0))
       },
       p2: {
@@ -1080,7 +1080,7 @@
         painted: s2.painted,
         total: s2.total,
         cp: Number(p2.cp) || 0,
-        clockSec: Number(p2.clockSec) || 0,
+        clockSec: Number(p2.elapsedSec != null ? p2.elapsedSec : p2.clockSec) || 0,
         rounds: (p2.rounds || []).map((r) => (Number(r.primary) || 0) + (Number(r.secondary) || 0))
       }
     };
@@ -1633,6 +1633,7 @@
     }
 
     _saveCurrentMatchToHistory() {
+      if (this.timerRunning) this._commitClockElapsed();
       const g = this.game;
       const p1 = g.players[0];
       const p2 = g.players[1];
@@ -1660,7 +1661,7 @@
         p1Painted: s1.painted,
         p1Total: s1.total,
         p1Cp: Number(p1.cp) || 0,
-        p1ClockSec: Number(p1.clockSec) || 0,
+        p1ClockSec: Number(p1.elapsedSec != null ? p1.elapsedSec : p1.clockSec) || 0,
         p1Rounds: (p1.rounds || []).map((r) => (Number(r.primary) || 0) + (Number(r.secondary) || 0)),
         p2Name: p2.name,
         p2Faction: p2.faction,
@@ -1671,7 +1672,7 @@
         p2Painted: s2.painted,
         p2Total: s2.total,
         p2Cp: Number(p2.cp) || 0,
-        p2ClockSec: Number(p2.clockSec) || 0,
+        p2ClockSec: Number(p2.elapsedSec != null ? p2.elapsedSec : p2.clockSec) || 0,
         p2Rounds: (p2.rounds || []).map((r) => (Number(r.primary) || 0) + (Number(r.secondary) || 0))
       };
       this.history.unshift(rec);
@@ -3039,6 +3040,7 @@
           return;
         }
         if (e.target.closest('#btnSbShareRecapPng')) {
+          if (this.timerRunning) this._commitClockElapsed();
           this._openRecapPngModal(buildRecapPayloadFromGame(g, { getFactionColor: this.getFactionColor }));
           return;
         }
@@ -4477,9 +4479,11 @@
       const btnShare = backdrop.querySelector('#btnSbRecapNativeShare');
       if (btnDl) btnDl.disabled = true;
       if (btnCopy) btnCopy.disabled = true;
+      if (btnShare) btnShare.disabled = true;
       await renderMatchRecapCanvas(payload, canvas);
       if (btnDl) btnDl.disabled = false;
       if (btnCopy) btnCopy.disabled = false;
+      if (btnShare) btnShare.disabled = false;
 
       const safeSlug = (s) => String(s || 'army').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'army';
       const fileName = `w40k-recap-${safeSlug(payload.p1.faction)}-vs-${safeSlug(payload.p2.faction)}-${payload.date || 'match'}.png`;

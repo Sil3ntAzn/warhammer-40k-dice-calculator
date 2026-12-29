@@ -8464,7 +8464,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.3.4',
+      appVersion: '5.3.5',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -8953,12 +8953,20 @@
     if (ob.engaged) params.set('engb', '1');
     if (oa.battleShocked) params.set('bsa', '1');
     if (ob.battleShocked) params.set('bsb', '1');
+    if (oa.indirectFire) params.set('ifa', '1');
+    if (oa.indirectFire && oa.indirectSpotted) params.set('ifs', '1');
+    if (oa.armorOfContempt) params.set('aoca', '1');
+    if (ob.armorOfContempt) params.set('aocb', '1');
+    if (oa.fnp) params.set('fnpa', String(oa.fnp));
+    if (ob.fnp) params.set('fnpb', String(ob.fnp));
     const encodeFd = (list) => (list || []).map((x) => `${x.unitId}:${x.models || 1}:${x.fdModels !== undefined ? x.fdModels : ''}`).join('|');
     const fda = encodeFd(state.attackerEmbarked);
     const fdb = encodeFd(state.defenderEmbarked);
     if (fda) params.set('fda', fda);
     if (fdb) params.set('fdb', fdb);
-    if (state.activeDeck === 'focusfire') {
+    if (state.activeDeck === 'alphastrike') {
+      params.set('deck', 'alphastrike');
+    } else if (state.activeDeck === 'focusfire') {
       params.set('deck', 'focusfire');
       if (state.focusFireMode && state.focusFireMode !== 'shooting') params.set('ffm', state.focusFireMode);
       if (state.focusFireUnit2Id) params.set('ff2', state.focusFireUnit2Id);
@@ -9065,6 +9073,14 @@
       if (params.get('engb') === '1' || params.get('eb') === '1') ob.engaged = true;
       if (params.get('bsa') === '1') oa.battleShocked = true;
       if (params.get('bsb') === '1') ob.battleShocked = true;
+      if (params.get('ifa') === '1') oa.indirectFire = true;
+      if (params.get('ifs') === '1') oa.indirectSpotted = true;
+      if (params.get('aoca') === '1') oa.armorOfContempt = true;
+      if (params.get('aocb') === '1') ob.armorOfContempt = true;
+      const fnpa = parseInt(params.get('fnpa'), 10);
+      const fnpb = parseInt(params.get('fnpb'), 10);
+      if (fnpa >= 4 && fnpa <= 6) oa.fnp = fnpa;
+      if (fnpb >= 4 && fnpb <= 6) ob.fnp = fnpb;
 
       const parseFd = (raw) => (raw || '').split('|').filter(Boolean).map((seg, i) => {
         const parts = seg.split(':');
@@ -9086,7 +9102,7 @@
       }
 
       const deckParam = params.get('deck');
-      if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark', 'focusfire', 'compare', 'attrition', 'roi', 'splitfire']).has(deckParam)) {
+      if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark', 'focusfire', 'alphastrike', 'compare', 'attrition', 'roi', 'splitfire']).has(deckParam)) {
         state.activeDeck = deckParam;
         document.querySelectorAll('#analyticsDeckTabs .tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.deck === deckParam));
         document.querySelectorAll('.deck-pane').forEach((p) => p.classList.toggle('active', p.id === `deck-${deckParam}`));
