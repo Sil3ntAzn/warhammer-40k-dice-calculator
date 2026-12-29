@@ -315,6 +315,312 @@ SHEETS = [
             "nec-scarab-swarms", "nec-canoptek-spyder", "tau-breacher-team",
         ],
     ),
+    # v5.0.0 Zero-Duplicate Complete Roster Overhaul — Sheets 69-102 (302 bespoke sprites -> 903 total!)
+    (
+        "grimdark_spritesheet_3x3_1798502498877.jpg",
+        3, 3, "magenta",
+        [
+            "bt-emperors-champion", "bt-sword-brethren", "ba-dc-captain",
+            "ba-dc-captain-jump", "da-dw-terminators", "da-nephilim",
+            "da-rw-command", "dw-watch-artemis", "dw-fortis-kt",
+        ],
+    ),
+    (
+        "warhammer_3x3_spritesheet_1798502497934.jpg",
+        3, 3, "magenta",
+        [
+            "dw-decimus-kt", "sw-grey-hunters", "sw-wulfen",
+            "sw-wulfen-shields", "sw-venerable-dread", "sw-wg-headtakers",
+            "titan-warbringer", "we-lord-juggernaut", "we-dp-wings",
+        ],
+    ),
+    (
+        "chaos_spritesheet_3x3_1798502496012.jpg",
+        3, 3, "magenta",
+        [
+            "we-exalted-eightbound", "we-slaughterbound", "we-goremongers",
+            "dg-icon-bearer", "dg-tallyman", "dg-lord-contagion",
+            "dg-lord-virulence", "dg-dp-wings", "dg-bloat-drone-hbl",
+        ],
+    ),
+    (
+        "chaos_warhammer_3x3_spritesheet_v2_1798502535216.jpg",
+        3, 3, "green",
+        [
+            "dg-noxious-blightbringer", "ec-dp-wings", "ec-infractors",
+            "ec-lord-exultant", "ec-sorcerer", "ec-lord-kakophonist",
+            "ec-tormentors", "ts-scarab-occult", "ts-dp-wings",
+        ],
+    ),
+    (
+        "tsons_gk_sprite_sheet_3x3_final_1798502597601.jpg",
+        3, 3, "magenta",
+        [
+            "ts-exalted-disc", "ts-infernal-master", "ts-sorcerer-foot",
+            "ts-sorcerer-term", "ts-tzaangors", "ts-tzaangor-bows",
+            "ts-tzaangor-shaman", "gk-brother-captain", "gk-chaplain",
+        ],
+    ),
+    (
+        "gk_votann_spritesheet_3x3_1798502499066.jpg",
+        3, 3, "magenta",
+        [
+            "gk-paladin", "gk-gm-dreadknight", "gk-champion",
+            "gk-techmarine", "gk-interceptor", "gk-purgation",
+            "gk-purifier", "gk-grand-master", "lov-earthshakers",
+        ],
+    ),
+    (
+        "votann_imperial_agents_sheet_v3_1798502629206.jpg",
+        3, 3, "magenta",
+        [
+            "lov-arkanyst", "lov-berehk", "lov-memnyr",
+            "lov-yaegirs", "lov-kapricus-carrier", "lov-kapricus-defenders",
+            "lov-steeljack-melee", "ia-aquila-kt", "ia-kroyle",
+        ],
+    ),
+    (
+        "imperial_drukhari_spritesheet_3x3_clean_1798502617280.jpg",
+        3, 3, "magenta",
+        [
+            "ia-navigator", "ia-sanctifiers", "ia-subductor",
+            "ia-vigilant", "ia-rogue-trader", "ia-voidsmen",
+            "dru-lady-malys", "dru-wracks", "dru-archon",
+        ],
+    ),
+    (
+        "drukhari_red_corsairs_spritesheet_v2_1798502621519.jpg",
+        3, 3, "magenta",
+        [
+            "dru-hand-archon", "dru-cronos", "dru-hellions",
+            "dru-ravager", "dru-voidraven", "dru-scourges-carbine",
+            "dru-succubus", "csm-rc-raiders", "csm-rc-reave-cap",
+        ],
+    ),
+    (
+        "csm_3x3_spritesheet_v2_1798502604120.jpg",
+        3, 3, "magenta",
+        [
+            "csm-maelstrom-masters", "csm-huron", "csm-sorcerer-term",
+            "csm-lord-jump", "csm-warp-talons", "csm-kravek-morne",
+            "csm-sorcerer", "csm-mutilators", "csm-traitor-enforcer",
+        ],
+    ),
+    (
+        "sororitas_sprite_sheet_3x3_1798502587272.jpg",
+        3, 3, "magenta",
+        [
+            "as-celestian-insidiants", "as-dominion", "as-novitiates",
+            "as-intranzia", "as-canoness-jump", "as-zephyrim",
+            "as-rhino", "as-dialogus", "as-dogmata",
+        ],
+    ),
+    (
+        "grimdark_spritesheet_3x3_1798502585984.jpg",
+        3, 3, "magenta",
+        [
+            "as-imagifier", "as-mortifiers", "tau-crisis-starscythe",
+            "tau-twin-lance", "tau-ax10-tigershark", "tau-sun-shark",
+            "tau-tigershark", "tau-tidewall-droneport", "tau-tidewall-gunrig",
+        ],
+    ),
+    (
+        "tau_kroot_khorne_spritesheet_3x3_1798502672762.jpg",
+        3, 3, "magenta",
+        [
+            "tau-firesight-team", "tau-pathfinders", "tau-kroot-farstalkers",
+            "tau-kroot-trail-shaper", "tau-kroot-war-shaper", "tau-krootox-riders",
+            "daemon-skullmaster", "daemon-bloodmaster", "daemon-skulltaker",
+        ],
+    ),
+    (
+        "gsc_spritesheet_3x3_1798502672675.jpg",
+        3, 3, "green",
+        [
+            "gsc-abominant", "gsc-benefictus", "gsc-clamavus",
+            "gsc-acolyte-flamers", "gsc-locus", "gsc-acolyte-iconward",
+            "gsc-jackal-alphus", "gsc-goliath-truck", "gsc-primus",
+        ],
+    ),
+    (
+        "gsc_tyranid_3x3_spritesheet_1798502672428.jpg",
+        3, 3, "green",
+        [
+            "gsc-nexos", "gsc-reductus-saboteur", "gsc-sanctus",
+            "gsc-purestrains", "tyr-red-terror", "tyr-sporocyst",
+            "tyr-toxicrene", "tyr-tyrannocyte", "tyr-tervigon",
+        ],
+    ),
+    (
+        "tyranids_sprite_sheet_3x3_1798502673895.jpg",
+        3, 3, "green",
+        [
+            "tyr-hive-guard", "tyr-tyrant-guard", "tyr-hyperadapted-raveners",
+            "tyr-neurolictor", "tyr-parasite-mortrex", "tyr-von-ryans",
+            "tyr-prime-foot", "tyr-warriors-ranged", "tyr-venomthropes",
+        ],
+    ),
+    (
+        "chaos_daemons_sprite_sheet_3x3_1798502670120.jpg",
+        3, 3, "green",
+        [
+            "daemon-fateskimmer", "daemon-changecaster", "daemon-fluxmaster",
+            "daemon-blue-scribes", "daemon-hellflayers", "daemon-tormentbringer",
+            "daemon-tranceweaver", "daemon-exalted-flamer", "daemon-karanak",
+        ],
+    ),
+    (
+        "wh40k_spritesheet_3x3_1798502672502.jpg",
+        3, 3, "magenta",
+        [
+            "daemon-poxbringer", "daemon-sloppity-bilepiper", "daemon-spoilpox-scrivener",
+            "daemon-rendmaster", "custodes-sentinel-guard", "custodes-aquilon-gauntlet",
+            "custodes-aquilon-talons", "custodes-wardens", "custodes-ares-gunship",
+        ],
+    ),
+    (
+        "custodes_sisters_sheet_3x3_1798502854858.jpg",
+        3, 3, "magenta",
+        [
+            "custodes-caladius-annihilator", "custodes-coronus", "custodes-pallas",
+            "custodes-gyrfalcon", "custodes-sc-jetbike", "custodes-knight-centura",
+            "custodes-vigilators", "custodes-witchseekers", "custodes-shield-captain",
+        ],
+    ),
+    (
+        "amber_epoch_custodes_admech_sheet_1798502852781.jpg",
+        3, 3, "magenta",
+        [
+            "custodes-sc-allarus", "custodes-venatari-lances", "admech-hastarii-exterm",
+            "admech-hastarii-fusil", "admech-vanguard", "admech-thulia-ghuld",
+            "admech-kataphron-dest", "admech-archaeopter-fusilave", "admech-archaeopter-transvector",
+        ],
+    ),
+    (
+        "admech_spritesheet_3x3_v2_1798502879525.jpg",
+        3, 3, "magenta",
+        [
+            "admech-fulgurite", "admech-datasmith", "admech-technoarcheologist",
+            "admech-dragoon-jezzail", "admech-dragoon-lance", "admech-skorpius-disint",
+            "admech-skorpius-dunerider", "admech-pteraxii-sky", "admech-pteraxii-steryl",
+        ],
+    ),
+    (
+        "grimdark_sprite_sheet_3x3_refined_1798502871116.jpg",
+        3, 3, "magenta",
+        [
+            "admech-sicarian-infilt", "admech-sulphurhounds", "am-cadian-hwt",
+            "am-cadian-recon", "am-rogal-dorn-cmd", "am-scout-sentinel",
+            "am-fob", "am-avenger", "am-castellan",
+        ],
+    ),
+    (
+        "astra_militarum_spritesheet_3x3_1798502846455.jpg",
+        3, 3, "magenta",
+        [
+            "am-commissar-graves-foot", "am-catachan-cmd", "am-krieg-cmd",
+            "am-catachan-hwt", "am-centaur", "am-hippogriff",
+            "am-commissar-graves-tank", "am-krieg-engineers", "am-krieg-hwt",
+        ],
+    ),
+    (
+        "grimdark_3x3_spritesheet_imperial_orks_v2_1798502867808.jpg",
+        3, 3, "magenta",
+        [
+            "am-tempestus-cmd", "am-taurox-prime", "ork-bannernob",
+            "ork-nazdreg", "ork-big-mek-mega", "ork-warboss-mega",
+            "ork-mek", "ork-dakkarig", "ork-bigboss",
+        ],
+    ),
+    (
+        "ork_spritesheet_batch2_3x3_1798502999923.jpg",
+        3, 3, "magenta",
+        [
+            "ork-zodgrod", "ork-gunwagon", "ork-warbuggy",
+            "ork-beastboss-squig", "ork-big-mek", "ork-blitza-bommer",
+            "ork-burna-bommer", "ork-wazbom-blastajet", "ork-red-gobbo-squigmobile",
+        ],
+    ),
+    (
+        "ork_necron_sprite_sheet_3x3_1798503003047.jpg",
+        3, 3, "magenta",
+        [
+            "ork-wartrakk", "ork-wazdakka", "ork-painboss",
+            "nec-macrocytes", "nec-tomb-crawlers", "nec-nekrosor-ammentar",
+            "nec-flayed-ones", "nec-skorpekh-lord", "nec-annihilation-barge",
+        ],
+    ),
+    (
+        "necron_spritesheet_3x3_1798503001447.jpg",
+        3, 3, "magenta",
+        [
+            "nec-reanimator", "nec-triarch-stalker", "nec-ophydian",
+            "nec-convergence", "nec-obelisk", "nec-tesseract-vault",
+            "nec-night-scythe", "nec-geomancer", "nec-psychomancer",
+        ],
+    ),
+    (
+        "warhammer_3x3_spritesheet_1798502997447.jpg",
+        3, 3, "magenta",
+        [
+            "nec-lokhust-dest", "nec-lokhust-lord", "nec-tomb-blades",
+            "nec-lychguard", "nec-overlord-shroud", "nec-royal-warden",
+            "nec-praetorians", "sm-company-heroes", "sm-damned-legion",
+        ],
+    ),
+    (
+        "space_marine_3x3_spritesheet_v3_1798503094101.jpg",
+        3, 3, "magenta",
+        [
+            "sm-wardens-ultramar", "sm-eradicator-hb", "sm-invictor",
+            "sm-aethon-shaan", "sm-heavy-intercessor", "sm-bladeguard-ancient",
+            "sm-caanok-var", "sm-apothecary-biologis", "sm-vanguard-vets",
+        ],
+    ),
+    (
+        "ultramarines_characters_sheet_3x3_1798503000917.jpg",
+        3, 3, "magenta",
+        [
+            "sm-cato-sicarius", "sm-captain-bike", "sm-chaplain-jump",
+            "sm-judiciar", "sm-incursors", "sm-infiltrators",
+            "sm-feirros", "sm-librarian-phobos", "sm-librarian-term",
+        ],
+    ),
+    (
+        "amber_epoch_spritesheet_3x3_1798503032618.jpg",
+        3, 3, "magenta",
+        [
+            "sm-lieutenant-phobos", "sm-lieutenant-combi", "sm-suboden-khan",
+            "ael-war-walker", "ael-wraithblades", "ael-kharseth",
+            "ael-prince-yriel", "ael-storm-guardians", "ael-visarch",
+        ],
+    ),
+    (
+        "aeldari_heroes_exodites_corsairs_3x3_v2_1798503065971.jpg",
+        3, 3, "magenta",
+        [
+            "ael-asurmen", "ael-autarch-wayleaper", "ael-skyreavers",
+            "ael-clanblade", "ael-dragon-knights", "ael-leystalker",
+            "ael-stonesinger", "ael-voidreavers", "ael-hemlock",
+        ],
+    ),
+    (
+        "aeldari_spritesheet_3x3_refined_1798503068400.jpg",
+        3, 3, "magenta",
+        [
+            "ael-shadow-weaver", "ael-vibro-cannon", "ael-starfangs",
+            "ael-vyper", "ael-spiritseer", "ael-warlock",
+            "ael-warlock-conclave", "ael-warlock-skyrunner", "ael-lhykhis",
+        ],
+    ),
+    (
+        "aeldari_harlequins_spritesheet_batch2_1798503057602.jpg",
+        2, 3, "green",
+        [
+            "ael-phantom-titan", "ael-revenant-titan", "ael-wraithknight-glaive",
+            "ael-voidweaver", "ael-troupe-master", None,
+        ],
+    ),
 ]
 
 
@@ -580,11 +886,11 @@ def extract_units_from_sheet(rgba, rows, cols, expected_count):
             "area": m["area"],
         })
 
-    # Sort by cy into `rows` bands of `cols` units each, then sort each row by cx
+    # Sort by cy into `rows` bands of up to `cols` units each, then sort each row by cx
     items.sort(key=lambda it: it["cy"])
     ordered = []
     for r in range(rows):
-        row_items = items[r * cols:(r + 1) * cols]
+        row_items = items[r * cols:min(len(items), (r + 1) * cols)]
         row_items.sort(key=lambda it: it["cx"])
         ordered.extend(row_items)
 
@@ -689,20 +995,26 @@ def main():
         print(f"Processing {os.path.basename(sheet_path)} ({rows}x{cols}, key={key_color})...")
         img = Image.open(sheet_path).convert("RGB")
         rgba = chroma_key_sheet(img, key_color)
-        units = extract_units_from_sheet(rgba, rows, cols, rows * cols)
+        active_ids = [uid for uid in slot_ids if uid is not None]
+        units = extract_units_from_sheet(rgba, rows, cols, len(active_ids))
 
-        for slot_idx, unit_id in enumerate(slot_ids):
-            if unit_id is None:
-                continue
+        for slot_idx, unit_id in enumerate(active_ids):
             item = units[slot_idx]
             sprite = normalize_sprite(rgba, item["mask"], item["bbox"], target_h=256)
             out_path = os.path.join(OUT_DIR, f"{unit_id}.png")
             sprite.save(out_path, "PNG", optimize=True)
             saved.append((unit_id, out_path))
-            print(f"  [{len(saved):02d}] {unit_id}.png  size={sprite.size}")
+            print(f"  [{len(saved):03d}] {unit_id}.png  size={sprite.size}")
 
-    qa_path = os.path.join(ARTIFACT_DIR, "scratch", "sprites_20_22_check.png") if only_last > 0 else CONTACT_PATH
-    build_contact_sheet(saved, qa_path)
+    if only_last > 0 and len(saved) > 81:
+        page_size = 81
+        for p_idx in range(0, len(saved), page_size):
+            chunk = saved[p_idx:p_idx + page_size]
+            qa_path = os.path.join(ARTIFACT_DIR, "scratch", f"qa_v5_page{p_idx // page_size + 1}.png")
+            build_contact_sheet(chunk, qa_path)
+    else:
+        qa_path = os.path.join(ARTIFACT_DIR, "scratch", "sprites_20_22_check.png") if only_last > 0 else CONTACT_PATH
+        build_contact_sheet(saved, qa_path)
     print(f"\nSUCCESS: Generated {len(saved)} HD-2D transparent PNG sprites in {OUT_DIR}")
 
 
