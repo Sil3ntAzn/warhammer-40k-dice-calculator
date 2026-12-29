@@ -1,0 +1,57 @@
+name: CI — Automated Rules Engine, Data & PWA Integrity Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Syntax-check all JS modules & Service Worker
+        run: |
+          node --check sw.js
+          for f in engine/*.js ui/*.js data/*.js; do
+            node --check "$f"
+          done
+
+      - name: Audit Service Worker precache vs index.html assets
+        run: |
+          node -e "
+            const fs = require('fs');
+            const html = fs.readFileSync('index.html', 'utf8');
+            const sw = fs.readFileSync('sw.js', 'utf8');
+            const htmlAssets = [...new Set([...html.matchAll(/(?:src|href)=\"([^\"?#]+)(?:\\?[^\"]*)?\"/g)]
+              .map(m => m[1])
+              .filter(p => !p.startsWith('http') && !p.startsWith('data:') && !p.startsWith('#') && !p.startsWith('mailto:'))
+              .map(p => p.replace(/^\\.\\//, '')))];
+            const swMatch = sw.match(/const\\s+CORE_ASSETS\\s*=\\s*\\[([\\s\\S]*?)\\];/);
+            if (!swMatch) throw new Error('CORE_ASSETS not found in sw.js');
+            const swAssets = [...swMatch[1].matchAll(/['\"]([^'\"]+)['\"]/g)].map(m => m[1].replace(/^\\.\\//, '').split('?')[0]);
+            const missingInSw = htmlAssets.filter(a => !swAssets.includes(a));
+            const missingOnDisk = swAssets.filter(a => a && a !== '/' && !fs.existsSync(a));
+            if (missingInSw.length) throw new Error('Assets missing from sw.js CORE_ASSETS: ' + missingInSw.join(', '));
+            if (missingOnDisk.length) throw new Error('Assets in sw.js missing on disk: ' + missingOnDisk.join(', '));
+            const versions = [...new Set([...html.matchAll(/\\?v=([0-9.a-zA-Z_-]+)/g)].map(m => m[1]))];
+            if (versions.length !== 1) throw new Error('Mismatched ?v= asset query versions in index.html: ' + versions.join(', '));
+            console.log('SW & HTML asset audit OK (' + htmlAssets.length + ' assets, version ' + versions[0] + ')');
+          "
+
+      - name: Run full 11th Edition automated test suite
+        run: node tests/engine.test.mjs

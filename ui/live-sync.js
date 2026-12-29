@@ -391,6 +391,8 @@
 
       this.onStatus = o.onStatus || (() => {});
       this.onRemoteState = o.onRemoteState || (() => {});
+      this.onRemoteMapState = o.onRemoteMapState || (() => {});
+      this.onRemoteDiceRoll = o.onRemoteDiceRoll || (() => {});
       this.onPeerChange = o.onPeerChange || (() => {});
       this.onSecretEvent = o.onSecretEvent || (() => {});
       this.onSyncRequest = o.onSyncRequest || (() => {});
@@ -596,6 +598,16 @@
     sendSecretReset() {
       if (this.destroyed || this.role === 'spectator') return;
       this._sendRaw({ type: 'secret_reset' });
+    }
+
+    broadcastMapState(mapState) {
+      if (this.destroyed || this.role === 'spectator' || !mapState) return;
+      this._sendRaw({ type: 'map_state', map: mapState });
+    }
+
+    broadcastDiceRoll(rollSummary) {
+      if (this.destroyed || this.role === 'spectator' || !rollSummary) return;
+      this._sendRaw({ type: 'dice_roll', roll: rollSummary });
     }
 
     // ---- Internal Signaling & Multi-Transport Plumbings ----
@@ -1117,6 +1129,28 @@
         case 'secret_reset':
           if (msg.senderRole === 'spectator') return;
           this.onSecretEvent(msg);
+          break;
+
+        case 'map_state':
+          if (msg.senderRole === 'spectator' || !msg.map) return;
+          this.onRemoteMapState({
+            map: msg.map,
+            senderId: msg.senderId,
+            senderRole: msg.senderRole,
+            senderName: msg.senderName,
+            via
+          });
+          break;
+
+        case 'dice_roll':
+          if (msg.senderRole === 'spectator' || !msg.roll) return;
+          this.onRemoteDiceRoll({
+            roll: msg.roll,
+            senderId: msg.senderId,
+            senderRole: msg.senderRole,
+            senderName: msg.senderName,
+            via
+          });
           break;
 
         case 'rtc_offer':

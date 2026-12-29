@@ -279,7 +279,9 @@
       this.container = opts.container;
       this.getArmyWeapons = opts.getArmyWeapons || (() => []);
       this.onSpendCp = typeof opts.onSpendCp === 'function' ? opts.onSpendCp : null;
+      this.onRollBroadcast = typeof opts.onRollBroadcast === 'function' ? opts.onRollBroadcast : null;
       this.onToast = opts.onToast || (() => {});
+      this.remoteRolls = [];
       this.syncCpWithScoreboard = Boolean(this.onSpendCp);
       this.cfg = {
         label: 'Custom Volley',
@@ -309,6 +311,33 @@
       this.cpSpent = 0;
       this.sessionSlain = 0;
       this._bindEvents();
+      this.render();
+    }
+
+    _emitRoll(stepLabel, summaryText) {
+      if (typeof this.onRollBroadcast !== 'function') return;
+      try {
+        this.onRollBroadcast({
+          label: this.cfg.label || 'Custom Volley',
+          step: stepLabel,
+          summary: summaryText,
+          ts: Date.now()
+        });
+      } catch { /* ignore */ }
+    }
+
+    applyRemoteRoll(payload) {
+      if (!payload || !payload.roll) return;
+      const r = payload.roll;
+      const entry = {
+        who: payload.senderName || 'Opponent',
+        label: String(r.label || 'Volley').slice(0, 36),
+        step: String(r.step || 'Roll'),
+        summary: String(r.summary || ''),
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      };
+      this.remoteRolls.unshift(entry);
+      if (this.remoteRolls.length > 5) this.remoteRolls.length = 5;
       this.render();
     }
 
@@ -385,6 +414,7 @@
           this.woundRes = null;
           this.saveRes = null;
           this._playSfx(this.hitRes.dice.length);
+          this._emitRoll('Hits', `${this.hitRes.totalHits}/${this.hitRes.dice.length} Hits (need ${this.cfg.torrent ? 'Auto' : `${this.hitRes.target}+`})`);
           this.render();
           return;
         }
@@ -393,6 +423,7 @@
           this.woundRes = rollWoundStep(this.hitRes.normalHits, this.hitRes.autoWounds, this.cfg);
           this.saveRes = null;
           this._playSfx(this.hitRes.normalHits);
+          this._emitRoll('Wounds', `${this.woundRes.totalWounds} Wounds${this.woundRes.devWounds ? ` (${this.woundRes.devWounds} Dev)` : ''} (need ${this.woundRes.target}+)`);
           this.render();
           return;
         }
@@ -403,6 +434,7 @@
           this.saveRes = rollSaveStep(this.woundRes.normalWounds, this.woundRes.devWounds, this.cfg);
           this.sessionSlain = Math.max(0, this.sessionSlain - prevSlain + this.saveRes.modelsSlain);
           this._playSfx(this.woundRes.normalWounds);
+          this._emitRoll('Saves', `${this.saveRes.unsavedHits} Unsaved → ${this.saveRes.totalDamage} Dmg · ${this.saveRes.modelsSlain} Slain`);
           this.render();
           return;
         }
@@ -412,6 +444,7 @@
           this.saveRes = rollSaveStep(this.woundRes.normalWounds, this.woundRes.devWounds, this.cfg);
           this.sessionSlain += this.saveRes.modelsSlain;
           this._playSfx(this.hitRes.dice.length, true);
+          this._emitRoll('Full Volley', `${this.hitRes.totalHits}H → ${this.woundRes.totalWounds}W → ${this.saveRes.totalDamage} Dmg (${this.saveRes.modelsSlain} Slain)`);
           this.render();
           return;
         }
@@ -450,6 +483,7 @@
           }
           this.cpSpent += 1;
           this._playSfx(2);
+          this._emitRoll('Command Re-roll', `1 CP Re-roll (${st})${this.saveRes ? ` → ${this.saveRes.totalDamage} Dmg (${this.saveRes.modelsSlain} Slain)` : ''}`);
           this.render();
           this.onToast(this.syncCpWithScoreboard && this.onSpendCp
             ? '🎲 Spent 1 CP Command Re-roll (deducted from Live Scoreboard)!'
@@ -498,6 +532,13 @@
               <button type="button" id="btnFrClear" class="btn btn-xs">↺ Clear</button>
             </div>
           </div>
+
+          ${this.remoteRolls.length ? `
+            <div class="fr-remote-feed">
+              <strong>📡 Live Opponent Dice Feed:</strong>
+              ${this.remoteRolls.map((rr) => `<div class="fr-remote-row"><span><strong>${esc(rr.who)}</strong> (${esc(rr.label)} · ${esc(rr.step)}):</span> <strong style="color:var(--primary);">${esc(rr.summary)}</strong> <span style="color:var(--muted);font-size:10.5px;">${esc(rr.time)}</span></div>`).join('')}
+            </div>
+          ` : ''}
 
           ${presets.length ? `
             <div class="fr-preset-row">

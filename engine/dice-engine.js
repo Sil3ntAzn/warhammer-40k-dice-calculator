@@ -5900,6 +5900,198 @@
   }
 
   // =========================================================================
+  // 13B. REVERSE DURABILITY / SURVIVAL MATRIX (1 DEFENDER VS 12 META THREATS)
+  // =========================================================================
+  const DEFENSIVE_THREATS = [
+    {
+      id: 'threat-horde-shoot', code: 'HORDE', label: '20× Lasgun / Shoota Horde',
+      subtitle: '40A · BS4+ · S3 · AP0 · D1', phase: 'shooting', faction: 'Astra Militarum', pts: 130, models: 20, testUnitId: 'am-cadian-shock-troops',
+      keywords: ['INFANTRY', 'BATTLELINE'], abilities: [],
+      weapons: [{ id: 'th-las', name: 'Massed Lasfire', phase: 'shooting', range: '24"', A: '2', skill: 4, S: 3, AP: 0, D: '1', count: 20, active: true, abilities: [] }]
+    },
+    {
+      id: 'threat-bolter', code: 'BOLTER', label: '10× Intercessors (Bolters)',
+      subtitle: '20A · BS3+ · S4 · AP-1 · D1', phase: 'shooting', faction: 'Space Marines', pts: 160, models: 10, testUnitId: 'sm-intercessor-squad',
+      keywords: ['INFANTRY', 'BATTLELINE'], abilities: [],
+      weapons: [{ id: 'th-br', name: 'Bolt Rifle Volley', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 4, AP: -1, D: '1', count: 10, active: true, abilities: [{ id: 'ASSAULT' }] }]
+    },
+    {
+      id: 'threat-torrent', code: 'FLAMER', label: '10× Infernus Flamer Overwatch',
+      subtitle: '10D6 · Torrent · S5 · AP0 · D1 [IC]', phase: 'shooting', faction: 'Space Marines', pts: 180, models: 10, testUnitId: 'space--infernus-squad',
+      keywords: ['INFANTRY'], abilities: [],
+      weapons: [{ id: 'th-flm', name: 'Pyreblasters', phase: 'shooting', range: '12"', A: 'D6', skill: null, S: 5, AP: 0, D: '1', count: 10, active: true, abilities: [{ id: 'TORRENT' }, { id: 'IGNORES COVER' }] }]
+    },
+    {
+      id: 'threat-indirect', code: 'ARTY', label: 'Artillery / Indirect Barrage',
+      subtitle: '2D6+6 · BS4+ · S8 · AP-1 · D2 [BLAST, IND]', phase: 'shooting', faction: 'Astra Militarum', pts: 160, models: 1, testUnitId: 'am-basilisk',
+      keywords: ['VEHICLE'], abilities: [],
+      weapons: [{ id: 'th-art', name: 'Siege Earthshaker', phase: 'shooting', range: '120"', A: '2D6+6', skill: 4, S: 8, AP: -1, D: '2', count: 1, active: true, abilities: [{ id: 'BLAST', value: 1 }, { id: 'INDIRECT FIRE' }] }]
+    },
+    {
+      id: 'threat-plasma', code: 'PLASMA', label: '10× Hellblasters (Overcharge)',
+      subtitle: '20A · BS3+ · S8 · AP-3 · D2 [HAZ]', phase: 'shooting', faction: 'Space Marines', pts: 230, models: 10, testUnitId: 'sm-hellblasters',
+      keywords: ['INFANTRY'], abilities: [],
+      weapons: [{ id: 'th-pls', name: 'Plasma Incinerators', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 8, AP: -3, D: '2', count: 10, active: true, abilities: [{ id: 'HAZARDOUS' }] }]
+    },
+    {
+      id: 'threat-devwounds', code: 'DEV-W', label: '10× Sternguard Dev-Wounds Brick',
+      subtitle: '30A · BS3+ · S4 · AP-1 · D1 [DEV, RF1]', phase: 'shooting', faction: 'Space Marines', pts: 200, models: 10, testUnitId: 'space--sternguard-veteran-squad',
+      keywords: ['INFANTRY'], abilities: [],
+      weapons: [{ id: 'th-stg', name: 'Sternguard Bolt Rifles', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 4, AP: -1, D: '1', count: 10, active: true, abilities: [{ id: 'DEVASTATING WOUNDS' }, { id: 'RAPID FIRE', value: 1 }] }]
+    },
+    {
+      id: 'threat-melta', code: 'MELTA', label: '6× Eradicators (Half-Range Melta)',
+      subtitle: '8A · BS3+ · S9 · AP-4 · D6 [MELTA 2]', phase: 'shooting', faction: 'Space Marines', pts: 200, models: 6, testUnitId: 'sm-eradicator-squad',
+      keywords: ['INFANTRY'], abilities: [],
+      weapons: [{ id: 'th-mlt', name: 'Melta Rifles & Multi-Melta', phase: 'shooting', range: '18"', A: '8', skill: 3, S: 9, AP: -4, D: 'D6', count: 1, active: true, abilities: [{ id: 'MELTA', value: 2 }] }]
+    },
+    {
+      id: 'threat-lascannon', code: 'AT-LAS', label: 'Heavy Anti-Tank Lascannons',
+      subtitle: '4A · BS3+ · S12 · AP-3 · D6+1 [TWIN]', phase: 'shooting', faction: 'Space Marines', pts: 150, models: 1, testUnitId: 'sm-ballistus-dreadnought',
+      keywords: ['VEHICLE', 'WALKER'], abilities: [],
+      weapons: [{ id: 'th-las2', name: 'Godhammer Lascannons', phase: 'shooting', range: '48"', A: '4', skill: 3, S: 12, AP: -3, D: 'D6+1', count: 1, active: true, abilities: [{ id: 'TWIN-LINKED' }] }]
+    },
+    {
+      id: 'threat-haywire', code: 'HAYWIRE', label: 'Anti-Vehicle Haywire Volley',
+      subtitle: '12A · BS3+ · S4 · AP-1 · D3 [ANTI-VEH 4+, DEV]', phase: 'shooting', faction: 'Drukhari', pts: 140, models: 5, testUnitId: 'dru-scourges',
+      keywords: ['INFANTRY'], abilities: [],
+      weapons: [{ id: 'th-hay', name: 'Haywire Blasters', phase: 'shooting', range: '24"', A: '12', skill: 3, S: 4, AP: -1, D: '3', count: 1, active: true, abilities: [{ id: 'ANTI', keyword: 'VEHICLE', value: 4 }, { id: 'DEVASTATING WOUNDS' }] }]
+    },
+    {
+      id: 'threat-sniper', code: 'SNIPER', label: 'Precision Character Snipers',
+      subtitle: '4A · BS2+ · S7 · AP-2 · D3 [PREC, DEV]', phase: 'shooting', faction: 'Space Marines', pts: 140, models: 3, testUnitId: 'space--eliminator-squad',
+      keywords: ['INFANTRY'], abilities: [],
+      weapons: [{ id: 'th-snp', name: 'Executioner Sniper Rifles', phase: 'shooting', range: '36"', A: '4', skill: 2, S: 7, AP: -2, D: '3', count: 1, active: true, abilities: [{ id: 'PRECISION' }, { id: 'DEVASTATING WOUNDS' }] }]
+    },
+    {
+      id: 'threat-melee-elite', code: 'MELEE', label: '5× Elite Custodes Charge',
+      subtitle: '25A · WS2+ · S7 · AP-2 · D2 [SUST 1]', phase: 'fighting', faction: 'Adeptus Custodes', pts: 225, models: 5, testUnitId: 'custodes-guard',
+      keywords: ['INFANTRY'], abilities: [],
+      weapons: [{ id: 'th-spr', name: 'Guardian Spears', phase: 'fighting', range: 'Melee', A: '5', skill: 2, S: 7, AP: -2, D: '2', count: 5, active: true, abilities: [{ id: 'SUSTAINED HITS', value: 1 }] }]
+    },
+    {
+      id: 'threat-primarch', code: 'PRIMARCH', label: 'Primarch / Angron Melee Blender',
+      subtitle: '8A · WS2+ · S16 · AP-4 · D6+2 [SUST 1]', phase: 'fighting', faction: 'World Eaters', pts: 415, models: 1, testUnitId: 'we-angron',
+      keywords: ['MONSTER', 'CHARACTER', 'EPIC HERO'], abilities: [],
+      weapons: [{ id: 'th-ang', name: 'Samni\'arius & Spinegrinder', phase: 'fighting', range: 'Melee', A: '8', skill: 2, S: 16, AP: -4, D: 'D6+2', count: 1, active: true, abilities: [{ id: 'SUSTAINED HITS', value: 1 }] }]
+    }
+  ];
+
+  function runDurabilityMatrix(config) {
+    const {
+      defender,
+      defenderOptions = {},
+      trials = 1600,
+      seed = 41500
+    } = config || {};
+    if (!defender) return { defenderPts: 0, startModels: 1, totalHp: 1, startOc: 0, avgSurvivalProb: 0, threatsWiping: 0, rows: [] };
+    const startModels = Math.max(1, Math.min(30, Number(defenderOptions.models || defender.models) || 1));
+    const perW = Math.max(1, Number(defender.stats && defender.stats.W) || 1);
+    const perOc = Math.max(0, Number(defender.stats && defender.stats.OC) || 0);
+    const totalHp = startModels * perW;
+    const startOc = startModels * perOc;
+    const defPts = Math.max(1, Number(defender.pts) || 100);
+
+    const rows = DEFENSIVE_THREATS.map((threat, idx) => {
+      const simMode = threat.phase === 'fighting' ? 'fighting' : 'shooting';
+      const atkOpts = {
+        withinHalfRange: threat.id === 'threat-melta' || threat.id === 'threat-devwounds',
+        charged: simMode === 'fighting',
+        indirectFire: threat.id === 'threat-indirect',
+        indirectSpotted: threat.id === 'threat-indirect'
+      };
+      const baseDefOpts = { ...defenderOptions, models: startModels };
+      const sim = simulateCombat({
+        attacker: threat,
+        defender,
+        mode: simMode,
+        options: { attacker: atkOpts, defender: baseDefOpts, charge: { enabled: false, distance: 7, reroll: false } },
+        trials,
+        seed: seed + idx * 149
+      });
+      const meanDmg = Number(sim && sim.summary && sim.summary.meanDmg) || 0;
+      const meanSlain = Number(sim && sim.summary && sim.summary.meanSlain) || 0;
+      const wipeProb = Number(sim && sim.summary && sim.summary.wipeProb) || 0;
+      const survivalProb = Math.max(0, 1 - wipeProb);
+      const survModels = Math.max(0, startModels - meanSlain);
+      const remOc = survModels * perOc;
+      const dmgPct = Math.min(100, (meanDmg / Math.max(1, totalHp)) * 100);
+      const ptsLost = startModels > 1 ? (meanSlain / startModels) * defPts : (dmgPct / 100) * defPts;
+
+      // Recommend best defensive 1-CP lever not already active on the defender
+      const levers = [];
+      if (simMode === 'shooting' && !baseDefOpts.inCover && !baseDefOpts.stealth) {
+        levers.push({ label: 'Cover (BS -1)', patch: { inCover: true } });
+      }
+      if (simMode === 'shooting' && !baseDefOpts.stealth) {
+        levers.push({ label: 'Smokescreen (Stealth)', patch: { stealth: true } });
+      }
+      if (!baseDefOpts.armorOfContempt) {
+        levers.push({ label: 'AoC (-1 AP)', patch: { armorOfContempt: true } });
+      }
+      if (!baseDefOpts.fnp || Number(baseDefOpts.fnp) > 5) {
+        levers.push({ label: '5+++ FNP', patch: { fnp: 5 } });
+      }
+      if (baseDefOpts.damageMod !== 'minus1' && baseDefOpts.damageMod !== 'half') {
+        levers.push({ label: '-1 Damage', patch: { damageMod: 'minus1' } });
+      }
+
+      let bestStrat = { label: 'Already Maxed', ptsSaved: 0, dmgSaved: 0 };
+      if (meanDmg > 0.25 && levers.length) {
+        for (let li = 0; li < levers.length; li++) {
+          const lv = levers[li];
+          const lvSim = simulateCombat({
+            attacker: threat,
+            defender,
+            mode: simMode,
+            options: { attacker: atkOpts, defender: { ...baseDefOpts, ...lv.patch }, charge: { enabled: false, distance: 7, reroll: false } },
+            trials: Math.min(700, trials),
+            seed: seed + idx * 149 // paired seed for low-variance delta!
+          });
+          const lvDmg = Number(lvSim && lvSim.summary && lvSim.summary.meanDmg) || 0;
+          const lvSlain = Number(lvSim && lvSim.summary && lvSim.summary.meanSlain) || 0;
+          const lvPtsLost = startModels > 1 ? (lvSlain / startModels) * defPts : (Math.min(1, lvDmg / Math.max(1, totalHp)) * defPts);
+          const ptsSaved = Math.max(0, ptsLost - lvPtsLost);
+          const dmgSaved = Math.max(0, meanDmg - lvDmg);
+          if (ptsSaved > bestStrat.ptsSaved + 0.4) {
+            bestStrat = { label: lv.label, ptsSaved, dmgSaved };
+          }
+        }
+      }
+
+      return {
+        threat,
+        simMode,
+        totalHp,
+        meanDmg,
+        meanSlain,
+        survModels,
+        remOc,
+        wipeProb,
+        survivalProb,
+        dmgPct,
+        ptsLost,
+        threatEff: ptsLost / Math.max(1, threat.pts),
+        bestStrat
+      };
+    });
+
+    const avgSurvivalProb = rows.reduce((s, r) => s + r.survivalProb, 0) / Math.max(1, rows.length);
+    const threatsWiping = rows.filter((r) => r.wipeProb >= 0.5).length;
+    const avgRemOc = rows.reduce((s, r) => s + r.remOc, 0) / Math.max(1, rows.length);
+    return {
+      defenderPts: defPts,
+      startModels,
+      totalHp,
+      startOc,
+      avgSurvivalProb,
+      avgRemOc,
+      threatsWiping,
+      rows
+    };
+  }
+
+  // =========================================================================
   // 14. FOCUS FIRE (MULTI-UNIT COMBINED VOLLEY INTO ONE TARGET)
   // =========================================================================
   function simulateFocusFire(config) {
@@ -7389,6 +7581,8 @@
     getBetweenRoundRegenInfo,
     BENCHMARK_TARGETS,
     runTargetBenchmark,
+    DEFENSIVE_THREATS,
+    runDurabilityMatrix,
     simulateFocusFire,
     computeChargeOddsTable,
     auditArmyRoster,

@@ -1759,6 +1759,153 @@
     `;
   }
 
+  /**
+   * Builds crisp 2×2 print-ready Physical Unit Datasheet Cards (PDF / Home Printer with Cut-Lines)
+   * reflecting the army's exact Battle Forge custom wargear, attached Leaders, Enhancements & MFM v1.7 pts!
+   */
+  function buildPrintableDatasheetCardsHTML(army, catalogById, codex, opts) {
+    const o = opts || {};
+    const inkSaver = Boolean(o.inkSaver);
+    const v = validateArmy(army, catalogById, codex);
+    const allEnh = getAllSelectedEnhancements(v.detachments);
+    const copyIdxMap = buildEntryCopyIndexMap(army, catalogById);
+    const M = (typeof window !== 'undefined' && window.W40K_MODELS) ? window.W40K_MODELS : null;
+    const D = (typeof window !== 'undefined' && window.W40K_DATASHEETS) ? window.W40K_DATASHEETS : null;
+
+    const getFacCol = (fac) => (D && D.FACTION_META && D.FACTION_META[fac] && D.FACTION_META[fac].color) || '#b45309';
+    const getSpriteSrc = (u) => {
+      if (!u) return '';
+      if (u.customPhotoUrl) return u.customPhotoUrl;
+      if (M && typeof M.getSpriteUrl === 'function') return M.getSpriteUrl(u.modelKey) || '';
+      return '';
+    };
+
+    const truncClean = (txt, maxLen) => {
+      const s = String(txt || '').replace(/\s+/g, ' ').trim();
+      if (s.length <= maxLen) return s;
+      const cut = s.slice(0, maxLen);
+      const sp = cut.lastIndexOf(' ');
+      return `${(sp > maxLen * 0.65 ? cut.slice(0, sp) : cut).replace(/[.,;:\-–—]+$/, '')}…`;
+    };
+
+    const fmtAbList = (abs) => (abs || []).map((a) => {
+      if (!a) return '';
+      if (a.value != null && a.keyword) return `[${a.id}-${a.keyword} ${a.value}+]`;
+      if (a.value != null) return `[${a.id} ${a.value}]`;
+      if (a.keyword) return `[${a.id} ${a.keyword}]`;
+      return `[${a.id}]`;
+    }).filter(Boolean).join(' ');
+
+    const cardsHtml = (army.entries || []).map((e) => {
+      const u = catalogById.get(e.unitId);
+      if (!u) return '';
+      const cfg = buildConfiguredUnitForEntry(e, u, codex);
+      const du = cfg.unit || u;
+      const pInfo = computeEntryPricingDetails(e, u, codex, v.detachments, { copyIndex: copyIdxMap.get(e.entryId) || 1, armyFaction: army.faction });
+      const enh = e.enhancementId ? allEnh.find((x) => x.id === e.enhancementId) : null;
+      const bgE = e.attachedToEntryId ? (army.entries || []).find((x) => x.entryId === e.attachedToEntryId) : null;
+      const bgU = bgE && catalogById.get(bgE.unitId);
+      const attachedLeaders = (army.entries || [])
+        .filter((x) => x.attachedToEntryId === e.entryId)
+        .map((x) => catalogById.get(x.unitId))
+        .filter(Boolean);
+      const trE = e.embarkedInEntryId ? (army.entries || []).find((x) => x.entryId === e.embarkedInEntryId) : null;
+      const trU = trE && catalogById.get(trE.unitId);
+
+      const st = du.stats || {};
+      const spr = getSpriteSrc(du);
+      const facCol = getFacCol(u.faction);
+      const rangedW = (du.weapons || []).filter((w) => w.active && w.count > 0 && w.phase === 'shooting');
+      const meleeW = (du.weapons || []).filter((w) => w.active && w.count > 0 && w.phase === 'fighting');
+      const coreAbs = (du.coreAbilities || []).map((a) => (typeof a === 'string' ? a : (a.name || ''))).filter(Boolean);
+      const facAbs = (du.factionAbilities || []).map((a) => (typeof a === 'string' ? a : (a.name || ''))).filter(Boolean);
+      const unitAbs = (du.abilities || []).filter((a) => a && !a.isArmyRule && a.name).slice(0, 4);
+      const kws = (du.keywords || []).slice(0, 12);
+
+      const renderWTable = (title, list) => {
+        if (!list.length) return '';
+        return `
+          <div class="dc-sec-bar">${title}</div>
+          <table class="dc-wtable">
+            <thead><tr><th>Weapon</th><th>Qty</th><th>Rng</th><th>A</th><th>Skill</th><th>S</th><th>AP</th><th>D</th></tr></thead>
+            <tbody>
+              ${list.map((w) => {
+                const abStr = fmtAbList(w.abilities);
+                return `
+                  <tr>
+                    <td><strong>${esc(w.name)}</strong>${abStr ? `<div class="dc-wab">${esc(abStr)}</div>` : ''}</td>
+                    <td>${w.count}×</td>
+                    <td>${esc(w.range || (w.phase === 'fighting' ? 'Melee' : '24"'))}</td>
+                    <td>${esc(String(w.A))}</td>
+                    <td>${w.skill ? `${w.skill}+` : 'N/A'}</td>
+                    <td>${w.S}</td>
+                    <td>${w.AP}</td>
+                    <td>${esc(String(w.D))}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        `;
+      };
+
+      const tags = [
+        e.isWarlord ? '👑 WARLORD' : '',
+        enh ? `★ ${enh.name} (+${enh.pts}pts)` : '',
+        bgU ? `Leading: ${bgU.name}` : '',
+        attachedLeaders.length ? `Led by: ${attachedLeaders.map((l) => l.name).join(' + ')}` : '',
+        trU ? `Embarked: ${trU.name}` : ''
+      ].filter(Boolean);
+
+      return `
+        <article class="dc-card ${inkSaver ? 'dc-ink-saver' : ''}" style="--dc-accent:${esc(facCol)};">
+          <header class="dc-head">
+            ${spr ? `<img class="dc-sprite" src="${esc(spr)}" alt="" />` : ''}
+            <div class="dc-head-main">
+              <div class="dc-name">${esc(u.name)}</div>
+              <div class="dc-sub">${esc(u.faction)} · ${e.models} model${e.models > 1 ? 's' : ''} · <strong>${pInfo.pts} pts</strong></div>
+              ${tags.length ? `<div class="dc-tags">${tags.map((t) => `<span class="dc-tag">${esc(t)}</span>`).join('')}</div>` : ''}
+            </div>
+          </header>
+          <div class="dc-stat-bar">
+            <div><span>M</span><strong>${esc(st.M || '6"')}</strong></div>
+            <div><span>T</span><strong>${st.T || 4}</strong></div>
+            <div><span>Sv</span><strong>${st.Sv || 3}+</strong></div>
+            ${st.Inv ? `<div class="dc-inv"><span>Inv</span><strong>${st.Inv}++</strong></div>` : ''}
+            <div><span>W</span><strong>${st.W || 1}</strong></div>
+            <div><span>Ld</span><strong>${esc(st.Ld || '6+')}</strong></div>
+            <div><span>OC</span><strong>${st.OC != null ? st.OC : 1}</strong></div>
+          </div>
+          <div class="dc-body">
+            ${renderWTable('RANGED WEAPONS', rangedW)}
+            ${renderWTable('MELEE WEAPONS', meleeW)}
+            ${(coreAbs.length || facAbs.length || unitAbs.length || enh) ? `
+              <div class="dc-abs">
+                ${coreAbs.length ? `<div><b>Core:</b> ${esc(coreAbs.join(', '))}</div>` : ''}
+                ${facAbs.length ? `<div><b>Faction:</b> ${esc(facAbs.join(', '))}</div>` : ''}
+                ${enh ? `<div><b>★ ${esc(enh.name)}:</b> ${esc(truncClean(enh.summary || enh.description || '', 210))}</div>` : ''}
+                ${unitAbs.map((a) => `<div><b>${esc(a.name)}:</b> ${esc(truncClean(a.summary || a.description || '', 190))}</div>`).join('')}
+              </div>
+            ` : ''}
+          </div>
+          <footer class="dc-foot">
+            <span><b>KEYWORDS:</b> ${esc(kws.join(', '))}</span>
+          </footer>
+        </article>
+      `;
+    }).filter(Boolean).join('');
+
+    return `
+      <div class="dc-sheet ${inkSaver ? 'dc-ink-saver' : ''}">
+        <div class="dc-sheet-banner">
+          <strong>🃏 ${esc(army.name || 'Untitled Army')} — 11th Ed Unit Datasheet Cards (${(army.entries || []).length} Cards · ${v.totalPts.toLocaleString()} pts)</strong>
+          <span>Cut along dashed borders · Fits standard tabletop reference sleeves</span>
+        </div>
+        <div class="dc-grid">${cardsHtml}</div>
+      </div>
+    `;
+  }
+
   // =========================================================================
   // ARMY IMPORT / EXPORT (JSON, MULTI-ARMY BACKUP, 40K APP TEXT & SHARE LINKS)
   // =========================================================================
@@ -3793,6 +3940,14 @@
           if (uA && uB) {
             this.onLaunchMatchupDuel(uA, myM, uB, enM);
           }
+          return;
+        }
+        if (e.target.closest('#btnBfPrintCards')) {
+          if (!army.entries.length) {
+            this.onToast('Add at least one unit to print Unit Datasheet Cards.');
+            return;
+          }
+          this._openDatasheetCardsPreviewModal(army, catMap);
           return;
         }
         if (e.target.closest('#btnBfPrintSheet')) {
@@ -6865,6 +7020,7 @@
                 <button type="button" id="btnBfGtDiff" class="btn btn-sm ${this.gtDiffOpen ? 'btn-primary' : ''}" title="Compare your roster side-by-side against any of the 226 Top-Finish GT Lists (Shared Core, Tech Picks &amp; Cost Gap)">🏆 vs GT List</button>
                 <button type="button" id="btnBfBriefing" class="btn btn-sm ${this.briefingOpen ? 'btn-primary' : ''}" title="Generate a Pre-Game Opponent Briefing &amp; Gotcha Card (Fights First, Lone Op, Infiltrators, Scouts, Overwatch &amp; Threat Ranges)">🤝 Briefing</button>
                 <button type="button" id="btnBfCrusadeToggle" class="btn btn-sm ${army.crusadeMode ? 'btn-primary' : ''}" title="Toggle Narrative Crusade Campaign Tracking (XP, Rank, Battle Honours, Battle Scars, Supply Limit &amp; Requisition Points)">📖 Crusade</button>
+                <button type="button" id="btnBfPrintCards" class="btn btn-sm" title="Preview &amp; print cut-out 11th Edition Unit Datasheet Cards (2×2 grid with HD-2D sprites, stats &amp; custom wargear)">🃏 Datasheet Cards</button>
                 <button type="button" id="btnBfPrintSheet" class="btn btn-sm" title="Print or Save PDF of a clean 1-page Tabletop Game-Day Army &amp; Stratagem Cheat Sheet">🖨️ Print / PDF</button>
                 <button type="button" id="btnBfDeleteArmy" class="btn btn-sm bf-rm-btn" title="${this.armies.length > 1 ? 'Delete current army' : 'Clear all units'}">🗑</button>
               </div>
@@ -6945,6 +7101,71 @@
         </section>
       `;
     }
+
+    _openDatasheetCardsPreviewModal(army, catMap) {
+      if (typeof document === 'undefined') return;
+      let inkSaver = false;
+      let backdrop = document.getElementById('bfDatasheetCardsModal');
+      if (!backdrop) {
+        backdrop = document.createElement('div');
+        backdrop.id = 'bfDatasheetCardsModal';
+        backdrop.className = 'modal-backdrop';
+        backdrop.setAttribute('role', 'dialog');
+        backdrop.setAttribute('aria-modal', 'true');
+        backdrop.innerHTML = `
+          <div class="modal-panel" style="max-width:980px;width:96vw;">
+            <div class="modal-header">
+              <h3>🃏 Printable 11th Ed Unit Datasheet Cards (Cut-Out Deck)</h3>
+              <button type="button" class="btn btn-sm" data-close-dc="1">✕ Close</button>
+            </div>
+            <div class="modal-body" id="bfDatasheetCardsPreviewBody" style="max-height:72vh;overflow:auto;"></div>
+            <div class="modal-footer" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;">
+              <button type="button" class="toggle-chip" id="btnDcInkSaver"><span class="dot"></span> ⬜ Ink-Saver Light Headers</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm" data-close-dc="1">Cancel</button>
+                <button type="button" class="btn btn-sm btn-primary" id="btnDcPrintNow">🖨️ Print / Save PDF</button>
+              </div>
+            </div>
+          </div>
+        `;
+        backdrop.addEventListener('click', (ev) => {
+          if (ev.target === backdrop || ev.target.closest('[data-close-dc]')) {
+            backdrop.classList.remove('open');
+          }
+        });
+        document.body.appendChild(backdrop);
+      }
+      const bodyEl = backdrop.querySelector('#bfDatasheetCardsPreviewBody');
+      const btnInk = backdrop.querySelector('#btnDcInkSaver');
+      const btnPrint = backdrop.querySelector('#btnDcPrintNow');
+      const renderPreview = () => {
+        const html = buildPrintableDatasheetCardsHTML(army, catMap, this.CODEX, { inkSaver });
+        if (bodyEl) bodyEl.innerHTML = html;
+        if (btnInk) btnInk.classList.toggle('on', inkSaver);
+      };
+      renderPreview();
+      if (btnInk) {
+        btnInk.onclick = () => {
+          inkSaver = !inkSaver;
+          renderPreview();
+        };
+      }
+      if (btnPrint) {
+        btnPrint.onclick = () => {
+          let sheet = document.getElementById('bfPrintSheet');
+          if (!sheet) {
+            sheet = document.createElement('div');
+            sheet.id = 'bfPrintSheet';
+            sheet.className = 'bf-print-sheet';
+            document.body.appendChild(sheet);
+          }
+          sheet.innerHTML = buildPrintableDatasheetCardsHTML(army, catMap, this.CODEX, { inkSaver });
+          this.onToast(`🃏 Opening ${army.entries.length} Printable Unit Datasheet Cards (Print or Save as PDF)…`);
+          setTimeout(() => { if (typeof window.print === 'function') window.print(); }, 60);
+        };
+      }
+      backdrop.classList.add('open');
+    }
   }
 
   return {
@@ -6987,6 +7208,7 @@
     formatArmyExportText,
     formatArmyExportBcpWtc,
     buildPrintableArmySheetHTML,
+    buildPrintableDatasheetCardsHTML,
     exportArmyToJson,
     exportAllArmiesToJson,
     encodeArmyForShare,

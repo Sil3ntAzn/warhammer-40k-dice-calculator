@@ -1114,6 +1114,7 @@
     renderChart();
     renderLiveDiceTray();
     if (state.activeDeck === 'benchmark') renderTargetBenchmarkMatrix();
+    if (state.activeDeck === 'durability') renderDurabilityMatrix();
     if (state.activeDeck === 'focusfire') renderFocusFirePanel();
     if (state.activeDeck === 'splitfire') renderSplitFirePanel();
     if (state.activeDeck === 'alphastrike') renderAlphaStrikePanel();
@@ -1284,6 +1285,146 @@
           state.options.defender.armorOfContempt = state.benchmarkDefAoc;
           recomputeAndRender(true);
           showToast(`⚔️ Loaded ${m}× ${found.name} as Unit B for live battle!`);
+        }
+      });
+    });
+  }
+
+  function renderDurabilityMatrix() {
+    const root = document.getElementById('durabilityMatrixRoot');
+    if (!root || !ENGINE.runDurabilityMatrix) return;
+    if (!state.durabilitySide) state.durabilitySide = 'defender';
+    const isUnitA = state.durabilitySide === 'attacker';
+    const unit = isUnitA ? state.attacker : state.defender;
+    if (!unit) return;
+    const rawOpts = isUnitA ? (state.options.attacker || {}) : (state.options.defender || {});
+    const defOpts = {
+      ...rawOpts,
+      models: isUnitA ? (unit.models || 1) : (rawOpts.models || unit.models || 1)
+    };
+    const res = ENGINE.runDurabilityMatrix({
+      defender: unit,
+      defenderOptions: defOpts,
+      trials: 1400,
+      seed: 41500
+    });
+    const activeBuffs = [
+      defOpts.inCover ? 'Cover (BS -1)' : '',
+      defOpts.stealth ? 'Stealth' : '',
+      defOpts.armorOfContempt ? 'AoC (-1 AP)' : '',
+      defOpts.fnp ? `FNP ${defOpts.fnp}+` : '',
+      defOpts.damageMod === 'half' ? 'Half Dmg' : (defOpts.damageMod === 'minus1' ? '-1 Dmg' : '')
+    ].filter(Boolean);
+
+    root.innerHTML = `
+      <div class="bench-head">
+        <div class="bench-title-wrap">
+          <strong>🛡️ ${esc(res.startModels)}× ${esc(unit.name)} (${Math.round(res.defenderPts)} pts · ${res.totalHp} W · ${res.startOc} OC) vs 12 Competitive Meta Threats</strong>
+          <span>Includes attached Leaders, Enhancements, Detachment &amp; active defensive buffs${activeBuffs.length ? ` (${esc(activeBuffs.join(' · '))})` : ' (none active — see Best 1-CP Strat column)'}.</span>
+        </div>
+        <div class="bench-controls">
+          <div class="tab-strip">
+            <button type="button" class="tab-btn ${!isUnitA ? 'active' : ''}" data-dur-side="defender">🛡️ Test Unit B (${esc(state.defender ? state.defender.name.slice(0, 14) : 'Def')})</button>
+            <button type="button" class="tab-btn ${isUnitA ? 'active' : ''}" data-dur-side="attacker">⚔️ Test Unit A (${esc(state.attacker ? state.attacker.name.slice(0, 14) : 'Atk')})</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="ff-kpi-grid" style="margin:10px 0;">
+        <div class="ff-kpi">
+          <span class="ff-kpi-lbl">Avg Survival Rate (12 Threats)</span>
+          <strong class="ff-kpi-val" style="color:${res.avgSurvivalProb >= 0.7 ? 'var(--success)' : (res.avgSurvivalProb >= 0.4 ? 'var(--primary)' : 'var(--danger)')};">${pct(res.avgSurvivalProb, 0)}</strong>
+          <span class="ff-kpi-sub">${res.threatsWiping} / ${res.rows.length} threats have ≥50% wipe odds</span>
+        </div>
+        <div class="ff-kpi">
+          <span class="ff-kpi-lbl">Avg Remaining OC After Volley</span>
+          <strong class="ff-kpi-val">${fmt(res.avgRemOc, 1)} <small>/ ${res.startOc} OC</small></strong>
+          <span class="ff-kpi-sub">${res.startOc > 0 ? `${Math.round((res.avgRemOc / res.startOc) * 100)}% OC retained` : '0 OC unit'}</span>
+        </div>
+        <div class="ff-kpi">
+          <span class="ff-kpi-lbl">Toughest Matchup</span>
+          ${(() => {
+            const worst = res.rows.slice().sort((a, b) => b.ptsLost - a.ptsLost)[0];
+            return worst
+              ? `<strong class="ff-kpi-val" style="font-size:15px;color:var(--danger);">${esc(worst.threat.label)}</strong><span class="ff-kpi-sub">${pct(worst.wipeProb, 0)} wipe · ~${Math.round(worst.ptsLost)} pts lost</span>`
+              : `<strong class="ff-kpi-val">—</strong>`;
+          })()}
+        </div>
+      </div>
+
+      <div class="bench-table-wrap">
+        <table class="bench-table mob-bench-cards">
+          <thead>
+            <tr>
+              <th>Incoming Meta Threat</th>
+              <th>Avg Damage Taken</th>
+              <th>Surviving</th>
+              <th>Survival %</th>
+              <th>Rem OC</th>
+              <th>Best 1-CP Save</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${res.rows.map((r) => {
+              const survCls = r.survivalProb >= 0.75 ? 'great' : (r.survivalProb >= 0.35 ? 'ok' : 'low');
+              const barCol = r.survivalProb >= 0.75 ? 'var(--success)' : (r.survivalProb >= 0.35 ? 'var(--primary)' : 'var(--danger)');
+              const survPct = Math.round(r.survivalProb * 100);
+              return `
+                <tr>
+                  <td data-mb-col="profile">
+                    <div><span class="bench-code">${esc(r.threat.code)}</span><strong>${esc(r.threat.label)}</strong></div>
+                    <div class="bench-sub">${r.simMode === 'fighting' ? '🗡️ Melee' : '🔫 Ranged'} · ${esc(r.threat.subtitle)} · ${r.threat.pts} pts</div>
+                  </td>
+                  <td data-mb-col="dmg" class="mono">
+                    <strong>${fmt(r.meanDmg, 1)}</strong> / ${r.totalHp} W <span style="color:var(--muted);">(${Math.round(r.dmgPct)}%)</span>
+                    <div class="bench-bar-track"><div class="bench-bar-fill" style="width:${Math.max(4, 100 - Math.round(r.dmgPct))}%;background:${barCol};"></div></div>
+                  </td>
+                  <td data-mb-col="stat" data-mb-lbl="Alive" class="mono"><strong>${fmt(r.survModels, 1)}</strong>/${res.startModels}</td>
+                  <td data-mb-col="stat" data-mb-lbl="Survive"><span class="bench-eff-pill ${survCls}">${survPct}%</span></td>
+                  <td data-mb-col="stat" data-mb-lbl="Rem OC" class="mono">${fmt(r.remOc, 1)} OC</td>
+                  <td data-mb-col="stat" data-mb-lbl="Best CP" class="mono">
+                    ${r.bestStrat && r.bestStrat.ptsSaved >= 2
+                      ? `<strong>${esc(r.bestStrat.label)}</strong> <span class="bench-sub">(saves ~${Math.round(r.bestStrat.ptsSaved)} pts)</span>`
+                      : `<span class="bench-sub">${esc((r.bestStrat && r.bestStrat.label) || '—')}</span>`}
+                  </td>
+                  <td data-mb-col="act">
+                    ${r.threat.testUnitId ? `<button type="button" class="btn btn-xs" data-dur-duel="${esc(r.threat.testUnitId)}" data-dur-models="${r.threat.models}" data-dur-phase="${r.simMode}" title="Load ${esc(r.threat.label)} as Unit A against your unit">⚔️ Duel</button>` : ''}
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    root.querySelectorAll('[data-dur-side]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.durabilitySide = btn.dataset.durSide === 'attacker' ? 'attacker' : 'defender';
+        renderDurabilityMatrix();
+      });
+    });
+    root.querySelectorAll('[data-dur-duel]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const uid = btn.dataset.durDuel;
+        const m = parseInt(btn.dataset.durModels, 10) || 1;
+        const ph = btn.dataset.durPhase === 'fighting' ? 'fighting' : 'shooting';
+        const found = state.catalog.find((x) => x.id === uid) || state.catalog.find((x) => x.id.includes(uid.split('-').slice(-1)[0]));
+        if (found) {
+          if (state.durabilitySide === 'attacker' && state.attacker) {
+            // Move tested Unit A into Defender slot so the threat fires AT it!
+            const testedId = state.attackerId;
+            const testedM = state.attacker.models || 1;
+            loadDefender(testedId, false);
+            state.options.defender.models = testedM;
+          }
+          state.attackerFilter = { faction: 'ALL', query: '' };
+          loadAttacker(found.id, false);
+          setAttackerModelCount(Math.max(1, Math.min(30, m)));
+          state.mode = ph;
+          recomputeAndRender(true);
+          showToast(`🛡️ Testing ${state.defender.name} vs ${m}× ${found.name} (${ph})!`);
         }
       });
     });
@@ -8464,7 +8605,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.3.5',
+      appVersion: '5.4.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -8562,7 +8703,7 @@
   // =========================================================================
   // OFFLINE TOURNAMENT PACK — PWA SPRITE PRE-CACHER (v5.3.0)
   // =========================================================================
-  const OFFLINE_SPRITE_CACHE = 'w40k-arena-sprites-v330';
+  const OFFLINE_SPRITE_CACHE = 'w40k-arena-sprites-v340';
   let offlinePackAbort = false;
   let offlinePackRunning = false;
   let lastOfflineCacheStats = null;
@@ -8966,6 +9107,8 @@
     if (fdb) params.set('fdb', fdb);
     if (state.activeDeck === 'alphastrike') {
       params.set('deck', 'alphastrike');
+    } else if (state.activeDeck === 'durability') {
+      params.set('deck', 'durability');
     } else if (state.activeDeck === 'focusfire') {
       params.set('deck', 'focusfire');
       if (state.focusFireMode && state.focusFireMode !== 'shooting') params.set('ffm', state.focusFireMode);
@@ -9102,7 +9245,7 @@
       }
 
       const deckParam = params.get('deck');
-      if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark', 'focusfire', 'alphastrike', 'compare', 'attrition', 'roi', 'splitfire']).has(deckParam)) {
+      if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark', 'durability', 'focusfire', 'alphastrike', 'compare', 'attrition', 'roi', 'splitfire']).has(deckParam)) {
         state.activeDeck = deckParam;
         document.querySelectorAll('#analyticsDeckTabs .tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.deck === deckParam));
         document.querySelectorAll('.deck-pane').forEach((p) => p.classList.toggle('active', p.id === `deck-${deckParam}`));
@@ -9836,6 +9979,7 @@
         document.querySelectorAll('.deck-pane').forEach((p) => p.classList.toggle('active', p.id === `deck-${state.activeDeck}`));
         if (state.activeDeck === 'chart') renderChart();
         if (state.activeDeck === 'benchmark') renderTargetBenchmarkMatrix();
+        if (state.activeDeck === 'durability') renderDurabilityMatrix();
         if (state.activeDeck === 'focusfire') renderFocusFirePanel();
         if (state.activeDeck === 'splitfire') renderSplitFirePanel();
         if (state.activeDeck === 'alphastrike') renderAlphaStrikePanel();
@@ -10554,6 +10698,8 @@
             label: u.name,
             rangeIn: maxR || 12,
             moveIn: Number.isFinite(parsedM) && parsedM > 0 ? parsedM : 6,
+            models: Math.max(1, Number(e.models) || u.models || 1),
+            oc: Math.max(0, Number(u.stats && u.stats.OC) || 0),
             isVehicle: kws.includes('VEHICLE') || kws.includes('MONSTER'),
             hasOmni12: absText.includes('within 12"') && (absText.includes('reinforcements') || absText.includes('omni-scrambler'))
           };

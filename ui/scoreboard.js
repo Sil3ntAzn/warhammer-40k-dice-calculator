@@ -1490,6 +1490,54 @@
     return false;
   }
 
+  /**
+   * Pure-JS Offline Voice Command Parser for Hands-Free Tabletop Scoreboard Control (v5.4.0).
+   * Parses natural phrases like:
+   *  - "next phase" / "advance phase" / "next turn"
+   *  - "player 1 plus 5 primary" / "p2 add 4 secondary" / "player 1 minus 1 cp" / "p2 spend 2 cp"
+   *  - "start clock" / "pause clock" / "switch player" / "undo" / "gain cp" / "draw secondaries"
+   */
+  function parseVoiceCommand(transcript) {
+    const raw = String(transcript || '').toLowerCase().replace(/[^a-z0-9\s+\-]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!raw) return null;
+    const wordToNum = {
+      zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5,
+      six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+      eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15
+    };
+    const norm = raw.split(' ').map((w) => (w in wordToNum ? String(wordToNum[w]) : w)).join(' ');
+
+    if (/\b(next\s+phase|advance\s+phase|next\s+turn)\b/.test(norm)) return { action: 'next_phase' };
+    if (/\b(start\s+clock|resume\s+clock|begin\s+clock)\b/.test(norm)) return { action: 'clock', running: true };
+    if (/\b(pause\s+clock|stop\s+clock|halt\s+clock)\b/.test(norm)) return { action: 'clock', running: false };
+    if (/\b(switch\s+player|swap\s+player|switch\s+turn|pass\s+turn)\b/.test(norm)) return { action: 'switch_player' };
+    if (/\b(undo|undo\s+last)\b/.test(norm)) return { action: 'undo' };
+    if (/\b(gain\s+cp|plus\s+1\s+cp\s+both|both\s+cp|command\s+phase\s+cp)\b/.test(norm)) return { action: 'gain_both_cp' };
+    if (/\b(draw\s+secondar|draw\s+tactical|draw\s+cards?)\b/.test(norm)) {
+      const pi = /\b(?:player\s*2|p2)\b/.test(norm) ? 1 : (/\b(?:player\s*1|p1)\b/.test(norm) ? 0 : null);
+      return { action: 'draw_sec', playerIdx: pi };
+    }
+
+    // Player-targeted VP or CP adjustment: "player 1 plus 5 primary", "p2 spend 1 cp", "add 4 secondary"
+    const mPlayer = norm.match(/\b(?:player\s*([12])|p([12]))\b/);
+    const playerIdx = mPlayer ? (parseInt(mPlayer[1] || mPlayer[2], 10) - 1) : null;
+    const isMinus = /\b(minus|subtract|spend|use|lose|remove)\b|-/.test(norm);
+    const isPlus = /\b(plus|add|score|gain)\b|\+/.test(norm);
+    const mAmt = norm.replace(/\b(?:player\s*[12]|p[12])\b/g, '').match(/\b(\d{1,2})\b/);
+    const amt = mAmt ? Math.max(1, Math.min(15, parseInt(mAmt[1], 10))) : 1;
+
+    if (/\b(cp|command\s+points?)\b/.test(norm) && (isMinus || isPlus)) {
+      return { action: 'cp', playerIdx, delta: isMinus ? -amt : amt };
+    }
+    if (/\b(primary|primaries)\b/.test(norm) && (isMinus || isPlus)) {
+      return { action: 'vp', kind: 'primary', playerIdx, delta: isMinus ? -amt : amt };
+    }
+    if (/\b(secondary|secondaries)\b/.test(norm) && (isMinus || isPlus)) {
+      return { action: 'vp', kind: 'secondary', playerIdx, delta: isMinus ? -amt : amt };
+    }
+    return null;
+  }
+
   class ScoreboardController {
     constructor(opts) {
       this.container = opts.container;
@@ -1549,6 +1597,12 @@
       };
       this.wakeLockWanted = false;
       this._wakeLockSentinel = null;
+      this.voiceCallouts = false;
+      this.voiceListening = false;
+      this._voiceRecog = null;
+      this._lastVoiceHeard = '';
+      this._latestRemoteMapState = null;
+      this._latestRemoteDiceRolls = [];
       if (typeof document !== 'undefined') {
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') {
@@ -2088,10 +2142,32 @@
         onSyncRequest: () => {
           if (this.liveSync && this.liveSync.role === 'host') {
             this._broadcastLiveState();
+            if (this.mapCtrl && this.mapCtrl.state) {
+              this.liveSync.broadcastMapState(this.mapCtrl.state);
+            }
           }
         },
         onRemoteState: (payload) => {
           this._applyRemoteState(payload);
+        },
+        onRemoteMapState: (payload) => {
+          if (!payload || !payload.map) return;
+          this._latestRemoteMapState = payload.map;
+          if (this.mapCtrl && typeof this.mapCtrl.applyRemoteState === 'function') {
+            this.mapCtrl.applyRemoteState(payload.map);
+          } else {
+            try { localStorage.setItem('w40k_11th_tabletop_map_v1', JSON.stringify(payload.map)); } catch { /* ignore */ }
+          }
+        },
+        onRemoteDiceRoll: (payload) => {
+          if (!payload || !payload.roll) return;
+          this._latestRemoteDiceRolls.unshift(payload);
+          if (this._latestRemoteDiceRolls.length > 5) this._latestRemoteDiceRolls.length = 5;
+          if (this.rollerCtrl && typeof this.rollerCtrl.applyRemoteRoll === 'function') {
+            this.rollerCtrl.applyRemoteRoll(payload);
+          }
+          const r = payload.roll;
+          this.onToast(`🎲 ${payload.senderName || 'Opponent'} (${r.step}): ${r.summary}`);
         },
         onSecretEvent: (msg) => {
           this._handleSecretEvent(msg);
@@ -2551,14 +2627,17 @@
         const SFX = (typeof window !== 'undefined' && window.W40K_SFX) ? window.W40K_SFX : null;
         if (prevRem > 900 && disp.remainingSec <= 900) {
           if (SFX && SFX.playClockWarning) SFX.playClockWarning('warn15');
+          this._speak(`${ap.name}, fifteen minutes remaining on clock.`);
           this._pushLog(`${ap.name} chess clock: 15:00 remaining!`);
           this.onToast(`⏰ ${ap.name}: 15 minutes remaining on tournament clock!`);
         } else if (prevRem > 300 && disp.remainingSec <= 300) {
           if (SFX && SFX.playClockWarning) SFX.playClockWarning('warn5');
+          this._speak(`Warning. ${ap.name}, five minutes remaining on clock.`);
           this._pushLog(`${ap.name} chess clock: 5:00 remaining!`);
           this.onToast(`⚠️ ${ap.name}: Only 5 minutes left on clock!`);
         } else if (prevRem > 0 && disp.remainingSec === 0) {
           if (SFX && SFX.playClockWarning) SFX.playClockWarning('expired');
+          this._speak(`${ap.name}, tournament clock expired.`);
           this._pushLog(`${ap.name} chess clock EXPIRED (00:00)!`);
           this.onToast(`🔔 ${ap.name} — Tournament Clock Expired (00:00)!`);
         }
@@ -2647,6 +2726,152 @@
       if (this.timerRunning) this._reanchorClock();
       this._save();
       this.render();
+      const apNow = this.game.players[this.game.activePlayer];
+      const phNow = PHASES[this.game.phaseIdx] || PHASES[0];
+      if (apNow && phNow) {
+        this._speak(`Battle Round ${this.game.round}, ${apNow.name}, ${phNow.label} Phase.`);
+      }
+    }
+
+    _speak(text) {
+      if (!this.voiceCallouts || !text) return;
+      try {
+        if (typeof window !== 'undefined' && window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function') {
+          window.speechSynthesis.cancel();
+          const u = new window.SpeechSynthesisUtterance(String(text));
+          u.rate = 1.05;
+          u.pitch = 1.0;
+          window.speechSynthesis.speak(u);
+        }
+      } catch { /* ignore */ }
+    }
+
+    _executeVoiceCommand(transcript) {
+      const cmd = parseVoiceCommand(transcript);
+      this._lastVoiceHeard = String(transcript || '').trim().slice(0, 64);
+      if (!cmd) {
+        this.onToast(`🎙️ Heard "${this._lastVoiceHeard}" — try "Next phase", "P1 plus 5 primary", or "Pause clock".`);
+        this.render();
+        return false;
+      }
+      const g = this.game;
+      const pi = cmd.playerIdx != null ? cmd.playerIdx : (g.activePlayer === 1 ? 1 : 0);
+      const pl = g.players[pi];
+      if (cmd.action === 'next_phase') {
+        this._advancePhase();
+        return true;
+      }
+      if (cmd.action === 'clock') {
+        if (cmd.running && !this.timerRunning) this._toggleClock();
+        else if (!cmd.running && this.timerRunning) this._toggleClock();
+        this._speak(cmd.running ? 'Clock started.' : 'Clock paused.');
+        return true;
+      }
+      if (cmd.action === 'switch_player') {
+        if (!this._canEditGlobal(true)) return false;
+        this._pushUndo();
+        if (this.timerRunning) this._commitClockElapsed();
+        g.activePlayer = g.activePlayer === 0 ? 1 : 0;
+        if (this.timerRunning) this._reanchorClock();
+        this._save();
+        this.render();
+        this._speak(`Switched turn to ${g.players[g.activePlayer].name}.`);
+        return true;
+      }
+      if (cmd.action === 'undo') {
+        this._undo();
+        this._speak('Undid last action.');
+        return true;
+      }
+      if (cmd.action === 'gain_both_cp') {
+        if (!this._canEditGlobal(true)) return false;
+        this._pushUndo();
+        g.players[0].cp = Math.min(20, (Number(g.players[0].cp) || 0) + 1);
+        g.players[1].cp = Math.min(20, (Number(g.players[1].cp) || 0) + 1);
+        this._pushLog('Voice Cmd: +1 CP to both players');
+        this._save();
+        this.render();
+        this._speak('Plus one command point to both players.');
+        return true;
+      }
+      if (cmd.action === 'draw_sec' && pl) {
+        this._drawTacticalCard(pi);
+        return true;
+      }
+      if (cmd.action === 'cp' && pl) {
+        if (!this._canEditSeat(pi)) return false;
+        this._pushUndo();
+        pl.cp = Math.max(0, Math.min(20, (Number(pl.cp) || 0) + cmd.delta));
+        this._pushLog(`Voice Cmd: ${pl.name} ${cmd.delta >= 0 ? '+' : ''}${cmd.delta} CP → ${pl.cp}`);
+        this._save();
+        this.render();
+        this._speak(`${pl.name} now has ${pl.cp} command points.`);
+        return true;
+      }
+      if (cmd.action === 'vp' && pl) {
+        if (!this._canEditSeat(pi)) return false;
+        const ri = Math.max(0, Math.min(4, (g.round || 1) - 1));
+        this._pushUndo();
+        const cur = Number(pl.rounds[ri][cmd.kind]) || 0;
+        pl.rounds[ri][cmd.kind] = Math.max(0, Math.min(ROUND_VP_CAP, cur + cmd.delta));
+        const sc = computePlayerScore(pl);
+        this._pushLog(`Voice Cmd: ${pl.name} ${cmd.delta >= 0 ? '+' : ''}${cmd.delta} ${cmd.kind} VP (Total ${sc.total})`);
+        this._save();
+        this.render();
+        this._speak(`${pl.name} ${sc.total} victory points.`);
+        return true;
+      }
+      return false;
+    }
+
+    _toggleVoiceCommands() {
+      const SR = (typeof window !== 'undefined') && (window.SpeechRecognition || window.webkitSpeechRecognition);
+      if (!SR) {
+        this.onToast('🎙️ Voice recognition requires Chrome, Edge, or Safari with microphone support.');
+        return;
+      }
+      if (this.voiceListening) {
+        this.voiceListening = false;
+        try { if (this._voiceRecog) this._voiceRecog.stop(); } catch { /* ignore */ }
+        this._voiceRecog = null;
+        this.onToast('🎙️ Voice Commands OFF.');
+        this.render();
+        return;
+      }
+      try {
+        const rec = new SR();
+        rec.lang = 'en-US';
+        rec.continuous = true;
+        rec.interimResults = false;
+        rec.onresult = (ev) => {
+          const last = ev.results[ev.results.length - 1];
+          if (last && last.isFinal && last[0] && last[0].transcript) {
+            this._executeVoiceCommand(last[0].transcript);
+          }
+        };
+        rec.onerror = (ev) => {
+          if (ev && (ev.error === 'not-allowed' || ev.error === 'service-not-allowed')) {
+            this.voiceListening = false;
+            this._voiceRecog = null;
+            this.onToast('🎙️ Microphone permission denied.');
+            this.render();
+          }
+        };
+        rec.onend = () => {
+          if (this.voiceListening && this._voiceRecog === rec) {
+            try { rec.start(); } catch { this.voiceListening = false; this.render(); }
+          }
+        };
+        this._voiceRecog = rec;
+        this.voiceListening = true;
+        rec.start();
+        this.onToast('🎙️ Listening! Say "Next phase", "Player 1 plus 5 primary", "P2 spend 1 CP", or "Pause clock".');
+        this.render();
+      } catch {
+        this.voiceListening = false;
+        this.onToast('🎙️ Could not start microphone voice commands.');
+        this.render();
+      }
     }
 
     _pickRandomTacticalFromDeck(p, extraExcludeIds) {
@@ -2976,6 +3201,22 @@
 
         if (e.target.closest('#btnSbWakeLock')) {
           this.toggleWakeLock();
+          return;
+        }
+        if (e.target.closest('#btnSbVoiceCallouts')) {
+          this.voiceCallouts = !this.voiceCallouts;
+          this.onToast(this.voiceCallouts ? '🔊 Spoken Phase & Clock Callouts ON (100% Offline)!' : '🔇 Spoken Callouts OFF.');
+          if (this.voiceCallouts) {
+            const ph = PHASES[g.phaseIdx] || PHASES[0];
+            this._speak(`Voice callouts enabled. Battle Round ${g.round}, ${ph.label} Phase.`);
+          } else if (typeof window !== 'undefined' && window.speechSynthesis) {
+            try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
+          }
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnSbVoiceCmds')) {
+          this._toggleVoiceCommands();
           return;
         }
         if (e.target.closest('#btnSbLiveSync, [data-sb-open-sync]')) {
@@ -4243,6 +4484,12 @@
               <button type="button" id="btnSbWakeLock" class="btn btn-sm ${this.wakeLockWanted ? 'btn-awake-on' : ''}" title="Keep your phone screen awake during tabletop games (Screen Wake Lock API)">
                 ${this.wakeLockWanted ? '☀️ Awake ON' : '☀️ Keep Awake'}
               </button>
+              <button type="button" id="btnSbVoiceCallouts" class="btn btn-sm ${this.voiceCallouts ? 'btn-voice-on' : ''}" title="Offline spoken phase transitions and 15m/5m/0m chess-clock voice callouts">
+                ${this.voiceCallouts ? '🔊 Callouts ON' : '🔊 Callouts'}
+              </button>
+              <button type="button" id="btnSbVoiceCmds" class="btn btn-sm ${this.voiceListening ? 'btn-voice-live' : ''}" title="Hands-free voice scoring: say Next Phase, Player 1 plus 5 primary, P2 spend 1 CP, Pause clock">
+                ${this.voiceListening ? '🎙️ Listening…' : '🎙️ Voice Cmds'}
+              </button>
               <button type="button" id="btnSbGainBothCp" class="btn btn-sm" title="Grant +1 Command Point to both players (Command Phase)">⚡ +1 CP Both</button>
               <button type="button" id="btnSbUndo" class="btn btn-sm" ${this._undoStack.length ? '' : 'disabled'} title="Undo last Scoreboard action">↶ Undo${this._undoStack.length ? ` (${this._undoStack.length})` : ''}</button>
               <button type="button" id="btnSbSaveMatch" class="btn btn-sm btn-primary" title="Save final score to your offline Personal Match History &amp; Win-Rate Tracker">💾 Save Match</button>
@@ -4321,6 +4568,13 @@
               ` : ''}
             `;
           })() : ''}
+
+          ${this.voiceListening ? `
+            <div class="sb-voice-bar" role="status" aria-live="polite">
+              <span><strong>🎙️ Hands-Free Voice Active:</strong> Say <em>"Next phase"</em>, <em>"Player 1 plus 5 primary"</em>, <em>"P2 spend 1 CP"</em>, <em>"Pause clock"</em>, or <em>"Undo"</em></span>
+              ${this._lastVoiceHeard ? `<span class="sb-voice-heard">Last heard: "${esc(this._lastVoiceHeard)}"</span>` : ''}
+            </div>
+          ` : ''}
 
           <!-- Battle Round & Official 5-Phase Turn Bar -->
           <div class="sb-turn-bar">
@@ -4401,10 +4655,18 @@
               this.game.deploymentId = depId;
               this._save();
             },
+            onStateChange: (mapState) => {
+              if (this.isLiveSyncActive() && this.liveSync.role !== 'spectator') {
+                this.liveSync.broadcastMapState(mapState);
+              }
+            },
             getArmyTokens: this.getArmyTokens,
             onSendLosToArena: this.onSendLosToArena,
             onToast: this.onToast
           });
+          if (this._latestRemoteMapState) {
+            this.mapCtrl.applyRemoteState(this._latestRemoteMapState);
+          }
         }
       }
       if (this.subView === 'roller' && typeof window !== 'undefined' && window.W40K_FAST_ROLLER) {
@@ -4413,6 +4675,11 @@
           this.rollerCtrl = new window.W40K_FAST_ROLLER.FastRollerController({
             container: rollRoot,
             getArmyWeapons: this.getArmyWeapons,
+            onRollBroadcast: (summary) => {
+              if (this.isLiveSyncActive() && this.liveSync.role !== 'spectator') {
+                this.liveSync.broadcastDiceRoll(summary);
+              }
+            },
             onSpendCp: (cost, label) => {
               if (!this._canEditSeat(this.game.activePlayer)) return false;
               const ap = this.game.players[this.game.activePlayer];
@@ -4430,6 +4697,11 @@
             },
             onToast: this.onToast
           });
+          if (this._latestRemoteDiceRolls.length) {
+            for (const rr of this._latestRemoteDiceRolls.slice().reverse()) {
+              this.rollerCtrl.applyRemoteRoll(rr);
+            }
+          }
         }
       }
     }
@@ -4562,6 +4834,7 @@
     buildRecapPayloadFromGame,
     buildRecapPayloadFromHistory,
     renderMatchRecapCanvas,
+    parseVoiceCommand,
     normalizeDispositionId,
     resolvePrimaryMission,
     createPlayerState,

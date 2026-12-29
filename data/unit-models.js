@@ -1917,10 +1917,30 @@
     'tyr-scythed-hierodule':        { label: "Tyranid Scythed Hierodule", heightMm: 145, sprite: 'assets/sprites/tyr-scythed-hierodule.png', proj: 'bio', p: '#6b21a8', s: '#e2d9f3', t: '#dc2626', g: '#84cc16', draw: (u) => drawTyranidMonster(u, {}) },
     'csm-brass-scorpion':           { label: "Greater Brass Scorpion of Khorne", heightMm: 150, sprite: 'assets/sprites/csm-brass-scorpion.png', proj: 'artillery', p: '#991b1b', s: '#b45309', t: '#eab308', g: '#f97316', draw: (u) => drawForgefiend(u) },
     'ork-burna-boyz':               { label: "Ork Burna Boyz", heightMm: 36, sprite: 'assets/sprites/ork-burna-boyz.png', proj: 'flamer', p: '#16a34a', s: '#78350f', t: '#f97316', g: '#fb923c', draw: (u) => drawOrkModel(u, {}) },
-    'ork-lootas':                   { label: "Ork Lootas", heightMm: 38, sprite: 'assets/sprites/ork-lootas.png', proj: 'dakkalas', p: '#16a34a', s: '#52525b', t: '#eab308', g: '#fbbf24', draw: (u) => drawOrkModel(u, { nob: true }) }
+    'ork-lootas':                   { label: "Ork Lootas", heightMm: 38, sprite: 'assets/sprites/ork-lootas.png', proj: 'dakkalas', p: '#16a34a', s: '#52525b', t: '#eab308', g: '#fbbf24', draw: (u) => drawOrkModel(u, { nob: true }) },
+
+    // v5.4.0 Sheets 107-108: 18 More Iconic Warhammer Legends Bespoke HD-2D Sprites (934 -> 952 total!)
+    'sm-mastodon':                  { label: "Space Marine Mastodon", heightMm: 145, sprite: 'assets/sprites/sm-mastodon.png', proj: 'melta', p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#f97316', draw: (u) => drawTankChassis(u, { dorn: true }) },
+    'sm-falchion':                  { label: "Space Marine Falchion", heightMm: 125, sprite: 'assets/sprites/sm-falchion.png', proj: 'lascannon', p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawTankChassis(u, { dorn: true }) },
+    'sm-cerberus':                  { label: "Space Marine Cerberus", heightMm: 105, sprite: 'assets/sprites/sm-cerberus.png', proj: 'lascannon', p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#22d3ee', draw: (u) => drawTankChassis(u, {}) },
+    'sm-typhon':                    { label: "Space Marine Typhon", heightMm: 105, sprite: 'assets/sprites/sm-typhon.png', proj: 'artillery', p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#f97316', draw: (u) => drawTankChassis(u, {}) },
+    'sm-terrax-termite':            { label: "Terrax-Pattern Termite Assault Drill", heightMm: 88, sprite: 'assets/sprites/sm-terrax-termite.png', proj: 'melta', p: '#64748b', s: '#7c2d12', t: '#eab308', g: '#f97316', draw: (u) => drawTankChassis(u, {}) },
+    'as-repressor':                 { label: "Adepta Sororitas Repressor", heightMm: 78, sprite: 'assets/sprites/as-repressor.png', proj: 'flamer', p: '#18181b', s: '#991b1b', t: '#eab308', g: '#f97316', draw: (u) => drawTankChassis(u, {}) },
+    'cust-sagittarum':              { label: "Sagittarum Custodians", heightMm: 42, sprite: 'assets/sprites/cust-sagittarum.png', proj: 'bolt', p: '#eab308', s: '#991b1b', t: '#fef08a', g: '#38bdf8', draw: (u) => drawCustodian(u) },
+    'am-earthshaker-carriage':      { label: "Earthshaker Carriage Battery", heightMm: 72, sprite: 'assets/sprites/am-earthshaker-carriage.png', proj: 'artillery', p: '#4d7c0f', s: '#365314', t: '#eab308', g: '#f97316', draw: (u) => drawTankChassis(u, {}) },
+    'am-marauder-bomber':           { label: "Imperial Navy Marauder Bomber", heightMm: 140, sprite: 'assets/sprites/am-marauder-bomber.png', proj: 'autocannon', p: '#475569', s: '#334155', t: '#eab308', g: '#f97316', draw: (u) => drawGladiatorHoverTank(u) },
+    'csm-kytan-ravager':            { label: "Kytan Ravager of Khorne", heightMm: 185, sprite: 'assets/sprites/csm-kytan-ravager.png', proj: 'autocannon', p: '#991b1b', s: '#b45309', t: '#eab308', g: '#ef4444', draw: (u) => drawKnightPaladin(u) },
+    'csm-decimator':                { label: "Chaos Decimator Daemon Engine", heightMm: 112, sprite: 'assets/sprites/csm-decimator.png', proj: 'plasma', p: '#27272a', s: '#991b1b', t: '#b45309', g: '#f97316', draw: (u) => drawForgefiend(u) },
+    'csm-blood-slaughterer':        { label: "Khorne Blood Slaughterer", heightMm: 96, sprite: 'assets/sprites/csm-blood-slaughterer.png', proj: 'bolt', p: '#991b1b', s: '#b45309', t: '#eab308', g: '#ef4444', draw: (u) => drawForgefiend(u) },
+    'nec-gauss-pylon':              { label: "Necron Gauss Pylon", heightMm: 165, sprite: 'assets/sprites/nec-gauss-pylon.png', proj: 'gauss', p: '#18181b', s: '#475569', t: '#22c55e', g: '#4ade80', draw: (u) => drawNecronChassis(u, {}) },
+    'ork-grot-megatank':            { label: "Ork Grot Mega-Tank", heightMm: 94, sprite: 'assets/sprites/ork-grot-megatank.png', proj: 'artillery', p: '#b91c1c', s: '#52525b', t: '#16a34a', g: '#f97316', draw: (u) => drawTankChassis(u, {}) },
+    'tyr-dimachaeron':              { label: "Tyranid Dimachaeron", heightMm: 148, sprite: 'assets/sprites/tyr-dimachaeron.png', proj: 'bio', p: '#6b21a8', s: '#e2d9f3', t: '#dc2626', g: '#c084fc', draw: (u) => drawTyranidMonster(u, {}) },
+    'tyr-malanthrope':              { label: "Tyranid Malanthrope", heightMm: 96, sprite: 'assets/sprites/tyr-malanthrope.png', proj: 'bio', p: '#6b21a8', s: '#e2d9f3', t: '#84cc16', g: '#a3e635', draw: (u) => drawTyranidMonster(u, {}) },
+    'ael-scorpion':                 { label: "Aeldari Scorpion Super-Heavy Tank", heightMm: 130, sprite: 'assets/sprites/ael-scorpion.png', proj: 'brightlance', p: '#f5f0e1', s: '#b91c1c', t: '#eab308', g: '#38bdf8', draw: (u) => drawGladiatorHoverTank(u) },
+    'ael-cobra':                    { label: "Aeldari Cobra Super-Heavy Tank", heightMm: 130, sprite: 'assets/sprites/ael-cobra.png', proj: 'brightlance', p: '#f5f0e1', s: '#b91c1c', t: '#eab308', g: '#22d3ee', draw: (u) => drawGladiatorHoverTank(u) }
   };
 
-  const SPRITE_ASSET_VER = '3.3.0';
+  const SPRITE_ASSET_VER = '3.4.0';
   const CUSTOM_PHOTOS_KEY = 'w40k_11th_custom_photos_v1';
 
   function getAllCustomPhotos() {

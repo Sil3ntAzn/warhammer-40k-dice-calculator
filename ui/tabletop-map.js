@@ -227,12 +227,88 @@
 
   function createDefaultTokens() {
     return [
-      { id: 'tk-1', unitId: 'sm-intercessor-squad', label: 'Intercessors', side: 'A', x: 9, y: 22, moveIn: 6, rangeIn: 24, radiusIn: 1.4 },
-      { id: 'tk-2', unitId: 'space--infiltrator-squad', label: 'Infiltrators', side: 'A', x: 16, y: 10, moveIn: 6, rangeIn: 24, radiusIn: 1.4, screenIn: 12 },
-      { id: 'tk-3', unitId: 'sm-redemptor-dreadnought', label: 'Redemptor', side: 'A', x: 14, y: 31, moveIn: 8, rangeIn: 36, radiusIn: 1.9 },
-      { id: 'tk-4', unitId: 'ork-boyz', label: 'Boyz', side: 'B', x: 46, y: 22, moveIn: 6, rangeIn: 12, radiusIn: 1.6 },
-      { id: 'tk-5', unitId: 'orks-trukk', label: 'Trukk', side: 'B', x: 49, y: 12, moveIn: 12, rangeIn: 24, radiusIn: 2.0 }
+      { id: 'tk-1', unitId: 'sm-intercessor-squad', label: 'Intercessors', side: 'A', x: 9, y: 22, moveIn: 6, rangeIn: 24, radiusIn: 1.4, models: 5, oc: 2, battleShocked: false },
+      { id: 'tk-2', unitId: 'space--infiltrator-squad', label: 'Infiltrators', side: 'A', x: 16, y: 10, moveIn: 6, rangeIn: 24, radiusIn: 1.4, screenIn: 12, models: 5, oc: 1, battleShocked: false },
+      { id: 'tk-3', unitId: 'sm-redemptor-dreadnought', label: 'Redemptor', side: 'A', x: 14, y: 31, moveIn: 8, rangeIn: 36, radiusIn: 1.9, models: 1, oc: 4, battleShocked: false },
+      { id: 'tk-4', unitId: 'ork-boyz', label: 'Boyz', side: 'B', x: 46, y: 22, moveIn: 6, rangeIn: 12, radiusIn: 1.6, models: 10, oc: 2, battleShocked: false },
+      { id: 'tk-5', unitId: 'orks-trukk', label: 'Trukk', side: 'B', x: 49, y: 12, moveIn: 12, rangeIn: 24, radiusIn: 2.0, models: 1, oc: 2, battleShocked: false }
     ];
+  }
+
+  function getTokenEffectiveOc(tk) {
+    if (!tk || tk.battleShocked) return 0;
+    const perModel = tk.oc != null ? Math.max(0, Number(tk.oc) || 0) : 2;
+    const models = tk.models != null ? Math.max(1, Number(tk.models) || 1) : 1;
+    return perModel * models;
+  }
+
+  /**
+   * Evaluates Official 11th Ed Objective Control (3" from 40mm marker edge ≈ 3.79" from center + token base radius)
+   * with Battle-shock (OC 0) and Sticky Objectives support across all 5 Objectives.
+   */
+  function evaluateObjectives(tokens, deployment, stickyObjectives) {
+    const dep = deployment || DEPLOYMENTS[0];
+    const objs = (dep && Array.isArray(dep.objectives)) ? dep.objectives : [];
+    const sticky = stickyObjectives && typeof stickyObjectives === 'object' ? stickyObjectives : {};
+    const list = (tokens || []);
+    const CONTROL_RANGE_IN = 3.79; // 40mm marker radius (~0.79") + 3" control range
+
+    let heldA = 0;
+    let heldB = 0;
+    let contested = 0;
+    const results = objs.map(([ox, oy], idx) => {
+      let ocA = 0;
+      let ocB = 0;
+      const unitsA = [];
+      const unitsB = [];
+      for (const tk of list) {
+        const dist = Math.hypot((Number(tk.x) || 0) - ox, (Number(tk.y) || 0) - oy);
+        const reach = CONTROL_RANGE_IN + (Number(tk.radiusIn) || 1.4);
+        if (dist <= reach) {
+          const oc = getTokenEffectiveOc(tk);
+          if (tk.side === 'B') {
+            ocB += oc;
+            unitsB.push(tk.label);
+          } else {
+            ocA += oc;
+            unitsA.push(tk.label);
+          }
+        }
+      }
+      const stickySide = (sticky[idx] === 'A' || sticky[idx] === 'B') ? sticky[idx] : null;
+      let controller = 'unclaimed';
+      if (ocA > ocB) controller = 'A';
+      else if (ocB > ocA) controller = 'B';
+      else if (ocA > 0 && ocB > 0) controller = 'contested';
+      else if (stickySide) controller = stickySide;
+
+      if (controller === 'A') heldA++;
+      else if (controller === 'B') heldB++;
+      else if (controller === 'contested') contested++;
+
+      return {
+        idx,
+        code: `O${idx + 1}`,
+        x: ox,
+        y: oy,
+        ocA,
+        ocB,
+        unitsA,
+        unitsB,
+        stickySide,
+        isStickyHold: ocA === 0 && ocB === 0 && Boolean(stickySide),
+        controller
+      };
+    });
+
+    return {
+      objectives: results,
+      heldA,
+      heldB,
+      contested,
+      estPrimaryA: Math.min(15, heldA * 5),
+      estPrimaryB: Math.min(15, heldB * 5)
+    };
   }
 
   /**
@@ -480,7 +556,9 @@
       this.getArmyTokens = opts.getArmyTokens || (() => []);
       this.onDeploymentChange = opts.onDeploymentChange || null;
       this.onSendLosToArena = opts.onSendLosToArena || null;
+      this.onStateChange = opts.onStateChange || null;
       this.onToast = opts.onToast || (() => {});
+      this._suppressEmit = false;
       this.state = this._load();
       if (opts.initialDeploymentId && DEPLOYMENTS.some((d) => d.id === opts.initialDeploymentId)) {
         this.state.deploymentId = opts.initialDeploymentId;
@@ -513,6 +591,8 @@
               showThreatZones: Boolean(parsed.showThreatZones),
               showLos: Boolean(parsed.showLos),
               showObjectives: parsed.showObjectives !== false,
+              showOcControl: parsed.showOcControl !== false,
+              stickyObjectives: (parsed.stickyObjectives && typeof parsed.stickyObjectives === 'object') ? parsed.stickyObjectives : {},
               tokens: parsed.tokens
             };
           }
@@ -526,12 +606,35 @@
         showThreatZones: false,
         showLos: false,
         showObjectives: true,
+        showOcControl: true,
+        stickyObjectives: {},
         tokens: createDefaultTokens()
       };
     }
 
-    _save() {
+    _save(opts) {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state)); } catch { /* ignore */ }
+      if (!(opts && opts.localOnly) && !this._suppressEmit && typeof this.onStateChange === 'function') {
+        try {
+          this.onStateChange(JSON.parse(JSON.stringify(this.state)));
+        } catch { /* ignore */ }
+      }
+    }
+
+    applyRemoteState(remoteState) {
+      if (!remoteState || typeof remoteState !== 'object' || !Array.isArray(remoteState.tokens)) return;
+      if (this._draggingId || this._measuring) return; // never break an active pointer drag
+      this._suppressEmit = true;
+      this.state = {
+        ...this.state,
+        deploymentId: DEPLOYMENTS.some((d) => d.id === remoteState.deploymentId) ? remoteState.deploymentId : this.state.deploymentId,
+        terrainId: TERRAIN_LAYOUTS.some((t) => t.id === remoteState.terrainId) ? remoteState.terrainId : this.state.terrainId,
+        stickyObjectives: (remoteState.stickyObjectives && typeof remoteState.stickyObjectives === 'object') ? remoteState.stickyObjectives : {},
+        tokens: remoteState.tokens.slice(0, 32)
+      };
+      this._save({ localOnly: true });
+      this._suppressEmit = false;
+      this.render();
     }
 
     _boardToCanvas(xIn, yIn, pad, scale) {
@@ -576,6 +679,20 @@
           const tk = this.state.tokens.find((t) => t.id === this.selectedId);
           if (tk) {
             tk.screenIn = parseInt(e.target.value, 10) || 9;
+            this._save();
+            this.render();
+          }
+        } else if (e.target.id === 'inpMapTkModels') {
+          const tk = this.state.tokens.find((t) => t.id === this.selectedId);
+          if (tk) {
+            tk.models = Math.max(1, Math.min(30, parseInt(e.target.value, 10) || 1));
+            this._save();
+            this.render();
+          }
+        } else if (e.target.id === 'selMapTkOc') {
+          const tk = this.state.tokens.find((t) => t.id === this.selectedId);
+          if (tk) {
+            tk.oc = Math.max(0, Math.min(12, parseInt(e.target.value, 10)));
             this._save();
             this.render();
           }
@@ -628,6 +745,33 @@
           this.render();
           return;
         }
+        if (e.target.closest('#btnMapToggleOc')) {
+          this.state.showOcControl = !this.state.showOcControl;
+          this._save();
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnMapTkBshock')) {
+          const tk = this.state.tokens.find((t) => t.id === this.selectedId);
+          if (tk) {
+            tk.battleShocked = !tk.battleShocked;
+            this._save();
+            this.render();
+          }
+          return;
+        }
+        const stickyBtn = e.target.closest('[data-map-sticky-obj]');
+        if (stickyBtn) {
+          const idx = parseInt(stickyBtn.dataset.mapStickyObj, 10);
+          if (!this.state.stickyObjectives || typeof this.state.stickyObjectives !== 'object') this.state.stickyObjectives = {};
+          const cur = this.state.stickyObjectives[idx] || null;
+          const next = cur === null ? 'A' : (cur === 'A' ? 'B' : null);
+          if (next) this.state.stickyObjectives[idx] = next;
+          else delete this.state.stickyObjectives[idx];
+          this._save();
+          this.render();
+          return;
+        }
         if (e.target.closest('#btnMapSwapLos')) {
           const tmp = this.losFromId;
           this.losFromId = this.losToId;
@@ -669,7 +813,10 @@
               moveIn: Number(u.moveIn) || 6,
               rangeIn: Number(u.rangeIn) || 24,
               radiusIn: u.isVehicle ? 2.0 : 1.4,
-              screenIn: u.hasOmni12 ? 12 : 9
+              screenIn: u.hasOmni12 ? 12 : 9,
+              models: Math.max(1, Number(u.models) || 1),
+              oc: u.oc != null ? Math.max(0, Number(u.oc) || 0) : 2,
+              battleShocked: false
             };
           });
           this.state.tokens = [...deployed, ...enemies];
@@ -696,7 +843,10 @@
             moveIn: 6,
             rangeIn: 24,
             radiusIn: 1.4,
-            screenIn: 9
+            screenIn: 9,
+            models: 5,
+            oc: 2,
+            battleShocked: false
           };
           this.state.tokens.push(tk);
           this.selectedId = tk.id;
@@ -715,6 +865,7 @@
         }
         if (e.target.closest('#btnMapReset')) {
           this.state.tokens = createDefaultTokens();
+          this.state.stickyObjectives = {};
           this.selectedId = this.state.tokens[0].id;
           this.losFromId = null;
           this.losToId = null;
@@ -1089,26 +1240,56 @@
         ctx.fillText(isLosBlock ? 'OBSCURING' : (r.label || 'Ruin'), rx + rw / 2, lblY);
       });
 
-      // Objective Markers (3" control ring + 40mm center marker)
+      // Objective Markers (3" control ring + 40mm center marker + Live OC Ownership Coloring & Sticky Badges!)
       if (this.state.showObjectives) {
-        dep.objectives.forEach(([oxIn, oyIn], idx) => {
-          const [px, py] = this._boardToCanvas(oxIn, oyIn, pad, scale);
+        const ocEval = evaluateObjectives(this.state.tokens, dep, this.state.stickyObjectives);
+        ocEval.objectives.forEach((ob, idx) => {
+          const [px, py] = this._boardToCanvas(ob.x, ob.y, pad, scale);
+          const colFill = !this.state.showOcControl ? 'rgba(234, 179, 8, 0.14)'
+            : (ob.controller === 'A' ? 'rgba(56, 189, 248, 0.22)'
+              : (ob.controller === 'B' ? 'rgba(244, 63, 94, 0.22)'
+                : (ob.controller === 'contested' ? 'rgba(245, 158, 11, 0.25)' : 'rgba(234, 179, 8, 0.14)')));
+          const colStroke = !this.state.showOcControl ? 'rgba(234, 179, 8, 0.75)'
+            : (ob.controller === 'A' ? '#38bdf8'
+              : (ob.controller === 'B' ? '#f43f5e'
+                : (ob.controller === 'contested' ? '#f59e0b' : 'rgba(234, 179, 8, 0.75)')));
           ctx.save();
           ctx.beginPath();
           ctx.arc(px, py, 3.8 * scale, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(234, 179, 8, 0.14)';
+          ctx.fillStyle = colFill;
           ctx.fill();
-          ctx.strokeStyle = 'rgba(234, 179, 8, 0.75)';
-          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = colStroke;
+          ctx.lineWidth = ob.controller !== 'unclaimed' && this.state.showOcControl ? 2.1 : 1.4;
+          if (ob.isStickyHold && this.state.showOcControl) ctx.setLineDash([4, 3]);
           ctx.stroke();
+          ctx.setLineDash([]);
           ctx.beginPath();
-          ctx.arc(px, py, 0.8 * scale, 0, Math.PI * 2);
-          ctx.fillStyle = '#eab308';
+          ctx.arc(px, py, 0.85 * scale, 0, Math.PI * 2);
+          ctx.fillStyle = colStroke;
           ctx.fill();
           ctx.fillStyle = '#0f172a';
           ctx.font = 'bold 9px monospace';
           ctx.textAlign = 'center';
           ctx.fillText(`O${idx + 1}`, px, py + 3);
+          if (this.state.showOcControl && (ob.ocA > 0 || ob.ocB > 0 || ob.stickySide)) {
+            const tag = ob.isStickyHold
+              ? `📌 ${ob.stickySide === 'A' ? 'P1' : 'P2'} STICKY`
+              : `${ob.ocA}v${ob.ocB} OC${ob.stickySide ? ' 📌' : ''}`;
+            ctx.font = 'bold 9px ui-monospace, monospace';
+            const tw = ctx.measureText(tag).width + 10;
+            const bx = px - tw / 2;
+            const by = py + 14;
+            ctx.fillStyle = 'rgba(7, 10, 18, 0.88)';
+            ctx.strokeStyle = colStroke;
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(bx, by, tw, 15, 4);
+            else ctx.rect(bx, by, tw, 15);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillText(tag, px, by + 11);
+          }
           ctx.restore();
         });
       }
@@ -1145,7 +1326,10 @@
         ctx.fillStyle = '#ffffff';
         ctx.fillText(tk.label.slice(0, 12), tx, ty - r - 4);
         ctx.font = 'bold 8.5px monospace';
-        ctx.fillText(tk.side === 'A' ? `${tk.screenIn || 9}"` : 'FOE', tx, ty + 3);
+        const tkOc = getTokenEffectiveOc(tk);
+        const subLbl = tk.battleShocked ? 'BS! 0' : (this.state.showOcControl ? `OC${tkOc}` : (tk.side === 'A' ? `${tk.screenIn || 9}"` : 'FOE'));
+        ctx.fillStyle = tk.battleShocked ? '#fde047' : '#ffffff';
+        ctx.fillText(subLbl, tx, ty + 3);
         ctx.restore();
       }
 
@@ -1276,6 +1460,7 @@
       if (!this.container) return;
       const dep = DEPLOYMENTS.find((d) => d.id === this.state.deploymentId) || DEPLOYMENTS[0];
       const cov = computeDeepStrikeCoverage(this.state.tokens, 'A');
+      const ocEval = evaluateObjectives(this.state.tokens, dep, this.state.stickyObjectives);
       const selTk = this.state.tokens.find((t) => t.id === this.selectedId) || null;
       const losInfo = this.losMode ? this._getActiveLosEvaluation() : null;
 
@@ -1290,6 +1475,9 @@
             </select>
             <button type="button" id="btnMapToggleLos" class="toggle-chip ${this.losMode ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;" title="Cast 5-ray 11th Ed True Line-of-Sight &amp; Benefit of Cover checks across ruin footprints">
               <span class="dot"></span> 👁️ LoS &amp; Cover Raycaster
+            </button>
+            <button type="button" id="btnMapToggleOc" class="toggle-chip ${this.state.showOcControl ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;" title="Color Objectives O1–O5 by live OC ownership, Battle-shock (OC 0) &amp; Sticky Objectives">
+              <span class="dot"></span> 🚩 Objective Control (OC)
             </button>
             <button type="button" id="btnMapToggleScreen" class="toggle-chip ${this.state.showScreen9 ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;">
               <span class="dot"></span> 🛡️ 9" Deep Strike Screen (${cov.pctCovered.toFixed(0)}% Board)
@@ -1334,6 +1522,24 @@
             </div>
           ` : ''}
           <div class="tmap-summary"><strong>${esc(dep.name)}:</strong> ${esc(dep.summary)}</div>
+          ${this.state.showOcControl ? `
+            <div class="tmap-oc-bar">
+              <div class="tmap-oc-totals">
+                <span style="color:#38bdf8;font-weight:800;">🔵 P1 Holds ${ocEval.heldA}/${ocEval.objectives.length} (~${ocEval.estPrimaryA} VP)</span>
+                <span style="color:var(--muted);">·</span>
+                <span style="color:#f43f5e;font-weight:800;">🔴 P2 Holds ${ocEval.heldB}/${ocEval.objectives.length} (~${ocEval.estPrimaryB} VP)</span>
+                ${ocEval.contested ? `<span style="color:var(--muted);">·</span><span style="color:#f59e0b;font-weight:800;">⚔️ ${ocEval.contested} Contested</span>` : ''}
+              </div>
+              <div class="tmap-sticky-pills">
+                <span style="font-size:10.5px;color:var(--muted);font-weight:700;">Tap to Sticky:</span>
+                ${ocEval.objectives.map((ob) => {
+                  const stCls = ob.stickySide === 'A' ? 'is-sticky-a' : (ob.stickySide === 'B' ? 'is-sticky-b' : '');
+                  const badge = ob.stickySide ? `📌${ob.stickySide === 'A' ? 'P1' : 'P2'}` : (ob.controller === 'A' ? '🔵' : (ob.controller === 'B' ? '🔴' : (ob.controller === 'contested' ? '⚔️' : '○')));
+                  return `<button type="button" class="btn btn-xs tmap-sticky-btn ${stCls}" data-map-sticky-obj="${ob.idx}" title="${ob.code}: P1 ${ob.ocA} OC vs P2 ${ob.ocB} OC — Click to toggle Sticky Objective">${ob.code} ${badge} (${ob.ocA}v${ob.ocB})</button>`;
+                }).join('')}
+              </div>
+            </div>
+          ` : ''}
           <div class="tmap-canvas-wrap">
             <canvas id="tabletopMapCanvas" width="940" height="700" class="tmap-canvas ${this.rulerMode ? 'ruler-active' : ''}" aria-label="Interactive 60 by 44 inch Warhammer 40K Tabletop Deployment Map"></canvas>
           </div>
@@ -1347,6 +1553,11 @@
                 <select id="selMapTkRange" class="ff-select" title="Selected token weapon range ring">
                   ${[12, 18, 24, 36, 48].map((r) => `<option value="${r}" ${(selTk.rangeIn || 24) === r ? 'selected' : ''}>Range ${r}"</option>`).join('')}
                 </select>
+                <label class="tmap-mini-inp" title="Surviving models in selected unit (for OC × models)"><span>M</span><input type="number" id="inpMapTkModels" min="1" max="30" value="${selTk.models || 1}" /></label>
+                <select id="selMapTkOc" class="ff-select" title="Per-model Objective Control (OC)">
+                  ${[0, 1, 2, 3, 4, 5, 6, 8, 10].map((v) => `<option value="${v}" ${(selTk.oc != null ? selTk.oc : 2) === v ? 'selected' : ''}>OC ${v}/m</option>`).join('')}
+                </select>
+                <button type="button" id="btnMapTkBshock" class="toggle-chip ${selTk.battleShocked ? 'bshock-on' : ''}" style="padding:3px 7px;font-size:11px;" title="Toggle Battle-shocked (sets unit OC to 0)"><span class="dot"></span> 😱 ${selTk.battleShocked ? 'Shocked (0 OC)' : 'Battle-shock'}</button>
                 ${selTk.side === 'A' ? `
                   <select id="selMapTkScreen" class="ff-select" title="Selected token Deep Strike denial radius">
                     <option value="9" ${(selTk.screenIn || 9) === 9 ? 'selected' : ''}>9" Screen</option>
@@ -1381,6 +1592,8 @@
     measureRulerCallout,
     computeThreatZones,
     computeDeepStrikeCoverage,
+    getTokenEffectiveOc,
+    evaluateObjectives,
     evaluateLineOfSight,
     TabletopMapController
   };

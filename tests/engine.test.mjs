@@ -627,9 +627,9 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 166 
     assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
   }
 
-  // Verify ALL 934 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  // Verify ALL 952 HD-2D PNG sprite files exist on disk with valid PNG signatures
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 934, `Expected 934 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 952, `Expected 952 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const key of catalogKeys) {
     const m = MODELS.MODEL_CATALOG[key];
     const p = path.join(PROJECT_ROOT, m.sprite);
@@ -2697,17 +2697,17 @@ test('35. 457 Hand-Inked HD-2D Sprites (Sheets 34–52), Accurate Silhouette Rem
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   const byNm = (nm) => fullRoster.find((u) => u.name.toLowerCase() === nm.toLowerCase());
 
-  // 1. All 934 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=3.3.0
+  // 1. All 952 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=3.4.0
   const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
   const pngFiles = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
-  assert.equal(pngFiles.length, 934, `Expected 934 PNGs in assets/sprites, got ${pngFiles.length}`);
+  assert.equal(pngFiles.length, 952, `Expected 952 PNGs in assets/sprites, got ${pngFiles.length}`);
   const hashes = new Set();
   for (const f of pngFiles) {
     const h = crypto.createHash('md5').update(fs.readFileSync(path.join(spriteDir, f))).digest('hex');
     assert.ok(!hashes.has(h), `Duplicate PNG hash detected on ${f}`);
     hashes.add(h);
   }
-  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=3.3.0'), 'getSpriteUrl must append v=3.3.0 cache buster');
+  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=3.4.0'), 'getSpriteUrl must append v=3.4.0 cache buster');
   assert.equal(MODELS.MODEL_CATALOG['csm-defiler'].heightMm, 150, 'Updated 2026 Chaos Defiler must use 150mm miniature height');
   const csmDefiler = fullRoster.find((u) => u.faction === 'Chaos Space Marines' && u.name === 'Defiler');
   const weDefiler = fullRoster.find((u) => u.faction === 'World Eaters' && u.name === 'Defiler');
@@ -5318,9 +5318,9 @@ test('61. v5.0.0 Zero Intra-Faction Duplicate Sprites Across All 29 Armies (903 
   }
   assert.equal(dupGroups.length, 0, `Found intra-faction duplicate sprites:\n${dupGroups.join('\n')}`);
 
-  // 2. All 934 MODEL_CATALOG sprites render valid SVG fallbacks and have non-empty PNGs on disk
+  // 2. All 952 MODEL_CATALOG sprites render valid SVG fallbacks and have non-empty PNGs on disk
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 934, `Expected 934 entries in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 952, `Expected 952 entries in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const k of catalogKeys) {
     const svg = MODELS.renderUnitModelVectorSVG(k, { showBase: false });
     assert.ok(svg.startsWith('<svg ') && svg.endsWith('</svg>'), `Invalid fallback SVG for ${k}`);
@@ -5403,10 +5403,10 @@ test('62. v5.0.1 Polish: Tabletop Height Scale Parity, Arena Pulse FX, Cross-Fac
 });
 
 test('63. v5.0.2 Polish: 903/903 Uniform 256px Tight-Cropped Sprites, Arena Share URL Engaged+Enhancements Isolation & Light-Theme HUD Contrast', () => {
-  // 1. ALL 934 PNGs on disk must have uniform 256px height (zero oversized 512px/360px square-padded sprites!)
+  // 1. ALL 952 PNGs on disk must have uniform 256px height (zero oversized 512px/360px square-padded sprites!)
   const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
   const pngFiles = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
-  assert.equal(pngFiles.length, 934);
+  assert.equal(pngFiles.length, 952);
   const badHeights = [];
   for (const f of pngFiles) {
     const buf = fs.readFileSync(path.join(spriteDir, f));
@@ -6035,6 +6035,126 @@ test('68. v5.3.5 Polish Regressions (Scoreboard Clock elapsedSec in Recap/Histor
   // 3. Share URL encodes/decodes Indirect Fire, AoC, FNP & Alpha-Strike deck
   const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
   assert.ok(appSrc.includes("params.set('ifa', '1')") && appSrc.includes("params.set('aoca', '1')") && appSrc.includes("params.set('fnpa'") && appSrc.includes("'alphastrike'"), 'Share URL codec must support Indirect Fire, AoC, FNP & Alpha-Strike deck');
+});
+
+test('69. v5.4.0 Mega Feature Release: Printable Datasheet Cards, Durability Matrix, Map OC/Sticky, Live Map+Dice Sync, Voice Scoreboard, CI Gate & 18 Legends Sprites (952 Total)', () => {
+  const LEGENDS = require('../data/datasheets-legends-11th.js');
+  const MAP = require('../ui/tabletop-map.js');
+  const SB = require('../ui/scoreboard.js');
+  const LS = require('../ui/live-sync.js');
+  const allUnits = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS, ...LEGENDS.LEGENDS_DATASHEETS];
+  const byId = new Map(allUnits.map((u) => [u.id, u]));
+
+  // 1. Printable Physical Unit Datasheet Cards (PDF / Cut-Out 2x2 Deck)
+  const cap = byId.get('space--captain');
+  const inter = byId.get('sm-intercessor-squad');
+  const gladius = CODEX.DETACHMENTS.find((d) => /gladius/i.test(d.name));
+  const sampleArmy = {
+    id: 'a-cards', name: 'Tournament Strike Force', faction: 'Space Marines', battleSize: 'strike-force',
+    detachmentId: gladius.id, detachmentIds: [gladius.id],
+    entries: [
+      { entryId: 'e1', unitId: cap.id, models: 1, isWarlord: true, enhancementId: gladius.enhancements[0].id, attachedToEntryId: 'e2' },
+      { entryId: 'e2', unitId: inter.id, models: 10, isWarlord: false, enhancementId: null }
+    ]
+  };
+  const cardsHtml = ARMY_BUILDER.buildPrintableDatasheetCardsHTML(sampleArmy, byId, CODEX, { inkSaver: true });
+  assert.ok(cardsHtml.includes('dc-ink-saver') && cardsHtml.includes('WARLORD') && cardsHtml.includes('Intercessor Squad') && cardsHtml.includes('RANGED WEAPONS'), 'Printable Datasheet Cards must render stat bars, weapons, Warlord tag & Ink-Saver class');
+
+  // 2. Reverse Durability / Survival Matrix (1 Defender vs 12 Iconic Meta Threats)
+  assert.equal(ENGINE.DEFENSIVE_THREATS.length, 12, 'DEFENSIVE_THREATS must ship all 12 competitive meta threats');
+  const term = byId.get('sm-terminator-squad');
+  const dur = ENGINE.runDurabilityMatrix({ defender: term, defenderOptions: { models: 5 }, trials: 500, seed: 41500 });
+  assert.equal(dur.rows.length, 12);
+  assert.ok(dur.avgSurvivalProb > 0 && dur.avgSurvivalProb <= 1, 'Durability Matrix must compute valid average survival probability');
+  assert.ok(dur.rows.some((r) => r.bestStrat && r.bestStrat.ptsSaved > 5), 'Durability Matrix must recommend high-impact 1-CP defensive stratagems');
+  assert.ok(dur.rows.every((r) => Number.isFinite(r.meanDmg) && Number.isFinite(r.remOc) && r.survivalProb >= 0 && r.survivalProb <= 1), 'All 12 durability threat rows must have finite stats');
+
+  // 3. 60"x44" Map Live Objective Control (OC), Battle-shock (OC 0) & Sticky Objectives
+  const dep = MAP.DEPLOYMENTS[0]; // Hammer and Anvil: O1 at (8, 22), O2 at (52, 22), O3 at (30, 8)...
+  const ocTokens = [
+    { id: 't1', label: 'Intercessors', side: 'A', x: 8, y: 22, radiusIn: 1.4, models: 5, oc: 2, battleShocked: false }, // 10 OC on O1
+    { id: 't2', label: 'Boyz', side: 'B', x: 9, y: 22, radiusIn: 1.6, models: 5, oc: 2, battleShocked: false }, // 10 OC on O1 -> Contested!
+    { id: 't3', label: 'Shocked', side: 'B', x: 52, y: 22, radiusIn: 1.4, models: 5, oc: 2, battleShocked: true } // 0 OC on O2!
+  ];
+  const eval1 = MAP.evaluateObjectives(ocTokens, dep, { 2: 'A' }); // O3 sticky to P1 with 0 models!
+  assert.equal(eval1.objectives[0].controller, 'contested', 'Equal 10 vs 10 OC on O1 must be Contested');
+  assert.equal(eval1.objectives[1].controller, 'unclaimed', 'Battle-shocked unit (0 OC) must NOT hold O2');
+  assert.equal(eval1.objectives[2].controller, 'A', 'Sticky Objective O3 must stay held by P1 with 0 models');
+  assert.equal(eval1.objectives[2].isStickyHold, true);
+  assert.equal(eval1.heldA, 1);
+  assert.equal(eval1.estPrimaryA, 5);
+  // Battle-shocking Boyz flips O1 to P1 immediately!
+  ocTokens[1].battleShocked = true;
+  const eval2 = MAP.evaluateObjectives(ocTokens, dep, { 2: 'A' });
+  assert.equal(eval2.objectives[0].controller, 'A', 'Battle-shocking enemy squad on O1 must flip control to P1');
+  assert.equal(eval2.heldA, 2);
+  assert.equal(eval2.estPrimaryA, 10);
+
+  // 4. Live Phone-to-Phone Sync for Map State & Fast-Roller Dice Broadcast (Spectator Blocked!)
+  let receivedMap = null;
+  let receivedDice = null;
+  const host = new LS.LiveSyncSession({ roomCode: 'SYNC-54', role: 'host', disableNetwork: true });
+  const guest = new LS.LiveSyncSession({
+    roomCode: 'SYNC-54', role: 'guest', disableNetwork: true,
+    onRemoteMapState: (p) => { receivedMap = p; },
+    onRemoteDiceRoll: (p) => { receivedDice = p; }
+  });
+  const spec = new LS.LiveSyncSession({ roomCode: 'SYNC-54', role: 'spectator', disableNetwork: true });
+  // Directly pump serialized envelopes through _handleIncoming to verify protocol cleanly in Node
+  guest._handleIncoming({ v: 1, msgId: 'm-map-1', senderId: host.peerId, senderRole: 'host', senderName: 'Host', type: 'map_state', map: { deploymentId: 'tipping-point', tokens: ocTokens } }, 'p2p');
+  guest._handleIncoming({ v: 1, msgId: 'm-dice-1', senderId: host.peerId, senderRole: 'host', senderName: 'Host', type: 'dice_roll', roll: { label: 'Bolt Rifles', step: 'Full Volley', summary: '14H -> 9W -> 6 Dmg' } }, 'p2p');
+  assert.ok(receivedMap && receivedMap.map.deploymentId === 'tipping-point', 'LiveSync must deliver map_state updates');
+  assert.ok(receivedDice && receivedDice.roll.step === 'Full Volley', 'LiveSync must deliver dice_roll broadcasts');
+  // Spectator injection MUST be rejected!
+  let specAccepted = false;
+  host.onRemoteMapState = () => { specAccepted = true; };
+  host._handleIncoming({ v: 1, msgId: 'm-spec-1', senderId: spec.peerId, senderRole: 'spectator', senderName: 'Spec', type: 'map_state', map: { deploymentId: 'dawn-of-war', tokens: [] } }, 'p2p');
+  assert.equal(specAccepted, false, 'Spectator map_state packets must be ignored');
+  host.destroy(); guest.destroy(); spec.destroy();
+
+  // 5. Hands-Free Offline Voice Scoreboard Command Parser
+  assert.deepEqual(SB.parseVoiceCommand('Next phase'), { action: 'next_phase' });
+  assert.deepEqual(SB.parseVoiceCommand('Player 1 plus 5 primary'), { action: 'vp', kind: 'primary', playerIdx: 0, delta: 5 });
+  assert.deepEqual(SB.parseVoiceCommand('p2 add four secondary'), { action: 'vp', kind: 'secondary', playerIdx: 1, delta: 4 });
+  assert.deepEqual(SB.parseVoiceCommand('player two spend 2 cp'), { action: 'cp', playerIdx: 1, delta: -2 });
+  assert.deepEqual(SB.parseVoiceCommand('pause clock'), { action: 'clock', running: false });
+  assert.deepEqual(SB.parseVoiceCommand('start clock'), { action: 'clock', running: true });
+  assert.deepEqual(SB.parseVoiceCommand('switch player'), { action: 'switch_player' });
+  assert.deepEqual(SB.parseVoiceCommand('undo'), { action: 'undo' });
+
+  // 6. Automated GitHub Actions CI Workflow Gate
+  const ciPath = path.join(PROJECT_ROOT, '.github', 'workflows', 'ci.yml');
+  assert.ok(fs.existsSync(ciPath), '.github/workflows/ci.yml must exist');
+  const ciTxt = fs.readFileSync(ciPath, 'utf8');
+  assert.ok(ciTxt.includes('node tests/engine.test.mjs') && ciTxt.includes('CORE_ASSETS'), 'ci.yml must audit SW assets and run engine.test.mjs');
+
+  // 7. 18 New Iconic Warhammer Legends HD-2D Sprites (952 total PNGs, v3.4.0)
+  const new18 = [
+    ['Space Marines', 'Mastodon', 'sm-mastodon'],
+    ['Space Marines', 'Falchion', 'sm-falchion'],
+    ['Space Marines', 'Cerberus', 'sm-cerberus'],
+    ['Space Marines', 'Typhon', 'sm-typhon'],
+    ['Adeptus Mechanicus', 'Terrax-Pattern Termite', 'sm-terrax-termite'],
+    ['Adepta Sororitas', 'Repressor', 'as-repressor'],
+    ['Adeptus Custodes', 'Sagittarum Custodians Sodality', 'cust-sagittarum'],
+    ['Astra Militarum', 'Earthshaker Carriage Battery', 'am-earthshaker-carriage'],
+    ['Astra Militarum', 'Marauder Bomber', 'am-marauder-bomber'],
+    ['Chaos Space Marines', 'Kytan Ravager', 'csm-kytan-ravager'],
+    ['Chaos Space Marines', 'Decimator', 'csm-decimator'],
+    ['Chaos Space Marines', 'Blood Slaughterer', 'csm-blood-slaughterer'],
+    ['Necrons', 'Gauss Pylon', 'nec-gauss-pylon'],
+    ['Orks', 'Grot Mega-Tank', 'ork-grot-megatank'],
+    ['Tyranids', 'Dimachaeron', 'tyr-dimachaeron'],
+    ['Tyranids', 'Malanthrope', 'tyr-malanthrope'],
+    ['Aeldari', 'Scorpion', 'ael-scorpion'],
+    ['Aeldari', 'Cobra', 'ael-cobra']
+  ];
+  for (const [fac, uname, key] of new18) {
+    assert.ok(MODELS.MODEL_CATALOG[key], `MODEL_CATALOG missing ${key}`);
+    assert.ok(fs.existsSync(path.join(PROJECT_ROOT, 'assets', 'sprites', `${key}.png`)), `Missing PNG assets/sprites/${key}.png`);
+    const u = LEGENDS.LEGENDS_DATASHEETS.find((x) => x.faction === fac && x.name === uname);
+    assert.ok(u && u.modelKey === key, `Legends ${fac} ${uname} must map to ${key} (got ${u && u.modelKey})`);
+  }
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);
