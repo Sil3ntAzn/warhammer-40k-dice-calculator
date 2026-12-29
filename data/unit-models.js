@@ -1029,7 +1029,7 @@
     'custodes-blade-champion': { label: 'Custodes Blade Champion',              heightMm: 45,  sprite: 'assets/sprites/custodes-blade-champion.png',  proj: 'brightlance', p: '#eab308', s: '#991b1b', t: '#fef08a', g: '#f59e0b', draw: (u) => drawPowerArmourMarine(u, { weapon: 'shield-sword', glowHex: '#f59e0b' }) },
     'as-seraphim':             { label: 'Adepta Sororitas Seraphim / Celestine',heightMm: 48,  sprite: 'assets/sprites/as-seraphim.png',              proj: 'flamer',      p: '#18181b', s: '#991b1b', t: '#eab308', g: '#f59e0b', draw: (u) => drawLightInfantry(u, {}) },
     'am-commissar':            { label: 'Astra Militarum Commissar / Officer',  heightMm: 36,  sprite: 'assets/sprites/am-commissar.png',             proj: 'bolter',      p: '#18181b', s: '#991b1b', t: '#eab308', g: '#38bdf8', draw: (u) => drawLightInfantry(u, {}) },
-    'am-artillery':            { label: 'Astra Militarum Basilisk Artillery',   heightMm: 86,  sprite: 'assets/sprites/am-artillery.png',             proj: 'artillery',   p: '#4d7c0f', s: '#334155', t: '#eab308', g: '#f97316', draw: (u) => drawTankChassis(u, {}) },
+    'am-artillery':            { label: 'Astra Militarum Basilisk Artillery',   heightMm: 66,  sprite: 'assets/sprites/am-artillery.png',             proj: 'artillery',   p: '#4d7c0f', s: '#334155', t: '#eab308', g: '#f97316', draw: (u) => drawTankChassis(u, {}) },
     'admech-tech-priest':      { label: 'Adeptus Mechanicus Tech-Priest',       heightMm: 46,  sprite: 'assets/sprites/admech-tech-priest.png',       proj: 'plasma',      p: '#b91c1c', s: '#334155', t: '#94a3b8', g: '#38bdf8', draw: (u) => drawLightInfantry(u, {}) },
 
     // Sheet 18: Chaos Helbrute, Terminators, Raptors, Cultists, Death Guard Blightlords/Drone, TS Sorcerer, WE Eightbound & GK Strike
@@ -1672,7 +1672,7 @@
     'as-celestian-insidiants':      { label: "Adepta Sororitas Celestian Insidiants", heightMm: 35, sprite: 'assets/sprites/as-celestian-insidiants.png', proj: 'bolter', p: '#1e293b', s: '#9f1239', t: '#f8fafc', g: '#f59e0b', draw: (u) => drawLightInfantry(u, { cloak: true }) },
     'as-dominion':                  { label: "Adepta Sororitas Dominion Squad", heightMm: 34, sprite: 'assets/sprites/as-dominion.png', proj: 'melta', p: '#1e293b', s: '#9f1239', t: '#f8fafc', g: '#f97316', draw: (u) => drawLightInfantry(u, { cloak: true }) },
     'as-novitiates':                { label: "Adepta Sororitas Sisters Novitiate Squad", heightMm: 32, sprite: 'assets/sprites/as-novitiates.png', proj: 'bolter', p: '#1e293b', s: '#f8fafc', t: '#9f1239', g: '#38bdf8', draw: (u) => drawLightInfantry(u, { cloak: true }) },
-    'as-intranzia':                 { label: "Adepta Sororitas Intranzia Fraye", heightMm: 44, sprite: 'assets/sprites/as-intranzia.png', proj: 'melta', p: '#d97706', s: '#9f1239', t: '#fef08a', g: '#f59e0b', draw: (u) => drawParagonWarsuit(u) },
+    'as-intranzia':                 { label: "Adepta Sororitas Intranzia Fraye", heightMm: 70, sprite: 'assets/sprites/as-intranzia.png', proj: 'melta', p: '#d97706', s: '#9f1239', t: '#fef08a', g: '#f59e0b', draw: (u) => drawParagonWarsuit(u) },
     'as-canoness-jump':             { label: "Sororitas Canoness with Jump Pack", heightMm: 46, sprite: 'assets/sprites/as-canoness-jump.png', proj: 'flamer', p: '#1e293b', s: '#9f1239', t: '#eab308', g: '#f97316', draw: (u) => drawLightInfantry(u, { cloak: true }) },
     'as-zephyrim':                  { label: "Adepta Sororitas Zephyrim Squad", heightMm: 44, sprite: 'assets/sprites/as-zephyrim.png', proj: 'bolter', p: '#1e293b', s: '#9f1239', t: '#eab308', g: '#38bdf8', draw: (u) => drawLightInfantry(u, { cloak: true }) },
     'as-rhino':                     { label: "Adepta Sororitas Rhino", heightMm: 86, sprite: 'assets/sprites/as-rhino.png', proj: 'bolter', p: '#1e293b', s: '#9f1239', t: '#eab308', g: '#f59e0b', draw: (u) => drawTankChassis(u, {}) },
@@ -1755,7 +1755,7 @@
     'admech-hastarii-exterm':       { label: "AdMech Hastarii Exterminators", heightMm: 38, sprite: 'assets/sprites/admech-hastarii-exterm.png', proj: 'plasma', p: '#c2410c', s: '#475569', t: '#eab308', g: '#f97316', draw: (u) => drawLightInfantry(u, { skitarii: true, cloak: true }) },
     'admech-hastarii-fusil':        { label: "AdMech Hastarii Fusiliers", heightMm: 36, sprite: 'assets/sprites/admech-hastarii-fusil.png', proj: 'lascannon', p: '#c2410c', s: '#475569', t: '#eab308', g: '#38bdf8', draw: (u) => drawLightInfantry(u, { skitarii: true, cloak: true }) },
     'admech-vanguard':              { label: "AdMech Skitarii Vanguard", heightMm: 32, sprite: 'assets/sprites/admech-vanguard.png', proj: 'plasma', p: '#c2410c', s: '#475569', t: '#cbd5e1', g: '#38bdf8', draw: (u) => drawLightInfantry(u, { skitarii: true, cloak: true }) },
-    'admech-thulia-ghuld':          { label: "AdMech Tech-Priest Thulia Ghuld", heightMm: 42, sprite: 'assets/sprites/admech-thulia-ghuld.png', proj: 'arc', p: '#c2410c', s: '#334155', t: '#eab308', g: '#38bdf8', draw: (u) => drawLightInfantry(u, { skitarii: true, cloak: true }) },
+    'admech-thulia-ghuld':          { label: "AdMech Tech-Priest Thulia Ghuld", heightMm: 72, sprite: 'assets/sprites/admech-thulia-ghuld.png', proj: 'arc', p: '#c2410c', s: '#334155', t: '#eab308', g: '#38bdf8', draw: (u) => drawLightInfantry(u, { skitarii: true, cloak: true }) },
     'admech-kataphron-dest':        { label: "AdMech Kataphron Destroyers", heightMm: 56, sprite: 'assets/sprites/admech-kataphron-dest.png', proj: 'plasma', p: '#c2410c', s: '#334155', t: '#eab308', g: '#38bdf8', draw: (u) => drawKataphron(u) },
     'admech-archaeopter-fusilave':  { label: "AdMech Archaeopter Fusilave Bomber", heightMm: 116, sprite: 'assets/sprites/admech-archaeopter-fusilave.png', proj: 'artillery', p: '#c2410c', s: '#475569', t: '#eab308', g: '#f97316', draw: (u) => drawGladiatorHoverTank(u) },
     'admech-archaeopter-transvector':{ label: "AdMech Archaeopter Transvector", heightMm: 116, sprite: 'assets/sprites/admech-archaeopter-transvector.png', proj: 'bolter', p: '#c2410c', s: '#475569', t: '#eab308', g: '#38bdf8', draw: (u) => drawGladiatorHoverTank(u) },
@@ -1883,7 +1883,7 @@
     'ael-troupe-master':            { label: "Harlequins Troupe Master", heightMm: 38, sprite: 'assets/sprites/ael-troupe-master.png', proj: 'melta', p: '#1d4ed8', s: '#db2777', t: '#eab308', g: '#f472b6', draw: (u) => drawLightInfantry(u, { eldar: true, meleeOnly: true }) }
   };
 
-  const SPRITE_ASSET_VER = '3.0.0';
+  const SPRITE_ASSET_VER = '3.0.1';
   const CUSTOM_PHOTOS_KEY = 'w40k_11th_custom_photos_v1';
 
   function getAllCustomPhotos() {

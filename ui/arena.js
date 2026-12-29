@@ -310,6 +310,7 @@
     railgun:      { core: '#ffffff', glow: '#38bdf8' },
     brightlance:  { core: '#f0f9ff', glow: '#38bdf8' },
     plasma:       { core: '#e0f2fe', glow: '#38bdf8' },
+    pulse:        { core: '#e0f2fe', glow: '#38bdf8' },
     violetplasma: { core: '#f3e8ff', glow: '#a855f7' },
     acidplasma:   { core: '#ecfccb', glow: '#84cc16' },
     melta:        { core: '#fff7ed', glow: '#f97316' },
@@ -2210,7 +2211,7 @@
           ctx.beginPath();
           ctx.ellipse(rx * 0.25, 0, rx * 0.45, ry * 0.5, 0, 0, Math.PI * 2);
           ctx.fill();
-        } else if (p.style === 'plasma' || p.style === 'violetplasma' || p.style === 'acidplasma') {
+        } else if (p.style === 'plasma' || p.style === 'pulse' || p.style === 'violetplasma' || p.style === 'acidplasma') {
           // Pulsing cel-shaded ionized plasma orb + energy wake
           const tailT = Math.max(0, easedT - 0.22);
           const tx = sx + (ex - sx) * tailT;

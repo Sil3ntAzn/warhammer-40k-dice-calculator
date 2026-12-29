@@ -2695,7 +2695,7 @@ test('35. 457 Hand-Inked HD-2D Sprites (Sheets 34–52), Accurate Silhouette Rem
     assert.ok(!hashes.has(h), `Duplicate PNG hash detected on ${f}`);
     hashes.add(h);
   }
-  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=3.0.0'), 'getSpriteUrl must append v=3.0.0 cache buster');
+  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=3.0.1'), 'getSpriteUrl must append v=3.0.1 cache buster');
   assert.equal(MODELS.MODEL_CATALOG['csm-defiler'].heightMm, 150, 'Updated 2026 Chaos Defiler must use 150mm miniature height');
   const csmDefiler = fullRoster.find((u) => u.faction === 'Chaos Space Marines' && u.name === 'Defiler');
   const weDefiler = fullRoster.find((u) => u.faction === 'World Eaters' && u.name === 'Defiler');
@@ -5356,6 +5356,38 @@ test('61. v5.0.0 Zero Intra-Faction Duplicate Sprites Across All 29 Armies (903 
     assert.ok(u, `Missing unit ${fac} / ${nm}`);
     assert.equal(u.modelKey, expectedKey, `${fac} / ${nm} should use ${expectedKey}, got ${u.modelKey}`);
   }
+});
+
+test('62. v5.0.1 Polish: Tabletop Height Scale Parity, Arena Pulse FX, Cross-Faction Upgrades & 903-Sprite Editor Search', () => {
+  const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const findU = (fac, nm) => fullRoster.find((u) => u.faction === fac && u.name.toLowerCase() === nm.toLowerCase());
+
+  // 1. Canonical tabletop heightMm synced across all 948 roster units (no 38mm Fortifications or 145mm Guilliman/Lion!)
+  for (const u of ROSTER.ROSTER_DATASHEETS) {
+    const cm = MODELS.MODEL_CATALOG[u.modelKey];
+    assert.ok(cm && cm.heightMm > 0, `Catalog heightMm must exist for ${u.modelKey}`);
+    assert.equal(u.heightMm, cm.heightMm, `Roster unit ${u.faction}/${u.name} heightMm (${u.heightMm}) must match MODEL_CATALOG (${cm.heightMm})`);
+  }
+  assert.equal(findU('Chaos Space Marines', 'Noctilith Crown').heightMm, 118);
+  assert.equal(findU('Death Guard', 'Miasmic Malignifier').heightMm, 112);
+  assert.equal(findU('Dark Angels', "Lion El'Jonson").name, "Lion El'Jonson");
+  assert.equal(findU('Dark Angels', "Lion El'Jonson").heightMm, 78);
+  assert.equal(findU('Space Marines', 'Roboute Guilliman').heightMm, 78);
+  assert.equal(findU('Aeldari', 'Phantom Titan').heightMm, 235);
+  assert.equal(findU("T'au Empire", 'Manta').heightMm, 260);
+  assert.equal(findU('Adepta Sororitas', 'Intranzia Fraye').heightMm, 70);
+  assert.equal(findU('Adeptus Mechanicus', 'Thulia Ghuld').heightMm, 72);
+
+  // 2. Cross-faction bespoke sprite accuracy upgrades (preserving 0 intra-faction duplicates)
+  assert.equal(findU('Aeldari', 'Ynnari Archon').modelKey, 'dru-archon');
+  assert.equal(findU('Blood Angels', 'Blood Angels Chaplain with Jump Pack').modelKey, 'sm-chaplain-jump');
+  assert.equal(findU('Space Wolves', 'Ulrik the Slayer').modelKey, 'sm-chaplain');
+
+  // 3. Arena handles every MODEL_CATALOG proj type (including T'au 'pulse'!) and Datasheet Editor exposes 903-sprite search
+  const arenaSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'arena.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(arenaSrc.includes("pulse:") && arenaSrc.includes("p.style === 'pulse'"), 'ui/arena.js must render pulse projectile palette & plasma orb FX');
+  assert.ok(appSrc.includes('id="edModelSearch"') && appSrc.includes('id="edModelCount"'), 'Datasheet Editor must expose live #edModelSearch sprite filter');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

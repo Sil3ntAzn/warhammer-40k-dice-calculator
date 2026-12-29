@@ -109,6 +109,8 @@ def polish_unit_name(name):
             return "-" + seg.lower()
         return "-" + seg[0].upper() + seg[1:]
     s = re.sub(r"-([a-z][a-zA-Z']*)", _cap_hyphen, s)
+    # 3. Preserve canonical apostrophe proper-noun casing (e.g. "Lion El'jonson" -> "Lion El'Jonson")
+    s = re.sub(r"\bEl'jonson\b", "El'Jonson", s)
     return s
 
 
@@ -949,7 +951,7 @@ def estimate_height_mm(name, faction, keywords, base_size, wounds):
 
     # Titanic & Knights
     if "TITANIC" in kw:
-        if any(x in n for x in ("baneblade", "shadowsord", "stormlord", "banehammer", "banesword", "doomhammer", "hellhammer", "stormsword")):
+        if any(x in n for x in ("baneblade", "shadowsword", "stormlord", "banehammer", "banesword", "doomhammer", "hellhammer", "stormsword")):
             return 125
         if "monolith" in n or "obelisk" in n or "tesseract" in n:
             return 165
@@ -1372,6 +1374,10 @@ EXACT_MODEL_KEY_OVERRIDES = {
     ("Aeldari", "voidweaver"): "ael-voidweaver",
     ("Aeldari", "troupe master"): "ael-troupe-master",
     ("Aeldari", "ynnari succubus"): "dru-succubus",
+    # v5.0.1 Cross-faction bespoke sprite accuracy upgrades (0 intra-faction duplicates)
+    ("Aeldari", "ynnari archon"): "dru-archon",
+    ("Blood Angels", "blood angels chaplain with jump pack"): "sm-chaplain-jump",
+    ("Space Wolves", "ulrik the slayer"): "sm-chaplain",
 }
 
 
@@ -5911,6 +5917,14 @@ def main():
     # Pre-compile official 11th Ed Transports & Firing Deck X capacities so roster datasheets also carry firingDeck / transportCap!
     transports_map, fd_by_ds = compile_transports(args.cache, factions_map, sources_map)
 
+    # Load curated miniature heights from data/unit-models.js so roster scale stays synced with bespoke HD-2D sprites
+    catalog_heights = {}
+    um_path = os.path.join(PROJECT_DIR, "data", "unit-models.js")
+    if os.path.exists(um_path):
+        with open(um_path, encoding="utf-8") as _uf:
+            for _mk, _hm in re.findall(r"'([a-z0-9-]+)':\s*\{[^}]*heightMm:\s*(\d+)", _uf.read()):
+                catalog_heights[_mk] = int(_hm)
+
     compiled = []
     seen_ids = set(flagship_ids)
     seen_fn = set(flagship_fn_map.keys())
@@ -6068,7 +6082,7 @@ def main():
         seen_fn.add(norm_key)
 
         model_key = assign_model_key(name, display_faction, kws, row.get("role") or "", w_val)
-        height_mm = estimate_height_mm(name, display_faction, kws, base_size, w_val)
+        height_mm = catalog_heights.get(model_key) or estimate_height_mm(name, display_faction, kws, base_size, w_val)
 
         entry = {
             "id": uid,

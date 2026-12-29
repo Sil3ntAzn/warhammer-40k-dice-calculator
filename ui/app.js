@@ -6462,7 +6462,8 @@
               </select>
             </div>
             <div class="editor-field">
-              <label>Visual Model Art</label>
+              <label>Visual Model Art <span id="edModelCount" style="font-weight:600;opacity:0.75;">(${modelKeys.length})</span></label>
+              <input type="search" id="edModelSearch" placeholder="🔍 Search ${modelKeys.length} sprites…" autocomplete="off" style="margin-bottom:5px;font-size:12px;padding:4px 8px;" />
               <select id="edModelKey">
                 ${modelKeys.map((k) => `<option value="${esc(k)}" ${d.modelKey === k ? 'selected' : ''}>${esc(MODELS.MODEL_CATALOG[k].label)}</option>`).join('')}
               </select>
@@ -6565,9 +6566,29 @@
 
     body.querySelector('#edModelKey').addEventListener('change', (e) => {
       d.modelKey = e.target.value;
+      const catMeta = MODELS.MODEL_CATALOG[d.modelKey];
+      if (catMeta && catMeta.heightMm) d.heightMm = catMeta.heightMm;
       body.querySelector('#editorModelPreview').innerHTML =
         `${MODELS.renderUnitModelSVG(d.modelKey, { customPhotoUrl: d.customPhotoUrl })}<span class="model-base-tag">${esc(d.baseSize)}</span>`;
     });
+
+    const modelSearchEl = body.querySelector('#edModelSearch');
+    if (modelSearchEl) {
+      modelSearchEl.addEventListener('input', () => {
+        const q = modelSearchEl.value.trim().toLowerCase();
+        const selEl = body.querySelector('#edModelKey');
+        const cntEl = body.querySelector('#edModelCount');
+        const filtered = q
+          ? modelKeys.filter((k) => {
+              const lbl = String((MODELS.MODEL_CATALOG[k] && MODELS.MODEL_CATALOG[k].label) || k).toLowerCase();
+              return lbl.includes(q) || k.includes(q);
+            })
+          : modelKeys;
+        const shown = filtered.includes(d.modelKey) ? filtered : [d.modelKey, ...filtered];
+        selEl.innerHTML = shown.map((k) => `<option value="${esc(k)}" ${d.modelKey === k ? 'selected' : ''}>${esc((MODELS.MODEL_CATALOG[k] && MODELS.MODEL_CATALOG[k].label) || k)}</option>`).join('');
+        if (cntEl) cntEl.textContent = q ? `(${filtered.length}/${modelKeys.length})` : `(${modelKeys.length})`;
+      });
+    }
 
     const compressImageFileToDataUrl = (file, cb) => {
       const reader = new FileReader();
@@ -7844,7 +7865,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.0.0',
+      appVersion: '5.0.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
