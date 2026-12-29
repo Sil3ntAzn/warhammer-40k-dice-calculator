@@ -5621,9 +5621,26 @@ test('65. v5.2.0 Direct Official GW 40k-rules.warhammer-community.com (v1.7) Liv
   const avgLossPure = simPure.maxHpA - simPure.avgRemHpA;
   assert.ok(avgLossMix < 0.6 && avgLossPure > 0.75, `Combined Vehicle+Infantry Hazardous must deal 1 MW/fail (avg loss ~0.33, got ${avgLossMix.toFixed(2)}) vs pure Vehicle 3 MW/fail (~1.00, got ${avgLossPure.toFixed(2)})`);
 
-  // 6. CI Workflow tracks Legends file too
+  // 6. CI Workflow tracks Legends file too + v5.2.1 Polish (consistent export/print/Crusade/Paint progressive+allied points & TX42/XV9 Legends casing)
   const wfYml = fs.readFileSync(path.join(PROJECT_ROOT, '.github', 'workflows', 'sync-wahapedia.yml'), 'utf8');
   assert.ok(wfYml.includes('data/datasheets-legends-11th.js'), 'sync-wahapedia.yml must track data/datasheets-legends-11th.js');
+
+  const serExportTxt = ARMY_BUILDER.formatArmyExportText({
+    id: 'nec-exp', name: 'Double Seraptek', faction: 'Necrons', battleSize: 'strike-force', detachmentIds: [],
+    entries: [{ entryId: 's1', unitId: serBase.id, models: 1 }, { entryId: 's2', unitId: serSyn.id, models: 1 }]
+  }, catalogById, CODEX);
+  assert.ok(serExportTxt.includes('540 Points') && serExportTxt.includes('570 Points') && serExportTxt.includes('+30 pts'), 'formatArmyExportText must reflect exact GW MFM v1.7 progressive copy pricing');
+  const serPrintHtml = ARMY_BUILDER.buildPrintableArmySheetHTML({
+    id: 'nec-prt', name: 'Double Seraptek', faction: 'Necrons', battleSize: 'strike-force', detachmentIds: [],
+    entries: [{ entryId: 's1', unitId: serBase.id, models: 1 }, { entryId: 's2', unitId: serSyn.id, models: 1 }]
+  }, catalogById, CODEX);
+  assert.ok(serPrintHtml.includes('570 PTS') && serPrintHtml.includes('2nd+ Copy (+30 pts)'), 'buildPrintableArmySheetHTML must reflect exact GW MFM v1.7 progressive copy pricing');
+  const serCrusade = ARMY_BUILDER.computeCrusadeSummary({
+    id: 'nec-cru', name: 'Double Seraptek', faction: 'Necrons', battleSize: 'strike-force', detachmentIds: [], crusadeSupplyLimit: 1500,
+    entries: [{ entryId: 's1', unitId: serBase.id, models: 1 }, { entryId: 's2', unitId: serSyn.id, models: 1 }]
+  }, catalogById, CODEX);
+  assert.equal(serCrusade.supplyUsed, 1110, 'computeCrusadeSummary must include progressive copy pricing');
+  assert.ok(findU("T'au Empire", 'TX42 Piranha') && findU("T'au Empire", 'XV9 Hazard Battlesuits'), 'T\'au Legends units must use crisp uppercase TX42 / XV9 acronym casing');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

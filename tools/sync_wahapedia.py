@@ -146,8 +146,9 @@ def polish_unit_name(name):
             return "-" + seg.lower()
         return "-" + seg[0].upper() + seg[1:]
     s = re.sub(r"-([a-z][a-zA-Z']*)", _cap_hyphen, s)
-    # 3. Preserve canonical apostrophe proper-noun casing (e.g. "Lion El'jonson" -> "Lion El'Jonson")
+    # 3. Preserve canonical apostrophe proper-noun & Battlesuit/Vehicle acronym casing (e.g. "Lion El'jonson" -> "Lion El'Jonson", "Tx42" -> "TX42", "Xv9" -> "XV9")
     s = re.sub(r"\bEl'jonson\b", "El'Jonson", s)
+    s = re.sub(r"\b(Tx|Xv)(\d+)\b", lambda m: m.group(1).upper() + m.group(2), s)
     return s
 
 

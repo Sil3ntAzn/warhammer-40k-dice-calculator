@@ -3931,7 +3931,8 @@
           if (res && res.note) showToast(res.note);
         } else {
           activeSib.count = Math.max(0, Math.min(30, (Number(activeSib.count) || 0) + delta));
-          if (activeSib.count === 0) activeSib.active = false;
+          if (activeSib.count > 0 && !activeSib.active) activeSib.active = true;
+          else if (activeSib.count === 0) activeSib.active = false;
         }
         siblings.forEach((x) => {
           if (x.id !== activeSib.id) x.count = activeSib.count;
@@ -4909,6 +4910,9 @@
           if (res && res.note) showToast(res.note);
         } else {
           w.active = cb.checked;
+          if (w.active && (!w.count || w.count <= 0)) {
+            w.count = Math.max(1, Number(w._baseCount) || 1);
+          }
           if (w.active && w.profileGroup) {
             u.weapons.forEach((other) => {
               if (other.id !== w.id && other.profileGroup === w.profileGroup) other.active = false;
@@ -4928,6 +4932,8 @@
           if (res && res.note) showToast(res.note);
         } else {
           w.count = Math.max(0, Math.min(30, (Number(w.count) || 0) + Number(btn.dataset.delta)));
+          if (w.count > 0 && !w.active) w.active = true;
+          else if (w.count === 0) w.active = false;
         }
         recomputeAndRender(false);
       });
@@ -5376,6 +5382,9 @@
             if (res && res.note) showToast(res.note);
           } else {
             w.active = cb.checked;
+            if (w.active && (!w.count || w.count <= 0)) {
+              w.count = Math.max(1, Number(w._baseCount) || 1);
+            }
             if (w.active && w.profileGroup) {
               u.weapons.forEach((other) => {
                 if (other.id !== w.id && other.profileGroup === w.profileGroup) other.active = false;
@@ -5394,6 +5403,8 @@
             if (res && res.note) showToast(res.note);
           } else {
             w.count = Math.max(0, Math.min(30, (Number(w.count) || 0) + Number(btn.dataset.delta)));
+            if (w.count > 0 && !w.active) w.active = true;
+            else if (w.count === 0) w.active = false;
           }
           recomputeAndRender(false);
         });
@@ -7928,7 +7939,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.2.0',
+      appVersion: '5.2.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

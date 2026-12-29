@@ -55,6 +55,7 @@
     const stamp = (le && (le.WAHAPEDIA_TIMESTAMP || le.WAHAPEDIA_DATE)) || '';
     const date = (le && le.WAHAPEDIA_DATE) || '';
     const selectedDets = getSelectedDetachments(army, codex);
+    const copyIdxMap = buildEntryCopyIndexMap(army, catMap);
     const bs = BATTLE_SIZES.find((b) => b.id === (army && army.battleSize)) || BATTLE_SIZES[1];
     const affected = [];
     const seenUid = new Set();
@@ -63,7 +64,7 @@
     for (const e of entries) {
       const u = catMap && catMap.get(e.unitId);
       if (!u) continue;
-      const curPts = computeEntryPoints(e, u, codex, selectedDets);
+      const curPts = computeEntryPoints(e, u, codex, selectedDets, { copyIndex: copyIdxMap.get(e.entryId) || 1, armyFaction: army && army.faction });
       const curBasePts = computeBaseUnitPoints(e, u, codex);
       totalPts += curPts;
       const errRec = getUnitErrataEntry(u.id, le);
@@ -150,6 +151,7 @@
   function computeArmyPaintProgress(army, catMap, codex) {
     const entries = Array.isArray(army && army.entries) ? army.entries : [];
     const selectedDets = getSelectedDetachments(army, codex);
+    const copyIdxMap = buildEntryCopyIndexMap(army, catMap);
     const counts = { unbuilt: 0, built: 0, primed: 0, 'battle-ready': 0 };
     let totalModels = 0, readyModels = 0, totalPts = 0, readyPts = 0;
     for (const e of entries) {
@@ -157,7 +159,7 @@
       counts[st] = (counts[st] || 0) + 1;
       const m = Math.max(1, Number(e.models) || 1);
       const u = catMap && catMap.get(e.unitId);
-      const pts = u ? computeEntryPoints(e, u, codex, selectedDets) : 0;
+      const pts = u ? computeEntryPoints(e, u, codex, selectedDets, { copyIndex: copyIdxMap.get(e.entryId) || 1, armyFaction: army && army.faction }) : 0;
       totalModels += m;
       totalPts += pts;
       if (st === 'battle-ready') {
@@ -228,6 +230,7 @@
   function computeCrusadeSummary(army, catMap, codex) {
     const entries = Array.isArray(army && army.entries) ? army.entries : [];
     const selectedDets = getSelectedDetachments(army, codex);
+    const copyIdxMap = buildEntryCopyIndexMap(army, catMap);
     const supplyLimit = Math.max(500, Number(army && army.crusadeSupplyLimit) || 1000);
     const rp = Math.max(0, Math.min(10, Number(army && army.crusadeRp != null ? army.crusadeRp : 5)));
     let supplyUsed = 0;
@@ -239,7 +242,7 @@
     const rankCounts = { 'battle-ready': 0, blooded: 0, 'battle-hardened': 0, heroic: 0, legendary: 0 };
     for (const e of entries) {
       const u = catMap && catMap.get(e.unitId);
-      if (u) supplyUsed += computeEntryPoints(e, u, codex, selectedDets);
+      if (u) supplyUsed += computeEntryPoints(e, u, codex, selectedDets, { copyIndex: copyIdxMap.get(e.entryId) || 1, armyFaction: army && army.faction });
       const xp = Math.max(0, Number(e.crusadeXp) || 0);
       const kills = Math.max(0, Number(e.crusadeKills) || 0);
       const honours = Array.isArray(e.crusadeHonours) ? e.crusadeHonours : [];
@@ -1126,9 +1129,10 @@
       let pts = 0;
       let ktCount = 0;
       let charCount = 0;
+      const alliedCopyIdxMap = buildEntryCopyIndexMap(army, catalogById);
       for (const ae of alliedEntries) {
         const au = catalogById.get(ae.unitId);
-        pts += computeEntryPoints(ae, au, codex, selectedDets);
+        pts += computeEntryPoints(ae, au, codex, selectedDets, { copyIndex: alliedCopyIdxMap.get(ae.entryId) || 1, armyFaction: army.faction });
         if (!unitMatchesAlliedRule(au, rule) && au.faction !== army.faction) {
           issues.push(`${det.name}: "${au.name}" is not eligible as an allied unit under ${rule.label}.`);
         }
@@ -1477,6 +1481,7 @@
       { key: 'transport', title: 'DEDICATED TRANSPORTS' },
       { key: 'other', title: 'OTHER DATASHEETS' }
     ];
+    const exportCopyIdxMap = buildEntryCopyIndexMap(army, catalogById);
     for (const sec of sections) {
       const items = (army.entries || []).filter((e) => {
         const u = catalogById.get(e.unitId);
@@ -1487,8 +1492,12 @@
       lines.push('');
       for (const e of items) {
         const u = catalogById.get(e.unitId);
-        const pts = computeEntryPoints(e, u, codex, v.detachments);
-        lines.push(`${u.name} (${pts} Points)`);
+        const pInfo = computeEntryPricingDetails(e, u, codex, v.detachments, { copyIndex: exportCopyIdxMap.get(e.entryId) || 1, armyFaction: army.faction });
+        const pts = pInfo.pts;
+        const ptsNote = pInfo.progressiveDelta > 0
+          ? ` [${pInfo.progressiveLabel} +${pInfo.progressiveDelta} pts]`
+          : (pInfo.isAlliedPrice ? ` [Allied MFM ${pInfo.alliedDelta > 0 ? '+' : ''}${pInfo.alliedDelta} pts]` : '');
+        lines.push(`${u.name} (${pts} Points)${ptsNote}`);
         lines.push(`  • ${e.models} model${e.models > 1 ? 's' : ''}`);
         if (e.isWarlord) lines.push('  • Warlord');
         if (e.enhancementId) {
@@ -1541,6 +1550,7 @@
       { key: 'other', title: 'OTHER DATASHEETS' }
     ];
 
+    const printCopyIdxMap = buildEntryCopyIndexMap(army, catalogById);
     const unitsHtml = sections.map((sec) => {
       const items = (army.entries || []).filter((e) => {
         const u = catalogById.get(e.unitId);
@@ -1551,7 +1561,8 @@
         const u = catalogById.get(e.unitId);
         const cfg = buildConfiguredUnitForEntry(e, u, codex);
         const du = cfg.unit || u;
-        const pts = computeEntryPoints(e, u, codex, v.detachments);
+        const pInfo = computeEntryPricingDetails(e, u, codex, v.detachments, { copyIndex: printCopyIdxMap.get(e.entryId) || 1, armyFaction: army.faction });
+        const pts = pInfo.pts;
         const enh = e.enhancementId ? allEnh.find((x) => x.id === e.enhancementId) : null;
         const bgE = e.attachedToEntryId ? (army.entries || []).find((x) => x.entryId === e.attachedToEntryId) : null;
         const bgU = bgE && catalogById.get(bgE.unitId);
@@ -1567,6 +1578,8 @@
                 <strong>${esc(u.name)}</strong>
                 <span class="ps-unit-meta">(${e.models} model${e.models > 1 ? 's' : ''}${u.faction !== army.faction ? ` · ${esc(u.faction)}` : ''})</span>
                 ${e.isWarlord ? '<span class="ps-tag">WARLORD</span>' : ''}
+                ${pInfo.progressiveDelta > 0 ? `<span class="ps-tag">${esc(pInfo.progressiveLabel)} (+${pInfo.progressiveDelta} pts)</span>` : ''}
+                ${pInfo.isAlliedPrice ? `<span class="ps-tag">Allied MFM (${pInfo.alliedDelta > 0 ? '+' : ''}${pInfo.alliedDelta} pts)</span>` : ''}
                 ${enh ? `<span class="ps-tag">★ ${esc(enh.name)} (+${enh.pts} pts)</span>` : ''}
                 ${bgU ? `<span class="ps-tag">Leading: ${esc(bgU.name)}</span>` : ''}
                 ${trU ? `<span class="ps-tag">Embarked in: ${esc(trU.name)}</span>` : ''}
@@ -2378,12 +2391,14 @@
 
     const summarizeEntries = (entries, dets, armyObj) => {
       const byKey = new Map();
+      const cmpCopyIdxMap = buildEntryCopyIndexMap({ entries: entries || [] }, catMap);
+      const fac = (armyObj && armyObj.faction) || '';
       let totalPts = 0;
       let totalModels = 0;
       const roles = { character: 0, battleline: 0, transport: 0, other: 0 };
       for (const e of (entries || [])) {
         const u = catMap.get(e.unitId);
-        const pts = u ? computeEntryPoints(e, u, codex, dets) : (Number(e.pts) || 0);
+        const pts = u ? computeEntryPoints(e, u, codex, dets, { copyIndex: cmpCopyIdxMap.get(e.entryId) || 1, armyFaction: fac }) : (Number(e.pts) || 0);
         const models = Math.max(1, Number(e.models) || (u && u.models) || 1);
         const role = u ? classifyEffectiveUnitRole(u, armyObj, codex, catMap, dets) : 'other';
         totalPts += pts;
@@ -4138,7 +4153,9 @@
       return shown.map((u) => {
         const tiers = getCostTiersForUnit(this.CODEX, u);
         const startM = tiers[0] ? tiers[0].models : (u.models || 1);
-        const startPts = tiers[0] ? tiers[0].pts : (u.pts || 0);
+        const inArmy = countMap.get(u.ruleOfThreeGroup ? `grp:${u.faction}:${u.ruleOfThreeGroup}` : u.id) || 0;
+        const nextPrice = computeEntryPricingDetails({ models: startM }, u, this.CODEX, selectedDets, { copyIndex: inArmy + 1, armyFaction: army.faction });
+        const startPts = nextPrice.pts;
         const copyInfo = getUnitMaxCopies(u, army, this.CODEX, catMap, selectedDets);
         const role = copyInfo.role;
         const blGrant = copyInfo.grant;
@@ -4149,7 +4166,6 @@
           ? `Granted BATTLELINE by ${blGrant.detachmentName} (${blGrant.ruleName}) — up to 6 units allowed!`
           : `Max ${copyInfo.max} cop${copyInfo.max === 1 ? 'y' : 'ies'} per army`;
         const spriteUrl = this.MODELS ? this.MODELS.getSpriteUrl(u.modelKey, u.customPhotoUrl, u.id) : null;
-        const inArmy = countMap.get(u.ruleOfThreeGroup ? `grp:${u.faction}:${u.ruleOfThreeGroup}` : u.id) || 0;
         const qtyCls = inArmy > copyInfo.max ? 'over-cap' : (inArmy === copyInfo.max ? 'at-cap' : '');
         const isExternalFac = u.faction !== army.faction;
         const catLdrRule = role === 'character' ? findLeaderRule(this.CODEX, u) : null;
@@ -4194,7 +4210,7 @@
               <div class="bf-cat-meta">
                 <span class="bf-role-tag role-${role}${isDetGrantedBl ? ' role-battleline-grant' : ''}" title="${esc(roleTitle)}">${esc(roleTag)}</span>
                 ${blGrant && !blGrant.active && blGrant.conditional ? `<span class="bf-det-bl-cond" title="${esc(blGrant.detachmentName)}: Assign a ${esc((blGrant.requiresWarlordKeywords || []).join(' '))} Warlord to unlock BATTLELINE (max 6)">🔒 Max 6 w/ Warlord</span>` : ''}
-                <span>${startM}m · <strong>${startPts} pts</strong></span>
+                <span>${startM}m · <strong>${startPts} pts</strong>${nextPrice.progressiveDelta > 0 ? ` <small style="color:var(--warning);font-weight:800;" title="Next copy enters Official GW MFM progressive pricing (+${nextPrice.progressiveDelta} pts)">(${esc(nextPrice.progressiveLabel)})</small>` : (nextPrice.isAlliedPrice ? ` <small style="color:var(--info);font-weight:800;" title="Official GW MFM Assigned Agents Allied price (${nextPrice.alliedDelta > 0 ? '+' : ''}${nextPrice.alliedDelta} pts)">(Allied)</small>` : '')}</span>
                 ${(() => {
                   const P = (typeof window !== 'undefined' && window.W40K_PRICES) ? window.W40K_PRICES : null;
                   const pi = P ? P.getUnitPrice(u, startM) : null;
@@ -4228,6 +4244,7 @@
       const detRules = selectedDets.flatMap((d) => (d.rules || []).filter((r) => r && r.combatEffect));
       const allEnh = getAllSelectedEnhancements(selectedDets);
       const attachedIds = new Set(army.entries.filter((e) => e.attachedToEntryId).map((e) => e.entryId));
+      const copyIdxMap = buildEntryCopyIndexMap(army, catMap);
       const items = [];
       for (const entry of army.entries) {
         if (attachedIds.has(entry.entryId)) continue;
@@ -4242,10 +4259,10 @@
         }
         const enhIds = [entry.enhancementId, ...attachedEntries.map((x) => x.enhancementId)].filter(Boolean);
         const enhObjs = enhIds.map((eid) => allEnh.find((x) => x.id === eid)).filter(Boolean);
-        const entryPts = computeEntryPoints(entry, baseU, this.CODEX, selectedDets)
+        const entryPts = computeEntryPoints(entry, baseU, this.CODEX, selectedDets, { copyIndex: copyIdxMap.get(entry.entryId) || 1, armyFaction: army.faction })
           + attachedEntries.reduce((sum, ae) => {
             const au = catMap.get(ae.unitId);
-            return sum + (au ? computeEntryPoints(ae, au, this.CODEX, selectedDets) : 0);
+            return sum + (au ? computeEntryPoints(ae, au, this.CODEX, selectedDets, { copyIndex: copyIdxMap.get(ae.entryId) || 1, armyFaction: army.faction }) : 0);
           }, 0);
         items.push({
           unit: effU,
@@ -4998,7 +5015,7 @@
                           if (!pu) return '';
                           return `
                             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11.5px;">
-                              <span>• <strong>${pe.models}× ${esc(pu.name)}</strong> (${computeEntryPoints(pe, pu, this.CODEX, selectedDets)} pts)</span>
+                              <span>• <strong>${pe.models}× ${esc(pu.name)}</strong> (${computeEntryPoints(pe, pu, this.CODEX, selectedDets, ptsOptsFor(pe))} pts)</span>
                               <button type="button" class="btn btn-xs" data-bf-disembark="${esc(pe.entryId)}" style="color:var(--danger);">✕ Disembark</button>
                             </div>
                           `;
