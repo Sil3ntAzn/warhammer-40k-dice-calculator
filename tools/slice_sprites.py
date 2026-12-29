@@ -621,6 +621,16 @@ SHEETS = [
             "ael-voidweaver", "ael-troupe-master", None,
         ],
     ),
+    # v5.1.0 Sheet 103: Seraptek Heavy Construct (Synaptic Obliterators), 7 Restored Matched Play Units & Kratos Tank (9 -> 912 total!)
+    (
+        "wh40k_3x3_spritesheet_9units_1798531157284.jpg",
+        3, 3, "magenta",
+        [
+            "nec-seraptek-synaptic", "am-aegis-defence-line", "am-cyclops",
+            "daemon-feculent-gnarlmaw", "daemon-skull-altar", "tau-tidewall-shieldline",
+            "tyr-mucolid-spores", "tyr-spore-mines", "sm-kratos",
+        ],
+    ),
 ]
 
 

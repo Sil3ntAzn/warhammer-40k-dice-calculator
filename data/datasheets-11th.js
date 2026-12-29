@@ -166,7 +166,7 @@
       ]
     },
     {
-      id: 'sm-eradicator-squad', name: 'Eradicator Squad', faction: 'Space Marines', pts: 100,
+      id: 'sm-eradicator-squad', name: 'Eradicator Squad', searchAliases: ['Eradicator Squad with Melta Rifles'], faction: 'Space Marines', pts: 100,
       modelKey: 'eradicator', baseSize: '40mm', editionTag: '11th Ed · wh40k11ed', lastUpdated: '2026-12-09',
       models: 3, stats: { M: '5"', T: 6, Sv: 3, Inv: null, W: 3, Ld: '6+', OC: 1 },
       keywords: ['INFANTRY', 'GRENADES', 'IMPERIUM', 'GRAVIS'],
@@ -514,7 +514,7 @@
     // ADEPTUS CUSTODES (2)
     // =========================================================================
     {
-      id: 'custodes-guard', name: 'Custodian Guard', faction: 'Adeptus Custodes', pts: 230,
+      id: 'custodes-guard', name: 'Custodian Guard', searchAliases: ['Custodian Guard Sodality'], faction: 'Adeptus Custodes', pts: 230,
       modelKey: 'custodian-guard', baseSize: '40mm', editionTag: '11th Ed · wh40k11ed', lastUpdated: '2026-12-09',
       models: 3, stats: { M: '8"', T: 7, Sv: 2, Inv: 4, W: 5, Ld: '6+', OC: 2 },
       keywords: ['INFANTRY', 'BATTLELINE', 'IMPERIUM', 'ADEPTUS CUSTODES'],

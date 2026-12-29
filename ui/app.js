@@ -3103,16 +3103,35 @@
       }).join('');
   }
 
+  function matchesUnitSearchQuery(u, rawQuery) {
+    const q = String(rawQuery || '').trim().toLowerCase();
+    if (!q) return true;
+    const stopWords = new Set(['with', 'and', 'of', 'the', 'in', 'on', 'for', 'a', 'an', 'to']);
+    const normTok = (t) => {
+      const s = t.replace(/[^a-z0-9]+/g, '');
+      return s.length > 3 && s.endsWith('s') && !s.endsWith('ss') && !s.endsWith('us') && !s.endsWith('is') ? s.slice(0, -1) : s;
+    };
+    const tokens = q.split(/\s+/).map(normTok).filter((t) => t && !stopWords.has(t));
+    if (!tokens.length) return true;
+    const hayParts = [
+      u.name || '',
+      u.faction || '',
+      ...(u.keywords || []),
+      ...(u.searchAliases || []),
+      ...((u.weapons || []).map((w) => (w && w.name) || ''))
+    ];
+    const hayRaw = hayParts.join(' ').toLowerCase();
+    const hayNorm = hayRaw.replace(/[^a-z0-9]+/g, ' ');
+    return tokens.every((tok) => hayNorm.includes(tok) || hayRaw.includes(tok));
+  }
+
   function buildUnitOptionsHTML(selectedId, filterObj) {
     const f = filterObj || { faction: 'ALL', query: '' };
     const q = (f.query || '').trim().toLowerCase();
     const filtered = state.catalog.filter((u) => {
       if (u.id === selectedId) return true; // always keep current selected unit visible
       if (f.faction && f.faction !== 'ALL' && u.faction !== f.faction) return false;
-      if (q) {
-        return u.name.toLowerCase().includes(q) || (u.faction || '').toLowerCase().includes(q) ||
-          (u.keywords || []).some((k) => k.toLowerCase().includes(q));
-      }
+      if (q) return matchesUnitSearchQuery(u, q);
       return true;
     });
 
@@ -3127,9 +3146,10 @@
       html += `<optgroup label="${esc(faction)}">`;
       for (const u of units) {
         const mark = u.isCustomUpdated ? ' ★' : '';
+        const legTag = u.isLegends ? ' [Legends]' : '';
         const fdTxt = u.firingDeck ? ` · FD ${u.firingDeck}` : '';
         const ptsTxt = u.pts ? ` (${u.pts} pts${fdTxt})` : (fdTxt ? ` (FD ${u.firingDeck})` : '');
-        html += `<option value="${esc(u.id)}" ${u.id === selectedId ? 'selected' : ''}>${esc(u.name)}${ptsTxt}${mark}</option>`;
+        html += `<option value="${esc(u.id)}" ${u.id === selectedId ? 'selected' : ''}>${esc(u.name)}${ptsTxt}${legTag}${mark}</option>`;
       }
       html += `</optgroup>`;
     }
@@ -3864,6 +3884,9 @@
       `;
     };
 
+    if (!rangedList.length && !meleeList.length) {
+      return `<div class="unarmed-unit-note">🛡️ <strong>Unarmed Support / Fortification / Detonation Unit</strong> — this datasheet has no direct attack weapons in 11th Edition. Check its Datasheet Abilities below (e.g., Floating Death, Demolition Charge, or Fortification Cover).</div>`;
+    }
     return `${renderPhaseTable('shooting', rangedList)}${renderPhaseTable('fighting', meleeList)}`;
   }
 
@@ -4477,7 +4500,7 @@
         <div class="unit-meta">
           <div class="picker-search-row">
             <select id="selAtkFaction" aria-label="Filter Attacker Faction">${buildFactionFilterOptions(state.attackerFilter.faction)}</select>
-            <input type="text" id="inpAtkSearch" value="${esc(state.attackerFilter.query)}" placeholder="Search ${state.catalog.length.toLocaleString()} units…" aria-label="Search Attacker Units" />
+            <input type="text" id="inpAtkSearch" value="${esc(state.attackerFilter.query)}" placeholder="Search ${state.catalog.length.toLocaleString()} units or weapons…" aria-label="Search Attacker Units" />
           </div>
           <div class="selector-row">
             <select id="selAttacker" class="unit-select" aria-label="Select Attacker Unit">
@@ -4487,6 +4510,7 @@
           ${renderSavedArmyUnitPickerHTML('attacker')}
           <div class="faction-strip">
             <span class="faction-badge" style="background:${fCol}">${esc(u.faction)}</span>
+            ${u.isLegends ? `<span class="legends-pill" title="Official Warhammer Legends 11th Edition datasheet — legal in casual & Crusade games; check TO rules for GT Matched Play">📜 LEGENDS</span>` : ''}
             ${u.pts ? `<span class="edition-pill" style="font-size:10.5px;">${u.pts} PTS</span>` : ''}
             ${renderUnitPriceBadgeHTML(u, u.models)}
             ${renderUnitErrataBadgeHTML(u)}
@@ -4968,7 +4992,7 @@
         <div class="unit-meta">
           <div class="picker-search-row">
             <select id="selDefFaction" aria-label="Filter Defender Faction">${buildFactionFilterOptions(state.defenderFilter.faction)}</select>
-            <input type="text" id="inpDefSearch" value="${esc(state.defenderFilter.query)}" placeholder="Search ${state.catalog.length.toLocaleString()} units…" aria-label="Search Defender Units" />
+            <input type="text" id="inpDefSearch" value="${esc(state.defenderFilter.query)}" placeholder="Search ${state.catalog.length.toLocaleString()} units or weapons…" aria-label="Search Defender Units" />
           </div>
           <div class="selector-row">
             <select id="selDefender" class="unit-select" aria-label="Select Defender Unit">
@@ -4978,6 +5002,7 @@
           ${renderSavedArmyUnitPickerHTML('defender')}
           <div class="faction-strip">
             <span class="faction-badge" style="background:${fCol}">${esc(u.faction)}</span>
+            ${u.isLegends ? `<span class="legends-pill" title="Official Warhammer Legends 11th Edition datasheet — legal in casual & Crusade games; check TO rules for GT Matched Play">📜 LEGENDS</span>` : ''}
             ${u.pts ? `<span class="edition-pill" style="font-size:10.5px;">${u.pts} PTS</span>` : ''}
             ${renderUnitPriceBadgeHTML(u, o.models)}
             ${renderUnitErrataBadgeHTML(u)}
@@ -7865,7 +7890,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.0.2',
+      appVersion: '5.1.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

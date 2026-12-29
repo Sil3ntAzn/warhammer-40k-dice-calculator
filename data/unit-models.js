@@ -1880,10 +1880,21 @@
     'ael-revenant-titan':           { label: "Aeldari Revenant Titan", heightMm: 195, sprite: 'assets/sprites/ael-revenant-titan.png', proj: 'brightlance', p: '#f8fafc', s: '#dc2626', t: '#eab308', g: '#38bdf8', draw: (u) => drawWraithlord(u) },
     'ael-wraithknight-glaive':      { label: "Aeldari Wraithknight with Ghostglaive", heightMm: 175, sprite: 'assets/sprites/ael-wraithknight-glaive.png', proj: 'brightlance', p: '#e7e5e4', s: '#dc2626', t: '#38bdf8', g: '#38bdf8', draw: (u) => drawWraithlord(u) },
     'ael-voidweaver':               { label: "Harlequins Voidweaver", heightMm: 76, sprite: 'assets/sprites/ael-voidweaver.png', proj: 'brightlance', p: '#1d4ed8', s: '#db2777', t: '#eab308', g: '#38bdf8', draw: (u) => drawGladiatorHoverTank(u) },
-    'ael-troupe-master':            { label: "Harlequins Troupe Master", heightMm: 38, sprite: 'assets/sprites/ael-troupe-master.png', proj: 'melta', p: '#1d4ed8', s: '#db2777', t: '#eab308', g: '#f472b6', draw: (u) => drawLightInfantry(u, { eldar: true, meleeOnly: true }) }
+    'ael-troupe-master':            { label: "Harlequins Troupe Master", heightMm: 38, sprite: 'assets/sprites/ael-troupe-master.png', proj: 'melta', p: '#1d4ed8', s: '#db2777', t: '#eab308', g: '#f472b6', draw: (u) => drawLightInfantry(u, { eldar: true, meleeOnly: true }) },
+
+    // v5.1.0 Sheet 103: Seraptek Heavy Construct (Synaptic Obliterators), 7 Restored Matched Play Units & Kratos Tank (9 -> 912 total!)
+    'nec-seraptek-synaptic':        { label: "Necron Seraptek Heavy Construct (Synaptic Obliterators)", heightMm: 210, sprite: 'assets/sprites/nec-seraptek-synaptic.png', proj: 'gauss', p: '#64748b', s: '#1e293b', t: '#10b981', g: '#22c55e', draw: (u) => drawNecronChassis(u, { skorpekh: true }) },
+    'am-aegis-defence-line':        { label: "Astra Militarum Aegis Defence Line", heightMm: 46, sprite: 'assets/sprites/am-aegis-defence-line.png', proj: 'lasgun', p: '#4d7c0f', s: '#78716c', t: '#eab308', g: '#a3e635', draw: (u) => drawTankChassis(u, {}) },
+    'am-cyclops':                   { label: "Astra Militarum Cyclops Demolition Vehicle", heightMm: 38, sprite: 'assets/sprites/am-cyclops.png', proj: 'artillery', p: '#4d7c0f', s: '#334155', t: '#eab308', g: '#f97316', draw: (u) => drawTankChassis(u, {}) },
+    'daemon-feculent-gnarlmaw':     { label: "Chaos Daemons Feculent Gnarlmaw", heightMm: 105, sprite: 'assets/sprites/daemon-feculent-gnarlmaw.png', proj: 'acidpsychic', p: '#4d7c0f', s: '#78350f', t: '#a3e635', g: '#84cc16', draw: (u) => drawTyranidMonster(u, {}) },
+    'daemon-skull-altar':           { label: "Chaos Daemons Skull Altar", heightMm: 112, sprite: 'assets/sprites/daemon-skull-altar.png', proj: 'flamer', p: '#991b1b', s: '#18181b', t: '#eab308', g: '#f97316', draw: (u) => drawTankChassis(u, {}) },
+    'tau-tidewall-shieldline':      { label: "T'au Empire Tidewall Shieldline", heightMm: 62, sprite: 'assets/sprites/tau-tidewall-shieldline.png', proj: 'pulse', p: '#f8fafc', s: '#d97706', t: '#38bdf8', g: '#38bdf8', draw: (u) => drawGladiatorHoverTank(u) },
+    'tyr-mucolid-spores':           { label: "Tyranid Mucolid Spores", heightMm: 66, sprite: 'assets/sprites/tyr-mucolid-spores.png', proj: 'bio', p: '#6b21a8', s: '#e2d9f3', t: '#22c55e', g: '#a3e635', draw: (u) => drawTyranidMonster(u, {}) },
+    'tyr-spore-mines':              { label: "Tyranid Spore Mines", heightMm: 36, sprite: 'assets/sprites/tyr-spore-mines.png', proj: 'bio', p: '#6b21a8', s: '#e2d9f3', t: '#22c55e', g: '#a3e635', draw: (u) => drawTermagant(u) },
+    'sm-kratos':                    { label: "Space Marine Kratos Heavy Assault Tank", heightMm: 110, sprite: 'assets/sprites/sm-kratos.png', proj: 'artillery', p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawTankChassis(u, { dorn: true }) }
   };
 
-  const SPRITE_ASSET_VER = '3.0.2';
+  const SPRITE_ASSET_VER = '3.1.0';
   const CUSTOM_PHOTOS_KEY = 'w40k_11th_custom_photos_v1';
 
   function getAllCustomPhotos() {

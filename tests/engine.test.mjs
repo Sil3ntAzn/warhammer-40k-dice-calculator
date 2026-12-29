@@ -615,9 +615,9 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 166 
     assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
   }
 
-  // Verify ALL 903 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  // Verify ALL 912 HD-2D PNG sprite files exist on disk with valid PNG signatures
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 903, `Expected 903 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 912, `Expected 912 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const key of catalogKeys) {
     const m = MODELS.MODEL_CATALOG[key];
     const p = path.join(PROJECT_ROOT, m.sprite);
@@ -633,7 +633,7 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 166 
     ids.add(u.id);
     assert.ok(MODELS.MODEL_CATALOG[u.modelKey], `Unknown modelKey ${u.modelKey} on ${u.id}`);
     assert.ok((u.heightMm || MODELS.MODEL_CATALOG[u.modelKey].heightMm) > 0, `Missing heightMm on ${u.id}`);
-    assert.ok(u.weapons && u.weapons.length > 0, `No weapons on ${u.id}`);
+    assert.ok(u.unarmedUnit || (u.weapons && u.weapons.length > 0), `No weapons on ${u.id}`);
     for (const w of u.weapons) {
       for (const ab of (w.abilities || [])) {
         assert.ok(RULES.WEAPON_ABILITIES[ab.id], `Unknown 11th Ed ability ${ab.id} on ${u.name} -> ${w.name}`);
@@ -2685,17 +2685,17 @@ test('35. 457 Hand-Inked HD-2D Sprites (Sheets 34–52), Accurate Silhouette Rem
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   const byNm = (nm) => fullRoster.find((u) => u.name.toLowerCase() === nm.toLowerCase());
 
-  // 1. All 903 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=3.0.0
+  // 1. All 912 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=3.1.0
   const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
   const pngFiles = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
-  assert.equal(pngFiles.length, 903, `Expected 903 PNGs in assets/sprites, got ${pngFiles.length}`);
+  assert.equal(pngFiles.length, 912, `Expected 912 PNGs in assets/sprites, got ${pngFiles.length}`);
   const hashes = new Set();
   for (const f of pngFiles) {
     const h = crypto.createHash('md5').update(fs.readFileSync(path.join(spriteDir, f))).digest('hex');
     assert.ok(!hashes.has(h), `Duplicate PNG hash detected on ${f}`);
     hashes.add(h);
   }
-  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=3.0.2'), 'getSpriteUrl must append v=3.0.2 cache buster');
+  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=3.1.0'), 'getSpriteUrl must append v=3.1.0 cache buster');
   assert.equal(MODELS.MODEL_CATALOG['csm-defiler'].heightMm, 150, 'Updated 2026 Chaos Defiler must use 150mm miniature height');
   const csmDefiler = fullRoster.find((u) => u.faction === 'Chaos Space Marines' && u.name === 'Defiler');
   const weDefiler = fullRoster.find((u) => u.faction === 'World Eaters' && u.name === 'Defiler');
@@ -5306,9 +5306,9 @@ test('61. v5.0.0 Zero Intra-Faction Duplicate Sprites Across All 29 Armies (903 
   }
   assert.equal(dupGroups.length, 0, `Found intra-faction duplicate sprites:\n${dupGroups.join('\n')}`);
 
-  // 2. All 903 MODEL_CATALOG sprites render valid SVG fallbacks and have non-empty PNGs on disk
+  // 2. All 912 MODEL_CATALOG sprites render valid SVG fallbacks and have non-empty PNGs on disk
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 903, `Expected 903 entries in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 912, `Expected 912 entries in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const k of catalogKeys) {
     const svg = MODELS.renderUnitModelVectorSVG(k, { showBase: false });
     assert.ok(svg.startsWith('<svg ') && svg.endsWith('</svg>'), `Invalid fallback SVG for ${k}`);
@@ -5391,10 +5391,10 @@ test('62. v5.0.1 Polish: Tabletop Height Scale Parity, Arena Pulse FX, Cross-Fac
 });
 
 test('63. v5.0.2 Polish: 903/903 Uniform 256px Tight-Cropped Sprites, Arena Share URL Engaged+Enhancements Isolation & Light-Theme HUD Contrast', () => {
-  // 1. ALL 903 PNGs on disk must have uniform 256px height (zero oversized 512px/360px square-padded sprites!)
+  // 1. ALL 912 PNGs on disk must have uniform 256px height (zero oversized 512px/360px square-padded sprites!)
   const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
   const pngFiles = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
-  assert.equal(pngFiles.length, 903);
+  assert.equal(pngFiles.length, 912);
   const badHeights = [];
   for (const f of pngFiles) {
     const buf = fs.readFileSync(path.join(spriteDir, f));
@@ -5417,6 +5417,107 @@ test('63. v5.0.2 Polish: 903/903 Uniform 256px Tight-Cropped Sprites, Arena Shar
   const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
   assert.ok(arenaSrc.includes('--fac-light:'), 'ui/arena.js must compute --fac-light for Light Mode HUD contrast');
   assert.ok(cssSrc.includes('[data-theme="light"] .arena-hud-faction'), 'styles.css must apply --fac-light in Light Mode');
+});
+
+test('64. v5.1.0 Seraptek Heavy Construct with Synaptic Obliterators, 8 Restored Unarmed Units, 253 Warhammer Legends (1,268 Total) & Twin-Weapon Count Fixes', () => {
+  const LEGENDS = require('../data/datasheets-legends-11th.js');
+  const matchedRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const allUnits = [...matchedRoster, ...LEGENDS.LEGENDS_DATASHEETS];
+  const findM = (fac, nm) => matchedRoster.find((u) => u.faction === fac && u.name.toLowerCase() === nm.toLowerCase());
+  const findAll = (fac, nm) => allUnits.find((u) => u.faction === fac && u.name.toLowerCase() === nm.toLowerCase());
+
+  // 1. Seraptek Heavy Construct & dedicated Seraptek Heavy Construct with Synaptic Obliterators + exact 2x weapon counts!
+  const serBase = findM('Necrons', 'Seraptek Heavy Construct');
+  const serSyn = findM('Necrons', 'Seraptek Heavy Construct with Synaptic Obliterators');
+  assert.ok(serBase && serSyn, 'Both Seraptek Heavy Construct variants must exist in Necrons');
+  assert.equal(serBase.modelKey, 'nec-seraptek');
+  assert.equal(serSyn.modelKey, 'nec-seraptek-synaptic');
+  assert.equal(serBase.weapons.find((w) => /synaptic obliterator/i.test(w.name)).count, 2, 'Base Seraptek optional Synaptic obliterator must have count=2');
+  assert.equal(serBase.weapons.find((w) => /transdimensional projector/i.test(w.name)).count, 2, 'Base Seraptek optional Transdimensional projector must have count=2');
+  const synOb = serSyn.weapons.find((w) => /synaptic obliterator/i.test(w.name));
+  const synPr = serSyn.weapons.find((w) => /transdimensional projector/i.test(w.name));
+  const synSg = serSyn.weapons.find((w) => /singularity generator/i.test(w.name));
+  assert.ok(synOb.active && synOb.count === 2 && synPr.active && synPr.count === 2 && !synSg.active, 'Seraptek with Synaptic Obliterators must default to 2x Synaptic Obliterators + 2x Transdimensional Projectors');
+
+  // 1b. Rule of 3 shared group across both Seraptek variants in Battle Forge (2+2 = 4 must trigger Rule of 3!)
+  const catalogById = new Map(allUnits.map((u) => [u.id, u]));
+  const serArmy = {
+    id: 'test-ser',
+    name: 'Test Necrons',
+    faction: 'Necrons',
+    battleSize: 'strike-force',
+    detachmentIds: [],
+    entries: [
+      { entryId: 's1', unitId: serBase.id, models: 1 },
+      { entryId: 's2', unitId: serBase.id, models: 1 },
+      { entryId: 's3', unitId: serSyn.id, models: 1 },
+      { entryId: 's4', unitId: serSyn.id, models: 1 },
+    ]
+  };
+  const serVal = ARMY_BUILDER.validateArmy(serArmy, catalogById, CODEX);
+  assert.ok(serVal.issues.some((i) => /Seraptek Heavy Construct/i.test(i) && /Rule of 3|4\/3/i.test(i)), `Shared Rule of 3 must reject 4 Seraptek variants, got: ${serVal.issues.join(' | ')}`);
+
+  // 2. All 8 restored official 11th Edition Matched Play unarmed units exist with bespoke sprites!
+  for (const [fac, nm, mk] of [
+    ['Space Marines', 'Drop Pod', 'sm-drop-pod'],
+    ['Astra Militarum', 'Aegis Defence Line', 'am-aegis-defence-line'],
+    ['Astra Militarum', 'Cyclops Demolition Vehicle', 'am-cyclops'],
+    ['Chaos Daemons', 'Feculent Gnarlmaw', 'daemon-feculent-gnarlmaw'],
+    ['Chaos Daemons', 'Skull Altar', 'daemon-skull-altar'],
+    ["T'au Empire", 'Tidewall Shieldline', 'tau-tidewall-shieldline'],
+    ['Tyranids', 'Mucolid Spores', 'tyr-mucolid-spores'],
+    ['Tyranids', 'Spore Mines', 'tyr-spore-mines'],
+  ]) {
+    const u = findM(fac, nm);
+    assert.ok(u && u.unarmedUnit, `Restored Matched Play unit ${fac}/${nm} must exist`);
+    assert.equal(u.modelKey, mk);
+  }
+
+  // 3. All 253 official 11th Ed Warhammer Legends units compiled cleanly with valid modelKeys & isLegends=true!
+  assert.equal(LEGENDS.LEGENDS_DATASHEETS.length, 253, `Expected 253 Legends units, got ${LEGENDS.LEGENDS_DATASHEETS.length}`);
+  assert.equal(allUnits.length, 1268, `Expected 1,268 total official datasheets (1,015 Matched Play + 253 Legends), got ${allUnits.length}`);
+  const legIds = new Set(matchedRoster.map((u) => u.id));
+  for (const lu of LEGENDS.LEGENDS_DATASHEETS) {
+    assert.equal(lu.isLegends, true);
+    assert.ok(!legIds.has(lu.id), `Duplicate ID between Matched Play & Legends: ${lu.id}`);
+    legIds.add(lu.id);
+    assert.ok(MODELS.MODEL_CATALOG[lu.modelKey], `Unknown modelKey ${lu.modelKey} on Legends unit ${lu.name}`);
+  }
+  for (const [fac, nm] of [
+    ['Space Marines', 'Kratos'],
+    ['Space Marines', 'Predator Annihilator'],
+    ['Adeptus Custodes', 'Aleya'],
+    ['Adeptus Custodes', 'Valerian'],
+    ['Grey Knights', 'Kaldor Draigo'],
+    ['Necrons', 'Canoptek Tomb Stalker'],
+    ['Necrons', 'Tesseract Ark'],
+    ['Orks', 'Burna Boyz'],
+    ['Orks', 'Lootas'],
+    ['Aeldari', 'Karandras'],
+    ['Drukhari', 'Tantalus'],
+    ["T'au Empire", "Y'vahra Battlesuit"],
+    ["T'au Empire", "R'varna Battlesuit"],
+  ]) {
+    assert.ok(findAll(fac, nm) || LEGENDS.LEGENDS_DATASHEETS.some((u) => u.faction === fac && u.name.toLowerCase().includes(nm.toLowerCase().slice(0, 10))), `Expected Legends unit ${fac}/${nm}`);
+  }
+
+  // 4. Legends advisory warning in Battle Forge + index.html & sw.js wiring
+  const kratos = findAll('Space Marines', 'Kratos');
+  const legArmy = {
+    id: 'test-leg',
+    name: 'Test SM Legends',
+    faction: 'Space Marines',
+    battleSize: 'strike-force',
+    detachmentIds: [],
+    entries: [{ entryId: 'k1', unitId: kratos.id, models: 1 }]
+  };
+  const legVal = ARMY_BUILDER.validateArmy(legArmy, catalogById, CODEX);
+  assert.ok(legVal.warnings.some((w) => /Warhammer Legends/i.test(w)), 'Battle Forge must emit friendly advisory notice when roster contains Legends units');
+
+  const idxHtml = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  const swJs = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  assert.ok(idxHtml.includes('data/datasheets-legends-11th.js'), 'index.html must load data/datasheets-legends-11th.js');
+  assert.ok(swJs.includes("'./data/datasheets-legends-11th.js'"), 'sw.js must precache data/datasheets-legends-11th.js');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

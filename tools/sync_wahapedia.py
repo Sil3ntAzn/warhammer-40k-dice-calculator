@@ -29,6 +29,7 @@ from collections import defaultdict
 PROJECT_DIR = str(Path(__file__).resolve().parent.parent)
 DEFAULT_CACHE = os.path.join(tempfile.gettempdir(), "waha11_cache")
 OUT_ROSTER_JS = os.path.join(PROJECT_DIR, "data", "datasheets-roster-11th.js")
+OUT_LEGENDS_JS = os.path.join(PROJECT_DIR, "data", "datasheets-legends-11th.js")
 OUT_ENH_JS = os.path.join(PROJECT_DIR, "data", "enhancements-roster-11th.js")
 OUT_CODEX_JS = os.path.join(PROJECT_DIR, "data", "codex-11th.js")
 OUT_ERRATA_JS = os.path.join(PROJECT_DIR, "data", "errata-live-11th.js")
@@ -1378,6 +1379,34 @@ EXACT_MODEL_KEY_OVERRIDES = {
     ("Aeldari", "ynnari archon"): "dru-archon",
     ("Blood Angels", "blood angels chaplain with jump pack"): "sm-chaplain-jump",
     ("Space Wolves", "ulrik the slayer"): "sm-chaplain",
+    # v5.1.0 Restored Unarmed Matched Play Units, Seraptek Synaptic Obliterators & Key Legends Bespoke Sprites
+    ("Necrons", "seraptek heavy construct with synaptic obliterators"): "nec-seraptek-synaptic",
+    ("Space Marines", "drop pod"): "sm-drop-pod",
+    ("Astra Militarum", "aegis defence line"): "am-aegis-defence-line",
+    ("Astra Militarum", "cyclops demolition vehicle"): "am-cyclops",
+    ("Chaos Daemons", "feculent gnarlmaw"): "daemon-feculent-gnarlmaw",
+    ("Chaos Daemons", "skull altar"): "daemon-skull-altar",
+    ("T'au Empire", "tidewall shieldline"): "tau-tidewall-shieldline",
+    ("Tyranids", "mucolid spores"): "tyr-mucolid-spores",
+    ("Tyranids", "spore mines"): "tyr-spore-mines",
+    ("Space Marines", "kratos"): "sm-kratos",
+    ("Space Marines", "predator annihilator"): "sm-predator",
+    ("Space Marines", "predator destructor"): "sm-predator",
+    ("Space Marines", "vindicator"): "sm-vindicator",
+    ("Space Marines", "whirlwind"): "sm-whirlwind",
+    ("Space Marines", "razorback"): "sm-razorback",
+    ("Space Marines", "relic razorback"): "sm-razorback",
+    ("Space Marines", "stormraven gunship"): "sm-gunship",
+    ("Space Marines", "stormtalon gunship"): "sm-stormtalon",
+    ("Space Marines", "stormhawk interceptor"): "sm-stormhawk",
+    ("Space Marines", "centurion devastator squad"): "sm-eradicator-hb",
+    ("Space Marines", "centurion assault squad"): "sm-aggressor",
+    ("Space Marines", "hammerfall bunker"): "sm-firestrike-turret",
+    ("Adeptus Custodes", "venerable contemptor dreadnought"): "custodes-dreadnought",
+    ("Adeptus Custodes", "venerable land raider"): "sm-land-raider",
+    ("Grey Knights", "kaldor draigo"): "gk-draigo",
+    ("Grey Knights", "grey knights relic razorback"): "sm-razorback",
+    ("Grey Knights", "grey knights dreadnought"): "gk-venerable-dread",
 }
 
 
@@ -2832,9 +2861,10 @@ def assign_model_key(name, faction, keywords, role, wounds):
     return "intercessor"
 
 
-def build_weapons_for_datasheet(wargear_rows, loadout_html, start_models, comp_rows=None):
+def build_weapons_for_datasheet(wargear_rows, loadout_html, start_models, comp_rows=None, option_rows=None):
     """Build clean 11th Ed weapon profiles with accurate per-role default active flags & profile groups."""
     loadout_low = strip_html(loadout_html).lower()
+    options_low = " ".join(strip_html(o.get("description") or "") for o in (option_rows or [])).lower()
     comp_lines = [strip_html(c.get("description") or "") for c in (comp_rows or []) if strip_html(c.get("description") or "")]
     def_blocks = parse_loadout_defaults(loadout_html)
 
@@ -3001,6 +3031,13 @@ def build_weapons_for_datasheet(wargear_rows, loadout_html, start_models, comp_r
 
         in_loadout = struct_qty > 0
         qty = struct_qty if in_loadout else (1 if start_models == 1 else start_models)
+        # For single-model units with twin/sponson optional weapons (e.g. "2 synaptic obliterators", "2 heavy bolters"),
+        # read the exact multi-weapon count from Datasheets_options.csv instead of under-counting at 1!
+        if not in_loadout and start_models == 1 and options_low and base_name:
+            esc_opt = re.escape(base_name.lower().rstrip("s"))
+            m_opt_q = re.search(r"\b([234])\s+" + esc_opt + r"s?\b", options_low)
+            if m_opt_q:
+                qty = int(m_opt_q.group(1))
 
         if not def_blocks and not in_loadout:
             base_low = base_name.lower()
@@ -4693,6 +4730,26 @@ def compile_wargear_rules(cache_dir, factions_map, sources_map, costs_by_ds, com
         if src_k in wargear_rules and dst_k not in wargear_rules:
             wargear_rules[dst_k] = wargear_rules[src_k]
 
+    # Dedicated dual-kit variant: Seraptek Heavy Construct with Synaptic Obliterators (2x Synaptic Obliterators + 2x Transdimensional Projectors default!)
+    base_ser_wg = wargear_rules.get("necrons|seraptekheavyconstruct")
+    if base_ser_wg:
+        wargear_rules["necrons|seraptekheavyconstructwithsynapticobliterators"] = {
+            "l": "This model is equipped with: 2 synaptic obliterators; 2 transdimensional projectors; titanic forelimbs.",
+            "d": [{"all": True, "i": [
+                {"n": "synaptic obliterator", "q": 2},
+                {"n": "transdimensional projector", "q": 2},
+                {"n": "titanic forelimbs", "q": 1},
+            ]}],
+            "o": [{
+                "k": "replace",
+                "t": "This model's 2 synaptic obliterators and 2 transdimensional projectors can be replaced with 2 singularity generators.",
+                "s": {"t": "all", "l": "This model"},
+                "r": [{"n": "synaptic obliterator", "q": 2}, {"n": "transdimensional projector", "q": 2}],
+                "c": [{"l": "2 singularity generators", "i": [{"n": "singularity generator", "q": 2}]}],
+            }],
+            **({"c": base_ser_wg["c"]} if base_ser_wg.get("c") else {}),
+        }
+
     return wargear_rules
 
 
@@ -5502,35 +5559,43 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_b
                 cleaned.sort(key=lambda a: (prio.index(a["name"].lower()) if a["name"].lower() in prio else 99))
             army_rules[fname] = cleaned[:6]
 
-    # 5. Exact official multi-size Cost Tiers for ALL datasheets (including the 58 flagships!)
+    # 5. Exact official multi-size Cost Tiers for ALL datasheets (Matched Play first, then Legends fill-in!)
     cost_tiers = {}
-    for row in load_csv(cache_dir, "Datasheets.csv"):
-        if row.get("virtual") == "true":
-            continue
-        src = sources_map.get(row.get("source_id"), {})
-        sname = norm_faction(src.get("name") or "")
-        if "legend" in sname.lower() or "legend" in (src.get("type") or "").lower():
-            continue
-        fid = row.get("faction_id") or ""
-        fname = factions_map.get(fid, "")
-        if not fname or fname == "Unbound Adversaries":
-            continue
-        display_faction = sname if (fid == "SM" and sname in SM_CHAPTER_SOURCES) else fname
-        name = polish_unit_name(strip_html(row.get("name") or ""))
-        if not name:
-            continue
-        tiers = parse_cost_tiers(costs_by_ds.get(row["id"], []))
-        if tiers:
-            key = f"{display_faction.lower()}|{re.sub(r'[^a-z0-9]+', '', name.lower())}"
-            if key not in cost_tiers or len(tiers) > len(cost_tiers[key]):
-                cost_tiers[key] = tiers
+    all_ds_csv = load_csv(cache_dir, "Datasheets.csv")
+    for is_leg_pass in (False, True):
+        for row in all_ds_csv:
+            if row.get("virtual") == "true":
+                continue
+            src = sources_map.get(row.get("source_id"), {})
+            sname = norm_faction(src.get("name") or "")
+            is_leg_row = ("legend" in sname.lower() or "legend" in (src.get("type") or "").lower())
+            if is_leg_row != is_leg_pass:
+                continue
+            fid = row.get("faction_id") or ""
+            fname = factions_map.get(fid, "")
+            if not fname or fname == "Unbound Adversaries":
+                continue
+            base_src = re.sub(r"\s*\((?:Warhammer Legends|Forge World|Legends).*?\)$", "", sname, flags=re.I).strip()
+            display_faction = base_src if (fid == "SM" and base_src in SM_CHAPTER_SOURCES) else fname
+            name = polish_unit_name(strip_html(row.get("name") or ""))
+            if not name:
+                continue
+            tiers = parse_cost_tiers(costs_by_ds.get(row["id"], []))
+            if tiers:
+                key = f"{display_faction.lower()}|{re.sub(r'[^a-z0-9]+', '', name.lower())}"
+                if not is_leg_pass:
+                    if key not in cost_tiers or len(tiers) > len(cost_tiers[key]):
+                        cost_tiers[key] = tiers
+                elif key not in cost_tiers:
+                    cost_tiers[key] = tiers
 
-    # Mirror Wahapedia Cost Tiers onto our 4 aliased flagship names so Battle Forge shows exact multi-size pricing!
+    # Mirror Wahapedia Cost Tiers onto our aliased flagship & dual-kit variant names so Battle Forge shows exact pricing!
     cost_tier_aliases = [
         ("orks|boyz", "orks|orkboyz"),
         ("adeptus custodes|custodianguardsodality", "adeptus custodes|custodianguard"),
         ("grey knights|brotherhoodterminatorsquad", "grey knights|brotherhoodterminators"),
         ("space marines|eradicatorsquadwithmeltarifles", "space marines|eradicatorsquad"),
+        ("necrons|seraptekheavyconstruct", "necrons|seraptekheavyconstructwithsynapticobliterators"),
     ]
     for src_k, dst_k in cost_tier_aliases:
         if src_k in cost_tiers and dst_k not in cost_tiers:
@@ -5896,6 +5961,10 @@ def main():
     for r in load_csv(args.cache, "Datasheets_abilities.csv"):
         ab_by_ds[r["datasheet_id"]].append(r)
 
+    opts_by_ds = defaultdict(list)
+    for r in load_csv(args.cache, "Datasheets_options.csv"):
+        opts_by_ds[r["datasheet_id"]].append(r)
+
     flagship_ids, flagship_fn_map, flagship_models, flagship_base_by_id = load_existing_flagship_units()
     flagship_sync = {}
     flagship_weapon_notes = {}
@@ -6065,8 +6134,11 @@ def main():
                 kws.append(k)
 
         start_models, pts = parse_starting_models_and_pts(costs_by_ds.get(ds_id, []), comp_by_ds.get(ds_id, []))
-        weapons = build_weapons_for_datasheet(wg_by_ds.get(ds_id, []), row.get("loadout") or "", start_models, comp_by_ds.get(ds_id, []))
-        if not weapons:
+        weapons = build_weapons_for_datasheet(
+            wg_by_ds.get(ds_id, []), row.get("loadout") or "", start_models, comp_by_ds.get(ds_id, []), opts_by_ds.get(ds_id, [])
+        )
+        is_unarmed = not weapons
+        if is_unarmed and pts <= 0 and not (row.get("role") or "").strip():
             continue
 
         abilities, damaged_at, core_tags, faction_tags = parse_unit_abilities(ab_by_ds.get(ds_id, []), abils_ref, display_faction, kws)
@@ -6107,6 +6179,8 @@ def main():
             "weapons": weapons,
             "abilities": abilities,
         }
+        if is_unarmed:
+            entry["unarmedUnit"] = True
         if inv_ranged_only:
             entry["stats"]["invRangedOnly"] = True
         if core_tags:
@@ -6123,8 +6197,167 @@ def main():
             entry["transportCap"] = transports_map[tr_key]["cap"]
         compiled.append(entry)
 
+    # Add iconic kit-split variant: Seraptek Heavy Construct with Synaptic Obliterators (pre-equipped with 2x Synaptic Obliterators & 2x Transdimensional Projectors!)
+    base_seraptek = next((u for u in compiled if u["faction"] == "Necrons" and u["name"] == "Seraptek Heavy Construct"), None)
+    if base_seraptek:
+        base_seraptek["searchAliases"] = [
+            "Seraptek Heavy Construct with Singularity Generators",
+            "Singularity Generators",
+            "Synaptic Obliterators",
+            "Transdimensional Projectors",
+        ]
+        base_seraptek["ruleOfThreeGroup"] = "Seraptek Heavy Construct"
+        syn_variant = json.loads(json.dumps(base_seraptek))
+        syn_variant["id"] = "necron-seraptek-heavy-construct-synaptic-obliterators"
+        syn_variant["name"] = "Seraptek Heavy Construct with Synaptic Obliterators"
+        syn_variant["modelKey"] = "nec-seraptek-synaptic"
+        syn_variant["heightMm"] = catalog_heights.get("nec-seraptek-synaptic", 210)
+        syn_variant["ruleOfThreeGroup"] = "Seraptek Heavy Construct"
+        syn_variant["searchAliases"] = [
+            "Seraptek Heavy Construct",
+            "Synaptic Obliterators",
+            "Transdimensional Projectors",
+        ]
+        for w in syn_variant.get("weapons") or []:
+            wn = (w.get("name") or "").lower()
+            if "singularity" in wn:
+                w["active"] = False
+            elif "synaptic obliterator" in wn or "transdimensional projector" in wn:
+                w["active"] = True
+                w["count"] = 2
+        compiled.append(syn_variant)
+        seen_ids.add(syn_variant["id"])
+        seen_fn.add(("necrons", re.sub(r"[^a-z0-9]+", "", syn_variant["name"].lower())))
+
     # Sort cleanly by faction then name
     compiled.sort(key=lambda u: (u["faction"], u["name"]))
+
+    # Also compile ALL official native 11th Edition Warhammer Legends datasheets into `data/datasheets-legends-11th.js`!
+    legends_compiled = []
+    for row in load_csv(args.cache, "Datasheets.csv"):
+        if row.get("virtual") == "true":
+            continue
+        src = sources_map.get(row.get("source_id"), {})
+        sname = norm_faction(src.get("name") or "")
+        stype = src.get("type") or ""
+        if "legend" not in sname.lower() and "legend" not in stype.lower():
+            continue
+        fid = row.get("faction_id") or ""
+        fname = factions_map.get(fid, "")
+        if not fname or fname == "Unbound Adversaries":
+            continue
+        base_src = re.sub(r"\s*\((?:Warhammer Legends|Forge World|Legends).*?\)$", "", sname, flags=re.I).strip()
+        if fid == "SM" and base_src in SM_CHAPTER_SOURCES:
+            display_faction = base_src
+        else:
+            display_faction = fname
+            if base_src and base_src.lower() != fname.lower() and "legend" not in base_src.lower():
+                continue
+
+        ds_id = row["id"]
+        name = polish_unit_name(strip_html(row.get("name") or ""))
+        if not name:
+            continue
+        norm_key = (display_faction.lower(), re.sub(r"[^a-z0-9]+", "", name.lower()))
+        if norm_key in seen_fn:
+            continue
+
+        m_rows = models_by_ds.get(ds_id, [])
+        if not m_rows:
+            continue
+        m0 = m_rows[0]
+        if len(m_rows) > 1:
+            non_tok = [m for m in m_rows if "token" not in (m.get("name") or "").lower()]
+            if non_tok:
+                m0 = max(non_tok, key=lambda x: parse_int(x.get("W"), 1))
+        move_s = strip_html(m0.get("M") or '6"')
+        if move_s and move_s != "-" and not move_s.endswith('"'):
+            move_s += '"'
+        t_val = max(1, parse_int(m0.get("T"), 4))
+        sv_val = max(2, min(7, parse_int(m0.get("Sv"), 4)))
+        inv_raw = (m0.get("inv_sv") or "").strip()
+        inv_val = None if inv_raw in ("", "-", "N/A") else max(2, min(6, parse_int(inv_raw, 4)))
+        inv_descr = strip_html(m0.get("inv_sv_descr") or "").lower()
+        inv_ranged_only = bool(inv_val and "ranged" in inv_descr)
+        w_val = max(1, parse_int(m0.get("W"), 1))
+        ld_s = strip_html(m0.get("Ld") or "7+")
+        if ld_s and not ld_s.endswith("+"):
+            ld_s += "+"
+        oc_val = max(0, parse_int(m0.get("OC"), 1))
+        base_size = strip_html(m0.get("base_size") or "32mm")
+        if base_size.lower() == "use model":
+            base_size = "Hull / Model"
+
+        kws = []
+        kw_seen = set()
+        for kr in kw_by_ds.get(ds_id, []):
+            k = strip_html(kr.get("keyword") or "").upper()
+            if k and k not in kw_seen:
+                kw_seen.add(k)
+                kws.append(k)
+
+        start_models, pts = parse_starting_models_and_pts(costs_by_ds.get(ds_id, []), comp_by_ds.get(ds_id, []))
+        weapons = build_weapons_for_datasheet(
+            wg_by_ds.get(ds_id, []), row.get("loadout") or "", start_models, comp_by_ds.get(ds_id, []), opts_by_ds.get(ds_id, [])
+        )
+        is_unarmed = not weapons
+        abilities, damaged_at, core_tags, faction_tags = parse_unit_abilities(ab_by_ds.get(ds_id, []), abils_ref, display_faction, kws)
+        if damaged_at is None and row.get("damaged_w"):
+            m_dw = re.search(r"(\d+)\s*WOUND", row.get("damaged_w"), re.I)
+            if m_dw:
+                damaged_at = int(m_dw.group(1))
+
+        uid = f"leg-{slugify(display_faction)[:6]}-{slugify(name)}"
+        if uid in seen_ids:
+            uid = f"{uid}-{ds_id[-4:]}"
+        seen_ids.add(uid)
+        seen_fn.add(norm_key)
+
+        model_key = assign_model_key(name, display_faction, kws, row.get("role") or "", w_val)
+        height_mm = catalog_heights.get(model_key) or estimate_height_mm(name, display_faction, kws, base_size, w_val)
+        entry = {
+            "id": uid,
+            "name": name,
+            "faction": display_faction,
+            "isLegends": True,
+            "editionTag": f"11th Ed Legends ({last_updated})",
+            "pts": pts,
+            "models": start_models,
+            "baseSize": base_size,
+            "heightMm": height_mm,
+            "modelKey": model_key,
+            "stats": {
+                "M": move_s or '6"',
+                "T": t_val,
+                "Sv": sv_val,
+                "Inv": inv_val,
+                "W": w_val,
+                "Ld": ld_s or "7+",
+                "OC": oc_val,
+            },
+            "keywords": kws[:12],
+            "weapons": weapons,
+            "abilities": abilities,
+        }
+        if is_unarmed:
+            entry["unarmedUnit"] = True
+        if inv_ranged_only:
+            entry["stats"]["invRangedOnly"] = True
+        if core_tags:
+            entry["coreAbilities"] = core_tags
+        if faction_tags:
+            entry["factionAbilities"] = faction_tags
+        if damaged_at:
+            entry["damagedAt"] = damaged_at
+        fd_v = fd_by_ds.get(ds_id, 0)
+        if fd_v > 0:
+            entry["firingDeck"] = fd_v
+        tr_key = f"{display_faction.lower()}|{re.sub(r'[^a-z0-9]+', '', name.lower())}"
+        if tr_key in transports_map and transports_map[tr_key].get("cap", 0) > 0:
+            entry["transportCap"] = transports_map[tr_key]["cap"]
+        legends_compiled.append(entry)
+
+    legends_compiled.sort(key=lambda u: (u["faction"], u["name"]))
 
     # Write compact UMD module `data/datasheets-roster-11th.js` (also updates live flagship pts!)
     roster_js = (
@@ -6201,6 +6434,34 @@ def main():
     )
     with open(OUT_ROSTER_JS, "w", encoding="utf-8", newline="\n") as f:
         f.write(roster_js)
+
+    # Write compact UMD module `data/datasheets-legends-11th.js` (all official 11th Ed Warhammer Legends units!)
+    legends_js = (
+        "/**\n"
+        f" * Warhammer 40,000 — Official 11th Edition Warhammer Legends Roster ({len(legends_compiled)} datasheets)\n"
+        f" * Compiled from Wahapedia 11th Edition CSV exports (Last Updated: {last_updated}).\n"
+        " * Automatically merges into W40K_DATASHEETS.OFFICIAL_DATASHEETS with isLegends: true.\n"
+        " */\n"
+        "(function (root, factory) {\n"
+        "  const extra = factory();\n"
+        "  if (typeof module === 'object' && module.exports) {\n"
+        "    module.exports = extra;\n"
+        "  } else if (root.W40K_DATASHEETS && Array.isArray(root.W40K_DATASHEETS.OFFICIAL_DATASHEETS)) {\n"
+        "    const existingIds = new Set(root.W40K_DATASHEETS.OFFICIAL_DATASHEETS.map((u) => u.id));\n"
+        "    const toAdd = extra.LEGENDS_DATASHEETS.filter((u) => !existingIds.has(u.id));\n"
+        "    root.W40K_DATASHEETS.OFFICIAL_DATASHEETS.push(...toAdd);\n"
+        "    root.W40K_DATASHEETS.LEGENDS_DATASHEETS = extra.LEGENDS_DATASHEETS;\n"
+        "  }\n"
+        "}(typeof self !== 'undefined' ? self : this, function () {\n"
+        f"  const LAST_UPDATED = {json.dumps(last_updated)};\n"
+        f"  const WAHAPEDIA_TIMESTAMP = {json.dumps(waha_timestamp)};\n"
+        "  const LEGENDS_DATASHEETS = " + json.dumps(legends_compiled, separators=(",", ":"), ensure_ascii=False) + ";\n"
+        "  return { LAST_UPDATED, WAHAPEDIA_TIMESTAMP, LEGENDS_DATASHEETS };\n"
+        "}));\n"
+    )
+    with open(OUT_LEGENDS_JS, "w", encoding="utf-8", newline="\n") as f:
+        f.write(legends_js)
+    print(f"Wrote {len(legends_compiled)} official 11th Ed Warhammer Legends datasheets -> {OUT_LEGENDS_JS}")
 
     # Compile official Wahapedia Enhancement -> Eligible Units table from Datasheets_enhancements.csv (Matched Play only)
     enh_elig_map, enh_elig_by_waha = compile_enhancement_eligibility(args.cache, factions_map, sources_map, ba_det_ids)
@@ -6282,6 +6543,8 @@ def main():
         changelog = [diff_entry] + prev_changelog[:14]
 
     unit_errata_map = build_unit_errata_index(changelog)
+    if not unit_errata_map and isinstance(prev_errata.get("UNIT_ERRATA_MAP"), dict):
+        unit_errata_map = dict(prev_errata["UNIT_ERRATA_MAP"])
 
     errata_payload = {
         "WAHAPEDIA_DATE": last_updated,

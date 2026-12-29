@@ -866,6 +866,7 @@
     let alliedLabel = '';
     const seenEnh = new Set();
     const copyCounts = new Map();
+    const copyGroupRep = new Map();
 
     // 1. Official 11th Ed Detachment Mutual-Exclusion Tag Check (e.g., cannot stack two MUTANT / ACROBATIC / ENGINES detachments!)
     const tagToDet = new Map();
@@ -897,8 +898,10 @@
         foundChapters.add(unitChap);
       }
 
-      const curCopies = (copyCounts.get(unit.id) || 0) + 1;
-      copyCounts.set(unit.id, curCopies);
+      const copyKey = unit.ruleOfThreeGroup ? `grp:${unit.faction}:${unit.ruleOfThreeGroup}` : unit.id;
+      const curCopies = (copyCounts.get(copyKey) || 0) + 1;
+      copyCounts.set(copyKey, curCopies);
+      if (unit.ruleOfThreeGroup && !copyGroupRep.has(copyKey)) copyGroupRep.set(copyKey, unit);
 
       if (entry.enhancementId) {
         enhCount++;
@@ -1168,11 +1171,12 @@
     }
 
     for (const [uid, cnt] of copyCounts.entries()) {
-      const unit = catalogById.get(uid);
+      const unit = copyGroupRep.get(uid) || catalogById.get(uid);
       if (!unit) continue;
       const copyInfo = getUnitMaxCopies(unit, army, codex, catalogById, selectedDets);
+      const dispName = unit.ruleOfThreeGroup || unit.name;
       if (isEpicHero(unit) && cnt > 1) {
-        issues.push(`Epic Hero "${unit.name}" may only be included once (${cnt} in roster).`);
+        issues.push(`Epic Hero "${dispName}" may only be included once (${cnt} in roster).`);
       } else if (copyInfo.max === 6) {
         if (cnt > 6) {
           const viaTxt = copyInfo.grant && copyInfo.grant.active ? ` (${copyInfo.grant.detachmentName} Battleline)` : '';
@@ -1266,6 +1270,12 @@
           issues.push(`${uTr.name} Transport Capacity exceeded (${usedSp} / ${prof.cap} spaces) — disembark a unit or reduce squad size.`);
         }
       }
+    }
+
+    // Warhammer Legends friendly advisory (legal in casual & Crusade games; check TO rules for GT Matched Play)
+    const legendsUnits = (army.entries || []).map((e) => catalogById.get(e.unitId)).filter((u) => u && u.isLegends);
+    if (legendsUnits.length > 0) {
+      warnings.push(`📜 Includes ${legendsUnits.length} Warhammer Legends unit${legendsUnits.length > 1 ? 's' : ''} (${Array.from(new Set(legendsUnits.map((u) => u.name))).slice(0, 3).join(', ')}${legendsUnits.length > 3 ? '…' : ''}) — legal in casual & Crusade games; check TO rules for GT Matched Play.`);
     }
 
     // 11th Ed Core Rules Reminder: Dedicated Transports start destroyed unless at least 1 unit begins embarked inside!
@@ -2379,6 +2389,7 @@
       this.catalogRole = 'all'; // 'all' | 'character' | 'battleline' | 'transport' | 'other'
       this.catalogScope = 'faction'; // 'faction' | 'allies' | 'all'
       this.includeSharedSM = true;
+      this.includeLegends = true;
       this.expandedEntryIds = new Set();
 
       // Stratagem filters
@@ -3263,6 +3274,11 @@
           this.render();
           return;
         }
+        if (e.target.closest('#btnBfToggleLegends')) {
+          this.includeLegends = !this.includeLegends;
+          this.render();
+          return;
+        }
 
         // Add unit to roster
         const addBtn = e.target.closest('[data-bf-add-unit]');
@@ -3946,20 +3962,34 @@
       const catMap = this._getCatalogMap();
       const selectedDets = getSelectedDetachments(army, this.CODEX);
       const countMap = new Map();
-      for (const e of (army.entries || [])) countMap.set(e.unitId, (countMap.get(e.unitId) || 0) + 1);
+      for (const e of (army.entries || [])) {
+        const eu = catMap.get(e.unitId);
+        const ck = eu && eu.ruleOfThreeGroup ? `grp:${eu.faction}:${eu.ruleOfThreeGroup}` : e.unitId;
+        countMap.set(ck, (countMap.get(ck) || 0) + 1);
+      }
+
+      const matchesSmartQ = (u, rawQ) => {
+        const stopW = new Set(['with', 'and', 'of', 'the', 'in', 'on', 'for', 'a', 'an', 'to']);
+        const normT = (t) => {
+          const s = t.replace(/[^a-z0-9]+/g, '');
+          return s.length > 3 && s.endsWith('s') && !s.endsWith('ss') && !s.endsWith('us') && !s.endsWith('is') ? s.slice(0, -1) : s;
+        };
+        const toks = rawQ.split(/\s+/).map(normT).filter((t) => t && !stopW.has(t));
+        if (!toks.length) return true;
+        const hayRaw = [u.name || '', u.faction || '', ...(u.keywords || []), ...(u.searchAliases || []), ...((u.weapons || []).map((w) => (w && w.name) || ''))].join(' ').toLowerCase();
+        const hayNorm = hayRaw.replace(/[^a-z0-9]+/g, ' ');
+        return toks.every((tok) => hayNorm.includes(tok) || hayRaw.includes(tok));
+      };
 
       const filtered = units.filter((u) => {
+        if (u.isLegends && !this.includeLegends) return false;
         if (this.catalogRole === 'errata') {
           if (!getUnitErrataEntry(u.id)) return false;
         } else if (this.catalogRole !== 'all') {
           const effRole = classifyEffectiveUnitRole(u, army, this.CODEX, catMap, selectedDets);
           if (effRole !== this.catalogRole) return false;
         }
-        if (q) {
-          return u.name.toLowerCase().includes(q)
-            || (u.faction || '').toLowerCase().includes(q)
-            || (u.keywords || []).some((k) => k.toLowerCase().includes(q));
-        }
+        if (q) return matchesSmartQ(u, q);
         return true;
       });
 
@@ -3992,7 +4022,7 @@
           ? `Granted BATTLELINE by ${blGrant.detachmentName} (${blGrant.ruleName}) — up to 6 units allowed!`
           : `Max ${copyInfo.max} cop${copyInfo.max === 1 ? 'y' : 'ies'} per army`;
         const spriteUrl = this.MODELS ? this.MODELS.getSpriteUrl(u.modelKey, u.customPhotoUrl, u.id) : null;
-        const inArmy = countMap.get(u.id) || 0;
+        const inArmy = countMap.get(u.ruleOfThreeGroup ? `grp:${u.faction}:${u.ruleOfThreeGroup}` : u.id) || 0;
         const qtyCls = inArmy > copyInfo.max ? 'over-cap' : (inArmy === copyInfo.max ? 'at-cap' : '');
         const isExternalFac = u.faction !== army.faction;
         const catLdrRule = role === 'character' ? findLeaderRule(this.CODEX, u) : null;
@@ -4024,6 +4054,7 @@
             <div class="bf-cat-info">
               <div class="bf-cat-name">
                 <span>${esc(u.name)}</span>
+                ${u.isLegends ? `<span class="legends-pill" title="Official Warhammer Legends 11th Edition datasheet">📜 LEGENDS</span>` : ''}
                 ${(() => {
                   const er = getUnitErrataEntry(u.id);
                   return er ? `<button type="button" class="unit-errata-pill" data-open-unit-errata="${esc(u.id)}" title="Updated ${esc(er.date)}: ${esc(er.summary)} — Click to inspect diff">📡 Errata</button>` : '';
@@ -5832,6 +5863,9 @@
                   <div class="bf-pane-head">
                     <strong>Add Units — ${this.catalogScope === 'all' ? `All 29 Armies (${(this.getCatalog() || []).length.toLocaleString()} Units)` : esc(army.faction)}</strong>
                     <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+                      <button type="button" id="btnBfToggleLegends" class="toggle-chip ${this.includeLegends ? 'on' : ''}" style="padding:3px 8px;font-size:11px;" title="Toggle 253 official Warhammer Legends datasheets on/off (turn OFF for strict GT Matched Play)">
+                        <span class="dot"></span> 📜 Legends
+                      </button>
                       ${SM_CHAPTERS.has(army.faction) && this.catalogScope !== 'all' ? `
                         <button type="button" id="btnBfToggleSharedSM" class="toggle-chip ${this.includeSharedSM ? 'on' : ''}" style="padding:3px 8px;font-size:11px;">
                           <span class="dot"></span> + Codex SM
@@ -5845,7 +5879,7 @@
                       ${hasAllies ? `<button type="button" class="preset-pill ${this.catalogScope === 'allies' ? 'active-pill' : ''}" data-bf-scope="allies">+ Allied Units</button>` : ''}
                       <button type="button" class="preset-pill ${this.catalogScope === 'all' ? 'active-pill' : ''}" data-bf-scope="all">🌐 All 29 Armies</button>
                     </div>
-                    <input type="text" id="inpBfUnitSearch" class="bf-search-input" value="${esc(this.catalogSearch)}" placeholder="Search ${this.catalogScope === 'all' ? `all ${(this.getCatalog() || []).length.toLocaleString()} units across 29 armies` : esc(army.faction) + ' units'}…" aria-label="Search units" />
+                    <input type="text" id="inpBfUnitSearch" class="bf-search-input" value="${esc(this.catalogSearch)}" placeholder="Search ${this.catalogScope === 'all' ? `all ${(this.getCatalog() || []).length.toLocaleString()} units or weapons` : esc(army.faction) + ' units or weapons'}…" aria-label="Search units" />
                     <div class="bf-pill-group">
                       ${(() => {
                         const availU = this._getAvailableUnitsForFaction(army.faction, army);

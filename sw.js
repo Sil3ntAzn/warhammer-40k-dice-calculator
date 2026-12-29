@@ -2,9 +2,9 @@
  * Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge
  * Offline-First Progressive Web App Service Worker
  * - Core app shell (HTML/CSS/JS/data): Network-First with cache fallback so updates apply immediately when online AND run 100% offline on phones!
- * - HD-2D PNG sprites & icons: Cache-First so 903 sprites load instantaneously on mobile after first view.
+ * - HD-2D PNG sprites & icons: Cache-First so 912 sprites load instantaneously on mobile after first view.
  */
-const CACHE_NAME = 'w40k-arena-hd2d-v502-polish-202612290045';
+const CACHE_NAME = 'w40k-arena-hd2d-v510-legends-202612290100';
 
 const CORE_ASSETS = [
   './',
@@ -18,6 +18,7 @@ const CORE_ASSETS = [
   './data/errata-live-11th.js',
   './data/datasheets-11th.js',
   './data/datasheets-roster-11th.js',
+  './data/datasheets-legends-11th.js',
   './data/enhancements-11th.js',
   './data/enhancements-roster-11th.js',
   './data/codex-11th.js',
