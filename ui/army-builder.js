@@ -2026,7 +2026,8 @@
         continue;
       }
 
-      const unit = findUnitByIdOrName(catalog, faction, unitId, unitName);
+      const unitFacHint = (item && !Array.isArray(item) && item.entryFaction) ? item.entryFaction : faction;
+      const unit = findUnitByIdOrName(catalog, unitFacHint, unitId, unitName);
       if (!unit) {
         if (warnings) warnings.push(`Skipped unknown unit "${unitName || unitId || 'entry ' + (i + 1)}"`);
         built.push(null);
@@ -2539,8 +2540,10 @@
         if (!node || typeof node !== 'object') return;
         const nm = String(node.name || '').trim();
         const cats = (node.categories || []).map((c) => String(c.name || '').toLowerCase());
+        // Check top-level Warlord category too (BattleScribe/NewRecruit often tags the Character/Epic Hero root node directly!)
+        if (cats.includes('warlord')) isWarlord = true;
         if (depth > 0) {
-          if (/^warlord$/i.test(nm) || cats.includes('warlord')) isWarlord = true;
+          if (/^warlord$/i.test(nm)) isWarlord = true;
           if (cats.some((c) => c.includes('enhancement')) || (/enhancement/i.test(String(node.group || '')) && nm)) {
             if (!enhancementName && !/^enhancements?$/i.test(nm)) {
               enhancementName = nm.replace(/\s*[\(\[]\s*(?:\+?\d+\s*(?:pts?|points?)|aura|upgrade|psychic)\s*[\)\]]\s*/gi, ' ').trim();
@@ -2564,12 +2567,19 @@
       const isConfig = cats.includes('configuration') || /^(battle size|detachment|show\/hide|gametype|game type|army of renown)/i.test(nm);
       if (isConfig) {
         if (/detachment/i.test(nm)) {
-          for (const ch of (sel.selections || [])) {
-            const dn = String(ch && ch.name || '').trim();
-            if (dn) detachmentNames.push(dn);
+          const children = sel.selections || [];
+          if (children.length) {
+            for (const ch of children) {
+              const dn = String(ch && ch.name || '').trim();
+              if (dn) detachmentNames.push(dn);
+            }
+          } else {
+            // Support inline "Detachment: Gladius Task Force" or "Detachment - Gladius Task Force" nodes
+            const mInlineDet = nm.match(/^detachment\s*[:\-–—]\s*(.+)$/i);
+            if (mInlineDet && mInlineDet[1].trim()) detachmentNames.push(mInlineDet[1].trim());
           }
         } else if (/battle size/i.test(nm)) {
-          const joined = (sel.selections || []).map((c) => String(c.name || '')).join(' ').toLowerCase();
+          const joined = [nm, ...(sel.selections || []).map((c) => String(c.name || ''))].join(' ').toLowerCase();
           if (joined.includes('incursion') || joined.includes('1000')) battleSize = 'incursion';
           else if (joined.includes('onslaught') || joined.includes('3000')) battleSize = 'onslaught';
         }
@@ -2591,7 +2601,8 @@
           }
           const findEnh = (n) => {
             for (const ch of (n.selections || [])) {
-              if (enhNames.has(normalizeLooseName(ch.name))) { meta.enhancementName = ch.name; return; }
+              const strippedCh = String(ch.name || '').replace(/\s*[\(\[]\s*(?:\+?\d+\s*(?:pts?|points?)|aura|upgrade|psychic)\s*[\)\]]\s*/gi, ' ').trim();
+              if (strippedCh && enhNames.has(normalizeLooseName(strippedCh))) { meta.enhancementName = strippedCh; return; }
               findEnh(ch);
               if (meta.enhancementName) return;
             }
@@ -2600,6 +2611,7 @@
         }
         entries.push({
           unitName: nm,
+          entryFaction: forceFac || faction || '',
           models: meta.models,
           isWarlord: meta.isWarlord,
           enhancementName: meta.enhancementName
@@ -2662,10 +2674,10 @@
       return out;
     };
 
-    // Lightweight stack-based XML tree builder for BattleScribe schema elements
+    // Lightweight stack-based XML tree builder for BattleScribe schema elements (skips PI, comments, DOCTYPE & CDATA safely)
     const root = { tag: '#root', attrs: {}, children: [] };
     const stack = [root];
-    const tagRe = /<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<\/([A-Za-z0-9_:-]+)\s*>|<([A-Za-z0-9_:-]+)((?:\s+[^<>]*?)?)(\/?)>/g;
+    const tagRe = /<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<!DOCTYPE[\s\S]*?>|<\/([A-Za-z0-9_:-]+)\s*>|<([A-Za-z0-9_:-]+)((?:\s+[^<>]*?)?)(\/?)>/g;
     let m;
     while ((m = tagRe.exec(src)) !== null) {
       if (m[1]) {
@@ -2692,6 +2704,7 @@
       return {
         name: selEl.attrs.name || '',
         type: selEl.attrs.type || '',
+        group: selEl.attrs.group || '',
         number: Number(selEl.attrs.number) || 1,
         costs: costsWrap ? childrenByTag(costsWrap, 'cost').map((c) => ({ name: c.attrs.name || '', value: Number(c.attrs.value) || 0 })) : [],
         categories: catsWrap ? childrenByTag(catsWrap, 'category').map((c) => ({ name: c.attrs.name || '', primary: c.attrs.primary === 'true' })) : [],

@@ -5917,4 +5917,100 @@ await testAsync('66. v5.3.0 Mega Upgrade: Offline GW Faction FAQs, 18 Iconic Leg
   assert.ok(swSrc.includes('SPRITE_CACHE_NAME') && swSrc.includes('./data/gw-faction-faqs-11th.js'), 'sw.js must preserve dedicated SPRITE_CACHE_NAME and precache gw-faction-faqs-11th.js');
 });
 
+test('67. v5.3.4 Deep Polish Regressions (Legacy AP 0 Cover, Alpha-Strike Survival Counter-Punch, BS XML Group/Warlord/Inline Det)', () => {
+  const LEGENDS = require('../data/datasheets-legends-11th.js');
+  const allUnits = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS, ...LEGENDS.LEGENDS_DATASHEETS];
+
+  // 1. Legacy +1 Armor Save Cover Override must NOT improve a 3+ or better save against AP 0 attacks!
+  const intercessor = allUnits.find((u) => /^intercessor squad$/i.test(u.name));
+  const boyz = allUnits.find((u) => /^ork boyz$/i.test(u.name));
+  const guardsmen = allUnits.find((u) => /^cadian shock troops$/i.test(u.name));
+  assert.ok(intercessor && boyz && guardsmen, 'Core test units must exist');
+  try {
+    ENGINE.setCoreRuleOverrides({ coverMode: 'save+1' });
+    const sv3NoCov = ENGINE.simulateCombat({ attacker: boyz, defender: intercessor, mode: 'shooting', options: { defender: { inCover: false } }, trials: 3000, seed: 711 });
+    const sv3Cov = ENGINE.simulateCombat({ attacker: boyz, defender: intercessor, mode: 'shooting', options: { defender: { inCover: true } }, trials: 3000, seed: 711 });
+    assert.ok(Math.abs(sv3Cov.summary.meanDmg - sv3NoCov.summary.meanDmg) < 0.01, `Legacy save+1 Cover must NOT reduce AP 0 damage vs Sv 3+ (${sv3NoCov.summary.meanDmg.toFixed(3)} vs ${sv3Cov.summary.meanDmg.toFixed(3)})`);
+    // Meanwhile a Sv 5+ unit MUST still benefit from legacy +1 Save Cover against AP 0!
+    const sv5NoCov = ENGINE.simulateCombat({ attacker: boyz, defender: guardsmen, mode: 'shooting', options: { defender: { inCover: false } }, trials: 3000, seed: 712 });
+    const sv5Cov = ENGINE.simulateCombat({ attacker: boyz, defender: guardsmen, mode: 'shooting', options: { defender: { inCover: true } }, trials: 3000, seed: 712 });
+    assert.ok(sv5Cov.summary.meanDmg < sv5NoCov.summary.meanDmg * 0.88, `Legacy save+1 Cover MUST still improve Sv 5+ save against AP 0 (${sv5NoCov.summary.meanDmg.toFixed(3)} -> ${sv5Cov.summary.meanDmg.toFixed(3)})`);
+  } finally {
+    ENGINE.setCoreRuleOverrides({});
+  }
+
+  // 2. Alpha-Strike Counter-Punch: 1-model vehicle with ~22% survival odds MUST contribute probability-weighted counter-punch instead of 0!
+  const erad = allUnits.find((u) => /eradicator squad/i.test(u.name));
+  const dread = allUnits.find((u) => /^deff dread$/i.test(u.name));
+  const asCp = ENGINE.simulateAlphaStrike({
+    attackers: [{ unit: erad, models: 3, pts: 110 }],
+    defenders: [{ unit: dread, models: 1, pts: 130 }],
+    mode: 'shooting',
+    counterPunch: true,
+    trials: 1400,
+    seed: 53001
+  });
+  assert.ok(asCp.defenders[0].survivingModels >= 0.05 && asCp.defenders[0].survivingModels < 0.45, 'Test setup must place Deff Dread in the 5%–44% survival band');
+  assert.equal(asCp.counterPunch.survivingDefendersCount, 1, '1-model Vehicle with 20%+ survival odds must be included in Counter-Punch');
+  assert.ok(asCp.counterPunch.friendlyPtsLost > 1, `Probability-weighted Deff Dread counter-punch must inflict >1 expected friendly pts lost (got ${asCp.counterPunch.friendlyPtsLost.toFixed(2)})`);
+
+  // 3. NewRecruit inline "Detachment: ..." + depth-0 Warlord category + multi-force Allied unit resolution
+  const nrEdge = {
+    roster: {
+      name: 'Edge Case Inline Det',
+      costLimits: [{ name: 'pts', value: 2000 }],
+      forces: [
+        {
+          catalogueName: 'Imperium - Adeptus Astartes - Space Marines',
+          selections: [
+            { name: 'Detachment: Gladius Task Force', type: 'upgrade', categories: [{ name: 'Configuration' }], selections: [] },
+            { name: 'Roboute Guilliman', type: 'model', number: 1, categories: [{ name: 'Epic Hero' }, { name: 'Warlord' }], selections: [] },
+            { name: 'Captain', type: 'model', number: 1, categories: [{ name: 'Character' }], selections: [
+              { name: 'Adept of the Codex (20 pts)', type: 'upgrade', group: 'Enhancements', categories: [] }
+            ]}
+          ]
+        },
+        {
+          catalogueName: 'Imperium - Agents of the Imperium',
+          selections: [
+            { name: 'Callidus Assassin', type: 'model', number: 1, categories: [{ name: 'Character' }], selections: [] }
+          ]
+        }
+      ]
+    }
+  };
+  const nrOut = ARMY_BUILDER.parseNewRecruitJson(nrEdge, allUnits, CODEX);
+  assert.ok(/gladius/i.test(nrOut.armies[0].detachmentId), `Inline Detachment must resolve Gladius Task Force (got ${nrOut.armies[0].detachmentId})`);
+  assert.equal(nrOut.armies[0].entries[0].isWarlord, true, 'Depth-0 Warlord category on Epic Hero must set isWarlord');
+  assert.ok(/adept-of-the-codex/i.test(nrOut.armies[0].entries[1].enhancementId || ''), 'Enhancement via group="Enhancements" + (20 pts) must resolve');
+  assert.equal(nrOut.armies[0].entries.length, 3, 'Allied Imperial Agents force unit must import cleanly');
+
+  // 4. BattleScribe XML with group="Enhancements", depth-0 Warlord category, and CDATA block
+  const bsEdgeXml = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE roster>
+<roster name="BS Group &amp; CDATA Test">
+  <costLimits><costLimit name="pts" value="2000.0"/></costLimits>
+  <forces>
+    <force name="Army Roster" catalogueName="Imperium - Adeptus Astartes - Space Marines">
+      <selections>
+        <selection name="Detachment" type="upgrade">
+          <categories><category name="Configuration"/></categories>
+          <selections><selection name="Gladius Task Force" type="upgrade"/></selections>
+        </selection>
+        <selection name="Captain" type="model" number="1">
+          <categories><category name="Character"/><category name="Warlord"/></categories>
+          <rules><rule name="Note"><description><![CDATA[Range > 12" & < 24" test]]></description></rule></rules>
+          <selections>
+            <selection name="Artificer Armour (10 pts)" type="upgrade" group="Enhancements"/>
+          </selections>
+        </selection>
+      </selections>
+    </force>
+  </forces>
+</roster>`;
+  const bsOut = ARMY_BUILDER.parseBattleScribeXml(bsEdgeXml, allUnits, CODEX);
+  assert.equal(bsOut.armies[0].entries[0].isWarlord, true, 'BattleScribe depth-0 <category name="Warlord"/> must set isWarlord');
+  assert.ok(/artificer/i.test(bsOut.armies[0].entries[0].enhancementId || ''), 'BattleScribe XML group="Enhancements" with (10 pts) must resolve Artificer Armour');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

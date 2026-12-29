@@ -2437,11 +2437,14 @@
       }
       const AB = window.W40K_ARMY_BUILDER;
       const dets = AB && AB.getSelectedDetachments ? AB.getSelectedDetachments(army, CODEX) : [];
+      const copyMap = (AB && typeof AB.buildEntryCopyIndexMap === 'function') ? AB.buildEntryCopyIndexMap(army, catMap) : new Map();
       const ranked = army.entries
         .map((e) => {
           const u = catMap.get(e.unitId);
           if (!u || !(u.weapons || []).some((w) => w.active)) return null;
-          const pts = AB && AB.computeEntryPoints ? AB.computeEntryPoints(e, u, CODEX, dets) : (u.pts || 100);
+          const pts = AB && AB.computeEntryPoints
+            ? AB.computeEntryPoints(e, u, CODEX, dets, { copyIndex: copyMap.get(e.entryId) || 1, armyFaction: army.faction })
+            : (u.pts || 100);
           return { unitId: u.id, models: e.models || u.models || 1, pts };
         })
         .filter(Boolean)
@@ -2467,10 +2470,16 @@
         const parsed = AB.parseArmyFromText(gt.text, state.catalog, CODEX, { faction: gt.faction, detachmentHint: gt.detachment });
         const loaded = parsed && ((parsed.armies && parsed.armies[0]) || parsed.army);
         if (loaded && loaded.entries && loaded.entries.length) {
+          const gtDets = AB.getSelectedDetachments ? AB.getSelectedDetachments(loaded, CODEX) : [];
+          const gtCopyMap = AB.buildEntryCopyIndexMap ? AB.buildEntryCopyIndexMap(loaded, catMap) : new Map();
           const topDef = loaded.entries
             .map((en) => {
               const u = catMap.get(en.unitId);
-              return u ? { unitId: u.id, models: en.models || u.models || 1, pts: u.pts || 100 } : null;
+              if (!u) return null;
+              const pts = AB.computeEntryPoints
+                ? AB.computeEntryPoints(en, u, CODEX, gtDets, { copyIndex: gtCopyMap.get(en.entryId) || 1, armyFaction: loaded.faction || gt.faction })
+                : (u.pts || 100);
+              return { unitId: u.id, models: en.models || u.models || 1, pts };
             })
             .filter(Boolean)
             .sort((a, b) => b.pts - a.pts)
@@ -8425,7 +8434,9 @@
     'w40k_11th_arena_biome_v1',
     'w40k_11th_theme',
     'w40k_11th_ui_mode',
-    'w40k_11th_hide_beginner_bar'
+    'w40k_11th_hide_beginner_bar',
+    'w40k_sfx_enabled_v1',
+    'w40k_sfx_volume_v1'
   ];
 
   function formatBackupSummary(sum) {
@@ -8453,7 +8464,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.2.3',
+      appVersion: '5.3.4',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -8715,6 +8726,8 @@
         if (btnAll) btnAll.disabled = true;
         if (btnClear) btnClear.disabled = true;
         if (btnCancel) btnCancel.hidden = false;
+        if (progWrap) progWrap.hidden = false;
+        if (progTxt && !progTxt.textContent) progTxt.textContent = 'Offline sprite pack download already running in background…';
       }
     };
     refreshBadge(false);
@@ -8730,23 +8743,29 @@
       if (btnAll) btnAll.disabled = true;
       if (btnClear) btnClear.disabled = true;
       if (progTxt) progTxt.textContent = scope === 'armies' ? 'Caching your Battle Forge army sprites…' : 'Downloading full HD-2D sprite library for offline play…';
-      const res = await runOfflineSpritePreCache(scope, ({ done, total }) => {
+      const res = await runOfflineSpritePreCache(scope, ({ done, total, failed }) => {
         const pct = Math.round((done / Math.max(1, total)) * 100);
         if (progFill) progFill.style.width = `${pct}%`;
-        if (progTxt) progTxt.textContent = `Cached ${done} / ${total} HD-2D sprites (${pct}%)…`;
+        if (progTxt) progTxt.textContent = `Cached ${done - failed} / ${total} HD-2D sprites (${pct}%)${failed ? ` · ${failed} failed` : ''}…`;
       });
       if (btnCancel) btnCancel.hidden = true;
       if (btnArmies) btnArmies.disabled = false;
       if (btnAll) btnAll.disabled = false;
       if (btnClear) btnClear.disabled = false;
       await refreshBadge(true);
+      const cachedOk = Math.max(0, (res.done || 0) - (res.failed || 0));
       if (res.cancelled) {
-        if (progTxt) progTxt.textContent = `Paused at ${res.done}/${res.total} sprites (progress kept in offline cache).`;
-        showToast(`⏹ Paused offline download (${res.done}/${res.total} sprites cached).`);
+        if (progTxt) progTxt.textContent = `Paused at ${cachedOk}/${res.total} sprites (progress kept in offline cache).`;
+        showToast(`⏹ Paused offline download (${cachedOk}/${res.total} sprites cached).`);
+      } else if (res.failed > 0) {
+        const pctOk = Math.round((cachedOk / Math.max(1, res.total)) * 100);
+        if (progFill) progFill.style.width = `${pctOk}%`;
+        if (progTxt) progTxt.textContent = `⚠️ ${cachedOk}/${res.total} sprites cached — ${res.failed} failed to download (check connection & retry).`;
+        showToast(`⚠️ Offline Pack incomplete: ${cachedOk}/${res.total} cached (${res.failed} failed).`);
       } else {
         if (progFill) progFill.style.width = '100%';
-        if (progTxt) progTxt.textContent = `✓ Ready for basement tournaments! ${res.done}/${res.total} sprites cached offline${res.newlyCached ? ` (+${res.newlyCached} new)` : ' (already up to date)'}.`;
-        showToast(`📥 Offline Tournament Pack ready (${res.done} HD-2D sprites cached)!`);
+        if (progTxt) progTxt.textContent = `✓ Ready for basement tournaments! ${cachedOk}/${res.total} sprites cached offline${res.newlyCached ? ` (+${res.newlyCached} new)` : ' (already up to date)'}.`;
+        showToast(`📥 Offline Tournament Pack ready (${cachedOk} HD-2D sprites cached)!`);
       }
     };
 

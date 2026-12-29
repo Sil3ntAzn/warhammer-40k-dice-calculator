@@ -563,6 +563,7 @@
             tk.rangeIn = parseInt(e.target.value, 10) || 24;
             this._save();
             this.draw();
+            if (this.losMode) this._updateLosStripDOM();
           }
         } else if (e.target.id === 'selMapTkMove') {
           const tk = this.state.tokens.find((t) => t.id === this.selectedId);

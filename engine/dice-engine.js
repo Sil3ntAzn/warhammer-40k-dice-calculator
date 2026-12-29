@@ -973,21 +973,17 @@
       effSkill = Math.max(2, effSkill - abilityWsImprove);
       skillReasons.push(`-${abilityWsImprove} WS (Order/Ability)`);
     }
-    if (coverApplies) {
-      if (coverSaveMode) {
-        skillReasons.push('+1 Armour Save Benefit of Cover (Errata Override)');
+    if (coverApplies && !coverSaveMode) {
+      // Official 11th Ed Sec. 03.05: BS/WS cannot be worsened past 6+ (or improved past 2+)
+      effSkill = Math.min(6, effSkill + 1);
+      if (effDef.stealth && coreRules.stealthBlocksIgnoresCover && hasAny('IGNORES COVER')) {
+        skillReasons.push('BS+1 Cover (Stealth blocks Ignores Cover!)');
+      } else if (effDef.stealth) {
+        skillReasons.push('BS+1 Cover (Stealth)');
+      } else if (isIndirect) {
+        skillReasons.push('BS+1 Cover (Indirect Fire)');
       } else {
-        // Official 11th Ed Sec. 03.05: BS/WS cannot be worsened past 6+ (or improved past 2+)
-        effSkill = Math.min(6, effSkill + 1);
-        if (effDef.stealth && coreRules.stealthBlocksIgnoresCover && hasAny('IGNORES COVER')) {
-          skillReasons.push('BS+1 Cover (Stealth blocks Ignores Cover!)');
-        } else if (effDef.stealth) {
-          skillReasons.push('BS+1 Cover (Stealth)');
-        } else if (isIndirect) {
-          skillReasons.push('BS+1 Cover (Indirect Fire)');
-        } else {
-          skillReasons.push('BS+1 Benefit of Cover');
-        }
+        skillReasons.push('BS+1 Benefit of Cover');
       }
     }
 
@@ -1079,7 +1075,14 @@
     if (isTwinLinked) woundReroll = bestReroll(woundReroll, 'failed');
 
     // --- 4. SAVING THROW (NO COVER BONUS TO SAVE IN 11th ED unless Errata Override save+1 active!) ---
-    const coverSaveBonus = coverSaveMode ? 1 : 0;
+    // Under +1 Save Cover rules, models with Save 3+ or better cannot improve their save against AP 0 attacks.
+    const coverSaveBlockedByAp0 = coverSaveMode && effAP === 0 && effDef.effSv <= 3;
+    const coverSaveBonus = (coverSaveMode && !coverSaveBlockedByAp0) ? 1 : 0;
+    if (coverSaveMode) {
+      skillReasons.push(coverSaveBlockedByAp0
+        ? 'Cover ignored vs AP 0 on Sv 3+ or better (Errata Override)'
+        : '+1 Armour Save Benefit of Cover (Errata Override)');
+    }
     const armorSaveNeeded = Math.max(2, effDef.effSv - effAP - coverSaveBonus); // e.g. 2 - (-2) = 4+
     const bestSaveNeeded = effDef.effInv ? Math.min(armorSaveNeeded, effDef.effInv) : armorSaveNeeded;
     const usingInvuln = Boolean(effDef.effInv && effDef.effInv < armorSaveNeeded);
@@ -7262,8 +7265,9 @@
     // Step 4: Optional Enemy Counter-Punch from Surviving Defenders
     let counterResult = null;
     if (counterPunch) {
+      // Include any defender with >=5% expected survival (so 1-model Vehicles/Monsters with e.g. 22% survival contribute exact expected return fire!)
       const survivors = defenderResults
-        .filter((dr) => dr.survivingModels >= 0.45)
+        .filter((dr) => dr.survivingModels >= 0.05)
         .map((dr) => {
           const aliveM = Math.max(1, Math.min(dr.models, Math.round(dr.survivingModels)));
           const baseD = defenders[dr.idx].unit;
@@ -7275,7 +7279,13 @@
               count: scaleWeaponCountForSurvivors(w, dr.models, aliveM)
             }))
           };
-          return { unit: survUnit, aliveModels: aliveM, origModels: dr.models, survivalWeight: Math.min(1, dr.survivingModels / aliveM) };
+          return {
+            unit: survUnit,
+            aliveModels: aliveM,
+            origModels: dr.models,
+            origPts: dr.pts,
+            survivalWeight: Math.max(0, Math.min(1, dr.survivingModels / aliveM))
+          };
         });
 
       let friendlyPtsLost = 0;
@@ -7301,10 +7311,21 @@
             trials: Math.min(1200, trials),
             seed: seedBase + 5000 + ai * 71
           });
-          const avgWeight = bucket.reduce((s, b) => s + b.survivalWeight, 0) / bucket.length;
-          const dmgBack = (Number(ffBack && ffBack.combined && ffBack.combined.meanDmg) || 0) * avgWeight;
-          const slainBack = Math.min(atk.models, (Number(ffBack && ffBack.combined && ffBack.combined.meanSlain) || 0) * avgWeight);
-          const wipeBack = Math.min(1, (Number(ffBack && ffBack.combined && ffBack.combined.wipeProb) || 0) * avgWeight);
+          // Damage-weighted survival scaling so a nearly-dead super-heavy sharing a bucket with a healthy chaff squad is weighted accurately
+          const perAtk = (ffBack && Array.isArray(ffBack.attackers)) ? ffBack.attackers : [];
+          let dmgSum = 0;
+          let weightedDmgSum = 0;
+          for (let bi = 0; bi < bucket.length; bi++) {
+            const d = Math.max(0, Number(perAtk[bi] && perAtk[bi].meanDmg) || 0);
+            dmgSum += d;
+            weightedDmgSum += d * bucket[bi].survivalWeight;
+          }
+          const effWeight = dmgSum > 0
+            ? (weightedDmgSum / dmgSum)
+            : (bucket.reduce((s, b) => s + b.survivalWeight, 0) / bucket.length);
+          const dmgBack = (Number(ffBack && ffBack.combined && ffBack.combined.meanDmg) || 0) * effWeight;
+          const slainBack = Math.min(atk.models, (Number(ffBack && ffBack.combined && ffBack.combined.meanSlain) || 0) * effWeight);
+          const wipeBack = Math.min(1, (Number(ffBack && ffBack.combined && ffBack.combined.wipeProb) || 0) * effWeight);
           const lostPts = Math.min(atk.pts, (dmgBack / Math.max(1, atk.maxHp)) * atk.pts);
           friendlyPtsLost += lostPts;
           attackerLosses[ai] = { idx: ai, name: atk.unit.name, pts: atk.pts, models: atk.models, meanSlain: slainBack, wipeProb: wipeBack, ptsLost: lostPts };

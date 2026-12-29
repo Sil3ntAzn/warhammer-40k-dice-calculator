@@ -1152,6 +1152,51 @@
       else ctx.rect(x, y, w, h);
     };
 
+    const fitText = (text, maxW) => {
+      const str = String(text || '');
+      if (!maxW || ctx.measureText(str).width <= maxW) return str;
+      let lo = 0;
+      let hi = str.length;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (ctx.measureText(`${str.slice(0, mid)}…`).width <= maxW) lo = mid;
+        else hi = mid - 1;
+      }
+      return lo > 0 ? `${str.slice(0, lo).trimEnd()}…` : '…';
+    };
+
+    const hexToRgb = (hex) => {
+      const m = String(hex || '').trim().match(/^#?([0-9a-f]{6})$/i);
+      if (!m) return null;
+      const n = parseInt(m[1], 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    };
+
+    const pickDistinctBarColors = (raw1, raw2) => {
+      const a = raw1 || '#38bdf8';
+      const b = raw2 || '#f43f5e';
+      const ra = hexToRgb(a);
+      const rb = hexToRgb(b);
+      if (ra && rb) {
+        const dist = Math.hypot(ra[0] - rb[0], ra[1] - rb[1], ra[2] - rb[2]);
+        if (dist < 110) {
+          // Mirror match or two same-hue factions (e.g. Red vs Red): keep P1 faction color and choose highest-contrast P2 bar color!
+          const candidates = ['#38bdf8', '#f59e0b', '#a855f7', '#10b981', '#f43f5e'];
+          let best = '#38bdf8';
+          let bestD = -1;
+          for (const cand of candidates) {
+            const rc = hexToRgb(cand);
+            const d = Math.hypot(ra[0] - rc[0], ra[1] - rc[1], ra[2] - rc[2]);
+            if (d > bestD) { bestD = d; best = cand; }
+          }
+          return [a, best];
+        }
+      }
+      return [a, b];
+    };
+
+    const [chartC1, chartC2] = pickDistinctBarColors(payload.p1.color, payload.p2.color);
+
     const drawCard = (img1, img2) => {
       const bgGrad = ctx.createLinearGradient(0, 0, W, H);
       bgGrad.addColorStop(0, '#070b14');
@@ -1167,8 +1212,8 @@
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, W, H);
       };
-      drawGlow(260, 260, payload.p1.color || '#38bdf8');
-      drawGlow(940, 260, payload.p2.color || '#f43f5e');
+      drawGlow(260, 260, chartC1);
+      drawGlow(940, 260, chartC2);
 
       ctx.strokeStyle = 'rgba(234, 179, 8, 0.58)';
       ctx.lineWidth = 3;
@@ -1191,9 +1236,9 @@
 
       const metaTags = [payload.mission, payload.deployment && !String(payload.mission || '').includes(payload.deployment) ? payload.deployment : '', payload.twist ? `Twist: ${payload.twist}` : ''].filter(Boolean).join('   •   ');
       ctx.fillStyle = '#f8fafc';
-      ctx.font = '700 21px system-ui, -apple-system, Segoe UI, sans-serif';
+      ctx.font = '700 20px system-ui, -apple-system, Segoe UI, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(metaTags.slice(0, 82), 44, 86);
+      ctx.fillText(fitText(metaTags, W - 88), 44, 86);
 
       ctx.strokeStyle = 'rgba(234, 179, 8, 0.25)';
       ctx.lineWidth = 1.5;
@@ -1203,8 +1248,8 @@
       const p2Win = payload.p2.total > payload.p1.total;
       const isDraw = payload.p1.total === payload.p2.total;
 
-      const drawPlayerBox = (pl, x, y, w, h, sprite, isWinner, alignRight) => {
-        const accent = pl.color || (alignRight ? '#f43f5e' : '#38bdf8');
+      const drawPlayerBox = (pl, x, y, w, h, sprite, isWinner, alignRight, accentCol) => {
+        const accent = accentCol || pl.color || (alignRight ? '#f43f5e' : '#38bdf8');
         rr(x, y, w, h, 14);
         ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
         ctx.fill();
@@ -1235,6 +1280,7 @@
         }
 
         const txtX = alignRight ? (x + w - spSize - 30) : (x + spSize + 28);
+        const maxTxtW = w - spSize - 58; // Leaves clear buffer before the center VS emblem!
         ctx.textAlign = alignRight ? 'right' : 'left';
 
         const badgeTxt = isWinner ? '👑 VICTORY' : (isDraw ? '🤝 DRAW' : 'DEFEAT');
@@ -1244,17 +1290,17 @@
 
         ctx.fillStyle = '#f8fafc';
         ctx.font = '800 25px system-ui, sans-serif';
-        ctx.fillText(String(pl.faction || 'Army').slice(0, 22), txtX, y + 68);
+        ctx.fillText(fitText(String(pl.faction || 'Army'), maxTxtW), txtX, y + 68);
 
         ctx.fillStyle = '#cbd5e1';
         ctx.font = '600 13.5px system-ui, sans-serif';
         const subLine = [pl.name, pl.detachment].filter(Boolean).join(' · ');
-        ctx.fillText(subLine.slice(0, 46), txtX, y + 92);
+        ctx.fillText(fitText(subLine, maxTxtW), txtX, y + 92);
 
         if (pl.fd) {
           ctx.fillStyle = '#fde047';
           ctx.font = '700 12.5px system-ui, sans-serif';
-          ctx.fillText(`Force Disposition: ${pl.fd}`, txtX, y + 114);
+          ctx.fillText(fitText(`Force Disposition: ${pl.fd}`, maxTxtW), txtX, y + 114);
         }
 
         ctx.fillStyle = isWinner ? '#fef08a' : '#ffffff';
@@ -1263,7 +1309,7 @@
 
         ctx.fillStyle = '#94a3b8';
         ctx.font = '700 13px ui-monospace, SFMono-Regular, monospace';
-        ctx.fillText(`PRI ${pl.primary}/45 · SEC ${pl.secondary}/45 · PAINT ${pl.painted}/10`, txtX, y + 216);
+        ctx.fillText(fitText(`PRI ${pl.primary}/45 · SEC ${pl.secondary}/45 · PAINT ${pl.painted}/10`, maxTxtW + 10), txtX, y + 216);
 
         const extraBits = [];
         if (pl.cp != null) extraBits.push(`${pl.cp} CP`);
@@ -1271,12 +1317,12 @@
         if (extraBits.length) {
           ctx.fillStyle = '#64748b';
           ctx.font = '700 12.5px ui-monospace, SFMono-Regular, monospace';
-          ctx.fillText(extraBits.join('  ·  '), txtX, y + 238);
+          ctx.fillText(fitText(extraBits.join('  ·  '), maxTxtW), txtX, y + 238);
         }
       };
 
-      drawPlayerBox(payload.p1, 44, 122, 536, 260, img1, p1Win, false);
-      drawPlayerBox(payload.p2, 620, 122, 536, 260, img2, p2Win, true);
+      drawPlayerBox(payload.p1, 44, 122, 536, 260, img1, p1Win, false, chartC1);
+      drawPlayerBox(payload.p2, 620, 122, 536, 260, img2, p2Win, true, chartC2);
 
       ctx.save();
       ctx.beginPath();
@@ -1308,19 +1354,19 @@
       ctx.textAlign = 'left';
       ctx.fillText('BATTLE ROUND VP BREAKDOWN (PRIMARY + SECONDARY PER ROUND)', chartX + 22, chartY + 30);
 
-      const c1 = payload.p1.color || '#38bdf8';
-      const c2 = payload.p2.color || '#f43f5e';
+      const c1 = chartC1;
+      const c2 = chartC2;
       ctx.fillStyle = c2;
-      ctx.fillRect(chartX + chartW - 220, chartY + 18, 12, 12);
+      ctx.fillRect(chartX + chartW - 224, chartY + 18, 12, 12);
       ctx.fillStyle = '#cbd5e1';
       ctx.font = '700 12px system-ui, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(String(payload.p2.faction || 'P2').slice(0, 18), chartX + chartW - 202, chartY + 28);
+      ctx.fillText(fitText(String(payload.p2.faction || 'P2'), 194), chartX + chartW - 206, chartY + 28);
 
       ctx.fillStyle = c1;
-      ctx.fillRect(chartX + chartW - 410, chartY + 18, 12, 12);
+      ctx.fillRect(chartX + chartW - 434, chartY + 18, 12, 12);
       ctx.fillStyle = '#cbd5e1';
-      ctx.fillText(String(payload.p1.faction || 'P1').slice(0, 18), chartX + chartW - 392, chartY + 28);
+      ctx.fillText(fitText(String(payload.p1.faction || 'P1'), 184), chartX + chartW - 416, chartY + 28);
 
       const r1 = (payload.p1.rounds && payload.p1.rounds.length === 5) ? payload.p1.rounds : [0, 0, 0, 0, 0];
       const r2 = (payload.p2.rounds && payload.p2.rounds.length === 5) ? payload.p2.rounds : [0, 0, 0, 0, 0];
