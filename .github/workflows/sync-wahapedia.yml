@@ -51,7 +51,7 @@ jobs:
       - name: Detect Data & Errata Changes
         id: diff
         run: |
-          if git diff --quiet -- data/datasheets-roster-11th.js data/enhancements-roster-11th.js data/codex-11th.js data/errata-live-11th.js data/sync-meta.json sw.js; then
+          if git diff --quiet -- data/datasheets-roster-11th.js data/datasheets-legends-11th.js data/enhancements-roster-11th.js data/codex-11th.js data/errata-live-11th.js data/sync-meta.json sw.js; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "No new Wahapedia or GW Errata changes detected."
           else
@@ -66,6 +66,7 @@ jobs:
         run: |
           node --check sw.js
           node --check data/datasheets-roster-11th.js
+          node --check data/datasheets-legends-11th.js
           node --check data/enhancements-roster-11th.js
           node --check data/codex-11th.js
           node --check data/errata-live-11th.js
@@ -78,8 +79,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/datasheets-roster-11th.js data/enhancements-roster-11th.js data/codex-11th.js data/errata-live-11th.js data/sync-meta.json sw.js
-          git commit -m "Auto-sync 11th Ed Wahapedia & GW Errata (${{ steps.diff.outputs.waha_date }})"
+          git add data/datasheets-roster-11th.js data/datasheets-legends-11th.js data/enhancements-roster-11th.js data/codex-11th.js data/errata-live-11th.js data/sync-meta.json sw.js
+          git commit -m "Auto-sync 11th Ed Official GW MFM & Wahapedia Errata (${{ steps.diff.outputs.waha_date }})"
           git push origin main
           # Ensure GitHub Pages immediately rebuilds & publishes the newly synced 11th Ed data
           gh api --method POST "repos/${{ github.repository }}/pages/builds" || true

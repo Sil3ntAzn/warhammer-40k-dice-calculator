@@ -6811,9 +6811,9 @@
           <span class="bf-pts-badge" style="background:var(--success-soft);color:var(--success);border:1px solid rgba(34,197,94,0.4);">Synced: ${esc(loadedDate)}</span>
         </div>
         <div style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:9px;">
-          GitHub Actions automatically checks <strong>Warhammer Community Official Downloads</strong> &amp; <strong>wahapedia.ru/wh40k11ed</strong> <strong>every 6 hours</strong>, compiles new Balance Dataslates, statline &amp; weapon erratas, MFM points, detachments (1–3 DP), stratagems, enhancements &amp; leaders, runs all 56 verification suites, and publishes live to phone &amp; desktop.
+          GitHub Actions automatically checks <strong>Official GW 40k-rules.warhammer-community.com</strong> (Live MFM &amp; Core Rules Errata), <strong>Warhammer Community Downloads API</strong>, &amp; <strong>wahapedia.ru/wh40k11ed</strong> <strong>every 6 hours</strong>, compiles new Balance Dataslates, statline &amp; weapon erratas, MFM points (including progressive copy pricing &amp; Assigned Agents allied costs), detachments (1–3 DP), stratagems, enhancements &amp; leaders, runs all 65 verification suites, and publishes live to phone &amp; desktop.
           <div style="margin-top:4px;font-family:var(--font-mono);font-size:11px;color:var(--fg);">
-            Loaded: <strong>${state.catalog.length.toLocaleString()}</strong> units · <strong>${detCount}</strong> detachments · <strong>${stratCount.toLocaleString()}</strong> stratagems · <strong>${gwCount}</strong> GW PDFs (${esc(gwDate)}) · Stamp: ${esc(loadedTs)}
+            Loaded: <strong>${state.catalog.length.toLocaleString()}</strong> units · <strong>${detCount}</strong> detachments · <strong>${stratCount.toLocaleString()}</strong> stratagems · <strong>${gwCount}</strong> GW PDFs · GW MFM <strong>${esc((LIVE_ERRATA && LIVE_ERRATA.MFM_VERSION) || 'v1.7')}</strong> (${esc(gwDate)}) · Stamp: ${esc(loadedTs)}
           </div>
           ${latestChange ? `<div style="margin-top:4px;font-size:11.5px;color:var(--primary);font-weight:700;">📡 Latest Sync Diff: ${esc(latestChange)}</div>` : ''}
         </div>
@@ -6984,7 +6984,13 @@
     const wahaDate = le.WAHAPEDIA_DATE || (DATA && DATA.ROSTER_LAST_UPDATED) || '2026-12-28';
     const wahaTs = le.WAHAPEDIA_TIMESTAMP || (DATA && DATA.WAHAPEDIA_TIMESTAMP) || wahaDate;
     const gwDate = le.LATEST_GW_DATE || wahaDate;
-    const mfmVer = le.MFM_VERSION || 'v1.4';
+    const gwLive = le.GW_LIVE_RULES || {};
+    const mfmVer = le.MFM_VERSION || gwLive.version || 'v1.7';
+    const gwRulesDate = le.GW_RULES_DATE || gwLive.date || gwDate;
+    const progCount = gwLive.progressiveCostsCount || (CODEX && CODEX.PROGRESSIVE_COSTS ? Object.keys(CODEX.PROGRESSIVE_COSTS).length : 0);
+    const alliedCount = gwLive.alliedCostsCount || (CODEX && CODEX.ALLIED_COST_TIERS ? Object.keys(CODEX.ALLIED_COST_TIERS).length : 0);
+    const gwCoreErrata = Array.isArray(gwLive.coreErrata) ? gwLive.coreErrata : [];
+    const gwFacUpdates = gwLive.factionUpdates && typeof gwLive.factionUpdates === 'object' ? gwLive.factionUpdates : {};
     const mdInfo = le.MISSION_DECK || {};
     const metaInfo = window.W40K_META_STATS || {};
     const metaDate = metaInfo.LATEST_EVENT_DATE || metaInfo.LAST_GAME_DATE || 'Synced Daily';
@@ -7079,14 +7085,14 @@
         ${spotlightHtml}
         <div class="errata-status-grid">
           <div class="errata-stat-card accent-gold">
-            <span class="errata-stat-label">🟢 Official GW PDFs</span>
-            <span class="errata-stat-val">${esc(gwDate)}</span>
-            <span class="errata-stat-sub">${gwDocs.length} Core, Errata &amp; Faction Packs · MFM ${esc(mfmVer)}</span>
+            <span class="errata-stat-label">🟢 Official GW Live Rules</span>
+            <span class="errata-stat-val">MFM ${esc(mfmVer)} · ${esc(gwRulesDate)}</span>
+            <span class="errata-stat-sub">${gwDocs.length} GW PDFs · ${progCount} progressive-cost &amp; ${alliedCount} allied MFM tables</span>
           </div>
           <div class="errata-stat-card">
             <span class="errata-stat-label">🟢 Wahapedia 11th Ed</span>
             <span class="errata-stat-val">${esc(wahaDate)}</span>
-            <span class="errata-stat-sub">${state.catalog.length.toLocaleString()} units (58/58 flagships) · ${(CODEX && CODEX.DETACHMENTS ? CODEX.DETACHMENTS.length : 0)} dets</span>
+            <span class="errata-stat-sub">${state.catalog.length.toLocaleString()} units (58/58 flagships + 253 Legends) · ${(CODEX && CODEX.DETACHMENTS ? CODEX.DETACHMENTS.length : 0)} dets</span>
           </div>
           <div class="errata-stat-card accent-sky">
             <span class="errata-stat-label">🃏 Mission Deck 26–27</span>
@@ -7102,15 +7108,31 @@
 
         <div class="errata-action-bar">
           <div style="flex:1;min-width:220px;font-size:12px;color:var(--fg);line-height:1.4;">
-            <strong>Auto-Sync Every 6 Hours:</strong> Checks Official Warhammer Community Downloads &amp; Wahapedia 11th Ed (<code>${esc(wahaTs)}</code>). Flagship + full roster stats, MFM points, detachments, stratagems &amp; GW PDF links deploy live automatically — plus your phone checks silently whenever you reopen the app.
+            <strong>Auto-Sync Every 6 Hours:</strong> Directly polls <strong>Official GW <code>40k-rules.warhammer-community.com</code> (${esc(mfmVer)})</strong>, <strong>Warhammer Community Downloads API (${gwDocs.length} PDFs)</strong> &amp; <strong>Wahapedia 11th Ed</strong> (<code>${esc(wahaTs)}</code>). Official GW MFM unit points, progressive copy pricing, Assigned Agents allied pricing, statline/weapon erratas, detachments &amp; stratagems deploy live automatically — plus your phone checks silently on reopen.
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
             <button type="button" class="btn btn-sm btn-primary" id="btnRulesCheckLiveNow">🔄 Check Live Updates Now</button>
-            <a class="btn btn-sm" href="https://www.warhammer-community.com/en-gb/downloads/warhammer-40000/" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">🌐 GW Downloads ↗</a>
+            <a class="btn btn-sm" href="${esc(gwLive.portalUrl || 'https://40k-rules.warhammer-community.com/')}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">🏛️ GW 40K Rules (${esc(mfmVer)}) ↗</a>
+            <a class="btn btn-sm" href="${esc(gwLive.updateLogUrl || 'https://40k-rules.warhammer-community.com/en/update-log')}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">📜 GW Update Log ↗</a>
+            <a class="btn btn-sm" href="https://www.warhammer-community.com/en-gb/downloads/warhammer-40000/" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">🌐 GW PDFs ↗</a>
             <button type="button" class="btn btn-sm" id="btnRulesOpenJsonMgr">📦 Custom JSON / Units</button>
           </div>
           <div id="rulesLiveCheckStatus" style="flex:1 1 100%;font-size:11.5px;color:var(--muted);"></div>
         </div>
+
+        ${gwCoreErrata.length ? `
+          <div class="errata-section-box">
+            <div class="errata-section-head">
+              <strong>🏛️ Official GW ${esc(mfmVer)} Core Rules &amp; Mission Deck Errata (${esc(gwRulesDate)})</strong>
+              <a href="${esc(gwLive.updateLogUrl || 'https://40k-rules.warhammer-community.com/en/update-log')}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:var(--primary);text-decoration:none;font-weight:700;">Full GW Update Log ↗</a>
+            </div>
+            <div class="errata-diff-chips">
+              ${gwCoreErrata.filter((ce) => matchText(ce.section, ce.title, ce.summary)).slice(0, q ? 16 : 8).map((ce) => `
+                <span class="errata-chip gw" title="${esc(ce.summary || ce.title)}"><strong>${esc(ce.section)}:</strong> ${esc(ce.title)}</span>
+              `).join('') || `<span style="font-size:11.5px;color:var(--muted);">No GW ${esc(mfmVer)} core errata match "${esc(query.trim())}".</span>`}
+            </div>
+          </div>
+        ` : ''}
 
         <div class="errata-section-box">
           <div class="errata-section-head">
@@ -7163,10 +7185,26 @@
           </div>
         </div>
 
+        ${Object.keys(gwFacUpdates).length ? `
+          <div class="errata-section-box">
+            <div class="errata-section-head">
+              <strong>🧭 Official GW Faction Points &amp; Rules Updates (${Object.keys(gwFacUpdates).length} Armies)</strong>
+              <span style="font-size:11px;color:var(--muted);">Direct 40k-rules.warhammer-community.com links</span>
+            </div>
+            <div class="errata-diff-chips">
+              ${Object.entries(gwFacUpdates)
+                .filter(([fac]) => !q || fac.toLowerCase().includes(q))
+                .sort((a, b) => a[0].localeCompare(b[0]))
+                .map(([fac, info]) => `<a class="errata-chip gw" href="${esc(info.updatesUrl || info.pointsUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;" title="Open Official GW ${esc(fac)} Rules Updates &amp; MFM ${esc(mfmVer)}">${esc(fac)} ↗</a>`)
+                .join('') || '<span style="font-size:11.5px;color:var(--muted);">No factions match that filter.</span>'}
+            </div>
+          </div>
+        ` : ''}
+
         <div class="errata-section-box">
           <div class="errata-section-head">
             <strong>📄 Official Warhammer Community 40K Downloads (${filteredDocs.length} / ${gwDocs.length})</strong>
-            <span style="font-size:11px;color:var(--muted);">Direct GW PDFs &amp; Faction Pack versions</span>
+            <span style="font-size:11px;color:var(--muted);">Direct GW Core Rules, Event Companions, all 21 Faction Packs &amp; Legends PDFs</span>
           </div>
           <div class="errata-docs-grid">
             ${filteredDocs.map((d) => {
@@ -7174,7 +7212,7 @@
               return `
                 <a class="errata-doc-card ${catCls}" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">
                   <div class="errata-doc-info">
-                    <div class="errata-doc-title">${esc(d.title)}</div>
+                    <div class="errata-doc-title">${d.category === 'legends' ? '📜 ' : ''}${esc(d.title)}</div>
                     <div class="errata-doc-meta">
                       ${d.version ? `<span class="errata-doc-ver">${esc(d.version)}</span>` : ''}
                       ${esc(d.updated || '')}${d.fileSize ? ` · ${esc(d.fileSize)}` : ''}
@@ -7890,7 +7928,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.1.0',
+      appVersion: '5.2.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -8620,6 +8658,7 @@
     }
     const loadedTs = (LIVE_ERRATA && LIVE_ERRATA.WAHAPEDIA_TIMESTAMP) || (DATA && DATA.WAHAPEDIA_TIMESTAMP) || (DATA && DATA.ROSTER_LAST_UPDATED) || (CODEX && CODEX.LAST_UPDATED) || '';
     const loadedGwHash = (LIVE_ERRATA && LIVE_ERRATA.GW_DOWNLOADS_HASH) || '';
+    const loadedGwRulesHash = (LIVE_ERRATA && (LIVE_ERRATA.GW_RULES_HASH || (LIVE_ERRATA.GW_LIVE_RULES && LIVE_ERRATA.GW_LIVE_RULES.hash))) || '';
     const loadedMdHash = (LIVE_ERRATA && LIVE_ERRATA.MISSION_DECK && LIVE_ERRATA.MISSION_DECK.contentHash) || '';
     const loadedSyncUtc = (LIVE_ERRATA && LIVE_ERRATA.LAST_SYNCED_UTC) || '';
     fetch(`./data/sync-meta.json?t=${Date.now()}`, { cache: 'no-store' })
@@ -8632,11 +8671,12 @@
         state.syncMeta = meta;
         const wahaNewer = Boolean(loadedTs && meta.wahapediaTimestamp > loadedTs);
         const gwNewer = Boolean(loadedGwHash && meta.gwDownloadsHash && meta.gwDownloadsHash !== loadedGwHash);
+        const gwRulesNewer = Boolean(loadedGwRulesHash && meta.gwRulesHash && meta.gwRulesHash !== loadedGwRulesHash);
         const mdNewer = Boolean(loadedMdHash && meta.missionDeck && meta.missionDeck.contentHash && meta.missionDeck.contentHash !== loadedMdHash);
-        const utcNewer = Boolean(loadedSyncUtc && meta.lastSyncedUtc && meta.lastSyncedUtc > loadedSyncUtc && (wahaNewer || gwNewer || mdNewer));
-        if (wahaNewer || gwNewer || mdNewer || utcNewer) {
+        const utcNewer = Boolean(loadedSyncUtc && meta.lastSyncedUtc && meta.lastSyncedUtc > loadedSyncUtc && (wahaNewer || gwNewer || gwRulesNewer || mdNewer));
+        if (wahaNewer || gwNewer || gwRulesNewer || mdNewer || utcNewer) {
           const diffBit = meta.latestChangelogSummary ? ` (${meta.latestChangelogSummary})` : '';
-          const msg = `New 11th Ed Errata & Wahapedia data (${meta.wahapediaDate})${diffBit} — tap Refresh!`;
+          const msg = `New 11th Ed Official GW (${meta.mfmVersion || 'v1.7'}) & Wahapedia data (${meta.wahapediaDate})${diffBit} — tap Refresh!`;
           if (statusEl) statusEl.textContent = '✓ ' + msg;
           showPwaUpdateBanner(`✨ ${msg}`);
           if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistration) {

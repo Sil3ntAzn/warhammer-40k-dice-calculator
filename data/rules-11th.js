@@ -116,7 +116,7 @@
       phase: 'both',
       section: '24.15 / 06.03',
       changedIn11th: true,
-      changeNote: 'In 11th Edition (Sec. 06.03), Hazard rolls fail on unmodified 1–2 and deal 1 Mortal Wound (or 3 MW if every model in the unit is MONSTER/VEHICLE).',
+      changeNote: 'In 11th Edition (Sec. 06.03 & GW v1.7 FAQ), Hazard rolls fail on unmodified 1–2 and deal 1 Mortal Wound (or 3 MW only if every model is MONSTER/VEHICLE; combined MONSTER/VEHICLE + INFANTRY units take 1 MW per fail).',
       summary: 'After attacking, roll 1D6 per Hazardous weapon used; on 1–2, unit suffers 1 MW (or 3 MW if MONSTER/VEHICLE).',
       description: 'After a unit resolves all attacks, make one Hazard roll per [HAZARDOUS] weapon selected. On an unmodified roll of 1–2, that roll fails and the unit suffers 1 mortal wound (or 3 mortal wounds if every model in the unit has the MONSTER or VEHICLE keyword), allocated via standard Mortal Wounds rules (Sec. 06.02).'
     },

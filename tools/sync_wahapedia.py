@@ -11,6 +11,7 @@ Usage:
   python tools/sync_wahapedia.py --download      # fetch latest CSVs from Wahapedia first
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import csv
 from datetime import datetime, timezone
 import hashlib
@@ -23,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 import urllib.request
 from collections import defaultdict
 
@@ -38,6 +40,40 @@ SW_JS_PATH = os.path.join(PROJECT_DIR, "sw.js")
 WAHA_BASE_URL = "https://wahapedia.ru/wh40k11ed/"
 GW_DOWNLOADS_API = "https://www.warhammer-community.com/api/search/downloads/"
 GW_ASSETS_BASE = "https://assets.warhammer-community.com/"
+GW_RULES_BASE = "https://40k-rules.warhammer-community.com"
+
+GW_RULES_FACTIONS = [
+    ("adepta-sororitas", "Adepta Sororitas"),
+    ("adeptus-custodes", "Adeptus Custodes"),
+    ("adeptus-mechanicus", "Adeptus Mechanicus"),
+    ("aeldari", "Aeldari"),
+    ("astra-militarum", "Astra Militarum"),
+    ("black-templars", "Black Templars"),
+    ("blood-angels", "Blood Angels"),
+    ("chaos-daemons", "Chaos Daemons"),
+    ("chaos-knights", "Chaos Knights"),
+    ("chaos-titan-legions", "Chaos Knights"),
+    ("chaos-space-marines", "Chaos Space Marines"),
+    ("dark-angels", "Dark Angels"),
+    ("death-guard", "Death Guard"),
+    ("deathwatch", "Deathwatch"),
+    ("drukhari", "Drukhari"),
+    ("emperors-children", "Emperor's Children"),
+    ("genestealer-cults", "Genestealer Cults"),
+    ("grey-knights", "Grey Knights"),
+    ("imperial-agents", "Imperial Agents"),
+    ("imperial-knights", "Imperial Knights"),
+    ("leagues-of-votann", "Leagues of Votann"),
+    ("necrons", "Necrons"),
+    ("orks", "Orks"),
+    ("space-marines", "Space Marines"),
+    ("space-wolves", "Space Wolves"),
+    ("tau-empire", "T'au Empire"),
+    ("thousand-sons", "Thousand Sons"),
+    ("titan-legions", "Adeptus Titanicus"),
+    ("tyranids", "Tyranids"),
+    ("world-eaters", "World Eaters"),
+]
 
 CSV_FILES = [
     "Last_update.csv",
@@ -215,15 +251,19 @@ def fetch_gw_official_downloads():
         if not title or not file_name:
             continue
         cats = [str(c).lower() for c in (h.get("download_categories") or [])]
-        # Skip pure terrain footprints, assembly instructions, and Legends packs from primary rules/errata feed
-        if any(c in ("terrain-area-footprints", "miscellaneous", "legends") for c in cats):
+        # Skip pure terrain footprints and assembly instructions; keep Core Rules, Event Companions, ALL Faction Packs & Official GW Legends!
+        if any(c in ("terrain-area-footprints", "miscellaneous") for c in cats):
             continue
-        slug = (info.get("slug") or slugify(title)).strip()
-        if slug in seen_slugs:
+        # Use slugified title (GW's CMS occasionally assigns duplicate slugs like 'faction-pack-drukhari' on Votann!) and dedupe by file_name
+        slug = slugify(title) or (info.get("slug") or "").strip()
+        if file_name in seen_slugs or slug in seen_slugs:
             continue
+        seen_slugs.add(file_name)
         seen_slugs.add(slug)
         if "core-rules-and-key-downloads" in cats or any(k in title.lower() for k in ("core rules", "balance dataslate", "universal rules", "munitorum", "errata", "commentary", "faq")):
             cat_norm = "core"
+        elif "legends" in cats or "legends" in title.lower():
+            cat_norm = "legends"
         elif "faction-packs" in cats or "faction pack" in title.lower():
             cat_norm = "faction-pack"
         elif "event-companions" in cats or "companion" in title.lower():
@@ -242,11 +282,240 @@ def fetch_gw_official_downloads():
             "file": file_name,
             "url": GW_ASSETS_BASE + file_name,
         })
-    cat_order = {"core": 0, "event": 1, "faction-pack": 2, "other": 3}
+    cat_order = {"core": 0, "event": 1, "faction-pack": 2, "legends": 3, "other": 4}
     docs.sort(key=lambda d: (cat_order.get(d["category"], 9), -(int(d["updated"].replace("-", "")) if re.match(r"^\d{4}-\d{2}-\d{2}$", d["updated"]) else 0), d["title"].lower()))
     sig_str = "|".join(f"{d['slug']}:{d['updated']}:{d['file']}" for d in sorted(docs, key=lambda x: x["slug"]))
     gw_hash = hashlib.sha256(sig_str.encode("utf-8")).hexdigest()[:12] if docs else ""
     return docs, gw_hash
+
+
+def _gw_norm_key(s):
+    s = unicodedata.normalize("NFKD", html.unescape(str(s or ""))).encode("ascii", "ignore").decode("ascii").lower()
+    s = re.sub(r"\((?:aura|upgrade|psychic)\)", "", s)
+    return re.sub(r"[^a-z0-9]+", "", s)
+
+
+def _parse_gw_copy_range(label):
+    """Parse official GW 11th Ed copy bracket header like 'YOUR 1ST TO 2ND UNITS COST' or 'YOUR 3RD + UNIT COSTS'."""
+    low = (label or "").lower()
+    m_rng = re.search(r"(\d+)(?:st|nd|rd|th)?\s*to\s*(\d+)(?:st|nd|rd|th)?", low)
+    if m_rng:
+        return int(m_rng.group(1)), int(m_rng.group(2))
+    m_plus = re.search(r"(\d+)(?:st|nd|rd|th)?\s*\+", low)
+    if m_plus:
+        return int(m_plus.group(1)), 99
+    m_single = re.search(r"(\d+)(?:st|nd|rd|th)", low)
+    if m_single:
+        n = int(m_single.group(1))
+        return n, n
+    return 1, 99
+
+
+def _parse_gw_month_date_to_iso(date_str):
+    months = {
+        "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6,
+        "july": 7, "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
+    }
+    m = re.search(r"(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})", str(date_str or ""), re.I)
+    if m:
+        return f"{int(m.group(3)):04d}-{months[m.group(1).lower()]:02d}-{int(m.group(2)):02d}"
+    return ""
+
+
+def fetch_gw_40k_rules_live():
+    """Directly sync with Games Workshop's live official 11th Ed portal (https://40k-rules.warhammer-community.com/):
+    fetches live MFM version, Update Log Core Rules/Mission Deck Errata, and all 30 faction points tables
+    (including all ~430 progressive copy-pricing brackets & all 18 Assigned Agents allied prices)."""
+    headers = {
+        "User-Agent": "Mozilla/5.0 (compatible; W40K-Dice-Arena-AutoSync/2.0)",
+        "Accept": "text/html,application/xhtml+xml",
+    }
+
+    def _fetch_html(url):
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=22) as resp:
+            return resp.read().decode("utf-8", errors="replace")
+
+    def _clean(s):
+        return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s or ""))).strip()
+
+    # 1. Fetch GW Official Update Log (version, release date, Core Rules & Event Companion errata highlights)
+    upd_html = _fetch_html(f"{GW_RULES_BASE}/en/update-log")
+    vm = re.search(r">(v\d+\.\d+)<", upd_html)
+    gw_ver = vm.group(1) if vm else ""
+    upd_body = re.sub(r"<script[^>]*>.*?</script>|<style[^>]*>.*?</style>", " ", upd_html, flags=re.S)
+    upd_body = re.sub(r"</?(?:h[1-6]|p|li|div|tr|section)[^>]*>", "\n", upd_body, flags=re.I)
+    upd_lines = [re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", l))).strip() for l in upd_body.splitlines()]
+    upd_lines = [l for l in upd_lines if l]
+
+    releases = []
+    seen_rel = set()
+    for l in upd_lines:
+        rm = re.match(r"^(v\d+\.\d+)\s*[-–]\s*([A-Z][a-z]+\s+\d{1,2},?\s+\d{4})$", l)
+        if rm and rm.group(1) not in seen_rel:
+            seen_rel.add(rm.group(1))
+            iso_d = _parse_gw_month_date_to_iso(rm.group(2))
+            releases.append({"version": rm.group(1), "date": iso_d or rm.group(2), "label": l})
+    releases.sort(key=lambda x: x["date"], reverse=True)
+    if releases and not gw_ver:
+        gw_ver = releases[0]["version"]
+    gw_date = releases[0]["date"] if releases else ""
+
+    # Extract concise Core Rules & Event Companion errata bullet headings from latest release!
+    core_errata = []
+    latest_lbl = releases[0]["label"] if releases else ""
+    start_i = next((i for i, l in enumerate(upd_lines) if l == latest_lbl), -1)
+    if start_i >= 0:
+        cur_sec = "Core Rules"
+        i = start_i + 1
+        while i < min(len(upd_lines), start_i + 120):
+            line = upd_lines[i]
+            if re.match(r"^(?:FAQs|Adepta Sororitas|Adeptus Custodes|Codex:|Faction Pack:|v\d+\.\d+\s*[-–])", line) and i > start_i + 8:
+                if line == "FAQs" and cur_sec == "Event Companion":
+                    i += 1
+                    continue
+                if line != "FAQs":
+                    break
+                break
+            if line in ("Event Companion", "Core Rules"):
+                cur_sec = line
+                i += 1
+                continue
+            if re.match(r"^(?:Chapter Approved Mission Deck|0?\d\.\d{2}|1\d\.\d{2}|2\d\.\d{2}|SOLID TERRAIN|CP Generated by a Warlord|Desperate Escape Test Updates)", line):
+                summary = upd_lines[i + 1] if (i + 1 < len(upd_lines) and not re.match(r"^(?:0?\d\.\d{2}|1\d\.\d{2}|2\d\.\d{2}|SOLID TERRAIN|CP Generated)", upd_lines[i + 1])) else ""
+                if summary in ("Change to:", "Add:") and i + 2 < len(upd_lines):
+                    summary = upd_lines[i + 2]
+                core_errata.append({
+                    "section": cur_sec,
+                    "title": line[:120],
+                    "summary": summary[:220],
+                })
+            i += 1
+
+    # 2. Fetch all 30 Official GW Faction MFM Pages in parallel
+    def _parse_faction(item):
+        slug, fac = item
+        url = f"{GW_RULES_BASE}/en/{slug}"
+        raw = _fetch_html(url)
+        body = re.sub(r"<script[^>]*>.*?</script>|<style[^>]*>.*?</style>", "", raw, flags=re.S)
+        cards = re.split(r'<div class="m-1 flex flex-col space-y-1 print:break-inside-avoid-page">', body)[1:]
+        dets = []
+        units = []
+        for c in cards:
+            if ">ENHANCEMENTS<" in c or re.search(r">\d+DP<", c):
+                tm = re.search(r"<span[^>]*text-xl[^>]*>(.*?)</span>", c, re.S)
+                dm = re.search(r">(\d+)DP<", c)
+                dname = _clean(tm.group(1)) if tm else ""
+                dp = int(dm.group(1)) if dm else None
+                enhs = []
+                for em in re.finditer(r'<li><div class="flex flex-row justify-between"><span>(.*?)</span><span[^>]*>(.*?)</span></div></li>', c, re.S):
+                    en = _clean(em.group(1))
+                    pm = re.search(r"(\d[\d,]*)\s*pts", _clean(em.group(2)))
+                    if en and pm:
+                        enhs.append({"name": en, "pts": int(pm.group(1).replace(",", ""))})
+                if dname:
+                    dets.append({"name": dname, "dp": dp, "enhancements": enhs})
+            elif any(tok in c for tok in ("UNIT COSTS", "UNITS COST", "MODEL COSTS", "MODELS COST")):
+                hm = re.search(r'<div[^>]*bg-(?:slate-500|emerald-600|red-600|amber-600|blue-600)[^>]*>(.*?)</div>', c, re.S)
+                if not hm:
+                    continue
+                uname = re.sub(r"\s*[▼▲]\s*$", "", _clean(hm.group(1))).strip()
+                brackets = []
+                for bm in re.finditer(r'<div class="space-y-1"><div[^>]*>(.*?)</div><ul class="leaders[^"]*">(.*?)</ul></div>', c, re.S):
+                    blbl = _clean(bm.group(1))
+                    rows = []
+                    for rm in re.finditer(r"<li><span>(.*?)</span><span[^>]*>(.*?)</span></li>", bm.group(2), re.S):
+                        mm = re.search(r"(\d+)\s*model", _clean(rm.group(1)), re.I)
+                        pm = re.search(r"(\d[\d,]*)\s*pts", _clean(rm.group(2)), re.I)
+                        if mm and pm:
+                            rows.append({"models": int(mm.group(1)), "pts": int(pm.group(1).replace(",", ""))})
+                    if rows:
+                        min_c, max_c = _parse_gw_copy_range(blbl)
+                        brackets.append({"minCopy": min_c, "maxCopy": max_c, "label": blbl, "tiers": rows})
+                if uname and brackets:
+                    units.append({"name": uname, "brackets": brackets})
+        return {"slug": slug, "faction": fac, "pointsUrl": url, "updatesUrl": f"{url}/updates", "detachments": dets, "units": units}
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        pages = list(ex.map(_parse_faction, GW_RULES_FACTIONS))
+
+    unit_points = {}
+    progressive_costs = {}
+    allied_cost_tiers = {}
+    det_dp_map = {}
+    det_enh_map = {}
+    faction_updates = {}
+    total_gw_units = 0
+
+    for p in pages:
+        fac = p["faction"]
+        if fac not in faction_updates or p["slug"] != "chaos-titan-legions":
+            faction_updates[fac] = {
+                "slug": p["slug"],
+                "pointsUrl": p["pointsUrl"],
+                "updatesUrl": p["updatesUrl"],
+            }
+        seen_in_page = set()
+        for u in p["units"]:
+            total_gw_units += 1
+            uk = _gw_norm_key(u["name"])
+            fk = f"{fac.lower()}|{uk}"
+            first_tiers = u["brackets"][0]["tiers"]
+            # Imperial Agents lists Assigned Agents (Allied) units a SECOND time on the same page with higher allied costs!
+            if fac == "Imperial Agents" and uk in seen_in_page:
+                allied_cost_tiers[fk] = first_tiers
+                continue
+            seen_in_page.add(uk)
+            unit_points[(fac.lower(), uk)] = first_tiers
+            if len(u["brackets"]) > 1:
+                progressive_costs[fk] = u["brackets"]
+        for d in p["detachments"]:
+            dk = _gw_norm_key(d["name"])
+            if d["dp"] is not None:
+                det_dp_map[(fac.lower(), dk)] = d["dp"]
+            for e in d["enhancements"]:
+                det_enh_map[(fac.lower(), dk, _gw_norm_key(e["name"]))] = e["pts"]
+
+    # Mirror GW progressive brackets onto our aliased flagship & dual-kit unit names!
+    prog_aliases = [
+        ("orks|boyz", "orks|orkboyz"),
+        ("adeptus custodes|custodianguardsodality", "adeptus custodes|custodianguard"),
+        ("grey knights|brotherhoodterminatorsquad", "grey knights|brotherhoodterminators"),
+        ("aeldari|vyper", "aeldari|vypers"),
+        ("space marines|eradicatorsquadwithmeltarifles", "space marines|eradicatorsquad"),
+        ("necrons|seraptekheavyconstruct", "necrons|seraptekheavyconstructwithsynapticobliterators"),
+    ]
+    for src_k, dst_k in prog_aliases:
+        if src_k in progressive_costs and dst_k not in progressive_costs:
+            progressive_costs[dst_k] = progressive_costs[src_k]
+
+    sig_payload = json.dumps({
+        "v": gw_ver, "d": gw_date,
+        "u": sorted((k[0] + "|" + k[1], v) for k, v in unit_points.items()),
+        "p": sorted(progressive_costs.items()),
+        "a": sorted(allied_cost_tiers.items()),
+        "e": sorted((k[0] + "|" + k[1] + "|" + k[2], v) for k, v in det_enh_map.items()),
+        "c": [x["title"] for x in core_errata],
+    }, separators=(",", ":"), sort_keys=True)
+    gw_rules_hash = hashlib.sha256(sig_payload.encode("utf-8")).hexdigest()[:12]
+
+    return {
+        "version": gw_ver or "v1.7",
+        "date": gw_date or "2026-12-09",
+        "hash": gw_rules_hash,
+        "portalUrl": GW_RULES_BASE + "/",
+        "updateLogUrl": f"{GW_RULES_BASE}/en/update-log",
+        "coreRulesUrl": f"{GW_RULES_BASE}/en/core-rules",
+        "totalGwUnits": total_gw_units,
+        "releases": releases[:6],
+        "coreErrata": core_errata[:16],
+        "factionUpdates": faction_updates,
+        "unitPoints": unit_points,
+        "progressiveCosts": progressive_costs,
+        "alliedCostTiers": allied_cost_tiers,
+        "detDpMap": det_dp_map,
+        "detEnhMap": det_enh_map,
+    }
 
 
 def extract_errata_sources(sources_map, gw_docs):
@@ -4725,6 +4994,10 @@ def compile_wargear_rules(cache_dir, factions_map, sources_map, costs_by_ds, com
         ("adeptus custodes|custodianguardsodality", "adeptus custodes|custodianguard"),
         ("grey knights|brotherhoodterminatorsquad", "grey knights|brotherhoodterminators"),
         ("space marines|eradicatorsquadwithmeltarifles", "space marines|eradicatorsquad"),
+        ("adeptus titanicus|warhoundtitan", "chaos knights|chaoswarhoundtitan"),
+        ("adeptus titanicus|reavertitan", "chaos knights|chaosreavertitan"),
+        ("adeptus titanicus|warbringernemesistitan", "chaos knights|chaoswarbringernemesistitan"),
+        ("adeptus titanicus|warlordtitan", "chaos knights|chaoswarlordtitan"),
     ]
     for src_k, dst_k in wg_aliases:
         if src_k in wargear_rules and dst_k not in wargear_rules:
@@ -5596,6 +5869,10 @@ def compile_codex_data(cache_dir, factions_map, sources_map, costs_by_ds, comp_b
         ("grey knights|brotherhoodterminatorsquad", "grey knights|brotherhoodterminators"),
         ("space marines|eradicatorsquadwithmeltarifles", "space marines|eradicatorsquad"),
         ("necrons|seraptekheavyconstruct", "necrons|seraptekheavyconstructwithsynapticobliterators"),
+        ("adeptus titanicus|warhoundtitan", "chaos knights|chaoswarhoundtitan"),
+        ("adeptus titanicus|reavertitan", "chaos knights|chaosreavertitan"),
+        ("adeptus titanicus|warbringernemesistitan", "chaos knights|chaoswarbringernemesistitan"),
+        ("adeptus titanicus|warlordtitan", "chaos knights|chaoswarlordtitan"),
     ]
     for src_k, dst_k in cost_tier_aliases:
         if src_k in cost_tiers and dst_k not in cost_tiers:
@@ -5871,11 +6148,11 @@ def main():
     prev_snap = load_previous_snapshot()
     prev_errata = (prev_snap or {}).get("prevErrata") or {}
 
-    # Fetch Official Games Workshop Warhammer Community Downloads (Core Rules, Universal Rules Updates, Balance Dataslates, Faction Packs)
+    # Fetch Official Games Workshop Warhammer Community Downloads (Core Rules, Universal Rules Updates, Event Companions, ALL Faction Packs & Legends)
     gw_docs = list(prev_errata.get("OFFICIAL_DOWNLOADS") or [])
     gw_hash = existing_meta.get("gwDownloadsHash") or prev_errata.get("GW_DOWNLOADS_HASH") or ""
     gw_changed = False
-    if args.download or not gw_docs:
+    if args.download or not gw_docs or len(gw_docs) < 28:
         try:
             fresh_gw_docs, fresh_gw_hash = fetch_gw_official_downloads()
             if fresh_gw_docs:
@@ -5885,6 +6162,24 @@ def main():
                 print(f"Warhammer Community Official 40K Downloads: {len(gw_docs)} tracked docs (hash {gw_hash})")
         except Exception as exc:
             print(f"[warn] Official GW Downloads API probe skipped ({exc}); preserving cached list ({len(gw_docs)} docs)")
+
+    # Fetch Games Workshop's LIVE Official 11th Edition Rules & MFM Portal (https://40k-rules.warhammer-community.com/)
+    prev_gw_live = prev_errata.get("GW_LIVE_RULES") or {}
+    prev_gw_rules_hash = existing_meta.get("gwRulesHash") or prev_errata.get("GW_RULES_HASH") or prev_gw_live.get("hash") or ""
+    gw_live = None
+    gw_rules_changed = False
+    if args.download or not prev_gw_rules_hash:
+        try:
+            gw_live = fetch_gw_40k_rules_live()
+            if gw_live:
+                gw_rules_changed = bool(prev_gw_rules_hash and gw_live["hash"] != prev_gw_rules_hash)
+                print(
+                    f"Official GW 40k-rules.warhammer-community.com ({gw_live['version']} · {gw_live['date']}): "
+                    f"{gw_live['totalGwUnits']} MFM units, {len(gw_live['progressiveCosts'])} progressive-cost units, "
+                    f"{len(gw_live['alliedCostTiers'])} Assigned Agents allied tables (hash {gw_live['hash']})"
+                )
+        except Exception as exc:
+            print(f"[warn] Official GW 40k-rules.warhammer-community.com probe skipped ({exc}); preserving cached GW live metadata")
 
     # Optional non-fatal probe of Wahapedia 11th Ed Chapter Approved 2026-27 Mission Deck (checked BEFORE --if-changed so Day-0 Mission Deck edits deploy!)
     prev_md_meta = existing_meta.get("missionDeck") or prev_errata.get("MISSION_DECK") or {}
@@ -5925,8 +6220,8 @@ def main():
         remote_ts, pre_fetched_lu = fetch_remote_last_update()
         prev_ts = existing_meta.get("wahapediaTimestamp", "")
         print(f"Wahapedia live Last_update: {remote_ts or '(empty)'} | Repo synced: {prev_ts or '(none)'}")
-        if args.if_changed and not args.force and remote_ts and prev_ts == remote_ts and not gw_changed and not md_changed and os.path.exists(OUT_ERRATA_JS):
-            print("Already up to date with Wahapedia, Official GW Downloads & Mission Deck. Skipping full download & compile.")
+        if args.if_changed and not args.force and remote_ts and prev_ts == remote_ts and not gw_changed and not gw_rules_changed and not md_changed and os.path.exists(OUT_ERRATA_JS):
+            print("Already up to date with Official GW 40k-rules, GW Downloads, Wahapedia & Mission Deck. Skipping full download & compile.")
             return
         download_csvs(args.cache, pre_fetched_last_update=pre_fetched_lu)
 
@@ -6229,6 +6524,79 @@ def main():
         seen_ids.add(syn_variant["id"])
         seen_fn.add(("necrons", re.sub(r"[^a-z0-9]+", "", syn_variant["name"].lower())))
 
+    # Enforce Official GW v1.6 Titan Legions Errata (FRAME keyword) & compile all 4 Official GW Matched Play Chaos Titan Legions God-Machines!
+    chaos_titan_specs = [
+        ("Warhound Titan", "Chaos Warhound Titan", "chaos-warhound-titan", 1100, 165),
+        ("Reaver Titan", "Chaos Reaver Titan", "chaos-reaver-titan", 2200, 215),
+        ("Warbringer Nemesis Titan", "Chaos Warbringer Nemesis Titan", "chaos-warbringer-titan", 2600, 235),
+        ("Warlord Titan", "Chaos Warlord Titan", "chaos-warlord-titan", 3500, 265),
+    ]
+    for imp_name, chaos_name, chaos_mk, default_pts, default_h in chaos_titan_specs:
+        base_imp = next((u for u in compiled if u["faction"] == "Adeptus Titanicus" and u["name"] == imp_name), None)
+        if not base_imp:
+            continue
+        if "FRAME" not in [str(k).upper() for k in (base_imp.get("keywords") or [])]:
+            base_imp["keywords"] = list(base_imp.get("keywords") or []) + ["FRAME"]
+        ck_norm = ("chaos knights", re.sub(r"[^a-z0-9]+", "", chaos_name.lower()))
+        if ck_norm in seen_fn:
+            continue
+        ct = json.loads(json.dumps(base_imp))
+        ct["id"] = f"chaos--{slugify(chaos_name)}"
+        ct["name"] = chaos_name
+        ct["faction"] = "Chaos Knights"
+        ct["modelKey"] = chaos_mk
+        ct["heightMm"] = catalog_heights.get(chaos_mk, default_h)
+        ct["pts"] = default_pts
+        ct["editionTag"] = f"11th Ed GW MFM ({gw_live['version'] if gw_live else 'v1.7'})"
+        ct["searchAliases"] = ["Chaos Titan Legions", "Traitoris Titanicus", imp_name]
+        # Replace IMPERIUM / ADEPTUS TITANICUS keywords with official CHAOS / CHAOS TITAN LEGIONS + FRAME!
+        new_kws = []
+        for k in (ct.get("keywords") or []):
+            ku = str(k).upper()
+            if ku in ("IMPERIUM", "ADEPTUS TITANICUS", imp_name.upper()):
+                continue
+            if ku not in new_kws:
+                new_kws.append(ku)
+        for extra_k in ("CHAOS", "CHAOS TITAN LEGIONS", "FRAME", chaos_name.upper()):
+            if extra_k not in new_kws:
+                new_kws.append(extra_k)
+        ct["keywords"] = new_kws[:12]
+        compiled.append(ct)
+        seen_ids.add(ct["id"])
+        seen_fn.add(ck_norm)
+
+    # Direct Official GW 40k-rules.warhammer-community.com Authoritative Points Override on Compiled Units & Flagships!
+    gw_pts_overrides = 0
+    if gw_live and gw_live.get("unitPoints"):
+        gw_up = gw_live["unitPoints"]
+        for u in compiled:
+            fk = (u["faction"].lower(), _gw_norm_key(u["name"]))
+            gw_tiers = gw_up.get(fk)
+            if not gw_tiers and u.get("ruleOfThreeGroup"):
+                gw_tiers = gw_up.get((u["faction"].lower(), _gw_norm_key(u["ruleOfThreeGroup"])))
+            if gw_tiers:
+                matched = next((t for t in gw_tiers if t["models"] == u["models"]), gw_tiers[0])
+                if matched and matched["pts"] > 0 and matched["pts"] != u["pts"]:
+                    u["pts"] = matched["pts"]
+                    gw_pts_overrides += 1
+        # Also verify flagship units against Official GW MFM live points!
+        fs_aliases = {
+            ("adeptus custodes", "custodianguard"): ("adeptus custodes", "custodianguardsodality"),
+            ("aeldari", "vypers"): ("aeldari", "vyper"),
+            ("grey knights", "brotherhoodterminators"): ("grey knights", "brotherhoodterminatorsquad"),
+            ("orks", "orkboyz"): ("orks", "boyz"),
+        }
+        for fid_key, base_u in flagship_base_by_id.items():
+            fk = (base_u["faction"].lower(), _gw_norm_key(base_u["name"]))
+            gw_tiers = gw_up.get(fk) or gw_up.get(fs_aliases.get(fk, fk))
+            if gw_tiers:
+                bm = base_u.get("models") or 1
+                matched = next((t for t in gw_tiers if t["models"] == bm), gw_tiers[0])
+                cur_pts = (flagship_sync.get(fid_key) or {}).get("pts") or base_u.get("pts")
+                if matched and matched["pts"] > 0 and matched["pts"] != cur_pts:
+                    flagship_sync.setdefault(fid_key, {})["pts"] = matched["pts"]
+                    gw_pts_overrides += 1
+
     # Sort cleanly by faction then name
     compiled.sort(key=lambda u: (u["faction"], u["name"]))
 
@@ -6500,10 +6868,60 @@ def main():
 
     # Compile official 11th Edition Codex Data: Detachments, Detachment Rules, Stratagems, Army Rules, Exact Cost Tiers, Wargear Rules & Transports!
     codex_data = compile_codex_data(args.cache, factions_map, sources_map, costs_by_ds, comp_by_ds, last_updated, enh_elig_map, enh_elig_by_waha, transports_map)
+
+    # Apply Official GW 40k-rules.warhammer-community.com Live MFM Progressive Copy Pricing, Assigned Agents Allied Pricing & Authoritative Points Overrides!
+    prev_codex_prog = {}
+    prev_codex_allied = {}
+    if not gw_live and os.path.exists(OUT_CODEX_JS):
+        try:
+            _prev_c = json.loads(subprocess.check_output(
+                ["node", "-e", "const C=require('./data/codex-11th.js');console.log(JSON.stringify({p:C.PROGRESSIVE_COSTS||{},a:C.ALLIED_COST_TIERS||{}}));"],
+                cwd=PROJECT_DIR, text=True, timeout=15
+            ))
+            prev_codex_prog = _prev_c.get("p") or {}
+            prev_codex_allied = _prev_c.get("a") or {}
+        except Exception:
+            pass
+
+    if gw_live:
+        codex_data["GW_MFM_VERSION"] = gw_live["version"]
+        codex_data["PROGRESSIVE_COSTS"] = gw_live["progressiveCosts"]
+        codex_data["ALLIED_COST_TIERS"] = gw_live["alliedCostTiers"]
+        # Authoritatively sync Codex COST_TIERS, Detachment DP & Detachment Enhancement Points with live GW 40k-rules.warhammer-community.com!
+        gw_up = gw_live["unitPoints"]
+        for (fl, uk), tiers in gw_up.items():
+            ck = f"{fl}|{uk}"
+            if ck in codex_data["COST_TIERS"] and tiers:
+                # Preserve Wahapedia's extra intermediate model sizes only if matching GW base sizes; overwrite matching model-count points directly from GW!
+                gw_by_m = {t["models"]: t["pts"] for t in tiers}
+                updated_tiers = []
+                for t in codex_data["COST_TIERS"][ck]:
+                    updated_tiers.append({"models": t["models"], "pts": gw_by_m.get(t["models"], t["pts"])})
+                for t in tiers:
+                    if not any(x["models"] == t["models"] for x in updated_tiers):
+                        updated_tiers.append({"models": t["models"], "pts": t["pts"]})
+                updated_tiers.sort(key=lambda x: x["models"])
+                codex_data["COST_TIERS"][ck] = updated_tiers
+        gw_det_dp = gw_live.get("detDpMap") or {}
+        gw_det_enh = gw_live.get("detEnhMap") or {}
+        for det in codex_data["DETACHMENTS"]:
+            fl = (det.get("faction") or "").lower()
+            dk = _gw_norm_key(det.get("name"))
+            if (fl, dk) in gw_det_dp:
+                det["dp"] = gw_det_dp[(fl, dk)]
+            for enh in (det.get("enhancements") or []):
+                ek = _gw_norm_key(enh.get("name"))
+                if (fl, dk, ek) in gw_det_enh:
+                    enh["pts"] = gw_det_enh[(fl, dk, ek)]
+    else:
+        codex_data["GW_MFM_VERSION"] = prev_gw_live.get("version") or "v1.7"
+        codex_data["PROGRESSIVE_COSTS"] = prev_codex_prog
+        codex_data["ALLIED_COST_TIERS"] = prev_codex_allied
+
     codex_js = (
         "/**\n"
         f" * Warhammer 40,000 — Official 11th Edition Codex Data ({len(codex_data['DETACHMENTS'])} Detachments, {codex_data['TOTAL_STRATAGEMS']} Stratagems)\n"
-        f" * Compiled from Wahapedia 11th Edition CSV exports (Last Updated: {last_updated}).\n"
+        f" * Compiled from Wahapedia 11th Edition CSVs & Official GW 40k-rules MFM {codex_data['GW_MFM_VERSION']} (Last Updated: {last_updated}).\n"
         " */\n"
         "(function (root, factory) {\n"
         "  if (typeof module === 'object' && module.exports) {\n"
@@ -6518,11 +6936,29 @@ def main():
     with open(OUT_CODEX_JS, "w", encoding="utf-8", newline="\n") as f:
         f.write(codex_js)
 
-    # Write live GW Downloads + Source.csv Errata Tracker + Automatic Diff Changelog (`data/errata-live-11th.js`)
+    # Write live GW 40k-rules + GW Downloads + Source.csv Errata Tracker + Automatic Diff Changelog (`data/errata-live-11th.js`)
     synced_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    errata_sources, mfm_version, dataslate_ver = extract_errata_sources(sources_map, gw_docs)
+    errata_sources, waha_mfm_version, dataslate_ver = extract_errata_sources(sources_map, gw_docs)
+    gw_live_export = {
+        "version": (gw_live or prev_gw_live).get("version") or "v1.7",
+        "date": (gw_live or prev_gw_live).get("date") or "2026-12-09",
+        "hash": (gw_live or prev_gw_live).get("hash") or prev_gw_rules_hash,
+        "portalUrl": GW_RULES_BASE + "/",
+        "updateLogUrl": f"{GW_RULES_BASE}/en/update-log",
+        "coreRulesUrl": f"{GW_RULES_BASE}/en/core-rules",
+        "totalGwUnits": (gw_live or prev_gw_live).get("totalGwUnits") or 1149,
+        "progressiveCostsCount": len(codex_data.get("PROGRESSIVE_COSTS") or {}),
+        "alliedCostsCount": len(codex_data.get("ALLIED_COST_TIERS") or {}),
+        "releases": (gw_live or prev_gw_live).get("releases") or [],
+        "coreErrata": (gw_live or prev_gw_live).get("coreErrata") or [],
+        "factionUpdates": (gw_live or prev_gw_live).get("factionUpdates") or {},
+    }
+    # Authoritative MFM version comes directly from Official GW 40k-rules.warhammer-community.com (e.g. v1.7)!
+    mfm_version = gw_live_export["version"] or waha_mfm_version or "v1.7"
     iso_dates = [d["updated"] for d in gw_docs if re.match(r"^\d{4}-\d{2}-\d{2}$", str(d.get("updated") or ""))]
     iso_dates += [s["errataDate"] for s in errata_sources if re.match(r"^\d{4}-\d{2}-\d{2}$", str(s.get("errataDate") or ""))]
+    if re.match(r"^\d{4}-\d{2}-\d{2}$", str(gw_live_export.get("date") or "")):
+        iso_dates.append(gw_live_export["date"])
     latest_gw_date = max(iso_dates) if iso_dates else last_updated
     latest_gw_doc = next((d for d in gw_docs if d.get("updated") == latest_gw_date), (gw_docs[0] if gw_docs else None))
     mfm_label = f" · MFM {mfm_version}" if mfm_version else ""
@@ -6534,8 +6970,7 @@ def main():
         prev_md_hash=prev_md_hash, new_md_hash=mission_deck_meta.get("contentHash", ""), md_meta=mission_deck_meta,
     )
     prev_changelog = list(prev_errata.get("CHANGELOG") or [])
-    if prev_changelog and prev_changelog[0].get("wahapediaTimestamp") == waha_timestamp and prev_errata.get("GW_DOWNLOADS_HASH") == gw_hash:
-        # Merge newly detected flagship weapon/stat/pts changes with any existing entry for the same Wahapedia timestamp
+    if prev_changelog and prev_changelog[0].get("wahapediaTimestamp") == waha_timestamp and prev_errata.get("GW_DOWNLOADS_HASH") == gw_hash and prev_errata.get("GW_RULES_HASH") == gw_live_export["hash"]:
         if diff_entry["hasChanges"] or not prev_changelog[0].get("hasChanges"):
             prev_changelog[0] = diff_entry
         changelog = prev_changelog[:15]
@@ -6550,10 +6985,14 @@ def main():
         "WAHAPEDIA_DATE": last_updated,
         "WAHAPEDIA_TIMESTAMP": waha_timestamp,
         "LAST_SYNCED_UTC": synced_utc,
-        "MFM_VERSION": mfm_version or "v1.4",
+        "MFM_VERSION": mfm_version,
         "DATASLATE_VERSION": dataslate_ver or "",
         "LATEST_GW_DATE": latest_gw_date,
         "GW_DOWNLOADS_HASH": gw_hash,
+        "GW_RULES_VERSION": gw_live_export["version"],
+        "GW_RULES_DATE": gw_live_export["date"],
+        "GW_RULES_HASH": gw_live_export["hash"],
+        "GW_LIVE_RULES": gw_live_export,
         "DATASLATE_LABEL": dataslate_label,
         "MISSION_DECK": mission_deck_meta,
         "CORE_RULE_OVERRIDES": dict(prev_errata.get("CORE_RULE_OVERRIDES") or {}),
@@ -6564,7 +7003,7 @@ def main():
     }
     write_live_errata_module(errata_payload)
 
-    # Write lightweight `data/sync-meta.json` so the live app & PWA detect new Wahapedia & GW Errata syncs immediately!
+    # Write lightweight `data/sync-meta.json` so the live app & PWA detect new Official GW & Wahapedia syncs immediately!
     all_factions_count = len(set(u["faction"].lower() for u in compiled) | set(k[0] for k in flagship_fn_map.keys()))
     sync_meta = {
         "wahapediaDate": last_updated,
@@ -6575,10 +7014,17 @@ def main():
         "latestGwDate": latest_gw_date,
         "latestGwDocTitle": (latest_gw_doc or {}).get("title") or "",
         "gwDownloadsHash": gw_hash,
+        "gwRulesVersion": gw_live_export["version"],
+        "gwRulesDate": gw_live_export["date"],
+        "gwRulesHash": gw_live_export["hash"],
+        "gwRulesPortalUrl": GW_RULES_BASE + "/",
         "officialDocsCount": len(gw_docs),
         "errataSourcesCount": len(errata_sources),
+        "progressiveCostsCount": gw_live_export["progressiveCostsCount"],
+        "alliedCostsCount": gw_live_export["alliedCostsCount"],
         "latestChangelogSummary": changelog[0]["summary"] if changelog else "",
         "totalUnits": len(compiled) + len(flagship_ids),
+        "totalLegendsUnits": len(legends_compiled),
         "totalFactions": all_factions_count,
         "totalDetachments": len(codex_data["DETACHMENTS"]),
         "totalStratagems": codex_data["TOTAL_STRATAGEMS"],
@@ -6587,6 +7033,7 @@ def main():
         "totalWargearRules": len(codex_data["WARGEAR_RULES"]),
         "totalFiringDeckUnits": sum(1 for k, v in (codex_data.get("TRANSPORTS") or {}).items() if not k.startswith("_") and (v.get("fd") or 0) > 0),
         "flagshipPointsSynced": len(flagship_sync),
+        "gwPointsOverrides": gw_pts_overrides,
         "missionDeck": mission_deck_meta,
         "sourceUrl": WAHA_BASE_URL,
         "gwDownloadsUrl": "https://www.warhammer-community.com/en-gb/downloads/warhammer-40000/",

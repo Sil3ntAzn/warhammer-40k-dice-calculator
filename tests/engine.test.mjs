@@ -615,9 +615,9 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 166 
     assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
   }
 
-  // Verify ALL 912 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  // Verify ALL 916 HD-2D PNG sprite files exist on disk with valid PNG signatures
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 912, `Expected 912 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 916, `Expected 916 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const key of catalogKeys) {
     const m = MODELS.MODEL_CATALOG[key];
     const p = path.join(PROJECT_ROOT, m.sprite);
@@ -2685,17 +2685,17 @@ test('35. 457 Hand-Inked HD-2D Sprites (Sheets 34–52), Accurate Silhouette Rem
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   const byNm = (nm) => fullRoster.find((u) => u.name.toLowerCase() === nm.toLowerCase());
 
-  // 1. All 912 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=3.1.0
+  // 1. All 916 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=3.2.0
   const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
   const pngFiles = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
-  assert.equal(pngFiles.length, 912, `Expected 912 PNGs in assets/sprites, got ${pngFiles.length}`);
+  assert.equal(pngFiles.length, 916, `Expected 916 PNGs in assets/sprites, got ${pngFiles.length}`);
   const hashes = new Set();
   for (const f of pngFiles) {
     const h = crypto.createHash('md5').update(fs.readFileSync(path.join(spriteDir, f))).digest('hex');
     assert.ok(!hashes.has(h), `Duplicate PNG hash detected on ${f}`);
     hashes.add(h);
   }
-  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=3.1.0'), 'getSpriteUrl must append v=3.1.0 cache buster');
+  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=3.2.0'), 'getSpriteUrl must append v=3.2.0 cache buster');
   assert.equal(MODELS.MODEL_CATALOG['csm-defiler'].heightMm, 150, 'Updated 2026 Chaos Defiler must use 150mm miniature height');
   const csmDefiler = fullRoster.find((u) => u.faction === 'Chaos Space Marines' && u.name === 'Defiler');
   const weDefiler = fullRoster.find((u) => u.faction === 'World Eaters' && u.name === 'Defiler');
@@ -2825,15 +2825,15 @@ test('37. 100% Unique Knights (23/23 IK + 20/20 CK), 69 New Variant Sprites, Vis
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   const byNm = (nm, fac) => fullRoster.find((u) => u.name.toLowerCase() === nm.toLowerCase() && (!fac || u.faction === fac));
 
-  // 1. 100% UNIQUE sprites for ALL 23 Imperial Knights and ALL 20 Chaos Knights!
+  // 1. 100% UNIQUE sprites for ALL 23 Imperial Knights and ALL 24 Chaos Knights (+ 4 Chaos Titan Legions)!
   const ikUnits = fullRoster.filter((u) => u.faction === 'Imperial Knights');
   const ckUnits = fullRoster.filter((u) => u.faction === 'Chaos Knights');
   assert.equal(ikUnits.length, 23, `Expected 23 Imperial Knights, got ${ikUnits.length}`);
-  assert.equal(ckUnits.length, 20, `Expected 20 Chaos Knights, got ${ckUnits.length}`);
+  assert.equal(ckUnits.length, 24, `Expected 24 Chaos Knights (+ 4 Chaos Titan Legions), got ${ckUnits.length}`);
   const ikKeys = new Set(ikUnits.map((u) => u.modelKey));
   const ckKeys = new Set(ckUnits.map((u) => u.modelKey));
   assert.equal(ikKeys.size, 23, `Every single Imperial Knight must have its own unique sprite (got ${ikKeys.size}/23)`);
-  assert.equal(ckKeys.size, 20, `Every single Chaos Knight must have its own unique sprite (got ${ckKeys.size}/20)`);
+  assert.equal(ckKeys.size, 24, `Every single Chaos Knight & Chaos Titan must have its own unique sprite (got ${ckKeys.size}/24)`);
   assert.equal(byNm('Cerastus Knight Lancer', 'Imperial Knights').modelKey, 'ik-cerastus-lancer');
   assert.equal(byNm('Knight Ruinator', 'Chaos Knights').modelKey, 'ck-ruinator');
   assert.equal(byNm('Sir Hekhtur', 'Imperial Knights').modelKey, 'ik-sir-hekhtur');
@@ -5306,9 +5306,9 @@ test('61. v5.0.0 Zero Intra-Faction Duplicate Sprites Across All 29 Armies (903 
   }
   assert.equal(dupGroups.length, 0, `Found intra-faction duplicate sprites:\n${dupGroups.join('\n')}`);
 
-  // 2. All 912 MODEL_CATALOG sprites render valid SVG fallbacks and have non-empty PNGs on disk
+  // 2. All 916 MODEL_CATALOG sprites render valid SVG fallbacks and have non-empty PNGs on disk
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 912, `Expected 912 entries in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 916, `Expected 916 entries in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const k of catalogKeys) {
     const svg = MODELS.renderUnitModelVectorSVG(k, { showBase: false });
     assert.ok(svg.startsWith('<svg ') && svg.endsWith('</svg>'), `Invalid fallback SVG for ${k}`);
@@ -5391,10 +5391,10 @@ test('62. v5.0.1 Polish: Tabletop Height Scale Parity, Arena Pulse FX, Cross-Fac
 });
 
 test('63. v5.0.2 Polish: 903/903 Uniform 256px Tight-Cropped Sprites, Arena Share URL Engaged+Enhancements Isolation & Light-Theme HUD Contrast', () => {
-  // 1. ALL 912 PNGs on disk must have uniform 256px height (zero oversized 512px/360px square-padded sprites!)
+  // 1. ALL 916 PNGs on disk must have uniform 256px height (zero oversized 512px/360px square-padded sprites!)
   const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
   const pngFiles = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
-  assert.equal(pngFiles.length, 912);
+  assert.equal(pngFiles.length, 916);
   const badHeights = [];
   for (const f of pngFiles) {
     const buf = fs.readFileSync(path.join(spriteDir, f));
@@ -5475,7 +5475,7 @@ test('64. v5.1.0 Seraptek Heavy Construct with Synaptic Obliterators, 8 Restored
 
   // 3. All 253 official 11th Ed Warhammer Legends units compiled cleanly with valid modelKeys & isLegends=true!
   assert.equal(LEGENDS.LEGENDS_DATASHEETS.length, 253, `Expected 253 Legends units, got ${LEGENDS.LEGENDS_DATASHEETS.length}`);
-  assert.equal(allUnits.length, 1268, `Expected 1,268 total official datasheets (1,015 Matched Play + 253 Legends), got ${allUnits.length}`);
+  assert.equal(allUnits.length, 1272, `Expected 1,272 total official datasheets (1,019 Matched Play + 253 Legends), got ${allUnits.length}`);
   const legIds = new Set(matchedRoster.map((u) => u.id));
   for (const lu of LEGENDS.LEGENDS_DATASHEETS) {
     assert.equal(lu.isLegends, true);
@@ -5518,6 +5518,112 @@ test('64. v5.1.0 Seraptek Heavy Construct with Synaptic Obliterators, 8 Restored
   const swJs = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
   assert.ok(idxHtml.includes('data/datasheets-legends-11th.js'), 'index.html must load data/datasheets-legends-11th.js');
   assert.ok(swJs.includes("'./data/datasheets-legends-11th.js'"), 'sw.js must precache data/datasheets-legends-11th.js');
+});
+
+test('65. v5.2.0 Direct Official GW 40k-rules.warhammer-community.com (v1.7) Live Sync: 30 GW PDFs, 431 Progressive Copy-Pricing, 28 Assigned Agents Allied Costs, 4 Chaos Titans & Combined-Unit Hazardous FAQ', () => {
+  const LIVE = require('../data/errata-live-11th.js');
+  const LEGENDS = require('../data/datasheets-legends-11th.js');
+  const syncMeta = JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, 'data', 'sync-meta.json'), 'utf8'));
+  const allUnits = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS, ...LEGENDS.LEGENDS_DATASHEETS];
+  const catalogById = new Map(allUnits.map((u) => [u.id, u]));
+  const findU = (fac, nm) => allUnits.find((u) => u.faction === fac && u.name.toLowerCase() === nm.toLowerCase());
+
+  // 1. Live Official GW MFM v1.7 metadata, 30 GW PDFs (including Leagues of Votann & 3 Legends PDFs!), Update Log & Faction Links
+  assert.equal(LIVE.MFM_VERSION, 'v1.7', `Expected authoritative GW MFM v1.7, got ${LIVE.MFM_VERSION}`);
+  assert.equal(syncMeta.mfmVersion, 'v1.7');
+  assert.ok(LIVE.GW_RULES_HASH && LIVE.GW_RULES_HASH.length >= 10, 'GW_RULES_HASH must be populated from live 40k-rules.warhammer-community.com');
+  assert.equal(syncMeta.gwRulesHash, LIVE.GW_RULES_HASH);
+  assert.equal(LIVE.OFFICIAL_DOWNLOADS.length, 30, `Expected all 30 Official GW PDFs (incl. Votann + 3 Legends), got ${LIVE.OFFICIAL_DOWNLOADS.length}`);
+  assert.ok(LIVE.OFFICIAL_DOWNLOADS.some((d) => /Leagues of Votann/i.test(d.title)), 'Faction Pack: Leagues of Votann must NOT be dropped by GW duplicate CMS slug');
+  assert.equal(LIVE.OFFICIAL_DOWNLOADS.filter((d) => d.category === 'legends').length, 3, 'All 3 official GW Legends PDFs must be tracked');
+  assert.ok(LIVE.GW_LIVE_RULES && Array.isArray(LIVE.GW_LIVE_RULES.coreErrata) && LIVE.GW_LIVE_RULES.coreErrata.length >= 6, 'GW_LIVE_RULES.coreErrata must hold live v1.7 Core Rules & Event Companion errata');
+  assert.ok(Object.keys(LIVE.GW_LIVE_RULES.factionUpdates || {}).length >= 25, 'GW_LIVE_RULES.factionUpdates must expose direct official GW per-faction /updates links');
+
+  // 2. All 4 Official GW Chaos Titan Legions God-Machines + GW v1.6 FRAME keyword on all 8 Imperial & Chaos Titans + Chaos Universal Ally max 1 Titan!
+  for (const [fac, nm, mk, pts] of [
+    ['Adeptus Titanicus', 'Warhound Titan', 'warhound-titan', 1100],
+    ['Adeptus Titanicus', 'Reaver Titan', 'titan-reaver', 2200],
+    ['Adeptus Titanicus', 'Warbringer Nemesis Titan', 'titan-warbringer', 2600],
+    ['Adeptus Titanicus', 'Warlord Titan', 'titan-warlord', 3500],
+    ['Chaos Knights', 'Chaos Warhound Titan', 'chaos-warhound-titan', 1100],
+    ['Chaos Knights', 'Chaos Reaver Titan', 'chaos-reaver-titan', 2200],
+    ['Chaos Knights', 'Chaos Warbringer Nemesis Titan', 'chaos-warbringer-titan', 2600],
+    ['Chaos Knights', 'Chaos Warlord Titan', 'chaos-warlord-titan', 3500],
+  ]) {
+    const u = findU(fac, nm);
+    assert.ok(u, `Expected Titan ${fac}/${nm}`);
+    assert.equal(u.modelKey, mk);
+    assert.equal(u.pts, pts);
+    assert.ok(u.keywords.includes('FRAME'), `Official GW v1.6 Errata requires FRAME keyword on ${nm}`);
+  }
+  const csmWarlord = findU('Chaos Space Marines', 'Chaos Lord');
+  const chaosWarhound = findU('Chaos Knights', 'Chaos Warhound Titan');
+  const csm1Titan = ARMY_BUILDER.validateArmy({
+    id: 'csm-ti1', name: 'CSM + 1 Chaos Titan', faction: 'Chaos Space Marines', battleSize: 'onslaught', detachmentIds: [],
+    entries: [
+      { entryId: 'wl', unitId: csmWarlord.id, models: 1, isWarlord: true },
+      { entryId: 't1', unitId: chaosWarhound.id, models: 1 }
+    ]
+  }, catalogById, CODEX);
+  assert.ok(!csm1Titan.issues.some((i) => /Chaos Titan Legions/i.test(i)), `1 allied Chaos Titan must be legal in Chaos army: ${csm1Titan.issues.join(' | ')}`);
+  const csm2Titans = ARMY_BUILDER.validateArmy({
+    id: 'csm-ti2', name: 'CSM + 2 Chaos Titans', faction: 'Chaos Space Marines', battleSize: 'onslaught', detachmentIds: [],
+    entries: [
+      { entryId: 'wl', unitId: csmWarlord.id, models: 1, isWarlord: true },
+      { entryId: 't1', unitId: chaosWarhound.id, models: 1 },
+      { entryId: 't2', unitId: chaosWarhound.id, models: 1 }
+    ]
+  }, catalogById, CODEX);
+  assert.ok(csm2Titans.issues.some((i) => /Chaos Titan Legions.*At most 1/i.test(i)), '2 allied Chaos Titans must be rejected');
+
+  // 3. Official GW MFM v1.7 Progressive Copy Pricing (431 units!) — shared across Seraptek variants & Custodian Guard 4th+ copy!
+  assert.ok(Object.keys(CODEX.PROGRESSIVE_COSTS || {}).length >= 400, 'CODEX.PROGRESSIVE_COSTS must hold >=400 official GW MFM v1.7 progressive-cost units');
+  const serBase = findU('Necrons', 'Seraptek Heavy Construct');
+  const serSyn = findU('Necrons', 'Seraptek Heavy Construct with Synaptic Obliterators');
+  const serVal = ARMY_BUILDER.validateArmy({
+    id: 'nec-prog', name: 'Double Seraptek', faction: 'Necrons', battleSize: 'strike-force', detachmentIds: [],
+    entries: [
+      { entryId: 's1', unitId: serBase.id, models: 1 },
+      { entryId: 's2', unitId: serSyn.id, models: 1 }
+    ]
+  }, catalogById, CODEX);
+  assert.equal(serVal.totalPts, 540 + 570, `GW MFM v1.7 1st + 2nd Seraptek must total 1,110 pts (540 + 570), got ${serVal.totalPts}`);
+
+  const cg = findU('Adeptus Custodes', 'Custodian Guard');
+  const cg4 = ARMY_BUILDER.validateArmy({
+    id: 'cg-prog', name: '4x Custodian Guard', faction: 'Adeptus Custodes', battleSize: 'strike-force', detachmentIds: [],
+    entries: [1, 2, 3, 4].map((n) => ({ entryId: `g${n}`, unitId: cg.id, models: 3 }))
+  }, catalogById, CODEX);
+  assert.equal(cg4.totalPts, 230 * 3 + 260, `GW MFM v1.7 1st-3rd (230) + 4th (260) Custodian Guard must total 950 pts, got ${cg4.totalPts}`);
+
+  // 4. Official GW MFM v1.7 Assigned Agents Allied Pricing (28 Imperial Agents units!)
+  assert.ok(Object.keys(CODEX.ALLIED_COST_TIERS || {}).length >= 18, 'CODEX.ALLIED_COST_TIERS must hold Imperial Agents Assigned Agents allied prices');
+  const callidus = findU('Imperial Agents', 'Callidus Assassin');
+  const draxus = findU('Imperial Agents', 'Inquisitor Draxus');
+  assert.equal(ARMY_BUILDER.computeEntryPoints({ entryId: 'c1', unitId: callidus.id, models: 1 }, callidus, CODEX, [], { copyIndex: 1, armyFaction: 'Imperial Agents' }), 90);
+  assert.equal(ARMY_BUILDER.computeEntryPoints({ entryId: 'c2', unitId: callidus.id, models: 1 }, callidus, CODEX, [], { copyIndex: 1, armyFaction: 'Space Marines' }), 100);
+  assert.equal(ARMY_BUILDER.computeEntryPoints({ entryId: 'd1', unitId: draxus.id, models: 1 }, draxus, CODEX, [], { copyIndex: 1, armyFaction: 'Imperial Agents' }), 75);
+  assert.equal(ARMY_BUILDER.computeEntryPoints({ entryId: 'd2', unitId: draxus.id, models: 1 }, draxus, CODEX, [], { copyIndex: 1, armyFaction: 'Space Marines' }), 110);
+
+  // 5. Official GW v1.7 Core Rules FAQ: Combined MONSTER/VEHICLE + INFANTRY unit takes 1 MW per failed [HAZARDOUS] roll (not 3 MW!)
+  const mixedHazUnit = {
+    id: 'test-mixed-haz', name: 'Combined Vehicle+Infantry', faction: 'Space Marines', models: 10, pts: 100,
+    stats: { M: '6"', T: 6, Sv: 3, Inv: null, W: 1, Ld: '6+', OC: 2 },
+    keywords: ['VEHICLE', 'INFANTRY'],
+    weapons: [{ id: 'hz', name: 'Overcharged Plasma', phase: 'shooting', range: '24"', A: '1', skill: 3, S: 8, AP: -3, D: '2', count: 1, active: true, abilities: [{ id: 'HAZARDOUS' }] }],
+    abilities: []
+  };
+  const pureVehHaz = { ...mixedHazUnit, id: 'test-veh-haz', keywords: ['VEHICLE'] };
+  const dummyTarget = DATA.OFFICIAL_DATASHEETS[0];
+  const simMix = ENGINE.simulateDuel({ attacker: mixedHazUnit, defender: dummyTarget, mode: 'shoot-wipe', options: { maxRounds: 1 }, trials: 1200, seed: 42 });
+  const simPure = ENGINE.simulateDuel({ attacker: pureVehHaz, defender: dummyTarget, mode: 'shoot-wipe', options: { maxRounds: 1 }, trials: 1200, seed: 42 });
+  const avgLossMix = simMix.maxHpA - simMix.avgRemHpA;
+  const avgLossPure = simPure.maxHpA - simPure.avgRemHpA;
+  assert.ok(avgLossMix < 0.6 && avgLossPure > 0.75, `Combined Vehicle+Infantry Hazardous must deal 1 MW/fail (avg loss ~0.33, got ${avgLossMix.toFixed(2)}) vs pure Vehicle 3 MW/fail (~1.00, got ${avgLossPure.toFixed(2)})`);
+
+  // 6. CI Workflow tracks Legends file too
+  const wfYml = fs.readFileSync(path.join(PROJECT_ROOT, '.github', 'workflows', 'sync-wahapedia.yml'), 'utf8');
+  assert.ok(wfYml.includes('data/datasheets-legends-11th.js'), 'sync-wahapedia.yml must track data/datasheets-legends-11th.js');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

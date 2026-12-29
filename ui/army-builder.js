@@ -797,21 +797,116 @@
     entry.wargearChoices = Object.keys(next).length ? next : null;
   }
 
-  function computeEntryPoints(entry, unit, codex, detachmentOrList) {
-    if (!unit) return 0;
-    const tiers = getCostTiersForUnit(codex, unit);
-    const matched = tiers.find((t) => t.models === entry.models);
-    let basePts = 0;
-    if (matched) {
-      basePts = matched.pts;
-    } else if (tiers.length) {
-      const base = tiers[0];
-      basePts = Math.round((base.pts / Math.max(1, base.models)) * Math.max(1, entry.models));
-    } else {
-      basePts = Number(unit.pts) || 0;
+  function getUnitCopyKey(unit) {
+    if (!unit) return '';
+    return unit.ruleOfThreeGroup ? `grp:${unit.faction}:${unit.ruleOfThreeGroup}` : unit.id;
+  }
+
+  function buildEntryCopyIndexMap(army, catalogById) {
+    const map = new Map();
+    const seen = new Map();
+    for (const e of ((army && army.entries) || [])) {
+      const u = catalogById ? (typeof catalogById.get === 'function' ? catalogById.get(e.unitId) : catalogById[e.unitId]) : null;
+      if (!u) continue;
+      const ck = getUnitCopyKey(u);
+      const nextIdx = (seen.get(ck) || 0) + 1;
+      seen.set(ck, nextIdx);
+      map.set(e.entryId, nextIdx);
     }
+    return map;
+  }
+
+  function getUnitProgressiveBrackets(codex, unit) {
+    if (!unit || !codex || !codex.PROGRESSIVE_COSTS) return null;
+    const map = codex.PROGRESSIVE_COSTS;
+    const exact = map[normNameKey(unit.faction, unit.name)];
+    if (exact && exact.length > 1) return exact;
+    const normUnit = String(unit.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const aliasName = COST_TIER_NAME_ALIASES[normUnit];
+    if (aliasName) {
+      const aliased = map[`${String(unit.faction || '').toLowerCase()}|${aliasName}`];
+      if (aliased && aliased.length > 1) return aliased;
+    }
+    if (unit.ruleOfThreeGroup) {
+      const grp = map[normNameKey(unit.faction, unit.ruleOfThreeGroup)];
+      if (grp && grp.length > 1) return grp;
+    }
+    if (SM_CHAPTERS.has(unit.faction)) {
+      const smB = map[normNameKey('Space Marines', unit.name)];
+      if (smB && smB.length > 1) return smB;
+    }
+    return null;
+  }
+
+  function getUnitAlliedCostTiers(codex, unit) {
+    if (!unit || !codex || !codex.ALLIED_COST_TIERS) return null;
+    const map = codex.ALLIED_COST_TIERS;
+    const exact = map[normNameKey(unit.faction, unit.name)];
+    if (exact && exact.length) return exact;
+    return null;
+  }
+
+  function resolveTierPts(tiers, models, fallbackPts) {
+    const matched = (tiers || []).find((t) => t.models === models);
+    if (matched) return Number(matched.pts) || 0;
+    if (tiers && tiers.length) {
+      const base = tiers[0];
+      return Math.round((base.pts / Math.max(1, base.models)) * Math.max(1, models));
+    }
+    return Number(fallbackPts) || 0;
+  }
+
+  function computeEntryPricingDetails(entry, unit, codex, detachmentOrList, opts) {
+    if (!unit) {
+      return { pts: 0, basePts: 0, enhPts: 0, wgPts: 0, progressiveDelta: 0, progressiveLabel: '', isAlliedPrice: false, alliedDelta: 0 };
+    }
+    const o = opts || {};
+    const models = Math.max(1, Number(entry && entry.models) || Number(unit.models) || 1);
+    const baseTiers = getCostTiersForUnit(codex, unit);
+    const stdPts = resolveTierPts(baseTiers, models, unit.pts);
+    let basePts = stdPts;
+    let isAlliedPrice = false;
+    let alliedDelta = 0;
+    let progressiveDelta = 0;
+    let progressiveLabel = '';
+
+    // 1. Official GW MFM v1.7 Assigned Agents Allied Pricing (when Imperial Agents unit is allied into a non-IA Imperium army!)
+    const isExternalAlly = Boolean(
+      o.armyFaction && unit.faction && o.armyFaction !== unit.faction
+      && !(SM_CHAPTERS.has(o.armyFaction) && unit.faction === 'Space Marines')
+    );
+    if (isExternalAlly) {
+      const alliedTiers = getUnitAlliedCostTiers(codex, unit);
+      if (alliedTiers && alliedTiers.length) {
+        const aPts = resolveTierPts(alliedTiers, models, stdPts);
+        if (aPts > 0 && aPts !== stdPts) {
+          basePts = aPts;
+          isAlliedPrice = true;
+          alliedDelta = aPts - stdPts;
+        }
+      }
+    }
+
+    // 2. Official GW MFM v1.7 Progressive Copy Pricing ("Your 1st Unit / Your 2nd+ Unit / Your 3rd+ Unit" Spam Tax across 431 units!)
+    const copyIndex = Math.max(1, Number(o.copyIndex) || 1);
+    if (!isAlliedPrice && copyIndex > 1) {
+      const brackets = getUnitProgressiveBrackets(codex, unit);
+      if (brackets && brackets.length > 1) {
+        const b = brackets.find((br) => copyIndex >= (br.minCopy || 1) && copyIndex <= (br.maxCopy || 99)) || brackets[brackets.length - 1];
+        if (b && Array.isArray(b.tiers) && b.tiers.length) {
+          const bPts = resolveTierPts(b.tiers, models, basePts);
+          if (bPts > basePts) {
+            progressiveDelta = bPts - basePts;
+            basePts = bPts;
+            const ord = b.minCopy === 2 ? '2nd+' : (b.minCopy === 3 ? '3rd+' : `${b.minCopy}th+`);
+            progressiveLabel = `${ord} Copy`;
+          }
+        }
+      }
+    }
+
     let enhPts = 0;
-    if (entry.enhancementId && detachmentOrList) {
+    if (entry && entry.enhancementId && detachmentOrList) {
       const allEnh = getAllSelectedEnhancements(detachmentOrList);
       const en = allEnh.find((e) => e.id === entry.enhancementId);
       if (en) enhPts = Number(en.pts) || 0;
@@ -820,7 +915,20 @@
     if (hasCustomWargearChoices(entry && entry.wargearChoices)) {
       wgPts = buildConfiguredUnitForEntry(entry, unit, codex).wargearPts || 0;
     }
-    return basePts + enhPts + wgPts;
+    return {
+      pts: basePts + enhPts + wgPts,
+      basePts,
+      enhPts,
+      wgPts,
+      progressiveDelta,
+      progressiveLabel,
+      isAlliedPrice,
+      alliedDelta
+    };
+  }
+
+  function computeEntryPoints(entry, unit, codex, detachmentOrList, opts) {
+    return computeEntryPricingDetails(entry, unit, codex, detachmentOrList, opts).pts;
   }
 
   function getEngine() {
@@ -888,7 +996,12 @@
     for (const entry of (army.entries || [])) {
       const unit = catalogById.get(entry.unitId);
       if (!unit) continue;
-      const entryPts = computeEntryPoints(entry, unit, codex, selectedDets);
+      const copyKey = getUnitCopyKey(unit);
+      const curCopies = (copyCounts.get(copyKey) || 0) + 1;
+      copyCounts.set(copyKey, curCopies);
+      if (unit.ruleOfThreeGroup && !copyGroupRep.has(copyKey)) copyGroupRep.set(copyKey, unit);
+
+      const entryPts = computeEntryPoints(entry, unit, codex, selectedDets, { copyIndex: curCopies, armyFaction: army.faction });
       totalPts += entryPts;
       if (entry.isWarlord) warlordCount++;
       if (isUnitWarDog(unit)) warDogCount++;
@@ -897,11 +1010,6 @@
       if (unitChap && !(hasDwSupport && unitChap === 'Deathwatch')) {
         foundChapters.add(unitChap);
       }
-
-      const copyKey = unit.ruleOfThreeGroup ? `grp:${unit.faction}:${unit.ruleOfThreeGroup}` : unit.id;
-      const curCopies = (copyCounts.get(copyKey) || 0) + 1;
-      copyCounts.set(copyKey, curCopies);
-      if (unit.ruleOfThreeGroup && !copyGroupRep.has(copyKey)) copyGroupRep.set(copyKey, unit);
 
       if (entry.enhancementId) {
         enhCount++;
@@ -1093,8 +1201,13 @@
       }
     }
 
-    // Dreadblades (Chaos Knights allied into any non-CK Chaos army: max 1 Titanic Chaos Knight OR up to 3 War Dogs)
-    const ckAllies = extEntries.filter((e) => (catalogById.get(e.unitId) || {}).faction === 'Chaos Knights');
+    // Dreadblades & Chaos Titan Legions (Chaos Knights allied into any non-CK Chaos army:
+    //  - Dreadblades: max 1 Titanic Chaos Knight OR up to 3 War Dogs
+    //  - Chaos Titan Legions: max 1 Chaos Titan, never Warlord — official GW MFM v1.7!)
+    const isChaosTitanUnit = (u) => Boolean(u && (u.keywords || []).some((k) => String(k).toUpperCase() === 'CHAOS TITAN LEGIONS'));
+    const ckAlliesAll = extEntries.filter((e) => (catalogById.get(e.unitId) || {}).faction === 'Chaos Knights');
+    const chaosTitanAllies = ckAlliesAll.filter((e) => isChaosTitanUnit(catalogById.get(e.unitId)));
+    const ckAllies = ckAlliesAll.filter((e) => !isChaosTitanUnit(catalogById.get(e.unitId)));
     if (ckAllies.length > 0) {
       if (armyAlliance !== 'Chaos') {
         issues.push(`Dreadblades: Only Chaos armies may ally Chaos Knights (${army.faction} is ${armyAlliance || 'non-Chaos'}).`);
@@ -1117,6 +1230,20 @@
         universalAlliesSummary.push(
           titanicCnt > 0 ? `🤝 Dreadblades: ${titanicCnt}/1 Titanic Chaos Knight` : `🤝 Dreadblades: ${warDogCnt}/3 War Dogs`
         );
+      }
+    }
+    if (chaosTitanAllies.length > 0) {
+      if (armyAlliance !== 'Chaos') {
+        issues.push(`Chaos Titan Legions: Only Chaos armies may ally Chaos Titans (${army.faction} is ${armyAlliance || 'non-Chaos'}).`);
+      } else {
+        for (const ae of chaosTitanAllies) {
+          const au = catalogById.get(ae.unitId);
+          if (ae.isWarlord) issues.push(`Chaos Titan Legions: Allied Chaos Titan "${au.name}" cannot be your Warlord.`);
+        }
+        if (chaosTitanAllies.length > 1) {
+          issues.push(`Chaos Titan Legions: At most 1 allied Chaos Titan unit allowed (${chaosTitanAllies.length}/1).`);
+        }
+        universalAlliesSummary.push(`🤝 Chaos Titan Ally: ${chaosTitanAllies.length}/1 Titan`);
       }
     }
 
@@ -4610,13 +4737,16 @@
         { key: 'other', title: 'Other Datasheets', icon: '🛡️' }
       ];
 
+      const copyIdxMap = buildEntryCopyIndexMap(army, catMap);
+      const ptsOptsFor = (ent) => ({ copyIndex: copyIdxMap.get(ent.entryId) || 1, armyFaction: army.faction });
+
       return groups.map((g) => {
         const rows = army.entries.filter((e) => {
           const u = catMap.get(e.unitId);
           return u && classifyEffectiveUnitRole(u, army, this.CODEX, catMap, selectedDets) === g.key;
         });
         if (!rows.length) return '';
-        const grpPts = rows.reduce((acc, e) => acc + computeEntryPoints(e, catMap.get(e.unitId), this.CODEX, selectedDets), 0);
+        const grpPts = rows.reduce((acc, e) => acc + computeEntryPoints(e, catMap.get(e.unitId), this.CODEX, selectedDets, ptsOptsFor(e)), 0);
 
         return `
           <div class="bf-roster-group">
@@ -4632,7 +4762,8 @@
                 const displayUnit = cfg.unit || u;
                 const wgRule = (getEngine() && getEngine().getUnitWargearRules) ? getEngine().getUnitWargearRules(this.CODEX, u) : null;
                 const wgActionOpts = ((wgRule && wgRule.o) || []).filter((o) => o && o.k !== 'note');
-                const totalPts = computeEntryPoints(e, u, this.CODEX, selectedDets);
+                const priceInfo = computeEntryPricingDetails(e, u, this.CODEX, selectedDets, ptsOptsFor(e));
+                const totalPts = priceInfo.pts;
                 const spriteUrl = this.MODELS ? this.MODELS.getSpriteUrl(u.modelKey, u.customPhotoUrl, u.id) : null;
                 const isChar = g.key === 'character';
                 const canBeWarlord = isChar || (hasHoundpackLance(selectedDets) && isUnitWarDog(u));
@@ -4686,7 +4817,7 @@
                   const sp = (pu && eng && eng.canUnitEmbarkInTransport) ? eng.canUnitEmbarkInTransport(u, pu, this.CODEX).spacesPerModel : 1;
                   return acc + (Number(pe.models) || 1) * sp;
                 }, 0);
-                const myEmbarkedPts = myEmbarked.reduce((acc, pe) => acc + computeEntryPoints(pe, catMap.get(pe.unitId), this.CODEX, selectedDets), 0);
+                const myEmbarkedPts = myEmbarked.reduce((acc, pe) => acc + computeEntryPoints(pe, catMap.get(pe.unitId), this.CODEX, selectedDets, ptsOptsFor(pe)), 0);
                 const eligibleTransportsForUnit = (!myTrProf && armyTransports.length && eng && eng.canUnitEmbarkInTransport)
                   ? armyTransports.filter((trE) => {
                       if (trE.entryId === e.entryId) return false;
@@ -4696,7 +4827,7 @@
                   : [];
                 const embarkedInTrEntry = e.embarkedInEntryId ? army.entries.find((x) => x.entryId === e.embarkedInEntryId) : null;
                 const embarkedInTrUnit = embarkedInTrEntry ? catMap.get(embarkedInTrEntry.unitId) : null;
-                const combinedPts = totalPts + myAttachedLeaders.reduce((acc, le) => acc + computeEntryPoints(le, catMap.get(le.unitId), this.CODEX, selectedDets), 0);
+                const combinedPts = totalPts + myAttachedLeaders.reduce((acc, le) => acc + computeEntryPoints(le, catMap.get(le.unitId), this.CODEX, selectedDets, ptsOptsFor(le)), 0);
                 const isCombined = myAttachedLeaders.length > 0 || Boolean(attachedToBgUnit);
                 const isLoadedTransport = myEmbarked.length > 0;
 
@@ -4739,6 +4870,8 @@
                             return er ? `<button type="button" class="unit-errata-pill" data-open-unit-errata="${esc(u.id)}" title="Updated ${esc(er.date)}: ${esc(er.summary)} — Click to inspect diff">📡 Errata</button>` : '';
                           })()}
                           ${u.faction !== army.faction ? `<span class="bf-chap-pill">${esc(u.faction)}</span>` : ''}
+                          ${priceInfo.progressiveDelta > 0 ? `<span class="bf-wg-pill invalid" title="Official GW 11th Ed Munitorum Field Manual progressive copy pricing: ${esc(priceInfo.progressiveLabel)} costs +${priceInfo.progressiveDelta} pts">📈 ${esc(priceInfo.progressiveLabel)} (+${priceInfo.progressiveDelta}pts)</span>` : ''}
+                          ${priceInfo.isAlliedPrice ? `<span class="bf-chap-pill" title="Official GW MFM Assigned Agents Allied cost (${priceInfo.alliedDelta > 0 ? '+' : ''}${priceInfo.alliedDelta} pts vs pure Imperial Agents)">🤝 Allied MFM (${priceInfo.alliedDelta > 0 ? '+' : ''}${priceInfo.alliedDelta}pts)</span>` : ''}
                           ${rcBlGrant && rcBlGrant.active ? `<span class="bf-det-bl-pill" title="Granted BATTLELINE by ${esc(rcBlGrant.detachmentName)} (${esc(rcBlGrant.ruleName)}) — up to 6 units allowed">⚔️ BATTLELINE · ${esc(rcBlGrant.detachmentName)} (Max 6)</span>` : ''}
                           ${e.isWarlord ? `<span class="bf-warlord-pill">👑 WARLORD</span>` : ''}
                           ${ldrRule ? `<span class="bf-attach-role-tag ${isSupportChar ? 'support' : 'leader'}" title="${esc(ldrRule.coLeadNote || '')}">${isSupportChar ? '✚ SUPPORT' : '👑 LEADER'}</span>` : ''}
@@ -6212,6 +6345,10 @@
     getDetachmentBudget,
     getAllSelectedEnhancements,
     getCostTiersForUnit,
+    getUnitProgressiveBrackets,
+    getUnitAlliedCostTiers,
+    buildEntryCopyIndexMap,
+    computeEntryPricingDetails,
     buildConfiguredUnitForEntry,
     autoFixEntryWargear,
     computeEntryPoints,

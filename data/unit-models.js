@@ -1891,10 +1891,16 @@
     'tau-tidewall-shieldline':      { label: "T'au Empire Tidewall Shieldline", heightMm: 62, sprite: 'assets/sprites/tau-tidewall-shieldline.png', proj: 'pulse', p: '#f8fafc', s: '#d97706', t: '#38bdf8', g: '#38bdf8', draw: (u) => drawGladiatorHoverTank(u) },
     'tyr-mucolid-spores':           { label: "Tyranid Mucolid Spores", heightMm: 66, sprite: 'assets/sprites/tyr-mucolid-spores.png', proj: 'bio', p: '#6b21a8', s: '#e2d9f3', t: '#22c55e', g: '#a3e635', draw: (u) => drawTyranidMonster(u, {}) },
     'tyr-spore-mines':              { label: "Tyranid Spore Mines", heightMm: 36, sprite: 'assets/sprites/tyr-spore-mines.png', proj: 'bio', p: '#6b21a8', s: '#e2d9f3', t: '#22c55e', g: '#a3e635', draw: (u) => drawTermagant(u) },
-    'sm-kratos':                    { label: "Space Marine Kratos Heavy Assault Tank", heightMm: 110, sprite: 'assets/sprites/sm-kratos.png', proj: 'artillery', p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawTankChassis(u, { dorn: true }) }
+    'sm-kratos':                    { label: "Space Marine Kratos Heavy Assault Tank", heightMm: 110, sprite: 'assets/sprites/sm-kratos.png', proj: 'artillery', p: '#2563eb', s: '#1e3a8a', t: '#eab308', g: '#38bdf8', draw: (u) => drawTankChassis(u, { dorn: true }) },
+
+    // v5.2.0 Official GW Chaos Titan Legions (4 Legio Mortis / Black Legion God-Machines -> 916 total!)
+    'chaos-warhound-titan':         { label: "Chaos Warhound Titan (Legio Mortis)", heightMm: 215, sprite: 'assets/sprites/chaos-warhound-titan.png', proj: 'plasma', p: '#7f1d1d', s: '#18181b', t: '#b45309', g: '#22c55e', draw: (u) => drawKnightPaladin(u) },
+    'chaos-reaver-titan':           { label: "Chaos Reaver Titan (Black Legion)", heightMm: 255, sprite: 'assets/sprites/chaos-reaver-titan.png', proj: 'lascannon', p: '#27272a', s: '#3b0764', t: '#b45309', g: '#ef4444', draw: (u) => drawKnightPaladin(u) },
+    'chaos-warbringer-titan':       { label: "Chaos Warbringer Nemesis Titan", heightMm: 275, sprite: 'assets/sprites/chaos-warbringer-titan.png', proj: 'artillery', p: '#7f1d1d', s: '#18181b', t: '#b45309', g: '#ef4444', draw: (u) => drawKnightPaladin(u) },
+    'chaos-warlord-titan':          { label: "Chaos Warlord Titan (Legio Mortis)", heightMm: 290, sprite: 'assets/sprites/chaos-warlord-titan.png', proj: 'lascannon', p: '#991b1b', s: '#18181b', t: '#ca8a04', g: '#ef4444', draw: (u) => drawKnightPaladin(u) }
   };
 
-  const SPRITE_ASSET_VER = '3.1.0';
+  const SPRITE_ASSET_VER = '3.2.0';
   const CUSTOM_PHOTOS_KEY = 'w40k_11th_custom_photos_v1';
 
   function getAllCustomPhotos() {

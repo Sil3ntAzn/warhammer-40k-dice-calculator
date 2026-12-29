@@ -2347,18 +2347,19 @@
   }
 
   /**
-   * Applies official verbatim 11th Edition [HAZARDOUS] self-casualties (Sec. 06.03 & 24.15):
+   * Applies official verbatim 11th Edition [HAZARDOUS] self-casualties (Sec. 06.03, 24.15 & GW v1.7 Core Rules FAQ):
    *  - Fail on unmodified 1–2.
-   *  - Unit suffers 1 Mortal Wound per failed roll, OR 3 Mortal Wounds if MONSTER / VEHICLE.
+   *  - Unit suffers 1 Mortal Wound per failed roll, OR 3 Mortal Wounds if MONSTER / VEHICLE (excluding combined MONSTER/VEHICLE + INFANTRY units, which take 1 MW per fail per GW v1.7 FAQ!).
    *  - Allocated via Mortal Wounds rules (06.02: spills over across models; FNP applies).
    * Ensures any models killed by their own Hazardous weapons are immediately excluded from later rolls!
    */
   function applyHazardousSelfCasualties(atkUnit, atkState, effAtkDef, hazardFails, rng) {
     if (!hazardFails || hazardFails <= 0 || ((atkState.survivingModels || 0) + (atkState.leaderModels || 0)) <= 0) return 0;
     const kw = normalizeKeywords(atkUnit.keywords);
-    const isMonsterOrVehicle = kw.includes('MONSTER') || kw.includes('VEHICLE');
+    const hasInfantry = kw.includes('INFANTRY') || Boolean(atkUnit.attachedLeader && normalizeKeywords(atkUnit.attachedLeader.keywords).includes('INFANTRY'));
+    const isMonsterOrVehicleOnly = (kw.includes('MONSTER') || kw.includes('VEHICLE')) && !hasInfantry;
     const coreRules = getActiveCoreRuleOverrides();
-    const mwPerFail = (isMonsterOrVehicle || Number(coreRules.hazardousNonVehMw) === 3) ? 3 : 1;
+    const mwPerFail = (isMonsterOrVehicleOnly || Number(coreRules.hazardousNonVehMw) === 3) ? 3 : 1;
     const totalRawMw = hazardFails * mwPerFail;
     let slain = 0;
 
