@@ -7865,7 +7865,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.0.1',
+      appVersion: '5.0.2',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -8117,8 +8117,8 @@
     if (ob.regenMode && ob.regenMode !== 'auto') params.set('rb', ob.regenMode);
     if (state.options.deadlyDemise === false) params.set('dd', '0');
     if (state.options.combatDistance != null && Number(state.options.combatDistance) > 0) params.set('dist', String(state.options.combatDistance));
-    if (oa.engaged) params.set('ea', '1');
-    if (ob.engaged) params.set('eb', '1');
+    if (oa.engaged) params.set('enga', '1');
+    if (ob.engaged) params.set('engb', '1');
     if (oa.battleShocked) params.set('bsa', '1');
     if (ob.battleShocked) params.set('bsb', '1');
     const encodeFd = (list) => (list || []).map((x) => `${x.unitId}:${x.models || 1}:${x.fdModels !== undefined ? x.fdModels : ''}`).join('|');
@@ -8204,8 +8204,8 @@
         const found = state.enhancementCatalog.find((x) => x.id === eid);
         return found ? deepClone(found) : null;
       }).filter(Boolean);
-      if (params.get('ea')) oa.enhancements = parseEnhList(params.get('ea'));
-      if (params.get('eb')) ob.enhancements = parseEnhList(params.get('eb'));
+      if (params.get('ea') && params.get('ea') !== '1') oa.enhancements = parseEnhList(params.get('ea'));
+      if (params.get('eb') && params.get('eb') !== '1') ob.enhancements = parseEnhList(params.get('eb'));
       if (params.get('da')) { oa.detachmentId = params.get('da'); oa.detachmentRuleOn = true; }
       if (params.get('db')) { ob.detachmentId = params.get('db'); ob.detachmentRuleOn = true; }
       if (params.get('sta')) oa.activeStratagemIds = params.get('sta').split(',').filter(Boolean);
@@ -8229,8 +8229,8 @@
       if (params.get('dd') === '0') state.options.deadlyDemise = false;
       const distP = Number(params.get('dist'));
       if (Number.isFinite(distP) && distP > 0 && distP <= 96) state.options.combatDistance = distP;
-      if (params.get('ea') === '1') oa.engaged = true;
-      if (params.get('eb') === '1') ob.engaged = true;
+      if (params.get('enga') === '1' || params.get('ea') === '1') oa.engaged = true;
+      if (params.get('engb') === '1' || params.get('eb') === '1') ob.engaged = true;
       if (params.get('bsa') === '1') oa.battleShocked = true;
       if (params.get('bsb') === '1') ob.battleShocked = true;
 
@@ -8254,7 +8254,7 @@
       }
 
       const deckParam = params.get('deck');
-      if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark', 'focusfire', 'compare', 'attrition']).has(deckParam)) {
+      if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark', 'focusfire', 'compare', 'attrition', 'roi', 'splitfire']).has(deckParam)) {
         state.activeDeck = deckParam;
         document.querySelectorAll('#analyticsDeckTabs .tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.deck === deckParam));
         document.querySelectorAll('.deck-pane').forEach((p) => p.classList.toggle('active', p.id === `deck-${deckParam}`));

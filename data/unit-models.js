@@ -1883,7 +1883,7 @@
     'ael-troupe-master':            { label: "Harlequins Troupe Master", heightMm: 38, sprite: 'assets/sprites/ael-troupe-master.png', proj: 'melta', p: '#1d4ed8', s: '#db2777', t: '#eab308', g: '#f472b6', draw: (u) => drawLightInfantry(u, { eldar: true, meleeOnly: true }) }
   };
 
-  const SPRITE_ASSET_VER = '3.0.1';
+  const SPRITE_ASSET_VER = '3.0.2';
   const CUSTOM_PHOTOS_KEY = 'w40k_11th_custom_photos_v1';
 
   function getAllCustomPhotos() {

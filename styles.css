@@ -10172,6 +10172,19 @@ html, body {
 /* v4.2.2 — Theme-Aware Faction Labels, Meta KPI Tiers & Complete Light-Parchment WCAG AA Polish */
 .meta-fac-label { color: var(--fac-dark, var(--fg)); font-weight: 700; }
 [data-theme="light"] .meta-fac-label { color: var(--fac-light, var(--fg)); }
+/* v5.0.2 — Theme-Aware Arena HUD Faction & Wound Pool Contrast (WCAG AA >= 5.2 in Light Mode) */
+.arena-hud-faction,
+.arena-unit-hud .arena-wp-num,
+.arena-unit-hud .arena-wp-pool-num { color: var(--fac-dark, var(--fg)); }
+[data-theme="light"] .arena-hud-faction,
+[data-theme="light"] .arena-unit-hud .arena-wp-num,
+[data-theme="light"] .arena-unit-hud .arena-wp-pool-num { color: var(--fac-light, var(--fg)); }
+.arena-unit-hud .arena-wp-pool-num.is-ldr { color: #eab308; }
+.arena-unit-hud .arena-wp-pool-num.is-sup { color: #10b981; }
+[data-theme="light"] .arena-unit-hud .arena-wp-pool-num.is-ldr { color: #a16207; }
+[data-theme="light"] .arena-unit-hud .arena-wp-pool-num.is-sup { color: #047857; }
+.arena-unit-hud .arena-wp-num.is-dead,
+.arena-unit-hud .arena-wp-pool-num.is-dead { color: var(--danger) !important; }
 .mk-val.tier-hot { color: var(--danger); }
 .mk-val.tier-cold { color: var(--shoot); }
 .mk-val.tier-balanced { color: var(--success); }

@@ -2974,7 +2974,7 @@
               <div class="arena-wp-pool-row ${bodyDead ? 'pool-dead' : ''}">
                 <div class="arena-wp-pool-head">
                   <span class="arena-wp-pool-tag body-tag">🛡️ BODYGUARD · ${esc(unit.baseName || unit.name)} (${bodyAliveCnt}/${bodyMaxCnt}m)</span>
-                  <span class="arena-wp-pool-num" style="color:${bodyDead ? 'var(--danger)' : fCol}">${bodyDead ? '☠️ WIPED' : `${bodyHp} / ${bodyMaxHp} W`}</span>
+                  <span class="arena-wp-pool-num ${bodyDead ? 'is-dead' : ''}">${bodyDead ? '☠️ WIPED' : `${bodyHp} / ${bodyMaxHp} W`}</span>
                 </div>
                 <div class="arena-wp-bar">${renderSegBar(bodyHp, bodyMaxHp, fCol, `${fCol}66`, 20)}</div>
               </div>
@@ -2987,7 +2987,7 @@
                   <div class="arena-wp-pool-row ${chDead ? 'pool-dead' : ''}">
                     <div class="arena-wp-pool-head">
                       <span class="arena-wp-pool-tag ${isSup ? 'sup-tag' : 'ldr-tag'}">${isSup ? '✚ SUPPORT' : '👑 LEADER'} · ${esc(ch.name)}</span>
-                      <span class="arena-wp-pool-num" style="color:${chDead ? 'var(--danger)' : chCol}">${chDead ? '☠️ SLAIN' : `${ch.hp} / ${ch.maxHp} W`}</span>
+                      <span class="arena-wp-pool-num ${chDead ? 'is-dead' : (isSup ? 'is-sup' : 'is-ldr')}">${chDead ? '☠️ SLAIN' : `${ch.hp} / ${ch.maxHp} W`}</span>
                     </div>
                     <div class="arena-wp-bar arena-wp-bar-sm">${renderSegBar(ch.hp, ch.maxHp, chCol, chGlow, 14)}</div>
                   </div>
@@ -3005,16 +3005,35 @@
             <div class="arena-wp-bar">${renderSegBar(disp.hp, disp.maxHp, fCol, `${fCol}66`, 22)}</div>
             <div class="arena-hud-bottom">
               <span class="arena-wp-lbl">WOUNDS · ${modelSummary}</span>
-              <span class="arena-wp-num ${isDead ? 'is-dead' : ''}" style="color:${isDead ? 'var(--danger)' : fCol}">${disp.hp} / ${disp.maxHp}</span>
+              <span class="arena-wp-num ${isDead ? 'is-dead' : ''}">${disp.hp} / ${disp.maxHp}</span>
             </div>
           `;
         }
 
+        const fColLight = (() => {
+          const m = /^#([0-9a-f]{6})$/i.exec(String(fCol || '').trim());
+          if (!m) return '#92400e';
+          let r = parseInt(m[1].slice(0, 2), 16);
+          let g = parseInt(m[1].slice(2, 4), 16);
+          let b = parseInt(m[1].slice(4, 6), 16);
+          const lum = (rr, gg, bb) => {
+            const f = (v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+            return 0.2126 * f(rr) + 0.7152 * f(gg) + 0.0722 * f(bb);
+          };
+          // Darken smoothly until WCAG contrast against #fcf9f2 cream-white (lum ~0.95) is >= 5.2
+          for (let step = 0; step < 12 && (0.95 + 0.05) / (lum(r, g, b) + 0.05) < 5.2; step++) {
+            r = Math.round(r * 0.84);
+            g = Math.round(g * 0.84);
+            b = Math.round(b * 0.84);
+          }
+          return `rgb(${r},${g},${b})`;
+        })();
+
         return `
-          <div class="arena-unit-hud ${isDead ? 'dead' : ''} ${ldr ? 'has-separate-pools' : ''}" style="border-color:${isDead ? 'var(--danger)' : fCol + '55'}">
+          <div class="arena-unit-hud ${isDead ? 'dead' : ''} ${ldr ? 'has-separate-pools' : ''}" style="--fac-dark:${fCol};--fac-light:${fColLight};border-color:${isDead ? 'var(--danger)' : fCol + '55'}">
             <div class="arena-hud-top">
               <div>
-                <div class="arena-hud-faction" style="color:${fCol}">${esc(unit.faction)} · ${unit.pts ? unit.pts + ' PTS' : '11TH ED'}</div>
+                <div class="arena-hud-faction">${esc(unit.faction)} · ${unit.pts ? unit.pts + ' PTS' : '11TH ED'}</div>
                 <div class="arena-hud-name">${esc(unit.baseName || unit.name)}${leaderBadge}${firstBadge}${coverBadge}${fodBadge}${tacticsBadges}</div>
               </div>
               <div class="arena-hud-def">${esc(defLine)}</div>

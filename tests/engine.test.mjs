@@ -2695,7 +2695,7 @@ test('35. 457 Hand-Inked HD-2D Sprites (Sheets 34–52), Accurate Silhouette Rem
     assert.ok(!hashes.has(h), `Duplicate PNG hash detected on ${f}`);
     hashes.add(h);
   }
-  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=3.0.1'), 'getSpriteUrl must append v=3.0.1 cache buster');
+  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=3.0.2'), 'getSpriteUrl must append v=3.0.2 cache buster');
   assert.equal(MODELS.MODEL_CATALOG['csm-defiler'].heightMm, 150, 'Updated 2026 Chaos Defiler must use 150mm miniature height');
   const csmDefiler = fullRoster.find((u) => u.faction === 'Chaos Space Marines' && u.name === 'Defiler');
   const weDefiler = fullRoster.find((u) => u.faction === 'World Eaters' && u.name === 'Defiler');
@@ -5388,6 +5388,35 @@ test('62. v5.0.1 Polish: Tabletop Height Scale Parity, Arena Pulse FX, Cross-Fac
   const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
   assert.ok(arenaSrc.includes("pulse:") && arenaSrc.includes("p.style === 'pulse'"), 'ui/arena.js must render pulse projectile palette & plasma orb FX');
   assert.ok(appSrc.includes('id="edModelSearch"') && appSrc.includes('id="edModelCount"'), 'Datasheet Editor must expose live #edModelSearch sprite filter');
+});
+
+test('63. v5.0.2 Polish: 903/903 Uniform 256px Tight-Cropped Sprites, Arena Share URL Engaged+Enhancements Isolation & Light-Theme HUD Contrast', () => {
+  // 1. ALL 903 PNGs on disk must have uniform 256px height (zero oversized 512px/360px square-padded sprites!)
+  const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
+  const pngFiles = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
+  assert.equal(pngFiles.length, 903);
+  const badHeights = [];
+  for (const f of pngFiles) {
+    const buf = fs.readFileSync(path.join(spriteDir, f));
+    const h = buf.readUInt32BE(20);
+    const w = buf.readUInt32BE(16);
+    if (h !== 256 || w < 80 || w > 600) badHeights.push(`${f}:${w}x${h}`);
+  }
+  assert.equal(badHeights.length, 0, `Sprites with non-256px height or extreme aspect: ${badHeights.slice(0, 10).join(', ')}`);
+
+  // 2. Arena Share URL must NOT overwrite ea/eb Enhancements when Engaged is active (uses enga/engb + supports roi/splitfire decks)
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(appSrc.includes("if (oa.engaged) params.set('enga', '1');"), 'buildArenaShareUrl must encode Unit A engaged as enga=1');
+  assert.ok(appSrc.includes("if (ob.engaged) params.set('engb', '1');"), 'buildArenaShareUrl must encode Unit B engaged as engb=1');
+  assert.ok(!appSrc.includes("if (oa.engaged) params.set('ea', '1');"), 'buildArenaShareUrl must NOT collide engaged with ea Enhancements');
+  assert.ok(appSrc.includes("params.get('ea') !== '1'"), 'applyIncomingShareUrl must guard legacy ea=1 when parsing enhancements');
+  assert.ok(appSrc.includes("'roi', 'splitfire'"), 'applyIncomingShareUrl must restore roi and splitfire analytics decks');
+
+  // 3. Light-Theme Arena HUD faction & wound-pool WCAG contrast rules
+  const arenaSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'arena.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
+  assert.ok(arenaSrc.includes('--fac-light:'), 'ui/arena.js must compute --fac-light for Light Mode HUD contrast');
+  assert.ok(cssSrc.includes('[data-theme="light"] .arena-hud-faction'), 'styles.css must apply --fac-light in Light Mode');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);
