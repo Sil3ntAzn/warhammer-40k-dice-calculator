@@ -9501,7 +9501,13 @@
     } else if (catBase && bgModels !== catBaseModels) {
       basePts = Math.max(1, Math.round(basePts * (bgModels / catBaseModels)));
     }
-    const baseSimOpts = { attacker: { ...atkOptsBase, models: bgModels }, defender: defOpts };
+    const baseActiveAbs = { ...((atkOptsBase && atkOptsBase.activeAbilities) || {}) };
+    for (const ab of getEnrichedUnitAbilities(baseBodyguard)) {
+      if (ab && (ab.fromLeader || ab.requiresAttachedLeader)) {
+        baseActiveAbs[ab.id] = false;
+      }
+    }
+    const baseSimOpts = { attacker: { ...atkOptsBase, models: bgModels, activeAbilities: baseActiveAbs }, defender: defOpts };
     if (combatDistance !== undefined) baseSimOpts.combatDistance = combatDistance;
 
     const baseSim = simulateCombat({
@@ -9543,15 +9549,15 @@
       const leaderPts = Math.max(1, Number(cand.unit.pts) || 50);
       const totalPts = basePts + leaderPts;
 
-      // Ensure bodyguard While-Led abilities & leader default-active abilities aren't stuck in disabledAbilities
-      const candDisabled = new Set(Array.isArray(atkOptsBase.disabledAbilities) ? atkOptsBase.disabledAbilities : []);
+      // Activate newly attached Leader abilities & Bodyguard "While Led" (requiresAttachedLeader) abilities via activeAbilities
+      const candActiveAbs = { ...((atkOptsBase && atkOptsBase.activeAbilities) || {}) };
       for (const ab of getEnrichedUnitAbilities(attached)) {
-        if (ab && (ab.fromLeader || ab.requiresAttachedLeader) && ab.defaultActive !== false) {
-          candDisabled.delete(ab.id);
+        if (ab && (ab.fromLeader || ab.requiresAttachedLeader)) {
+          candActiveAbs[ab.id] = ab.defaultActive !== false;
         }
       }
       const candSimOpts = {
-        attacker: { ...atkOptsBase, models: bgModels, disabledAbilities: [...candDisabled] },
+        attacker: { ...atkOptsBase, models: bgModels, activeAbilities: candActiveAbs },
         defender: defOpts
       };
       if (combatDistance !== undefined) candSimOpts.combatDistance = combatDistance;

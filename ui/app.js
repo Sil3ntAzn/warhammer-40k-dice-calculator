@@ -3131,6 +3131,19 @@
         if (srcItem && srcItem.leaderIds && srcItem.leaderIds.length) {
           attachAttackerLeader(srcItem.leaderIds[0] || null, srcItem.leaderIds[1] || null);
         }
+        if (srcItem && srcItem.options && Array.isArray(srcItem.options.enhancements) && srcItem.options.enhancements.length) {
+          state.options.attacker.enhancements = deepClone(srcItem.options.enhancements);
+        }
+        if (srcItem && srcItem.unit && Array.isArray(srcItem.unit.weapons) && state.attacker && Array.isArray(state.attacker.weapons)) {
+          const srcById = new Map(srcItem.unit.weapons.map((w) => [w.id, w]));
+          for (const w of state.attacker.weapons) {
+            const sw = srcById.get(w.id);
+            if (sw) {
+              w.active = Boolean(sw.active);
+              w.count = Math.max(0, Number(sw.count) || 0);
+            }
+          }
+        }
         recomputeAndRender(true);
         showToast(`⚔️ Loaded ${rankRow.label} into Unit A!`);
       });
@@ -9878,7 +9891,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '6.0.2',
+      appVersion: '6.0.3',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

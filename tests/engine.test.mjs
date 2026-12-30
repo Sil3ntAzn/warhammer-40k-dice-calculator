@@ -9122,9 +9122,69 @@ test('112. v6.0.2 Limit-Test Fixes: Battle Forge Poster usedDp Accuracy, Firing 
   // 4. v6.0.2 & monotonic SW cache parity
   const htmlSrc112 = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
   const swSrc112 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
-  assert.ok(appSrc112.includes("appVersion: '6.0.2'") && htmlSrc112.includes('ui/app.js?v=6.0.2'), 'App version & asset tags must bump to 6.0.2');
+  assert.ok(/appVersion:\s*'6\./.test(appSrc112) && /ui\/app\.js\?v=6\./.test(htmlSrc112), 'App version & asset tags must be 6.x');
   const mSw112 = swSrc112.match(/w40k-arena-hd2d-v(\d+)/);
   assert.ok(mSw112 && Number(mSw112[1]) >= 60002, 'sw.js CACHE_NAME must bump monotonically to v60002+');
+});
+
+test('113. v6.0.3 Deep-Dive Fixes: Leader Ranker activeAbilities While-Led Activation, Warlock Conclave & Servitor Retinue Leader Links, Sync Parity & Load A Enhancement/Wargear Fidelity', () => {
+  const LEGENDS113 = require('../data/datasheets-legends-11th.js').LEGENDS_DATASHEETS || [];
+  const fullCat113 = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS, ...LEGENDS113];
+  const catMap113 = new Map(fullCat113.map((u) => [u.id, u]));
+
+  // 1. Official Bodyguard Leader Links: Farseer & Eldrad -> Warlock Conclave; Enginseer -> Munitorum Servitors; Brotherhood Techmarine -> GK Servitors
+  const warlockConclave = fullCat113.find((u) => u.faction === 'Aeldari' && u.name === 'Warlock Conclave');
+  const munServ = fullCat113.find((u) => u.faction === 'Astra Militarum' && u.name === 'Munitorum Servitors');
+  const gkServ = fullCat113.find((u) => u.faction === 'Grey Knights' && u.name === 'Servitors');
+  assert.ok(warlockConclave && munServ && gkServ, 'Warlock Conclave & Servitor datasheets must exist');
+
+  const wcElig = ENGINE.getEligibleAttachmentsForBodyguard(CODEX, fullCat113, warlockConclave);
+  const wcNames = [...wcElig.leaders, ...wcElig.supports].map((x) => x.unit.name);
+  assert.ok(wcNames.includes('Farseer') && wcNames.includes('Eldrad Ulthran'), `Warlock Conclave must allow Farseer & Eldrad Ulthran, got: ${wcNames.join(', ')}`);
+
+  const msElig = ENGINE.getEligibleAttachmentsForBodyguard(CODEX, fullCat113, munServ);
+  assert.ok([...msElig.leaders, ...msElig.supports].some((x) => x.unit.name === 'Tech-Priest Enginseer'), 'Munitorum Servitors must allow Astra Militarum Tech-Priest Enginseer');
+
+  const gkElig = ENGINE.getEligibleAttachmentsForBodyguard(CODEX, fullCat113, gkServ);
+  assert.ok([...gkElig.leaders, ...gkElig.supports].some((x) => x.unit.name === 'Brotherhood Techmarine'), 'Grey Knights Servitors must allow Brotherhood Techmarine');
+
+  // 2. rankLeaderAndLoadoutOptions MUST activate While-Led (requiresAttachedLeader) via activeAbilities even when unattached UI had activeAbilities[id] === false!
+  const inter113 = catMap113.get('sm-intercessor-squad');
+  const rlFromUnattachedFalse = ENGINE.rankLeaderAndLoadoutOptions({
+    attacker: gkServ,
+    attackerOptions: { activeAbilities: { 'ds-mindlock': false } },
+    defender: inter113,
+    codex: CODEX,
+    catalog: fullCat113,
+    mode: 'shooting',
+    trials: 1200,
+    seed: 1131
+  });
+  const rlClean = ENGINE.rankLeaderAndLoadoutOptions({
+    attacker: gkServ,
+    attackerOptions: {},
+    defender: inter113,
+    codex: CODEX,
+    catalog: fullCat113,
+    mode: 'shooting',
+    trials: 1200,
+    seed: 1131
+  });
+  assert.ok(rlFromUnattachedFalse.bestLeader && rlFromUnattachedFalse.bestLeader.name === 'Brotherhood Techmarine', 'Brotherhood Techmarine must rank for GK Servitors');
+  assert.strictEqual(rlFromUnattachedFalse.bestLeader.meanDmg, rlClean.bestLeader.meanDmg, 'Unattached activeAbilities["ds-mindlock"]=false must NOT block While-Led Mindlock when evaluating candidate Leader!');
+  assert.ok(rlFromUnattachedFalse.bestLeader.dmgLift > 0.5, `Attaching Brotherhood Techmarine (+Mindlock +1 BS) must give substantial damage lift, got ${rlFromUnattachedFalse.bestLeader.dmgLift}`);
+
+  // 3. Mirror check in tools/sync_wahapedia.py, Load A Enhancement/Wargear copy in ui/app.js, and v6.0.3 / v60003+ parity
+  const syncSrc113 = fs.readFileSync(path.join(PROJECT_ROOT, 'tools', 'sync_wahapedia.py'), 'utf8');
+  assert.ok(syncSrc113.includes('"aeldari|farseer": ["Warlock Conclave"]') && syncSrc113.includes('"grey knights|brotherhoodtechmarine": ["Servitors"]'), 'sync_wahapedia.py must preserve curated Warlock Conclave & Servitor leader links');
+  const appSrc113 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(appSrc113.includes('state.options.attacker.enhancements = deepClone(srcItem.options.enhancements)'), 'Counters Load A must preserve Battle Forge unit Enhancements');
+  assert.ok(appSrc113.includes("appVersion: '6.0.3'"), 'Backup appVersion must bump to 6.0.3');
+  const htmlSrc113 = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  assert.ok(htmlSrc113.includes('ui/app.js?v=6.0.3'), 'index.html assets must bump to v6.0.3');
+  const swSrc113 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw113 = swSrc113.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw113 && Number(mSw113[1]) >= 60003, 'sw.js CACHE_NAME must bump monotonically to v60003+');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

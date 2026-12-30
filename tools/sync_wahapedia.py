@@ -6782,6 +6782,18 @@ def compile_leader_rules(cache_dir, factions_map, sources_map):
             "leadBuffs": lead_buffs_by_ds.get(lid, []),
             "abilities": all_abilities_by_ds.get(lid, [])[:6],
         }
+
+    # Curated official bodyguard attachment links omitted by Wahapedia's Datasheets_leader.csv
+    # (e.g. Warlock Conclave Protect While Led by Farseer; Legends Servitor Retinues Mindlock While Led)
+    curated_extra_can_lead = {
+        "aeldari|farseer": ["Warlock Conclave"],
+        "aeldari|eldradulthran": ["Warlock Conclave"],
+        "astra militarum|techpriestenginseer": ["Munitorum Servitors"],
+        "grey knights|brotherhoodtechmarine": ["Servitors"],
+    }
+    for lkey, extra_targets in curated_extra_can_lead.items():
+        if lkey in leaders_out:
+            leaders_out[lkey]["canLead"] = sorted(set(leaders_out[lkey].get("canLead") or []) | set(extra_targets))
     return leaders_out
 
 
