@@ -5798,6 +5798,13 @@ def compile_transports(cache_dir, factions_map, sources_map):
 
     if heavy_embark_names:
         transports["_heavyEmbark"] = sorted(heavy_embark_names)
+    if "t'au empire|manta" not in transports or (transports["t'au empire|manta"].get("cap") or 0) < 200:
+        transports["t'au empire|manta"] = {
+            "fd": 0,
+            "cap": 200,
+            "t": "This model has a transport capacity of 200 T'AU EMPIRE INFANTRY models (plus up to 4 DEVILFISH, HAMMERHEAD or SKY RAY models and 8 BATTLESUIT models).",
+            "req": ["INFANTRY"],
+        }
     return transports, fd_by_ds
 
 
@@ -6725,13 +6732,17 @@ def compile_leader_rules(cache_dir, factions_map, sources_map):
         all_abilities_by_ds[did].append(parsed)
 
         # Unit-wide combat buffs apply automatically to the Attached Unit in the Dice Engine!
+        is_unless_leading = bool(re.search(r"\b(?:unless|not|while\s+not)\s+(?:it\s+is\s+)?leading\s+a\s+unit", dlow))
         is_unit_wide = (
-            "leading a unit" in dlow
-            or "this unit's" in dlow
-            or "this unit’s" in dlow
-            or "this unit has" in dlow
-            or "models in this unit" in dlow
-            or "models in that unit" in dlow
+            not is_unless_leading
+            and (
+                "leading a unit" in dlow
+                or "this unit's" in dlow
+                or "this unit’s" in dlow
+                or "this unit has" in dlow
+                or "models in this unit" in dlow
+                or "models in that unit" in dlow
+            )
         )
         if is_unit_wide and (parsed["effect"] or "leading a unit" in dlow):
             lead_buffs_by_ds[did].append(parsed)
@@ -6762,6 +6773,143 @@ def compile_leader_rules(cache_dir, factions_map, sources_map):
             "abilities": all_abilities_by_ds.get(lid, [])[:6],
         }
     return leaders_out
+
+
+def apply_curated_unit_overrides(units):
+    """Apply curated 11th Ed unit ability fixes so 6-hourly Wahapedia syncs never regress hand-verified rules."""
+    leader_only_fnp = {
+        ("Deathshroud Terminators", "Silent Bodyguard"): 4,
+        ("Kastelan Robots", "Robotic Bodyguard"): 4,
+        ("Tyrant Guard", "Guardian Organism"): 5,
+        ("Court of the Archon", "Court of the Archon"): 4,
+        ("The Visarch", "Yvraine's Champion"): 4,
+    }
+    for u in (units or []):
+        un = u.get("name", "")
+        for ab in (u.get("abilities") or []):
+            an = ab.get("name", "")
+            if (un, an) in leader_only_fnp:
+                fv = leader_only_fnp[(un, an)]
+                ab["effect"] = {"grantLeaderFnp": fv}
+                ab["summary"] = f"Leader FNP {fv}+ (vs Precision)"
+            elif un == "Tech-Priest Dominus" and an == "Lord of the Machine Cult":
+                ab["effect"] = {"grantFnp": 5}
+                ab["summary"] = "FNP 5+ (4+ for Electro-Priests)"
+            elif un == "Maleceptor" and an == "Encephalic Diffusion (Aura, Psychic)":
+                ab.update({
+                    "role": "defender", "phase": "both", "category": "optional", "defaultActive": False,
+                    "optionalReason": 'Enemy ≤6"', "summary": "-1 Hit (or -1 Hit & -1 Wound vs Below Half)",
+                    "effect": {"defHitPenalty": -1},
+                    "choices": [
+                        {"id": "hit", "label": 'Enemy ≤6" (−1 Hit)', "summary": "-1 Hit", "effect": {"defHitPenalty": -1}},
+                        {"id": "below_half", "label": 'Enemy ≤6" & Below Half (−1 Hit & −1 Wound)', "summary": "-1 Hit, -1 Wound", "effect": {"defHitPenalty": -1, "minusOneToWound": True}},
+                    ],
+                })
+            elif un == "Vashtorr the Arkifane" and an == "Reorder Reality":
+                ab.update({
+                    "role": "defender", "phase": "both", "category": "optional", "defaultActive": False,
+                    "optionalReason": 'Enemy ≤18"', "summary": '-1 Hit (Enemy ≤18")', "effect": {"defHitPenalty": -1},
+                })
+            elif un == "Nurglings" and an == "Mischief Makers":
+                ab.update({
+                    "role": "defender", "phase": "fighting", "category": "optional", "defaultActive": False,
+                    "optionalReason": "Non-Titanic Melee", "summary": "-1 Hit (Melee)", "effect": {"defHitPenaltyMelee": -1},
+                })
+            elif un == "Broodlord" and an == "Hypnotic Gaze (Psychic)":
+                ab.update({
+                    "role": "defender", "phase": "fighting", "category": "optional", "defaultActive": False,
+                    "optionalReason": "Selected Enemy", "summary": "-1 Hit (Melee)", "effect": {"defHitPenaltyMelee": -1},
+                })
+            elif un == "Canoptek Macrocytes" and an == "Harassment Swarm (Aura)":
+                ab.update({
+                    "role": "defender", "phase": "both", "category": "optional", "defaultActive": False,
+                    "optionalReason": 'Non-Monster/Veh ≤3"', "summary": "-1 Hit", "effect": {"defHitPenalty": -1},
+                })
+            elif un == "The Blue Scribes" and an == "P'tarix's Sorcerous Syphon (Aura)":
+                ab.update({
+                    "role": "defender", "phase": "both", "category": "optional", "defaultActive": False,
+                    "optionalReason": 'Enemy ≤12"', "summary": "-1 Wound (vs Psychic)",
+                    "effect": {"minusOneToWound": True, "psychicOnly": True},
+                })
+            elif un == "Inquisitor Ostromandeus" and an == "Ward Against the Malefic Arts":
+                ab["effect"] = {"minusOneToWound": True, "defHitPenalty": -1, "psychicOnly": True}
+                ab["summary"] = "-1 Hit, -1 Wound (vs Psychic)"
+
+
+def apply_curated_enh_overrides(enhs):
+    """Apply curated 11th Ed Enhancement fixes (non-self transport/vehicle buffs & merged Stealth+LoneOp)."""
+    clear_enh = {"Sadistic Fulcrum", "Target Augury Web", "Stave of Kurnous", "Forge's Blessing", "Occulus Infernum"}
+    for e in (enhs or []):
+        en = e.get("name", "")
+        if en in clear_enh:
+            e["effect"] = {}
+            e["role"] = "both"
+            e["phase"] = "both"
+            e["summary"] = "Friendly Unit Buff (Reference)"
+        elif en == "Dreadherder":
+            e["effect"] = {"loneOperativeRange": 12}
+            e["role"] = "defender"
+            e["phase"] = "shooting"
+            e["summary"] = 'Lone Op 12" (Near Walker)'
+        elif en == "Shroud of the Hidden Blade":
+            e["effect"] = {"grantStealth": True, "loneOperativeRange": 12}
+            e["role"] = "defender"
+            e["phase"] = "shooting"
+            e["summary"] = 'Stealth, Lone Op 12"'
+        elif en == "Greyveil Hex":
+            e["effect"] = {"grantStealth": True, "loneOperativeRange": 18}
+            e["role"] = "defender"
+            e["phase"] = "shooting"
+            e["summary"] = 'Stealth, Lone Op 18"'
+
+
+def apply_curated_codex_overrides(codex_data):
+    """Apply curated 11th Ed Stratagem, Detachment Rule, and Leader Buff fixes inside codex_data."""
+    for d in (codex_data.get("DETACHMENTS") or []):
+        dname = d.get("name", "")
+        for st in (d.get("stratagems") or []):
+            sname = (st.get("name") or "").upper()
+            if dname == "Lords of Dread" and sname == "TITANIC DUEL":
+                st["combatEffect"] = {
+                    "hitReroll": "ones", "woundReroll": "ones",
+                    "targetKeyword": ["MONSTER", "VEHICLE"],
+                    "condEffects": [{"targetKeyword": ["TITANIC"], "hitReroll": "failed", "woundReroll": "failed"}],
+                }
+                st["combatRole"] = "attacker"
+                st["combatPhase"] = "both"
+                st["combatSummary"] = "RR1 Hit/Wound vs M/V (Full RR vs TITANIC)"
+            elif dname == "Hallowed Conclave" and sname == "UNENDING FIDELITY":
+                st["combatEffect"] = {"fightOnDeathOn": 4, "shootOnDeathOn": 4}
+                st["combatRole"] = "defender"
+                st["combatPhase"] = "both"
+                st["combatSummary"] = "Shoot/Fight on Death 4+"
+        for r in (d.get("rules") or []):
+            rname = r.get("name", "")
+            if dname == "Biosanctic Broodsurge" and rname == "Hypermorphic Fury":
+                r["combatEffect"] = {"grantAbilities": [{"id": "SUSTAINED HITS", "value": 1}]}
+                r["combatRole"] = "attacker"
+                r["combatPhase"] = "fighting"
+                r["combatSummary"] = "Melee: [SUSTAINED HITS 1]"
+                r["requiresCharge"] = True
+            elif dname == "Designation Force" and rname == "Designated Targets":
+                r["combatEffect"] = {"grantAbilities": [{"id": "IGNORES COVER"}]}
+                r["combatRole"] = "attacker"
+                r["combatPhase"] = "shooting"
+                r["combatSummary"] = "Ranged: [IGNORES COVER]"
+
+    leaders = codex_data.get("LEADERS") or {}
+    for r in (leaders.values() if isinstance(leaders, dict) else leaders):
+        if not isinstance(r, dict):
+            continue
+        rname = r.get("name") or r.get("leaderName") or ""
+        for b in (r.get("leadBuffs") or []):
+            bn = b.get("name", "")
+            if rname == "Tech-Priest Dominus" and bn == "Lord of the Machine Cult":
+                b["effect"] = {"grantFnp": 5}
+                b["summary"] = "FNP 5+ (4+ for Electro-Priests)"
+            elif rname == "The Visarch" and bn == "Yvraine's Champion":
+                b["effect"] = {"grantLeaderFnp": 4}
+                b["summary"] = "Leader FNP 4+ (vs Precision)"
 
 
 def main():
@@ -7356,6 +7504,8 @@ def main():
         legends_compiled.append(entry)
 
     legends_compiled.sort(key=lambda u: (u["faction"], u["name"]))
+    apply_curated_unit_overrides(compiled)
+    apply_curated_unit_overrides(legends_compiled)
 
     # Write compact UMD module `data/datasheets-roster-11th.js` (also updates live flagship pts!)
     roster_js = (
@@ -7467,6 +7617,7 @@ def main():
 
     # Compile official Wahapedia Matched Play detachment enhancements (excluding Boarding Actions)
     enh_compiled = compile_enhancements(load_csv(args.cache, "Enhancements.csv"), factions_map, enh_elig_by_waha, ba_det_ids)
+    apply_curated_enh_overrides(enh_compiled)
     enh_js = (
         "/**\n"
         f" * Warhammer 40,000 — Official 11th Edition Detachment Enhancements ({len(enh_compiled)} entries)\n"
@@ -7548,6 +7699,8 @@ def main():
         codex_data["GW_MFM_VERSION"] = prev_gw_live.get("version") or "v1.7"
         codex_data["PROGRESSIVE_COSTS"] = prev_codex_prog
         codex_data["ALLIED_COST_TIERS"] = prev_codex_allied
+
+    apply_curated_codex_overrides(codex_data)
 
     codex_js = (
         "/**\n"
