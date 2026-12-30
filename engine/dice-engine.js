@@ -9967,6 +9967,369 @@
     };
   }
 
+  // =========================================================================
+  // 24. v7.0.0 FIRE OVERWATCH TRAP & POST-OVERWATCH CHARGE SIMULATOR
+  // =========================================================================
+  function simulateOverwatchTrap(cfg) {
+    const c = cfg || {};
+    const charger = c.charger || null;
+    const overwatcher = c.overwatcher || null;
+    if (!charger || !overwatcher) {
+      throw new Error('simulateOverwatchTrap requires charger and overwatcher units');
+    }
+
+    const trials = Math.max(200, Math.min(10000, Number(c.trials) || 2500));
+    const rng = createRng(c.seed !== undefined ? c.seed : 70001);
+    const chargeEnabled = c.chargeEnabled !== false;
+    const chargeDistance = Math.max(2, Math.min(12, Number(c.chargeDistance) || 7));
+    const chargeReroll = Boolean(c.chargeReroll);
+    const combatDistance = Number(c.combatDistance) > 0 ? Number(c.combatDistance) : chargeDistance;
+    const owOutOfRange24 = combatDistance > 24;
+
+    const chgOpts = { ...(c.chargerOptions || {}) };
+    const owOpts = { ...(c.overwatcherOptions || {}) };
+    const chgStartModels = Math.max(1, Number(chgOpts.models !== undefined ? chgOpts.models : charger.models) || 1);
+    const owStartModels = Math.max(1, Number(owOpts.models !== undefined ? owOpts.models : overwatcher.models) || 1);
+
+    const effChgDef = computeEffectiveDefender(charger, 'shooting', { ...chgOpts, models: chgStartModels });
+    const chgTotalStartModels = effChgDef.models + (effChgDef.leaderModels || 0);
+    const chgMaxHp = Math.max(1, ((effChgDef.models - 1) * effChgDef.W + effChgDef.woundedFirstModelHp) + (effChgDef.leaderTotalHp || 0));
+
+    const effOwDefFight = computeEffectiveDefender(overwatcher, 'fighting', { ...owOpts, models: owStartModels });
+    const owTotalStartModels = effOwDefFight.models + (effOwDefFight.leaderModels || 0);
+    const owMaxHp = Math.max(1, ((effOwDefFight.models - 1) * effOwDefFight.W + effOwDefFight.woundedFirstModelHp) + (effOwDefFight.leaderTotalHp || 0));
+
+    const coreOwMin = Number(getActiveCoreRuleOverrides().overwatchHitOn) === 5 ? 5 : 6;
+    const unitOwMin = getActiveUnitOverwatchThreshold(overwatcher, owOpts, true);
+    const overwatchHitOn = Math.min(coreOwMin, unitOwMin);
+    const owShootWeapons = owOutOfRange24 ? [] : getActiveWeaponsForPhase(overwatcher, 'shooting');
+    const hasTorrent = owShootWeapons.some((w) => (w.abilities || []).some((a) => a && a.id === 'TORRENT'));
+    const owBlockedByBattleShock = Boolean(owOpts.battleShocked);
+
+    const owOptionsWrap = {
+      overwatchMode: true,
+      combatDistance,
+      attacker: { ...owOpts, models: owStartModels, overwatchMode: true, withinHalfRange: combatDistance <= 12 },
+      defender: { ...chgOpts, models: chgStartModels }
+    };
+    const owEffList = owBlockedByBattleShock
+      ? []
+      : owShootWeapons.map((w) => computeEffectiveWeapon(w, overwatcher, charger, 'shooting', chgTotalStartModels, owOptionsWrap));
+
+    // Precompute surviving charger melee weapons for every (bodyModels, leaderAlive) combination
+    const chgFightWeapons = getActiveWeaponsForPhase(charger, 'fighting');
+    const fightCache = new Map();
+    const chgFightOptsBase = {
+      attacker: { ...chgOpts, charged: true },
+      defender: { ...owOpts, models: owStartModels }
+    };
+    const getSurvivingMeleeEffList = (aliveBody, aliveLeader) => {
+      const key = `${aliveBody}:${aliveLeader > 0 ? 1 : 0}`;
+      if (fightCache.has(key)) return fightCache.get(key);
+      const list = [];
+      for (const w of chgFightWeapons) {
+        let cnt = 0;
+        if (w.isLeaderWeapon) {
+          cnt = aliveLeader > 0 ? Number(w.count) || 1 : 0;
+        } else {
+          cnt = aliveBody > 0 ? scaleWeaponCountForSurvivors(w, chgStartModels, aliveBody) : 0;
+        }
+        if (cnt <= 0) continue;
+        list.push(computeEffectiveWeapon({ ...w, count: cnt }, charger, overwatcher, 'fighting', owTotalStartModels, chgFightOptsBase));
+      }
+      fightCache.set(key, list);
+      return list;
+    };
+
+    const chgTsOn = hasStratFlag(chgOpts, 'useTankShock', 'useTankShock', charger);
+    const chgChargeMws = getActiveChargeMortalAbilities(charger, chgOpts);
+
+    // Baseline melee output if charger arrives completely untouched
+    const baseFightList = getSurvivingMeleeEffList(effChgDef.models, effChgDef.leaderModels || 0);
+    let sumBaseMeleeDmg = 0;
+    let baseWipeCount = 0;
+    const baseTrials = Math.min(800, trials);
+    for (let t = 0; t < baseTrials; t++) {
+      const st = createUnitCombatState(effOwDefFight);
+      let d = 0;
+      const cp = { atkUsed: false, defUsed: false };
+      if (chgTsOn && (st.survivingModels + st.leaderModels) > 0) {
+        const tsDice = Math.max(1, Number(charger.stats && charger.stats.T) || 8);
+        let mw = 0;
+        for (let g = 0; g < tsDice; g++) if (rollD(6, rng) >= 5) mw++;
+        mw = Math.min(6, mw);
+        if (mw > 0) d += applyMortalWoundsToState(mw, st, effOwDefFight, rng, false).totalDamageApplied;
+      }
+      if (chgChargeMws.length && (st.survivingModels + st.leaderModels) > 0) {
+        const fullSelf = { survivingModels: effChgDef.models, leaderModels: effChgDef.leaderModels || 0, woundedModelHp: effChgDef.W, maxW: effChgDef.W };
+        for (let ci = 0; ci < chgChargeMws.length; ci++) {
+          if ((st.survivingModels + st.leaderModels) <= 0) break;
+          const cm = rollSingleChargeMortalSpec(chgChargeMws[ci].spec, charger, fullSelf, rng);
+          if (cm.mw > 0) d += applyMortalWoundsToState(cm.mw, st, effOwDefFight, rng, false).totalDamageApplied;
+        }
+      }
+      for (let i = 0; i < baseFightList.length; i++) {
+        if ((st.survivingModels + st.leaderModels) <= 0) break;
+        d += resolveWeaponInstance(baseFightList[i], st, rng, false, cp).damageDealt;
+      }
+      sumBaseMeleeDmg += Math.min(owMaxHp, d);
+      if ((st.survivingModels + st.leaderModels) <= 0) baseWipeCount++;
+    }
+    const baseMeleeMeanDmg = sumBaseMeleeDmg / baseTrials;
+    const baseTargetWipeProb = baseWipeCount / baseTrials;
+
+    // Main Overwatch Trap Monte Carlo Loop
+    let sumOwDmg = 0;
+    let sumOwSlain = 0;
+    let owWipeCount = 0;
+    let chargeOkCount = 0;
+    let connectedCount = 0;
+    let sumPostDmg = 0;
+    let sumPostSlain = 0;
+    let postWipeCount = 0;
+
+    for (let t = 0; t < trials; t++) {
+      // Stage 1: Fire Overwatch
+      const cState = createUnitCombatState(effChgDef);
+      let owDmg = 0;
+      let owSlain = 0;
+      const cpOw = { atkUsed: false, defUsed: false };
+      for (let i = 0; i < owEffList.length; i++) {
+        if ((cState.survivingModels + cState.leaderModels) <= 0) break;
+        const r = resolveWeaponInstance(owEffList[i], cState, rng, false, cpOw);
+        owDmg += r.damageDealt;
+        owSlain += r.modelsSlain;
+      }
+      sumOwDmg += Math.min(chgMaxHp, owDmg);
+      sumOwSlain += Math.min(chgTotalStartModels, owSlain);
+
+      const aliveAfterOw = cState.survivingModels + cState.leaderModels;
+      if (aliveAfterOw <= 0) {
+        owWipeCount++;
+        continue;
+      }
+
+      // Stage 2: Charge Roll
+      let madeCharge = true;
+      if (chargeEnabled) {
+        let roll = rollD(6, rng) + rollD(6, rng);
+        if (roll < chargeDistance && chargeReroll) {
+          roll = rollD(6, rng) + rollD(6, rng);
+        }
+        madeCharge = roll >= chargeDistance;
+      }
+      if (!madeCharge) continue;
+      chargeOkCount++;
+      connectedCount++;
+
+      // Stage 3: Surviving Charger Melee Follow-Up
+      const tState = createUnitCombatState(effOwDefFight);
+      let mDmg = 0;
+      let mSlain = 0;
+      const cpM = { atkUsed: false, defUsed: false };
+      if (chgTsOn && (tState.survivingModels + tState.leaderModels) > 0) {
+        const tsDice = Math.max(1, Number(charger.stats && charger.stats.T) || 8);
+        let mw = 0;
+        for (let g = 0; g < tsDice; g++) if (rollD(6, rng) >= 5) mw++;
+        mw = Math.min(6, mw);
+        if (mw > 0) {
+          const r = applyMortalWoundsToState(mw, tState, effOwDefFight, rng, false);
+          mDmg += r.totalDamageApplied;
+          mSlain += r.modelsSlainNow;
+        }
+      }
+      if (chgChargeMws.length && (tState.survivingModels + tState.leaderModels) > 0) {
+        for (let ci = 0; ci < chgChargeMws.length; ci++) {
+          if ((tState.survivingModels + tState.leaderModels) <= 0) break;
+          const cm = rollSingleChargeMortalSpec(chgChargeMws[ci].spec, charger, cState, rng);
+          if (cm.mw > 0) {
+            const r = applyMortalWoundsToState(cm.mw, tState, effOwDefFight, rng, false);
+            mDmg += r.totalDamageApplied;
+            mSlain += r.modelsSlainNow;
+          }
+        }
+      }
+      const survList = getSurvivingMeleeEffList(cState.survivingModels, cState.leaderModels);
+      for (let i = 0; i < survList.length; i++) {
+        if ((tState.survivingModels + tState.leaderModels) <= 0) break;
+        const r = resolveWeaponInstance(survList[i], tState, rng, false, cpM);
+        mDmg += r.damageDealt;
+        mSlain += r.modelsSlain;
+      }
+      sumPostDmg += Math.min(owMaxHp, mDmg);
+      sumPostSlain += Math.min(owTotalStartModels, mSlain);
+      if ((tState.survivingModels + tState.leaderModels) <= 0) postWipeCount++;
+    }
+
+    const owMeanDmg = sumOwDmg / trials;
+    const owMeanSlain = sumOwSlain / trials;
+    const owWipeProb = owWipeCount / trials;
+    const chargerSurvivalProb = 1 - owWipeProb;
+    const chargerSurvivingModels = Math.max(0, chgTotalStartModels - owMeanSlain);
+    const chargeAndSurviveProb = connectedCount / trials;
+    const postOwMeleeMeanDmg = sumPostDmg / trials;
+    const postOwMeleeMeanDmgWhenConnected = connectedCount > 0 ? sumPostDmg / connectedCount : 0;
+    const postOwMeleeMeanSlain = sumPostSlain / trials;
+    const postOwTargetWipeProb = postWipeCount / trials;
+    const postOwTargetWipeWhenConnected = connectedCount > 0 ? postWipeCount / connectedCount : 0;
+    const meleeDmgLostPct = baseMeleeMeanDmg > 0.05
+      ? Math.max(0, Math.min(100, ((baseMeleeMeanDmg - postOwMeleeMeanDmgWhenConnected) / baseMeleeMeanDmg) * 100))
+      : 0;
+
+    let verdict = '✅ Safe to Charge';
+    if (owBlockedByBattleShock) verdict = '✅ Overwatch Blocked (Enemy Battle-shocked)';
+    else if (owOutOfRange24) verdict = '✅ Out of 24" Overwatch Range';
+    else if (owWipeProb >= 0.45 || owMeanSlain >= chgTotalStartModels * 0.55) verdict = '☠️ Lethal Overwatch Trap';
+    else if (owMeanSlain >= chgTotalStartModels * 0.25 || owMeanDmg >= chgMaxHp * 0.30) verdict = '⚠️ Dangerous Overwatch';
+    else if (owMeanDmg >= chgMaxHp * 0.12) verdict = '🟡 Moderate Chip Risk';
+
+    return {
+      trials,
+      chargerName: charger.name,
+      overwatcherName: overwatcher.name,
+      chargerStartModels: chgTotalStartModels,
+      chargerMaxHp: chgMaxHp,
+      overwatcherStartModels: owTotalStartModels,
+      overwatcherMaxHp: owMaxHp,
+      overwatchHitOn,
+      hasTorrent,
+      owBlockedByBattleShock,
+      owOutOfRange24,
+      combatDistance,
+      chargeEnabled,
+      chargeDistance,
+      chargeReroll,
+      owMeanDmg,
+      owMeanSlain,
+      owWipeProb,
+      chargerSurvivalProb,
+      chargerSurvivingModels,
+      chargeSuccessProb: (trials - owWipeCount) > 0 ? chargeOkCount / (trials - owWipeCount) : 0,
+      chargeAndSurviveProb,
+      postOwMeleeMeanDmg,
+      postOwMeleeMeanDmgWhenConnected,
+      postOwMeleeMeanSlain,
+      postOwTargetWipeProb,
+      postOwTargetWipeWhenConnected,
+      baseMeleeMeanDmg,
+      baseTargetWipeProb,
+      meleeDmgLostPct,
+      verdict
+    };
+  }
+
+  // =========================================================================
+  // 25. v7.0.0 2D TOUGHNESS × SAVE KILL-PROFILE HEATMAP
+  // =========================================================================
+  function computeKillProfileHeatmap(cfg) {
+    const c = cfg || {};
+    const attacker = c.attacker || null;
+    if (!attacker) {
+      return { mode: c.mode || 'shooting', toughnessList: [], saveProfiles: [], rows: [], maxDmg: 0, bestCell: null, worstCell: null, sweetSpotSummary: '' };
+    }
+    const mode = (c.mode === 'fighting' || c.mode === 'both') ? c.mode : 'shooting';
+    const atkOpts = { ...(c.attackerOptions || {}) };
+    const combatDistance = Number(c.combatDistance) > 0 ? Number(c.combatDistance) : undefined;
+    const defCover = Boolean(c.defenderCover);
+    const defAoc = Boolean(c.defenderAoc);
+    const toughnessList = Array.isArray(c.toughnessList) && c.toughnessList.length
+      ? c.toughnessList
+      : [3, 4, 5, 6, 7, 8, 9, 10, 12, 14];
+    const saveProfiles = Array.isArray(c.saveProfiles) && c.saveProfiles.length
+      ? c.saveProfiles
+      : [
+          { id: 'sv6', label: '6+', Sv: 6, Inv: null, W: 1, models: 20, forceVehicle: false },
+          { id: 'sv5', label: '5+', Sv: 5, Inv: null, W: 1, models: 10, forceVehicle: false },
+          { id: 'sv4', label: '4+', Sv: 4, Inv: null, W: 2, models: 10, forceVehicle: false },
+          { id: 'sv3', label: '3+', Sv: 3, Inv: null, W: 2, models: 10, forceVehicle: false },
+          { id: 'sv2', label: '2+', Sv: 2, Inv: null, W: 3, models: 5, forceVehicle: false },
+          { id: 'sv2i4', label: '2+/4++', Sv: 2, Inv: 4, W: 3, models: 5, forceVehicle: false },
+          { id: 'sv3i5v', label: '3+/5++ Veh', Sv: 3, Inv: 5, W: 12, models: 1, forceVehicle: true }
+        ];
+
+    const shootWpns = (mode === 'shooting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'shooting') : [];
+    const fightWpns = (mode === 'fighting' || mode === 'both') ? getActiveWeaponsForPhase(attacker, 'fighting') : [];
+
+    const rows = [];
+    let maxDmg = 0;
+    let minDmg = Infinity;
+    let bestCell = null;
+    let worstCell = null;
+
+    for (const T of toughnessList) {
+      const cells = [];
+      for (const sp of saveProfiles) {
+        const isVeh = Boolean(sp.forceVehicle || T >= 9);
+        const synDef = {
+          id: `hm-t${T}-${sp.id}`,
+          name: `T${T} ${sp.label}`,
+          faction: 'Neutral',
+          pts: 100,
+          models: isVeh ? 1 : (sp.models || 5),
+          keywords: isVeh ? ['VEHICLE'] : ['INFANTRY'],
+          stats: { M: 6, T, Sv: sp.Sv, Inv: sp.Inv || null, W: isVeh ? 12 : (sp.W || 2), Ld: 7, OC: 1 },
+          abilities: [],
+          weapons: []
+        };
+        const optsWrap = {
+          attacker: { ...atkOpts, charged: mode !== 'shooting' ? (atkOpts.charged !== false) : Boolean(atkOpts.charged) },
+          defender: { models: synDef.models, inCover: defCover, armorOfContempt: defAoc }
+        };
+        if (combatDistance !== undefined) optsWrap.combatDistance = combatDistance;
+
+        let dmg = 0;
+        for (const w of shootWpns) {
+          const ew = computeEffectiveWeapon(w, attacker, synDef, 'shooting', synDef.models, optsWrap);
+          dmg += Number(ew && ew.analytical && ew.analytical.rawDamage) || 0;
+        }
+        for (const w of fightWpns) {
+          const ew = computeEffectiveWeapon(w, attacker, synDef, 'fighting', synDef.models, optsWrap);
+          dmg += Number(ew && ew.analytical && ew.analytical.rawDamage) || 0;
+        }
+        const cell = {
+          T,
+          saveId: sp.id,
+          saveLabel: sp.label,
+          isVehicle: isVeh,
+          meanDmg: dmg,
+          heatRatio: 0,
+          tier: 'low'
+        };
+        if (dmg > maxDmg) { maxDmg = dmg; bestCell = cell; }
+        if (dmg < minDmg) { minDmg = dmg; worstCell = cell; }
+        cells.push(cell);
+      }
+      rows.push({ T, isVehicleBand: T >= 9, cells });
+    }
+
+    const denom = Math.max(0.01, maxDmg);
+    for (const row of rows) {
+      for (const cell of row.cells) {
+        cell.heatRatio = Math.max(0, Math.min(1, cell.meanDmg / denom));
+        cell.tier = cell.heatRatio >= 0.65 ? 'high' : (cell.heatRatio >= 0.30 ? 'med' : 'low');
+      }
+    }
+
+    const sweetSpotSummary = bestCell && maxDmg > 0
+      ? `Peak Output: ${bestCell.meanDmg.toFixed(1)} raw dmg vs T${bestCell.T} ${bestCell.saveLabel} · Toughest Wall: ${worstCell.meanDmg.toFixed(1)} vs T${worstCell.T} ${worstCell.saveLabel}`
+      : 'No active weapons in this phase.';
+
+    return {
+      mode,
+      attackerName: attacker.name,
+      defenderCover: defCover,
+      defenderAoc: defAoc,
+      toughnessList,
+      saveProfiles,
+      rows,
+      maxDmg,
+      minDmg: Number.isFinite(minDmg) ? minDmg : 0,
+      bestCell,
+      worstCell,
+      sweetSpotSummary
+    };
+  }
+
   return {
     DEFAULT_CORE_RULE_OVERRIDES,
     getActiveCoreRuleOverrides,
@@ -10027,6 +10390,8 @@
     rankArmyCounters,
     rankLeaderAndLoadoutOptions,
     simulatePopTheTransport,
+    simulateOverwatchTrap,
+    computeKillProfileHeatmap,
     rollLiveTimeline,
     scaleWeaponCountForSurvivors,
     allocateWeaponsForSurvivors,

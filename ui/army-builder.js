@@ -183,6 +183,97 @@
     };
   }
 
+  // v7.0.0 Battle Forge Owned vs Buy-List & Battle-Ready +10 VP Hobby Planner
+  function computeArmyHobbyPlan(army, catMap, codex, pricesApi) {
+    const map = (catMap && typeof catMap.get === 'function') ? catMap : new Map(Object.entries(catMap || {}));
+    const entries = Array.isArray(army && army.entries) ? army.entries : [];
+    const paint = computeArmyPaintProgress(army, map, codex);
+    const P = pricesApi || (typeof window !== 'undefined' ? window.W40K_PRICES : null);
+
+    let ownedCount = 0;
+    let toBuyCount = 0;
+    let totalBestUsd = 0;
+    let totalMsrpUsd = 0;
+    let remainingBestUsd = 0;
+    let remainingMsrpUsd = 0;
+    let remainingSavingsUsd = 0;
+    let totalBoxesToBuy = 0;
+
+    const items = [];
+    for (const e of entries) {
+      const u = map.get(e.unitId);
+      if (!u) continue;
+      const stage = getPaintStage(e.paintStatus);
+      // Infer owned=true automatically if user already built/primed/painted it unless explicitly marked unowned
+      const owned = e.owned !== undefined ? Boolean(e.owned) : (stage.id !== 'unbuilt');
+      const models = Math.max(1, Number(e.models) || Number(u.models) || 1);
+      const pr = (P && typeof P.getUnitPrice === 'function') ? P.getUnitPrice(u, models) : null;
+      const boxes = pr ? Math.max(1, Number(pr.boxes) || 1) : 1;
+      const bestUsd = pr ? Math.max(0, Number(pr.totalPrice) || 0) : 0;
+      const msrpUsd = pr ? Math.max(0, Number(pr.totalMsrp) || 0) : 0;
+      const savingsUsd = Math.max(0, msrpUsd - bestUsd);
+
+      totalBestUsd += bestUsd;
+      totalMsrpUsd += msrpUsd;
+      if (owned) {
+        ownedCount++;
+      } else {
+        toBuyCount++;
+        remainingBestUsd += bestUsd;
+        remainingMsrpUsd += msrpUsd;
+        remainingSavingsUsd += savingsUsd;
+        totalBoxesToBuy += boxes;
+      }
+
+      items.push({
+        entryId: e.entryId,
+        unitId: u.id,
+        name: u.name,
+        models,
+        owned,
+        paintStage: stage,
+        boxes,
+        boxName: (pr && pr.boxName) || u.name,
+        bestUsd,
+        msrpUsd,
+        savingsUsd,
+        pctOff: pr ? (Number(pr.pctOff) || 0) : 0,
+        buyUrl: (pr && pr.url) || ((P && typeof P.getSearchUrl === 'function') ? P.getSearchUrl(u.name) : '')
+      });
+    }
+
+    return {
+      paint,
+      items,
+      totalUnits: items.length,
+      ownedCount,
+      toBuyCount,
+      totalBoxesToBuy,
+      totalBestUsd: Math.round(totalBestUsd * 100) / 100,
+      totalMsrpUsd: Math.round(totalMsrpUsd * 100) / 100,
+      remainingBestUsd: Math.round(remainingBestUsd * 100) / 100,
+      remainingMsrpUsd: Math.round(remainingMsrpUsd * 100) / 100,
+      remainingSavingsUsd: Math.round(remainingSavingsUsd * 100) / 100
+    };
+  }
+
+  function formatHobbyChecklistText(army, plan) {
+    const p = plan || { items: [], paint: { pctUnits: 0, readyModels: 0, totalModels: 0 } };
+    const fmtUsd = (n) => `$${(Number(n) || 0).toFixed(2)}`;
+    const lines = [
+      `🛒 Warhammer 40K Hobby & Buy Checklist — ${(army && army.name) || 'My Army'}`,
+      `🎨 Battle Ready (+10 VP): ${p.paint.pctUnits}% (${p.paint.readyModels}/${p.paint.totalModels} models)`,
+      `📦 Owned: ${p.ownedCount}/${p.totalUnits} units · Remaining Buy Cost: ${fmtUsd(p.remainingBestUsd)} (MSRP ${fmtUsd(p.remainingMsrpUsd)} · Save ${fmtUsd(p.remainingSavingsUsd)})`,
+      '',
+      '--- STILL TO BUY ---',
+      ...p.items.filter((i) => !i.owned).map((i) => `[ ] ${i.models}× ${i.name} (${i.boxes} box${i.boxes === 1 ? '' : 'es'} · ${i.bestUsd > 0 ? fmtUsd(i.bestUsd) : 'Price N/A'})`),
+      '',
+      '--- OWNED / PAINTING QUEUE ---',
+      ...p.items.filter((i) => i.owned).map((i) => `[${i.paintStage.id === 'battle-ready' ? 'x' : ' '}] ${i.models}× ${i.name} — ${i.paintStage.label}`)
+    ];
+    return lines.join('\n');
+  }
+
   // Official 11th Ed Crusade Narrative Ranks, Presets & Order-of-Battle Summary
   const CRUSADE_RANKS = [
     { id: 'battle-ready', label: 'Battle-ready', minXp: 0, maxHonours: 0, icon: '🔰' },
@@ -3191,6 +3282,7 @@
       this.briefingOpen = false;
       this.matchupOpen = false;
       this.gtDiffOpen = false;
+      this.hobbyOpen = false;
       this.gtDiffListId = '';
       this.matchupEnemyKey = '';
       this.matchupMode = 'both';
@@ -3833,7 +3925,7 @@
           } else {
             this.auditOpen = !this.auditOpen;
           }
-          if (this.auditOpen) { this.briefingOpen = false; this.matchupOpen = false; this.gtDiffOpen = false; this.teamPairOpen = false; }
+          if (this.auditOpen) { this.briefingOpen = false; this.matchupOpen = false; this.gtDiffOpen = false; this.teamPairOpen = false; this.hobbyOpen = false; }
           this.render();
           if (this.auditOpen) this._scrollToDrawerPanel('audit');
           return;
@@ -3849,7 +3941,7 @@
           } else {
             this.briefingOpen = !this.briefingOpen;
           }
-          if (this.briefingOpen) { this.auditOpen = false; this.matchupOpen = false; this.gtDiffOpen = false; this.teamPairOpen = false; }
+          if (this.briefingOpen) { this.auditOpen = false; this.matchupOpen = false; this.gtDiffOpen = false; this.teamPairOpen = false; this.hobbyOpen = false; }
           this.render();
           if (this.briefingOpen) this._scrollToDrawerPanel('briefing');
           return;
@@ -3862,11 +3954,63 @@
             this.teamPairOpen = !this.teamPairOpen;
           }
           if (this.teamPairOpen) {
-            this.auditOpen = false; this.briefingOpen = false; this.matchupOpen = false; this.gtDiffOpen = false;
+            this.auditOpen = false; this.briefingOpen = false; this.matchupOpen = false; this.gtDiffOpen = false; this.hobbyOpen = false;
             this._ensureTeamPairSlots();
           }
           this.render();
           if (this.teamPairOpen) this._scrollToDrawerPanel('teampair');
+          return;
+        }
+        if (e.target.closest('#btnBfHobbyPlan')) {
+          if (!army.entries.length) {
+            this.onToast('Add at least one unit to open your Owned / Buy-List & Battle-Ready Hobby Planner.');
+            return;
+          }
+          if (this.subTab !== 'roster') {
+            this.subTab = 'roster';
+            this.hobbyOpen = true;
+          } else {
+            this.hobbyOpen = !this.hobbyOpen;
+          }
+          if (this.hobbyOpen) { this.auditOpen = false; this.briefingOpen = false; this.matchupOpen = false; this.gtDiffOpen = false; this.teamPairOpen = false; }
+          this.render();
+          if (this.hobbyOpen) this._scrollToDrawerPanel('hobby');
+          return;
+        }
+        const ownBtn = e.target.closest('[data-bf-toggle-owned]');
+        if (ownBtn) {
+          const eid = ownBtn.dataset.bfToggleOwned;
+          const entry = army.entries.find((x) => x.entryId === eid);
+          if (entry) {
+            const curOwned = entry.owned !== undefined ? Boolean(entry.owned) : (getPaintStage(entry.paintStatus).id !== 'unbuilt');
+            entry.owned = !curOwned;
+            this._saveArmies();
+            this.render();
+          }
+          return;
+        }
+        const hobbyPaintBtn = e.target.closest('[data-bf-hobby-paint]');
+        if (hobbyPaintBtn) {
+          const eid = hobbyPaintBtn.dataset.bfHobbyPaint;
+          const entry = army.entries.find((x) => x.entryId === eid);
+          if (entry) {
+            entry.paintStatus = nextPaintStageId(entry.paintStatus);
+            if (entry.paintStatus !== 'unbuilt') entry.owned = true;
+            this._saveArmies();
+            this.render();
+          }
+          return;
+        }
+        if (e.target.closest('#btnBfHobbyMarkAllOwned')) {
+          army.entries.forEach((en) => { en.owned = true; });
+          this._saveArmies();
+          this.render();
+          this.onToast('✅ Marked all units in this army as Owned!');
+          return;
+        }
+        if (e.target.closest('#btnBfHobbyCopyList')) {
+          const plan = computeArmyHobbyPlan(army, catMap, this.CODEX);
+          this._copyTextSafe(formatHobbyChecklistText(army, plan), '📋 Copied Buy-List & Battle-Ready Painting Checklist!');
           return;
         }
         const closeP = e.target.closest('[data-bf-close-panel]');
@@ -3877,6 +4021,7 @@
           else if (which === 'matchup') this.matchupOpen = false;
           else if (which === 'gtdiff') this.gtDiffOpen = false;
           else if (which === 'teampair') this.teamPairOpen = false;
+          else if (which === 'hobby') this.hobbyOpen = false;
           this.render();
           return;
         }
@@ -4054,7 +4199,7 @@
           } else {
             this.matchupOpen = !this.matchupOpen;
           }
-          if (this.matchupOpen) { this.auditOpen = false; this.briefingOpen = false; this.gtDiffOpen = false; this.teamPairOpen = false; }
+          if (this.matchupOpen) { this.auditOpen = false; this.briefingOpen = false; this.gtDiffOpen = false; this.teamPairOpen = false; this.hobbyOpen = false; }
           this.render();
           if (this.matchupOpen) this._scrollToDrawerPanel('matchup');
           return;
@@ -4066,7 +4211,7 @@
           } else {
             this.gtDiffOpen = !this.gtDiffOpen;
           }
-          if (this.gtDiffOpen) { this.auditOpen = false; this.briefingOpen = false; this.matchupOpen = false; this.teamPairOpen = false; }
+          if (this.gtDiffOpen) { this.auditOpen = false; this.briefingOpen = false; this.matchupOpen = false; this.teamPairOpen = false; this.hobbyOpen = false; }
           this.render();
           if (this.gtDiffOpen) this._scrollToDrawerPanel('gtdiff');
           return;
@@ -7233,6 +7378,7 @@
                   ${this.matchupOpen ? this._renderMatchupMatrixHTML(army) : ''}
                   ${this.gtDiffOpen ? this._renderGtDiffHTML(army, validation) : ''}
                   ${this.teamPairOpen ? this._renderTeamPairingHTML() : ''}
+                  ${this.hobbyOpen ? this._renderHobbyPlannerHTML(army) : ''}
                   <div class="bf-roster-scroll">
                     ${this._renderRosterPaneHTML(army, validation)}
                   </div>
@@ -7263,6 +7409,7 @@
                 <button type="button" id="btnBfTeamPair" class="btn btn-sm ${this.teamPairOpen ? 'btn-primary' : ''}" title="WTC 5-Player &amp; 8-Player Team Event Pairing Matrix with Exact Optimal Assignment &amp; Defender/Attacker Advisor">🤝 Team Pairings</button>
                 <button type="button" id="btnBfGtDiff" class="btn btn-sm ${this.gtDiffOpen ? 'btn-primary' : ''}" title="Compare your roster side-by-side against any of the 226 Top-Finish GT Lists (Shared Core, Tech Picks &amp; Cost Gap)">🏆 vs GT List</button>
                 <button type="button" id="btnBfBriefing" class="btn btn-sm ${this.briefingOpen ? 'btn-primary' : ''}" title="Generate a Pre-Game Opponent Briefing &amp; Gotcha Card (Fights First, Lone Op, Infiltrators, Scouts, Overwatch &amp; Threat Ranges)">🤝 Briefing</button>
+                <button type="button" id="btnBfHobbyPlan" class="btn btn-sm ${this.hobbyOpen ? 'btn-primary' : ''}" title="Track Owned Kits vs Remaining ThriftHammer Buy-List &amp; Battle-Ready +10 VP Painting Progress">🛒 Hobby &amp; Buy List</button>
                 <button type="button" id="btnBfCrusadeToggle" class="btn btn-sm ${army.crusadeMode ? 'btn-primary' : ''}" title="Toggle Narrative Crusade Campaign Tracking (XP, Rank, Battle Honours, Battle Scars, Supply Limit &amp; Requisition Points)">📖 Crusade</button>
                 <button type="button" id="btnBfPrintCards" class="btn btn-sm" title="Preview &amp; print cut-out 11th Edition Unit Datasheet Cards (2×2 grid with HD-2D sprites, stats &amp; custom wargear)">🃏 Datasheet Cards</button>
                 <button type="button" id="btnBfPosterPng" class="btn btn-sm" title="Generate a 1080×1350 HD-2D Army Showcase Poster PNG with unit sprites, role breakdown &amp; scannable QR code">🖼️ Poster PNG</button>
@@ -7572,6 +7719,100 @@
       } else {
         fallback();
       }
+    }
+
+    _renderHobbyPlannerHTML(army) {
+      const catMap = this._getCatalogMap();
+      const plan = computeArmyHobbyPlan(army, catMap, this.CODEX);
+      const P = (typeof window !== 'undefined' && window.W40K_PRICES) ? window.W40K_PRICES : null;
+      const fmtUsd = (n) => (P && P.formatUsd ? P.formatUsd(n) : `$${(Number(n) || 0).toFixed(2)}`);
+      const pct = plan.paint.pctUnits || 0;
+      const r = 28;
+      const circ = 2 * Math.PI * r;
+      const dashOff = circ * (1 - pct / 100);
+
+      return `
+        <div class="bf-audit-panel bf-hobby-panel">
+          <div class="bf-audit-head">
+            <div>
+              <strong>🛒 Owned vs Buy-List &amp; Battle-Ready (+10 VP) Hobby Planner</strong>
+              <span class="bf-audit-sub">Check off kits you already own to track remaining ThriftHammer shopping cost &amp; tournament paint readiness.</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" id="btnBfHobbyMarkAllOwned" class="btn btn-xs">✅ All Owned</button>
+              <button type="button" id="btnBfHobbyCopyList" class="btn btn-xs btn-primary">📋 Copy List</button>
+              <button type="button" class="btn btn-xs" data-bf-close-panel="hobby" aria-label="Close Hobby Planner">✕</button>
+            </div>
+          </div>
+
+          <div class="bf-hobby-top">
+            <div class="bf-hobby-ring-box">
+              <svg width="70" height="70" viewBox="0 0 70 70" role="img" aria-label="Battle Ready Painting Progress ${pct}%">
+                <circle cx="35" cy="35" r="${r}" fill="none" stroke="var(--border)" stroke-width="6" />
+                <circle cx="35" cy="35" r="${r}" fill="none" stroke="${plan.paint.allBattleReady ? 'var(--success)' : 'var(--primary)'}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${dashOff.toFixed(1)}" transform="rotate(-90 35 35)" />
+                <text x="35" y="39" text-anchor="middle" font-size="14" font-weight="900" fill="var(--fg)" font-family="var(--font-mono)">${pct}%</text>
+              </svg>
+              <div>
+                <strong style="font-size:12.5px;">🎨 ${plan.paint.allBattleReady ? '✅ +10 VP Battle Ready!' : 'Battle-Ready Queue'}</strong>
+                <div class="co-note">${plan.paint.readyModels}/${plan.paint.totalModels} models ready · ${plan.paint.counts.unbuilt || 0} Unbuilt · ${plan.paint.counts.built || 0} Built · ${plan.paint.counts.primed || 0} Primed</div>
+              </div>
+            </div>
+
+            <div class="co-kpi-row" style="flex:1;">
+              <div class="co-kpi-card accent-blue">
+                <div class="co-kpi-lbl">📦 Owned Kits</div>
+                <div class="co-kpi-val">${plan.ownedCount} / ${plan.totalUnits}</div>
+                <div class="co-kpi-sub">${plan.toBuyCount} unit${plan.toBuyCount === 1 ? '' : 's'} left (${plan.totalBoxesToBuy} box${plan.totalBoxesToBuy === 1 ? '' : 'es'})</div>
+              </div>
+              <div class="co-kpi-card accent-gold">
+                <div class="co-kpi-lbl">💵 Remaining Buy Cost</div>
+                <div class="co-kpi-val">${fmtUsd(plan.remainingBestUsd)}</div>
+                <div class="co-kpi-sub">Total Army: ${fmtUsd(plan.totalBestUsd)}</div>
+              </div>
+              <div class="co-kpi-card accent-green">
+                <div class="co-kpi-lbl">🏷️ Remaining Savings</div>
+                <div class="co-kpi-val">${fmtUsd(plan.remainingSavingsUsd)}</div>
+                <div class="co-kpi-sub">vs GW MSRP ${fmtUsd(plan.remainingMsrpUsd)}</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="co-table-wrap">
+            <table class="co-table">
+              <thead>
+                <tr>
+                  <th>Owned</th>
+                  <th>Unit</th>
+                  <th>Paint Stage</th>
+                  <th>Boxes</th>
+                  <th>Est. Price</th>
+                  <th>Shop</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${plan.items.map((it) => `
+                  <tr class="${it.owned ? '' : 'co-row-top'}">
+                    <td>
+                      <button type="button" class="btn btn-xs ${it.owned ? 'btn-primary' : ''}" data-bf-toggle-owned="${esc(it.entryId)}">
+                        ${it.owned ? '✓ Owned' : '🛒 Buy'}
+                      </button>
+                    </td>
+                    <td><strong>${it.models}× ${esc(it.name)}</strong></td>
+                    <td>
+                      <button type="button" class="btn btn-xs" data-bf-hobby-paint="${esc(it.entryId)}" title="Click to advance paint stage (Unbuilt → Built → Primed → Battle Ready)">
+                        ${esc(it.paintStage.icon || '🎨')} ${esc(it.paintStage.label)}
+                      </button>
+                    </td>
+                    <td class="mono">${it.boxes}</td>
+                    <td class="mono">${it.bestUsd > 0 ? `${fmtUsd(it.bestUsd)}${it.pctOff ? ` <span class="co-note">(-${it.pctOff}%)</span>` : ''}` : '<span class="co-note">N/A</span>'}</td>
+                    <td>${it.buyUrl && !it.owned ? `<a href="${esc(it.buyUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-xs">🔗 Deal</a>` : '<span class="co-note">—</span>'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
     }
 
     _openArmyPosterModal(army, catMap, validation) {
@@ -8592,7 +8833,7 @@
     ctx.fillText(`${p.totalUnits || 0} Units  ·  ${p.totalModels || 0} Models  ·  ${p.generatedDate || ''}`, 52, footY + 46);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '600 15px system-ui, sans-serif';
-    ctx.fillText('Generated offline by Warhammer 40K Dice Arena v6.0.3 · Battle Forge', 52, footY + 78);
+    ctx.fillText('Generated offline by Warhammer 40K Dice Arena v7.0.0 · Battle Forge', 52, footY + 78);
     ctx.fillStyle = accent;
     ctx.font = '700 14px ui-monospace, SFMono-Regular, monospace';
     ctx.fillText('sil3ntazn.github.io/warhammer-40k-dice-calculator', 52, footY + 106);
@@ -8654,6 +8895,8 @@
     computeCrusadeRank,
     computeCrusadeSummary,
     computeArmyPaintProgress,
+    computeArmyHobbyPlan,
+    formatHobbyChecklistText,
     detectArmyErrataDrift,
     getUnitErrataEntry,
     compareArmyAgainstMetaList,

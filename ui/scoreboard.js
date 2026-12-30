@@ -858,6 +858,87 @@
     return { rawPrimary, rawSecondary, primary, secondary, painted, total };
   }
 
+  // v7.0.0 Live Game-Day Tabletop Unit Wounds, Half-Strength & Battle-Shock Tracker
+  function buildGameDayUnitsFromArmy(configuredUnits) {
+    const raw = Array.isArray(configuredUnits) ? configuredUnits : [];
+    return raw.map((u, idx) => {
+      const startModels = Math.max(1, Number(u.models) || 1);
+      const maxW = Math.max(1, Number(u.W || (u.stats && u.stats.W)) || 1);
+      const oc = Math.max(0, Number(u.OC !== undefined ? u.OC : (u.stats && u.stats.OC)) || 0);
+      const hasOneShot = (u.weapons || []).some((w) =>
+        w && (w.abilities || []).some((a) => (typeof a === 'string' ? /one\s*shot/i.test(a) : /one[\s_-]*shot/i.test(String(a && (a.id || a.name) || ''))))
+      );
+      return {
+        uid: u.entryId || `lu_${idx}_${u.unitId || 'u'}`,
+        unitId: u.unitId || null,
+        name: u.name || 'Unit',
+        faction: u.faction || '',
+        startModels,
+        curModels: startModels,
+        maxW,
+        curWoundedHp: maxW,
+        ocPerModel: oc,
+        pts: Math.max(0, Number(u.pts) || 0),
+        battleShocked: false,
+        inReserves: false,
+        destroyed: false,
+        hasOneShot,
+        oneShotUsed: false
+      };
+    });
+  }
+
+  function evaluateGameDayArmyStatus(units) {
+    const list = Array.isArray(units) ? units : [];
+    let aliveUnits = 0;
+    let destroyedUnits = 0;
+    let belowHalfUnits = 0;
+    let battleShockedCount = 0;
+    let reservesCount = 0;
+    let alivePts = 0;
+    let startPts = 0;
+    let totalLiveOc = 0;
+
+    const evaluated = list.map((u) => {
+      const startM = Math.max(1, Number(u.startModels) || 1);
+      const maxW = Math.max(1, Number(u.maxW) || 1);
+      const destroyed = Boolean(u.destroyed || (Number(u.curModels) || 0) <= 0);
+      const curM = destroyed ? 0 : Math.max(1, Math.min(startM, Number(u.curModels) || 1));
+      const curW = destroyed ? 0 : Math.max(1, Math.min(maxW, Number(u.curWoundedHp) || maxW));
+      const maxHp = startM * maxW;
+      const curHp = destroyed ? 0 : ((curM - 1) * maxW + curW);
+      // Official 11th Ed Below Half-Strength: 1-model = curW < maxW/2; multi-model = curM < startM/2
+      const isBelowHalf = !destroyed && (startM === 1 ? (curW < maxW / 2) : (curM < startM / 2));
+      const liveOc = (destroyed || u.inReserves || u.battleShocked) ? 0 : (curM * Math.max(0, Number(u.ocPerModel) || 0));
+      const pts = Math.max(0, Number(u.pts) || 0);
+      startPts += pts;
+      if (destroyed) {
+        destroyedUnits++;
+      } else {
+        aliveUnits++;
+        alivePts += pts;
+        if (isBelowHalf) belowHalfUnits++;
+        if (u.battleShocked) battleShockedCount++;
+        if (u.inReserves) reservesCount++;
+        totalLiveOc += liveOc;
+      }
+      return { ...u, curModels: curM, curWoundedHp: curW, destroyed, maxHp, curHp, isBelowHalf, liveOc };
+    });
+
+    return {
+      units: evaluated,
+      totalUnits: list.length,
+      aliveUnits,
+      destroyedUnits,
+      belowHalfUnits,
+      battleShockedCount,
+      reservesCount,
+      alivePts,
+      startPts,
+      totalLiveOc
+    };
+  }
+
   // v6.0.0 Round 1–5 Cumulative VP Momentum & Projected Final Score Engine
   function computeVpTrajectory(game) {
     const g = game || createDefaultGameState();
@@ -1972,6 +2053,7 @@
       this.getDetachmentsForFaction = opts.getDetachmentsForFaction || (() => []);
       this.getArmyTokens = opts.getArmyTokens || (() => []);
       this.onSendLosToArena = opts.onSendLosToArena || null;
+      this.onSendLiveUnitToArena = opts.onSendLiveUnitToArena || null;
       this.getArmyWeapons = opts.getArmyWeapons || (() => []);
       this.getFactions = opts.getFactions || (() => ['Space Marines', 'Orks']);
       this.getFactionColor = opts.getFactionColor || (() => '#d4a64a');
@@ -3800,6 +3882,89 @@
         const svBtn = e.target.closest('[data-sb-subview]');
         if (svBtn) {
           this.subView = svBtn.dataset.sbSubview;
+          if (this.subView === 'units' && (!Array.isArray(g.liveUnits) || !g.liveUnits.length)) {
+            const activeArmy = this.getActiveBattleForgeArmy();
+            if (activeArmy && Array.isArray(activeArmy.configuredUnits) && activeArmy.configuredUnits.length) {
+              g.liveUnits = buildGameDayUnitsFromArmy(activeArmy.configuredUnits);
+              this._save();
+            }
+          }
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnSbSyncUnits')) {
+          const activeArmy = this.getActiveBattleForgeArmy();
+          if (!activeArmy || !Array.isArray(activeArmy.configuredUnits) || !activeArmy.configuredUnits.length) {
+            this.onToast('Build an army in Battle Forge first to sync your Live Game-Day Units!');
+            return;
+          }
+          this._pushUndo();
+          g.liveUnits = buildGameDayUnitsFromArmy(activeArmy.configuredUnits);
+          this._save();
+          this.render();
+          this.onToast(`📋 Synced ${g.liveUnits.length} units from "${activeArmy.name}" into Live Tracker!`);
+          return;
+        }
+        if (e.target.closest('#btnSbResetUnits')) {
+          if (!Array.isArray(g.liveUnits) || !g.liveUnits.length) return;
+          this._pushUndo();
+          g.liveUnits.forEach((u) => {
+            u.curModels = u.startModels;
+            u.curWoundedHp = u.maxW;
+            u.destroyed = false;
+            u.battleShocked = false;
+            u.inReserves = false;
+            u.oneShotUsed = false;
+          });
+          this._save();
+          this.render();
+          this.onToast('↺ Reset all Live Units to full strength!');
+          return;
+        }
+        const luActBtn = e.target.closest('[data-lu-act]');
+        if (luActBtn) {
+          const uid = luActBtn.dataset.luUid;
+          const act = luActBtn.dataset.luAct;
+          const u = Array.isArray(g.liveUnits) ? g.liveUnits.find((x) => x.uid === uid) : null;
+          if (!u) return;
+          triggerHaptic(10);
+          if (act === 'arena') {
+            if (typeof this.onSendLiveUnitToArena === 'function' && u.unitId) {
+              this.onSendLiveUnitToArena(u.unitId, Math.max(1, u.curModels || 1), u.battleShocked);
+            }
+            return;
+          }
+          this._pushUndo();
+          if (act === 'dmg' && !u.destroyed) {
+            u.curWoundedHp = (Number(u.curWoundedHp) || u.maxW) - 1;
+            if (u.curWoundedHp <= 0) {
+              u.curModels = Math.max(0, (Number(u.curModels) || 1) - 1);
+              if (u.curModels <= 0) { u.destroyed = true; u.curWoundedHp = 0; }
+              else u.curWoundedHp = u.maxW;
+            }
+          } else if (act === 'heal') {
+            if (u.destroyed) {
+              u.destroyed = false; u.curModels = 1; u.curWoundedHp = 1;
+            } else if (u.curWoundedHp < u.maxW) {
+              u.curWoundedHp += 1;
+            } else if (u.curModels < u.startModels) {
+              u.curModels += 1; u.curWoundedHp = u.maxW;
+            }
+          } else if (act === 'kill' && !u.destroyed) {
+            u.curModels = Math.max(0, (Number(u.curModels) || 1) - 1);
+            if (u.curModels <= 0) { u.destroyed = true; u.curWoundedHp = 0; }
+            else u.curWoundedHp = u.maxW;
+          } else if (act === 'bshock' && !u.destroyed) {
+            u.battleShocked = !u.battleShocked;
+          } else if (act === 'res' && !u.destroyed) {
+            u.inReserves = !u.inReserves;
+          } else if (act === 'oneshot') {
+            u.oneShotUsed = !u.oneShotUsed;
+          } else if (act === 'wipe') {
+            if (u.destroyed) { u.destroyed = false; u.curModels = u.startModels; u.curWoundedHp = u.maxW; }
+            else { u.destroyed = true; u.curModels = 0; u.curWoundedHp = 0; u.battleShocked = false; }
+          }
+          this._save();
           this.render();
           return;
         }
@@ -5116,17 +5281,96 @@
         `;
       };
 
+      const renderLiveUnitsHTML = () => {
+        const status = evaluateGameDayArmyStatus(g.liveUnits || []);
+        return `
+          <div class="sb-lu-wrap">
+            <div class="co-header">
+              <div>
+                <strong style="font-size:14px;">📋 Live Game-Day Army Command Sheet (Wounds, Half-Strength &amp; OC)</strong>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px;">Track surviving models, wounds, Battle-shock, Reserves &amp; One-Shot weapons live during your match.</div>
+              </div>
+              <div class="co-controls">
+                <button type="button" id="btnSbSyncUnits" class="btn btn-sm btn-primary">🛡️ Sync Active Battle Forge Army</button>
+                <button type="button" id="btnSbResetUnits" class="btn btn-sm" ${status.totalUnits ? '' : 'disabled'}>↺ Reset Full HP</button>
+              </div>
+            </div>
+
+            <div class="co-kpi-row">
+              <div class="co-kpi-card accent-blue">
+                <div class="co-kpi-lbl">🛡️ Units Alive</div>
+                <div class="co-kpi-val">${status.aliveUnits} / ${status.totalUnits}</div>
+                <div class="co-kpi-sub">${status.destroyedUnits} destroyed · ${status.reservesCount} in Reserves</div>
+              </div>
+              <div class="co-kpi-card accent-gold">
+                <div class="co-kpi-lbl">💰 Remaining Army Pts</div>
+                <div class="co-kpi-val">${status.alivePts.toLocaleString()} pts</div>
+                <div class="co-kpi-sub">of ${status.startPts.toLocaleString()} starting pts</div>
+              </div>
+              <div class="co-kpi-card accent-green">
+                <div class="co-kpi-lbl">🚩 Total Live OC</div>
+                <div class="co-kpi-val">${status.totalLiveOc} OC</div>
+                <div class="co-kpi-sub">${status.battleShockedCount} Battle-shocked (0 OC)</div>
+              </div>
+              <div class="co-kpi-card accent-red">
+                <div class="co-kpi-lbl">⚠️ Below Half-Strength</div>
+                <div class="co-kpi-val">${status.belowHalfUnits} unit${status.belowHalfUnits === 1 ? '' : 's'}</div>
+                <div class="co-kpi-sub">${status.belowHalfUnits ? 'Roll Command Phase Battle-shock!' : 'All alive units ≥ Half-Strength'}</div>
+              </div>
+            </div>
+
+            ${status.units.length ? `
+              <div class="sb-lu-grid">
+                ${status.units.map((u) => {
+                  const hpPct = u.maxHp > 0 ? Math.round((u.curHp / u.maxHp) * 100) : 0;
+                  return `
+                    <div class="sb-lu-card ${u.destroyed ? 'is-dead' : ''} ${u.isBelowHalf ? 'is-half' : ''} ${u.battleShocked ? 'is-shock' : ''}">
+                      <div class="sb-lu-head">
+                        <div>
+                          <strong>${esc(u.name)}</strong>
+                          <div class="co-note">
+                            ${u.destroyed ? '☠️ DESTROYED' : `${u.curModels}/${u.startModels} model${u.startModels === 1 ? '' : 's'} · ${u.curHp}/${u.maxHp}W`} · ${u.pts} pts
+                          </div>
+                        </div>
+                        <div class="sb-lu-badges">
+                          <span class="bm-mode-pill">OC ${u.liveOc}</span>
+                          ${u.isBelowHalf ? '<span class="bm-mode-pill sb-lu-half-pill">⚠️ &lt;Half</span>' : ''}
+                          ${u.battleShocked ? '<span class="bm-mode-pill sb-lu-shock-pill">😱 Shocked</span>' : ''}
+                          ${u.inReserves ? '<span class="bm-mode-pill">🛰️ Res</span>' : ''}
+                        </div>
+                      </div>
+                      <div class="sb-lu-hpbar"><div class="sb-lu-hpfill" style="width:${hpPct}%;"></div></div>
+                      <div class="sb-lu-actions">
+                        <button type="button" class="btn btn-xs" data-lu-uid="${esc(u.uid)}" data-lu-act="dmg" ${u.destroyed ? 'disabled' : ''}>−1W</button>
+                        <button type="button" class="btn btn-xs" data-lu-uid="${esc(u.uid)}" data-lu-act="heal">＋1W</button>
+                        ${u.startModels > 1 ? `<button type="button" class="btn btn-xs" data-lu-uid="${esc(u.uid)}" data-lu-act="kill" ${u.destroyed ? 'disabled' : ''}>−1M</button>` : ''}
+                        <button type="button" class="btn btn-xs ${u.battleShocked ? 'bshock-on' : ''}" data-lu-uid="${esc(u.uid)}" data-lu-act="bshock" ${u.destroyed ? 'disabled' : ''}>😱 Shock</button>
+                        <button type="button" class="btn btn-xs ${u.inReserves ? 'btn-primary' : ''}" data-lu-uid="${esc(u.uid)}" data-lu-act="res" ${u.destroyed ? 'disabled' : ''}>🛰️ Res</button>
+                        ${u.hasOneShot ? `<button type="button" class="btn btn-xs ${u.oneShotUsed ? 'btn-primary' : ''}" data-lu-uid="${esc(u.uid)}" data-lu-act="oneshot">${u.oneShotUsed ? '✓ 1-Shot Used' : '⚡ 1-Shot'}</button>` : ''}
+                        <button type="button" class="btn btn-xs bf-rm-btn" data-lu-uid="${esc(u.uid)}" data-lu-act="wipe">${u.destroyed ? '↺ Revive' : '☠️ Dead'}</button>
+                        ${u.unitId && !u.destroyed ? `<button type="button" class="btn btn-xs btn-primary" data-lu-uid="${esc(u.uid)}" data-lu-act="arena" title="Open in Dice Arena at exact surviving model count">⚔️ Arena</button>` : ''}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>`
+            : '<div class="bm-empty" style="padding:14px;">Click <strong>🛡️ Sync Active Battle Forge Army</strong> to load your roster into the live tabletop wounds &amp; Battle-shock tracker.</div>'}
+          </div>
+        `;
+      };
+
       this.container.innerHTML = `
         <section class="card sb-shell imperial-slate">
-          <!-- Sub-View Switcher: Live Scoreboard · 60x44 Deployment Map · Live Dice Roller · Match History -->
+          <!-- Sub-View Switcher: Live Scoreboard · Live Units · 60x44 Map · Live Dice Roller · Match History -->
           <div class="sb-subtabs">
             <button type="button" class="tab-btn ${this.subView === 'score' ? 'active' : ''}" data-sb-subview="score">📊 Live Scoreboard</button>
+            <button type="button" class="tab-btn ${this.subView === 'units' ? 'active' : ''}" data-sb-subview="units">📋 Live Units${Array.isArray(g.liveUnits) && g.liveUnits.length ? ` (${g.liveUnits.filter((u) => !u.destroyed).length}/${g.liveUnits.length})` : ''}</button>
             <button type="button" class="tab-btn ${this.subView === 'map' ? 'active' : ''}" data-sb-subview="map">🗺️ 60"×44" Deployment Map &amp; 9" Screener</button>
             <button type="button" class="tab-btn ${this.subView === 'roller' ? 'active' : ''}" data-sb-subview="roller">🎲 Live Dice Roller (120 D6)</button>
             <button type="button" class="tab-btn ${this.subView === 'history' ? 'active' : ''}" data-sb-subview="history">📈 Match History (${this.history.length})</button>
           </div>
 
-          ${this.subView === 'map' ? `<div id="sbTabletopMapRoot"></div>` : (this.subView === 'roller' ? `<div id="sbFastRollerRoot"></div>` : (this.subView === 'history' ? renderHistoryHTML() : `
+          ${this.subView === 'units' ? renderLiveUnitsHTML() : (this.subView === 'map' ? `<div id="sbTabletopMapRoot"></div>` : (this.subView === 'roller' ? `<div id="sbFastRollerRoot"></div>` : (this.subView === 'history' ? renderHistoryHTML() : `
           <div class="sb-header">
             <div class="sb-head-left">
               <h2 class="card-title" style="margin:0;">🏆 Live Game-Day Tabletop Scoreboard <span class="edition-pill">CA 2026–27 · 11th Ed</span></h2>
@@ -5396,7 +5640,7 @@
               <div class="sb-log-list">${g.log.map((ln) => `<div class="sb-log-row">${esc(ln)}</div>`).join('')}</div>
             </details>
           ` : ''}
-          `))}
+          `))) }
         </section>
       `;
 
@@ -5611,6 +5855,8 @@
     createPlayerState,
     createDefaultGameState,
     computePlayerScore,
+    buildGameDayUnitsFromArmy,
+    evaluateGameDayArmyStatus,
     computeVpTrajectory,
     renderVpMomentumSvg,
     computeMatchHistoryStats,

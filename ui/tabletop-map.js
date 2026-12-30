@@ -930,6 +930,72 @@
     };
   }
 
+  // v7.0.0 Safe Staging Shadows / Enemy Firing-Lane Visibility Heatmap
+  function computeFiringLaneVisibility(shooterTk, terrainLayout, opts) {
+    const o = opts || {};
+    const stepIn = Math.max(1, Math.min(4, Number(o.stepIn) || 2));
+    const cols = Math.floor(BOARD_W / stepIn);
+    const rows = Math.floor(BOARD_H / stepIn);
+    if (!shooterTk) {
+      return {
+        shooterId: null, shooterLabel: '', rangeIn: 0, stepIn, cols, rows,
+        exposedCells: [], safeCells: [], outOfRangeCells: [], exposedPct: 0, safePct: 0
+      };
+    }
+    const sx = Number(shooterTk.x) || 0;
+    const sy = Number(shooterTk.y) || 0;
+    const maxRange = o.rangeOverride !== undefined ? Math.max(0, Number(o.rangeOverride)) : nonNegNum(shooterTk.rangeIn, 24);
+    const ruins = (terrainLayout && Array.isArray(terrainLayout.ruins)) ? terrainLayout.ruins : [];
+    const tallRuins = ruins.filter((r) => r && !/low/i.test(String(r.label || '')));
+    const ptInsideRect = (px, py, r) => px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+
+    const exposedCells = [];
+    const safeCells = [];
+    const outOfRangeCells = [];
+
+    for (let ry = 0; ry < rows; ry++) {
+      const cy = ry * stepIn + stepIn / 2;
+      for (let rx = 0; rx < cols; rx++) {
+        const cx = rx * stepIn + stepIn / 2;
+        const dist = Math.hypot(cx - sx, cy - sy);
+        if (maxRange <= 0 || dist > maxRange) {
+          outOfRangeCells.push({ x: cx, y: cy });
+          continue;
+        }
+        let blocked = false;
+        for (let i = 0; i < tallRuins.length; i++) {
+          const r = tallRuins[i];
+          // Official 11th Ed Obscuring: blocked if sightline crosses tall ruin footprint unless shooter or target is wholly within it
+          if (ptInsideRect(sx, sy, r) || ptInsideRect(cx, cy, r)) continue;
+          if (segmentIntersectsRect(sx, sy, cx, cy, r)) {
+            blocked = true;
+            break;
+          }
+        }
+        if (blocked) safeCells.push({ x: cx, y: cy });
+        else exposedCells.push({ x: cx, y: cy });
+      }
+    }
+
+    const total = Math.max(1, cols * rows);
+    const inRangeTotal = Math.max(1, exposedCells.length + safeCells.length);
+    return {
+      shooterId: shooterTk.id,
+      shooterLabel: shooterTk.label || 'Shooter',
+      side: shooterTk.side || 'A',
+      rangeIn: maxRange,
+      stepIn,
+      cols,
+      rows,
+      exposedCells,
+      safeCells,
+      outOfRangeCells,
+      exposedPct: Math.round((exposedCells.length / total) * 100),
+      safePct: Math.round(((safeCells.length + outOfRangeCells.length) / total) * 100),
+      hiddenWithinRangePct: maxRange > 0 ? Math.round((safeCells.length / inRangeTotal) * 100) : 100
+    };
+  }
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
@@ -992,6 +1058,7 @@
               showObjectives: parsed.showObjectives !== false,
               showOcControl: parsed.showOcControl !== false,
               showDsPockets: Boolean(parsed.showDsPockets),
+              showStagingShadows: Boolean(parsed.showStagingShadows),
               dsDropDistIn: [3, 6, 9].includes(Number(parsed.dsDropDistIn)) ? Number(parsed.dsDropDistIn) : 9,
               dsDropSide: parsed.dsDropSide === 'B' ? 'B' : 'A',
               stickyObjectives: (parsed.stickyObjectives && typeof parsed.stickyObjectives === 'object') ? parsed.stickyObjectives : {},
@@ -1012,6 +1079,7 @@
         showObjectives: true,
         showOcControl: true,
         showDsPockets: false,
+        showStagingShadows: false,
         dsDropDistIn: 9,
         dsDropSide: 'A',
         stickyObjectives: {},
@@ -1226,6 +1294,12 @@
         }
         if (e.target.closest('#btnMapToggleDsPockets')) {
           this.state.showDsPockets = !this.state.showDsPockets;
+          this._save();
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnMapToggleShadows')) {
+          this.state.showStagingShadows = !this.state.showStagingShadows;
           this._save();
           this.render();
           return;
@@ -2051,6 +2125,30 @@
         ctx.restore();
       }
 
+      // Safe Staging Shadows / Enemy Firing-Lane Visibility Heatmap (v7.0.0)
+      if (this.state.showStagingShadows) {
+        const shadowShooter = this._getShadowShooter(activeTokens);
+        if (shadowShooter) {
+          const vis = computeFiringLaneVisibility(shadowShooter, terr, { stepIn: 2 });
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(ox, oy, bw, bh);
+          ctx.clip();
+          const cellW = vis.stepIn * scale;
+          // Exposed Firing Lanes (Red / Vermilion warning)
+          ctx.fillStyle = cbMode ? 'rgba(213, 94, 0, 0.22)' : 'rgba(239, 68, 68, 0.20)';
+          for (const cell of vis.exposedCells) {
+            ctx.fillRect(ox + (cell.x - vis.stepIn / 2) * scale, oy + (cell.y - vis.stepIn / 2) * scale, cellW + 0.5, cellW + 0.5);
+          }
+          // Safe Staging Shadows (Hidden behind Obscuring Ruins inside weapon range)
+          ctx.fillStyle = cbMode ? 'rgba(0, 114, 178, 0.22)' : 'rgba(16, 185, 129, 0.18)';
+          for (const cell of vis.safeCells) {
+            ctx.fillRect(ox + (cell.x - vis.stepIn / 2) * scale, oy + (cell.y - vis.stepIn / 2) * scale, cellW + 0.5, cellW + 0.5);
+          }
+          ctx.restore();
+        }
+      }
+
       // Selected Token Weapon Threat Ring
       const selTk = activeTokens.find((t) => t.id === this.selectedId);
       const selRangeIn = selTk ? nonNegNum(selTk.rangeIn, 24) : 0;
@@ -2515,11 +2613,23 @@
       }
     }
 
+    _getShadowShooter(activeTokens) {
+      const list = Array.isArray(activeTokens) ? activeTokens : this.state.tokens.filter((t) => !t.inReserves);
+      const sel = list.find((t) => t.id === this.selectedId);
+      if (sel && nonNegNum(sel.rangeIn, 24) > 0) return sel;
+      return list.find((t) => t.side === 'B' && nonNegNum(t.rangeIn, 24) > 0)
+        || list.find((t) => nonNegNum(t.rangeIn, 24) > 0)
+        || sel
+        || null;
+    }
+
     render() {
       if (!this.container) return;
       const dep = DEPLOYMENTS.find((d) => d.id === this.state.deploymentId) || DEPLOYMENTS[0];
       const cov = computeDeepStrikeCoverage(this.state.tokens, 'A');
       const dsPockets = this.state.showDsPockets ? computeDeepStrikePockets(this.state.tokens, { dropSide: this.state.dsDropSide, dropDistIn: this.state.dsDropDistIn }) : null;
+      const shadowShooter = this.state.showStagingShadows ? this._getShadowShooter(this.state.tokens.filter((t) => !t.inReserves)) : null;
+      const shadowVis = (this.state.showStagingShadows && shadowShooter) ? computeFiringLaneVisibility(shadowShooter, this._getActiveTerrain(), { stepIn: 2 }) : null;
       const resBudget = computeReservesBudget(this.state.tokens, { side: 'A', armyPtsLimit: 2000 });
       const resBudgetB = computeReservesBudget(this.state.tokens, { side: 'B', armyPtsLimit: 2000 });
       const allReserves = [...resBudget.reservesList, ...resBudgetB.reservesList];
@@ -2574,6 +2684,9 @@
             <button type="button" id="btnMapToggleDsPockets" class="toggle-chip ${this.state.showDsPockets ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;" title="Highlight every legal 9&quot;/6&quot;/3&quot; Deep Strike &amp; Rapid Ingress landing pocket outside enemy screens">
               <span class="dot"></span> ⚡ DS Pockets
             </button>
+            <button type="button" id="btnMapToggleShadows" class="toggle-chip ${this.state.showStagingShadows ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;" title="Shade Exposed Firing Lanes vs Safe Staging Shadows hidden behind Obscuring Ruins for the selected shooter">
+              <span class="dot"></span> 👁️ Staging Shadows
+            </button>
             <button type="button" id="btnMapToggleReplay" class="toggle-chip ${this.replayMode ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;" title="Capture Round 1–5 snapshots &amp; scrub/animate a 5-Round Tabletop Battle Report replay">
               <span class="dot"></span> 🎬 5-Rd Replay${snapCount ? ` (${snapCount})` : ''}
             </button>
@@ -2601,6 +2714,12 @@
                   ${selTk ? `<span>🏃 After ${pathEval.moveIn}" Move: <strong>${pathEval.canReachWithMove ? '✅ Reaches in Move!' : (pathEval.postMoveChargeRoll > 12 ? `Too Far (${pathEval.remainingAfterMoveIn}" left)` : `Needs ${pathEval.postMoveChargeRoll}+ (${Math.round(pathEval.pPostMoveCharge * 100)}% · ${Math.round(pathEval.pPostMoveChargeReroll * 100)}% RR)`)}</strong></span>` : ''}
                 ` : '<span style="color:var(--muted);">Click waypoints on the 60"×44" board (or tokens) to route around ruin walls and calculate exact 2D6 Charge odds.</span>'}
               </div>
+            </div>
+          ` : ''}
+          ${this.state.showStagingShadows && shadowVis ? `
+            <div class="tmap-shadow-bar">
+              <span>👁️ <strong>Staging Shadows for ${shadowVis.side === 'B' ? '🔴' : '🔵'} ${esc(shadowVis.shooterLabel)} (${shadowVis.rangeIn}" Gun):</strong></span>
+              <span>🟥 <strong>${shadowVis.exposedPct}% Exposed Firing Lane</strong> · 🟩 <strong>${shadowVis.safePct}% Safe</strong> (${shadowVis.hiddenWithinRangePct}% hidden behind Obscuring ruins within ${shadowVis.rangeIn}") — click or drag any shooter to recalculate live!</span>
             </div>
           ` : ''}
           ${this.state.showDsPockets && dsPockets ? `
@@ -2767,6 +2886,7 @@
     evaluateObjectives,
     evaluateLineOfSight,
     evaluatePathRoute,
+    computeFiringLaneVisibility,
     rotateRuinPiece,
     flipRuins180,
     TabletopMapController

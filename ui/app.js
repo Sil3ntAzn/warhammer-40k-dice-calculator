@@ -526,6 +526,17 @@
     },
     savedMatchups: [],
     bookmarksOpen: false,
+    overwatchTrap: {
+      chargeEnabled: true,
+      chargeDistance: 7,
+      chargeReroll: false,
+      reverseSides: false
+    },
+    killMap: {
+      mode: 'shooting',
+      defenderCover: false,
+      defenderAoc: false
+    },
     chargeOddsMod: 0,
     chargeOddsReroll: false,
     chargeOdds3d6: false,
@@ -1179,6 +1190,8 @@
     if (state.activeDeck === 'alphastrike') renderAlphaStrikePanel();
     if (state.activeDeck === 'counters') renderCounterOptimizerPanel();
     if (state.activeDeck === 'poptransport') renderPopTransportPanel();
+    if (state.activeDeck === 'overwatch') renderOverwatchTrapPanel();
+    if (state.activeDeck === 'killmap') renderKillHeatmapPanel();
     if (state.activeDeck === 'compare') renderBuildComparePanel();
     if (state.activeDeck === 'attrition') renderAttritionPanel();
     if (state.activeDeck === 'roi') renderBuffRoiPanel();
@@ -2799,6 +2812,8 @@
       }
       const AB = window.W40K_ARMY_BUILDER || null;
       const enhById = new Map((state.enhancementCatalog || []).map((e) => [e.id, e]));
+      const chosenDets = (AB && typeof AB.getSelectedDetachments === 'function') ? (AB.getSelectedDetachments(chosen, CODEX) || []) : [];
+      const copyIdxMap = (AB && typeof AB.buildEntryCopyIndexMap === 'function') ? AB.buildEntryCopyIndexMap(chosen, catMap) : new Map();
       const items = [];
       for (const entry of chosen.entries) {
         if (entry.attachedToEntryId) continue;
@@ -2818,7 +2833,7 @@
           })
           .filter(Boolean);
         let totalPts = (AB && typeof AB.computeEntryPoints === 'function')
-          ? AB.computeEntryPoints(entry, base, enhById)
+          ? AB.computeEntryPoints(entry, base, CODEX, chosenDets, { copyIndex: copyIdxMap.get(entry.entryId) || 1, armyFaction: chosen.faction })
           : (Number(entry.ptsOverride) || Math.round((Number(base.pts) || 100) * ((Number(entry.models) || base.models || 1) / Math.max(1, Number(base.models) || 1))));
         const itemEnhs = [];
         if (entry.enhancementId && enhById.has(entry.enhancementId)) itemEnhs.push(deepClone(enhById.get(entry.enhancementId)));
@@ -2826,7 +2841,7 @@
           const au = catMap.get(ae.unitId);
           if (au) {
             totalPts += (AB && typeof AB.computeEntryPoints === 'function')
-              ? AB.computeEntryPoints(ae, au, enhById)
+              ? AB.computeEntryPoints(ae, au, CODEX, chosenDets, { copyIndex: copyIdxMap.get(ae.entryId) || 1, armyFaction: chosen.faction })
               : (Number(au.pts) || 0);
           }
           if (ae.enhancementId && enhById.has(ae.enhancementId)) itemEnhs.push(deepClone(enhById.get(ae.enhancementId)));
@@ -3459,6 +3474,196 @@
       recomputeAndRender(true);
       showToast(`🛡️ Loaded ${transport.name} into Unit B!`);
     });
+  }
+
+  // =========================================================================
+  // 3A-5B. v7.0.0 FIRE OVERWATCH TRAP & POST-OVERWATCH CHARGE SIMULATOR
+  // =========================================================================
+  function renderOverwatchTrapPanel() {
+    const root = document.getElementById('overwatchTrapRoot');
+    if (!root || !state.attacker || !state.defender || !ENGINE.simulateOverwatchTrap) return;
+    const ow = state.overwatchTrap;
+    syncSideDetachmentAndStratagems('attacker');
+    syncSideDetachmentAndStratagems('defender');
+
+    const charger = ow.reverseSides ? state.defender : state.attacker;
+    const overwatcher = ow.reverseSides ? state.attacker : state.defender;
+    const chgOpts = ow.reverseSides ? { ...(state.options.defender || {}) } : { ...(state.options.attacker || {}), models: state.attacker.models };
+    const owOpts = ow.reverseSides ? { ...(state.options.attacker || {}), models: state.attacker.models } : { ...(state.options.defender || {}) };
+    const combatDistance = state.options.combatDistance != null ? Number(state.options.combatDistance) : ow.chargeDistance;
+
+    const sim = ENGINE.simulateOverwatchTrap({
+      charger,
+      chargerOptions: chgOpts,
+      overwatcher,
+      overwatcherOptions: owOpts,
+      chargeEnabled: Boolean(ow.chargeEnabled),
+      chargeDistance: Number(ow.chargeDistance) || 7,
+      chargeReroll: Boolean(ow.chargeReroll),
+      combatDistance,
+      trials: 2500,
+      seed: 70101
+    });
+
+    const owBadge = sim.hasTorrent
+      ? `🔥 [TORRENT] Auto-Hit + ${sim.overwatchHitOn}+ Other Guns`
+      : `🎯 Unmodified ${sim.overwatchHitOn}+ to Hit`;
+
+    root.innerHTML = `
+      <div class="pop-wrap">
+        <div class="co-header">
+          <div>
+            <strong style="font-size:14px;">🎯 Fire Overwatch Trap &amp; Post-Overwatch Charge Simulator</strong>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px;">
+              <strong>${esc(sim.overwatcherName)}</strong> fires Overwatch (${esc(owBadge)}) into charging <strong>${esc(sim.chargerName)}</strong>, then surviving chargers roll 2D6 &amp; strike in melee!
+            </div>
+          </div>
+          <div class="co-controls">
+            <button type="button" id="btnOwSwapRoles" class="btn btn-sm">⇄ Swap Charger / Overwatcher</button>
+          </div>
+        </div>
+
+        <div class="ow-ctrl-bar">
+          <label class="field-inline">
+            <span>Charge Distance</span>
+            <select id="selOwChargeDist">
+              ${[3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((d) => `<option value="${d}" ${Number(ow.chargeDistance) === d ? 'selected' : ''}>${d}" Charge</option>`).join('')}
+            </select>
+          </label>
+          <button type="button" id="btnOwChargeOn" class="toggle-chip ${ow.chargeEnabled ? 'on' : ''}">
+            <span class="dot"></span> 🎲 Roll 2D6 Charge
+          </button>
+          <button type="button" id="btnOwChargeRr" class="toggle-chip ${ow.chargeReroll ? 'on' : ''}" ${ow.chargeEnabled ? '' : 'disabled'}>
+            <span class="dot"></span> 🔄 1-CP Charge Re-roll
+          </button>
+          <span class="ow-verdict-pill">${esc(sim.verdict)}</span>
+        </div>
+
+        <div class="pop-kpi-row">
+          <div class="co-kpi-card accent-red">
+            <div class="co-kpi-lbl">🔥 Overwatch Casualties</div>
+            <div class="co-kpi-val">${sim.owMeanSlain.toFixed(1)} / ${sim.chargerStartModels} slain</div>
+            <div class="co-kpi-sub">${sim.owMeanDmg.toFixed(1)} avg dmg · ${(sim.owWipeProb * 100).toFixed(1)}% wiped before charge</div>
+          </div>
+          <div class="co-kpi-card accent-gold">
+            <div class="co-kpi-lbl">🏃 Survive &amp; Connect %</div>
+            <div class="co-kpi-val">${(sim.chargeAndSurviveProb * 100).toFixed(1)}%</div>
+            <div class="co-kpi-sub">${(sim.chargerSurvivalProb * 100).toFixed(0)}% survive OW · ${sim.chargerSurvivingModels.toFixed(1)} avg survivors</div>
+          </div>
+          <div class="co-kpi-card accent-blue">
+            <div class="co-kpi-lbl">⚔️ Post-OW Melee Output</div>
+            <div class="co-kpi-val">${sim.postOwMeleeMeanDmgWhenConnected.toFixed(1)} dmg</div>
+            <div class="co-kpi-sub">Untouched baseline: ${sim.baseMeleeMeanDmg.toFixed(1)} dmg (−${sim.meleeDmgLostPct.toFixed(0)}% lost to OW)</div>
+          </div>
+          <div class="co-kpi-card accent-green">
+            <div class="co-kpi-lbl">💀 Post-OW Target Wipe %</div>
+            <div class="co-kpi-val">${(sim.postOwTargetWipeProb * 100).toFixed(1)}%</div>
+            <div class="co-kpi-sub">${(sim.postOwTargetWipeWhenConnected * 100).toFixed(0)}% if charge connects (vs ${(sim.baseTargetWipeProb * 100).toFixed(0)}% no-OW)</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const bind = (sel, ev, fn) => { const el = root.querySelector(sel); if (el) el.addEventListener(ev, fn); };
+    bind('#btnOwSwapRoles', 'click', () => { ow.reverseSides = !ow.reverseSides; renderOverwatchTrapPanel(); });
+    bind('#selOwChargeDist', 'change', (e) => { ow.chargeDistance = parseInt(e.target.value, 10) || 7; renderOverwatchTrapPanel(); });
+    bind('#btnOwChargeOn', 'click', () => { ow.chargeEnabled = !ow.chargeEnabled; renderOverwatchTrapPanel(); });
+    bind('#btnOwChargeRr', 'click', () => { ow.chargeReroll = !ow.chargeReroll; renderOverwatchTrapPanel(); });
+  }
+
+  // =========================================================================
+  // 3A-5C. v7.0.0 2D TOUGHNESS × SAVE KILL-PROFILE HEATMAP
+  // =========================================================================
+  function renderKillHeatmapPanel() {
+    const root = document.getElementById('killHeatmapRoot');
+    if (!root || !state.attacker || !ENGINE.computeKillProfileHeatmap) return;
+    const km = state.killMap;
+    syncSideDetachmentAndStratagems('attacker');
+
+    const res = ENGINE.computeKillProfileHeatmap({
+      attacker: state.attacker,
+      attackerOptions: { ...(state.options.attacker || {}), models: state.attacker.models },
+      mode: km.mode || 'shooting',
+      combatDistance: state.options.combatDistance != null ? Number(state.options.combatDistance) : undefined,
+      defenderCover: Boolean(km.defenderCover),
+      defenderAoc: Boolean(km.defenderAoc)
+    });
+
+    const isCb = document.documentElement.dataset.cb === '1';
+    const cellStyle = (cell) => {
+      const r = cell.heatRatio;
+      if (res.maxDmg <= 0.01) return '';
+      if (isCb) {
+        // Okabe-Ito colorblind-safe ramp: blue -> amber -> bright gold
+        const alpha = (0.12 + r * 0.56).toFixed(2);
+        return r >= 0.65
+          ? `background:rgba(0,114,178,${alpha});font-weight:800;`
+          : (r >= 0.30 ? `background:rgba(230,159,0,${(0.12 + r * 0.40).toFixed(2)});` : `background:rgba(213,94,0,${(0.08 + (1 - r) * 0.16).toFixed(2)});`);
+      }
+      if (r >= 0.65) return `background:rgba(34,197,94,${(0.16 + r * 0.44).toFixed(2)});font-weight:800;`;
+      if (r >= 0.30) return `background:rgba(245,158,11,${(0.12 + r * 0.34).toFixed(2)});`;
+      return `background:rgba(239,68,68,${(0.08 + (1 - r) * 0.18).toFixed(2)});`;
+    };
+
+    root.innerHTML = `
+      <div class="co-wrap">
+        <div class="co-header">
+          <div>
+            <strong style="font-size:14px;">🔥 Unit A Kill-Profile Heatmap (Toughness T3–T14 × Save 6+ to 2+/4++)</strong>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px;">
+              <strong>${esc(state.attacker.name)}</strong> (${state.attacker.models} model${state.attacker.models === 1 ? '' : 's'}) · ${esc(res.sweetSpotSummary)}
+            </div>
+          </div>
+          <div class="co-controls">
+            <div class="tab-strip">
+              <button type="button" class="tab-btn ${km.mode === 'shooting' ? 'active' : ''}" data-km-mode="shooting">🎯 Shooting</button>
+              <button type="button" class="tab-btn ${km.mode === 'fighting' ? 'active' : ''}" data-km-mode="fighting">🗡️ Fighting</button>
+              <button type="button" class="tab-btn ${km.mode === 'both' ? 'active' : ''}" data-km-mode="both">⚔️ Both</button>
+            </div>
+            <button type="button" id="btnKmCover" class="toggle-chip ${km.defenderCover ? 'def-on' : ''}">
+              <span class="dot"></span> 🧱 Target Cover
+            </button>
+            <button type="button" id="btnKmAoc" class="toggle-chip ${km.defenderAoc ? 'def-on' : ''}">
+              <span class="dot"></span> 🛡️ Target AoC (-1 AP)
+            </button>
+          </div>
+        </div>
+
+        <div class="co-table-wrap">
+          <table class="co-table km-table">
+            <thead>
+              <tr>
+                <th>Toughness</th>
+                ${res.saveProfiles.map((sp) => `<th>${esc(sp.label)}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>
+              ${res.rows.map((row) => `
+                <tr>
+                  <td class="mono"><strong>T${row.T}</strong> <span class="co-note">${row.isVehicleBand ? 'Veh' : 'Inf'}</span></td>
+                  ${row.cells.map((cell) => `
+                    <td class="mono km-cell" style="${cellStyle(cell)}" title="${esc(state.attacker.name)} vs T${cell.T} ${esc(cell.saveLabel)} (${cell.isVehicle ? 'VEHICLE' : 'INFANTRY'}): ${cell.meanDmg.toFixed(2)} avg raw damage">
+                      ${cell.meanDmg.toFixed(1)}
+                    </td>
+                  `).join('')}
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+        <div class="co-note">
+          Values show exact analytical expected raw damage (including all live Unit A Leaders, Detachment Rules, Enhancements, Stratagems &amp; [ANTI-INFANTRY]/[ANTI-VEHICLE] breakpoints). T3–T8 rows evaluate <code>INFANTRY</code> targets; T9–T14 &amp; final column evaluate <code>VEHICLE</code> targets.
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll('[data-km-mode]').forEach((b) => {
+      b.addEventListener('click', () => { km.mode = b.dataset.kmMode; renderKillHeatmapPanel(); });
+    });
+    const btnCov = root.querySelector('#btnKmCover');
+    if (btnCov) btnCov.addEventListener('click', () => { km.defenderCover = !km.defenderCover; renderKillHeatmapPanel(); });
+    const btnAoc = root.querySelector('#btnKmAoc');
+    if (btnAoc) btnAoc.addEventListener('click', () => { km.defenderAoc = !km.defenderAoc; renderKillHeatmapPanel(); });
   }
 
   // =========================================================================
@@ -9891,7 +10096,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '6.0.3',
+      appVersion: '7.0.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -10806,7 +11011,7 @@
       }
 
       const deckParam = params.get('deck');
-      if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark', 'durability', 'focusfire', 'alphastrike', 'counters', 'poptransport', 'compare', 'attrition', 'roi', 'splitfire']).has(deckParam)) {
+      if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark', 'durability', 'focusfire', 'alphastrike', 'counters', 'poptransport', 'overwatch', 'killmap', 'compare', 'attrition', 'roi', 'splitfire']).has(deckParam)) {
         state.activeDeck = deckParam;
         document.querySelectorAll('#analyticsDeckTabs .tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.deck === deckParam));
         document.querySelectorAll('.deck-pane').forEach((p) => p.classList.toggle('active', p.id === `deck-${deckParam}`));
@@ -11550,6 +11755,8 @@
         if (state.activeDeck === 'alphastrike') renderAlphaStrikePanel();
         if (state.activeDeck === 'counters') renderCounterOptimizerPanel();
         if (state.activeDeck === 'poptransport') renderPopTransportPanel();
+        if (state.activeDeck === 'overwatch') renderOverwatchTrapPanel();
+        if (state.activeDeck === 'killmap') renderKillHeatmapPanel();
         if (state.activeDeck === 'compare') renderBuildComparePanel();
         if (state.activeDeck === 'attrition') renderAttritionPanel();
         if (state.activeDeck === 'roi') renderBuffRoiPanel();
@@ -12261,14 +12468,25 @@
         const entries = Array.isArray(army.entries) ? army.entries : [];
         const catMap = new Map(state.catalog.map((u) => [u.id, u]));
         const allEnh = selectedDets.flatMap((d) => d.enhancements || []);
+        const copyIdxMap = (AB && typeof AB.buildEntryCopyIndexMap === 'function') ? AB.buildEntryCopyIndexMap(army, catMap) : new Map();
         const configuredUnits = entries.map((e) => {
           const baseU = catMap.get(e.unitId);
           if (!baseU) return null;
           const cfg = (AB && AB.buildConfiguredUnitForEntry) ? AB.buildConfiguredUnitForEntry(e, baseU, CODEX).unit : baseU;
           const enhObj = e.enhancementId ? allEnh.find((x) => x.id === e.enhancementId) : null;
+          const entryPts = (AB && AB.computeEntryPoints)
+            ? AB.computeEntryPoints(e, baseU, CODEX, selectedDets, { copyIndex: copyIdxMap.get(e.entryId) || 1, armyFaction: army.faction })
+            : (Number(baseU.pts) || 100);
           return {
+            entryId: e.entryId,
+            unitId: baseU.id,
             name: cfg.name,
+            faction: baseU.faction || army.faction,
             models: e.models || cfg.models || 1,
+            W: Math.max(1, Number(baseU.stats && baseU.stats.W) || 1),
+            OC: Math.max(0, Number(baseU.stats && baseU.stats.OC) || 0),
+            pts: entryPts,
+            attachedToEntryId: e.attachedToEntryId || null,
             abilities: cfg.abilities || [],
             weapons: cfg.weapons || [],
             enhancements: enhObj ? [enhObj] : []
@@ -12292,9 +12510,20 @@
           forceDisposition,
           detachmentStratagems,
           unitReminders,
+          configuredUnits,
           battleReadyPct: entries.length ? Math.round((paintedCount / entries.length) * 100) : 0,
           allBattleReady
         };
+      },
+      onSendLiveUnitToArena: (unitId, curModels, battleShocked) => {
+        if (!unitId || !state.catalog.some((u) => u.id === unitId)) return;
+        state.attackerFilter = { faction: 'ALL', query: '' };
+        loadAttacker(unitId, false);
+        setAttackerModelCount(Math.max(1, Math.min(30, Number(curModels) || 1)));
+        state.options.attacker.battleShocked = Boolean(battleShocked);
+        switchAppView('arena');
+        recomputeAndRender(true);
+        showToast(`⚔️ Loaded ${state.attacker.name} (${state.attacker.models} surviving model${state.attacker.models === 1 ? '' : 's'}) into Dice Arena!`);
       },
       getDetachmentsForFaction: (faction) => {
         if (!CODEX || !Array.isArray(CODEX.DETACHMENTS) || !faction) return [];

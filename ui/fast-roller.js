@@ -312,6 +312,133 @@
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  // v7.0.0 Live Match Dice Luck Analyzer (Exact Z-Score & Normal Percentile)
+  function normalCdfApprox(z) {
+    const x = Math.max(-6, Math.min(6, Number(z) || 0));
+    const t = 1 / (1 + 0.2316419 * Math.abs(x));
+    const d = 0.3989422804014327 * Math.exp(-0.5 * x * x);
+    const poly = t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+    const p = 1 - d * poly;
+    return x >= 0 ? p : 1 - p;
+  }
+
+  function computeSessionLuckStats(entries) {
+    const list = Array.isArray(entries) ? entries : [];
+    const byKind = {
+      hit: { n: 0, actual: 0, expected: 0 },
+      wound: { n: 0, actual: 0, expected: 0 },
+      save: { n: 0, actual: 0, expected: 0 }
+    };
+    let totalDice = 0;
+    let totalActual = 0;
+    let totalExpected = 0;
+    let totalVar = 0;
+
+    for (const e of list) {
+      if (!e) continue;
+      const n = Math.max(0, Number(e.n) || 0);
+      const p = Math.max(0, Math.min(1, Number(e.p) || 0));
+      const actual = Math.max(0, Number(e.actual) || 0);
+      if (n <= 0 || p <= 0 || p >= 1) continue;
+      const exp = n * p;
+      totalDice += n;
+      totalActual += actual;
+      totalExpected += exp;
+      totalVar += n * p * (1 - p);
+      const k = byKind[e.kind] ? e.kind : 'hit';
+      byKind[k].n += n;
+      byKind[k].actual += actual;
+      byKind[k].expected += exp;
+    }
+
+    const delta = totalActual - totalExpected;
+    const zScore = totalVar > 0 ? (delta / Math.sqrt(totalVar)) : 0;
+    const percentile = totalDice > 0 ? Math.max(1, Math.min(99, Math.round(normalCdfApprox(zScore) * 100))) : 50;
+    let verdict = '⚖️ Roll Dice to Track Luck';
+    let tone = 'neutral';
+    if (totalDice > 0) {
+      if (zScore >= 1.5) { verdict = '🔥 Blazing Hot Dice!'; tone = 'hot'; }
+      else if (zScore >= 0.6) { verdict = '🍀 Running Lucky'; tone = 'hot'; }
+      else if (zScore <= -1.5) { verdict = '💀 Cursed Dice!'; tone = 'cold'; }
+      else if (zScore <= -0.6) { verdict = '🥶 Running Cold'; tone = 'cold'; }
+      else { verdict = '⚖️ Right on Average'; tone = 'neutral'; }
+    }
+
+    return {
+      totalDice,
+      totalActual,
+      totalExpected,
+      delta,
+      zScore,
+      percentile,
+      verdict,
+      tone,
+      byKind
+    };
+  }
+
+  // v7.0.0 Quick 1-Tap Official 11th Ed Core Tabletop Tests
+  function rollQuickCoreTest(kind, opts, rng) {
+    const o = opts || {};
+    const r = typeof rng === 'function' ? rng : Math.random;
+    const d6 = () => 1 + Math.floor(r() * 6);
+    if (kind === 'battleshock') {
+      const ld = Math.max(4, Math.min(9, Number(o.ld) || 6));
+      const a = d6(); const b = d6(); const sum = a + b;
+      const passed = sum >= ld;
+      return {
+        kind, dice: [a, b], total: sum, target: ld, passed,
+        title: `😱 Battle-shock (Ld ${ld}+)`,
+        summary: passed ? `Rolled ${sum} (${a}+${b}) — ✅ PASSED!` : `Rolled ${sum} (${a}+${b}) — 😱 BATTLE-SHOCKED! (OC 0, No Strats)`
+      };
+    }
+    if (kind === 'advance') {
+      const a = d6();
+      return {
+        kind, dice: [a], total: a, passed: true,
+        title: '🏃 Advance Roll (D6)',
+        summary: `Rolled ${a} → +${a}" Extra Movement!`
+      };
+    }
+    if (kind === 'charge') {
+      const target = Math.max(2, Math.min(12, Number(o.target) || 7));
+      const a = d6(); const b = d6(); const sum = a + b;
+      const passed = sum >= target;
+      return {
+        kind, dice: [a, b], total: sum, target, passed,
+        title: `⚡ Charge Roll (2D6 vs ${target}")`,
+        summary: passed ? `Rolled ${sum} (${a}+${b}) — ✅ CHARGE SUCCEEDED!` : `Rolled ${sum} (${a}+${b}) — ❌ Failed ${target}" Charge`
+      };
+    }
+    if (kind === 'deadly_demise') {
+      const expr = String(o.expr || 'D3').toUpperCase();
+      const trig = d6();
+      const exploded = trig === 6;
+      const mw = exploded ? resolveDamageExpr(expr, r) : 0;
+      return {
+        kind, dice: [trig], total: mw, exploded, passed: !exploded,
+        title: `💥 Deadly Demise (${expr})`,
+        summary: exploded ? `Rolled 6! 💥 EXPLODES for ${mw} Mortal Wound${mw === 1 ? '' : 's'} to all units within 6"!` : `Rolled ${trig} — ✓ Wrecked cleanly (no explosion)`
+      };
+    }
+    if (kind === 'desperate_escape') {
+      const count = Math.max(1, Math.min(30, Number(o.count) || 5));
+      const dice = [];
+      let slain = 0;
+      for (let i = 0; i < count; i++) {
+        const f = d6();
+        dice.push(f);
+        if (f <= 2) slain++;
+      }
+      return {
+        kind, dice, total: slain, passed: slain === 0,
+        title: `🚪 Desperate Escape (${count} models, 1–2 fail)`,
+        summary: slain > 0 ? `Rolled [${dice.join(', ')}] — ☠️ ${slain} model${slain === 1 ? '' : 's'} destroyed!` : `Rolled [${dice.join(', ')}] — ✅ All ${count} models escaped safely!`
+      };
+    }
+    return { kind, dice: [d6()], total: 0, passed: true, title: 'D6 Roll', summary: 'Rolled D6' };
+  }
+
   class FastRollerController {
     constructor(opts) {
       this.container = opts.container;
@@ -359,8 +486,29 @@
       this.saveRes = null;
       this.cpSpent = 0;
       this.sessionSlain = 0;
+      this.luckLedger = [];
+      this.quickRollRes = null;
+      this.quickLd = 6;
+      this.quickChargeTarget = 7;
+      this.quickDdExpr = 'D3';
+      this.quickEscapeModels = 5;
       this._bindEvents();
       this.render();
+    }
+
+    _recordStageLuck(kind, res) {
+      if (!res || !Array.isArray(res.dice) || !res.dice.length) return;
+      const rolledDice = res.dice.filter((d) => d && d.status !== 'auto');
+      if (!rolledDice.length) return;
+      const target = Math.max(2, Math.min(7, Number(res.target) || 4));
+      if (target > 6) return;
+      let pBase = (7 - target) / 6;
+      const rr = kind === 'hit' ? this.cfg.hitReroll : (kind === 'wound' ? this.cfg.woundReroll : this.cfg.saveReroll);
+      if (rr === 'ones') pBase = pBase + (1 / 6) * pBase;
+      else if (rr === 'all' || rr === 'fails') pBase = pBase + (1 - pBase) * pBase;
+      const actual = rolledDice.filter((d) => d.status !== 'fail').length;
+      this.luckLedger.push({ kind, n: rolledDice.length, p: Math.min(0.999, Math.max(0.001, pBase)), actual });
+      if (this.luckLedger.length > 200) this.luckLedger.shift();
     }
 
     _emitRoll(stepLabel, summaryText) {
@@ -510,6 +658,7 @@
         }
         if (e.target.closest('#btnFrRollHits')) {
           this.hitRes = rollHitStep(this.cfg);
+          this._recordStageLuck('hit', this.hitRes);
           this.woundRes = null;
           this.saveRes = null;
           this._playSfx(this.hitRes.dice.length);
@@ -518,9 +667,13 @@
           return;
         }
         if (e.target.closest('#btnFrRollWounds')) {
-          if (!this.hitRes) this.hitRes = rollHitStep(this.cfg);
+          if (!this.hitRes) {
+            this.hitRes = rollHitStep(this.cfg);
+            this._recordStageLuck('hit', this.hitRes);
+          }
           if (this.saveRes) this.sessionSlain = Math.max(0, this.sessionSlain - (Number(this.saveRes.modelsSlain) || 0));
           this.woundRes = rollWoundStep(this.hitRes.normalHits, this.hitRes.autoWounds, this.cfg);
+          this._recordStageLuck('wound', this.woundRes);
           this.saveRes = null;
           this._playSfx(this.hitRes.normalHits);
           this._emitRoll('Wounds', `${this.woundRes.totalWounds} Wounds${this.woundRes.devWounds ? ` (${this.woundRes.devWounds} Dev)` : ''} (need ${this.woundRes.target}+)`);
@@ -528,10 +681,17 @@
           return;
         }
         if (e.target.closest('#btnFrRollSaves')) {
-          if (!this.hitRes) this.hitRes = rollHitStep(this.cfg);
-          if (!this.woundRes) this.woundRes = rollWoundStep(this.hitRes.normalHits, this.hitRes.autoWounds, this.cfg);
+          if (!this.hitRes) {
+            this.hitRes = rollHitStep(this.cfg);
+            this._recordStageLuck('hit', this.hitRes);
+          }
+          if (!this.woundRes) {
+            this.woundRes = rollWoundStep(this.hitRes.normalHits, this.hitRes.autoWounds, this.cfg);
+            this._recordStageLuck('wound', this.woundRes);
+          }
           const prevSlain = this.saveRes ? (Number(this.saveRes.modelsSlain) || 0) : 0;
           this.saveRes = rollSaveStep(this.woundRes.normalWounds, this.woundRes.devWounds, this.cfg);
+          this._recordStageLuck('save', this.saveRes);
           this.sessionSlain = Math.max(0, this.sessionSlain - prevSlain + this.saveRes.modelsSlain);
           this._playSfx(this.woundRes.normalWounds);
           this._emitRoll('Saves', `${this.saveRes.unsavedHits} Unsaved → ${this.saveRes.totalDamage} Dmg · ${this.saveRes.modelsSlain} Slain`);
@@ -542,9 +702,26 @@
           this.hitRes = rollHitStep(this.cfg);
           this.woundRes = rollWoundStep(this.hitRes.normalHits, this.hitRes.autoWounds, this.cfg);
           this.saveRes = rollSaveStep(this.woundRes.normalWounds, this.woundRes.devWounds, this.cfg);
+          this._recordStageLuck('hit', this.hitRes);
+          this._recordStageLuck('wound', this.woundRes);
+          this._recordStageLuck('save', this.saveRes);
           this.sessionSlain += this.saveRes.modelsSlain;
           this._playSfx(this.hitRes.dice.length, true);
           this._emitRoll('Full Volley', `${this.hitRes.totalHits}H → ${this.woundRes.totalWounds}W → ${this.saveRes.totalDamage} Dmg (${this.saveRes.modelsSlain} Slain)`);
+          this.render();
+          return;
+        }
+        const quickBtn = e.target.closest('[data-fr-quick]');
+        if (quickBtn) {
+          const kind = quickBtn.dataset.frQuick;
+          this.quickRollRes = rollQuickCoreTest(kind, {
+            ld: this.quickLd,
+            target: this.quickChargeTarget,
+            expr: this.quickDdExpr,
+            count: this.quickEscapeModels
+          });
+          this._playSfx(this.quickRollRes.dice.length);
+          this._emitRoll(this.quickRollRes.title, this.quickRollRes.summary);
           this.render();
           return;
         }
@@ -596,6 +773,8 @@
           this.saveRes = null;
           this.sessionSlain = 0;
           this.cpSpent = 0;
+          this.luckLedger = [];
+          this.quickRollRes = null;
           this.render();
         }
       });
@@ -632,6 +811,42 @@
               <button type="button" id="btnFrClear" class="btn btn-xs">↺ Clear</button>
             </div>
           </div>
+
+          <!-- v7.0.0 Quick Core Tabletop Rolls Strip -->
+          <div class="fr-quick-strip">
+            <span class="sb-mini-lbl">⚡ Quick 11th Ed Core Rolls:</span>
+            <div class="fr-quick-btns">
+              <button type="button" class="btn btn-xs" data-fr-quick="battleshock">😱 Battle-shock (2D6 vs ${this.quickLd}+)</button>
+              <button type="button" class="btn btn-xs" data-fr-quick="advance">🏃 Advance (D6)</button>
+              <button type="button" class="btn btn-xs" data-fr-quick="charge">⚡ Charge (2D6 vs ${this.quickChargeTarget}")</button>
+              <button type="button" class="btn btn-xs" data-fr-quick="deadly_demise">💥 Deadly Demise (${this.quickDdExpr})</button>
+              <button type="button" class="btn btn-xs" data-fr-quick="desperate_escape">🚪 Desperate Escape (${this.quickEscapeModels}m)</button>
+            </div>
+            ${this.quickRollRes ? `<div class="fr-quick-res ${this.quickRollRes.passed ? 'is-pass' : 'is-fail'}"><strong>${esc(this.quickRollRes.title)}:</strong> ${esc(this.quickRollRes.summary)}</div>` : ''}
+          </div>
+
+          <!-- v7.0.0 Live Match Dice Luck Analyzer -->
+          ${(() => {
+            const lk = computeSessionLuckStats(this.luckLedger);
+            return `
+              <div class="fr-luck-bar tone-${lk.tone}">
+                <div>
+                  <strong>🍀 Match Dice Luck: ${esc(lk.verdict)}</strong>
+                  <span class="co-note">
+                    ${lk.totalDice > 0
+                      ? `${lk.totalActual} actual vs ${lk.totalExpected.toFixed(1)} expected across ${lk.totalDice} D6 (${lk.delta >= 0 ? '+' : ''}${lk.delta.toFixed(1)} · ${lk.zScore >= 0 ? '+' : ''}${lk.zScore.toFixed(2)}σ · ${lk.percentile}th percentile)`
+                      : 'Roll Hits, Wounds, or Saves below to track your exact statistical luck vs average.'}
+                  </span>
+                </div>
+                ${lk.totalDice > 0 ? `
+                  <div class="fr-luck-pills">
+                    ${lk.byKind.hit.n ? `<span class="bm-mode-pill">Hits ${lk.byKind.hit.actual}/${lk.byKind.hit.expected.toFixed(1)}</span>` : ''}
+                    ${lk.byKind.wound.n ? `<span class="bm-mode-pill">Wounds ${lk.byKind.wound.actual}/${lk.byKind.wound.expected.toFixed(1)}</span>` : ''}
+                    ${lk.byKind.save.n ? `<span class="bm-mode-pill">Saves ${lk.byKind.save.actual}/${lk.byKind.save.expected.toFixed(1)}</span>` : ''}
+                  </div>` : ''}
+              </div>
+            `;
+          })()}
 
           ${this.remoteRolls.length ? `
             <div class="fr-remote-feed">
@@ -741,6 +956,8 @@
     commandRerollDie,
     woundNeeded,
     resolveDamageExpr,
+    computeSessionLuckStats,
+    rollQuickCoreTest,
     FastRollerController
   };
 }));

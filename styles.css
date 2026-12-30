@@ -13402,3 +13402,153 @@ html, body {
 @media (max-width: 600px) {
   .co-split-grid, .pop-stage-grid, .bm-list { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ==================== v7.0.0 OVERWATCH TRAP, KILL HEATMAP, STAGING SHADOWS, LUCK ANALYZER, LIVE UNITS & HOBBY PLANNER ==================== */
+.ow-ctrl-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--card-subtle);
+}
+.ow-verdict-pill {
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  font-size: 12px;
+  font-weight: 850;
+}
+.km-table th, .km-table td { text-align: center; }
+.km-table th:first-child, .km-table td:first-child { text-align: left; }
+.km-cell { font-size: 12px; border-radius: 4px; }
+
+.tmap-shadow-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  background: rgba(239, 68, 68, 0.10);
+  margin-bottom: 6px;
+  font-size: 11.5px;
+}
+[data-theme="light"] .tmap-shadow-bar {
+  background: rgba(220, 38, 38, 0.10);
+  border-color: rgba(220, 38, 38, 0.42);
+  color: #7f1d1d;
+}
+
+.fr-quick-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--card-subtle);
+  margin-bottom: 8px;
+}
+.fr-quick-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.fr-quick-res {
+  font-size: 12px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+.fr-quick-res.is-pass { border-left: 3px solid var(--success); }
+.fr-quick-res.is-fail { border-left: 3px solid var(--danger); }
+
+.fr-luck-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--card-subtle);
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.fr-luck-bar.tone-hot { border-left: 3px solid var(--success); }
+.fr-luck-bar.tone-cold { border-left: 3px solid var(--danger); }
+.fr-luck-bar.tone-neutral { border-left: 3px solid var(--primary); }
+.fr-luck-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+
+.sb-lu-wrap { display: flex; flex-direction: column; gap: 12px; padding: 12px 0; }
+.sb-lu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 10px;
+}
+.sb-lu-card {
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--card-subtle);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.sb-lu-card.is-half { border-color: rgba(245, 158, 11, 0.65); }
+.sb-lu-card.is-shock { border-color: rgba(239, 68, 68, 0.65); }
+.sb-lu-card.is-dead { opacity: 0.58; }
+.sb-lu-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.sb-lu-badges { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.sb-lu-half-pill { border-color: rgba(245, 158, 11, 0.6) !important; color: var(--warning); }
+.sb-lu-shock-pill { border-color: rgba(239, 68, 68, 0.6) !important; color: var(--danger); }
+.sb-lu-hpbar {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.sb-lu-hpfill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--success), var(--primary));
+  transition: width 0.2s ease;
+}
+.sb-lu-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+
+.bf-hobby-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.bf-hobby-top .co-kpi-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-width: 0;
+  margin-bottom: 0;
+}
+@media (max-width: 640px) {
+  .bf-hobby-top .co-kpi-row {
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    width: 100%;
+  }
+}
+.bf-hobby-ring-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  min-width: 210px;
+}
+@media (max-width: 600px) {
+  .sb-lu-grid { grid-template-columns: minmax(0, 1fr); }
+  .ow-verdict-pill { margin-left: 0; }
+}

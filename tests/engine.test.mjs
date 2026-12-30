@@ -7190,8 +7190,8 @@ test('87. v5.9.4 Conditional Bonus Effects (Ordo Malleus Destroy the Daemonic, D
 test('88. v5.9.5 Battle Forge Tool Drawer Mutual Exclusion, Mobile Auto-Scroll & Zero Dead/Duplicate DOM IDs', () => {
   // 1. Audit Army must close Team Pairings too (all 5 Battle Forge tool drawers mutually exclusive + auto-scroll into view!)
   const abSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'army-builder.js'), 'utf8');
-  assert.ok(abSrc.includes('if (this.auditOpen) { this.briefingOpen = false; this.matchupOpen = false; this.gtDiffOpen = false; this.teamPairOpen = false; }'),
-    'Opening Audit Army must close Team Pairings (mutual exclusion across all 5 Battle Forge tool drawers)');
+  assert.ok(abSrc.includes('if (this.auditOpen) { this.briefingOpen = false; this.matchupOpen = false; this.gtDiffOpen = false; this.teamPairOpen = false; this.hobbyOpen = false; }'),
+    'Opening Audit Army must close Team Pairings & Hobby Planner (mutual exclusion across all 6 Battle Forge tool drawers)');
   assert.ok(abSrc.includes('_scrollToDrawerPanel(which)') && abSrc.includes("this._scrollToDrawerPanel('teampair')") && abSrc.includes("this._scrollToDrawerPanel('audit')"),
     'Battle Forge tool drawers must auto-scroll smoothly into view when opened on phones');
 
@@ -9000,9 +9000,9 @@ test('110. v6.0.0 Full Suite: Army Counter & Leader Ranker, Pop the Transport, M
   const swSrc110 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
 
   assert.ok(appSrc110.includes("'w40k_11th_saved_matchups_v1'"), 'Saved Matchups key must be included in FULL_BACKUP_KEYS');
-  assert.ok(/appVersion:\s*'6\./.test(appSrc110), 'Backup appVersion must be 6.x');
+  assert.ok(/appVersion:\s*'[67]\./.test(appSrc110), 'Backup appVersion must be 6.x or 7.x');
   assert.ok(htmlSrc110.includes('id="savedMatchupsDrawer"') && htmlSrc110.includes('data-deck="counters"') && htmlSrc110.includes('data-deck="poptransport"'), 'index.html must mount Bookmarks, Counters & Pop Transport');
-  assert.ok(/styles\.css\?v=6\./.test(htmlSrc110) && /ui\/app\.js\?v=6\./.test(htmlSrc110), 'index.html assets must bump to v6.x');
+  assert.ok(/styles\.css\?v=[67]\./.test(htmlSrc110) && /ui\/app\.js\?v=[67]\./.test(htmlSrc110), 'index.html assets must bump to v6.x+');
   assert.ok(sbSrc110.includes('id="btnSbGiantClock"') && sbSrc110.includes('id="sbGiantClockOverlay"'), 'Scoreboard must include Giant Tap-Anywhere Chess Clock overlay');
   assert.ok(abSrc110.includes('id="btnBfPosterPng"'), 'Battle Forge must include Poster PNG button');
   const mSw110 = swSrc110.match(/w40k-arena-hd2d-v(\d+)/);
@@ -9080,7 +9080,7 @@ test('111. v6.0.1 Deep Stress-Test Fixes: Torrent Auto Profile (Zero BSnull+), M
   assert.ok(appSrc111.includes('attackerWeapons: snapWeapons(state.attacker)') && appSrc111.includes('applySavedWeapons(state.attacker, bm.attackerWeapons)'), 'Bookmarks must snapshot & restore custom active weapon toggles and counts');
   assert.ok(appSrc111.includes('buildConfiguredUnitForEntry'), 'Best Counter in My Army must evaluate exact Battle Forge custom wargear & enhancements');
   assert.ok(cssSrc111.includes('[data-cb="1"] .sb-gc-half.sb-gc-p1.is-active') && cssSrc111.includes('[data-cb="1"] .sb-gc-half.sb-gc-p2.is-active'), 'Giant Chess Clock must support Okabe-Ito Colorblind palette');
-  assert.ok(/appVersion:\s*'6\./.test(appSrc111) && /ui\/app\.js\?v=6\./.test(htmlSrc111), 'App version & asset tags must be 6.x');
+  assert.ok(/appVersion:\s*'[67]\./.test(appSrc111) && /ui\/app\.js\?v=[67]\./.test(htmlSrc111), 'App version & asset tags must be 6.x+');
   const mSw111 = swSrc111.match(/w40k-arena-hd2d-v(\d+)/);
   assert.ok(mSw111 && Number(mSw111[1]) >= 60001, 'sw.js CACHE_NAME must bump monotonically to v60001+');
 });
@@ -9122,7 +9122,7 @@ test('112. v6.0.2 Limit-Test Fixes: Battle Forge Poster usedDp Accuracy, Firing 
   // 4. v6.0.2 & monotonic SW cache parity
   const htmlSrc112 = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
   const swSrc112 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
-  assert.ok(/appVersion:\s*'6\./.test(appSrc112) && /ui\/app\.js\?v=6\./.test(htmlSrc112), 'App version & asset tags must be 6.x');
+  assert.ok(/appVersion:\s*'[67]\./.test(appSrc112) && /ui\/app\.js\?v=[67]\./.test(htmlSrc112), 'App version & asset tags must be 6.x+');
   const mSw112 = swSrc112.match(/w40k-arena-hd2d-v(\d+)/);
   assert.ok(mSw112 && Number(mSw112[1]) >= 60002, 'sw.js CACHE_NAME must bump monotonically to v60002+');
 });
@@ -9179,12 +9179,142 @@ test('113. v6.0.3 Deep-Dive Fixes: Leader Ranker activeAbilities While-Led Activ
   assert.ok(syncSrc113.includes('"aeldari|farseer": ["Warlock Conclave"]') && syncSrc113.includes('"grey knights|brotherhoodtechmarine": ["Servitors"]'), 'sync_wahapedia.py must preserve curated Warlock Conclave & Servitor leader links');
   const appSrc113 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
   assert.ok(appSrc113.includes('state.options.attacker.enhancements = deepClone(srcItem.options.enhancements)'), 'Counters Load A must preserve Battle Forge unit Enhancements');
-  assert.ok(appSrc113.includes("appVersion: '6.0.3'"), 'Backup appVersion must bump to 6.0.3');
+  assert.ok(/appVersion:\s*'[67]\./.test(appSrc113), 'Backup appVersion must be 6.0.3+');
   const htmlSrc113 = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
-  assert.ok(htmlSrc113.includes('ui/app.js?v=6.0.3'), 'index.html assets must bump to v6.0.3');
+  assert.ok(/ui\/app\.js\?v=[67]\./.test(htmlSrc113), 'index.html assets must be v6.0.3+');
   const swSrc113 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
   const mSw113 = swSrc113.match(/w40k-arena-hd2d-v(\d+)/);
   assert.ok(mSw113 && Number(mSw113[1]) >= 60003, 'sw.js CACHE_NAME must bump monotonically to v60003+');
+});
+
+test('114. v7.0.0 Tabletop Tactical & Hobby Suite: Fire Overwatch Trap Simulator, 2D Kill-Profile Heatmap, 60x44 Map Staging Shadows, Fast-Roller Dice Luck & Core Rolls, Scoreboard Live Units Tracker & Battle Forge Owned/Buy-List Hobby Planner', () => {
+  const PRICES114 = require('../data/unit-prices-thrifthammer.js');
+  const fullCat114 = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const catMap114 = new Map(fullCat114.map((u) => [u.id, u]));
+
+  // 1. Fire Overwatch Trap & Post-Overwatch Charge Simulator
+  const infernus114 = fullCat114.find((u) => u.name === 'Infernus Squad');
+  const hexmark114 = fullCat114.find((u) => u.name === 'Hexmark Destroyer');
+  const boyz114 = catMap114.get('ork-boyz');
+  const inter114 = catMap114.get('sm-intercessor-squad');
+  assert.ok(infernus114 && hexmark114 && boyz114 && inter114, 'Infernus, Hexmark, Boyz, Intercessors must exist');
+
+  const owInf = ENGINE.simulateOverwatchTrap({ overwatcher: infernus114, charger: boyz114, chargeDistance: 8, trials: 600, seed: 7001 });
+  const owHex = ENGINE.simulateOverwatchTrap({ overwatcher: hexmark114, charger: boyz114, chargeDistance: 8, trials: 600, seed: 7001 });
+  const owInt = ENGINE.simulateOverwatchTrap({ overwatcher: inter114, charger: boyz114, chargeDistance: 8, trials: 600, seed: 7001 });
+  assert.strictEqual(owInf.hasTorrent, true, 'Infernus Squad must detect [TORRENT] auto-hit Overwatch');
+  assert.strictEqual(owHex.overwatchHitOn, 2, 'Hexmark Destroyer must auto-detect 2+ Overwatch threshold');
+  assert.strictEqual(owInt.overwatchHitOn, 6, 'Standard Intercessors must Overwatch on unmodified 6+');
+  assert.ok(owInf.owMeanSlain > owHex.owMeanSlain && owHex.owMeanSlain > owInt.owMeanSlain,
+    `Overwatch lethality ordering must hold (Infernus ${owInf.owMeanSlain.toFixed(2)} > Hexmark ${owHex.owMeanSlain.toFixed(2)} > Intercessors ${owInt.owMeanSlain.toFixed(2)})`);
+  assert.ok(owInf.meleeDmgLostPct > 35, `Infernus trap must heavily degrade Boyz melee output, got ${owInf.meleeDmgLostPct.toFixed(1)}%`);
+
+  const owShock = ENGINE.simulateOverwatchTrap({ overwatcher: infernus114, charger: boyz114, chargeDistance: 8, overwatcherOptions: { battleShocked: true }, trials: 300, seed: 7002 });
+  assert.strictEqual(owShock.owBlockedByBattleShock, true);
+  assert.strictEqual(owShock.owMeanDmg, 0, 'Battle-shocked unit cannot fire Overwatch (0 damage)');
+
+  const owFar = ENGINE.simulateOverwatchTrap({ overwatcher: infernus114, charger: boyz114, combatDistance: 28, chargeDistance: 8, trials: 300, seed: 7003 });
+  assert.strictEqual(owFar.owOutOfRange24, true);
+  assert.strictEqual(owFar.owMeanDmg, 0, 'Unit >24" away cannot fire Overwatch (0 damage)');
+
+  const owNoRr = ENGINE.simulateOverwatchTrap({ overwatcher: inter114, charger: boyz114, chargeDistance: 9, chargeReroll: false, trials: 1500, seed: 7004 });
+  const owWithRr = ENGINE.simulateOverwatchTrap({ overwatcher: inter114, charger: boyz114, chargeDistance: 9, chargeReroll: true, trials: 1500, seed: 7004 });
+  assert.ok(owWithRr.chargeSuccessProb > owNoRr.chargeSuccessProb + 0.12, '1-CP Command Re-roll must significantly boost 9" 2D6 charge odds');
+
+  // 2. Unit A 2D Kill-Profile Heatmap (T3-T14 x 7 Save Tiers)
+  const hell114 = catMap114.get('sm-hellblasters');
+  const hmBase = ENGINE.computeKillProfileHeatmap({ attacker: hell114, mode: 'shooting' });
+  const hmAoc = ENGINE.computeKillProfileHeatmap({ attacker: hell114, mode: 'shooting', defenderCover: true, defenderAoc: true });
+  assert.strictEqual(hmBase.rows.length, 10, 'Heatmap must span 10 Toughness bands (T3-T14)');
+  assert.strictEqual(hmBase.saveProfiles.length, 7, 'Heatmap must span 7 Save/Invuln tiers');
+  assert.ok(hmBase.maxDmg > 5 && hmBase.bestCell && hmBase.worstCell, 'Hellblasters heatmap must produce valid peak & wall cells');
+  assert.ok(hmBase.rows.every((r) => r.cells.length === 7 && r.cells.every((c) => Number.isFinite(c.meanDmg) && c.meanDmg >= 0 && c.heatRatio >= 0 && c.heatRatio <= 1)), 'Every heatmap cell must be finite and normalized 0..1');
+  assert.ok(hmAoc.maxDmg < hmBase.maxDmg, 'Cover + Armour of Contempt must reduce heatmap output');
+
+  // 3. 60"x44" Map Safe Staging Shadows / Enemy Firing-Lane Visibility
+  const visOpen = TABLETOP_MAP.computeFiringLaneVisibility({ x: 10, y: 22, rangeIn: 24, side: 'p1', baseMm: 32 }, TABLETOP_MAP.TERRAIN_LAYOUTS[0]);
+  assert.ok(visOpen.exposedCells.length > 0 && visOpen.safeCells.length > 0, '24" shooter on terrain layout must have both exposed cells and Obscuring-ruin safe shadow cells');
+  assert.ok(visOpen.exposedPct > 0 && visOpen.exposedPct < 100 && visOpen.hiddenWithinRangePct > 0, 'Obscuring tall ruins must hide a measurable portion of cells inside 24" range');
+  assert.strictEqual(visOpen.exposedPct + visOpen.safePct, 100, 'Exposed % + Safe % must equal 100%');
+  const visZero = TABLETOP_MAP.computeFiringLaneVisibility({ x: 10, y: 22, rangeIn: 0, side: 'p1', baseMm: 32 }, TABLETOP_MAP.TERRAIN_LAYOUTS[0]);
+  assert.strictEqual(visZero.exposedPct, 0, '0" melee-only token must expose 0% firing lanes');
+
+  // 4. Fast-Roller Live Match Dice Luck Analyzer (Z-Score + Percentile) & Quick 11th Ed Core Rolls
+  const luckEmpty = FAST_ROLLER.computeSessionLuckStats([]);
+  assert.strictEqual(luckEmpty.totalDice, 0);
+  assert.strictEqual(luckEmpty.percentile, 50);
+
+  const luckHot = FAST_ROLLER.computeSessionLuckStats([{ kind: 'hit', n: 30, p: 0.5, actual: 26 }]);
+  assert.ok(luckHot.zScore > 3.5 && luckHot.percentile >= 98 && luckHot.tone === 'hot', `Hot streak must yield high Z & >=98th percentile, got Z=${luckHot.zScore.toFixed(2)} p=${luckHot.percentile}`);
+
+  const luckCold = FAST_ROLLER.computeSessionLuckStats([{ kind: 'save', n: 30, p: 2 / 3, actual: 10 }]);
+  assert.ok(luckCold.zScore < -3.0 && luckCold.percentile <= 2 && luckCold.tone === 'cold' && /Cursed/i.test(luckCold.verdict), `Cold streak must yield low Z, cold tone & Cursed verdict, got Z=${luckCold.zScore.toFixed(2)} tone=${luckCold.tone} verdict=${luckCold.verdict}`);
+
+  for (const kind of ['battleshock', 'advance', 'charge', 'deadly_demise', 'desperate_escape']) {
+    const qr = FAST_ROLLER.rollQuickCoreTest(kind, { ld: 6, chargeTarget: 8, ddVal: 6, escapeModels: 5 }, () => 0.99);
+    assert.ok(qr && qr.title && qr.summary && Array.isArray(qr.dice) && qr.dice.length >= 1, `Quick core roll ${kind} must return valid dice & summary`);
+  }
+
+  // 5. Scoreboard Live Game-Day Unit Wounds, Below Half-Strength & Battle-Shock Tracker
+  const gdUnits = SCOREBOARD.buildGameDayUnitsFromArmy([
+    { entryId: 'e1', unitId: hell114.id, name: 'Hellblaster Squad', models: 10, W: 2, OC: 2, pts: 230, weapons: [] },
+    { entryId: 'e2', unitId: 'sm-redemptor-dreadnought', name: 'Redemptor Dreadnought', models: 1, W: 12, OC: 4, pts: 210, weapons: [{ name: 'Hunter-killer missile', abilities: [{ id: 'ONE SHOT' }] }] }
+  ]);
+  assert.strictEqual(gdUnits.length, 2);
+  assert.strictEqual(gdUnits[1].hasOneShot, true, 'Must detect ONE SHOT weapon on unit');
+  // 11th Ed Half-Strength: 10-man squad at 4 models (<5) is Below Half; 12W Dreadnought at 5W (<6) is Below Half
+  gdUnits[0].curModels = 4;
+  gdUnits[0].battleShocked = true;
+  gdUnits[1].curWoundedHp = 5;
+  const gdEval = SCOREBOARD.evaluateGameDayArmyStatus(gdUnits);
+  assert.strictEqual(gdEval.belowHalfUnits, 2, 'Both 4/10 squad and 5/12 Dreadnought must flag Below Half-Strength');
+  assert.strictEqual(gdEval.units[0].liveOc, 0, 'Battle-shocked unit must have 0 live OC');
+  assert.strictEqual(gdEval.units[1].liveOc, 4, 'Non-shocked Dreadnought must retain 4 live OC');
+  assert.strictEqual(gdEval.totalLiveOc, 4);
+  gdUnits[1].destroyed = true;
+  const gdEvalDead = SCOREBOARD.evaluateGameDayArmyStatus(gdUnits);
+  assert.strictEqual(gdEvalDead.destroyedUnits, 1);
+  assert.strictEqual(gdEvalDead.alivePts, 230, 'Destroyed Dreadnought pts must drop from alivePts');
+
+  // 6. Battle Forge Owned vs Buy-List & Battle-Ready (+10 VP) Hobby Planner
+  const hobbyArmy = {
+    name: 'v7 Hobby Force',
+    faction: 'Space Marines',
+    detachmentId: 'sm-gladius-task-force',
+    entries: [
+      { entryId: 'h1', unitId: 'sm-intercessor-squad', models: 5, paintStatus: 'battle-ready', owned: true },
+      { entryId: 'h2', unitId: 'sm-assault-intercessors', models: 5, paintStatus: 'unbuilt', owned: false },
+      { entryId: 'h3', unitId: 'sm-hellblasters', models: 5, paintStatus: 'primed' } // should infer owned=true!
+    ]
+  };
+  const hPlan = ARMY_BUILDER.computeArmyHobbyPlan(hobbyArmy, catMap114, CODEX, PRICES114);
+  assert.strictEqual(hPlan.ownedCount, 2, 'Must count explicit owned + inferred primed unit as owned');
+  assert.strictEqual(hPlan.toBuyCount, 1, 'Only unbuilt unowned Assault Intercessors remain to buy');
+  assert.ok(hPlan.remainingBestUsd > 0 && hPlan.remainingBestUsd < hPlan.totalBestUsd, 'Remaining buy cost must be strictly less than total army cost');
+  assert.strictEqual(hPlan.paint.pctUnits, 33, '1 of 3 units Battle Ready = 33%');
+  const hText = ARMY_BUILDER.formatHobbyChecklistText(hobbyArmy, hPlan);
+  assert.ok(hText.includes('STILL TO BUY') && hText.includes('Assault Intercessor Squad') && hText.includes('Battle Ready (+10 VP): 33%'), 'Checklist export must format buy-list and painting progress');
+
+  // 7. v7.0.0 UI Hooks, Share URL Whitelist, Version & SW Monotonic Cache Parity
+  const appSrc114 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  const htmlSrc114 = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  const mapSrc114 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'tabletop-map.js'), 'utf8');
+  const frSrc114 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'fast-roller.js'), 'utf8');
+  const sbSrc114 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'scoreboard.js'), 'utf8');
+  const abSrc114 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'army-builder.js'), 'utf8');
+  const swSrc114 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+
+  assert.ok(htmlSrc114.includes('id="overwatchTrapRoot"') && htmlSrc114.includes('id="killHeatmapRoot"'), 'index.html must mount Overwatch & Kill Map panels');
+  assert.ok(appSrc114.includes("'overwatch', 'killmap'"), 'Share URL ?deck= whitelist must support overwatch and killmap');
+  assert.ok(mapSrc114.includes('id="btnMapToggleShadows"'), 'Map toolbar must include Staging Shadows toggle');
+  assert.ok(frSrc114.includes('data-fr-quick=') && frSrc114.includes('fr-luck-bar'), 'Fast-Roller must mount Quick Core Rolls & Dice Luck bar');
+  assert.ok(sbSrc114.includes('data-sb-subview="units"') && sbSrc114.includes('id="btnSbSyncUnits"'), 'Scoreboard must mount Live Units tracker subview');
+  assert.ok(abSrc114.includes('id="btnBfHobbyPlan"') && abSrc114.includes('data-bf-toggle-owned='), 'Battle Forge must mount Hobby & Buy-List planner');
+  assert.ok(appSrc114.includes("appVersion: '7.0.0'"), 'Backup appVersion must bump to 7.0.0');
+  assert.ok(!appSrc114.includes('computeEntryPoints(e, baseU, enhMap)') && !appSrc114.includes('computeEntryPoints(entry, base, enhById)'), 'Battle Forge -> Scoreboard Live Units & Counters must pass (CODEX, selectedDets) to computeEntryPoints so Enhancement pts match Battle Forge exactly');
+  assert.ok(htmlSrc114.includes('styles.css?v=7.0.0') && htmlSrc114.includes('ui/app.js?v=7.0.0'), 'index.html assets must bump to v7.0.0');
+  const mSw114 = swSrc114.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw114 && Number(mSw114[1]) >= 70000, 'sw.js CACHE_NAME must bump monotonically to v70000+');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);
