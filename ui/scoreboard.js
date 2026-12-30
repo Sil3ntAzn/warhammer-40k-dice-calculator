@@ -3930,7 +3930,7 @@
           triggerHaptic(10);
           if (act === 'arena') {
             if (typeof this.onSendLiveUnitToArena === 'function' && u.unitId) {
-              this.onSendLiveUnitToArena(u.unitId, Math.max(1, u.curModels || 1), u.battleShocked);
+              this.onSendLiveUnitToArena(u.unitId, Math.max(1, u.curModels || 1), u.battleShocked, u.uid);
             }
             return;
           }
@@ -5671,7 +5671,8 @@
                 p1Vp: computePlayerScore(p0).total,
                 p2Vp: computePlayerScore(p1).total,
                 p1Cp: Number(p0.cp) || 0,
-                p2Cp: Number(p1.cp) || 0
+                p2Cp: Number(p1.cp) || 0,
+                twistId: this.game.twistId || 'none'
               };
             },
             onSendLosToArena: this.onSendLosToArena,

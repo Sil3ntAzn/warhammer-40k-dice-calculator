@@ -10002,19 +10002,19 @@
     const coreOwMin = Number(getActiveCoreRuleOverrides().overwatchHitOn) === 5 ? 5 : 6;
     const unitOwMin = getActiveUnitOverwatchThreshold(overwatcher, owOpts, true);
     const overwatchHitOn = Math.min(coreOwMin, unitOwMin);
-    const owShootWeapons = owOutOfRange24 ? [] : getActiveWeaponsForPhase(overwatcher, 'shooting');
-    const hasTorrent = owShootWeapons.some((w) => (w.abilities || []).some((a) => a && a.id === 'TORRENT'));
+    const owBlockedByTitanic = normalizeKeywords(overwatcher.keywords).includes('TITANIC');
     const owBlockedByBattleShock = Boolean(owOpts.battleShocked);
+    const owShootWeapons = (owOutOfRange24 || owBlockedByTitanic || owBlockedByBattleShock) ? [] : getActiveWeaponsForPhase(overwatcher, 'shooting');
+    const hasTorrent = owShootWeapons.some((w) => (w.abilities || []).some((a) => a && a.id === 'TORRENT'));
 
     const owOptionsWrap = {
       overwatchMode: true,
       combatDistance,
-      attacker: { ...owOpts, models: owStartModels, overwatchMode: true, withinHalfRange: combatDistance <= 12 },
+      attacker: { ...owOpts, models: owStartModels, overwatchMode: true },
       defender: { ...chgOpts, models: chgStartModels }
     };
-    const owEffList = owBlockedByBattleShock
-      ? []
-      : owShootWeapons.map((w) => computeEffectiveWeapon(w, overwatcher, charger, 'shooting', chgTotalStartModels, owOptionsWrap));
+    const owEffList = owShootWeapons.map((w) => computeEffectiveWeapon(w, overwatcher, charger, 'shooting', chgTotalStartModels, owOptionsWrap));
+    const owActiveWeaponCount = owEffList.filter((ew) => ew && !ew.outOfRange).length;
 
     // Precompute surviving charger melee weapons for every (bodyModels, leaderAlive) combination
     const chgFightWeapons = getActiveWeaponsForPhase(charger, 'fighting');
@@ -10172,13 +10172,18 @@
     const postOwMeleeMeanSlain = sumPostSlain / trials;
     const postOwTargetWipeProb = postWipeCount / trials;
     const postOwTargetWipeWhenConnected = connectedCount > 0 ? postWipeCount / connectedCount : 0;
-    const meleeDmgLostPct = baseMeleeMeanDmg > 0.05
-      ? Math.max(0, Math.min(100, ((baseMeleeMeanDmg - postOwMeleeMeanDmgWhenConnected) / baseMeleeMeanDmg) * 100))
-      : 0;
+    // When Overwatch dealt 0 damage (blocked / out of range / 0 casualties on untouched models), eliminate Monte Carlo baseline noise so lost % is cleanly 0%!
+    const effBaseMeleeMeanDmg = (sumOwDmg === 0 && connectedCount > 0) ? postOwMeleeMeanDmgWhenConnected : baseMeleeMeanDmg;
+    const effBaseTargetWipeProb = (sumOwDmg === 0 && connectedCount > 0) ? postOwTargetWipeWhenConnected : baseTargetWipeProb;
+    const meleeDmgLostPct = (sumOwDmg === 0 || effBaseMeleeMeanDmg <= 0.05)
+      ? 0
+      : Math.max(0, Math.min(100, ((effBaseMeleeMeanDmg - postOwMeleeMeanDmgWhenConnected) / effBaseMeleeMeanDmg) * 100));
 
     let verdict = '✅ Safe to Charge';
-    if (owBlockedByBattleShock) verdict = '✅ Overwatch Blocked (Enemy Battle-shocked)';
+    if (owBlockedByTitanic) verdict = '✅ Overwatch Blocked (TITANIC Unit)';
+    else if (owBlockedByBattleShock) verdict = '✅ Overwatch Blocked (Enemy Battle-shocked)';
     else if (owOutOfRange24) verdict = '✅ Out of 24" Overwatch Range';
+    else if (owActiveWeaponCount === 0) verdict = '✅ No Ranged Weapons in Range';
     else if (owWipeProb >= 0.45 || owMeanSlain >= chgTotalStartModels * 0.55) verdict = '☠️ Lethal Overwatch Trap';
     else if (owMeanSlain >= chgTotalStartModels * 0.25 || owMeanDmg >= chgMaxHp * 0.30) verdict = '⚠️ Dangerous Overwatch';
     else if (owMeanDmg >= chgMaxHp * 0.12) verdict = '🟡 Moderate Chip Risk';
@@ -10193,8 +10198,10 @@
       overwatcherMaxHp: owMaxHp,
       overwatchHitOn,
       hasTorrent,
+      owBlockedByTitanic,
       owBlockedByBattleShock,
       owOutOfRange24,
+      owActiveWeaponCount,
       combatDistance,
       chargeEnabled,
       chargeDistance,
@@ -10211,8 +10218,8 @@
       postOwMeleeMeanSlain,
       postOwTargetWipeProb,
       postOwTargetWipeWhenConnected,
-      baseMeleeMeanDmg,
-      baseTargetWipeProb,
+      baseMeleeMeanDmg: effBaseMeleeMeanDmg,
+      baseTargetWipeProb: effBaseTargetWipeProb,
       meleeDmgLostPct,
       verdict
     };

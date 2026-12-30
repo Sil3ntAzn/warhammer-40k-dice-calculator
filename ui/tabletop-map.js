@@ -944,9 +944,12 @@
     }
     const sx = Number(shooterTk.x) || 0;
     const sy = Number(shooterTk.y) || 0;
-    const maxRange = o.rangeOverride !== undefined ? Math.max(0, Number(o.rangeOverride)) : nonNegNum(shooterTk.rangeIn, 24);
+    const baseRange = o.rangeOverride !== undefined ? Math.max(0, Number(o.rangeOverride)) : nonNegNum(shooterTk.rangeIn, 24);
+    const visCap = Number(o.maxVisibilityIn) > 0 ? Number(o.maxVisibilityIn) : Infinity;
+    const maxRange = baseRange > 0 ? Math.min(baseRange, visCap) : 0;
+    const ignoreObscuring = Boolean(o.ignoreObscuring);
     const ruins = (terrainLayout && Array.isArray(terrainLayout.ruins)) ? terrainLayout.ruins : [];
-    const tallRuins = ruins.filter((r) => r && !/low/i.test(String(r.label || '')));
+    const tallRuins = ignoreObscuring ? [] : ruins.filter((r) => r && !/low/i.test(String(r.label || '')));
     const ptInsideRect = (px, py, r) => px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
 
     const exposedCells = [];
@@ -2129,7 +2132,12 @@
       if (this.state.showStagingShadows) {
         const shadowShooter = this._getShadowShooter(activeTokens);
         if (shadowShooter) {
-          const vis = computeFiringLaneVisibility(shadowShooter, terr, { stepIn: 2 });
+          const scCtx = this.getScoreContext() || {};
+          const vis = computeFiringLaneVisibility(shadowShooter, terr, {
+            stepIn: 2,
+            maxVisibilityIn: scCtx.twistId === 'night-fighting' ? 18 : 0,
+            ignoreObscuring: scCtx.twistId === 'nowhere-to-hide'
+          });
           ctx.save();
           ctx.beginPath();
           ctx.rect(ox, oy, bw, bh);
@@ -2628,15 +2636,20 @@
       const dep = DEPLOYMENTS.find((d) => d.id === this.state.deploymentId) || DEPLOYMENTS[0];
       const cov = computeDeepStrikeCoverage(this.state.tokens, 'A');
       const dsPockets = this.state.showDsPockets ? computeDeepStrikePockets(this.state.tokens, { dropSide: this.state.dsDropSide, dropDistIn: this.state.dsDropDistIn }) : null;
+      const scNow = this.getScoreContext() || { round: 1 };
       const shadowShooter = this.state.showStagingShadows ? this._getShadowShooter(this.state.tokens.filter((t) => !t.inReserves)) : null;
-      const shadowVis = (this.state.showStagingShadows && shadowShooter) ? computeFiringLaneVisibility(shadowShooter, this._getActiveTerrain(), { stepIn: 2 }) : null;
+      const shadowVis = (this.state.showStagingShadows && shadowShooter) ? computeFiringLaneVisibility(shadowShooter, this._getActiveTerrain(), {
+        stepIn: 2,
+        maxVisibilityIn: scNow.twistId === 'night-fighting' ? 18 : 0,
+        ignoreObscuring: scNow.twistId === 'nowhere-to-hide'
+      }) : null;
+      const isCbMap = (typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset && document.documentElement.dataset.cb === '1');
       const resBudget = computeReservesBudget(this.state.tokens, { side: 'A', armyPtsLimit: 2000 });
       const resBudgetB = computeReservesBudget(this.state.tokens, { side: 'B', armyPtsLimit: 2000 });
       const allReserves = [...resBudget.reservesList, ...resBudgetB.reservesList];
       const onBoardTokens = this.state.tokens.filter((t) => !t.inReserves);
       const snaps = this.state.roundSnapshots || {};
       const snapCount = [1, 2, 3, 4, 5].filter((r) => Boolean(snaps[r])).length;
-      const scNow = this.getScoreContext() || { round: 1 };
       const ocEval = evaluateObjectives(this.state.tokens, dep, this.state.stickyObjectives);
       const selTk = this.state.tokens.find((t) => t.id === this.selectedId) || null;
       const losInfo = this.losMode ? this._getActiveLosEvaluation() : null;
@@ -2718,8 +2731,10 @@
           ` : ''}
           ${this.state.showStagingShadows && shadowVis ? `
             <div class="tmap-shadow-bar">
-              <span>👁️ <strong>Staging Shadows for ${shadowVis.side === 'B' ? '🔴' : '🔵'} ${esc(shadowVis.shooterLabel)} (${shadowVis.rangeIn}" Gun):</strong></span>
-              <span>🟥 <strong>${shadowVis.exposedPct}% Exposed Firing Lane</strong> · 🟩 <strong>${shadowVis.safePct}% Safe</strong> (${shadowVis.hiddenWithinRangePct}% hidden behind Obscuring ruins within ${shadowVis.rangeIn}") — click or drag any shooter to recalculate live!</span>
+              <span>👁️ <strong>Staging Shadows for ${shadowVis.side === 'B' ? '🔴' : '🔵'} ${esc(shadowVis.shooterLabel)} (${shadowVis.rangeIn}" Gun${scNow.twistId === 'night-fighting' ? ' · Night Fighting 18" Cap' : ''}${scNow.twistId === 'nowhere-to-hide' ? ' · Nowhere to Hide' : ''}):</strong></span>
+              ${shadowVis.rangeIn <= 0
+                ? `<span>⚔️ Melee-only unit (0" ranged gun) — click a ranged shooter to inspect its firing lanes!</span>`
+                : `<span>${isCbMap ? '🟧' : '🟥'} <strong>${shadowVis.exposedPct}% Exposed Firing Lane</strong> · ${isCbMap ? '🟦' : '🟩'} <strong>${shadowVis.safePct}% Safe</strong> (${shadowVis.hiddenWithinRangePct}% hidden behind Obscuring ruins within ${shadowVis.rangeIn}") — click or drag any shooter to recalculate live!</span>`}
             </div>
           ` : ''}
           ${this.state.showDsPockets && dsPockets ? `

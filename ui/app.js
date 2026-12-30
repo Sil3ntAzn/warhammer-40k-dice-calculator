@@ -3488,9 +3488,13 @@
 
     const charger = ow.reverseSides ? state.defender : state.attacker;
     const overwatcher = ow.reverseSides ? state.attacker : state.defender;
-    const chgOpts = ow.reverseSides ? { ...(state.options.defender || {}) } : { ...(state.options.attacker || {}), models: state.attacker.models };
-    const owOpts = ow.reverseSides ? { ...(state.options.attacker || {}), models: state.attacker.models } : { ...(state.options.defender || {}) };
-    const combatDistance = state.options.combatDistance != null ? Number(state.options.combatDistance) : ow.chargeDistance;
+    const chgOpts = ow.reverseSides
+      ? { ...(state.options.defender || {}), models: Number(state.options.defender && state.options.defender.models) || state.defender.models }
+      : { ...(state.options.attacker || {}), models: state.attacker.models };
+    const owOpts = ow.reverseSides
+      ? { ...(state.options.attacker || {}), models: state.attacker.models }
+      : { ...(state.options.defender || {}), models: Number(state.options.defender && state.options.defender.models) || state.defender.models };
+    const combatDistance = Number(ow.chargeDistance) || 7;
 
     const sim = ENGINE.simulateOverwatchTrap({
       charger,
@@ -3505,9 +3509,17 @@
       seed: 70101
     });
 
-    const owBadge = sim.hasTorrent
-      ? `🔥 [TORRENT] Auto-Hit + ${sim.overwatchHitOn}+ Other Guns`
-      : `🎯 Unmodified ${sim.overwatchHitOn}+ to Hit`;
+    const owBadge = sim.owBlockedByTitanic
+      ? '🚫 TITANIC Cannot Fire Overwatch'
+      : (sim.owBlockedByBattleShock
+        ? '😱 Battle-shocked — Cannot Fire Overwatch'
+        : (sim.owOutOfRange24
+          ? '📏 Beyond 24" Overwatch Limit'
+          : (sim.owActiveWeaponCount === 0
+            ? `⚔️ No Ranged Weapons in ${sim.combatDistance}" Range`
+            : (sim.hasTorrent
+              ? `🔥 [TORRENT] Auto-Hit + ${sim.overwatchHitOn}+ Other Guns at ${sim.combatDistance}"`
+              : `🎯 Unmodified ${sim.overwatchHitOn}+ to Hit at ${sim.combatDistance}"`))));
 
     root.innerHTML = `
       <div class="pop-wrap">
@@ -10096,7 +10108,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.0.0',
+      appVersion: '7.0.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -11492,8 +11504,9 @@
         try { localStorage.setItem(CB_MODE_KEY, next); } catch { /* ignore */ }
         syncIcon();
         renderChart();
+        if (state.activeDeck === 'killmap') renderKillHeatmapPanel();
         if (state.metaStats && state.appView === 'meta') state.metaStats.drawMatrixChart();
-        if (state.scoreboard && state.scoreboard.mapCtrl) state.scoreboard.mapCtrl.draw();
+        if (state.scoreboard && state.scoreboard.mapCtrl) state.scoreboard.mapCtrl.render();
         showToast(next === '1' ? '👁️ Colorblind-Safe Palette (Okabe-Ito) enabled!' : '👁️ Standard color palette restored.');
       });
     }
@@ -12515,11 +12528,27 @@
           allBattleReady
         };
       },
-      onSendLiveUnitToArena: (unitId, curModels, battleShocked) => {
+      onSendLiveUnitToArena: (unitId, curModels, battleShocked, entryUid) => {
         if (!unitId || !state.catalog.some((u) => u.id === unitId)) return;
+        const modelsNow = Math.max(1, Math.min(30, Number(curModels) || 1));
         state.attackerFilter = { faction: 'ALL', query: '' };
         loadAttacker(unitId, false);
-        setAttackerModelCount(Math.max(1, Math.min(30, Number(curModels) || 1)));
+        // Preserve Battle Forge custom wargear & enhancements when unit matches an active Battle Forge roster entry!
+        const bfArmy = (state.armyBuilder && typeof state.armyBuilder.getActiveArmy === 'function') ? state.armyBuilder.getActiveArmy() : null;
+        const bfEntry = (bfArmy && Array.isArray(bfArmy.entries) && entryUid)
+          ? bfArmy.entries.find((e) => e && e.entryId === entryUid && e.unitId === unitId)
+          : null;
+        setAttackerModelCount(modelsNow);
+        if (bfEntry) {
+          if (bfEntry.wargearChoices && ENGINE.applyWargearChoicesToUnit) {
+            state.atkWargearChoices = deepClone(bfEntry.wargearChoices);
+            ENGINE.applyWargearChoicesToUnit(state.attacker, modelsNow, CODEX, state.atkWargearChoices);
+          }
+          if (bfEntry.enhancementId) {
+            const enhObj = (state.enhancementCatalog || []).find((x) => x && x.id === bfEntry.enhancementId);
+            if (enhObj) state.options.attacker.enhancements = [deepClone(enhObj)];
+          }
+        }
         state.options.attacker.battleShocked = Boolean(battleShocked);
         switchAppView('arena');
         recomputeAndRender(true);

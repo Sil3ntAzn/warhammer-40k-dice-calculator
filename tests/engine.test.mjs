@@ -8076,7 +8076,7 @@ test('102. v5.10.0 Duel Choice/Indirect Forwarding, 43 Stratagems + 13 Enhanceme
     attacker: intercessors, defender: indirectUnit, mode: 'shoot-duel', seed: 102,
     options: {
       firstSide: 'B',
-      attacker: { models: 5, stratagems: [defChoiceStrat], stratagemChoices: { 'test-def-choice': 'inv3' } },
+      attacker: { models: 10, stratagems: [defChoiceStrat], stratagemChoices: { 'test-def-choice': 'inv3' } },
       defender: { models: 1, stratagems: [offChoiceStrat], stratagemChoices: { 'test-off-choice': 'sus2' }, indirectFire: true, indirectSpotted: false }
     }
   });
@@ -9310,11 +9310,74 @@ test('114. v7.0.0 Tabletop Tactical & Hobby Suite: Fire Overwatch Trap Simulator
   assert.ok(frSrc114.includes('data-fr-quick=') && frSrc114.includes('fr-luck-bar'), 'Fast-Roller must mount Quick Core Rolls & Dice Luck bar');
   assert.ok(sbSrc114.includes('data-sb-subview="units"') && sbSrc114.includes('id="btnSbSyncUnits"'), 'Scoreboard must mount Live Units tracker subview');
   assert.ok(abSrc114.includes('id="btnBfHobbyPlan"') && abSrc114.includes('data-bf-toggle-owned='), 'Battle Forge must mount Hobby & Buy-List planner');
-  assert.ok(appSrc114.includes("appVersion: '7.0.0'"), 'Backup appVersion must bump to 7.0.0');
+  assert.ok(/appVersion:\s*'7\./.test(appSrc114), 'Backup appVersion must be 7.x');
   assert.ok(!appSrc114.includes('computeEntryPoints(e, baseU, enhMap)') && !appSrc114.includes('computeEntryPoints(entry, base, enhById)'), 'Battle Forge -> Scoreboard Live Units & Counters must pass (CODEX, selectedDets) to computeEntryPoints so Enhancement pts match Battle Forge exactly');
-  assert.ok(htmlSrc114.includes('styles.css?v=7.0.0') && htmlSrc114.includes('ui/app.js?v=7.0.0'), 'index.html assets must bump to v7.0.0');
+  assert.ok(/styles\.css\?v=7\./.test(htmlSrc114) && /ui\/app\.js\?v=7\./.test(htmlSrc114), 'index.html assets must be v7.x');
   const mSw114 = swSrc114.match(/w40k-arena-hd2d-v(\d+)/);
   assert.ok(mSw114 && Number(mSw114[1]) >= 70000, 'sw.js CACHE_NAME must bump monotonically to v70000+');
+});
+
+test('115. v7.0.1 Deep-Dive & Limit-Test Fixes: TITANIC Overwatch Block, Exact Per-Weapon Melta Half-Range, Fast-Roller [ANTI-X]/Crit Luck Math & Inline Quick Core Controls, Map Night Fighting & Nowhere to Hide Twists, Colorblind Kill Map Redraw & Paint->Owned Sync', () => {
+  const fullCat115 = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const catMap115 = new Map(fullCat115.map((u) => [u.id, u]));
+
+  // 1. Official 11th Ed Core Stratagem: TITANIC units CANNOT fire Fire Overwatch!
+  const knight115 = fullCat115.find((u) => (u.keywords || []).some((k) => /titanic/i.test(k)) && (u.weapons || []).some((w) => w.phase === 'shooting'));
+  const boyz115 = catMap115.get('ork-boyz');
+  assert.ok(knight115 && boyz115, 'Titanic Knight & Ork Boyz must exist');
+  const owTitanic = ENGINE.simulateOverwatchTrap({ overwatcher: knight115, charger: boyz115, chargeDistance: 8, trials: 400, seed: 7101 });
+  assert.strictEqual(owTitanic.owBlockedByTitanic, true, 'TITANIC unit must set owBlockedByTitanic=true');
+  assert.strictEqual(owTitanic.owMeanDmg, 0, 'TITANIC unit must deal 0 Fire Overwatch damage');
+  assert.strictEqual(owTitanic.meleeDmgLostPct, 0, 'When Overwatch is blocked (0 dmg), meleeDmgLostPct must be exactly 0% (no Monte Carlo baseline noise)');
+  assert.ok(/TITANIC/i.test(owTitanic.verdict), `Verdict must explain TITANIC block, got: ${owTitanic.verdict}`);
+
+  // 2. Exact per-weapon half-range in Overwatch (12" Meltagun: half-range is 6", NOT hardcoded 12"!)
+  const melta12 = {
+    id: 'test-melta12-115', name: 'Melta 12 Test', faction: 'Space Marines', pts: 100, models: 5,
+    keywords: ['INFANTRY'], stats: { M: 6, T: 4, Sv: 3, W: 2, Ld: 6, OC: 1 }, abilities: [],
+    weapons: [{ id: 'w1', name: 'Meltagun', phase: 'shooting', active: true, range: '12"', count: 5, A: 1, BS: 3, S: 9, AP: -4, D: 'D6', abilities: [{ id: 'MELTA', value: 4 }] }]
+  };
+  const red115 = catMap115.get('sm-redemptor-dreadnought');
+  const owMelta8 = ENGINE.simulateOverwatchTrap({ overwatcher: melta12, charger: red115, chargeDistance: 8, combatDistance: 8, trials: 3000, seed: 7102 });
+  const owMelta5 = ENGINE.simulateOverwatchTrap({ overwatcher: melta12, charger: red115, chargeDistance: 5, combatDistance: 5, trials: 3000, seed: 7102 });
+  assert.ok(owMelta5.owMeanDmg > owMelta8.owMeanDmg * 1.45, `12" Melta+4 at 5" (≤6" half-range: ${owMelta5.owMeanDmg.toFixed(2)}) must deal significantly more avg dmg than at 8" (>6" half-range: ${owMelta8.owMeanDmg.toFixed(2)})!`);
+
+  // 3. Map Staging Shadows: Night Fighting (18" maxVisibilityIn cap) & Nowhere to Hide (ignoreObscuring)
+  const lay115 = TABLETOP_MAP.TERRAIN_LAYOUTS[0];
+  const shooter36 = { id: 's36', label: 'Ballistus', x: 8, y: 22, rangeIn: 36, side: 'A', baseMm: 90 };
+  const visStd = TABLETOP_MAP.computeFiringLaneVisibility(shooter36, lay115, { stepIn: 2 });
+  const visNight = TABLETOP_MAP.computeFiringLaneVisibility(shooter36, lay115, { stepIn: 2, maxVisibilityIn: 18 });
+  const visNowhere = TABLETOP_MAP.computeFiringLaneVisibility(shooter36, lay115, { stepIn: 2, ignoreObscuring: true });
+  assert.strictEqual(visNight.rangeIn, 18, 'Night Fighting must cap 36" shooter visibility to 18"');
+  assert.ok(visNight.exposedCells.length < visStd.exposedCells.length, 'Night Fighting 18" cap must shrink exposed firing lanes vs 36"');
+  assert.strictEqual(visNowhere.safeCells.length, 0, 'Nowhere to Hide (no Obscuring Solid ruins) must eliminate hidden shadow cells inside weapon range');
+  assert.ok(visNowhere.exposedCells.length > visStd.exposedCells.length, 'Nowhere to Hide must increase exposed firing lanes');
+
+  // 4. Fast-Roller [ANTI-X]/Crit luck math, inline Quick Core Controls, Colorblind Kill Map redraw, Overwatch chargeDistance & Paint->Owned sync
+  const frSrc115 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'fast-roller.js'), 'utf8');
+  assert.ok(frSrc115.includes('const effTarget = Math.min(target, critOn);'), 'Fast-Roller luck analyzer must use Math.min(target, critOn) so [ANTI-X] & Crit-5+ rolls are not inflated as fake luck');
+  assert.ok(frSrc115.includes('data-fr-qcfg="ld"') && frSrc115.includes('data-fr-qcfg="charge"') && frSrc115.includes('data-fr-qcfg="dd"') && frSrc115.includes('data-fr-qcfg="escape"'), 'Fast-Roller Quick Core Rolls strip must expose inline Ld/Charge/DD/Escape controls');
+
+  const appSrc115 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(appSrc115.includes('const combatDistance = Number(ow.chargeDistance) || 7;'), 'Overwatch Trap UI must fire at selected chargeDistance (not stale Arena range slider)');
+  assert.ok(appSrc115.includes("if (state.activeDeck === 'killmap') renderKillHeatmapPanel();"), 'Colorblind toggle must immediately redraw Kill Map heatmap');
+  assert.ok(appSrc115.includes('if (state.scoreboard && state.scoreboard.mapCtrl) state.scoreboard.mapCtrl.render();'), 'Colorblind toggle must re-render Map legend & canvas swatches');
+  assert.ok(appSrc115.includes('bfEntry.wargearChoices && ENGINE.applyWargearChoicesToUnit'), 'Live Units -> Arena handoff must preserve Battle Forge custom wargear & enhancements');
+
+  const abSrc115 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'army-builder.js'), 'utf8');
+  assert.ok(abSrc115.includes("if (target.paintStatus !== 'unbuilt') target.owned = true;"), 'Main roster paint cycling must sync entry.owned=true for Hobby Planner');
+  assert.ok(abSrc115.includes("if (nextSt !== 'unbuilt') x.owned = true;"), 'Mark All Painted must sync entry.owned=true for Hobby Planner');
+
+  const sbSrc115 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'scoreboard.js'), 'utf8');
+  assert.ok(sbSrc115.includes("twistId: this.game.twistId || 'none'"), 'Scoreboard getScoreContext must pass active twistId to Tabletop Map');
+
+  // 5. v7.0.1 version & monotonic SW cache parity
+  const htmlSrc115 = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  const swSrc115 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  assert.ok(appSrc115.includes("appVersion: '7.0.1'"), 'Backup appVersion must bump to 7.0.1');
+  assert.ok(htmlSrc115.includes('ui/app.js?v=7.0.1'), 'index.html assets must bump to v7.0.1');
+  const mSw115 = swSrc115.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw115 && Number(mSw115[1]) >= 70001, 'sw.js CACHE_NAME must bump monotonically to v70001+');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

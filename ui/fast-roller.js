@@ -312,6 +312,17 @@
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  function formatOrdinal(n) {
+    const num = Math.round(Number(n) || 0);
+    const mod100 = Math.abs(num) % 100;
+    if (mod100 >= 11 && mod100 <= 13) return `${num}th`;
+    const mod10 = Math.abs(num) % 10;
+    if (mod10 === 1) return `${num}st`;
+    if (mod10 === 2) return `${num}nd`;
+    if (mod10 === 3) return `${num}rd`;
+    return `${num}th`;
+  }
+
   // v7.0.0 Live Match Dice Luck Analyzer (Exact Z-Score & Normal Percentile)
   function normalCdfApprox(z) {
     const x = Math.max(-6, Math.min(6, Number(z) || 0));
@@ -501,8 +512,11 @@
       const rolledDice = res.dice.filter((d) => d && d.status !== 'auto');
       if (!rolledDice.length) return;
       const target = Math.max(2, Math.min(7, Number(res.target) || 4));
-      if (target > 6) return;
-      let pBase = (7 - target) / 6;
+      // Official 11th Ed: Unmodified Crit Hits & [ANTI-X] Crit Wounds ALWAYS succeed even if normal target is higher!
+      const critOn = (kind === 'hit' || kind === 'wound') ? Math.max(2, Math.min(6, Number(res.critOn) || 6)) : 7;
+      const effTarget = Math.min(target, critOn);
+      if (effTarget > 6) return;
+      let pBase = (7 - effTarget) / 6;
       const rr = kind === 'hit' ? this.cfg.hitReroll : (kind === 'wound' ? this.cfg.woundReroll : this.cfg.saveReroll);
       if (rr === 'ones') pBase = pBase + (1 / 6) * pBase;
       else if (rr === 'all' || rr === 'fails') pBase = pBase + (1 - pBase) * pBase;
@@ -600,6 +614,15 @@
             this.render();
             this.onToast(`🎲 Loaded ${p.label} into Tabletop Dice Tray!`);
           }
+          return;
+        }
+        const qCfg = e.target.dataset && e.target.dataset.frQcfg;
+        if (qCfg) {
+          if (qCfg === 'ld') this.quickLd = Math.max(4, Math.min(9, parseInt(e.target.value, 10) || 6));
+          else if (qCfg === 'charge') this.quickChargeTarget = Math.max(2, Math.min(12, parseInt(e.target.value, 10) || 7));
+          else if (qCfg === 'dd') this.quickDdExpr = String(e.target.value || 'D3').toUpperCase();
+          else if (qCfg === 'escape') this.quickEscapeModels = Math.max(1, Math.min(20, parseInt(e.target.value, 10) || 5));
+          this.render();
           return;
         }
         const k = e.target.dataset && e.target.dataset.frField;
@@ -814,7 +837,15 @@
 
           <!-- v7.0.0 Quick Core Tabletop Rolls Strip -->
           <div class="fr-quick-strip">
-            <span class="sb-mini-lbl">⚡ Quick 11th Ed Core Rolls:</span>
+            <div class="fr-quick-head">
+              <span class="sb-mini-lbl">⚡ Quick 11th Ed Core Rolls:</span>
+              <div class="fr-quick-cfg">
+                <label class="fr-qcfg-item">Ld <select data-fr-qcfg="ld" aria-label="Battle-shock Leadership">${[5, 6, 7, 8].map((n) => `<option value="${n}" ${this.quickLd === n ? 'selected' : ''}>${n}+</option>`).join('')}</select></label>
+                <label class="fr-qcfg-item">Chg <select data-fr-qcfg="charge" aria-label="Charge Target Distance">${[3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => `<option value="${n}" ${this.quickChargeTarget === n ? 'selected' : ''}>${n}"</option>`).join('')}</select></label>
+                <label class="fr-qcfg-item">DD <select data-fr-qcfg="dd" aria-label="Deadly Demise Damage">${['1', 'D3', 'D6'].map((x) => `<option value="${x}" ${this.quickDdExpr === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+                <label class="fr-qcfg-item">Esc <select data-fr-qcfg="escape" aria-label="Desperate Escape Models">${[1, 3, 5, 10, 20].map((n) => `<option value="${n}" ${this.quickEscapeModels === n ? 'selected' : ''}>${n}m</option>`).join('')}</select></label>
+              </div>
+            </div>
             <div class="fr-quick-btns">
               <button type="button" class="btn btn-xs" data-fr-quick="battleshock">😱 Battle-shock (2D6 vs ${this.quickLd}+)</button>
               <button type="button" class="btn btn-xs" data-fr-quick="advance">🏃 Advance (D6)</button>
@@ -834,7 +865,7 @@
                   <strong>🍀 Match Dice Luck: ${esc(lk.verdict)}</strong>
                   <span class="co-note">
                     ${lk.totalDice > 0
-                      ? `${lk.totalActual} actual vs ${lk.totalExpected.toFixed(1)} expected across ${lk.totalDice} D6 (${lk.delta >= 0 ? '+' : ''}${lk.delta.toFixed(1)} · ${lk.zScore >= 0 ? '+' : ''}${lk.zScore.toFixed(2)}σ · ${lk.percentile}th percentile)`
+                      ? `${lk.totalActual} actual vs ${lk.totalExpected.toFixed(1)} expected across ${lk.totalDice} D6 (${lk.delta >= 0 ? '+' : ''}${lk.delta.toFixed(1)} · ${lk.zScore >= 0 ? '+' : ''}${lk.zScore.toFixed(2)}σ · ${formatOrdinal(lk.percentile)} percentile)`
                       : 'Roll Hits, Wounds, or Saves below to track your exact statistical luck vs average.'}
                   </span>
                 </div>

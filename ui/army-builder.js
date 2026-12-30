@@ -4442,6 +4442,7 @@
           const target = army.entries.find((x) => x.entryId === eid);
           if (target) {
             target.paintStatus = nextPaintStageId(target.paintStatus);
+            if (target.paintStatus !== 'unbuilt') target.owned = true;
             const st = getPaintStage(target.paintStatus);
             const u = catMap.get(target.unitId);
             this._saveArmies();
@@ -4470,7 +4471,10 @@
         if (e.target.closest('#btnBfMarkAllPainted')) {
           const allReady = army.entries.length > 0 && army.entries.every((x) => x.paintStatus === 'battle-ready');
           const nextSt = allReady ? 'unbuilt' : 'battle-ready';
-          army.entries.forEach((x) => { x.paintStatus = nextSt; });
+          army.entries.forEach((x) => {
+            x.paintStatus = nextSt;
+            if (nextSt !== 'unbuilt') x.owned = true;
+          });
           this._saveArmies();
           this.render();
           this.onToast(nextSt === 'battle-ready'
@@ -8833,7 +8837,7 @@
     ctx.fillText(`${p.totalUnits || 0} Units  ·  ${p.totalModels || 0} Models  ·  ${p.generatedDate || ''}`, 52, footY + 46);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '600 15px system-ui, sans-serif';
-    ctx.fillText('Generated offline by Warhammer 40K Dice Arena v7.0.0 · Battle Forge', 52, footY + 78);
+    ctx.fillText('Generated offline by Warhammer 40K Dice Arena v7.0.1 · Battle Forge', 52, footY + 78);
     ctx.fillStyle = accent;
     ctx.font = '700 14px ui-monospace, SFMono-Regular, monospace';
     ctx.fillText('sil3ntazn.github.io/warhammer-40k-dice-calculator', 52, footY + 106);
