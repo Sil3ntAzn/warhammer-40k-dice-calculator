@@ -744,9 +744,15 @@ test('Dead Models Are Strictly Excluded from All Rolls (No Phantom Fight-on-Deat
   const fodEvents = tlFod.events.filter((e) => e.side === 'B' && e.modifiers.some((m) => m.includes('FIGHT ON DEATH')));
   assert.ok(fodEvents.length > 0, 'When Fight-on-Death ability is active and models die in melee, slain models must fight back with FIGHT ON DEATH tag');
 
-  // Verify Hellblasters have Shoot-on-Death 3+ ("For the Chapter!")
-  const hellblasters = byId('sm-hellblasters');
-  assert.ok((hellblasters.abilities || []).some((a) => a.effect && a.effect.shootOnDeathOn === 3), 'Hellblasters must have For the Chapter! (Shoot on Death 3+)');
+  // Verify Shoot-on-Death mechanic fires cleanly when active on a defending squad (and slain models shoot back with SHOOT ON DEATH tag)
+  const tlSod = ENGINE.rollLiveTimeline({
+    attacker: byId('sm-redemptor-dreadnought'),
+    defender: byId('sm-hellblasters'),
+    mode: 'shoot-duel',
+    options: { firstSide: 'A', defender: { models: 5, shootOnDeathOn: 1 } }
+  });
+  const sodEvents = tlSod.events.filter((e) => e.side === 'B' && e.modifiers.some((m) => m.includes('SHOOT ON DEATH')));
+  assert.ok(sodEvents.length > 0, 'When Shoot-on-Death ability is active and models die in shooting, slain models must shoot back with SHOOT ON DEATH tag');
 });
 
 test('Verbatim 11th Ed Core Rules: Dual-Unit Cover/Stealth, Anti-Monster/Vehicle, BS [2,6] Clamp, Engaged Shooting (10.06), Hazardous (06.03), Fights First (24.13)', () => {
@@ -6749,17 +6755,17 @@ test('81. v5.8.1 Deep Bug-Hunt Polish: Friendly Aura Exclusion Fix, Datasmith 3-
   assert.ok(protos.choices.some((c) => c.phase === 'fighting' && c.effect.attacksMod === 2), 'Conqueror Protocol must be +2 A Melee');
   assert.ok(protos.choices.some((c) => c.role === 'defender' && c.effect.toughnessMod === 1), 'Aegis Protocol must be +1 T Defender');
 
-  // 3. Psychic-Attack-Only offensive gate: Magnus & Master of Possession buffs apply ONLY to [PSYCHIC] weapons!
-  const magnus = ALL_UNITS.find((u) => /^magnus the red$/i.test(u.name));
-  const lordPs = ENGINE.getEnrichedUnitAbilities(magnus).find((a) => /lord of the planet/i.test(a.name));
-  assert.ok(lordPs && lordPs.effect.psychicOnly === true, 'Magnus Lord of the Planet of the Sorcerers must carry psychicOnly=true');
+  // 3. Psychic-Attack-Only offensive gate: Master of Possession Sacrificial Dagger (+1 Hit/+1 Wound) applies ONLY to [PSYCHIC] weapons!
+  const mop = ALL_UNITS.find((u) => /^master of possession$/i.test(u.name));
+  const sacDag = ENGINE.getEnrichedUnitAbilities(mop).find((a) => /sacrificial dagger/i.test(a.name));
+  assert.ok(sacDag && sacDag.effect.psychicOnly === true, 'Master of Possession Sacrificial Dagger must carry psychicOnly=true');
   const intercessors = ALL_UNITS.find((u) => /intercessor squad/i.test(u.name));
-  const psyWep = magnus.weapons.find((w) => w.abilities && w.abilities.some((a) => a.id === 'PSYCHIC'));
-  const nonPsyWep = { ...psyWep, id: 'test-nonpsy', name: 'Non-Psychic Club', abilities: [] };
-  const effPsy = ENGINE.computeEffectiveWeapon(psyWep, magnus, intercessors, psyWep.phase, 5, {});
-  const effNonPsy = ENGINE.computeEffectiveWeapon(nonPsyWep, magnus, intercessors, psyWep.phase, 5, {});
-  assert.equal(effPsy.netHitMod, 1, 'Magnus [PSYCHIC] weapon must receive +1 Hit');
-  assert.equal(effNonPsy.netHitMod, 0, 'Non-[PSYCHIC] weapon must NOT receive Magnus Psychic-only +1 Hit');
+  const psyWep = mop.weapons.find((w) => w.abilities && w.abilities.some((a) => a.id === 'PSYCHIC'));
+  const nonPsyWep = { ...psyWep, id: 'test-nonpsy', name: 'Non-Psychic Bolt Pistol', abilities: [] };
+  const effPsy = ENGINE.computeEffectiveWeapon(psyWep, mop, intercessors, psyWep.phase, 5, { attacker: { activeAbilities: { [sacDag.id]: true } } });
+  const effNonPsy = ENGINE.computeEffectiveWeapon(nonPsyWep, mop, intercessors, psyWep.phase, 5, { attacker: { activeAbilities: { [sacDag.id]: true } } });
+  assert.equal(effPsy.netHitMod, 1, 'Master of Possession [PSYCHIC] weapon must receive +1 Hit');
+  assert.equal(effNonPsy.netHitMod, 0, 'Non-[PSYCHIC] weapon must NOT receive Psychic-only +1 Hit');
 
   // 4. Optional activation & phase guards (Morvenn Vahl Miracle Dice, Infernus/Hailstrike/Thunderstrike marked target, Ynnari Succubus, Tyranid Warriors Fight-only +1 T)
   const vahl = ALL_UNITS.find((u) => /morvenn vahl/i.test(u.name));
@@ -6982,6 +6988,102 @@ test('84. v5.9.1 Detachment Rule Deep Fixes: Pactbound Zealots, Templar Vows, Cr
   const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
   const mSw84 = swSrc.match(/w40k-arena-hd2d-v(\d+)/);
   assert.ok(mSw84 && Number(mSw84[1]) >= 591, 'sw.js CACHE_NAME must bump to v591+');
+});
+
+test('85. v5.9.2 Deep 11th Ed Accuracy: Dread Mob, Siege Reg, Huron HARDENED KILLERS, Aun\'shi, Unicode Hyphens, Magnus & 17 Flagship Syncs', () => {
+  // 1. Dread Mob (Try Dat Button!): 6 Pick-1 options (3 single-D6 + 3 2D6 Hazard pairs), never stacking all 3 at once!
+  const dm = CODEX.DETACHMENTS.find((d) => d.name === 'Dread Mob');
+  const dmCh = ENGINE.getDetachmentRuleChoices(dm.rules[0]);
+  assert.equal(dmCh.length, 6, `Dread Mob Try Dat Button! must expose 6 Pick-1 choices (3 single + 3 2D6 Hazard; got ${dmCh.length})`);
+  assert.equal(dmCh[0].effect.attacksMod, 1);
+  assert.equal(dmCh[1].effect.strengthMod, 2);
+  assert.equal(dmCh[2].effect.apMod, -1);
+  assert.ok(dmCh.every((c) => c.phase === 'both'), 'Try Dat Button! applies in both Shooting and Fight phases');
+  assert.ok(dmCh[3].effect.attacksMod === 1 && dmCh[3].effect.strengthMod === 2 && !dmCh[3].effect.apMod, '2D6 pair 1 must combine +1 A and +2 S only');
+
+  // 2. Siege Regiment (Artillery Support): 2 Pick-1 choices (Incendiary Bombardment [IGNORES COVER] + Smoke Shells Stealth)
+  const sr = CODEX.DETACHMENTS.find((d) => d.name === 'Siege Regiment');
+  const srCh = ENGINE.getDetachmentRuleChoices(sr.rules[0]);
+  assert.equal(srCh.length, 2, `Siege Regiment Artillery Support must expose 2 combat choices (got ${srCh.length})`);
+  assert.equal(srCh[0].effect.grantAbilities[0].id, 'IGNORES COVER', 'Incendiary Bombardment must grant [IGNORES COVER]');
+  assert.equal(srCh[1].effect.grantStealth, true, 'Smoke Shells must grant Stealth');
+
+  // 3. Huron's Marauders (HARDENED KILLERS): Option 3 (+1 Save) must be universal phase='both' (NOT leaked shooting-only!)
+  const hm = CODEX.DETACHMENTS.find((d) => d.name === "Huron's Marauders");
+  const hk = hm.stratagems.find((s) => /HARDENED KILLERS/i.test(s.name));
+  const hkCh = ENGINE.getStratagemChoices(hk);
+  assert.equal(hkCh.length, 3, 'HARDENED KILLERS must expose 3 choices');
+  assert.equal(hkCh[2].effect.saveMod, 1);
+  assert.equal(hkCh[2].phase, 'both', 'HARDENED KILLERS +1 Save lasts until start of next turn and must be phase="both"');
+
+  // 4. Aun'shi (Martial Warrior): exactly 3 stances (never bogus 4th [SUSTAINED HITS 1] from "instead of [SUSTAINED HITS 1]")
+  const LEGENDS85 = require('../data/datasheets-legends-11th.js');
+  const mergedFlagships = (DATA.OFFICIAL_DATASHEETS || []).map((u) => {
+    const sync = ROSTER.FLAGSHIP_SYNC && ROSTER.FLAGSHIP_SYNC[u.id];
+    if (!sync || !Array.isArray(sync.extraAbilities)) return u;
+    return { ...u, abilities: [...(u.abilities || []), ...sync.extraAbilities] };
+  });
+  const allUnits = [...mergedFlagships, ...(ROSTER.ROSTER_DATASHEETS || []), ...(LEGENDS85.LEGENDS_DATASHEETS || [])];
+  const aun = allUnits.find((u) => u.name === "Aun'shi");
+  const mw = ENGINE.getEnrichedUnitAbilities(aun).find((a) => a.name === 'Martial Warrior');
+  assert.equal(mw.choices.length, 3, `Aun'shi Martial Warrior must expose exactly 3 stances (got ${mw.choices.length})`);
+
+  // 5. Unicode hyphen U+2010 normalization (Angron, Voldus, Chronomancer) + Magnus Impossible Form (-1 Damage)
+  const angron = allUnits.find((u) => u.id === 'we-angron');
+  const angAbs = ENGINE.getEnrichedUnitAbilities(angron);
+  const driven = angAbs.find((a) => /Driven by Ultimate Rage/i.test(a.name));
+  assert.ok(driven && driven.effect.hitReroll === 'ones' && driven.effect.woundReroll === 'ones',
+    'Angron Driven by Ultimate Rage must parse Re-roll Hit 1s & Wound 1s after U+2010 normalization');
+  assert.ok(!angAbs.some((a) => a.id === 'angron-wrath' || a.id === 'angron-charge'), 'Angron must not carry stale 10th Ed Wrathful Presence / Relentless Rage');
+
+  const magnus = allUnits.find((u) => u.id === 'ts-magnus');
+  const magAbs = ENGINE.getEnrichedUnitAbilities(magnus);
+  const impForm = magAbs.find((a) => /Impossible Form/i.test(a.name));
+  assert.ok(impForm && impForm.effect.defDamageMod === 'minus1', 'Magnus Impossible Form (Psychic) must parse -1 Damage');
+  assert.ok(!magAbs.some((a) => a.id === 'mag-lord-planet' || a.id === 'mag-unearthly'), 'Magnus must not carry stale 10th Ed +1 Hit/+1 Wound override');
+
+  const voldus = allUnits.find((u) => u.name === 'Grand Master Voldus');
+  const sanc = ENGINE.getEnrichedUnitAbilities(voldus).find((a) => /Sanctuary/i.test(a.name));
+  assert.ok(sanc && sanc.effect.grantStealth && sanc.effect.defHitPenalty === -1, 'Voldus Sanctuary must parse both Stealth and -1 Hit after U+2010 normalization');
+
+  const chrono = allUnits.find((u) => u.name === 'Chronomancer');
+  const mantle = ENGINE.getEnrichedUnitAbilities(chrono).find((a) => /Timesplinter Mantle/i.test(a.name));
+  assert.ok(mantle && mantle.effect.grantStealth && mantle.effect.defHitPenalty === -1, 'Chronomancer Timesplinter Mantle must parse Stealth and -1 Hit');
+
+  // 6. 11th Ed Flagship Accuracy Verification (zero stale 10th Ed overrides!)
+  const bg = allUnits.find((u) => u.id === 'sm-bladeguard');
+  const bgAbs = ENGINE.getEnrichedUnitAbilities(bg);
+  assert.ok(!bgAbs.some((a) => a.id === 'bg-swords' || a.id === 'bg-shields'), 'Bladeguard must not carry stale 10th Ed Swords/Shields');
+  assert.ok(bgAbs.some((a) => /Bladeguard/i.test(a.name) && a.choices && a.choices.length === 2), 'Bladeguard must expose official 11th Ed Pick-1 (+1 Hit / -1 Hit)');
+
+  const hb = allUnits.find((u) => u.id === 'sm-hellblasters');
+  assert.ok(!hb.abilities.some((a) => a.id === 'hb-for-the-chapter'), 'Hellblasters must not carry stale 10th Ed For the Chapter! Shoot on Death 3+');
+
+  const term = allUnits.find((u) => u.id === 'sm-terminator-squad');
+  assert.equal(term.abilities.find((a) => a.id === 'fury-of-the-first').effect.apMod, -1, 'Terminators Fury of the First must grant +1 AP (apMod=-1) in 11th Ed');
+
+  const bal = allUnits.find((u) => u.id === 'sm-ballistus-dreadnought');
+  assert.equal(bal.abilities.find((a) => a.id === 'ballistus-strike').effect.grantAbility.id, 'SUSTAINED HITS', 'Ballistus Strike must grant [SUSTAINED HITS 1] in 11th Ed');
+
+  const brig = allUnits.find((u) => u.id === 'ck-war-dog-brigand');
+  assert.equal(brig.abilities.find((a) => a.id === 'wd-brigand-ap').effect.grantAbility.id, 'IGNORES COVER', 'War Dog Brigand must grant [IGNORES COVER] in 11th Ed');
+
+  const allarus = allUnits.find((u) => u.id === 'custodes-allarus');
+  assert.ok(!allarus.abilities.some((a) => a.id === 'allarus-slayers' || a.id === 'allarus-katah'), 'Allarus must not carry stale 10th Ed Slayers or duplicate Ka\'tah');
+  assert.ok(allarus.abilities.some((a) => /Slayer of Tyrants/i.test(a.name) && a.effect.woundMod === 1), 'Allarus must expose official 11th Ed Slayer of Tyrants (+1 Wound)');
+
+  const fg = allUnits.find((u) => u.id === 'ork-flash-gitz');
+  assert.ok(!fg.abilities.some((a) => a.id === 'fg-gun-crazy'), 'Flash Gitz must not carry stale 10th Ed Gun-Crazy Show-Offs');
+  assert.ok(fg.abilities.some((a) => /Finderz Keeperz/i.test(a.name) && a.effect.apMod === -1), 'Flash Gitz must expose official 11th Ed Finderz Keeperz (-1 AP)');
+
+  const aber = allUnits.find((u) => u.id === 'gsc-aberrants');
+  const hulk = aber.abilities.find((a) => a.id === 'gsc-hulking');
+  assert.ok(hulk && hulk.effect.woundModIfSGtT === -1 && hulk.requiresLeaderAlive === true, 'Aberrants Hulking Bodyguards must grant -1 Wound (S>T) w/ Leader');
+
+  // 7. SW v592+ parity
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw85 = swSrc.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw85 && Number(mSw85[1]) >= 592, 'sw.js CACHE_NAME must bump to v592+');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

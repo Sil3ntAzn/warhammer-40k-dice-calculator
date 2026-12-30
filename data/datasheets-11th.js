@@ -121,7 +121,6 @@
       models: 5, stats: { M: '6"', T: 5, Sv: 3, Inv: null, W: 2, Ld: '6+', OC: 1 },
       keywords: ['INFANTRY', 'GRENADES', 'IMPERIUM', 'TACTICUS'],
       abilities: [
-        { id: 'hb-for-the-chapter', name: 'For the Chapter! (Shoot on Death 3+)', role: 'both', phase: 'shooting', defaultActive: true, description: 'Each time a model in this unit is destroyed, roll one D6: on a 3+, it can shoot one final time before removal.', effect: { shootOnDeathOn: 3 } },
         ...OATH_ABILITIES
       ],
       weapons: [
@@ -136,8 +135,6 @@
       models: 3, stats: { M: '6"', T: 5, Sv: 3, Inv: 4, W: 3, Ld: '6+', OC: 1 },
       keywords: ['INFANTRY', 'GRENADES', 'IMPERIUM', 'TACTICUS'],
       abilities: [
-        { id: 'bg-swords', name: 'Swords of the Imperium (Re-roll Hit 1s Melee)', role: 'attacker', phase: 'fighting', defaultActive: true, description: 'Re-roll Hit rolls of 1 in Melee.', effect: { hitReroll: 'ones' } },
-        { id: 'bg-shields', name: 'Shields of the Imperium (Re-roll Save 1s)', role: 'defender', phase: 'both', defaultActive: false, description: 'Re-roll Saving throws of 1.', effect: { saveReroll: 'ones' } },
         ...OATH_ABILITIES
       ],
       weapons: [
@@ -151,7 +148,7 @@
       models: 5, stats: { M: '5"', T: 6, Sv: 2, Inv: 4, W: 3, Ld: '6+', OC: 1 },
       keywords: ['INFANTRY', 'IMPERIUM', 'TERMINATOR'],
       abilities: [
-        { id: 'fury-of-the-first', name: 'Fury of the First (+1 Hit vs Oath)', role: 'attacker', phase: 'both', defaultActive: false, description: '+1 to Hit against your Oath of Moment target.', effect: { hitMod: 1 } },
+        { id: 'fury-of-the-first', name: 'Fury of the First (+1 AP within 9")', role: 'attacker', phase: 'both', defaultActive: false, description: '11th Ed: This unit\'s attacks that target a unit within 9" of this unit have +1 AP.', effect: { apMod: -1 } },
         ...OATH_ABILITIES
       ],
       weapons: [
@@ -202,7 +199,7 @@
       models: 1, damagedAt: 4, stats: { M: '8"', T: 10, Sv: 2, Inv: null, W: 12, Ld: '6+', OC: 4 },
       keywords: ['VEHICLE', 'WALKER', 'IMPERIUM', 'DREADNOUGHT'],
       abilities: [
-        { id: 'ballistus-strike', name: 'Ballistus Strike (Re-roll Hit vs Above Half)', role: 'attacker', phase: 'shooting', defaultActive: true, description: 'Re-roll Hit rolls against targets not below Half-strength.', effect: { hitReroll: 'failed' } },
+        { id: 'ballistus-strike', name: 'Ballistus Strike (Ranged [SUSTAINED HITS 1] ≤24")', role: 'attacker', phase: 'shooting', defaultActive: false, description: '11th Ed: This unit\'s ranged attacks that target an enemy unit within 24" of this unit have [SUSTAINED HITS 1].', effect: { grantAbility: { id: 'SUSTAINED HITS', value: 1 } } },
         ...OATH_ABILITIES
       ],
       weapons: [
@@ -219,7 +216,7 @@
       models: 1, damagedAt: 4, stats: { M: '10"', T: 10, Sv: 3, Inv: null, W: 12, Ld: '6+', OC: 3 },
       keywords: ['VEHICLE', 'SMOKE', 'IMPERIUM', 'GLADIATOR'],
       abilities: [
-        { id: 'aquilon-optics', name: 'Aquilon Optics (Re-roll Hit/Wound/Dmg)', role: 'attacker', phase: 'shooting', defaultActive: true, description: 'Re-roll a Hit roll, a Wound roll, and a Damage roll when shooting.', effect: { hitReroll: 'ones', woundReroll: 'failed', damageReroll: true } },
+        { id: 'aquilon-optics', name: 'Aquilon Optics (RR Hit/Wound/Dmg vs Mon/Veh)', role: 'attacker', phase: 'shooting', defaultActive: true, description: '11th Ed: Ranged attacks targeting a MONSTER/VEHICLE unit can re-roll one Hit, one Wound, and one Damage roll.', effect: { targetKeyword: ['MONSTER', 'VEHICLE'], hitReroll: 'ones', woundReroll: 'failed', damageReroll: true } },
         ...OATH_ABILITIES
       ],
       weapons: [
@@ -280,7 +277,6 @@
       models: 5, stats: { M: '6"', T: 5, Sv: 4, Inv: null, W: 2, Ld: '7+', OC: 1 },
       keywords: ['INFANTRY', 'GRENADES', 'ORKS'],
       abilities: [
-        { id: 'fg-gun-crazy', name: 'Gun-Crazy Show-Offs (+1 A vs Closest)', role: 'attacker', phase: 'shooting', defaultActive: true, description: 'Add 1 to Snazzgun Attacks when targeting closest eligible enemy.', effect: { attacksMod: 1 } },
         WAAAGH_DEF_ABILITY
       ],
       weapons: [
@@ -378,8 +374,7 @@
       models: 1, damagedAt: 4, stats: { M: '8"', T: 10, Sv: 3, Inv: 5, W: 14, Ld: '6+', OC: 3 },
       keywords: ['VEHICLE', 'WALKER', 'CHAOS', 'DAEMON', 'HERETIC ASTARTES'],
       abilities: [
-        ...DARK_PACT_ABILITIES,
-        { id: 'ff-daemonic-ordnance', name: 'Daemonic Ordnance (Devastating Wounds)', role: 'attacker', phase: 'shooting', defaultActive: true, description: 'Ranged weapons gain [DEVASTATING WOUNDS] and [HAZARDOUS].', effect: { grantAbility: { id: 'DEVASTATING WOUNDS' } } }
+        ...DARK_PACT_ABILITIES
       ],
       weapons: [
         { id: 'ff-ecto', name: 'Ectoplasma Cannon (×3)', phase: 'shooting', range: '36"', A: 'D3', skill: 4, S: 10, AP: -3, D: '3', count: 3, active: true, profileGroup: 'ff-guns', abilities: [{ id: 'BLAST', value: 1 }, { id: 'RAPID FIRE', value: 1 }] },
@@ -394,7 +389,6 @@
       models: 1, stats: { M: '5"', T: 6, Sv: 2, Inv: 4, W: 9, Ld: '5+', OC: 4 },
       keywords: ['INFANTRY', 'CHARACTER', 'EPIC HERO', 'TERMINATOR', 'CHAOS', 'HERETIC ASTARTES'],
       abilities: [
-        { id: 'ab-warmaster-rr', name: 'Warmaster Aura (Full Hit Re-roll)', role: 'attacker', phase: 'both', defaultActive: true, description: 'Re-roll Hit rolls for attacks made by this unit.', effect: { hitReroll: 'failed' } },
         ...DARK_PACT_ABILITIES
       ],
       weapons: [
@@ -412,11 +406,7 @@
       modelKey: 'berzerker', baseSize: '32mm', editionTag: '11th Ed · wh40k11ed', lastUpdated: '2026-12-09',
       models: 5, stats: { M: '8"', T: 5, Sv: 3, Inv: null, W: 2, Ld: '6+', OC: 2 },
       keywords: ['INFANTRY', 'BATTLELINE', 'CHAOS', 'KHORNE', 'GRENADES'],
-      abilities: [
-        { id: 'we-charge-buff', name: 'Relentless Rage (Charge: +1 A, +1 S)', role: 'attacker', phase: 'fighting', defaultActive: true, requiresCharge: true, description: 'On Charge: +1 Attacks and +1 Strength in melee.', effect: { attacksMod: 1, strengthMod: 1 } },
-        { id: 'we-blessing-sust', name: 'Blessings of Khorne — Sustained Hits 1', role: 'attacker', phase: 'fighting', defaultActive: true, description: 'Melee weapons gain [SUSTAINED HITS 1].', effect: { grantAbility: { id: 'SUSTAINED HITS', value: 1 } } },
-        { id: 'we-blessing-lethal', name: 'Blessings of Khorne — Lethal Hits', role: 'attacker', phase: 'fighting', defaultActive: false, description: 'Melee weapons gain [LETHAL HITS].', effect: { grantAbility: { id: 'LETHAL HITS' } } }
-      ],
+      abilities: [],
       weapons: [
         { id: 'we-bp', name: 'Bolt Pistol', phase: 'shooting', range: '12"', A: '1', skill: 4, S: 5, AP: -1, D: '1', count: 4, active: true, abilities: [{ id: 'CLOSE-QUARTERS' }] },
         { id: 'we-plasma', name: 'Plasma Pistol — Supercharge', phase: 'shooting', range: '12"', A: '1', skill: 4, S: 8, AP: -3, D: '2', count: 1, active: true, profileGroup: 'we-plasma', abilities: [{ id: 'CLOSE-QUARTERS' }, { id: 'HAZARDOUS' }] },
@@ -430,10 +420,7 @@
       modelKey: 'daemon-primarch-red', baseSize: '100mm', editionTag: '11th Ed · wh40k11ed', lastUpdated: '2026-12-09',
       models: 1, damagedAt: 6, stats: { M: '14"', T: 11, Sv: 2, Inv: 4, W: 16, Ld: '5+', OC: 6 },
       keywords: ['MONSTER', 'FLY', 'CHARACTER', 'EPIC HERO', 'CHAOS', 'KHORNE', 'DAEMON', 'PRIMARCH'],
-      abilities: [
-        { id: 'angron-wrath', name: 'Wrathful Presence (Re-roll Hit Rolls)', role: 'attacker', phase: 'fighting', defaultActive: true, description: 'Re-roll Hit rolls in Melee.', effect: { hitReroll: 'failed' } },
-        { id: 'angron-charge', name: 'Relentless Rage (Charge: +1 A, +1 S)', role: 'attacker', phase: 'fighting', defaultActive: true, requiresCharge: true, description: '+1 A, +1 S on Charge.', effect: { attacksMod: 1, strengthMod: 1 } }
-      ],
+      abilities: [],
       weapons: [
         { id: 'ang-strike', name: 'Samni\'arius & Spinegrinder — Strike', phase: 'fighting', range: 'Melee', A: '8', skill: 2, S: 16, AP: -4, D: 'D6+2', count: 1, active: true, profileGroup: 'angron-melee', abilities: [] },
         { id: 'ang-sweep', name: 'Samni\'arius & Spinegrinder — Sweep', phase: 'fighting', range: 'Melee', A: '18', skill: 2, S: 8, AP: -2, D: '2', count: 1, active: false, profileGroup: 'angron-melee', abilities: [] }
@@ -498,10 +485,7 @@
       modelKey: 'daemon-primarch-blue', baseSize: '100mm', editionTag: '11th Ed · wh40k11ed', lastUpdated: '2026-12-09',
       models: 1, damagedAt: 6, stats: { M: '14"', T: 11, Sv: 2, Inv: 4, W: 16, Ld: '5+', OC: 6 },
       keywords: ['MONSTER', 'FLY', 'PSYKER', 'CHARACTER', 'EPIC HERO', 'CHAOS', 'TZEENTCH', 'DAEMON', 'PRIMARCH'],
-      abilities: [
-        { id: 'mag-lord-planet', name: 'Lord of the Planet of the Sorcerers (+1 Hit/Wound Psychic)', role: 'attacker', phase: 'both', defaultActive: true, description: '+1 to Hit and +1 to Wound for Psychic attacks.', effect: { hitMod: 1, woundMod: 1 } },
-        { id: 'mag-unearthly', name: 'Unearthly Power (-1 Damage)', role: 'defender', phase: 'both', defaultActive: true, description: 'Subtract 1 from incoming Damage (min 1).', effect: { defDamageMod: 'minus1' } }
-      ],
+      abilities: [],
       weapons: [
         { id: 'mag-gaze', name: 'Gaze of Magnus', phase: 'shooting', range: '24"', A: '3D3', skill: 2, S: 11, AP: -2, D: '3', count: 1, active: true, abilities: [{ id: 'DEVASTATING WOUNDS' }, { id: 'PSYCHIC' }] },
         { id: 'mag-firestorm', name: 'Tzeentch\'s Firestorm', phase: 'shooting', range: '24"', A: 'D6+3', skill: 2, S: 5, AP: -1, D: '2', count: 1, active: true, abilities: [{ id: 'BLAST', value: 1 }, { id: 'PSYCHIC' }] },
@@ -533,10 +517,7 @@
       modelKey: 'allarus-custodian', baseSize: '40mm', editionTag: '11th Ed · wh40k11ed', lastUpdated: '2026-12-09',
       models: 3, stats: { M: '5"', T: 7, Sv: 2, Inv: 4, W: 4, Ld: '6+', OC: 2 },
       keywords: ['INFANTRY', 'TERMINATOR', 'IMPERIUM', 'ADEPTUS CUSTODES'],
-      abilities: [
-        { id: 'allarus-slayers', name: 'Slayers of Tyrants (Re-roll Wound vs Char/Mon/Veh)', role: 'attacker', phase: 'both', defaultActive: true, description: 'Re-roll Wound rolls against CHARACTER, MONSTER, or VEHICLE targets.', effect: { targetKeyword: ['CHARACTER', 'MONSTER', 'VEHICLE'], woundReroll: 'failed' } },
-        { id: 'allarus-katah', name: 'Martial Ka\'tah — Sustained Hits 1', role: 'attacker', phase: 'fighting', defaultActive: true, description: 'Melee gains [SUSTAINED HITS 1].', effect: { grantAbility: { id: 'SUSTAINED HITS', value: 1 } } }
-      ],
+      abilities: [],
       weapons: [
         { id: 'all-balistus', name: 'Balistus Grenade Launcher', phase: 'shooting', range: '18"', A: 'D6', skill: 2, S: 4, AP: -1, D: '1', count: 3, active: true, abilities: [{ id: 'BLAST', value: 1 }] },
         { id: 'all-spear-r', name: 'Guardian Spear (Ranged)', phase: 'shooting', range: '24"', A: '2', skill: 2, S: 4, AP: -1, D: '2', count: 3, active: true, abilities: [{ id: 'ASSAULT' }] },
@@ -750,7 +731,7 @@
       models: 1, damagedAt: 4, stats: { M: '12"', T: 10, Sv: 3, Inv: 5, invRangedOnly: true, W: 12, Ld: '7+', OC: 8 },
       keywords: ['VEHICLE', 'WALKER', 'CHAOS', 'WAR DOG', 'CHAOS KNIGHTS'],
       abilities: [
-        { id: 'wd-brigand-ap', name: 'Brigand (+1 AP vs Closest Target)', role: 'attacker', phase: 'shooting', defaultActive: true, description: 'Improve AP by 1 when shooting closest eligible target.', effect: { apMod: -1 } }
+        { id: 'wd-brigand-ap', name: 'Brigand (Ranged [IGNORES COVER] on Obj)', role: 'attacker', phase: 'shooting', defaultActive: false, description: '11th Ed: Ranged attacks targeting a unit within range of one or more objective markers gain [IGNORES COVER].', effect: { grantAbility: { id: 'IGNORES COVER' } } }
       ],
       weapons: [
         { id: 'wd-chaincannon', name: 'Avenger Chaincannon', phase: 'shooting', range: '24"', A: '12', skill: 2, S: 6, AP: -1, D: '1', count: 1, active: true, abilities: [] },
@@ -826,9 +807,7 @@
       modelKey: 'incubi', baseSize: '28.5mm', editionTag: '11th Ed · wh40k11ed', lastUpdated: '2026-12-09',
       models: 5, stats: { M: '7"', T: 3, Sv: 3, Inv: 5, W: 1, Ld: '6+', OC: 1 },
       keywords: ['INFANTRY', 'AELDARI', 'DRUKHARI', 'INCUBI'],
-      abilities: [
-        { id: 'dru-pfp', name: 'Power from Pain (Full Hit Re-roll)', role: 'attacker', phase: 'fighting', defaultActive: true, description: 'Empowered by Pain token: re-roll Hit rolls.', effect: { hitReroll: 'failed' } }
-      ],
+      abilities: [],
       weapons: [
         { id: 'inc-klaive', name: 'Klaive', phase: 'fighting', range: 'Melee', A: '3', skill: 3, S: 4, AP: -2, D: '2', count: 4, active: true, abilities: [] },
         { id: 'inc-demi', name: 'Demiklaives — Dual Blades (Klaivex)', phase: 'fighting', range: 'Melee', A: '6', skill: 3, S: 4, AP: -2, D: '1', count: 1, active: true, profileGroup: 'inc-demi', abilities: [{ id: 'TWIN-LINKED' }] },
@@ -860,7 +839,6 @@
       models: 1, stats: { M: '8"', T: 10, Sv: 2, Inv: 4, W: 10, Ld: '7+', OC: 3 },
       keywords: ['MONSTER', 'CHARACTER', 'PSYKER', 'SYNAPSE', 'GREAT DEVOURER', 'TYRANIDS'],
       abilities: [
-        { id: 'ht-onslaught', name: 'Onslaught Aura (Ranged: Lethal Hits)', role: 'attacker', phase: 'shooting', defaultActive: true, description: 'Ranged weapons gain [ASSAULT] and [LETHAL HITS].', effect: { grantAbility: { id: 'LETHAL HITS' } } },
         { id: 'synapse-melee-ht', name: 'Synapse (+1 Strength Melee)', role: 'attacker', phase: 'fighting', defaultActive: true, description: '+1 Strength in Melee.', effect: { strengthMod: 1 } }
       ],
       weapons: [
@@ -1013,8 +991,7 @@
       models: 5, stats: { M: '5"', T: 5, Sv: 2, Inv: null, W: 2, Ld: '7+', OC: 1 },
       keywords: ['INFANTRY', 'EXO-ARMOUR', 'LEAGUES OF VOTANN'],
       abilities: [
-        { id: 'lov-judgement', name: 'Eye of the Ancestors (+1 Hit & +1 Wound)', role: 'attacker', phase: 'both', defaultActive: false, description: 'Against Judged target: +1 Hit and +1 Wound.', effect: { hitMod: 1, woundMod: 1 } },
-        { id: 'lov-oathband', name: 'Oathband Bodyguard (-1 Wound if S > T)', role: 'defender', phase: 'both', defaultActive: true, description: 'Subtract 1 from incoming Wound rolls if S > T.', effect: { woundModIfSGtT: -1 } }
+        { id: 'lov-judgement', name: 'Eye of the Ancestors (+1 Hit & +1 Wound)', role: 'attacker', phase: 'both', defaultActive: false, description: 'Against Judged target: +1 Hit and +1 Wound.', effect: { hitMod: 1, woundMod: 1 } }
       ],
       weapons: [
         { id: 'lov-plasma', name: 'EtaCarn Plasma Gun', phase: 'shooting', range: '24"', A: '1', skill: 3, S: 8, AP: -3, D: '2', count: 5, active: true, profileGroup: 'lov-r', abilities: [] },
@@ -1033,7 +1010,7 @@
       models: 5, stats: { M: '6"', T: 6, Sv: 5, Inv: null, Fnp: 5, W: 3, Ld: '7+', OC: 1 },
       keywords: ['INFANTRY', 'GREAT DEVOURER', 'GENESTEALER CULTS'],
       abilities: [
-        { id: 'gsc-hulking', name: 'Hulking Bodyguards (5+ Feel No Pain)', role: 'defender', phase: 'both', defaultActive: true, description: 'Built-in 5+ Feel No Pain.', effect: { grantFnp: 5 } }
+        { id: 'gsc-hulking', name: 'Hulking Bodyguards (-1 Wound if S > T w/ Leader)', role: 'defender', phase: 'both', defaultActive: false, requiresLeaderAlive: true, description: '11th Ed: While a Character is leading this unit, subtract 1 from incoming Wound rolls if incoming Strength > Toughness.', effect: { woundModIfSGtT: -1 } }
       ],
       weapons: [
         { id: 'gsc-hammer', name: 'Aberrant Weapons (Power Hammer)', phase: 'fighting', range: 'Melee', A: '3', skill: 3, S: 7, AP: -2, D: '2', count: 5, active: true, abilities: [] }

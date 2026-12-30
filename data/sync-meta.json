@@ -1,7 +1,7 @@
 {
   "wahapediaDate": "2026-12-28",
   "wahapediaTimestamp": "2026-12-28 02:05:25",
-  "lastSyncedUtc": "2026-12-30T03:13:23Z",
+  "lastSyncedUtc": "2026-12-30T03:26:45Z",
   "dataslateLabel": "11th Ed Live Errata (Dec 2026 \u00b7 MFM v1.7)",
   "mfmVersion": "v1.7",
   "latestGwDate": "2026-12-14",
@@ -17,7 +17,7 @@
   "alliedCostsCount": 28,
   "totalGwErrataEntries": 740,
   "totalGwFaqEntries": 129,
-  "latestChangelogSummary": "Verified full 11th Ed compendium & GW Downloads \u2014 zero drift",
+  "latestChangelogSummary": "1 stratagem update",
   "totalUnits": 1019,
   "totalLegendsUnits": 253,
   "totalFactions": 29,

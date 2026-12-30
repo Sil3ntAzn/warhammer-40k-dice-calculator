@@ -121,7 +121,7 @@ def strip_html(text):
     s = re.sub(r"<br\s*/?>", " ", text, flags=re.I)
     s = re.sub(r"<[^>]+>", "", s)
     s = html.unescape(s)
-    s = s.replace("’", "'").replace("–", "—").replace("“", '"').replace("”", '"')
+    s = s.replace("’", "'").replace("–", "—").replace("“", '"').replace("”", '"').replace("\u2010", "-").replace("\u2011", "-").replace("\u2012", "-").replace("\u2212", "-")
     return re.sub(r"\s+", " ", s).strip()
 
 
@@ -3774,7 +3774,7 @@ def html_to_clauses(raw_html):
     s = re.sub(r"<\s*br\s*/?\s*>", "\n", s, flags=re.I)
     s = re.sub(r"<[^>]+>", "", s)
     s = html.unescape(s)
-    s = s.replace("’", "'").replace("–", "—").replace("“", '"').replace("”", '"')
+    s = s.replace("’", "'").replace("–", "—").replace("“", '"').replace("”", '"').replace("\u2010", "-").replace("\u2011", "-").replace("\u2012", "-").replace("\u2212", "-")
     clauses = []
     for line in s.splitlines():
         line = re.sub(r"\s+", " ", line).strip()
@@ -4062,7 +4062,7 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
             continue
 
         # Update subject context when a new full sentence introduces a subject
-        if re.search(r"(?:ranged |melee )?attacks? (?:that )?targets? (?:this|that|your|the bearer'?s?|friendly [^.]{1,40}) (?:unit|model|bearer)|when (?:a |an )?(?:ranged |melee )?attacks? (?:is|are) allocated to (?:this|that|your|the bearer'?s?) (?:unit|model|bearer)|each time (?:a |an )?(?:ranged |melee )?attacks? targets? (?:this|that|your|the bearer'?s?) (?:unit|model|bearer)", clow):
+        if re.search(r"(?:ranged |melee )?attacks? (?:that )?targets? (?:this|that|your|the bearer'?s?|friendly [^.]{1,40}) (?:unit|model|bearer|psyker)|when (?:a |an )?(?:ranged |melee )?attacks? (?:is|are) allocated to (?:this|that|your|the bearer'?s?) (?:unit|model|bearer|psyker)|each time (?:a |an )?(?:ranged |melee )?attacks? (?:targets?|is made against) (?:this|that|your|the bearer'?s?) (?:unit|model|bearer|psyker|monster|vehicle)", clow):
             ctx_mode = "def"
         elif re.search(r"that enemy unit (?:has|suffers|must|is)|enemy units within|enemy models within", clow) and not re.search(r"attacks that target that (?:enemy )?unit", clow):
             ctx_mode = "enemy_debuff"
@@ -5031,7 +5031,7 @@ def format_rich_text(text):
     s = re.sub(r"<\s*br\s*/?\s*>", "\n", s, flags=re.I)
     s = re.sub(r"<[^>]+>", "", s)
     s = html.unescape(s)
-    s = s.replace("’", "'").replace("–", "—").replace("“", '"').replace("”", '"')
+    s = s.replace("’", "'").replace("–", "—").replace("“", '"').replace("”", '"').replace("\u2010", "-").replace("\u2011", "-").replace("\u2012", "-").replace("\u2212", "-")
     lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in s.splitlines()]
     out = []
     blank = False

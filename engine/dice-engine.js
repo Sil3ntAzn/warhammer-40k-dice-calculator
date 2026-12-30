@@ -250,8 +250,8 @@
       if (!grantAbilities.some((g) => g.condition)) effect.excludeTargetKeyword = ['MONSTER', 'VEHICLE'];
     }
 
-    // Target-unit debuffs (e.g. Madcap Meks "cannot have the benefit of cover" / "has -1 T")
-    if (/\bthe\s+target\s+unit\b[^.]{0,60}\bcannot\s+have\s+the\s+benefit\s+of\s+cover\b/i.test(txt)) {
+    // Target-unit debuffs (e.g. Madcap Meks / Siege Regiment Incendiary Bombardment "cannot have the benefit of cover", Madcap Meks "has -1 T")
+    if (/\b(?:the\s+target\s+unit|enemy\s+units?|scattered|that\s+unit)\b[^.]{0,80}\bcannot\s+have\s+the\s+benefit\s+of\s+cover\b/i.test(txt)) {
       pushGrant('IGNORES COVER', undefined, null);
       effect.grantAbilities = grantAbilities;
       phase = 'shooting';
@@ -459,9 +459,17 @@
     if (text.includes('•')) {
       const segs = text.split('•').slice(1).map((s) => s.trim()).filter(Boolean);
       const hasChoiceCue = /(?:^|\s)or:|select\s+(?:one|either)|choose\s+(?:one|either)|one\s+of\s+the\s+following/i.test(text);
+      const introHasShoot = /\b(?:shooting\s+phase|ranged\s+(?:weapons?|attacks?))\b/i.test(intro);
+      const introHasFight = /\b(?:fight\s+phase|selected\s+to\s+fight|melee\s+(?:weapons?|attacks?))\b/i.test(intro);
+      const bulletIntroPhase = (introHasShoot && !introHasFight)
+        ? 'shooting'
+        : ((introHasFight && !introHasShoot) ? 'fighting' : (/until\s+the\s+start\s+of\s+your\s+next\s+turn|until\s+the\s+end\s+of\s+the\s+battle\s+round/i.test(text) ? 'both' : basePhase));
       if (hasChoiceCue && segs.length >= 2) {
         for (const seg of segs) {
-          const parsed = parseCombatEffectFragment(seg, basePhase);
+          const segPhase = /\b(?:ranged\s+(?:weapons?|attacks?)|ballistic\s+skill|rapid\s+fire)\b/i.test(seg) && !/\bmelee\b/i.test(seg)
+            ? 'shooting'
+            : (/\b(?:melee\s+(?:weapons?|attacks?)|weapon\s+skill)\b/i.test(seg) && !/\branged\b/i.test(seg) ? 'fighting' : bulletIntroPhase);
+          const parsed = parseCombatEffectFragment(seg, segPhase);
           if (parsed) addChoice(parsed);
         }
         if (out.length >= 2) return out;
@@ -494,7 +502,8 @@
 
     // Pattern 3: "Select either the [A] or [B]" OR "select one of the following: ..." OR "select one protocol from those listed below"
     if (/(?:select\s+either|choose\s+(?:one|either)|select\s+one\s+of\s+the\s+following|select\s+one\s+protocol\s+from\s+those\s+listed\s+below)/i.test(text)) {
-      const brackets = [...text.matchAll(/\[([^\]]+)\]/g)].map((m) => `[${m[1].trim()}]`);
+      const cleanForBrackets = text.replace(/\binstead\s+of\s+\[[^\]]+\]/gi, '');
+      const brackets = [...cleanForBrackets.matchAll(/\[([^\]]+)\]/g)].map((m) => `[${m[1].trim()}]`);
       const uniqueBrackets = [...new Set(brackets.map((b) => b.toUpperCase()))];
       if (uniqueBrackets.length >= 2) {
         const allowTwoShrine = /select\s+two\s+of\s+the\s+following/i.test(text);
@@ -640,19 +649,35 @@
       });
     };
 
-    // Pattern 0: D6 Result tables (e.g. Madcap Meks: Unpredictable Genius)
+    // Pattern 0: D6 Result tables (e.g. Madcap Meks: Unpredictable Genius & Dread Mob: Try Dat Button!)
     if (/\bd6\s*result\b/i.test(text)) {
-      const tableLines = text.split(/\n/).map((l) => l.trim()).filter((l) => /^[1-6](?:\s*[-–]\s*[1-6])?\s*[A-Z]/.test(l));
+      const d6IntroPhase = /\bin\s+your\s+shooting\s+phase\s+or\s+the\s+fight\s+phase\b/i.test(preBullet)
+        ? 'both'
+        : (/\bshooting\s+phase\b/i.test(preBullet) && !/\bfight\s+phase\b/i.test(preBullet) ? 'shooting' : (defaultPhase || 'both'));
+      const tableLines = text.split(/\n/).map((l) => l.trim()).filter((l) => /^[1-6](?:\s*[-–]\s*[1-6])?\s*(?:[A-Z]|[+-]\d)/.test(l));
       for (const ln of tableLines) {
-        const m = ln.match(/^([1-6](?:\s*[-–]\s*[1-6])?)\s*([A-Za-z' \-]{2,26}):\s*(.+)$/);
-        if (!m) continue;
-        const rollLbl = m[1].replace(/\s+/g, '');
-        const title = m[2].trim();
-        const body = m[3].trim();
-        const parsed = parseCombatEffectFragment(body, defaultPhase || 'shooting');
+        const mNamed = ln.match(/^([1-6](?:\s*[-–]\s*[1-6])?)\s*([A-Za-z' \-]{2,26}):\s*(.+)$/);
+        const mCompact = !mNamed ? ln.match(/^([1-6](?:\s*[-–]\s*[1-6])?)\s*([+-]\d.+)$/) : null;
+        if (!mNamed && !mCompact) continue;
+        const rollLbl = (mNamed ? mNamed[1] : mCompact[1]).replace(/\s+/g, '');
+        const title = mNamed ? mNamed[2].trim() : '';
+        const body = (mNamed ? mNamed[3] : mCompact[2]).trim();
+        const parsed = parseCombatEffectFragment(body, d6IntroPhase);
         if (parsed) {
           const phPrefix = (parsed.phase === 'shooting' && !/ranged/i.test(parsed.summary)) ? 'Ranged ' : '';
-          addDetChoice(parsed, `${rollLbl} · ${title}: ${phPrefix}${parsed.summary}`);
+          const lbl = title ? `${rollLbl} · ${title}: ${phPrefix}${parsed.summary}` : `${rollLbl}: ${phPrefix}${parsed.summary}`;
+          addDetChoice(parsed, lbl);
+        }
+      }
+      // If table explicitly allows rolling 2D6 (Dread Mob: "roll either one D6 or two D6"), also expose the 2D6 Push-It! pairs
+      if (out.length === 3 && /\broll\s+either\s+one\s+d6\s+or\s+two\s+d6\b/i.test(text)) {
+        const singles = out.slice();
+        for (let i = 0; i < singles.length; i++) {
+          for (let j = i + 1; j < singles.length; j++) {
+            const mergedEff = { ...singles[i].effect, ...singles[j].effect };
+            const mergedSum = `${singles[i].summary}, ${singles[j].summary}`;
+            addDetChoice({ effect: mergedEff, role: singles[i].role, phase: singles[i].phase, summary: mergedSum }, `2D6 (Hazard): ${mergedSum}`);
+          }
         }
       }
       if (out.length >= 2) return out;
