@@ -318,7 +318,7 @@
       title: 'Fights First & Fight Sequence (Sec. 12 & 24.13)',
       badge: 'CORE FIGHT PHASE',
       summary: 'Charging units & [FIGHTS FIRST] strike before remaining combats; dead models cannot fight.',
-      detail: 'The Fight Phase resolves in two steps: (1) Fights First (units with Charge Bonus or the Fights First ability) and (2) Remaining Combats. In Round 2+ ongoing melee where neither side charged, a unit with [FIGHTS FIRST] strikes before an enemy without it. Slain models are immediately removed and never roll attacks unless they have an active Fight-on-Death ability.'
+      detail: 'The Fight Phase resolves in two steps: (1) Fights First (units with Charge Bonus or the Fights First ability) and (2) Remaining Combats. In the opponent\'s turn, the defending player selects the first Fights First unit — so a [FIGHTS FIRST] defender strikes BEFORE chargers in Round 1 as well as in Round 2+ ongoing melee. Slain models are immediately removed and never roll attacks unless they have an active Fight-on-Death ability.'
     },
     {
       title: 'Hazardous (Sec. 06.03) & BS/WS Limits (Sec. 03.05)',

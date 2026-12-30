@@ -3839,27 +3839,44 @@
   }
 
   function unitHasFightsFirst(unit, atkOpts, defOpts) {
+    if (!unit) return false;
     const activeMap = Object.assign(
       {},
       (atkOpts && atkOpts.activeAbilities) || {},
       (defOpts && defOpts.activeAbilities) || {}
     );
-    for (const ab of (unit.abilities || [])) {
-      if (!ab || !ab.effect || !ab.effect.fightsFirst) continue;
+    const mergedChoices = Object.assign(
+      {},
+      (atkOpts && atkOpts.abilityChoices) || {},
+      (defOpts && defOpts.abilityChoices) || {}
+    );
+    const mergedOpts = { activeAbilities: activeMap, abilityChoices: mergedChoices };
+    for (const ab of getEnrichedUnitAbilities(unit)) {
+      if (!ab) continue;
+      const res = resolveUnitAbilityForOpts(ab, mergedOpts);
+      const eff = (res && res.effect) || ab.effect;
+      if (!eff || !eff.fightsFirst) continue;
       const isOn = ab.id in activeMap ? Boolean(activeMap[ab.id]) : Boolean(ab.defaultActive);
       if (isOn) return true;
     }
-    const allEnh = [
-      ...((atkOpts && atkOpts.enhancements) || []),
-      ...((defOpts && defOpts.enhancements) || []),
-      ...((atkOpts && atkOpts.detachmentRules) || []),
-      ...((defOpts && defOpts.detachmentRules) || []),
-      ...((atkOpts && atkOpts.stratagems) || []),
-      ...((defOpts && defOpts.stratagems) || [])
-    ];
-    for (const en of allEnh) {
-      const eff = en && (en.combatEffect || en.effect);
-      if (eff && eff.fightsFirst) return true;
+    const isBattleShocked = Boolean((atkOpts && atkOpts.battleShocked) || (defOpts && defOpts.battleShocked));
+    const enhChoices = Object.assign({}, (atkOpts && atkOpts.enhancementChoices) || {}, (defOpts && defOpts.enhancementChoices) || {});
+    const detChoices = Object.assign({}, (atkOpts && atkOpts.detachmentRuleChoices) || {}, (defOpts && defOpts.detachmentRuleChoices) || {});
+    const stratChoices = Object.assign({}, (atkOpts && atkOpts.stratagemChoices) || {}, (defOpts && defOpts.stratagemChoices) || {});
+    for (const en of [...((atkOpts && atkOpts.enhancements) || []), ...((defOpts && defOpts.enhancements) || [])]) {
+      const r = resolveEnhancementWithChoice(en, en && enhChoices[en.id]);
+      if (r && r.effect && r.effect.fightsFirst) return true;
+    }
+    for (const dr of [...((atkOpts && atkOpts.detachmentRules) || []), ...((defOpts && defOpts.detachmentRules) || [])]) {
+      const r = resolveDetachmentRuleWithChoice(dr, dr && detChoices[dr.id]);
+      if (r && r.effect && r.effect.fightsFirst) return true;
+    }
+    if (!isBattleShocked) {
+      for (const st of [...((atkOpts && atkOpts.stratagems) || []), ...((defOpts && defOpts.stratagems) || [])]) {
+        const r = resolveStratagemWithChoice(st, st && stratChoices[st.id]);
+        const eff = r && (r.combatEffect || r.effect);
+        if (eff && eff.fightsFirst) return true;
+      }
     }
     return false;
   }
@@ -4840,11 +4857,16 @@
 
         isEngaged = true;
 
+        // Official 11th Ed Core Rules (Sec. 12 & 24.13): In the Fights First step, the defending (non-active)
+        // player selects the first unit to fight — so a [FIGHTS FIRST] defender ALWAYS strikes before an enemy
+        // that charged them in Round 1, AND before a non-[FIGHTS FIRST] opponent in Round 2+ ongoing melee!
         const firstHasFF = unitHasFightsFirst(first.unit, first.atkOpts, first.defOpts);
         const secondHasFF = unitHasFightsFirst(second.unit, second.atkOpts, second.defOpts);
-        const fightFirst = (rounds > 1 && secondHasFF && !firstHasFF) ? second : first;
+        const firstChargedR1 = rounds === 1 && (!meleeOnly || Boolean(first.atkOpts && first.atkOpts.charged));
+        const secondStrikesFirst = Boolean(secondHasFF && (firstChargedR1 || !firstHasFF));
+        const fightFirst = secondStrikesFirst ? second : first;
         const fightSecond = fightFirst === first ? second : first;
-        const ffTag = (rounds > 1 && fightFirst === second && secondHasFF) ? 'FIGHTS FIRST' : null;
+        const ffTag = secondStrikesFirst ? 'FIGHTS FIRST' : null;
 
         const secondAliveBeforeMelee = totalAlive(fightSecond.state);
         const secondLdrBeforeMelee = fightSecond.state.leaderModels || 0;
@@ -7951,7 +7973,10 @@
         gotchas.overwatchTorrent.push(`${lbl}: ${torrentW.map((w) => `${w.count}× ${w.name} (${w.A} auto-hits, ${w.range})`).join(', ')}`);
       }
 
-      const moveIn = parseInt(String((u.stats && u.stats.M) || '6').replace(/[^0-9]/g, ''), 10) || 6;
+      const rawMoveStr = String((u.stats && u.stats.M) || '6').trim();
+      const isImmobileUnit = rawMoveStr === '-' || rawMoveStr === '0' || rawMoveStr === '0"';
+      const parsedMoveIn = parseInt(rawMoveStr.replace(/[^0-9]/g, ''), 10);
+      const moveIn = isImmobileUnit ? 0 : (Number.isFinite(parsedMoveIn) && parsedMoveIn > 0 ? parsedMoveIn : 6);
       const maxGunIn = activeWeapons.filter((w) => w.phase === 'shooting').reduce((mx, w) => Math.max(mx, parseWeaponRangeInches(w.range)), 0);
       const hasAssault = activeWeapons.some((w) => w.phase === 'shooting' && (w.abilities || []).some((a) => String(a.id || a).toUpperCase() === 'ASSAULT'));
       threatTable.push({
@@ -7962,7 +7987,7 @@
         moveIn,
         maxGunIn,
         shootThreatIn: maxGunIn > 0 ? moveIn + maxGunIn : 0,
-        chargeThreatIn: moveIn + 12,
+        chargeThreatIn: moveIn > 0 ? moveIn + 12 : 0,
         hasAssault,
         inv: u.stats && u.stats.Inv ? `${u.stats.Inv}++` : '—',
         sv: u.stats && u.stats.Sv ? `${u.stats.Sv}+` : '—',

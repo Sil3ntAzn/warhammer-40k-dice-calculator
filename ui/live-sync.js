@@ -280,6 +280,18 @@
         .map((id) => secs.findIndex((c) => c && c.id === id))
         .filter((i) => i >= 0)
         .slice(0, 2);
+      const usedSecIdxs = (p.usedSecondaries || [])
+        .map((id) => secs.findIndex((c) => c && c.id === id))
+        .filter((i) => i >= 0)
+        .slice(0, 20);
+      const fixedVpPairs = [];
+      if (p.fixedCardVp && typeof p.fixedCardVp === 'object') {
+        for (const [cid, vpVal] of Object.entries(p.fixedCardVp)) {
+          const ci = secs.findIndex((c) => c && c.id === cid);
+          const v = Math.max(0, Math.min(20, Number(vpVal) || 0));
+          if (ci >= 0 && v > 0) fixedVpPairs.push([ci, v]);
+        }
+      }
       return [
         String(p.name || '').slice(0, 48),
         String(p.faction || '').slice(0, 48),
@@ -290,7 +302,10 @@
         p.secondaryMode === 'fixed' ? 1 : 0,
         actSecIdxs,
         roundsFlat,
-        Math.max(0, Math.floor(Number(p.elapsedSec) || 0))
+        Math.max(0, Math.floor(Number(p.elapsedSec) || 0)),
+        usedSecIdxs,
+        fixedVpPairs,
+        p.newOrdersUsed ? 1 : 0
       ];
     };
 
@@ -337,6 +352,19 @@
           .map((si) => secs[si] && secs[si].id)
           .filter(Boolean)
           .slice(0, 2);
+        const usedSecs = (Array.isArray(pa[10]) ? pa[10] : [])
+          .map((si) => secs[si] && secs[si].id)
+          .filter(Boolean);
+        const fixedCardVp = {};
+        if (Array.isArray(pa[11])) {
+          for (const pair of pa[11]) {
+            if (Array.isArray(pair) && pair.length >= 2) {
+              const card = secs[pair[0]];
+              const v = Math.max(0, Math.min(20, Number(pair[1]) || 0));
+              if (card && card.id && v > 0) fixedCardVp[card.id] = v;
+            }
+          }
+        }
         return {
           name: String(pa[0] || `Player ${idx + 1}`),
           faction: String(pa[1] || (idx === 0 ? 'Space Marines' : 'Orks')),
@@ -346,9 +374,9 @@
           painted: Boolean(pa[5]),
           secondaryMode: pa[6] === 1 ? 'fixed' : 'tactical',
           activeSecondaries: actSecs,
-          usedSecondaries: [],
-          fixedCardVp: {},
-          newOrdersUsed: false,
+          usedSecondaries: usedSecs,
+          fixedCardVp,
+          newOrdersUsed: Boolean(pa[12]),
           rounds,
           battleShockedUnits: [],
           elapsedSec: Math.max(0, Math.floor(Number(pa[9]) || 0))

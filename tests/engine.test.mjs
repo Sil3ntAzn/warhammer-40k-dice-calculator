@@ -955,7 +955,8 @@ test('Verbatim 11th Ed Core Rules: Dual-Unit Cover/Stealth, Anti-Monster/Vehicle
   const r1Events = tlFF.events.filter((e) => e.round === 1);
   const r2Events = tlFF.events.filter((e) => e.round === 2);
   assert.ok(r1Events.length >= 2 && r2Events.length >= 2, 'Expected multi-round melee duel');
-  assert.equal(r1Events[0].side, 'A', 'Round 1: Charging Unit A strikes first');
+  assert.equal(r1Events[0].side, 'B', 'Round 1: Official 40K Sec. 24.13 — defending Fights First Unit B MUST strike before Unit A!');
+  assert.ok(r1Events[0].modifiers.includes('FIGHTS FIRST'), 'Round 1 Fights First event must carry FIGHTS FIRST modifier badge');
   assert.equal(r2Events[0].side, 'B', 'Round 2+ ongoing melee: Unit B with Fights First MUST strike before Unit A!');
   assert.ok(r2Events[0].modifiers.includes('FIGHTS FIRST'), 'Round 2+ Fights First event must carry FIGHTS FIRST modifier badge');
 
@@ -7813,6 +7814,99 @@ test('99. v5.9.16 [CONVERSION] >12" Range Gating, Marneus Calgar [EXTRA ATTACKS]
   const swSrc99 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
   const mSw99 = swSrc99.match(/w40k-arena-hd2d-v(\d+)/);
   assert.ok(mSw99 && Number(mSw99[1]) >= 5916, 'sw.js CACHE_NAME must bump to v5916+');
+});
+
+test('100. v5.9.17 Official Round-1 [FIGHTS FIRST] Priority, Battle-Shock Guard, Immobile Briefing Threat & Lossless Scoreboard Snapshots', () => {
+  const catalog100 = [...(DATA.OFFICIAL_DATASHEETS || []), ...(ROSTER.ROSTER_DATASHEETS || [])];
+  const findU = (fac, nm) => catalog100.find((u) => u.faction === fac && u.name === nm);
+  const LIVE_SYNC = require('../ui/live-sync.js');
+
+  // 1. Official 11th Ed Sec. 12 / 24.13: Defending [FIGHTS FIRST] unit (Howling Banshees) MUST strike FIRST in Round 1 when charged by non-FF Custodian Guard!
+  const custodes = findU('Adeptus Custodes', 'Custodian Guard');
+  const banshees = findU('Aeldari', 'Howling Banshees');
+  const lion = findU('Dark Angels', "Lion El'Jonson");
+  assert.ok(custodes && banshees && lion, 'Custodian Guard, Howling Banshees & Lion El\'Jonson must exist');
+
+  const tlChargeBanshees = ENGINE.rollLiveTimeline({
+    attacker: custodes, defender: banshees, mode: 'duel', seed: 100,
+    options: { firstSide: 'A', attacker: { models: 3, charged: true }, defender: { models: 10 } }
+  });
+  const r1FightEvents = tlChargeBanshees.events.filter((e) => e.round === 1 && e.phase === 'fighting');
+  assert.ok(r1FightEvents.length >= 1, 'Expected Round 1 fighting events');
+  assert.strictEqual(r1FightEvents[0].side, 'B', 'Round 1 Charge vs Howling Banshees: Defending Fights First Banshees MUST strike BEFORE charging Custodes!');
+  assert.ok(r1FightEvents[0].modifiers.includes('FIGHTS FIRST'), 'Defending Fights First Round 1 strike must show FIGHTS FIRST badge');
+
+  // Even when BOTH sides have Fights First (Banshees charging Lion El'Jonson), defending non-active player strikes FIRST in Round 1!
+  const tlFfMirrorCharge = ENGINE.rollLiveTimeline({
+    attacker: banshees, defender: lion, mode: 'melee-duel', seed: 101,
+    options: { firstSide: 'A', attacker: { models: 5, charged: true }, defender: { models: 1 } }
+  });
+  const r1MirrorFight = tlFfMirrorCharge.events.filter((e) => e.round === 1 && e.phase === 'fighting');
+  assert.ok(r1MirrorFight.length >= 1 && r1MirrorFight[0].side === 'B', 'Round 1 FF vs FF charge: Defending non-active Lion El\'Jonson must strike FIRST');
+
+  // Battle-shocked defender CANNOT use Counteroffensive (Fights First) stratagem!
+  const counteroff = { id: 'test-co', name: 'Counteroffensive', combatEffect: { fightsFirst: true } };
+  const tlBsNoFf = ENGINE.rollLiveTimeline({
+    attacker: custodes, defender: custodes, mode: 'melee-duel', seed: 102,
+    options: { firstSide: 'A', attacker: { models: 3 }, defender: { models: 3, battleShocked: true, stratagems: [counteroff] } }
+  });
+  const r1BsFight = tlBsNoFf.events.filter((e) => e.round === 1 && e.phase === 'fighting');
+  assert.strictEqual(r1BsFight[0].side, 'A', 'Battle-shocked Unit B must NOT receive Fights First from a Stratagem');
+
+  // 2. generateOpponentBriefing must preserve moveIn: 0 & chargeThreatIn: 0 for immobile Fortifications (Aegis Defence Line)
+  const aegis = findU('Astra Militarum', 'Aegis Defence Line');
+  assert.ok(aegis, 'Aegis Defence Line must exist');
+  const brief = ENGINE.generateOpponentBriefing([{ unit: aegis, pts: aegis.pts }]);
+  assert.strictEqual(brief.threatTable[0].moveIn, 0, 'Opponent Briefing must keep moveIn=0 for immobile M="-" fortifications');
+  assert.strictEqual(brief.threatTable[0].chargeThreatIn, 0, 'Opponent Briefing must keep chargeThreatIn=0 for immobile fortifications');
+
+  // 3. Scoreboard QR / Share Snapshot must round-trip usedSecondaries, fixedCardVp, and newOrdersUsed losslessly!
+  const refs = {
+    deployments: [{ id: 'tipping-point' }],
+    twists: [{ id: 'none' }],
+    forceDispositions: [{ id: 'take-and-hold' }, { id: 'purge-the-foe' }],
+    secondaries: [{ id: 'assassination' }, { id: 'bring-it-down' }, { id: 'behind-enemy-lines' }, { id: 'cleanse' }],
+    primaryMissions: [{ id: 'battlefield-dominance' }]
+  };
+  const sampleGame = {
+    round: 3, phaseIdx: 2, activePlayer: 1,
+    deploymentId: 'tipping-point', twistId: 'none', mirroredPrimaryId: 'battlefield-dominance', clockBudgetSec: 5400,
+    players: [
+      {
+        name: 'Alice', faction: 'Aeldari', detachment: 'Warhost', forceDisposition: 'take-and-hold',
+        cp: 2, painted: true, secondaryMode: 'fixed',
+        activeSecondaries: ['assassination', 'bring-it-down'],
+        usedSecondaries: ['cleanse'],
+        fixedCardVp: { assassination: 12, 'bring-it-down': 8 },
+        newOrdersUsed: true,
+        rounds: [{ primary: 0, secondary: 5 }, { primary: 10, secondary: 8 }, { primary: 10, secondary: 7 }, { primary: 0, secondary: 0 }, { primary: 0, secondary: 0 }],
+        elapsedSec: 1234
+      },
+      {
+        name: 'Bob', faction: 'Orks', detachment: 'War Horde', forceDisposition: 'purge-the-foe',
+        cp: 1, painted: true, secondaryMode: 'tactical',
+        activeSecondaries: ['behind-enemy-lines'],
+        usedSecondaries: ['assassination', 'cleanse'],
+        fixedCardVp: {},
+        newOrdersUsed: false,
+        rounds: [{ primary: 0, secondary: 4 }, { primary: 5, secondary: 5 }, { primary: 10, secondary: 0 }, { primary: 0, secondary: 0 }, { primary: 0, secondary: 0 }],
+        elapsedSec: 987
+      }
+    ]
+  };
+  const encSnap = LIVE_SYNC.encodeScoreboardSnapshot(sampleGame, refs);
+  const decSnap = LIVE_SYNC.decodeScoreboardSnapshot(encSnap, refs);
+  assert.ok(decSnap && decSnap.players.length === 2, 'Scoreboard snapshot must decode cleanly');
+  assert.deepStrictEqual(decSnap.players[0].fixedCardVp, { assassination: 12, 'bring-it-down': 8 }, 'Snapshot must preserve fixedCardVp');
+  assert.deepStrictEqual(decSnap.players[0].usedSecondaries, ['cleanse'], 'Snapshot must preserve P1 usedSecondaries');
+  assert.strictEqual(decSnap.players[0].newOrdersUsed, true, 'Snapshot must preserve P1 newOrdersUsed');
+  assert.deepStrictEqual(decSnap.players[1].usedSecondaries, ['assassination', 'cleanse'], 'Snapshot must preserve P2 usedSecondaries');
+  assert.strictEqual(decSnap.players[1].newOrdersUsed, false, 'Snapshot must preserve P2 newOrdersUsed');
+
+  // 4. SW v5917+ parity
+  const swSrc100 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw100 = swSrc100.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw100 && Number(mSw100[1]) >= 5917, 'sw.js CACHE_NAME must bump to v5917+');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);
