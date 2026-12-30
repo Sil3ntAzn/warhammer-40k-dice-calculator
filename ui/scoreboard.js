@@ -838,7 +838,7 @@
       twistId: 'none',
       mirroredPrimaryId: 'battlefield-dominance',
       primaryMissionId: 'immovable-object', // P1 Take and Hold vs P2 Purge the Foe
-      missionName: 'Chapter Approved 2026–27 · Strike Force (2,000 pts)',
+      missionName: 'Chapter Approved 2026–27 · 2,000 pts',
       players: [
         createPlayerState('Player 1 (Attacker)', 'Space Marines', 'Gladius Task Force', 'take-and-hold'),
         createPlayerState('Player 2 (Defender)', 'Orks', 'War Horde', 'purge-the-foe')
@@ -1207,7 +1207,10 @@
       return [a, b];
     };
 
-    const [chartC1, chartC2] = pickDistinctBarColors(payload.p1.color, payload.p2.color);
+    const cbMode = typeof document !== 'undefined' && document.documentElement.dataset.cb === '1';
+    const [chartC1, chartC2] = cbMode
+      ? ['#0072B2', '#D55E00']
+      : pickDistinctBarColors(payload.p1.color, payload.p2.color);
 
     const drawCard = (img1, img2) => {
       const bgGrad = ctx.createLinearGradient(0, 0, W, H);

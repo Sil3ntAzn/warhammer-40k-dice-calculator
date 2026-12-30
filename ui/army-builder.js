@@ -7173,11 +7173,14 @@
           <div class="bf-header" style="border-top: 2px solid ${fCol};">
             <div class="bf-header-top">
               <div class="bf-roster-switcher">
-                <label class="bf-field-lbl">Saved Armies (${this.armies.length})
-                  <select id="selBfArmySwitch" aria-label="Select Saved Army">
-                    ${this.armies.map((a) => `<option value="${esc(a.id)}" ${a.id === army.id ? 'selected' : ''}>${esc(a.name || 'Untitled Army')} (${esc(a.faction)})</option>`).join('')}
-                  </select>
-                </label>
+                <div class="bf-army-select-row">
+                  <label class="bf-field-lbl">Saved Armies (${this.armies.length})
+                    <select id="selBfArmySwitch" aria-label="Select Saved Army">
+                      ${this.armies.map((a) => `<option value="${esc(a.id)}" ${a.id === army.id ? 'selected' : ''}>${esc(a.name || 'Untitled Army')} (${esc(a.faction)})</option>`).join('')}
+                    </select>
+                  </label>
+                  <button type="button" id="btnBfDeleteArmy" class="btn btn-sm bf-rm-btn" title="${this.armies.length > 1 ? 'Delete current army' : 'Clear all units'}" aria-label="${this.armies.length > 1 ? 'Delete current army' : 'Clear all units'}">🗑</button>
+                </div>
                 <button type="button" id="btnBfNewArmy" class="btn btn-sm btn-primary" title="Create a new army from any of all 29 Warhammer 40K factions">＋ New Army</button>
                 <button type="button" id="btnBfImportExport" class="btn btn-sm" title="Import or Export armies as JSON, Backup Bundle, Share Link, or 40K App Text">⇅ Import / Export</button>
                 <button type="button" id="btnBfShareArmy" class="btn btn-sm" title="Share a direct phone-ready link to this army roster">🔗 Share</button>
@@ -7190,7 +7193,6 @@
                 <button type="button" id="btnBfCrusadeToggle" class="btn btn-sm ${army.crusadeMode ? 'btn-primary' : ''}" title="Toggle Narrative Crusade Campaign Tracking (XP, Rank, Battle Honours, Battle Scars, Supply Limit &amp; Requisition Points)">📖 Crusade</button>
                 <button type="button" id="btnBfPrintCards" class="btn btn-sm" title="Preview &amp; print cut-out 11th Edition Unit Datasheet Cards (2×2 grid with HD-2D sprites, stats &amp; custom wargear)">🃏 Datasheet Cards</button>
                 <button type="button" id="btnBfPrintSheet" class="btn btn-sm" title="Print or Save PDF of a clean 1-page Tabletop Game-Day Army &amp; Stratagem Cheat Sheet">🖨️ Print / PDF</button>
-                <button type="button" id="btnBfDeleteArmy" class="btn btn-sm bf-rm-btn" title="${this.armies.length > 1 ? 'Delete current army' : 'Clear all units'}">🗑</button>
               </div>
 
               <!-- Live Points & 11th Ed Detachment Points Progress Box -->

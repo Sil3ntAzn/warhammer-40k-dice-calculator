@@ -6460,4 +6460,15 @@ test('74. v5.6.3 Canvas & Accessibility Polish: Meta Quadrant Matrix OLED/Light/
   assert.ok(cssSrc.includes('[data-cb="1"] .meta-wr-pill.tier-balanced') && cssSrc.includes('[data-cb="1"] .meta-g-band'), 'Meta Stats pills & Goldilocks band must include Okabe-Ito Colorblind overrides');
 });
 
+test('75. v5.6.4 Mobile Toolbar & Recap PNG Polish: Zero-Orphan Battle Forge Header, Clean 360px Mission Title & Okabe-Ito Recap PNG', () => {
+  const abSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'army-builder.js'), 'utf8');
+  const sbSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'scoreboard.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
+
+  assert.ok(abSrc.includes('class="bf-army-select-row"') && cssSrc.includes('.bf-army-select-row'), 'Battle Forge must pair Saved Armies dropdown with Delete button cleanly (no mobile orphan Row 5)');
+  assert.ok(sbSrc.includes("['#0072B2', '#D55E00']"), 'Match Recap PNG canvas must respect Okabe-Ito Colorblind-Safe palette when data-cb=1');
+  const defGame = SCOREBOARD.createDefaultGameState();
+  assert.ok(defGame.missionName.length <= 42, `Default Scoreboard missionName should fit cleanly on 360px mobile inputs (got ${defGame.missionName.length} chars)`);
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

@@ -2282,6 +2282,13 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
   align-items: flex-end;
   gap: 8px;
 }
+.bf-army-select-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+.bf-army-select-row .bf-field-lbl { flex: 1 1 auto; min-width: 0; }
+.bf-army-select-row .bf-rm-btn { flex: 0 0 auto; }
 
 .bf-field-lbl {
   display: flex;
@@ -3463,9 +3470,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     width: 100%;
     gap: 6px;
   }
-  .bf-roster-switcher .bf-field-lbl {
+  .bf-roster-switcher .bf-army-select-row {
     width: 100%;
     flex: 1 0 100%;
+  }
+  .bf-roster-switcher .bf-army-select-row .bf-field-lbl {
+    flex: 1 1 auto;
+    min-width: 0;
   }
   .bf-roster-switcher .btn-sm {
     min-height: 38px;
@@ -3473,7 +3484,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     flex: 1 1 auto;
     justify-content: center;
   }
-  .bf-roster-switcher .bf-rm-btn { flex: 0 0 auto; min-width: 40px; }
+  .bf-roster-switcher .bf-rm-btn { flex: 0 0 auto; min-width: 40px; height: 38px; }
   .bf-points-box { min-width: 0; width: 100%; }
 
   .bf-subtabs {
