@@ -1934,6 +1934,11 @@
       if (e.hitReroll) abilityHitReroll = bestReroll(abilityHitReroll, e.hitReroll);
       if (e.woundReroll) abilityWoundReroll = bestReroll(abilityWoundReroll, e.woundReroll);
       if (e.damageReroll) damageReroll = true;
+      if (Array.isArray(e.condEffects)) {
+        for (const ce of e.condEffects) {
+          if (ce && passesTargetGate(ce)) applyOffEffect(ce, sourceLabel);
+        }
+      }
     };
 
     for (const res of activeAtkResolved) {

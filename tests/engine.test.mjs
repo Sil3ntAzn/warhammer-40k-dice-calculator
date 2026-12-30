@@ -7149,4 +7149,41 @@ test('86. v5.9.3 Deep Parity Fixes: 7 False excludeTargetKeyword Removed, Zero G
   assert.ok(mSw86 && Number(mSw86[1]) >= 593, 'sw.js CACHE_NAME must bump to v593+');
 });
 
+test('87. v5.9.4 Conditional Bonus Effects (Ordo Malleus Destroy the Daemonic, D-Cannon Structural Collapse) & 360px Scoreboard/Meta Mobile Polish', () => {
+  // 1. Ordo Malleus Daemon Hunters (Destroy the Daemonic): unconditional RR Hit 1s + conditional RR Wound 1s vs DAEMON via condEffects!
+  const om = CODEX.DETACHMENTS.find((d) => d.name === 'Ordo Malleus Daemon Hunters');
+  const omRule = om.rules[0];
+  assert.equal(omRule.combatEffect.hitReroll, 'ones', 'Destroy the Daemonic must grant unconditional hitReroll="ones"');
+  assert.ok(!omRule.combatEffect.targetKeyword, 'Destroy the Daemonic must NOT gate base RR Hit 1s behind targetKeyword DAEMON');
+  assert.ok(Array.isArray(omRule.combatEffect.condEffects) && omRule.combatEffect.condEffects.length === 1,
+    'Destroy the Daemonic must carry condEffects for DAEMON-only RR Wound 1s');
+  const atk = { id: 'om-a', name: 'Inquisitor', stats: { M: 6, T: 3, Sv: 4, W: 3, Ld: 6, OC: 1 }, keywords: ['INFANTRY'], abilities: [] };
+  const wep = { id: 'om-w', name: 'Bolter', type: 'ranged', range: 24, A: 2, BS: 3, S: 4, AP: 0, D: 1, abilities: [] };
+  const nonDaemon = { id: 'om-m', name: 'Marine', stats: { M: 6, T: 4, Sv: 3, W: 2, Ld: 6, OC: 2 }, keywords: ['INFANTRY'], abilities: [] };
+  const daemon = { id: 'om-d', name: 'Bloodletter', stats: { M: 6, T: 4, Sv: 5, W: 1, Ld: 7, OC: 1 }, keywords: ['INFANTRY', 'DAEMON'], abilities: [] };
+  const vsNon = ENGINE.computeEffectiveWeapon(wep, atk, nonDaemon, 'shooting', 5, { attacker: { detachmentRules: [omRule] }, defender: {} });
+  const vsDae = ENGINE.computeEffectiveWeapon(wep, atk, daemon, 'shooting', 5, { attacker: { detachmentRules: [omRule] }, defender: {} });
+  assert.equal(vsNon.hitReroll, 'ones', 'Destroy the Daemonic must apply RR Hit 1s vs non-DAEMON targets');
+  assert.equal(vsNon.woundReroll, 'none', 'Destroy the Daemonic must NOT apply RR Wound 1s vs non-DAEMON targets');
+  assert.equal(vsDae.hitReroll, 'ones', 'Destroy the Daemonic must apply RR Hit 1s vs DAEMON targets');
+  assert.equal(vsDae.woundReroll, 'ones', 'Destroy the Daemonic must apply RR Wound 1s vs DAEMON targets');
+
+  // 2. D-Cannon Platform (Structural Collapse): base damageReroll is NOT over-gated behind targetKeyword TITANIC!
+  const dcan = (ROSTER.ROSTER_DATASHEETS || []).find((u) => u.name === 'D-Cannon Platform');
+  const sc = dcan && (dcan.abilities || []).find((a) => /Structural Collapse/i.test(a.name));
+  assert.ok(sc && sc.effect && sc.effect.damageReroll === true && !sc.effect.targetKeyword,
+    `D-Cannon Platform Structural Collapse must keep base damageReroll without over-gating on TITANIC (got ${JSON.stringify(sc && sc.effect)})`);
+
+  // 3. 360px Mobile CSS polish: equal-width 5-round row, non-truncating .mkpi-val, non-overlapping .sb-mh-top sticky bar & v594 SW parity
+  const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
+  assert.ok(cssSrc.includes('.sb-round-pills .sb-mini-lbl'), 'styles.css must stack BATTLE ROUND label above Rd 1–5 pills on narrow phones');
+  assert.ok(cssSrc.includes('overflow-wrap: break-word;') && !/\.mkpi-val\s*\{[^}]*text-overflow:\s*ellipsis/.test(cssSrc),
+    'styles.css .mkpi-val must wrap cleanly instead of truncating faction names like "Space Mari..."');
+  assert.ok(/\.sb-mh-top\s*\{[^}]*flex-wrap:\s*wrap/.test(cssSrc) && /\.sb-mh-scores\s*\{[^}]*min-width:\s*max-content/.test(cssSrc),
+    'styles.css .sb-mh-top must wrap cleanly and never let .sb-mh-phase overlap P2 score pill at 360px');
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw87 = swSrc.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw87 && Number(mSw87[1]) >= 594, 'sw.js CACHE_NAME must bump to v594+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

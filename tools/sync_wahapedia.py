@@ -3896,6 +3896,16 @@ def _format_effect_summary(eff, phase):
         parts.append(f"vs {'/'.join(eff['targetKeyword'])}")
     elif eff.get("excludeTargetKeyword"):
         parts.append(f"vs non-{'/'.join(eff['excludeTargetKeyword'])}")
+    if eff.get("condEffects"):
+        for ce in eff["condEffects"]:
+            ck = "/".join(ce.get("targetKeyword") or [])
+            cp = []
+            if ce.get("woundReroll") == "ones": cp.append("RR Wound 1s")
+            elif ce.get("woundReroll"): cp.append("RR Wounds")
+            if ce.get("hitReroll") == "ones": cp.append("RR Hit 1s")
+            elif ce.get("hitReroll"): cp.append("RR Hits")
+            if cp and ck:
+                parts.append(f"+{'/'.join(cp)} vs {ck}")
     # Defensive parts
     if eff.get("toughnessMod"):
         parts.append(f"+{eff['toughnessMod']} T")
@@ -4381,7 +4391,20 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
     if has_off and not re.search(r"\bor\s*:", blow):
         req_kw, excl_kw = _extract_target_keywords(body_text)
         if req_kw:
-            eff["targetKeyword"] = req_kw
+            # Check if an unconditional base combat buff precedes a secondary "if (the target / that attack) ... <KW>" clause!
+            m_cond = re.search(
+                r"(?:and\s*,?\s*|\.\s+)if\s+(?:the\s+target\s+of\s+that\s+attack|that\s+attack\s+targets?)\b",
+                blow,
+            )
+            if m_cond and re.search(r"(?:re-roll|add\s+1|improve|\+\d+|\[)", blow[:m_cond.start()]):
+                cond_tail = blow[m_cond.start():]
+                # If base is hitReroll and conditional tail adds woundReroll (e.g. Ordo Malleus Destroy the Daemonic), split cleanly into condEffects!
+                if eff.get("hitReroll") and eff.get("woundReroll") and "wound roll" in cond_tail and "wound roll" not in blow[:m_cond.start()]:
+                    cond_wr = eff.pop("woundReroll")
+                    eff["condEffects"] = [{"targetKeyword": req_kw, "woundReroll": cond_wr}]
+                # Otherwise keep base effect unconditional (e.g. D-Cannon Platform Structural Collapse: RR Dmg 1 base, full RR vs TITANIC)
+            else:
+                eff["targetKeyword"] = req_kw
         elif excl_kw:
             eff["excludeTargetKeyword"] = excl_kw
 
