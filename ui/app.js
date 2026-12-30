@@ -8934,7 +8934,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.9.17',
+      appVersion: '5.9.18',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -9286,7 +9286,7 @@
           <div class="qr-stage">
             ${qrRes
               ? `<div class="qr-card-frame">${qrRes.svg}</div><div class="qr-meta-pill">Offline ISO QR · Version ${qrRes.version} (${qrRes.byteLength} bytes)</div>`
-              : `<div class="qr-too-long-note">This link is ${url.length} chars (exceeds 850-byte QR scan density). Use <strong>Copy Link</strong> below or download a <code>.json</code> army file!</div>`}
+              : `<div class="qr-too-long-note">This link is ${url.length} chars (exceeds 1,270-byte QR scan density). Use <strong>Copy Link</strong> below or download a <code>.json</code> army file!</div>`}
           </div>
           <div class="army-io-url-row" style="margin-top:8px;">
             <input type="text" id="inpQrShareUrl" readonly value="${esc(url)}" aria-label="Shareable URL" />

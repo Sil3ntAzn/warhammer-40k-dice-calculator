@@ -4170,7 +4170,7 @@ test('49. v4.1.0 Offline ISO QR Code Share, Tournament Chess-Clock Countdown & L
     assert.equal(qr.modules[0][i], 1, 'QR top-left finder top row must be dark');
     assert.equal(qr.modules[6][i], 1, 'QR top-left finder bottom row must be dark');
   }
-  assert.equal(QR.encodeQR('x'.repeat(1200)), null, 'Oversized payloads >858 bytes must return null gracefully instead of throwing');
+  assert.equal(QR.encodeQR('x'.repeat(1400)), null, 'Oversized payloads >1,273 bytes must return null gracefully instead of throwing');
 
   // 2. Tournament Chess-Clock Countdown & Warning Thresholds (15:00 warn15, 5:00 warn5, 0:00 expired)
   assert.equal(SCOREBOARD.CLOCK_PRESETS.length, 4, 'Scoreboard must offer Count-Up + 3 Tournament Countdown presets');
@@ -7907,6 +7907,122 @@ test('100. v5.9.17 Official Round-1 [FIGHTS FIRST] Priority, Battle-Shock Guard,
   const swSrc100 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
   const mSw100 = swSrc100.match(/w40k-arena-hd2d-v(\d+)/);
   assert.ok(mSw100 && Number(mSw100[1]) >= 5917, 'sw.js CACHE_NAME must bump to v5917+');
+});
+
+test('101. v5.9.18 Standalone & D3 Model Revival, On-Death Battle-Shock/Choice Guard, Melee Deadly Demise Phase, Voice Commands & QR V21-25', () => {
+  const catalog101 = [...(DATA.OFFICIAL_DATASHEETS || []), ...(ROSTER.ROSTER_DATASHEETS || [])];
+  const findU = (fac, nm) => catalog101.find((u) => u.faction === fac && u.name === nm);
+  const SCOREBOARD = require('../ui/scoreboard.js');
+  const QR = require('../ui/qr.js');
+
+  // 1. Standalone built-in medics & D3 icons must NOT require an attached Leader!
+  const gkPaladins = findU('Grey Knights', 'Paladin Squad');
+  const gscAcolytes = findU('Genestealer Cults', 'Acolyte Hybrids with Autopistols');
+  const gscNeophytes = findU('Genestealer Cults', 'Neophyte Hybrids');
+  const sanctifiers = findU('Adepta Sororitas', 'Sanctifiers');
+  const intercessors = findU('Space Marines', 'Intercessor Squad');
+  const apothecary = findU('Space Marines', 'Apothecary');
+  assert.ok(gkPaladins && gscAcolytes && gscNeophytes && sanctifiers && intercessors && apothecary, 'Revival test units must exist');
+
+  const palInfo = ENGINE.getBetweenRoundRegenInfo(gkPaladins, { regenMode: 'auto' });
+  assert.ok(palInfo && palInfo.kind === 'narthecium' && palInfo.requiresLeader === false && palInfo.models === 1, 'GK Paladins built-in Apothecary\'s Narthecium must not require an attached Leader');
+  const palState = { startBodyModels: 5, survivingModels: 3, woundedModelHp: 3, maxW: 3, leaderModels: 0 };
+  const palRes = ENGINE.applyBetweenRoundRegen(gkPaladins, palState, { regenMode: 'auto' }, ENGINE.createRng(101));
+  assert.ok(palRes && palRes.modelsRestored === 1 && palState.survivingModels === 4, 'GK Paladins standalone squad must revive +1 Paladin with leaderModels=0');
+
+  const acoInfo = ENGINE.getBetweenRoundRegenInfo(gscAcolytes, { regenMode: 'auto' });
+  assert.ok(acoInfo && acoInfo.kind === 'narthecium' && acoInfo.modelsExpr === 'D3' && acoInfo.requiresLeader === false, 'GSC Acolytes Cult Icon must detect D3 model revival');
+  const acoState = { startBodyModels: 10, survivingModels: 4, woundedModelHp: 1, maxW: 1, leaderModels: 0 };
+  const acoRes = ENGINE.applyBetweenRoundRegen(gscAcolytes, acoState, { regenMode: 'auto' }, ENGINE.createRng(7));
+  assert.ok(acoRes && acoRes.modelsRestored >= 1 && acoRes.modelsRestored <= 3 && acoState.survivingModels === 4 + acoRes.modelsRestored, 'GSC Acolytes Cult Icon must revive D3 models without a leader');
+
+  const neoInfo = ENGINE.getBetweenRoundRegenInfo(gscNeophytes, { regenMode: 'auto' });
+  assert.ok(neoInfo && neoInfo.kind === 'narthecium' && neoInfo.models === 3 && neoInfo.requiresLeader === false, 'GSC Neophytes Cult Icon must detect 3-model revival');
+  const neoState = { startBodyModels: 10, survivingModels: 8, woundedModelHp: 1, maxW: 1, leaderModels: 0 };
+  const neoRes = ENGINE.applyBetweenRoundRegen(gscNeophytes, neoState, { regenMode: 'auto' }, ENGINE.createRng(9));
+  assert.strictEqual(neoRes.modelsRestored, 2, 'GSC Neophytes Cult Icon must cap revived models at missing count (2)');
+
+  const sancInfo = ENGINE.getBetweenRoundRegenInfo(sanctifiers, { regenMode: 'auto' });
+  assert.ok(sancInfo && sancInfo.kind === 'narthecium' && sancInfo.modelsExpr === 'D3' && sancInfo.requiresLeader === false, 'Sanctifiers Salvationist Medikit must detect D3 standalone revival');
+
+  // Manual UI override regenMode: 'model' must work on ANY standalone unit (no Leader required!)
+  const manualState = { startBodyModels: 5, survivingModels: 3, woundedModelHp: 2, maxW: 2, leaderModels: 0 };
+  const manualRes = ENGINE.applyBetweenRoundRegen(intercessors, manualState, { regenMode: 'model' }, ENGINE.createRng(11));
+  assert.ok(manualRes && manualRes.modelsRestored === 1 && manualState.survivingModels === 4, 'Manual regenMode="model" must revive +1 model on standalone units');
+
+  // Attached Leader revival (Apothecary) MUST require a surviving Leader!
+  const ledUnit = ENGINE.buildAttachedUnit(intercessors, [apothecary]);
+  const ledInfo = ENGINE.getBetweenRoundRegenInfo(ledUnit, { regenMode: 'auto' });
+  assert.ok(ledInfo && ledInfo.kind === 'narthecium' && ledInfo.requiresLeader === true, 'Attached Apothecary Narthecium must set requiresLeader=true');
+  const ledAlive = { startBodyModels: 5, survivingModels: 3, woundedModelHp: 2, maxW: 2, leaderModels: 1 };
+  assert.strictEqual(ENGINE.applyBetweenRoundRegen(ledUnit, ledAlive, { regenMode: 'auto' }, ENGINE.createRng(12)).modelsRestored, 1, 'Attached Apothecary revives +1 while alive');
+  const ledDead = { startBodyModels: 5, survivingModels: 3, woundedModelHp: 2, maxW: 2, leaderModels: 0 };
+  assert.strictEqual(ENGINE.applyBetweenRoundRegen(ledUnit, ledDead, { regenMode: 'auto' }, ENGINE.createRng(12)), null, 'Attached Apothecary must NOT revive once Leader is slain');
+
+  // 2. getOnDeathThreshold must block Stratagems when Battle-shocked AND resolve ability/stratagem choices!
+  const fodStrat = { id: 'fod-test', name: 'Only in Death Does Duty End', combatEffect: { fightOnDeathOn: 4 } };
+  const fodChoiceStrat = {
+    id: 'fod-choice', name: 'Vengeful Choice',
+    combatChoices: [
+      { id: 'fod', label: 'Fight on Death 3+', effect: { fightOnDeathOn: 3 } },
+      { id: 'other', label: 'Other', effect: { hitMod: 1 } }
+    ]
+  };
+  assert.strictEqual(ENGINE.getOnDeathThreshold(intercessors, { stratagems: [fodStrat] }, {}, 'fight', {}), 4, 'Non-Battle-shocked Fight-on-Death stratagem must apply (4+)');
+  assert.strictEqual(ENGINE.getOnDeathThreshold(intercessors, { battleShocked: true, stratagems: [fodStrat] }, {}, 'fight', {}), null, 'Battle-shocked unit must NOT receive Fight-on-Death from a Stratagem');
+  assert.strictEqual(ENGINE.getOnDeathThreshold(intercessors, { stratagems: [fodChoiceStrat], stratagemChoices: { 'fod-choice': 'fod' } }, {}, 'fight', {}), 3, 'Choice-based Fight-on-Death stratagem must resolve selected option (3+)');
+  assert.strictEqual(ENGINE.getOnDeathThreshold(intercessors, { battleShocked: true, stratagems: [fodChoiceStrat], stratagemChoices: { 'fod-choice': 'fod' } }, {}, 'fight', {}), null, 'Battle-shock must also block choice-based Fight-on-Death stratagem');
+
+  // 3. Melee-triggered Deadly Demise must record phase === 'fighting' (NOT 'shooting')!
+  const testBoomVeh = {
+    id: 'test-dd-veh', name: 'Test Boom Rhino', faction: 'Space Marines',
+    keywords: ['VEHICLE'], coreAbilities: ['Deadly Demise D3'],
+    stats: { M: 12, T: 6, Sv: 4, W: 1, Ld: 6, OC: 2 },
+    models: 1, abilities: [],
+    weapons: [{ id: 'tracks', name: 'Armoured Tracks', phase: 'fighting', A: '1', WS: 5, S: 4, AP: 0, D: '1', abilities: [], active: true, count: 1 }]
+  };
+  const custodes101 = findU('Adeptus Custodes', 'Custodian Guard');
+  let sawMeleeDd = false;
+  for (let seed = 1; seed <= 60; seed++) {
+    const tl = ENGINE.rollLiveTimeline({
+      attacker: custodes101, defender: testBoomVeh, mode: 'melee-duel', seed,
+      options: { firstSide: 'A', allowDeadlyDemise: true, attacker: { models: 5 }, defender: { models: 1 } }
+    });
+    const ddEv = tl.events.find((e) => /Deadly Demise/i.test(e.weaponName || ''));
+    if (ddEv) {
+      assert.strictEqual(ddEv.phase, 'fighting', `Melee-triggered Deadly Demise must use phase="fighting", got "${ddEv.phase}"`);
+      sawMeleeDd = true;
+      break;
+    }
+  }
+  assert.ok(sawMeleeDd, 'Expected at least one Deadly Demise 6+ explosion across 60 melee seeds');
+
+  // 4. Scoreboard Voice Commands: "both gain 1 cp", "next round", and "battle ready"
+  assert.deepStrictEqual(SCOREBOARD.parseVoiceCommand('both gain 1 cp'), { action: 'gain_both_cp' });
+  assert.deepStrictEqual(SCOREBOARD.parseVoiceCommand('both players gain cp'), { action: 'gain_both_cp' });
+  assert.deepStrictEqual(SCOREBOARD.parseVoiceCommand('gain 1 cp both'), { action: 'gain_both_cp' });
+  assert.deepStrictEqual(SCOREBOARD.parseVoiceCommand('next round'), { action: 'next_round' });
+  assert.deepStrictEqual(SCOREBOARD.parseVoiceCommand('advance round'), { action: 'next_round' });
+  assert.deepStrictEqual(SCOREBOARD.parseVoiceCommand('toggle battle ready'), { action: 'toggle_painted', playerIdx: null });
+  assert.deepStrictEqual(SCOREBOARD.parseVoiceCommand('player 2 battle ready'), { action: 'toggle_painted', playerIdx: 1 });
+
+  // 5. Offline QR Generator Versions 1..25 ISO/IEC 18004 capacity parity + 1,150-byte URL support
+  assert.strictEqual(QR.EC_L_SPEC.length - 1, 25, 'Offline QR generator must support ISO/IEC 18004 Versions 1..25');
+  for (let v = 1; v < QR.EC_L_SPEC.length; v++) {
+    const [dataCW, ecPerBlk, numBlk] = QR.EC_L_SPEC[v];
+    const { size, isFunc } = QR._buildBaseFunctionMatrix(v);
+    let freeBits = 0;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!isFunc[y][x]) freeBits++;
+    assert.strictEqual(Math.floor(freeBits / 8), dataCW + ecPerBlk * numBlk, `QR Version ${v} codeword total mismatch`);
+  }
+  const longUrl = 'https://sil3ntazn.github.io/warhammer-40k-dice-calculator/?v=army&bf=' + 'B'.repeat(1080);
+  const longQr = QR.renderQRSvg(longUrl);
+  assert.ok(longQr && longQr.version >= 24 && longQr.version <= 25 && longQr.svg.includes('<svg'), 'Offline QR generator must encode 1,148-byte URL cleanly into Version 24/25 SVG');
+
+  // 6. SW v5918+ parity
+  const swSrc101 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw101 = swSrc101.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw101 && Number(mSw101[1]) >= 5918, 'sw.js CACHE_NAME must bump to v5918+');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

@@ -1698,9 +1698,9 @@
   /**
    * Pure-JS Offline Voice Command Parser for Hands-Free Tabletop Scoreboard Control (v5.4.0).
    * Parses natural phrases like:
-   *  - "next phase" / "advance phase" / "next turn"
+   *  - "next phase" / "advance phase" / "next turn" / "next round" / "advance round"
    *  - "player 1 plus 5 primary" / "p2 add 4 secondary" / "player 1 minus 1 cp" / "p2 spend 2 cp"
-   *  - "start clock" / "pause clock" / "switch player" / "undo" / "gain cp" / "draw secondaries"
+   *  - "start clock" / "pause clock" / "switch player" / "undo" / "both gain 1 cp" / "draw secondaries" / "battle ready"
    */
   function parseVoiceCommand(transcript) {
     const raw = String(transcript || '').toLowerCase().replace(/[^a-z0-9\s+\-]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -1713,13 +1713,17 @@
     const norm = raw.split(' ').map((w) => (w in wordToNum ? String(wordToNum[w]) : w)).join(' ');
 
     if (/\b(next\s+phase|advance\s+phase|next\s+turn)\b/.test(norm)) return { action: 'next_phase' };
+    if (/\b(next\s+round|advance\s+round|new\s+round|battle\s+round\s+next)\b/.test(norm)) return { action: 'next_round' };
     if (/\b(start\s+clock|resume\s+clock|begin\s+clock)\b/.test(norm)) return { action: 'clock', running: true };
     if (/\b(pause\s+clock|stop\s+clock|halt\s+clock)\b/.test(norm)) return { action: 'clock', running: false };
     if (/\b(switch\s+player|swap\s+player|switch\s+clock|swap\s+clock|switch\s+turn|pass\s+turn|end\s+turn)\b/.test(norm)) return { action: 'switch_player' };
     if (/\b(undo|undo\s+last)\b/.test(norm)) return { action: 'undo' };
     const mPlayer = norm.match(/\b(?:player\s*([12])|p([12]))\b/);
     const playerIdx = mPlayer ? (parseInt(mPlayer[1] || mPlayer[2], 10) - 1) : null;
-    if (playerIdx === null && /\b(gain\s+cp|plus\s+1\s+cp\s+both|both\s+cp|command\s+phase\s+cp)\b/.test(norm)) return { action: 'gain_both_cp' };
+    if (playerIdx === null && /\b(gain\s+cp|gain\s+1\s+cp\s+both|plus\s+1\s+cp\s+both|both\s+(?:players?\s+)?(?:gain|plus|add|get)\s+(?:\d+\s+)?cp|both\s+cp|command\s+phase\s+cp)\b/.test(norm)) return { action: 'gain_both_cp' };
+    if (/\b(battle\s+ready|toggle\s+painted|toggle\s+battle\s+ready|painted\s+bonus)\b/.test(norm)) {
+      return { action: 'toggle_painted', playerIdx };
+    }
     if (/\bdraw\s+(?:secondar\w*|tactical\w*|cards?)\b/.test(norm)) {
       return { action: 'draw_sec', playerIdx };
     }
@@ -3000,6 +3004,40 @@
       const pl = g.players[pi];
       if (cmd.action === 'next_phase') {
         this._advancePhase();
+        return true;
+      }
+      if (cmd.action === 'next_round') {
+        if (!this._canEditGlobal(true)) return false;
+        const curR = Math.max(1, Math.min(5, Number(g.round) || 1));
+        if (curR >= 5) {
+          this.onToast('🏆 Already in Battle Round 5.');
+          return false;
+        }
+        this._pushUndo();
+        if (this.timerRunning) this._commitClockElapsed();
+        g.round = curR + 1;
+        g.activePlayer = 0;
+        g.phaseIdx = 0;
+        g.players[0].battleShockedUnits = [];
+        for (const rm of (g.players[0].unitReminders || [])) {
+          if (rm && rm.cadence !== 'battle') rm.used = false;
+        }
+        if (this.timerRunning) this._reanchorClock();
+        this._pushLog(`Voice Cmd: Advanced to Battle Round ${g.round}`);
+        this._save();
+        this.render();
+        this._speak(`Battle round ${g.round}.`);
+        return true;
+      }
+      if (cmd.action === 'toggle_painted' && pl) {
+        if (!this._canEditSeat(pi)) return false;
+        this._pushUndo();
+        pl.painted = !pl.painted;
+        const sc = computePlayerScore(pl);
+        this._pushLog(`Voice Cmd: ${pl.name} Battle Ready ${pl.painted ? 'ON (+10 VP)' : 'OFF'} (Total ${sc.total})`);
+        this._save();
+        this.render();
+        this._speak(`${pl.name} battle ready ${pl.painted ? 'on' : 'off'}.`);
         return true;
       }
       if (cmd.action === 'clock') {

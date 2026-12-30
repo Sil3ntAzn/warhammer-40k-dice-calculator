@@ -1,6 +1,6 @@
 /**
- * Warhammer 40,000 — Offline Zero-Dependency ISO/IEC 18004 QR Code Generator (v4.1.0)
- * Pure JavaScript Byte-Mode QR Encoder (Versions 1–20, Error Correction Level L, up to ~850 bytes).
+ * Warhammer 40,000 — Offline Zero-Dependency ISO/IEC 18004 QR Code Generator (v5.9.18)
+ * Pure JavaScript Byte-Mode QR Encoder (Versions 1–25, Error Correction Level L, up to ~1,270 bytes).
  * Generates razor-sharp inline SVG QR codes for tabletop across-the-table phone scanning — 100% offline!
  */
 (function (root, factory) {
@@ -12,7 +12,7 @@
 }(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  // ISO/IEC 18004 Table 9 — Error Correction Level L (Versions 1..20): [dataCodewords, ecPerBlock, numBlocks]
+  // ISO/IEC 18004 Table 9 — Error Correction Level L (Versions 1..25): [dataCodewords, ecPerBlock, numBlocks]
   const EC_L_SPEC = [
     null,
     [19, 7, 1],
@@ -34,16 +34,22 @@
     [647, 28, 6],
     [721, 30, 6],
     [795, 28, 7],
-    [861, 28, 8]
+    [861, 28, 8],
+    [932, 28, 8],
+    [1006, 28, 9],
+    [1094, 30, 9],
+    [1174, 30, 10],
+    [1276, 26, 12]
   ];
 
-  // ISO/IEC 18004 Annex E — Alignment Pattern Center Coordinates (Versions 1..20)
+  // ISO/IEC 18004 Annex E — Alignment Pattern Center Coordinates (Versions 1..25)
   const ALIGN_POS = [
     null,
     [],
     [6, 18], [6, 22], [6, 26], [6, 30], [6, 34],
     [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50], [6, 30, 54], [6, 32, 58], [6, 34, 62],
-    [6, 26, 46, 66], [6, 26, 48, 70], [6, 26, 50, 74], [6, 30, 54, 78], [6, 30, 56, 82], [6, 30, 58, 86], [6, 34, 62, 90]
+    [6, 26, 46, 66], [6, 26, 48, 70], [6, 26, 50, 74], [6, 30, 54, 78], [6, 30, 56, 82], [6, 30, 58, 86], [6, 34, 62, 90],
+    [6, 28, 50, 72, 94], [6, 26, 50, 74, 98], [6, 30, 54, 78, 102], [6, 28, 54, 80, 106], [6, 32, 58, 84, 110]
   ];
 
   // GF(256) multiplication with primitive polynomial 0x11D

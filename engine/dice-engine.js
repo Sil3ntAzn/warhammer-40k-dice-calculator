@@ -1712,22 +1712,89 @@
     return null;
   }
 
+  function parseModelReviveAbility(ab) {
+    if (!ab) return null;
+    const name = String(ab.name || '').trim();
+    const desc = String(ab.description || '').replace(/\s+/g, ' ').trim();
+    if (!name && !desc) return null;
+    // Exclude aura/target-other-unit abilities (e.g. Spiritseer targeting another Wraith unit within 6")
+    if (/\bselect\s+one\s+friendly\b/i.test(desc)) return null;
+    const isCmdOrMedic = /\bcommand\s+phase\b/i.test(desc) || /\b(?:narthecium|medikit|medi-kit|medi-pack|healing\s+serum|cult\s+icon|sacred\s+healing|harmonic\s+alignment|fleshcraft|rage\s+eternal|healing\s+tears|choice\s+samples)\b/i.test(name);
+    if (!isCmdOrMedic) return null;
+    const mRet = desc.match(/\breturn\s+(?:up\s+to\s+)?(d3\+1|d3|d6|one|two|three|[1-6])\s+destroyed\b/i);
+    if (mRet) {
+      const tok = mRet[1].toUpperCase();
+      const wordMap = { ONE: 1, TWO: 2, THREE: 3 };
+      if (/^D/.test(tok)) {
+        return { name: name || 'Model Revival', models: null, modelsExpr: tok, healExpr: null };
+      }
+      const n = wordMap[tok] || parseInt(tok, 10) || 1;
+      return { name: name || 'Model Revival', models: n, modelsExpr: null, healExpr: null };
+    }
+    if (/\bnarthecium\b/i.test(name)) {
+      const mHeal = desc.match(/\bheals?\s+(d3\+1|d3|d6|\d+)\s+wounds?\b/i);
+      if (mHeal) {
+        return { name, models: null, modelsExpr: null, healExpr: mHeal[1].toUpperCase() };
+      }
+    }
+    return null;
+  }
+
   function getBetweenRoundRegenInfo(unit, sideOpts) {
     if (!unit) return null;
     const mode = sideOpts && sideOpts.regenMode ? String(sideOpts.regenMode) : 'off';
     if (mode === 'off') return null;
     if (mode === 'd3') return { kind: 'reanimation', expr: 'D3', label: 'Reanimation Protocols (D3)' };
-    if (mode === 'model') return { kind: 'narthecium', models: 1, label: 'Narthecium (+1 Model)' };
+    if (mode === 'model') {
+      return { kind: 'narthecium', models: 1, modelsExpr: null, requiresLeader: false, label: 'Narthecium (+1 Model)' };
+    }
     const fac = String(unit.faction || '');
     const facAbs = (unit.factionAbilities || []).map((x) => String(x || '').toLowerCase());
     if (fac === 'Necrons' || facAbs.some((x) => x.includes('reanimation protocols'))) {
       return { kind: 'reanimation', expr: 'D3', label: 'Reanimation Protocols (D3)' };
     }
     const ldrs = Array.isArray(unit.attachedLeaders) ? unit.attachedLeaders : (unit.attachedLeader ? [unit.attachedLeader] : []);
-    const hasNarthecium = ldrs.some((c) => /apothecary|sanguinary priest/i.test(c.name || ''))
-      || (unit.abilities || []).some((a) => /narthecium|return one destroyed bodyguard/i.test(`${a.name || ''} ${a.description || ''}`));
-    if (hasNarthecium) {
-      return { kind: 'narthecium', models: 1, label: 'Narthecium (+1 Bodyguard)' };
+    // 1. Check attached Leader revival abilities (requires surviving attached Leader)
+    for (const ldr of ldrs) {
+      for (const ab of (ldr && ldr.abilities) || []) {
+        const parsed = parseModelReviveAbility(ab);
+        if (parsed && (parsed.modelsExpr || parsed.models)) {
+          return {
+            kind: 'narthecium',
+            models: parsed.models || 1,
+            modelsExpr: parsed.modelsExpr || null,
+            requiresLeader: true,
+            label: parsed.modelsExpr
+              ? `${parsed.name} (+${parsed.modelsExpr} Models)`
+              : `${parsed.name} (+${parsed.models} Bodyguard)`
+          };
+        }
+      }
+    }
+    if (ldrs.some((c) => /apothecary|sanguinary priest/i.test(c.name || ''))) {
+      return { kind: 'narthecium', models: 1, modelsExpr: null, requiresLeader: true, label: 'Narthecium (+1 Bodyguard)' };
+    }
+    // 2. Check standalone/built-in unit medic or icon abilities (no attached Leader required)
+    for (const ab of (unit.abilities || [])) {
+      const parsed = parseModelReviveAbility(ab);
+      if (parsed && (parsed.modelsExpr || parsed.models)) {
+        return {
+          kind: 'narthecium',
+          models: parsed.models || 1,
+          modelsExpr: parsed.modelsExpr || null,
+          requiresLeader: false,
+          label: parsed.modelsExpr
+            ? `${parsed.name} (+${parsed.modelsExpr} Models)`
+            : `${parsed.name} (+${parsed.models} Model${parsed.models > 1 ? 's' : ''})`
+        };
+      }
+      if (parsed && parsed.healExpr) {
+        return { kind: 'reanimation', expr: parsed.healExpr, label: `${parsed.name} (${parsed.healExpr}W)` };
+      }
+    }
+    const hasLegacyNarthecium = (unit.abilities || []).some((a) => /narthecium|return one destroyed bodyguard/i.test(`${a.name || ''} ${a.description || ''}`));
+    if (hasLegacyNarthecium) {
+      return { kind: 'narthecium', models: 1, modelsExpr: null, requiresLeader: false, label: 'Narthecium (+1 Model)' };
     }
     return null;
   }
@@ -1806,10 +1873,23 @@
     if (totalAliveNow <= 0) return null;
 
     if (info.kind === 'narthecium') {
-      if (state.survivingModels < (state.startBodyModels || 0) && (state.leaderModels || 0) > 0) {
-        state.survivingModels += 1;
-        if (state.woundedModelHp <= 0) state.woundedModelHp = state.maxW;
-        return { label: info.label, woundsRestored: state.maxW, modelsRestored: 1, roll: null };
+      const maxBody = state.startBodyModels || 0;
+      const missing = maxBody - (state.survivingModels || 0);
+      const canRevive = info.requiresLeader ? (state.leaderModels || 0) > 0 : (state.survivingModels || 0) > 0;
+      if (missing > 0 && canRevive) {
+        const rolled = info.modelsExpr ? rollDiceExpr(parseDiceExpr(info.modelsExpr), rng) : (Number(info.models) || 1);
+        const revived = Math.max(0, Math.min(missing, rolled));
+        if (revived > 0) {
+          state.survivingModels += revived;
+          if (state.woundedModelHp <= 0) state.woundedModelHp = state.maxW;
+          return {
+            label: info.label,
+            woundsRestored: revived * state.maxW,
+            modelsRestored: revived,
+            roll: info.modelsExpr ? rolled : null,
+            rollLabel: info.modelsExpr ? `REVIVE (${info.modelsExpr})` : null
+          };
+        }
       }
       return null;
     }
@@ -4102,23 +4182,41 @@
       (atkOpts && atkOpts.activeAbilities) || {},
       (defOpts && defOpts.activeAbilities) || {}
     );
-    for (const ab of (unit.abilities || [])) {
-      const eff = ab && ab.effect;
+    const mergedChoices = Object.assign(
+      {},
+      (atkOpts && atkOpts.abilityChoices) || {},
+      (defOpts && defOpts.abilityChoices) || {}
+    );
+    const mergedOpts = { activeAbilities: activeMap, abilityChoices: mergedChoices };
+    for (const ab of getEnrichedUnitAbilities(unit)) {
+      if (!ab) continue;
+      const res = resolveUnitAbilityForOpts(ab, mergedOpts);
+      const eff = (res && res.effect) || ab.effect;
       if (!eff || !eff[key]) continue;
       const isOn = ab.id in activeMap ? Boolean(activeMap[ab.id]) : Boolean(ab.defaultActive);
       if (isOn) consider(eff[key]);
     }
-    const allEnh = [
-      ...((atkOpts && atkOpts.enhancements) || []),
-      ...((defOpts && defOpts.enhancements) || []),
-      ...((atkOpts && atkOpts.detachmentRules) || []),
-      ...((defOpts && defOpts.detachmentRules) || []),
-      ...((atkOpts && atkOpts.stratagems) || []),
-      ...((defOpts && defOpts.stratagems) || [])
-    ];
-    for (const en of allEnh) {
-      const eff = en && (en.combatEffect || en.effect);
+    const isBattleShocked = Boolean((atkOpts && atkOpts.battleShocked) || (defOpts && defOpts.battleShocked));
+    const enhChoices = Object.assign({}, (atkOpts && atkOpts.enhancementChoices) || {}, (defOpts && defOpts.enhancementChoices) || {});
+    const detChoices = Object.assign({}, (atkOpts && atkOpts.detachmentRuleChoices) || {}, (defOpts && defOpts.detachmentRuleChoices) || {});
+    const stratChoices = Object.assign({}, (atkOpts && atkOpts.stratagemChoices) || {}, (defOpts && defOpts.stratagemChoices) || {});
+    for (const en of [...((atkOpts && atkOpts.enhancements) || []), ...((defOpts && defOpts.enhancements) || [])]) {
+      const r = resolveEnhancementWithChoice(en, en && enhChoices[en.id]);
+      const eff = r && (r.combatEffect || r.effect);
       if (eff && eff[key]) consider(eff[key]);
+    }
+    for (const dr of [...((atkOpts && atkOpts.detachmentRules) || []), ...((defOpts && defOpts.detachmentRules) || [])]) {
+      const r = resolveDetachmentRuleWithChoice(dr, dr && detChoices[dr.id]);
+      const eff = r && (r.combatEffect || r.effect);
+      if (eff && eff[key]) consider(eff[key]);
+    }
+    // 11th Ed Core Rules Sec. 6.02: Battle-shocked units CANNOT be targeted by Stratagems (e.g. Fight-on-Death)!
+    if (!isBattleShocked) {
+      for (const st of [...((atkOpts && atkOpts.stratagems) || []), ...((defOpts && defOpts.stratagems) || [])]) {
+        const r = resolveStratagemWithChoice(st, st && stratChoices[st.id]);
+        const eff = r && (r.combatEffect || r.effect);
+        if (eff && eff[key]) consider(eff[key]);
+      }
     }
     return best;
   }
@@ -4467,7 +4565,7 @@
     const shootB = getActiveWeaponsForPhase(unitB, 'shooting');
     const fightB = getActiveWeaponsForPhase(unitB, 'fighting');
 
-    const maybeTriggerDeadlyDemise = (round, slainCount, deadSide, deadUnit, enemyUnit, enemyState, enemyEffDef) => {
+    const maybeTriggerDeadlyDemise = (round, slainCount, deadSide, deadUnit, enemyUnit, enemyState, enemyEffDef, ddPhase) => {
       if (!allowDeadlyDemise || slainCount <= 0 || totalAlive(enemyState) <= 0) return;
       const ddExpr = getDeadlyDemiseExpr(deadUnit);
       if (!ddExpr) return;
@@ -4493,7 +4591,7 @@
             { label: `MORTAL WOUNDS (${ddExpr})`, kind: 'damage', dice: mwDice, totalDamage: res.totalDamageApplied }
           ];
           events.push(makeSpecialDuelEvent(
-            round, 'shooting', deadSide, deadUnit, enemyUnit,
+            round, ddPhase === 'fighting' ? 'fighting' : 'shooting', deadSide, deadUnit, enemyUnit,
             `💥 Deadly Demise ${ddExpr}`,
             ['💥 DEADLY DEMISE', `${res.totalDamageApplied} MW`],
             steps, res.totalDamageApplied, res.modelsSlainNow,
@@ -4716,7 +4814,7 @@
             stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
           ));
         }
-        if (res.modelsSlainNow > 0) maybeTriggerDeadlyDemise(round, res.modelsSlainNow, target.side, target.unit, actor.unit, actor.state, actor.effDef);
+        if (res.modelsSlainNow > 0) maybeTriggerDeadlyDemise(round, res.modelsSlainNow, target.side, target.unit, actor.unit, actor.state, actor.effDef, 'fighting');
       }
       const cmws = getActiveChargeMortalAbilities(actor.unit, actor.rawOpts);
       for (const item of cmws) {
@@ -4733,7 +4831,7 @@
             stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
           ));
         }
-        if (res.modelsSlainNow > 0) maybeTriggerDeadlyDemise(round, res.modelsSlainNow, target.side, target.unit, actor.unit, actor.state, actor.effDef);
+        if (res.modelsSlainNow > 0) maybeTriggerDeadlyDemise(round, res.modelsSlainNow, target.side, target.unit, actor.unit, actor.state, actor.effDef, 'fighting');
       }
     };
 
@@ -4764,7 +4862,7 @@
               rounds, 'shooting', actor.side, actor.unit, other.unit,
               `💚 ${regen.label}`,
               ['💚 REGENERATED', `+${regen.woundsRestored}W${regen.modelsRestored ? ` (+${regen.modelsRestored}m)` : ''}`],
-              regen.roll ? [{ label: 'REANIMATION (D3)', kind: 'attacks', dice: [{ face: Math.min(6, regen.roll), displayVal: regen.roll, outcome: 'success', badges: [`+${regen.woundsRestored}W`] }] }] : [],
+              regen.roll ? [{ label: regen.rollLabel || 'REANIMATION (D3)', kind: 'attacks', dice: [{ face: Math.min(6, regen.roll), displayVal: regen.roll, outcome: 'success', badges: [`+${regen.woundsRestored}W`] }] }] : [],
               0, 0, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
             ));
           }
@@ -4874,7 +4972,7 @@
         const secondSlainInMelee = secondAliveBeforeMelee - totalAlive(fightSecond.state);
         const secondLdrSlainInMelee = secondLdrBeforeMelee - (fightSecond.state.leaderModels || 0);
         if (secondSlainInMelee > 0) {
-          maybeTriggerDeadlyDemise(rounds, secondSlainInMelee, fightSecond.side, fightSecond.unit, fightFirst.unit, fightFirst.state, fightFirst.effDef);
+          maybeTriggerDeadlyDemise(rounds, secondSlainInMelee, fightSecond.side, fightSecond.unit, fightFirst.unit, fightFirst.state, fightFirst.effDef, 'fighting');
         }
 
         let fodPassed = 0;
@@ -4909,7 +5007,7 @@
           }
           const firstSlainBack = firstAliveBeforeBack - totalAlive(fightFirst.state);
           if (firstSlainBack > 0) {
-            maybeTriggerDeadlyDemise(rounds, firstSlainBack, fightFirst.side, fightFirst.unit, fightSecond.unit, fightSecond.state, fightSecond.effDef);
+            maybeTriggerDeadlyDemise(rounds, firstSlainBack, fightFirst.side, fightFirst.unit, fightSecond.unit, fightSecond.state, fightSecond.effDef, 'fighting');
           }
         }
       }
@@ -8988,6 +9086,8 @@
     getLoneOperativeRange,
     getDeadlyDemiseExpr,
     getBetweenRoundRegenInfo,
+    applyBetweenRoundRegen,
+    getOnDeathThreshold,
     BENCHMARK_TARGETS,
     runTargetBenchmark,
     DEFENSIVE_THREATS,
