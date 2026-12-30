@@ -375,7 +375,17 @@
           const list = this.getArmyWeapons() || [];
           const p = list[idx];
           if (p) {
-            Object.assign(this.cfg, { hitReroll: 'none', woundReroll: 'none', torrent: false, lethal: false, sustained: 0, devastating: false }, p);
+            Object.assign(this.cfg, {
+              hitReroll: 'none',
+              woundReroll: 'none',
+              critHitOn: 6,
+              antiOn: 6,
+              woundMod: 0,
+              torrent: false,
+              lethal: false,
+              sustained: 0,
+              devastating: false
+            }, p);
             this.hitRes = null;
             this.woundRes = null;
             this.saveRes = null;
@@ -406,7 +416,9 @@
         if (tog) {
           const k = tog.dataset.frToggle;
           if (k === 'syncCp') this.syncCpWithScoreboard = !this.syncCpWithScoreboard;
-          else if (k === 'sustained') this.cfg.sustained = (this.cfg.sustained + 1) % 3;
+          else if (k === 'sustained') this.cfg.sustained = (this.cfg.sustained + 1) % 4;
+          else if (k === 'critHit') this.cfg.critHitOn = this.cfg.critHitOn === 6 ? 5 : (this.cfg.critHitOn === 5 ? 4 : 6);
+          else if (k === 'lance') this.cfg.woundMod = this.cfg.woundMod > 0 ? 0 : 1;
           else this.cfg[k] = !this.cfg[k];
           this.render();
           return;
@@ -547,7 +559,7 @@
               <span class="sb-mini-lbl">🛡️ Load Weapon from Active Battle Forge Army:</span>
               <select id="selFrWeaponPreset" class="ff-select ff-select-wide" aria-label="Load Weapon from Active Battle Forge Army">
                 <option value="">Choose a configured squad weapon…</option>
-                ${presets.map((p, idx) => `<option value="${idx}">${esc(p.label)} (${p.attacks}A · ${p.skill}+ · S${p.S} · AP-${p.ap} · D${p.damage})</option>`).join('')}
+                ${presets.map((p, idx) => `<option value="${idx}">${esc(p.label)} (${p.attacks}A · ${p.torrent ? 'Auto' : `${p.skill}+`} · S${p.S} · AP-${p.ap} · D${p.damage})</option>`).join('')}
               </select>
             </div>
           ` : ''}
@@ -565,9 +577,9 @@
               return opts.map((v) => `<option value="${esc(v)}" ${curD===v?'selected':''}>${esc(v)}</option>`).join('');
             })()}</select></label>
             <label><span>Target Sv</span><select data-fr-field="sv">${[2,3,4,5,6,7].map((v) => `<option value="${v}" ${c.sv===v?'selected':''}>${v===7?'None':`${v}+`}</option>`).join('')}</select></label>
-            <label><span>Invuln</span><select data-fr-field="inv"><option value="" ${!c.inv?'selected':''}>None</option>${[3,4,5,6].map((v) => `<option value="${v}" ${String(c.inv)===String(v)?'selected':''}>${v}++</option>`).join('')}</select></label>
+            <label><span>Invuln</span><select data-fr-field="inv"><option value="" ${!c.inv?'selected':''}>None</option>${[2,3,4,5,6].map((v) => `<option value="${v}" ${String(c.inv)===String(v)?'selected':''}>${v}++</option>`).join('')}</select></label>
             <label><span>Target W</span><input type="number" min="1" max="30" value="${c.targetW}" data-fr-field="targetW" /></label>
-            <label><span>FNP</span><select data-fr-field="fnp"><option value="" ${!c.fnp?'selected':''}>None</option>${[4,5,6].map((v) => `<option value="${v}" ${String(c.fnp)===String(v)?'selected':''}>${v}+++</option>`).join('')}</select></label>
+            <label><span>FNP</span><select data-fr-field="fnp"><option value="" ${!c.fnp?'selected':''}>None</option>${[3,4,5,6].map((v) => `<option value="${v}" ${String(c.fnp)===String(v)?'selected':''}>${v}+++</option>`).join('')}</select></label>
             <label><span>Hit RR</span><select data-fr-field="hitReroll"><option value="none" ${c.hitReroll==='none'?'selected':''}>None</option><option value="ones" ${c.hitReroll==='ones'?'selected':''}>RR 1s</option><option value="all" ${c.hitReroll==='all'?'selected':''}>RR All</option></select></label>
             <label><span>Wound RR</span><select data-fr-field="woundReroll"><option value="none" ${c.woundReroll==='none'?'selected':''}>None</option><option value="ones" ${c.woundReroll==='ones'?'selected':''}>RR 1s</option><option value="all" ${c.woundReroll==='all'?'selected':''}>Twin-Linked</option></select></label>
           </div>
@@ -577,12 +589,14 @@
             <button type="button" class="toggle-chip ${c.lethal ? 'on' : ''}" data-fr-toggle="lethal"><span class="dot"></span> [LETHAL HITS]</button>
             <button type="button" class="toggle-chip ${c.sustained > 0 ? 'on' : ''}" data-fr-toggle="sustained"><span class="dot"></span> ${c.sustained > 0 ? `[SUSTAINED HITS ${c.sustained}]` : '[SUSTAINED HITS: Off]'}</button>
             <button type="button" class="toggle-chip ${c.devastating ? 'on' : ''}" data-fr-toggle="devastating"><span class="dot"></span> [DEVASTATING WOUNDS]</button>
+            <button type="button" class="toggle-chip ${c.woundMod > 0 ? 'on' : ''}" data-fr-toggle="lance" title="[LANCE] / +1 to Wound rolls"><span class="dot"></span> ${c.woundMod > 0 ? '[LANCE] +1 W' : '+1 Wound / Lance'}</button>
+            <button type="button" class="toggle-chip ${c.critHitOn < 6 ? 'on' : ''}" data-fr-toggle="critHit" title="Cycle Critical Hit threshold (6+ → 5+ → 4+ Conversion)"><span class="dot"></span> Crit Hit ${c.critHitOn}+</button>
             ${this.onSpendCp ? `<button type="button" class="toggle-chip ${this.syncCpWithScoreboard ? 'on' : ''}" data-fr-toggle="syncCp" title="Automatically deduct -1 CP from the Active Player on the Live Scoreboard when tapping a die to Command Re-roll"><span class="dot"></span> ⚡ Sync CP w/ Scoreboard</button>` : ''}
           </div>
 
           <div class="fr-action-row">
             <button type="button" id="btnFrRollHits" class="btn btn-sm">🎲 1. Roll ${esc(c.attacks)} Hits (${c.torrent ? 'Auto' : `${c.skill}+`})</button>
-            <button type="button" id="btnFrRollWounds" class="btn btn-sm ${this.hitRes && !this.woundRes ? 'btn-primary' : ''}">🩸 2. Roll ${this.hitRes ? `${this.hitRes.normalHits} ` : ''}Wounds (${woundNeeded(c.S, c.T)}+)</button>
+            <button type="button" id="btnFrRollWounds" class="btn btn-sm ${this.hitRes && !this.woundRes ? 'btn-primary' : ''}">🩸 2. Roll ${this.hitRes ? `${this.hitRes.normalHits} ` : ''}Wounds (${Math.max(2, Math.min(6, woundNeeded(c.S, c.T) - (Number(c.woundMod) || 0)))}+)</button>
             <button type="button" id="btnFrRollSaves" class="btn btn-sm ${this.woundRes && !this.saveRes ? 'btn-primary' : ''}">🛡️ 3. Roll ${this.woundRes ? `${this.woundRes.normalWounds} ` : ''}Saves &amp; Damage</button>
             <button type="button" id="btnFrRollAll" class="btn btn-sm btn-primary">⚡ Fast-Roll Entire Volley</button>
           </div>

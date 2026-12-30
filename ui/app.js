@@ -8902,7 +8902,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.9.5',
+      appVersion: '5.9.6',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -11389,7 +11389,9 @@
               lethal: abIds.includes('LETHAL HITS'),
               sustained: susAb ? (Number(susAb.value) || 1) : 0,
               devastating: abIds.includes('DEVASTATING WOUNDS'),
-              woundReroll: abIds.includes('TWIN-LINKED') ? 'all' : 'none'
+              woundReroll: abIds.includes('TWIN-LINKED') ? 'all' : 'none',
+              critHitOn: abIds.includes('CONVERSION') ? 4 : 6,
+              woundMod: abIds.includes('LANCE') ? 1 : 0
             });
           }
         }

@@ -7220,4 +7220,53 @@ test('88. v5.9.5 Battle Forge Tool Drawer Mutual Exclusion, Mobile Auto-Scroll &
   assert.ok(mSw88 && Number(mSw88[1]) >= 595, 'sw.js CACHE_NAME must bump to v595+');
 });
 
+test('89. v5.9.6 Live Fast-Roller Fixes: Preset Reset (critHitOn/antiOn/woundMod), Torrent Auto Label, Lance/Crit Toggles, Sustained 1-3 & 100% Stratagem/Weapon Coverage', () => {
+  // 1. Fast-Roller source guards: preset load resets critHitOn/antiOn/woundMod, Torrent displays "Auto", Sustained cycles 0..3, Lance & Crit Hit toggles wired, Wound button honors woundMod
+  const frSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'fast-roller.js'), 'utf8');
+  assert.ok(frSrc.includes('critHitOn: 6,') && frSrc.includes('antiOn: 6,') && frSrc.includes('woundMod: 0,'),
+    'Fast-Roller weapon preset switching must reset critHitOn, antiOn & woundMod so prior weapons never leak buffs');
+  assert.ok(frSrc.includes("${p.torrent ? 'Auto' : `${p.skill}+`}"),
+    'Fast-Roller preset dropdown must display "Auto" for [TORRENT] weapons instead of a BS number');
+  assert.ok(frSrc.includes('data-fr-toggle="lance"') && frSrc.includes('data-fr-toggle="critHit"') && frSrc.includes('% 4'),
+    'Fast-Roller must expose [LANCE] (+1 W), Crit Hit (6+/5+/4+), and Sustained Hits 1–3 toggles');
+  assert.ok(frSrc.includes('woundNeeded(c.S, c.T) - (Number(c.woundMod) || 0)'),
+    'Fast-Roller Roll Wounds button label must reflect active +1 Wound / [LANCE] modifier');
+
+  // 2. Fast-Roller math: Crit Hit 4+ (Conversion) scores crits on 4+, Lance (+1 Wound) improves S4 vs T4 from 4+ to 3+
+  const hitConv = FAST_ROLLER.rollHitStep({ attacks: '1', skill: 4, critHitOn: 4, lethal: true }, () => 0.55); // face = 4
+  assert.equal(hitConv.autoWounds, 1, 'Conversion Crit Hit 4+ must trigger Lethal auto-wound on roll of 4');
+  const wndLance = FAST_ROLLER.rollWoundStep(1, 0, { S: 4, T: 4, woundMod: 1 }, () => 0.35); // face = 3
+  assert.equal(wndLance.target, 3, 'Lance (+1 Wound) must lower S4 vs T4 wound need from 4+ to 3+');
+  assert.equal(wndLance.totalWounds, 1, 'Roll of 3 must wound S4 vs T4 with Lance active');
+
+  // 3. Battle Forge getArmyWeapons passes CONVERSION (critHitOn: 4) and LANCE (woundMod: 1) into Fast-Roller
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(appSrc.includes("abIds.includes('CONVERSION') ? 4 : 6") && appSrc.includes("abIds.includes('LANCE') ? 1 : 0"),
+    'getArmyWeapons must map [CONVERSION] -> critHitOn 4+ and [LANCE] -> +1 Wound for Fast-Roller');
+
+  // 4. Permanent Scoreboard reachability guard: ALL 1,213 stratagems match >=1 valid (phase, turn) slot!
+  const phases = ['command', 'movement', 'shooting', 'charge', 'fight'];
+  const allStrats = [
+    ...(CODEX.CORE_STRATAGEMS || []),
+    ...CODEX.DETACHMENTS.flatMap((d) => d.stratagems || [])
+  ];
+  let unreach = 0;
+  for (const s of allStrats) {
+    let ok = false;
+    for (const ph of phases) {
+      if (SCOREBOARD.isStratUsableInPhase(s, ph, true, 2) || SCOREBOARD.isStratUsableInPhase(s, ph, false, 2)) {
+        ok = true;
+        break;
+      }
+    }
+    if (!ok) unreach++;
+  }
+  assert.equal(unreach, 0, `All ${allStrats.length} stratagems must be reachable in Scoreboard phase filtering (found ${unreach} unreachable)`);
+
+  // 5. SW v596+ parity
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw89 = swSrc.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw89 && Number(mSw89[1]) >= 596, 'sw.js CACHE_NAME must bump to v596+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);
