@@ -535,13 +535,14 @@
 
   function initAbilityMap(unit) {
     const map = {};
+    const hasAttachedLeader = Boolean(unit && (unit.attachedLeader || (Array.isArray(unit.attachedLeaders) && unit.attachedLeaders.length > 0)));
     const list = (ENGINE && ENGINE.getEnrichedUnitAbilities)
       ? ENGINE.getEnrichedUnitAbilities(unit)
       : ((unit && unit.abilities) || []);
     for (const ab of list) {
       if (!ab || !ab.id) continue;
       if ((ab.effect && Object.keys(ab.effect).length > 0) || (Array.isArray(ab.choices) && ab.choices.length >= 2)) {
-        map[ab.id] = Boolean(ab.defaultActive);
+        map[ab.id] = ab.requiresAttachedLeader ? (hasAttachedLeader && Boolean(ab.defaultActive)) : Boolean(ab.defaultActive);
       }
     }
     return map;
@@ -636,7 +637,7 @@
     state.options.attacker.activeAbilities = Object.assign(mergedMap, state.options.attacker.activeAbilities || {});
     const mergedEnrichedA = (ENGINE && ENGINE.getEnrichedUnitAbilities) ? ENGINE.getEnrichedUnitAbilities(merged) : (merged.abilities || []);
     for (const ab of mergedEnrichedA) {
-      if (ab.fromLeader) state.options.attacker.activeAbilities[ab.id] = Boolean(ab.defaultActive);
+      if (ab.fromLeader || ab.requiresAttachedLeader) state.options.attacker.activeAbilities[ab.id] = Boolean(ab.defaultActive);
     }
     pruneIllegalArenaEnhancements('attacker');
   }
@@ -734,7 +735,7 @@
     state.options.defender.activeAbilities = Object.assign(mergedMap, state.options.defender.activeAbilities || {});
     const mergedEnrichedD = (ENGINE && ENGINE.getEnrichedUnitAbilities) ? ENGINE.getEnrichedUnitAbilities(merged) : (merged.abilities || []);
     for (const ab of mergedEnrichedD) {
-      if (ab.fromLeader) state.options.defender.activeAbilities[ab.id] = Boolean(ab.defaultActive);
+      if (ab.fromLeader || ab.requiresAttachedLeader) state.options.defender.activeAbilities[ab.id] = Boolean(ab.defaultActive);
     }
     pruneIllegalArenaEnhancements('defender');
   }
@@ -4083,6 +4084,7 @@
     if (e.grantInv) parts.push(`${e.grantInv}++ Inv`);
     if (e.invRangedOnly) parts.push(`${e.invRangedOnly}++ Ranged Inv`);
     if (e.grantFnp) parts.push(`FNP ${e.grantFnp}+`);
+    if (e.grantLeaderFnp) parts.push(`Leader FNP ${e.grantLeaderFnp}+ (vs Precision)`);
     if (e.grantFnpMortal && e.grantFnpPsychic && e.grantFnpMortal === e.grantFnpPsychic) {
       parts.push(`FNP ${e.grantFnpMortal}+ vs Psychic/MW`);
     } else {
@@ -8941,7 +8943,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.10.5',
+      appVersion: '5.10.6',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

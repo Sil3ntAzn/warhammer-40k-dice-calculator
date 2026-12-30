@@ -3924,6 +3924,8 @@ def _format_effect_summary(eff, phase):
         parts.append(f"{eff['invRangedOnly']}++ Ranged Inv")
     if eff.get("grantFnp"):
         parts.append(f"FNP {eff['grantFnp']}+")
+    if eff.get("grantLeaderFnp"):
+        parts.append(f"Leader FNP {eff['grantLeaderFnp']}+ (vs Precision)")
     if eff.get("grantFnpMortal") and eff.get("grantFnpPsychic") and eff["grantFnpMortal"] == eff["grantFnpPsychic"]:
         parts.append(f"FNP {eff['grantFnpMortal']}+ vs Psychic/MW")
     else:
@@ -3994,7 +3996,7 @@ OFF_KEYS = {
 }
 DEF_KEYS = {
     "toughnessMod", "woundsMod", "setSv", "saveMod", "grantInv", "invRangedOnly",
-    "grantFnp", "grantFnpMortal", "grantFnpPsychic", "grantStealth", "grantCover",
+    "grantFnp", "grantLeaderFnp", "grantFnpMortal", "grantFnpPsychic", "grantStealth", "grantCover",
     "loneOperativeRange", "armorOfContempt", "defDamageMod", "defHitPenalty",
     "defHitPenaltyMelee", "minusOneToWound", "woundModIfSGtT", "saveReroll",
 }
@@ -4212,6 +4214,8 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False, unit_keywords
                         eff["grantFnpMortal"] = min(eff.get("grantFnpMortal", 7), v)
                     if has_psy_scope:
                         eff["grantFnpPsychic"] = min(eff.get("grantFnpPsychic", 7), v)
+                elif re.search(r"(?:that\s+(?:character\s+)?model\s+has|that\s+character\s+has|other\s+character\s+models?\s+attached\s+to\s+that\s+unit\s+have)\s+the\s+feel\s+no\s+pain", clow):
+                    eff["grantLeaderFnp"] = min(eff.get("grantLeaderFnp", 7), v)
                 else:
                     eff["grantFnp"] = min(eff.get("grantFnp", 7), v)
 
@@ -4690,9 +4694,9 @@ FACTION_ARMY_RULE_TOGGLES = {
     ],
     "doctrina imperatives": [
         {
-            "id": "adm-protector", "name": "Protector Imperative (+1 BS, Heavy)", "role": "both", "phase": "both",
+            "id": "adm-protector", "name": "Protector Imperative (+1 BS, Heavy)", "role": "attacker", "phase": "shooting",
             "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
-            "summary": "+1 BS, [HEAVY], -1 Hit Melee (Def)",
+            "summary": "Ranged: +1 BS, [HEAVY]",
             "description": "Adeptus Mechanicus Army Rule: Ranged weapons improve BS by 1 and gain [HEAVY].",
             "effect": {"bsImprove": 1, "grantAbilities": [{"id": "HEAVY"}]},
         },

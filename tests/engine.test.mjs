@@ -8669,4 +8669,95 @@ test('107. v5.10.5 Non-Self Aura Fixes, Defensive Psychic-Only Gating, 6 Wired D
   assert.ok(mSw107 && Number(mSw107[1]) >= 51005, 'sw.js CACHE_NAME must bump to v51005+');
 });
 
+test('108. v5.10.6 Character-Only Bodyguard FNP (grantLeaderFnp), While-Led Gating, 24 Legends Leaders Fallback, Dominus 5+/4+ & Non-Self Enhancements', () => {
+  const LEGENDS108 = require('../data/datasheets-legends-11th.js');
+  const allUnits108 = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS, ...(LEGENDS108.LEGENDS_DATASHEETS || [])];
+  const findU = (name, fac) => allUnits108.find((u) => u.name === name && (!fac || u.faction === fac));
+
+  // 1. Character-Only Bodyguard FNP (grantLeaderFnp) MUST NOT grant universal FNP to Bodyguards, ONLY to attached Characters while Bodyguard lives!
+  for (const [nm, fac] of [
+    ['Deathshroud Terminators', 'Death Guard'],
+    ['Kastelan Robots', 'Adeptus Mechanicus'],
+    ['Tyrant Guard', 'Tyranids'],
+    ['Court of the Archon', 'Drukhari']
+  ]) {
+    const u = findU(nm, fac);
+    assert.ok(u, `${nm} must exist`);
+    assert.strictEqual(ENGINE.computeEffectiveDefender(u, 'shooting', {}).fnp, null, `Standalone ${nm} must NOT get universal Bodyguard FNP`);
+  }
+  const dsTerm = findU('Deathshroud Terminators', 'Death Guard');
+  const loc = findU('Lord of Contagion', 'Death Guard');
+  const attDs = ENGINE.buildAttachedUnit(dsTerm, loc, ENGINE.findLeaderRule(CODEX, loc));
+  const effDsAlive = ENGINE.computeEffectiveDefender(attDs, 'shooting', {});
+  const effDsBgDead = ENGINE.computeEffectiveDefender(attDs, 'shooting', { bodyguardDead: true });
+  assert.strictEqual(effDsAlive.fnp, null, 'Led Deathshroud Bodyguard must NOT get 4+ FNP');
+  assert.strictEqual(effDsAlive.attachedCharDefs[0].fnp, 4, 'Attached Lord of Contagion in Deathshroud MUST get 4+ FNP vs [PRECISION]');
+  assert.strictEqual(effDsBgDead.attachedCharDefs[0].fnp, null, 'Once Deathshroud Bodyguard dies, Silent Bodyguard 4+ FNP turns off');
+
+  const troupe108 = findU('Troupe', 'Aeldari');
+  const visarch108 = findU('The Visarch', 'Aeldari');
+  const attVis = ENGINE.buildAttachedUnit(troupe108, visarch108, ENGINE.findLeaderRule(CODEX, visarch108));
+  const effVis = ENGINE.computeEffectiveDefender(attVis, 'shooting', {});
+  assert.strictEqual(effVis.fnp, null, "The Visarch's Yvraine's Champion must NOT grant 4+ FNP to Troupe Bodyguard");
+  assert.strictEqual(effVis.attachedCharDefs[0].fnp, 4, "The Visarch's Yvraine's Champion must grant Character FNP 4+");
+
+  // 2. Bodyguard "While a <Leader> is leading this unit" abilities MUST be OFF when standalone, ON when led, and OFF if Leader sniped!
+  const sacresants = findU('Celestian Sacresants', 'Adepta Sororitas');
+  const canoness = findU('Canoness', 'Adepta Sororitas');
+  assert.strictEqual(ENGINE.computeEffectiveDefender(sacresants, 'shooting', {}).minusOneToWound, false, 'Standalone Celestian Sacresants must NOT get Sworn Protectors -1 Wound');
+  const attSac = ENGINE.buildAttachedUnit(sacresants, canoness, ENGINE.findLeaderRule(CODEX, canoness));
+  assert.strictEqual(ENGINE.computeEffectiveDefender(attSac, 'shooting', {}).minusOneToWound, true, 'Led Celestian Sacresants MUST activate Sworn Protectors -1 Wound');
+  assert.strictEqual(ENGINE.computeEffectiveDefender(attSac, 'shooting', { leaderAlive: false }).minusOneToWound, false, 'Celestian Sacresants Sworn Protectors must turn OFF when Leader is sniped');
+
+  const lychguard = findU('Lychguard', 'Necrons');
+  const overlord = findU('Overlord', 'Necrons');
+  assert.strictEqual(ENGINE.computeEffectiveDefender(lychguard, 'shooting', {}).dutyEternalActive, false, 'Standalone Lychguard must NOT get Guardian Protocols -1 Wound');
+  const attLych = ENGINE.buildAttachedUnit(lychguard, overlord, ENGINE.findLeaderRule(CODEX, overlord));
+  assert.strictEqual(ENGINE.computeEffectiveDefender(attLych, 'shooting', {}).dutyEternalActive, true, 'Led Lychguard MUST activate Guardian Protocols -1 Wound (S>T)');
+  assert.strictEqual(ENGINE.computeEffectiveDefender(attLych, 'shooting', { leaderAlive: false }).dutyEternalActive, false, 'Lychguard Guardian Protocols must turn OFF when Noble is sniped');
+
+  // 3. 24 Legends Leaders fallback in buildAttachedUnit (Inquisitor Ostromandeus & Kaldor Draigo) + Tech-Priest Dominus 5+ vs 4+
+  const inqAg = findU('Inquisitorial Agents', 'Imperial Agents');
+  const ostro108 = findU('Inquisitor Ostromandeus', 'Imperial Agents');
+  const attOstro = ENGINE.buildAttachedUnit(inqAg, ostro108);
+  const effOstro = ENGINE.computeEffectiveDefender(attOstro, 'shooting', {});
+  assert.strictEqual(effOstro.defHitPenalty, 0, 'Ostromandeus Ward must NOT penalize non-psychic attacks');
+  assert.strictEqual(effOstro.defHitPenaltyPsychic, -1, 'Attached Ostromandeus (Legends) MUST merge Ward Against the Malefic Arts (-1 Hit vs Psychic)');
+  assert.strictEqual(effOstro.minusOneToWoundPsychic, true, 'Attached Ostromandeus (Legends) MUST merge -1 Wound vs Psychic');
+  assert.strictEqual(effOstro.minusOneToWound, true, 'Inquisitorial Agents Loyal Henchmen MUST activate when led by Ostromandeus');
+
+  const gkTerm = findU('Brotherhood Terminator Squad', 'Grey Knights') || findU('Strike Squad', 'Grey Knights');
+  const draigo = findU('Kaldor Draigo', 'Grey Knights');
+  const attDraigo = ENGINE.buildAttachedUnit(gkTerm, draigo);
+  assert.strictEqual(ENGINE.computeEffectiveDefender(attDraigo, 'shooting', {}).fnpMortal, 4, 'Attached Kaldor Draigo (Legends) MUST merge Untouchable Purity FNP 4+ vs MW');
+
+  const dominus = findU('Tech-Priest Dominus', 'Adeptus Mechanicus');
+  const rangers = findU('Skitarii Rangers', 'Adeptus Mechanicus');
+  const fulg = findU('Fulgurite Electro-Priests', 'Adeptus Mechanicus');
+  const domRule = ENGINE.findLeaderRule(CODEX, dominus);
+  const attDomRang = ENGINE.buildAttachedUnit(rangers, dominus, domRule);
+  const attDomFulg = ENGINE.buildAttachedUnit(fulg, dominus, domRule);
+  assert.strictEqual(ENGINE.computeEffectiveDefender(attDomRang, 'shooting', {}).fnp, 5, 'Tech-Priest Dominus leading Skitarii Rangers must grant FNP 5+ (NOT 4+)');
+  assert.strictEqual(ENGINE.computeEffectiveDefender(attDomFulg, 'shooting', {}).fnp, 4, 'Tech-Priest Dominus leading Electro-Priests must auto-upgrade to FNP 4+');
+
+  // 4. 6 Non-Self Enhancements & AdMech Protector Imperative phase fix
+  const rosterEnhs108 = ENH_ROSTER.ROSTER_ENHANCEMENTS || [];
+  for (const nm of ['Sadistic Fulcrum', 'Target Augury Web', 'Stave of Kurnous', "Forge's Blessing", 'Occulus Infernum']) {
+    const e = rosterEnhs108.find((x) => x.name === nm);
+    assert.ok(e, `Enhancement ${nm} must exist`);
+    assert.strictEqual(Object.keys(e.effect || {}).length, 0, `Non-self enhancement ${nm} must have empty effect`);
+  }
+  const dreadherder = rosterEnhs108.find((x) => x.name === 'Dreadherder');
+  assert.deepStrictEqual(dreadherder && dreadherder.effect, { loneOperativeRange: 12 }, 'Dreadherder must keep self loneOperativeRange=12 without Walker hitReroll');
+
+  const kb108 = findU('Kataphron Breachers', 'Adeptus Mechanicus');
+  const protAb = kb108 && (kb108.abilities || []).find((a) => a.id === 'adm-protector');
+  assert.ok(protAb && protAb.phase === 'shooting' && protAb.role === 'attacker', 'AdMech Protector Imperative must be shooting-only attacker rule');
+
+  // 5. SW v51006+ parity
+  const swSrc108 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw108 = swSrc108.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw108 && Number(mSw108[1]) >= 51006, 'sw.js CACHE_NAME must bump to v51006+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

@@ -1055,7 +1055,7 @@
       { id: 'am-order-fix-bayonets', name: 'Order: Fix Bayonets! (+1 WS)', role: 'attacker', phase: 'fighting', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'Melee: +1 WS', description: 'Astra Militarum Order: Improve Weapon Skill of melee weapons by 1.', effect: { wsImprove: 1 } }
     ],
     'Adeptus Mechanicus': [
-      { id: 'adm-protector', name: 'Protector Imperative (+1 BS, Heavy)', role: 'both', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: '+1 BS, [HEAVY]', description: 'Adeptus Mechanicus Army Rule: Ranged weapons improve BS by 1 and gain [HEAVY].', effect: { bsImprove: 1, grantAbilities: [{ id: 'HEAVY' }] } },
+      { id: 'adm-protector', name: 'Protector Imperative (+1 BS, Heavy)', role: 'attacker', phase: 'shooting', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: '+1 BS, [HEAVY]', description: 'Adeptus Mechanicus Army Rule: Ranged weapons improve BS by 1 and gain [HEAVY].', effect: { bsImprove: 1, grantAbilities: [{ id: 'HEAVY' }] } },
       { id: 'adm-conqueror', name: 'Conqueror Imperative (+1 WS, AP -1)', role: 'attacker', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: '+1 WS, AP -1, [ASSAULT]', description: 'Adeptus Mechanicus Army Rule: Melee improves WS by 1, ranged gains [ASSAULT], and attacks improve AP by 1.', effect: { wsImprove: 1, apMod: -1, grantAbilities: [{ id: 'ASSAULT' }] } }
     ],
     'Drukhari': [

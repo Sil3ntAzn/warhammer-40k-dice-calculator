@@ -1134,6 +1134,17 @@
       out = { ...out, phase: 'fighting' };
     }
 
+    // F4) Bodyguard "While a <Character/Leader/Noble/Inquisitor> is leading this unit" gate:
+    // Auto-active when an Attached Leader is present & alive; inactive by default when standalone!
+    if (out.effect && Object.keys(out.effect).length > 0 && !out.fromLeader && /^while\s+(?:a|an|one\s+or\s+more)\s+(?:friendly\s+)?[^.]{1,60}?\bis\s+leading\s+this\s+unit/i.test(desc)) {
+      out = {
+        ...out,
+        requiresAttachedLeader: true,
+        category: 'optional',
+        optionalReason: out.optionalReason || 'While Led'
+      };
+    }
+
     try { Object.defineProperty(out, '_enrichedV570', { value: true, enumerable: false, configurable: true }); } catch { /* ignore */ }
     return out;
   }
@@ -1375,6 +1386,7 @@
     let modFnp = null;
     let modFnpMortal = null;
     let modFnpPsychic = null;
+    let modLeaderFnp = null;
     let modStealth = false;
     let modCover = false;
     let modAoC = false;
@@ -1425,6 +1437,10 @@
       if (e.grantFnpPsychic) {
         const fv = Number(e.grantFnpPsychic);
         modFnpPsychic = modFnpPsychic ? Math.min(modFnpPsychic, fv) : fv;
+      }
+      if (e.grantLeaderFnp) {
+        const fv = Number(e.grantLeaderFnp);
+        modLeaderFnp = modLeaderFnp ? Math.min(modLeaderFnp, fv) : fv;
       }
       if (e.grantStealth) modStealth = true;
       if (e.grantCover) modCover = true;
@@ -1481,7 +1497,8 @@
       applyDefEffect(eff, item.name || item._kind);
     }
 
-    // Active defender unit abilities (skip requiresLeaderAlive buffs if attached Leader was sniped!)
+    // Active defender unit abilities (skip requiresLeaderAlive/requiresAttachedLeader buffs if attached Leader was sniped or unit is standalone!)
+    const defHasLeader = Boolean(defender.attachedLeader || (Array.isArray(defender.attachedLeaders) && defender.attachedLeaders.length > 0));
     const activeAbilities = getEnrichedUnitAbilities(defender).filter((ab) => {
       if (!ab) return false;
       const resolved = resolveUnitAbilityForOpts(ab, o);
@@ -1490,10 +1507,11 @@
       const abPhase = resolved.phase;
       if (abRole !== 'defender' && abRole !== 'both') return false;
       if (abPhase !== 'both' && abPhase !== phase) return false;
-      if (ab.requiresLeaderAlive && o.leaderAlive === false) return false;
+      if ((ab.requiresLeaderAlive || ab.requiresAttachedLeader) && o.leaderAlive === false) return false;
+      const effDefault = ab.requiresAttachedLeader ? (defHasLeader && Boolean(ab.defaultActive)) : Boolean(ab.defaultActive);
       const toggled = o.activeAbilities && ab.id in o.activeAbilities
         ? o.activeAbilities[ab.id]
-        : ab.defaultActive;
+        : effDefault;
       return Boolean(toggled);
     });
     for (const ab of activeAbilities) {
@@ -1545,6 +1563,7 @@
       const cW = Math.max(1, cBaseW + (idx === 0 ? modW : 0));
       const isSup = Boolean(c.isSupport || c.role === 'support');
       const cBaseFnp = (c.stats && c.stats.Fnp) ? Number(c.stats.Fnp) : null;
+      const cFnpCand = [cBaseFnp, fnp, (!o.bodyguardDead ? modLeaderFnp : null)].filter(Boolean);
       return {
         id: c.id || `char-${idx}`,
         name: c.name || (isSup ? 'Support Character' : 'Leader'),
@@ -1555,7 +1574,7 @@
         maxHp: cModels * cW,
         Sv: Math.max(2, Math.min(7, Number(c.stats && c.stats.Sv) || effSv)),
         Inv: (c.stats && c.stats.Inv) ? Number(c.stats.Inv) : null,
-        fnp: cBaseFnp ? (fnp ? Math.min(cBaseFnp, fnp) : cBaseFnp) : fnp
+        fnp: cFnpCand.length ? Math.min(...cFnpCand) : null
       };
     });
     const leaderModels = attachedCharDefs.reduce((s, c) => s + c.models, 0);
@@ -2015,6 +2034,7 @@
     };
 
     // Collect active attacker datasheet abilities applicable to this phase
+    const atkHasLeader = Boolean(attacker.attachedLeader || (Array.isArray(attacker.attachedLeaders) && attacker.attachedLeaders.length > 0));
     const activeAtkResolved = getEnrichedUnitAbilities(attacker).map((ab) => resolveUnitAbilityForOpts(ab, atkOpts)).filter((res) => {
       if (!res || !res.ab) return false;
       const ab = res.ab;
@@ -2023,10 +2043,11 @@
       if (abRole !== 'attacker' && abRole !== 'both') return false;
       if (abPhase !== 'both' && abPhase !== phase) return false;
       if (ab.requiresCharge && !atkOpts.charged) return false;
-      if (ab.requiresLeaderAlive && atkOpts.leaderAlive === false) return false;
+      if ((ab.requiresLeaderAlive || ab.requiresAttachedLeader) && atkOpts.leaderAlive === false) return false;
+      const effDefault = ab.requiresAttachedLeader ? (atkHasLeader && Boolean(ab.defaultActive)) : Boolean(ab.defaultActive);
       const toggled = atkOpts.activeAbilities && ab.id in atkOpts.activeAbilities
         ? atkOpts.activeAbilities[ab.id]
-        : ab.defaultActive;
+        : effDefault;
       if (!toggled) return false;
       if (!passesTargetGate(res.effect)) return false;
       return true;
@@ -3907,38 +3928,79 @@
 
       const leadBuffs = (rule && rule.leadBuffs) ? rule.leadBuffs : [];
       const fullAbilities = (rule && rule.abilities && rule.abilities.length) ? rule.abilities : leadBuffs;
+      const mergedNormNames = new Set();
+      const bgHasElectroPriests = origBgKeywords.some((k) => /electro-?priests/i.test(String(k)));
       for (const b of leadBuffs) {
         if (!b || !b.effect || !Object.keys(b.effect).length) continue;
         const aid = `ldr${idx}-${b.id}`;
         if (existingIds.has(aid)) continue;
         existingIds.add(aid);
-        mergedAbilities.push({
+        mergedNormNames.add(String(b.name || '').toLowerCase().replace(/[^a-z0-9]/g, ''));
+        const effCopy = { ...b.effect };
+        let summaryCopy = b.summary || '';
+        // Tech-Priest Dominus Lord of the Machine Cult: auto-select FNP 4+ for Electro-Priests, 5+ for all other units
+        if (/lord of the machine cult/i.test(String(b.name || '')) && (effCopy.grantFnp === 4 || effCopy.grantFnp === 5)) {
+          effCopy.grantFnp = bgHasElectroPriests ? 4 : 5;
+          summaryCopy = bgHasElectroPriests ? 'FNP 4+ (Electro-Priests)' : 'FNP 5+';
+        }
+        const mergedAb = {
           id: aid,
-          name: `${icon} ${b.name}${b.summary ? ` (${b.summary})` : ''}`,
+          name: `${icon} ${b.name}${summaryCopy ? ` (${summaryCopy})` : ''}`,
           role: b.role || 'both',
           phase: b.phase || 'both',
           category: b.category || 'required',
           defaultActive: b.defaultActive !== undefined ? Boolean(b.defaultActive) : true,
           requiresCharge: Boolean(b.requiresCharge),
           optionalReason: b.optionalReason || undefined,
-          summary: b.summary || '',
+          summary: summaryCopy,
           requiresLeaderAlive: true,
           fromLeader: leader.name,
           description: b.description || '',
           beginnerTip: b.beginnerTip || '',
-          effect: { ...b.effect }
-        });
+          effect: effCopy
+        };
+        if (Array.isArray(b.choices) && b.choices.length) mergedAb.choices = JSON.parse(JSON.stringify(b.choices));
+        if (Array.isArray(b.condEffects) && b.condEffects.length) mergedAb.condEffects = JSON.parse(JSON.stringify(b.condEffects));
+        mergedAbilities.push(mergedAb);
       }
+      // Fallback: merge any datasheet "While this model/unit is leading" abilities (covers all 24 Legends Leaders & no-rule calls!)
       for (const lab of (leader.abilities || [])) {
-        if (lab && lab.effect && lab.effect.fightsFirst && !mergedAbilities.some((x) => x.effect && x.effect.fightsFirst)) {
-          mergedAbilities.push({
-            ...JSON.parse(JSON.stringify(lab)),
-            id: `ldr${idx}-${lab.id}`,
-            name: `${icon} ${lab.name} (${leader.name})`,
-            defaultActive: true,
-            requiresLeaderAlive: true,
-            fromLeader: leader.name
-          });
+        if (!lab || !lab.effect || !Object.keys(lab.effect).length) continue;
+        const normLab = String(lab.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const isFightsFirst = Boolean(lab.effect.fightsFirst);
+        const isWhileLeading = /while\s+this\s+(?:model|unit)\s+is\s+leading/i.test(String(lab.description || ''));
+        if (isFightsFirst && !mergedAbilities.some((x) => x.effect && x.effect.fightsFirst)) {
+          const aid = `ldr${idx}-${lab.id}`;
+          if (!existingIds.has(aid)) {
+            existingIds.add(aid);
+            mergedNormNames.add(normLab);
+            mergedAbilities.push({
+              ...JSON.parse(JSON.stringify(lab)),
+              id: aid,
+              name: `${icon} ${lab.name} (${leader.name})`,
+              defaultActive: true,
+              requiresLeaderAlive: true,
+              fromLeader: leader.name
+            });
+          }
+        } else if (isWhileLeading && !mergedNormNames.has(normLab)) {
+          const aid = `ldr${idx}-${lab.id}`;
+          if (!existingIds.has(aid)) {
+            existingIds.add(aid);
+            mergedNormNames.add(normLab);
+            const cloneLab = JSON.parse(JSON.stringify(lab));
+            if (/lord of the machine cult/i.test(String(cloneLab.name || '')) && (cloneLab.effect.grantFnp === 4 || cloneLab.effect.grantFnp === 5)) {
+              cloneLab.effect.grantFnp = bgHasElectroPriests ? 4 : 5;
+              cloneLab.summary = bgHasElectroPriests ? 'FNP 4+ (Electro-Priests)' : 'FNP 5+';
+            }
+            mergedAbilities.push({
+              ...cloneLab,
+              id: aid,
+              name: `${icon} ${cloneLab.name}${cloneLab.summary ? ` (${cloneLab.summary})` : ''}`,
+              requiresLeaderAlive: true,
+              fromLeader: leader.name
+            });
+          }
         }
       }
 
