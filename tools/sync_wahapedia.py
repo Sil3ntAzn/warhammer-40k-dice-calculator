@@ -3947,6 +3947,8 @@ def _format_effect_summary(eff, phase):
 
     if not parts:
         return ""
+    if eff.get("psychicOnly") and not any("psychic" in p.lower() for p in parts):
+        parts.append("(Psychic)")
     prefix = ""
     if phase == "shooting":
         prefix = "Ranged: "
@@ -4095,12 +4097,22 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
                     eff["defDamageMod"] = "minus1"
 
         # Intrinsic defensive traits (valid in neutral or def clauses, NOT enemy debuffs)
-        m_fnp_any = re.search(r"feel\s+no\s+pain\s+(\d)\+", clow)
-        if m_fnp_any:
+        # Iterate EVERY FNP match in the clause so dual rules like "Feel No Pain 6+, and Feel No Pain 4+ against mortal wounds"
+        # set BOTH grantFnp=6 AND grantFnpMortal=4 cleanly without mis-scoping the base 6+ FNP!
+        for m_fnp_any in re.finditer(r"feel\s+no\s+pain\s+(\d)\+", clow):
             v = int(m_fnp_any.group(1))
             if 2 <= v <= 6:
-                has_mw_scope = bool(re.search(r"against[^.]{0,60}mortal\s+wounds?|mortal\s+wounds?[^.]{0,40}feel\s+no\s+pain", clow))
-                has_psy_scope = bool(re.search(r"against[^.]{0,60}psychic\s+attacks?|psychic\s+attacks?[^.]{0,40}feel\s+no\s+pain", clow))
+                tail = clow[m_fnp_any.end():m_fnp_any.end() + 72]
+                tail_clause = re.split(r"[.;]|,\s*(?:which\s+is\s+improved|and\s+(?:the\s+)?feel\s+no\s+pain)|\bwhich\s+is\s+improved\b|\band\s+(?:the\s+)?feel\s+no\s+pain\b", tail)[0]
+                has_mw_scope = bool(re.search(r"\bagainst\b[^.]{0,65}\bmortal\s+wounds?", tail_clause))
+                has_psy_scope = bool(re.search(r"\bagainst\b[^.]{0,65}\bpsychic\s+attacks?", tail_clause))
+                if not (has_mw_scope or has_psy_scope):
+                    # Also handle leading-scope phrasing like "against mortal wounds, models have Feel No Pain 4+"
+                    head = clow[max(0, m_fnp_any.start() - 48):m_fnp_any.start()]
+                    if re.search(r"\bagainst\b[^.]{0,45}\bmortal\s+wounds?", head) and "and the" not in head[-12:]:
+                        has_mw_scope = True
+                    if re.search(r"\bagainst\b[^.]{0,45}\bpsychic\s+attacks?", head) and "and the" not in head[-12:]:
+                        has_psy_scope = True
                 if has_mw_scope or has_psy_scope:
                     if has_mw_scope:
                         eff["grantFnpMortal"] = min(eff.get("grantFnpMortal", 7), v)
@@ -4259,7 +4271,8 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
             eff["critWoundOn"] = 5
 
         # 6. Bracketed Weapon Abilities ([LETHAL HITS], [SUSTAINED HITS X], [DEVASTATING WOUNDS], [IGNORES COVER], [LANCE], [PRECISION], [TWIN-LINKED], [CLEAVE X], [ANTI-X Y+], etc.)
-        if "loses" not in clow and "excluding [" not in clow:
+        # Guard against defensive FNP clauses mentioning incoming "[DEVASTATING WOUNDS]" attacks (e.g. Seer Council Runes of Warding)!
+        if "loses" not in clow and "excluding [" not in clow and not is_def_clause and "feel no pain" not in clow and "caused by attacks with" not in clow:
             for mb in re.finditer(r"\[([^\]]+)\]", cl):
                 tag_raw = mb.group(1).strip()
                 tlow = tag_raw.lower()
@@ -4360,6 +4373,12 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
             eff["targetKeyword"] = req_kw
         elif excl_kw:
             eff["excludeTargetKeyword"] = excl_kw
+
+    # Tag Psychic-weapon-only offensive buffs (Seersight Strike, Psychic Destroyer, Arcane Might, Power of the Hive Mind, Truesilver Channelling, Devastating Sorcery)
+    if has_off and not eff.get("grantFnpPsychic") and not eff.get("grantFnpMortal"):
+        if re.search(r"\b(?:psychic\s+weapons?\s+equipped\s+by|for\s+psychic\s+attacks?|makes?\s+a\s+psychic\s+attack|characteristic(?:s)?\s+of\s+(?:ranged\s+|melee\s+)?psychic\s+weapons?)\b", blow):
+            if not re.search(r"hit\s+by\s+one\s+or\s+more\s+psychic\s+attacks|excluding\s+psychic", blow):
+                eff["psychicOnly"] = True
 
     if has_both_spec or (has_off and has_def):
         role = "both"

@@ -6787,4 +6787,59 @@ test('81. v5.8.1 Deep Bug-Hunt Polish: Friendly Aura Exclusion Fix, Datasmith 3-
   assert.ok(mSw81 && Number(mSw81[1]) >= 581, 'sw.js CACHE_NAME must bump to v581+');
 });
 
+test('82. v5.8.2 Deep Polish: Runes of Warding Fix, Dual Universal+MW FNP Stratagems, Psychic-Only Enhancements/Strats, Choice Enhancements & 100% Button Type Hygiene', () => {
+  const allEnh = [
+    ...(ENH.OFFICIAL_ENHANCEMENTS || ENH.ENHANCEMENTS || []),
+    ...(ENH_ROSTER.ROSTER_ENHANCEMENTS || ENH_ROSTER.ENHANCEMENTS || [])
+  ];
+
+  // 1. Runes of Warding (Seer Council): must NOT falsely grant [DEVASTATING WOUNDS] to the bearer's own guns!
+  const runes = allEnh.find((e) => /runes of warding/i.test(e.name));
+  assert.ok(runes, 'Runes of Warding enhancement must exist');
+  assert.equal(runes.effect.grantAbilities, undefined, 'Runes of Warding must NOT grant [DEVASTATING WOUNDS] offensively');
+  assert.equal(runes.effect.grantFnpMortal, 4, 'Runes of Warding must grant 4+ FNP vs Mortal Wounds');
+  assert.equal(runes.effect.grantFnpPsychic, 4, 'Runes of Warding must grant 4+ FNP vs Psychic Attacks');
+
+  // 2. Dual universal + improved MW FNP stratagems (Cohort Cybernetica & Coterie of the Conceited)
+  const cohort = CODEX.DETACHMENTS.find((d) => /cohort cybernetica/i.test(d.name));
+  const benev = cohort && cohort.stratagems.find((s) => /benevolence of the omnissiah/i.test(s.name));
+  assert.ok(benev && benev.combatEffect.grantFnp === 6 && benev.combatEffect.grantFnpMortal === 5,
+    `Benevolence of the Omnissiah must grant BOTH FNP 6+ universal AND FNP 5+ vs MW (got ${JSON.stringify(benev && benev.combatEffect)})`);
+  const coterie = CODEX.DETACHMENTS.find((d) => /coterie of the conceited/i.test(d.name));
+  const darkP = coterie && coterie.stratagems.find((s) => /protection of the dark prince/i.test(s.name));
+  assert.ok(darkP && darkP.combatEffect.grantFnp === 6 && darkP.combatEffect.grantFnpMortal === 4,
+    `Protection of the Dark Prince must grant BOTH FNP 6+ universal AND FNP 4+ vs MW (got ${JSON.stringify(darkP && darkP.combatEffect)})`);
+
+  // 3. Psychic-Only Enhancements & Stratagems must carry psychicOnly=true
+  const seersight = allEnh.find((e) => /seersight strike/i.test(e.name));
+  const hiveMind = allEnh.find((e) => /power of the hive mind/i.test(e.name));
+  assert.ok(seersight && seersight.effect.psychicOnly === true, 'Seersight Strike must be psychicOnly=true');
+  assert.ok(hiveMind && hiveMind.effect.psychicOnly === true, 'Power of the Hive Mind must be psychicOnly=true');
+  const bro = CODEX.DETACHMENTS.find((d) => /brotherhood strike/i.test(d.name));
+  const truesilver = bro && bro.stratagems.find((s) => /truesilver channelling/i.test(s.name));
+  assert.ok(truesilver && truesilver.combatEffect.psychicOnly === true, 'Truesilver Channelling must be psychicOnly=true');
+
+  // 4. Choice Enhancements: Prototype Weapon System (Retaliation Cadre) splits [LETHAL HITS] vs [SUSTAINED HITS 1] (never stacked!)
+  const proto = allEnh.find((e) => /prototype weapon system/i.test(e.name));
+  assert.ok(proto, 'Prototype Weapon System enhancement must exist');
+  const protoChoices = ENGINE.getEnhancementChoices(proto);
+  assert.equal(protoChoices.length, 2, 'Prototype Weapon System must expose 2 Pick-1 choices ([LETHAL HITS] vs [SUSTAINED HITS 1])');
+  const resL = ENGINE.resolveEnhancementWithChoice(proto, protoChoices[0].id);
+  const resS = ENGINE.resolveEnhancementWithChoice(proto, protoChoices[1].id);
+  assert.deepEqual(resL.effect.grantAbilities.map((g) => g.id), ['LETHAL HITS'], 'Choice 1 must grant ONLY [LETHAL HITS]');
+  assert.deepEqual(resS.effect.grantAbilities.map((g) => g.id), ['SUSTAINED HITS'], 'Choice 2 must grant ONLY [SUSTAINED HITS 1]');
+
+  // 5. 100% <button type="..."> hygiene across index.html AND all 6 ui/*.js modules!
+  for (const rel of ['index.html', 'ui/app.js', 'ui/army-builder.js', 'ui/scoreboard.js', 'ui/tabletop-map.js', 'ui/fast-roller.js', 'ui/meta-stats.js']) {
+    const src = fs.readFileSync(path.join(PROJECT_ROOT, rel), 'utf8');
+    const missing = [...src.matchAll(/<button(?![^>]*\btype=)[^>]*>/g)];
+    assert.equal(missing.length, 0, `${rel} must have 0 <button> tags missing explicit type= (found ${missing.length})`);
+  }
+
+  // 6. Service Worker v582+ parity
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw82 = swSrc.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw82 && Number(mSw82[1]) >= 582, 'sw.js CACHE_NAME must bump to v582+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

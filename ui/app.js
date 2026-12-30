@@ -396,6 +396,7 @@
         activeAbilities: {},
         abilityChoices: {},
         enhancements: [],
+        enhancementChoices: {},
         detachmentId: null,
         detachmentRuleOn: true,
         detachmentRules: [],
@@ -439,6 +440,7 @@
         activeAbilities: {},
         abilityChoices: {},
         enhancements: [],
+        enhancementChoices: {},
         detachmentId: null,
         detachmentRuleOn: true,
         detachmentRules: [],
@@ -550,6 +552,7 @@
       state.options.attacker.activeAbilities = initAbilityMap(unit, 'attacker');
       state.options.attacker.abilityChoices = {};
       state.options.attacker.enhancements = [];
+      state.options.attacker.enhancementChoices = {};
       if (prevFaction && prevFaction !== unit.faction) {
         state.options.attacker.detachmentId = null;
         state.options.attacker.detachmentRuleOn = true;
@@ -676,6 +679,7 @@
       state.options.defender.activeAbilities = initAbilityMap(unit, 'defender');
       state.options.defender.abilityChoices = {};
       state.options.defender.enhancements = [];
+      state.options.defender.enhancementChoices = {};
       if (prevFaction && prevFaction !== unit.faction) {
         state.options.defender.detachmentId = null;
         state.options.defender.detachmentRuleOn = true;
@@ -4804,27 +4808,47 @@
             </div>
           </div>
           <div class="enh-bar">
-            ${o.enhancements.map((en) => `
-              <span class="enh-chip ${hasCombatEffect(en) ? 'has-fx' : ''}" title="${esc(en.description)}">
+            ${o.enhancements.map((en) => {
+              const enhCh = (ENGINE && ENGINE.getEnhancementChoices) ? ENGINE.getEnhancementChoices(en) : [];
+              const selId = enhCh.length >= 2 ? ((o.enhancementChoices && o.enhancementChoices[en.id]) || enhCh[0].id) : null;
+              const resEn = selId && ENGINE.resolveEnhancementWithChoice ? (ENGINE.resolveEnhancementWithChoice(en, selId) || en) : en;
+              return `
+              <span class="enh-chip ${hasCombatEffect(resEn) ? 'has-fx' : ''}" title="${esc(en.description)}">
                 <span>★ ${esc(en.name)}</span>
-                <span style="font-size:11px;color:${hasCombatEffect(en) ? 'var(--primary)' : 'var(--muted)'};font-weight:700;">(${esc(en.summary)})</span>
+                <span style="font-size:11px;color:${hasCombatEffect(resEn) ? 'var(--primary)' : 'var(--muted)'};font-weight:700;">(${esc(resEn.summary)})</span>
                 ${en.pts ? `<span class="enh-pts">${en.pts}pts</span>` : ''}
                 <button type="button" class="enh-rm" ${rmAttr}="${esc(en.id)}" title="Remove ${esc(en.name)}" aria-label="Remove ${esc(en.name)}">×</button>
               </span>
-            `).join('')}
+            `;
+            }).join('')}
           </div>
           <div class="enh-equipped-details">
-            ${o.enhancements.map((en) => `
+            ${o.enhancements.map((en) => {
+              const enhCh = (ENGINE && ENGINE.getEnhancementChoices) ? ENGINE.getEnhancementChoices(en) : [];
+              const selId = enhCh.length >= 2 ? ((o.enhancementChoices && o.enhancementChoices[en.id]) || enhCh[0].id) : null;
+              const resEn = selId && ENGINE.resolveEnhancementWithChoice ? (ENGINE.resolveEnhancementWithChoice(en, selId) || en) : en;
+              return `
               <div class="enh-equipped-rule">
                 <div class="enh-equipped-rule-head">
                   <strong>★ ${esc(en.name)}</strong>
                   ${en.pts ? `<span class="enh-pts">+${en.pts} pts</span>` : ''}
                   ${en.detachment ? `<span class="enh-det-tag">${esc(en.detachment)}</span>` : ''}
-                  ${hasCombatEffect(en) ? `<span class="enh-fx-mini">⚡ ${esc(en.summary)}</span>` : ''}
+                  ${hasCombatEffect(resEn) ? `<span class="enh-fx-mini">⚡ ${esc(resEn.summary)}</span>` : ''}
                 </div>
+                ${enhCh.length >= 2 ? `
+                  <div class="choice-pill-bar" role="radiogroup" aria-label="Choose option for ${esc(en.name)}" style="margin:4px 0;">
+                    <span class="choice-pill-lbl">Pick 1:</span>
+                    ${enhCh.map((c) => `
+                      <button type="button" class="choice-pill-btn ${c.id === selId ? 'active' : ''}" role="radio" aria-checked="${c.id === selId ? 'true' : 'false'}" data-arena-enh-choice="${esc(en.id)}" data-choice-id="${esc(c.id)}" data-arena-side="${side}" title="${esc(c.summary || c.label)}">
+                        ${c.id === selId ? '● ' : '○ '}${esc(c.label)}
+                      </button>
+                    `).join('')}
+                  </div>
+                ` : ''}
                 ${en.description ? `<div class="enh-equipped-rule-desc">${esc(en.description)}</div>` : ''}
               </div>
-            `).join('')}
+            `;
+            }).join('')}
           </div>
           ${quickSelectHtml ? `<div class="enh-quick-row">${quickSelectHtml}</div>` : ''}
         </div>
@@ -5119,6 +5143,16 @@
         if (fullEn) toggleArenaEnhancement(side, fullEn);
       });
     });
+    panel.querySelectorAll(`[data-arena-enh-choice][data-arena-side="${side}"]`).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const enhId = btn.dataset.arenaEnhChoice;
+        const cid = btn.dataset.choiceId;
+        if (!enhId || !cid) return;
+        opts.enhancementChoices = opts.enhancementChoices || {};
+        opts.enhancementChoices[enhId] = cid;
+        recomputeAndRender(false);
+      });
+    });
     const quickEnhSel = panel.querySelector(`[data-arena-quick-enh="${side}"]`);
     if (quickEnhSel) {
       quickEnhSel.addEventListener('change', (e) => {
@@ -5176,6 +5210,7 @@
       activeAbilities: o.activeAbilities || {},
       abilityChoices: o.abilityChoices || {},
       enhancements: o.enhancements || [],
+      enhancementChoices: o.enhancementChoices || {},
       detachmentRules: o.detachmentRules || [],
       stratagems: o.stratagems || []
     });
@@ -5311,22 +5346,22 @@
         <span style="font-size:11px;color:var(--info);font-weight:700;">Cover worsens return fire BS by 1</span>
       </div>
       <div class="toggle-group">
-        <button class="toggle-chip ${o.withinHalfRange ? 'on' : ''}" data-atk-toggle="withinHalfRange" title="Triggers [RAPID FIRE X] (+Attacks) and [MELTA X] (+Damage)">
+        <button type="button" class="toggle-chip ${o.withinHalfRange ? 'on' : ''}" data-atk-toggle="withinHalfRange" title="Triggers [RAPID FIRE X] (+Attacks) and [MELTA X] (+Damage)">
           <span class="dot"></span> Within ½ Range (Rapid Fire / Melta)
         </button>
-        <button class="toggle-chip ${o.movedLe3 ? 'on' : ''}" data-atk-toggle="movedLe3" title="11th Ed [HEAVY] (Sec 24.16): +1 to Hit if unengaged &amp; moved ≤ 3&quot;">
+        <button type="button" class="toggle-chip ${o.movedLe3 ? 'on' : ''}" data-atk-toggle="movedLe3" title="11th Ed [HEAVY] (Sec 24.16): +1 to Hit if unengaged &amp; moved ≤ 3&quot;">
           <span class="dot"></span> Moved ≤ 3" (Heavy +1 Hit)
         </button>
-        <button class="toggle-chip ${(o.engaged || (state.options.combatDistance != null && Number(state.options.combatDistance) <= 1)) ? 'bshock-on' : ''}" data-atk-toggle="engaged" title="11th Ed Sec 10.06 &amp; 24.04 (Engagement Range): Blocks [BLAST] weapons unless a special ability overrides it (e.g. Line-breaker, Siege Shield, Point-Blank Barrage); non-MONSTER/VEHICLE units may only fire [CLOSE-QUARTERS]/[PISTOL]; MONSTER/VEHICLE suffer -1 Hit on non-CQ guns.">
+        <button type="button" class="toggle-chip ${(o.engaged || (state.options.combatDistance != null && Number(state.options.combatDistance) <= 1)) ? 'bshock-on' : ''}" data-atk-toggle="engaged" title="11th Ed Sec 10.06 &amp; 24.04 (Engagement Range): Blocks [BLAST] weapons unless a special ability overrides it (e.g. Line-breaker, Siege Shield, Point-Blank Barrage); non-MONSTER/VEHICLE units may only fire [CLOSE-QUARTERS]/[PISTOL]; MONSTER/VEHICLE suffer -1 Hit on non-CQ guns.">
           <span class="dot"></span> ⚔️ In Engagement Range (No [BLAST])
         </button>
-        <button class="toggle-chip ${o.charged ? 'on' : ''}" data-atk-toggle="charged" title="Triggers [LANCE] (+1 Wound) and Charge abilities">
+        <button type="button" class="toggle-chip ${o.charged ? 'on' : ''}" data-atk-toggle="charged" title="Triggers [LANCE] (+1 Wound) and Charge abilities">
           <span class="dot"></span> Charged This Turn (Lance)
         </button>
-        <button class="toggle-chip ${o.inCover ? 'def-on' : ''}" data-atk-toggle="inCover" title="11th Ed Core Rules (Sec 13.08): Unit A has Benefit of Cover — worsens Unit B's ranged BS by 1 on return fire!">
+        <button type="button" class="toggle-chip ${o.inCover ? 'def-on' : ''}" data-atk-toggle="inCover" title="11th Ed Core Rules (Sec 13.08): Unit A has Benefit of Cover — worsens Unit B's ranged BS by 1 on return fire!">
           <span class="dot"></span> Unit A in Cover (BS -1)
         </button>
-        <button class="toggle-chip ${o.stealth ? 'def-on' : ''}" data-atk-toggle="stealth" title="11th Ed Sec 24.18 &amp; Dec 2026 Errata: Grants Unit A Benefit of Cover AND blocks Unit B's [IGNORES COVER]!">
+        <button type="button" class="toggle-chip ${o.stealth ? 'def-on' : ''}" data-atk-toggle="stealth" title="11th Ed Sec 24.18 &amp; Dec 2026 Errata: Grants Unit A Benefit of Cover AND blocks Unit B's [IGNORES COVER]!">
           <span class="dot"></span> Unit A Stealth (Blocks Ignores Cover)
         </button>
         ${renderFightOnDeathControlHTML('attacker', u, o)}
@@ -5340,15 +5375,15 @@
         </summary>
         <div class="adv-inner">
           <div class="toggle-group" style="margin-bottom:8px;">
-            <button class="toggle-chip ${o.indirectFire ? 'on' : ''}" data-atk-toggle="indirectFire" title="11th Ed Sec 10.07: Non-visible target gets Cover, no Hit rerolls, hits only on 6+ (4+ if Spotted & Stationary)">
+            <button type="button" class="toggle-chip ${o.indirectFire ? 'on' : ''}" data-atk-toggle="indirectFire" title="11th Ed Sec 10.07: Non-visible target gets Cover, no Hit rerolls, hits only on 6+ (4+ if Spotted & Stationary)">
               <span class="dot"></span> Indirect Fire
             </button>
             ${o.indirectFire ? `
-              <button class="toggle-chip ${o.indirectSpotted ? 'on' : ''}" data-atk-toggle="indirectSpotted">
+              <button type="button" class="toggle-chip ${o.indirectSpotted ? 'on' : ''}" data-atk-toggle="indirectSpotted">
                 <span class="dot"></span> Spotted &amp; Stationary (4+)
               </button>
             ` : ''}
-            <button class="toggle-chip ${o.armorOfContempt ? 'def-on' : ''}" data-atk-toggle="armorOfContempt" title="Worsens incoming AP against Unit A by 1 in Full Duel / Fight Duel">
+            <button type="button" class="toggle-chip ${o.armorOfContempt ? 'def-on' : ''}" data-atk-toggle="armorOfContempt" title="Worsens incoming AP against Unit A by 1 in Full Duel / Fight Duel">
               <span class="dot"></span> Armour of Contempt (Worsen AP 1)
             </button>
           </div>
@@ -5411,14 +5446,14 @@
       <!-- Optional Charge Check Bar (only in Shoot → Fight mode) -->
       ${state.mode === 'both' ? `
         <div class="control-bar" style="border-color:rgba(167,139,250,0.45);background:var(--both-soft);">
-          <button class="toggle-chip ${state.options.charge.enabled ? 'on' : ''}" id="btnToggleCharge" title="Factor exact 2D6 Charge Roll probability between Shooting and Fighting">
+          <button type="button" class="toggle-chip ${state.options.charge.enabled ? 'on' : ''}" id="btnToggleCharge" title="Factor exact 2D6 Charge Roll probability between Shooting and Fighting">
             <span class="dot"></span> Roll 2D6 Charge Between Phases
           </button>
           ${state.options.charge.enabled ? `
             <label class="field-inline">Need
               <input type="number" id="inpChargeDist" min="2" max="12" value="${state.options.charge.distance}" style="width:52px;" />"
             </label>
-            <button class="toggle-chip ${state.options.charge.reroll ? 'on' : ''}" id="btnToggleChargeRR">
+            <button type="button" class="toggle-chip ${state.options.charge.reroll ? 'on' : ''}" id="btnToggleChargeRR">
               <span class="dot"></span> CP Re-roll
             </button>
             <span style="font-family:var(--font-mono);font-size:12px;font-weight:800;color:var(--both);">
@@ -5865,10 +5900,10 @@
         <span style="font-size:11px;color:var(--primary);font-weight:700;">Cover = BS -1 (NOT +1 Save!)</span>
       </div>
       <div class="toggle-group">
-        <button class="toggle-chip ${o.inCover ? 'def-on' : ''}" data-def-toggle="inCover" title="11th Ed Core Rules (Sec 13.08): Worsens incoming ranged attacker BS characteristic by 1">
+        <button type="button" class="toggle-chip ${o.inCover ? 'def-on' : ''}" data-def-toggle="inCover" title="11th Ed Core Rules (Sec 13.08): Worsens incoming ranged attacker BS characteristic by 1">
           <span class="dot"></span> Benefit of Cover (BS -1)
         </button>
-        <button class="toggle-chip ${o.stealth ? 'def-on' : ''}" data-def-toggle="stealth" title="11th Ed Sec 24.18 & Dec 2026 Errata: Grants Benefit of Cover AND blocks [IGNORES COVER]!">
+        <button type="button" class="toggle-chip ${o.stealth ? 'def-on' : ''}" data-def-toggle="stealth" title="11th Ed Sec 24.18 & Dec 2026 Errata: Grants Benefit of Cover AND blocks [IGNORES COVER]!">
           <span class="dot"></span> Stealth (Blocks Ignores Cover)
         </button>
         <label class="field-inline" style="margin-left:4px;">FNP
@@ -5890,7 +5925,7 @@
         </summary>
         <div class="adv-inner">
           <div class="toggle-group" style="margin-bottom:8px;">
-            <button class="toggle-chip ${o.armorOfContempt ? 'def-on' : ''}" data-def-toggle="armorOfContempt" title="Worsens incoming Attack AP characteristic by 1">
+            <button type="button" class="toggle-chip ${o.armorOfContempt ? 'def-on' : ''}" data-def-toggle="armorOfContempt" title="Worsens incoming Attack AP characteristic by 1">
               <span class="dot"></span> Armour of Contempt (Worsen AP 1)
             </button>
           </div>
@@ -7634,10 +7669,10 @@
       </div>
 
       <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
-        <button class="btn btn-primary" id="btnCreateNewUnit">＋ Create Custom Unit</button>
-        <button class="btn" id="btnExportAllJson">⬇ Export All Datasheets (.json)</button>
-        <button class="btn" id="btnCopyCurrentJson">📋 Copy Current Attacker JSON</button>
-        <button class="btn" id="btnResetAllOfficial" style="color:var(--danger)">↺ Reset All to Official 11th Ed</button>
+        <button type="button" class="btn btn-primary" id="btnCreateNewUnit">＋ Create Custom Unit</button>
+        <button type="button" class="btn" id="btnExportAllJson">⬇ Export All Datasheets (.json)</button>
+        <button type="button" class="btn" id="btnCopyCurrentJson">📋 Copy Current Attacker JSON</button>
+        <button type="button" class="btn" id="btnResetAllOfficial" style="color:var(--danger)">↺ Reset All to Official 11th Ed</button>
       </div>
 
       <div class="section-subhead"><span>Import / Sync Updated Datasheet JSON</span></div>
@@ -7646,7 +7681,7 @@
       </p>
       <textarea id="txtImportJson" rows="9" style="width:100%;font-family:var(--font-mono);font-size:12px;" placeholder='[{"id": "sm-intercessor-squad", "name": "Intercessor Squad", ...}]'></textarea>
       <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center;">
-        <button class="btn btn-primary" id="btnImportJsonApply">📥 Apply &amp; Sync JSON Profiles</button>
+        <button type="button" class="btn btn-primary" id="btnImportJsonApply">📥 Apply &amp; Sync JSON Profiles</button>
         <label class="btn" style="cursor:pointer;">
           📂 Load .json File
           <input type="file" id="fileImportJson" accept=".json,application/json" style="display:none;" />
@@ -8164,12 +8199,12 @@
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px;">
         <input type="text" id="inpRuleSearch" placeholder="Search 11th Ed Core, Weapon abilities, or GW Errata PDFs…" style="flex:1;min-width:220px;" />
         <div class="tab-strip" id="ruleFilterTabs">
-          <button class="tab-btn ${initialFilter === 'live' ? 'active' : ''}" data-rf="live">📡 Live Errata</button>
-          <button class="tab-btn ${initialFilter === 'core' ? 'active' : ''}" data-rf="core">Core Unit (${allCoreAb.length})</button>
-          <button class="tab-btn ${initialFilter === 'all' ? 'active' : ''}" data-rf="all">Weapons (${allWeaponAb.length})</button>
-          <button class="tab-btn" data-rf="changed">11th Ed Changes</button>
-          <button class="tab-btn" data-rf="shooting">Shooting</button>
-          <button class="tab-btn" data-rf="fighting">Fighting</button>
+          <button type="button" class="tab-btn ${initialFilter === 'live' ? 'active' : ''}" data-rf="live">📡 Live Errata</button>
+          <button type="button" class="tab-btn ${initialFilter === 'core' ? 'active' : ''}" data-rf="core">Core Unit (${allCoreAb.length})</button>
+          <button type="button" class="tab-btn ${initialFilter === 'all' ? 'active' : ''}" data-rf="all">Weapons (${allWeaponAb.length})</button>
+          <button type="button" class="tab-btn" data-rf="changed">11th Ed Changes</button>
+          <button type="button" class="tab-btn" data-rf="shooting">Shooting</button>
+          <button type="button" class="tab-btn" data-rf="fighting">Fighting</button>
         </div>
       </div>
 
@@ -8813,7 +8848,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.8.1',
+      appVersion: '5.8.2',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -9314,6 +9349,10 @@
     const abcb = encodeChoiceMap(ob.abilityChoices);
     if (abca) params.set('abca', abca);
     if (abcb) params.set('abcb', abcb);
+    const enca = encodeChoiceMap(oa.enhancementChoices, (oa.enhancements || []).map((x) => x.id));
+    const encb = encodeChoiceMap(ob.enhancementChoices, (ob.enhancements || []).map((x) => x.id));
+    if (enca) params.set('enca', enca);
+    if (encb) params.set('encb', encb);
     if (oa.fightOnDeathOn) params.set('foda', String(oa.fightOnDeathOn));
     if (ob.fightOnDeathOn) params.set('fodb', String(ob.fightOnDeathOn));
     const encodeTactics = (o) => [o.useGrenades ? 'g' : '', o.useTankShock ? 't' : '', o.useOverwatch ? 'o' : '', o.useCommandReroll ? 'c' : ''].join('');
@@ -9643,6 +9682,8 @@
       applyAbOverrides(ob, params.get('abb'));
       if (params.get('abca')) oa.abilityChoices = parseChoiceMap(params.get('abca'));
       if (params.get('abcb')) ob.abilityChoices = parseChoiceMap(params.get('abcb'));
+      if (params.get('enca')) oa.enhancementChoices = parseChoiceMap(params.get('enca'));
+      if (params.get('encb')) ob.enhancementChoices = parseChoiceMap(params.get('encb'));
       const foda = parseInt(params.get('foda'), 10);
       const fodb = parseInt(params.get('fodb'), 10);
       if (foda >= 1 && foda <= 6) oa.fightOnDeathOn = foda;

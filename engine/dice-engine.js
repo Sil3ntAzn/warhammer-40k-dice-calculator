@@ -532,6 +532,31 @@
     };
   }
 
+  function getEnhancementChoices(enh) {
+    if (!enh) return [];
+    if (Array.isArray(enh.choices) && enh.choices.length >= 2) return enh.choices;
+    if (Array.isArray(enh._parsedChoices)) return enh._parsedChoices;
+    const choices = extractChoicesFromProse(enh.description || '', enh.phase || 'both');
+    try { Object.defineProperty(enh, '_parsedChoices', { value: choices, enumerable: false, configurable: true }); } catch { /* ignore */ }
+    return choices;
+  }
+
+  function resolveEnhancementWithChoice(enh, selectedChoiceId) {
+    if (!enh) return null;
+    const choices = getEnhancementChoices(enh);
+    if (!choices.length) return enh;
+    const picked = choices.find((c) => c.id === selectedChoiceId) || choices[0];
+    return {
+      ...enh,
+      effect: picked.effect,
+      role: picked.role || enh.role || 'both',
+      phase: picked.phase || enh.phase || 'both',
+      summary: picked.summary,
+      selectedChoiceId: picked.id,
+      selectedChoiceLabel: picked.label
+    };
+  }
+
   function parseChargeMortalsFromText(text) {
     const t = String(text || '').replace(/\s+/g, ' ').trim();
     if (!/mortal\s+wounds?/i.test(t) || !/charge\s+move/i.test(t)) return null;
@@ -1060,7 +1085,7 @@
       if (e.woundModIfSGtT || e.defMinus1WoundIfSGreaterT) dutyEternalActive = true;
     };
 
-    const defEnhancements = (o.enhancements || []).filter((en) => {
+    const defEnhancements = (o.enhancements || []).map((en) => resolveEnhancementWithChoice(en, o.enhancementChoices && o.enhancementChoices[en && en.id])).filter((en) => {
       if (!en) return false;
       const enRole = en.role || 'both';
       const enPhase = en.phase || 'both';
@@ -1620,8 +1645,8 @@
       applyOffEffect(res.effect || {}, res.label);
     }
 
-    // Apply equipped Attacker Enhancements for this phase (enforcing charge & target keyword gates!)
-    const atkEnhancements = (atkOpts.enhancements || []).filter((en) => {
+    // Apply equipped Attacker Enhancements for this phase (enforcing charge, choice & target keyword gates!)
+    const atkEnhancements = (atkOpts.enhancements || []).map((en) => resolveEnhancementWithChoice(en, atkOpts.enhancementChoices && atkOpts.enhancementChoices[en && en.id])).filter((en) => {
       if (!en) return false;
       const enRole = en.role || 'both';
       const enPhase = en.phase || 'both';
@@ -8516,6 +8541,8 @@
     parseCombatEffectFragment,
     getStratagemChoices,
     resolveStratagemWithChoice,
+    getEnhancementChoices,
+    resolveEnhancementWithChoice,
     enrichUnitAbility,
     getEnrichedUnitAbilities,
     resolveUnitAbilityForOpts,
