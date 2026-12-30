@@ -785,6 +785,7 @@
         { primary: 0, secondary: 0 }
       ],
       battleShockedUnits: [],
+      unitReminders: [],
       elapsedSec: 0
     };
   }
@@ -812,6 +813,17 @@
     if (!merged.fixedCardVp || typeof merged.fixedCardVp !== 'object') merged.fixedCardVp = {};
     merged.newOrdersUsed = Boolean(merged.newOrdersUsed);
     if (!Array.isArray(merged.battleShockedUnits)) merged.battleShockedUnits = [];
+    if (!Array.isArray(merged.unitReminders)) merged.unitReminders = [];
+    merged.unitReminders = merged.unitReminders.filter((r) => r && r.id && r.title).slice(0, 40).map((r) => ({
+      id: String(r.id),
+      unit: String(r.unit || 'Army'),
+      title: String(r.title),
+      phases: Array.isArray(r.phases) && r.phases.length ? r.phases : ['any'],
+      turn: r.turn === 'opp' || r.turn === 'either' ? r.turn : 'your',
+      cadence: r.cadence === 'battle' ? 'battle' : 'turn',
+      text: String(r.text || ''),
+      used: Boolean(r.used)
+    }));
     if (!Array.isArray(merged.rounds) || merged.rounds.length !== 5) merged.rounds = def.rounds;
     return merged;
   }
@@ -1480,6 +1492,194 @@
     return lines.join('\n');
   }
 
+  const ARMY_PHASE_HINTS = {
+    'Space Marines': { title: 'Oath of Moment', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Start of your Command phase: select 1 enemy unit to re-roll all Hit rolls (+1 to Wound for pure Codex Chapters).' },
+    'Blood Angels': { title: 'Oath of Moment', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Start of your Command phase: select 1 enemy Oath target.' },
+    'Dark Angels': { title: 'Oath of Moment', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Start of your Command phase: select 1 enemy Oath target.' },
+    'Space Wolves': { title: 'Oath of Moment', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Start of your Command phase: select 1 enemy Oath target.' },
+    'Black Templars': { title: 'Oath of Moment', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Start of your Command phase: select 1 enemy Oath target.' },
+    'Deathwatch': { title: 'Oath of Moment', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Start of your Command phase: select 1 enemy Oath target.' },
+    'Orks': { title: 'Waaagh! (Once per Battle)', phases: ['command'], turn: 'your', cadence: 'battle', text: 'Start of the Battle Round (Once per Battle): Advance & Charge, +1 S & +1 A melee, 5++ Invuln across all ORKS units.' },
+    'Adepta Sororitas': { title: 'Acts of Faith (Miracle Dice)', phases: ['any'], turn: 'either', cadence: 'turn', text: 'Gain 1 Miracle die at start of each turn and when Adepta Sororitas units are destroyed; substitute dice rolls.' },
+    'Tyranids': { title: 'Shadow in the Warp (Once per Battle)', phases: ['command'], turn: 'your', cadence: 'battle', text: 'Either player\'s Command phase (Once per Battle): every enemy unit on the board must take a Battle-shock test.' },
+    'Necrons': { title: 'Reanimation Protocols', phases: ['command'], turn: 'your', cadence: 'turn', text: 'End of your Command phase: every damaged Necrons unit reanimates D3 lost wounds / slain models.' },
+    'Astra Militarum': { title: 'Voice of Command (Orders)', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Your Command phase: Officers issue Orders (Take Aim!, Move! Move! Move!, Fix Bayonets!, Take Cover!, Duty & Honour!).' },
+    'World Eaters': { title: 'Blessings of Khorne', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Start of Battle Round: roll 8D6 to activate up to 2 Khorne Blessings (FNP, Sustained, Lethal, +2" Move, Fight on Death).' },
+    'Chaos Space Marines': { title: 'Dark Pacts', phases: ['shooting', 'fight'], turn: 'either', cadence: 'turn', text: 'Each time a unit shoots or fights: choose [LETHAL HITS] or [SUSTAINED HITS 1], then pass a Leadership test or suffer D3 mortals.' },
+    'Aeldari': { title: 'Battle Focus / Strands of Fate', phases: ['movement', 'shooting', 'fight'], turn: 'either', cadence: 'turn', text: 'Spend agile Battle Focus tokens for Swift as the Wind, Flitting Shadows, Fade Back, or Star Engines.' },
+    'Drukhari': { title: 'Power from Pain', phases: ['movement', 'shooting', 'charge', 'fight'], turn: 'your', cadence: 'turn', text: 'Spend Pain tokens at start of Movement, Shooting, Charge, or Fight to Empower units (re-roll Hits / Advance & Charge).' },
+    "T'au Empire": { title: 'For the Greater Good (Observe)', phases: ['shooting'], turn: 'your', cadence: 'turn', text: 'Your Shooting phase: pair Observer units to Spot enemy targets for Guided units (+1 BS & Markerlight Ignores Cover).' },
+    'Adeptus Mechanicus': { title: 'Doctrina Imperatives', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Start of Battle Round: choose Protector Imperative (Heavy, +1 BS) or Conqueror Imperative (Assault, +1 WS, -1 AP).' },
+    'Grey Knights': { title: 'Teleport Assault', phases: ['command'], turn: 'opp', cadence: 'turn', text: 'End of your opponent\'s turn: lift up to 3 eligible Grey Knights units into Strategic Reserves for Deep Strike.' },
+    'Thousand Sons': { title: 'Cabal of Sorcerers (Rituals)', phases: ['command', 'movement', 'shooting'], turn: 'your', cadence: 'turn', text: 'Generate Cabal Points in your Command phase to cast Doombolt, Temporal Surge, Twist of Fate, or Echoes from the Warp.' },
+    'Genestealer Cults': { title: 'Cult Ambush (Resurgence)', phases: ['movement'], turn: 'either', cadence: 'turn', text: 'Spend Resurgence points when Infantry units are destroyed to place Cult Ambush markers & respawn in Reinforcements.' },
+    'Adeptus Custodes': { title: "Martial Ka'tah", phases: ['fight'], turn: 'either', cadence: 'turn', text: 'Each time a Custodes unit fights: pick Dacatarai ([SUSTAINED HITS 1]) or Rendax ([LETHAL HITS]).' },
+    'Leagues of Votann': { title: 'Eye of the Ancestors (Judgement)', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Assign Judgement Tokens (+1 to Hit at 1 token, +1 to Wound at 2 tokens) when enemy units destroy yours.' },
+    'Imperial Knights': { title: 'Code Chivalric (Bondsman)', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Your Command phase: Questoris Knights activate Bondsman abilities onto nearby Armigers.' },
+    'Chaos Knights': { title: 'Harbingers of Dread (Battle-shock)', phases: ['command'], turn: 'opp', cadence: 'turn', text: 'Enemy Command phase: apply Dread aura (-1 Ld / Battle-shock checks below Starting Strength within 12").' },
+    'Death Guard': { title: "Nurgle's Gift (Contagion Range)", phases: ['command'], turn: 'your', cadence: 'turn', text: 'Contagion Aura expands each round (Rd1: 3", Rd2: 6", Rd3+: 9") imposing -1 T and Plague debuff.' },
+    'Chaos Daemons': { title: 'The Shadow of Chaos', phases: ['command'], turn: 'either', cadence: 'turn', text: 'Check Shadow of Chaos board control for 6" Deep Strike & Battle-shock healing/mortal wounds.' },
+    'Emperor\'s Children': { title: 'Thrill Seekers', phases: ['movement', 'charge'], turn: 'your', cadence: 'turn', text: 'Units can Advance & Shoot / Advance & Charge into untouched enemy targets.' },
+    'Imperial Agents': { title: 'Assigned Agents / Retinue', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Check Assassin/Inquisitor once-per-battle tricks, Shadow Assignment swap & free CP refunds.' }
+  };
+
+  function _detectReminderTiming(name, text) {
+    const blob = `${name || ''} ${text || ''}`.toLowerCase();
+    const isOnceBattle = /\bonce per battle\b|\bonce per game\b|\bone shot\b|\b\[one shot\]\b/.test(blob);
+    const phases = [];
+    if (/\bcommand phase\b|\bstart of the battle round\b|\bstart of your turn\b|\bsticky\b|\bremains under your control\b|\bgain 1 cp\b|\bcp cost\b|\breduce the cp\b/.test(blob)) phases.push('command');
+    if (/\bmovement phase\b|\breinforcements\b|\bdeep strike\b|\bnormal move\b|\bfall back\b|\badvance\b|\binfiltrat|\bscouts\b|\bwithin 9"\b/.test(blob)) phases.push('movement');
+    if (/\bshooting phase\b|\bselected to shoot\b|\branged attack|\boverwatch\b|\bone shot\b|\bhunter-killer\b|\bseeker missile\b/.test(blob)) phases.push('shooting');
+    if (/\bcharge phase\b|\bdeclare a charge\b|\bcharge roll\b|\bheroic intervention\b|\btank shock\b/.test(blob)) phases.push('charge');
+    if (/\bfight phase\b|\bfights first\b|\bselected to fight\b|\bmelee attack|\bfight on death\b|\bpile-in\b/.test(blob)) phases.push('fight');
+    if (!phases.length) phases.push('any');
+    let turn = 'your';
+    if (/\bopponent'?s\b|\benemy\s+(?:movement|shooting|charge|command)\b|\bwhen an enemy unit\b|\btargeted by\b/.test(blob)) {
+      turn = /\byour\b|\beither\b|\beach\b/.test(blob) ? 'either' : 'opp';
+    } else if (/\bfight phase\b|\bfights first\b|\beither player\b|\beach time\b|\bany phase\b/.test(blob)) {
+      turn = 'either';
+    }
+    return {
+      phases: [...new Set(phases)],
+      turn,
+      cadence: isOnceBattle ? 'battle' : 'turn'
+    };
+  }
+
+  /**
+   * Pure extractor: pulls Army Rule, Detachment Rule, Once-Per-Battle abilities, [ONE SHOT] weapons,
+   * and phase-triggered datasheet abilities directly from a Battle Forge roster for Live Scoreboard tracking.
+   */
+  function extractArmyPhaseReminders(opts) {
+    const o = opts || {};
+    const faction = String(o.faction || '').trim();
+    const units = Array.isArray(o.units) ? o.units : [];
+    const dets = Array.isArray(o.detachments) ? o.detachments : [];
+    const out = [];
+    const seenKeys = new Set();
+
+    // 1. Canonical Army Rule phase reminder
+    const armyHint = ARMY_PHASE_HINTS[faction];
+    if (armyHint) {
+      out.push({
+        id: `rem-army-${faction.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        unit: faction,
+        title: armyHint.title,
+        phases: armyHint.phases,
+        turn: armyHint.turn,
+        cadence: armyHint.cadence,
+        text: armyHint.text,
+        used: false
+      });
+    }
+
+    // 2. Active Detachment Rule reminder(s)
+    for (const d of dets) {
+      const r0 = d && Array.isArray(d.rules) ? d.rules[0] : null;
+      const rName = (r0 && r0.name) || (d && d.ruleName) || '';
+      const rText = (r0 && (r0.description || r0.text)) || (d && d.ruleText) || '';
+      if (rName && rText) {
+        const timing = _detectReminderTiming(rName, rText);
+        const k = `det::${rName.toLowerCase()}`;
+        if (!seenKeys.has(k)) {
+          seenKeys.add(k);
+          out.push({
+            id: `rem-det-${out.length + 1}`,
+            unit: (d && d.name) || 'Detachment',
+            title: rName,
+            phases: timing.phases,
+            turn: timing.turn,
+            cadence: timing.cadence,
+            text: String(rText).replace(/\s+/g, ' ').trim().slice(0, 220),
+            used: false
+          });
+        }
+      }
+    }
+
+    // 3. Per-unit Once-Per-Battle abilities, [ONE SHOT] weapons & phase-specific triggers
+    const unitCopyCounts = new Map();
+    for (const u of units) {
+      if (!u || !u.name) continue;
+      const cnt = (unitCopyCounts.get(u.name) || 0) + 1;
+      unitCopyCounts.set(u.name, cnt);
+      const unitLabel = cnt > 1 ? `${u.name} #${cnt}` : u.name;
+
+      // 3a. [ONE SHOT] weapons (e.g., Hunter-Killer Missile, Seeker Missile, Tachyon Arrow) — tracked individually per unit!
+      const oneShots = (u.weapons || []).filter((w) => w && w.active !== false && Array.isArray(w.abilities) && w.abilities.some((ab) => /one\s*shot/i.test(String(ab))));
+      for (const w of oneShots) {
+        const wk = `os::${unitLabel}::${w.name}`.toLowerCase();
+        if (seenKeys.has(wk)) continue;
+        seenKeys.add(wk);
+        out.push({
+          id: `rem-os-${out.length + 1}`,
+          unit: unitLabel,
+          title: `${w.name} [ONE SHOT]`,
+          phases: ['shooting'],
+          turn: 'your',
+          cadence: 'battle',
+          text: `One-Shot weapon (${w.range || '48"'}, A:${w.A || 1}, S:${w.S || '?'}, AP:${w.AP || 0}, D:${w.D || '?'}) — can only be fired once per battle.`,
+          used: false
+        });
+      }
+
+      // 3b. Datasheet abilities & equipped Enhancements with Once-Per-Battle or clear phase triggers
+      const abs = [
+        ...(Array.isArray(u.abilities) ? u.abilities : []),
+        ...(Array.isArray(u.enhancements) ? u.enhancements.map((e) => ({ name: `★ ${e.name}`, description: e.description || e.summary || '' })) : [])
+      ];
+      for (const ab of abs) {
+        if (!ab || !ab.name) continue;
+        const nm = String(ab.name).trim();
+        const desc = String(ab.description || ab.text || '').replace(/\s+/g, ' ').trim();
+        if (!desc) continue;
+        // Skip generic core keywords that don't need active checkboxes unless phase-specific
+        if (/^(leader|deadly demise|deep strike|damaged:|invulnerable save|firing deck|transport)$/i.test(nm)) continue;
+        const blob = `${nm} ${desc}`.toLowerCase();
+        const isOnce = /\bonce per battle\b|\bonce per game\b/.test(blob);
+        const isHighValuePhase = /\b(command phase|movement phase|shooting phase|charge phase|fight phase|start of the battle round|end of your opponent|free stratagem|reduce the cp|0 cp|fights first|fight on death|remains under your control|sticky|once per battle round|once per turn|miracle|pain token|oath of moment|cabal|reanimat)\b/.test(blob);
+        if (!isOnce && !isHighValuePhase) continue;
+        const dedupKey = isOnce ? `once::${unitLabel}::${nm}`.toLowerCase() : `ab::${u.name}::${nm}`.toLowerCase();
+        if (seenKeys.has(dedupKey)) continue;
+        seenKeys.add(dedupKey);
+        const timing = _detectReminderTiming(nm, desc);
+        out.push({
+          id: `rem-ab-${out.length + 1}`,
+          unit: isOnce ? unitLabel : u.name,
+          title: nm,
+          phases: timing.phases,
+          turn: timing.turn,
+          cadence: isOnce ? 'battle' : 'turn',
+          text: desc.length > 220 ? `${desc.slice(0, 219).trimEnd()}…` : desc,
+          used: false
+        });
+        if (out.length >= 36) break;
+      }
+      if (out.length >= 36) break;
+    }
+
+    // Sort: Once-Per-Battle first, then Command -> Movement -> Shooting -> Charge -> Fight -> Any
+    const phOrder = { command: 0, movement: 1, shooting: 2, charge: 3, fight: 4, any: 5 };
+    out.sort((a, b) => {
+      if (a.cadence !== b.cadence) return a.cadence === 'battle' ? -1 : 1;
+      const pa = phOrder[a.phases[0]] != null ? phOrder[a.phases[0]] : 5;
+      const pb = phOrder[b.phases[0]] != null ? phOrder[b.phases[0]] : 5;
+      return pa - pb;
+    });
+    return out.slice(0, 36);
+  }
+
+  function isReminderUsableInPhase(rem, phaseId, isActivePlayer) {
+    if (!rem || rem.used) return false;
+    const ph = String(phaseId || 'command').toLowerCase();
+    const phases = Array.isArray(rem.phases) ? rem.phases : ['any'];
+    const phaseMatch = phases.includes('any') || phases.includes(ph);
+    if (!phaseMatch) return false;
+    if (rem.turn === 'either') return true;
+    if (rem.turn === 'opp') return !isActivePlayer;
+    return Boolean(isActivePlayer);
+  }
+
   function triggerHaptic(pattern) {
     try {
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -1544,6 +1744,7 @@
       this.container = opts.container;
       this.badgeEl = opts.badgeEl || null;
       this.getActiveBattleForgeArmy = opts.getActiveBattleForgeArmy || (() => null);
+      this.getBattleForgeArmies = opts.getBattleForgeArmies || (() => []);
       this.getStratagemsForDetachment = opts.getStratagemsForDetachment || (() => []);
       this.getDetachmentsForFaction = opts.getDetachmentsForFaction || (() => []);
       this.getArmyTokens = opts.getArmyTokens || (() => []);
@@ -1570,6 +1771,8 @@
       this._inspectedCoreStrat = { 0: null, 1: null };
       this._expandedDetStrats = new Set();
       this._openDetDrawers = new Set();
+      this._openRemDrawers = new Set();
+      this._inspectedReminder = { 0: null, 1: null };
       this._hoverTipEl = null;
       this._lastDetStrats = { 0: [], 1: [] };
       this.timerRunning = false;
@@ -2715,6 +2918,9 @@
         this.game.players[0].cp += 1;
         this.game.players[1].cp += 1;
         this.game.players[1].battleShockedUnits = [];
+        for (const rm of (this.game.players[1].unitReminders || [])) {
+          if (rm && rm.cadence !== 'battle') rm.used = false;
+        }
         this._pushLog(`Player 2 Command Phase (+1 CP to both players)`);
       } else if (this.game.round < 5) {
         this.game.round += 1;
@@ -2723,6 +2929,9 @@
         this.game.players[0].cp += 1;
         this.game.players[1].cp += 1;
         this.game.players[0].battleShockedUnits = [];
+        for (const rm of (this.game.players[0].unitReminders || [])) {
+          if (rm && rm.cadence !== 'battle') rm.used = false;
+        }
         this._pushLog(`Battle Round ${this.game.round} begins (+1 CP to both players)`);
       } else {
         this._undoStack.pop();
@@ -3573,7 +3782,9 @@
         if (loadBfBtn) {
           const pi = parseInt(loadBfBtn.dataset.sbLoadBf, 10);
           if (!this._canEditSeat(pi)) return;
-          const info = this.getActiveBattleForgeArmy();
+          const pickSel = this.container.querySelector(`[data-sb-bf-pick="${pi}"]`);
+          const chosenArmyId = pickSel && pickSel.value ? pickSel.value : null;
+          const info = this.getActiveBattleForgeArmy(chosenArmyId);
           if (!info) {
             this.onToast('Build an army in 🛡️ Army Builder first to load it here!');
             return;
@@ -3585,19 +3796,72 @@
             p.faction = info.faction || p.faction;
             p.detachment = info.detachment || '';
             if (Array.isArray(info.detachmentStratagems)) p.detachmentStratagems = info.detachmentStratagems;
+            if (Array.isArray(info.unitReminders)) p.unitReminders = info.unitReminders;
             if (typeof info.allBattleReady === 'boolean') p.painted = info.allBattleReady;
             if (info.forceDisposition) {
               p.forceDisposition = normalizeDispositionId(info.forceDisposition);
             }
             const pm1 = resolvePrimaryMission(g.players[0].forceDisposition, g.players[1].forceDisposition);
             g.primaryMissionId = pm1.id;
+            const remCnt = (p.unitReminders || []).length;
             const paintNote = info.battleReadyPct ? ` · 🎨 ${info.battleReadyPct}% Battle Ready` : '';
-            this._pushLog(`Loaded "${p.name}" (${p.faction} · ${FORCE_DISPOSITIONS.find((d) => d.id === p.forceDisposition).name}${paintNote}) into Player ${pi + 1}`);
+            this._pushLog(`Loaded "${p.name}" (${p.faction} · ${FORCE_DISPOSITIONS.find((d) => d.id === p.forceDisposition).name}${paintNote}${remCnt ? ` · ${remCnt} reminders` : ''}) into Player ${pi + 1}`);
             this._save();
             this.render();
-            this.onToast(`🛡️ Loaded "${p.name}" + Force Disposition & Detachment Stratagems into Player ${pi + 1}!`);
+            this.onToast(`🛡️ Loaded "${p.name}" + ${remCnt} Unit Phase/Once-Per-Battle Reminders into Player ${pi + 1}!`);
           }
           return;
+        }
+        const remToggleBtn = e.target.closest('[data-sb-rem-toggle]');
+        if (remToggleBtn) {
+          const pi = parseInt(remToggleBtn.dataset.sbP, 10);
+          if (!this._canEditSeat(pi)) return;
+          const rid = remToggleBtn.dataset.sbRemToggle;
+          const p = g.players[pi];
+          const rem = p && (p.unitReminders || []).find((r) => r.id === rid);
+          if (rem) {
+            this._pushUndo();
+            rem.used = !rem.used;
+            this._pushLog(`${p.name}: ${rem.used ? '✓ Used' : '↺ Reset'} ${rem.unit} — ${rem.title}${rem.cadence === 'battle' ? ' [Once/Battle]' : ''}`);
+            this._save();
+            this.render();
+          }
+          return;
+        }
+        const remInspBtn = e.target.closest('[data-sb-rem-inspect]');
+        if (remInspBtn) {
+          const pi = parseInt(remInspBtn.dataset.sbP, 10);
+          const rid = remInspBtn.dataset.sbRemInspect;
+          if (pi === 0 || pi === 1) {
+            this._inspectedReminder[pi] = this._inspectedReminder[pi] === rid ? null : rid;
+            this.render();
+          }
+          return;
+        }
+        const remResetTurnBtn = e.target.closest('[data-sb-rem-reset-turn]');
+        if (remResetTurnBtn) {
+          const pi = parseInt(remResetTurnBtn.dataset.sbRemResetTurn, 10);
+          if (!this._canEditSeat(pi)) return;
+          const p = g.players[pi];
+          if (p && Array.isArray(p.unitReminders)) {
+            this._pushUndo();
+            for (const r of p.unitReminders) {
+              if (r && r.cadence !== 'battle') r.used = false;
+            }
+            this._save();
+            this.render();
+            this.onToast(`↺ Reset per-turn ability reminders for ${p.name} (Once-Per-Battle states preserved).`);
+          }
+          return;
+        }
+        const remDrawerSum = e.target.closest('[data-sb-rem-drawer] > summary');
+        if (remDrawerSum) {
+          const detEl = remDrawerSum.parentElement;
+          const pi = parseInt(detEl.dataset.sbRemDrawer, 10);
+          setTimeout(() => {
+            if (detEl.open) this._openRemDrawers.add(pi);
+            else this._openRemDrawers.delete(pi);
+          }, 0);
         }
         const addBsBtn = e.target.closest('[data-sb-add-bs]');
         if (addBsBtn) {
@@ -3999,6 +4263,13 @@
           : null;
         const usableCoreNow = QUICK_STRATS.filter((st) => isStratUsableInPhase(st, curPhase.id, isActive, g.round));
         const usableDetNow = detStrats.filter((st) => isStratUsableInPhase(st, curPhase.id, isActive, g.round));
+        const unitReminders = Array.isArray(p.unitReminders) ? p.unitReminders : [];
+        const usableRemNow = unitReminders.filter((rm) => isReminderUsableInPhase(rm, curPhase.id, isActive));
+        const onceBattleRems = unitReminders.filter((rm) => rm.cadence === 'battle');
+        const inspectedRem = this._inspectedReminder[pi]
+          ? unitReminders.find((rm) => rm.id === this._inspectedReminder[pi])
+          : null;
+        const savedBfArmies = this.getBattleForgeArmies() || [];
         const phaseActions = getPhaseActionsForPlayer(p, curPhase.id, isActive, g.round, myPrim);
         const cardLocked = !this._canEditSeat(pi, true);
         return `
@@ -4026,7 +4297,12 @@
                     }
                     return `<input type="text" class="sb-det-inp" data-sb-det="${pi}" value="${esc(curDet)}" placeholder="Detachment…" aria-label="Player ${pi + 1} Detachment" />`;
                   })()}
-                  <button type="button" class="btn btn-xs" data-sb-load-bf="${pi}" title="Fill faction, detachment & Force Disposition from your active Battle Forge army">🛡️ Load Army</button>
+                  ${savedBfArmies.length > 1 ? `
+                    <select class="sb-bf-pick-sel" data-sb-bf-pick="${pi}" aria-label="Pick Battle Forge Army for Player ${pi + 1}">
+                      ${savedBfArmies.map((a) => `<option value="${esc(a.id)}">${esc(a.name)} (${esc(a.faction)})</option>`).join('')}
+                    </select>
+                  ` : ''}
+                  <button type="button" class="btn btn-xs" data-sb-load-bf="${pi}" title="Import faction, detachment, Force Disposition, Stratagems &amp; Per-Unit Phase/Once-Per-Battle Reminders from Battle Forge">🛡️ Load Army</button>
                 </div>
               </div>
               <div class="sb-total-box ${isLeading ? 'leading' : ''}">
@@ -4072,8 +4348,32 @@
             <div class="sb-phase-now-box ${isActive ? 'is-my-turn' : 'is-opp-turn'}">
               <div class="sb-phase-now-head">
                 <strong>✨ Usable Now — ${esc(curPhase.label)} (${isActive ? 'Your Turn' : "Opponent's Turn"})</strong>
-                <span class="sb-phase-now-count">${usableCoreNow.length} Core${usableDetNow.length ? ` · ${usableDetNow.length} Detachment` : ''}</span>
+                <span class="sb-phase-now-count">${usableCoreNow.length} Core${usableDetNow.length ? ` · ${usableDetNow.length} Det` : ''}${usableRemNow.length ? ` · ${usableRemNow.length} Unit` : ''}</span>
               </div>
+              ${usableRemNow.length ? `
+                <div class="sb-rem-now-strip">
+                  ${usableRemNow.slice(0, 6).map((rm) => `
+                    <span class="sb-rem-now-chip ${rm.cadence === 'battle' ? 'is-once' : ''}">
+                      <button type="button" class="sb-rem-chip-chk" data-sb-p="${pi}" data-sb-rem-toggle="${esc(rm.id)}" title="Mark ${esc(rm.title)} as Used">☐</button>
+                      <button type="button" class="sb-rem-chip-lbl" data-sb-p="${pi}" data-sb-rem-inspect="${esc(rm.id)}" title="${esc(rm.text)}">
+                        ${rm.cadence === 'battle' ? '🌟' : '⚡'} <b>${esc(rm.unit)}</b>: ${esc(rm.title)}${rm.cadence === 'battle' ? ' <em>[1×]</em>' : ''}
+                      </button>
+                    </span>
+                  `).join('')}
+                </div>
+                ${inspectedRem ? `
+                  <div class="sb-rem-inspect-card">
+                    <div class="sb-rem-insp-top">
+                      <strong>${inspectedRem.cadence === 'battle' ? '🌟' : '⚡'} ${esc(inspectedRem.unit)} — ${esc(inspectedRem.title)}</strong>
+                      <div style="display:flex;gap:4px;">
+                        <button type="button" class="btn btn-xs btn-primary" data-sb-p="${pi}" data-sb-rem-toggle="${esc(inspectedRem.id)}">${inspectedRem.used ? '↺ Uncheck' : '✓ Mark Used'}</button>
+                        <button type="button" class="btn btn-xs" data-sb-p="${pi}" data-sb-rem-inspect="${esc(inspectedRem.id)}">✕</button>
+                      </div>
+                    </div>
+                    <div class="sb-rem-insp-txt">${esc(inspectedRem.text)}</div>
+                  </div>
+                ` : ''}
+              ` : ''}
               ${phaseActions.length ? `
                 <div class="sb-phase-actions-list">
                   ${phaseActions.map((a) => `<span class="sb-phase-act-item">${a.icon} ${esc(a.label)}</span>`).join('')}
@@ -4179,6 +4479,41 @@
                       </div>
                     `;
                   }).join('')}
+                </div>
+              </details>
+            ` : ''}
+
+            ${unitReminders.length ? `
+              <details class="sb-det-strats-drawer sb-rem-drawer" data-sb-rem-drawer="${pi}" ${this._openRemDrawers.has(pi) ? 'open' : ''}>
+                <summary>
+                  <span>📋 Roster Abilities &amp; Once-Per-Battle (${unitReminders.filter((r) => !r.used).length}/${unitReminders.length} Ready${onceBattleRems.length ? ` · <em class="sb-det-now-cnt">${onceBattleRems.filter((r) => !r.used).length}/${onceBattleRems.length} 1× Battle</em>` : ''})</span>
+                  <span class="w40k-drawer-meta">Tap to check off Used ✓ ▾</span>
+                </summary>
+                <div class="sb-rem-drawer-body">
+                  <div class="sb-rem-drawer-bar">
+                    <span style="font-size:11px;color:var(--muted);">Per-turn abilities auto-reset at your next Command Phase · Once-Per-Battle stays ticked all game.</span>
+                    <button type="button" class="btn btn-xs" data-sb-rem-reset-turn="${pi}">↺ Reset Turn Ticks</button>
+                  </div>
+                  <div class="sb-rem-list">
+                    ${unitReminders.map((rm) => {
+                      const usableNow = isReminderUsableInPhase(rm, curPhase.id, isActive);
+                      return `
+                        <div class="sb-rem-row ${rm.used ? 'is-used' : ''} ${rm.cadence === 'battle' ? 'is-once' : ''} ${usableNow ? 'is-usable-now' : ''}">
+                          <button type="button" class="sb-rem-chk-btn ${rm.used ? 'checked' : ''}" data-sb-p="${pi}" data-sb-rem-toggle="${esc(rm.id)}" aria-pressed="${rm.used ? 'true' : 'false'}">
+                            ${rm.used ? '✓ Used' : '☐ Ready'}
+                          </button>
+                          <div class="sb-rem-info">
+                            <div class="sb-rem-title">
+                              <strong>${esc(rm.unit)}</strong> <span>${esc(rm.title)}</span>
+                              ${rm.cadence === 'battle' ? '<span class="sb-rem-badge-once">1× BATTLE</span>' : `<span class="sb-rem-badge-ph">${esc(rm.phases.join('/').toUpperCase())}</span>`}
+                              ${usableNow ? '<span class="sb-now-dot">NOW</span>' : ''}
+                            </div>
+                            <div class="sb-rem-desc">${esc(rm.text)}</div>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
                 </div>
               </details>
             ` : ''}
@@ -4841,6 +5176,8 @@
     QUICK_STRATS,
     isStratUsableInPhase,
     getPhaseActionsForPlayer,
+    extractArmyPhaseReminders,
+    isReminderUsableInPhase,
     CLOCK_PRESETS,
     TOURNAMENT_FORMATS,
     getPlayerClockDisplay,

@@ -3196,6 +3196,9 @@
       this.stratPhase = 'all';
       this.stratTurn = 'all';
       this.stratSearch = '';
+      this.teamPairOpen = false;
+      this.teamPairState = this._loadTeamPairState();
+      this._teamItemCache = new Map();
 
       this.armies = this._loadArmies();
       this.activeArmyId = this.armies[0].id;
@@ -3788,7 +3791,21 @@
           } else {
             this.briefingOpen = !this.briefingOpen;
           }
-          if (this.briefingOpen) { this.auditOpen = false; this.matchupOpen = false; this.gtDiffOpen = false; }
+          if (this.briefingOpen) { this.auditOpen = false; this.matchupOpen = false; this.gtDiffOpen = false; this.teamPairOpen = false; }
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnBfTeamPair')) {
+          if (this.subTab !== 'roster') {
+            this.subTab = 'roster';
+            this.teamPairOpen = true;
+          } else {
+            this.teamPairOpen = !this.teamPairOpen;
+          }
+          if (this.teamPairOpen) {
+            this.auditOpen = false; this.briefingOpen = false; this.matchupOpen = false; this.gtDiffOpen = false;
+            this._ensureTeamPairSlots();
+          }
           this.render();
           return;
         }
@@ -3799,7 +3816,75 @@
           else if (which === 'briefing') this.briefingOpen = false;
           else if (which === 'matchup') this.matchupOpen = false;
           else if (which === 'gtdiff') this.gtDiffOpen = false;
+          else if (which === 'teampair') this.teamPairOpen = false;
           this.render();
+          return;
+        }
+        const tpSizeBtn = e.target.closest('[data-tp-size]');
+        if (tpSizeBtn) {
+          const sz = parseInt(tpSizeBtn.dataset.tpSize, 10) === 8 ? 8 : 5;
+          if (this.teamPairState.size !== sz) {
+            this.teamPairState.size = sz;
+            this.teamPairState.locked = [];
+            this._ensureTeamPairSlots(true);
+            this._saveTeamPairState();
+            this.render();
+          }
+          return;
+        }
+        if (e.target.closest('#btnTpAutoFill')) {
+          this.teamPairState.locked = [];
+          this.teamPairState.overrides = {};
+          this.teamPairState.mySlots = [];
+          this.teamPairState.oppSlots = [];
+          this._ensureTeamPairSlots(true);
+          this._saveTeamPairState();
+          this.render();
+          this.onToast(`🤝 Auto-filled ${this.teamPairState.size}v${this.teamPairState.size} WTC Team Pairings from Battle Forge + Top GT Lists!`);
+          return;
+        }
+        if (e.target.closest('#btnTpResetLocks')) {
+          this.teamPairState.locked = [];
+          this.teamPairState.overrides = {};
+          this._saveTeamPairState();
+          this.render();
+          this.onToast('↺ Cleared locked tables & manual score overrides.');
+          return;
+        }
+        const tpAdjBtn = e.target.closest('[data-tp-adj]');
+        if (tpAdjBtn) {
+          const r = parseInt(tpAdjBtn.dataset.tpR, 10);
+          const c = parseInt(tpAdjBtn.dataset.tpC, 10);
+          const delta = parseInt(tpAdjBtn.dataset.tpAdj, 10) || 0;
+          const baseVal = parseInt(tpAdjBtn.dataset.tpBase, 10);
+          const key = `${r}-${c}`;
+          const cur = this.teamPairState.overrides[key] != null ? Number(this.teamPairState.overrides[key]) : (Number.isFinite(baseVal) ? baseVal : 10);
+          this.teamPairState.overrides[key] = Math.max(0, Math.min(20, cur + delta));
+          this._saveTeamPairState();
+          this.render();
+          return;
+        }
+        const tpLockBtn = e.target.closest('[data-tp-lock]');
+        if (tpLockBtn) {
+          const r = parseInt(tpLockBtn.dataset.tpR, 10);
+          const c = parseInt(tpLockBtn.dataset.tpC, 10);
+          const idx = (this.teamPairState.locked || []).findIndex((p) => p.myIdx === r && p.oppIdx === c);
+          if (idx >= 0) {
+            this.teamPairState.locked.splice(idx, 1);
+          } else {
+            this.teamPairState.locked = (this.teamPairState.locked || []).filter((p) => p.myIdx !== r && p.oppIdx !== c);
+            this.teamPairState.locked.push({ myIdx: r, oppIdx: c });
+          }
+          this._saveTeamPairState();
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnTpCopyMd')) {
+          const ctx = this._computeTeamPairingModel();
+          const md = formatTeamPairingMarkdown(ctx.mySpecs, ctx.oppSpecs, ctx.scores, ctx.solved, this.teamPairState.locked || []);
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(md).then(() => this.onToast('📋 Copied WTC Team Pairing Matrix & Optimal Tables to clipboard!')).catch(() => {});
+          }
           return;
         }
         if (e.target.closest('#btnBfPrintBriefing')) {
@@ -3886,7 +3971,7 @@
           } else {
             this.matchupOpen = !this.matchupOpen;
           }
-          if (this.matchupOpen) { this.auditOpen = false; this.briefingOpen = false; this.gtDiffOpen = false; }
+          if (this.matchupOpen) { this.auditOpen = false; this.briefingOpen = false; this.gtDiffOpen = false; this.teamPairOpen = false; }
           this.render();
           return;
         }
@@ -3897,7 +3982,7 @@
           } else {
             this.gtDiffOpen = !this.gtDiffOpen;
           }
-          if (this.gtDiffOpen) { this.auditOpen = false; this.briefingOpen = false; this.matchupOpen = false; }
+          if (this.gtDiffOpen) { this.auditOpen = false; this.briefingOpen = false; this.matchupOpen = false; this.teamPairOpen = false; }
           this.render();
           return;
         }
@@ -4374,6 +4459,23 @@
         }
         if (e.target.id === 'selBfGtDiffList') {
           this.gtDiffListId = e.target.value;
+          this.render();
+          return;
+        }
+        if (e.target.dataset && e.target.dataset.tpSlotSide) {
+          const side = e.target.dataset.tpSlotSide;
+          const idx = parseInt(e.target.dataset.tpSlotIdx, 10);
+          if (Number.isInteger(idx) && idx >= 0) {
+            if (side === 'my') this.teamPairState.mySlots[idx] = e.target.value;
+            else this.teamPairState.oppSlots[idx] = e.target.value;
+            this._saveTeamPairState();
+            this.render();
+          }
+          return;
+        }
+        if (e.target.id === 'selTpOppDefender') {
+          this.teamPairState.focusOppIdx = parseInt(e.target.value, 10) || 0;
+          this._saveTeamPairState();
           this.render();
           return;
         }
@@ -6996,6 +7098,7 @@
                   ${this.briefingOpen ? this._renderOpponentBriefingHTML(army, validation) : ''}
                   ${this.matchupOpen ? this._renderMatchupMatrixHTML(army) : ''}
                   ${this.gtDiffOpen ? this._renderGtDiffHTML(army, validation) : ''}
+                  ${this.teamPairOpen ? this._renderTeamPairingHTML() : ''}
                   <div class="bf-roster-scroll">
                     ${this._renderRosterPaneHTML(army, validation)}
                   </div>
@@ -7020,6 +7123,7 @@
                 <button type="button" id="btnBfExportList" class="btn btn-sm" title="Quick-copy official Warhammer 40K App formatted text list">📋 Copy List</button>
                 <button type="button" id="btnBfAuditArmy" class="btn btn-sm ${this.auditOpen ? 'btn-primary' : ''}" title="Run a Whole-Army Lethality, Anti-Tank vs Anti-Horde, OC/Wounds, Reserves &amp; Smart ThriftHammer Upgrade Audit">📊 Audit Army</button>
                 <button type="button" id="btnBfMatchup" class="btn btn-sm ${this.matchupOpen ? 'btn-primary' : ''}" title="Pit your army against another saved army or any of the 226 GT Lists in a Unit-vs-Unit Matchup Heatmap">⚔️ Matchup Heatmap</button>
+                <button type="button" id="btnBfTeamPair" class="btn btn-sm ${this.teamPairOpen ? 'btn-primary' : ''}" title="WTC 5-Player &amp; 8-Player Team Event Pairing Matrix with Exact Optimal Assignment &amp; Defender/Attacker Advisor">🤝 Team Pairings</button>
                 <button type="button" id="btnBfGtDiff" class="btn btn-sm ${this.gtDiffOpen ? 'btn-primary' : ''}" title="Compare your roster side-by-side against any of the 226 Top-Finish GT Lists (Shared Core, Tech Picks &amp; Cost Gap)">🏆 vs GT List</button>
                 <button type="button" id="btnBfBriefing" class="btn btn-sm ${this.briefingOpen ? 'btn-primary' : ''}" title="Generate a Pre-Game Opponent Briefing &amp; Gotcha Card (Fights First, Lone Op, Infiltrators, Scouts, Overwatch &amp; Threat Ranges)">🤝 Briefing</button>
                 <button type="button" id="btnBfCrusadeToggle" class="btn btn-sm ${army.crusadeMode ? 'btn-primary' : ''}" title="Toggle Narrative Crusade Campaign Tracking (XP, Rank, Battle Honours, Battle Scars, Supply Limit &amp; Requisition Points)">📖 Crusade</button>
@@ -7174,6 +7278,502 @@
       }
       backdrop.classList.add('open');
     }
+
+    _loadTeamPairState() {
+      const def = { size: 5, mySlots: [], oppSlots: [], overrides: {}, locked: [], focusOppIdx: 0 };
+      try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+          const raw = window.localStorage.getItem('w40k_11th_team_pairing_v1');
+          if (raw) {
+            const p = JSON.parse(raw);
+            if (p && typeof p === 'object') {
+              return {
+                size: p.size === 8 ? 8 : 5,
+                mySlots: Array.isArray(p.mySlots) ? p.mySlots : [],
+                oppSlots: Array.isArray(p.oppSlots) ? p.oppSlots : [],
+                overrides: (p.overrides && typeof p.overrides === 'object') ? p.overrides : {},
+                locked: Array.isArray(p.locked) ? p.locked : [],
+                focusOppIdx: Math.max(0, Number(p.focusOppIdx) || 0)
+              };
+            }
+          }
+        }
+      } catch { /* ignore */ }
+      return def;
+    }
+
+    _saveTeamPairState() {
+      try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+          window.localStorage.setItem('w40k_11th_team_pairing_v1', JSON.stringify(this.teamPairState));
+        }
+      } catch { /* ignore */ }
+    }
+
+    _getTeamGtLists() {
+      const ML = typeof window !== 'undefined' ? window.W40K_META_LISTS : null;
+      const raw = ML ? (Array.isArray(ML) ? ML : (Array.isArray(ML.LISTS) ? ML.LISTS : (ML.LISTS && typeof ML.LISTS === 'object' ? Object.entries(ML.LISTS).map(([id, obj]) => ({ id, ...obj })) : []))) : [];
+      return raw.filter((l) => l && l.id && l.faction && l.text);
+    }
+
+    _ensureTeamPairSlots(forceResize) {
+      const sz = this.teamPairState.size === 8 ? 8 : 5;
+      const gts = this._getTeamGtLists();
+      const saved = (this.armies || []).filter((a) => a && a.id && a.entries && a.entries.length);
+      const facs = this._getAllFactions();
+
+      // Build distinct-faction GT pool for realistic WTC teams (no duplicate factions per team!)
+      const pickDistinctGts = (startIdx) => {
+        const seen = new Set();
+        const picks = [];
+        for (let i = startIdx; i < gts.length + startIdx && picks.length < 16; i++) {
+          const g = gts[i % gts.length];
+          if (!g || seen.has(g.faction)) continue;
+          seen.add(g.faction);
+          picks.push(`gt::${g.id}`);
+        }
+        return picks;
+      };
+      const gtPoolA = pickDistinctGts(0);
+      const gtPoolB = pickDistinctGts(Math.min(8, Math.max(1, Math.floor(gts.length / 3))));
+
+      if (forceResize || !this.teamPairState.mySlots.length) {
+        const cur = this.teamPairState.mySlots.slice(0, sz);
+        const usedFacs = new Set();
+        for (const k of cur) {
+          const sp = this._resolveTeamSlotMeta(k);
+          if (sp) usedFacs.add(sp.faction);
+        }
+        for (const a of saved) {
+          if (cur.length >= sz) break;
+          if (!usedFacs.has(a.faction)) {
+            cur.push(`saved::${a.id}`);
+            usedFacs.add(a.faction);
+          }
+        }
+        for (const gk of gtPoolA) {
+          if (cur.length >= sz) break;
+          const sp = this._resolveTeamSlotMeta(gk);
+          if (sp && !usedFacs.has(sp.faction)) {
+            cur.push(gk);
+            usedFacs.add(sp.faction);
+          }
+        }
+        for (const f of facs) {
+          if (cur.length >= sz) break;
+          if (!usedFacs.has(f)) { cur.push(`fac::${f}`); usedFacs.add(f); }
+        }
+        this.teamPairState.mySlots = cur.slice(0, sz);
+      }
+
+      if (forceResize || !this.teamPairState.oppSlots.length) {
+        const cur = this.teamPairState.oppSlots.slice(0, sz);
+        const usedFacs = new Set();
+        for (const k of cur) {
+          const sp = this._resolveTeamSlotMeta(k);
+          if (sp) usedFacs.add(sp.faction);
+        }
+        for (const gk of gtPoolB) {
+          if (cur.length >= sz) break;
+          const sp = this._resolveTeamSlotMeta(gk);
+          if (sp && !usedFacs.has(sp.faction)) {
+            cur.push(gk);
+            usedFacs.add(sp.faction);
+          }
+        }
+        for (const f of facs) {
+          if (cur.length >= sz) break;
+          if (!usedFacs.has(f)) { cur.push(`fac::${f}`); usedFacs.add(f); }
+        }
+        this.teamPairState.oppSlots = cur.slice(0, sz);
+      }
+      this.teamPairState.mySlots = this.teamPairState.mySlots.slice(0, sz);
+      this.teamPairState.oppSlots = this.teamPairState.oppSlots.slice(0, sz);
+      if (this.teamPairState.focusOppIdx >= sz) this.teamPairState.focusOppIdx = 0;
+    }
+
+    _resolveTeamSlotMeta(key) {
+      const s = String(key || '');
+      if (s.startsWith('saved::')) {
+        const id = s.slice(7);
+        const a = (this.armies || []).find((x) => x.id === id);
+        if (a) {
+          const dets = getSelectedDetachments(a, this.CODEX);
+          return { key: s, label: a.name || a.faction, faction: a.faction, detachment: dets.map((d) => d.name).join(' + '), source: 'saved', army: a };
+        }
+      }
+      if (s.startsWith('gt::')) {
+        const id = s.slice(4);
+        const gt = this._getTeamGtLists().find((x) => x.id === id);
+        if (gt) {
+          return { key: s, label: `${gt.faction} (${gt.detachment || gt.player || 'GT'})`, faction: gt.faction, detachment: gt.detachment || '', source: 'gt', gt };
+        }
+      }
+      if (s.startsWith('fac::')) {
+        const f = s.slice(5);
+        return { key: s, label: f, faction: f, detachment: 'Meta Archetype', source: 'fac' };
+      }
+      return { key: s || 'fac::Space Marines', label: 'Space Marines', faction: 'Space Marines', detachment: 'Gladius Task Force', source: 'fac' };
+    }
+
+    _getTeamSlotCombatItems(meta) {
+      if (!meta) return [];
+      const cacheKey = meta.source === 'saved' && meta.army
+        ? `saved::${meta.army.id}::${(meta.army.entries || []).length}`
+        : meta.key;
+      if (this._teamItemCache.has(cacheKey)) return this._teamItemCache.get(cacheKey);
+      let items = [];
+      if (meta.source === 'saved' && meta.army) {
+        items = this._buildConfiguredCombatItems(meta.army).slice(0, 6);
+      } else if (meta.source === 'gt' && meta.gt && meta.gt.text) {
+        const parsed = parseArmyFromText(meta.gt.text, this.getCatalog() || [], this.CODEX, { faction: meta.gt.faction, detachmentHint: meta.gt.detachment });
+        const ar = parsed && ((parsed.armies && parsed.armies[0]) || parsed.army);
+        if (ar && ar.entries && ar.entries.length) {
+          items = this._buildConfiguredCombatItems(ar).slice(0, 6);
+        }
+      } else {
+        // Synthesize compact flagship archetype from faction catalog
+        const facUnits = (this.getCatalog() || []).filter((u) => u.faction === meta.faction && !u.isLegends && Number(u.pts) > 50 && Number(u.pts) <= 450);
+        items = facUnits.slice(0, 4).map((u) => ({ unit: u, pts: Number(u.pts) || 150, options: {} }));
+      }
+      this._teamItemCache.set(cacheKey, items);
+      return items;
+    }
+
+    _computeTeamPairingModel() {
+      this._ensureTeamPairSlots();
+      const sz = this.teamPairState.size === 8 ? 8 : 5;
+      const mySpecs = this.teamPairState.mySlots.slice(0, sz).map((k) => {
+        const m = this._resolveTeamSlotMeta(k);
+        return { ...m, items: this._getTeamSlotCombatItems(m) };
+      });
+      const oppSpecs = this.teamPairState.oppSlots.slice(0, sz).map((k) => {
+        const m = this._resolveTeamSlotMeta(k);
+        return { ...m, items: this._getTeamSlotCombatItems(m) };
+      });
+      const ENG = typeof window !== 'undefined' ? window.W40K_ENGINE : null;
+      const META = typeof window !== 'undefined' ? window.W40K_META_STATS : null;
+      const baseScores = [];
+      const scores = [];
+      for (let r = 0; r < sz; r++) {
+        const bRow = [];
+        const sRow = [];
+        for (let c = 0; c < sz; c++) {
+          const est = estimateWtcMatchupScore(mySpecs[r], oppSpecs[c], { engine: ENG, metaStats: META });
+          bRow.push(est);
+          const ovKey = `${r}-${c}`;
+          const ov = this.teamPairState.overrides && this.teamPairState.overrides[ovKey];
+          sRow.push(ov != null ? Math.max(0, Math.min(20, Math.round(Number(ov)))) : est);
+        }
+        baseScores.push(bRow);
+        scores.push(sRow);
+      }
+      const locked = (this.teamPairState.locked || []).filter((p) => p.myIdx >= 0 && p.myIdx < sz && p.oppIdx >= 0 && p.oppIdx < sz);
+      const solved = solveTeamPairingMatrix(scores, locked);
+      return { sz, mySpecs, oppSpecs, baseScores, scores, locked, solved };
+    }
+
+    _renderTeamPairingHTML() {
+      const ctx = this._computeTeamPairingModel();
+      const { sz, mySpecs, oppSpecs, baseScores, scores, locked, solved } = ctx;
+      const optSet = new Set(solved.optimalPairs.map((p) => `${p.myIdx}-${p.oppIdx}`));
+      const lockSet = new Set(locked.map((p) => `${p.myIdx}-${p.oppIdx}`));
+      const saved = (this.armies || []).filter((a) => a && a.id && a.entries && a.entries.length);
+      const gts = this._getTeamGtLists().slice(0, 60);
+      const facs = this._getAllFactions();
+      const renderSlotOpts = (selectedKey) => `
+        ${saved.length ? `<optgroup label="🛡️ Saved Battle Forge Armies">${saved.map((a) => `<option value="saved::${esc(a.id)}" ${selectedKey === `saved::${a.id}` ? 'selected' : ''}>${esc(a.name)} (${esc(a.faction)})</option>`).join('')}</optgroup>` : ''}
+        ${gts.length ? `<optgroup label="🏆 Top-Finish GT Lists (${gts.length})">${gts.map((g) => `<option value="gt::${esc(g.id)}" ${selectedKey === `gt::${g.id}` ? 'selected' : ''}>${g.ranking ? `#${g.ranking} ` : ''}${esc(g.faction)} — ${esc(g.detachment || 'GT')} (${esc(g.player || 'GT')})</option>`).join('')}</optgroup>` : ''}
+        <optgroup label="⚔️ 29 Faction Archetypes">${facs.map((f) => `<option value="fac::${esc(f)}" ${selectedKey === `fac::${f}` ? 'selected' : ''}>${esc(f)} (Archetype)</option>`).join('')}</optgroup>
+      `;
+      const focusOpp = Math.max(0, Math.min(sz - 1, this.teamPairState.focusOppIdx || 0));
+      const bestDef = solved.bestDefender;
+      const atkPicks = (solved.attackerPicksByOpp && solved.attackerPicksByOpp[focusOpp]) || [];
+      const wtcCls = (v) => (v >= 14 ? 'tp-crush' : (v >= 12 ? 'tp-fav' : (v >= 9 ? 'tp-even' : (v >= 6 ? 'tp-tough' : 'tp-avoid'))));
+      const truncSub = (s, max) => {
+        const str = String(s || '').trim();
+        return str.length > max ? `${str.slice(0, max - 1).trimEnd()}…` : str;
+      };
+      const shortLbl = (sp) => truncSub(sp.faction || sp.label || 'Army', 14);
+
+      return `
+        <div class="bf-audit-panel bf-teampair-panel">
+          <div class="bf-audit-head">
+            <div>
+              <strong>🤝 WTC Team Event Pairing Matrix (${sz}v${sz} · Exact Optimal Assignment)</strong>
+              <span class="bf-audit-sub">Auto-scored on the WTC 0–20 scale from live combat efficiency &amp; GT meta win-rates. Adjust any cell (−/+) from scrims or 🔒 Lock tables to re-optimize!</span>
+            </div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="preset-pill ${sz === 5 ? 'active-pill' : ''}" data-tp-size="5">5v5 (100)</button>
+              <button type="button" class="preset-pill ${sz === 8 ? 'active-pill' : ''}" data-tp-size="8">8v8 WTC (160)</button>
+              <button type="button" id="btnTpAutoFill" class="btn btn-xs btn-primary">⚡ Auto-Fill</button>
+              <button type="button" id="btnTpResetLocks" class="btn btn-xs">↺ Reset</button>
+              <button type="button" id="btnTpCopyMd" class="btn btn-xs">📋 Copy</button>
+              <button type="button" class="btn btn-xs" data-bf-close-panel="teampair">✕ Close</button>
+            </div>
+          </div>
+
+          <div class="bf-audit-kpis">
+            <div class="ff-kpi">
+              <span class="ff-kpi-lbl">Optimal Expected Team Score</span>
+              <strong class="ff-kpi-val" style="color:${solved.totalScore >= solved.winThreshold ? 'var(--success)' : (solved.totalScore >= solved.drawThreshold ? 'var(--primary)' : 'var(--danger)')};">${solved.totalScore} <small>/ ${solved.maxScore} WTC</small></strong>
+              <span class="ff-kpi-sub">${esc(solved.verdict)} (Win ≥ ${solved.winThreshold})</span>
+            </div>
+            <div class="ff-kpi">
+              <span class="ff-kpi-lbl">🛡️ Best Round-1 Defender</span>
+              ${bestDef ? `<strong class="ff-kpi-val" style="font-size:14.5px;color:var(--info);">P${bestDef.myIdx + 1}: ${esc(mySpecs[bestDef.myIdx].faction)}</strong><span class="ff-kpi-sub">Floor ${bestDef.floor2.toFixed(1)} · ${bestDef.avoids} avoid${bestDef.avoids === 1 ? '' : 's'} · Avg ${bestDef.avg.toFixed(1)}</span>` : `<strong class="ff-kpi-val">All Locked</strong><span class="ff-kpi-sub">${locked.length}/${sz} tables paired</span>`}
+            </div>
+            <div class="ff-kpi">
+              <span class="ff-kpi-lbl">⚔️ Top Attackers vs Enemy Defender</span>
+              <div style="margin:2px 0;">
+                <select id="selTpOppDefender" class="ff-select" style="font-size:11px;padding:2px 6px;width:100%;" aria-label="Select Opponent Defender">
+                  ${oppSpecs.map((op, oi) => `<option value="${oi}" ${oi === focusOpp ? 'selected' : ''}>vs E${oi + 1}: ${esc(op.faction)}</option>`).join('')}
+                </select>
+              </div>
+              <span class="ff-kpi-sub">${atkPicks.length ? atkPicks.slice(0, 2).map((a) => `P${a.myIdx + 1} ${esc(shortLbl(mySpecs[a.myIdx]))} (${a.score})`).join(' · ') : 'Table already locked'}</span>
+            </div>
+            <div class="ff-kpi">
+              <span class="ff-kpi-lbl">Locked Tables / Progress</span>
+              <strong class="ff-kpi-val">${locked.length} <small>/ ${sz} Locked</small></strong>
+              <span class="ff-kpi-sub">★ Gold cells = globally optimal tables</span>
+            </div>
+          </div>
+
+          <details class="w40k-drawer" style="margin:6px 0;">
+            <summary><span>📝 Configure ${sz}v${sz} Team Lineups (My Team vs Opponent Team)</span><span class="w40k-drawer-meta">Pick saved armies or GT lists ▾</span></summary>
+            <div class="tp-lineup-grid">
+              <div>
+                <div class="sb-mini-lbl" style="margin-bottom:4px;">🔵 YOUR TEAM (${sz} Players)</div>
+                ${mySpecs.map((sp, i) => `
+                  <label class="tp-slot-row">
+                    <span>P${i + 1}</span>
+                    <select class="ff-select" data-tp-slot-side="my" data-tp-slot-idx="${i}" aria-label="My Team Player ${i + 1}">
+                      ${renderSlotOpts(sp.key)}
+                    </select>
+                  </label>
+                `).join('')}
+              </div>
+              <div>
+                <div class="sb-mini-lbl" style="margin-bottom:4px;">🔴 OPPONENT TEAM (${sz} Players)</div>
+                ${oppSpecs.map((sp, i) => `
+                  <label class="tp-slot-row">
+                    <span>E${i + 1}</span>
+                    <select class="ff-select" data-tp-slot-side="opp" data-tp-slot-idx="${i}" aria-label="Opponent Player ${i + 1}">
+                      ${renderSlotOpts(sp.key)}
+                    </select>
+                  </label>
+                `).join('')}
+              </div>
+            </div>
+          </details>
+
+          <div class="bf-hm-mob-hint">← Swipe grid sideways · ★ Optimal Table · Tap −/+ to adjust scrim score · 🔒 to lock table →</div>
+          <div class="bench-table-wrap bf-hm-scroll-wrap">
+            <table class="bench-table tp-matrix-table">
+              <thead>
+                <tr>
+                  <th>Your Team ↓ vs Enemy →</th>
+                  ${oppSpecs.map((op, c) => `<th>E${c + 1} ${esc(shortLbl(op))}<div class="bench-sub">${esc(truncSub(op.detachment, 14))}</div></th>`).join('')}
+                  <th>Avg</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${mySpecs.map((mp, r) => {
+                  const rowAvg = scores[r].reduce((a, b) => a + b, 0) / sz;
+                  return `
+                    <tr>
+                      <td><strong>P${r + 1} ${esc(shortLbl(mp))}</strong><div class="bench-sub">${esc(truncSub(mp.detachment, 16))}</div></td>
+                      ${oppSpecs.map((op, c) => {
+                        const val = scores[r][c];
+                        const key = `${r}-${c}`;
+                        const isOpt = optSet.has(key);
+                        const isLocked = lockSet.has(key);
+                        const isOv = this.teamPairState.overrides && this.teamPairState.overrides[key] != null;
+                        return `
+                          <td class="tp-cell ${wtcCls(val)} ${isOpt ? 'is-opt' : ''} ${isLocked ? 'is-locked' : ''}">
+                            <div class="tp-cell-top">
+                              <span class="tp-score">${val}${isOv ? '*' : ''}${isOpt ? ' ★' : ''}</span>
+                              <button type="button" class="tp-mini-btn" data-tp-lock="1" data-tp-r="${r}" data-tp-c="${c}" title="${isLocked ? 'Unlock table' : 'Lock this pairing as a confirmed table'}">${isLocked ? '🔒' : '○'}</button>
+                            </div>
+                            <div class="tp-cell-adj">
+                              <button type="button" class="tp-mini-btn" data-tp-adj="-1" data-tp-r="${r}" data-tp-c="${c}" data-tp-base="${baseScores[r][c]}" aria-label="Decrease score">−</button>
+                              <button type="button" class="tp-mini-btn" data-tp-adj="1" data-tp-r="${r}" data-tp-c="${c}" data-tp-base="${baseScores[r][c]}" aria-label="Increase score">+</button>
+                            </div>
+                          </td>
+                        `;
+                      }).join('')}
+                      <td class="mono"><strong>${rowAvg.toFixed(1)}</strong></td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="tp-opt-strip">
+            <span class="sb-mini-lbl">🏆 Optimal ${sz}-Table Pairing Plan:</span>
+            <div class="tp-opt-pills">
+              ${solved.optimalPairs.map((p, i) => `
+                <span class="tp-opt-pill ${wtcCls(p.score)}">
+                  T${i + 1}: <b>P${p.myIdx + 1} ${esc(shortLbl(mySpecs[p.myIdx]))}</b> vs E${p.oppIdx + 1} ${esc(shortLbl(oppSpecs[p.oppIdx]))} · <strong>${p.score}</strong>${lockSet.has(`${p.myIdx}-${p.oppIdx}`) ? ' 🔒' : ''}
+                </span>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+  }
+
+  /**
+   * Pure WTC 0–20 Matchup Estimator combining Battle Forge combat lethality efficiency + GT Meta Win-Rates.
+   */
+  function estimateWtcMatchupScore(mySpec, oppSpec, opts) {
+    const o = opts || {};
+    const ENG = o.engine || (typeof window !== 'undefined' ? window.W40K_ENGINE : null);
+    const META = o.metaStats || (typeof window !== 'undefined' ? window.W40K_META_STATS : null);
+    let score = 10.0;
+
+    // 1. Live GT Meta Win-Rate baseline signal
+    const getWr = (fac) => {
+      if (!META || !Array.isArray(META.FACTIONS)) return 50;
+      const row = META.FACTIONS.find((x) => x && x.faction === fac);
+      return row && Number.isFinite(Number(row.winRate)) ? Number(row.winRate) : 50;
+    };
+    const wrDiff = getWr(mySpec && mySpec.faction) - getWr(oppSpec && oppSpec.faction);
+    score += Math.max(-3.0, Math.min(3.0, wrDiff * 0.25));
+
+    // 2. Real Combat Matchup Lethality Efficiency (both directions: My->Opp vs Opp->My)
+    const myItems = Array.isArray(mySpec && mySpec.items) ? mySpec.items : [];
+    const oppItems = Array.isArray(oppSpec && oppSpec.items) ? oppSpec.items : [];
+    if (ENG && ENG.computeArmyMatchupMatrix && myItems.length && oppItems.length) {
+      const mFwd = ENG.computeArmyMatchupMatrix(myItems, oppItems, 'both');
+      const mRev = ENG.computeArmyMatchupMatrix(oppItems, myItems, 'both');
+      const avgEff = (mat) => {
+        if (!mat || !Array.isArray(mat.cells) || !mat.cells.length) return 0.5;
+        let sum = 0, cnt = 0;
+        for (const row of mat.cells) {
+          let best = 0;
+          for (const cell of row) best = Math.max(best, Number(cell && cell.efficiency) || 0);
+          sum += best;
+          cnt++;
+        }
+        return cnt > 0 ? sum / cnt : 0.5;
+      };
+      const effDiff = avgEff(mFwd) - avgEff(mRev);
+      score += Math.max(-5.5, Math.min(5.5, effDiff * 6.0));
+    }
+
+    // Exact mirror matchup defaults right around 10
+    if (mySpec && oppSpec && mySpec.key && mySpec.key === oppSpec.key) score = 10;
+    return Math.max(0, Math.min(20, Math.round(score)));
+  }
+
+  /**
+   * Exact Globally Optimal Team Pairing Solver (Bitmask DP for N <= 8) + Round-1 Defender & Attacker Recommender.
+   */
+  function solveTeamPairingMatrix(scores, lockedPairs) {
+    const n = Array.isArray(scores) ? scores.length : 0;
+    if (!n) return { totalScore: 0, maxScore: 0, winThreshold: 0, drawThreshold: 0, verdict: 'Empty', optimalPairs: [], bestDefender: null, attackerPicksByOpp: {} };
+    const locks = Array.isArray(lockedPairs) ? lockedPairs : [];
+    const usedR = new Set();
+    const usedC = new Set();
+    const fixed = [];
+    for (const lp of locks) {
+      if (lp && Number.isInteger(lp.myIdx) && Number.isInteger(lp.oppIdx) && lp.myIdx >= 0 && lp.myIdx < n && lp.oppIdx >= 0 && lp.oppIdx < n && !usedR.has(lp.myIdx) && !usedC.has(lp.oppIdx)) {
+        usedR.add(lp.myIdx);
+        usedC.add(lp.oppIdx);
+        fixed.push({ myIdx: lp.myIdx, oppIdx: lp.oppIdx, score: Number(scores[lp.myIdx][lp.oppIdx]) || 0 });
+      }
+    }
+    const freeRows = [];
+    const freeCols = [];
+    for (let i = 0; i < n; i++) {
+      if (!usedR.has(i)) freeRows.push(i);
+      if (!usedC.has(i)) freeCols.push(i);
+    }
+
+    const k = freeRows.length;
+    const assignedFree = [];
+    if (k > 0) {
+      const totalMasks = 1 << k;
+      const dp = new Float64Array(totalMasks).fill(-1e9);
+      const parentCol = new Int8Array(totalMasks).fill(-1);
+      dp[0] = 0;
+      for (let mask = 0; mask < totalMasks; mask++) {
+        if (dp[mask] < -1e8) continue;
+        // Count set bits = current freeRow index
+        let rowPos = 0;
+        let tmp = mask;
+        while (tmp) { rowPos += tmp & 1; tmp >>= 1; }
+        if (rowPos >= k) continue;
+        const r = freeRows[rowPos];
+        for (let ci = 0; ci < k; ci++) {
+          if (mask & (1 << ci)) continue;
+          const nextMask = mask | (1 << ci);
+          const cand = dp[mask] + (Number(scores[r][freeCols[ci]]) || 0);
+          if (cand > dp[nextMask]) {
+            dp[nextMask] = cand;
+            parentCol[nextMask] = ci;
+          }
+        }
+      }
+      // Reconstruct optimal assignment
+      let curMask = totalMasks - 1;
+      for (let rowPos = k - 1; rowPos >= 0; rowPos--) {
+        const ci = parentCol[curMask];
+        if (ci >= 0) {
+          const r = freeRows[rowPos];
+          const c = freeCols[ci];
+          assignedFree.unshift({ myIdx: r, oppIdx: c, score: Number(scores[r][c]) || 0 });
+          curMask ^= (1 << ci);
+        }
+      }
+    }
+
+    const optimalPairs = [...fixed, ...assignedFree].sort((a, b) => a.myIdx - b.myIdx);
+    const totalScore = optimalPairs.reduce((s, p) => s + p.score, 0);
+    const maxScore = n * 20;
+    const winThreshold = n === 8 ? 86 : Math.ceil(n * 10 + n);
+    const drawThreshold = n === 8 ? 75 : Math.floor(n * 10 - n);
+    const verdict = totalScore >= winThreshold ? 'Strong Team Win' : (totalScore >= drawThreshold ? 'Close Match / Draw Zone' : 'Uphill — Play Tight');
+
+    // Best Round-1 Defender among remaining unpaired friendly lists (highest worst-2 floor, fewest < 8 avoids)
+    let bestDefender = null;
+    if (freeRows.length && freeCols.length) {
+      const cands = freeRows.map((r) => {
+        const vals = freeCols.map((c) => Number(scores[r][c]) || 0).sort((a, b) => a - b);
+        const floor2 = vals.length >= 2 ? (vals[0] + vals[1]) / 2 : vals[0];
+        const avoids = vals.filter((v) => v < 8).length;
+        const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+        return { myIdx: r, floor2, avoids, avg, minScore: vals[0] };
+      });
+      cands.sort((a, b) => (a.avoids - b.avoids) || (b.floor2 - a.floor2) || (b.avg - a.avg));
+      bestDefender = cands[0];
+    }
+
+    // Best Attackers into each unpaired enemy Defender
+    const attackerPicksByOpp = {};
+    for (const c of freeCols) {
+      attackerPicksByOpp[c] = freeRows
+        .map((r) => ({ myIdx: r, score: Number(scores[r][c]) || 0 }))
+        .sort((a, b) => b.score - a.score);
+    }
+
+    return { totalScore, maxScore, winThreshold, drawThreshold, verdict, optimalPairs, bestDefender, attackerPicksByOpp };
+  }
+
+  function formatTeamPairingMarkdown(mySpecs, oppSpecs, scores, solved, locked) {
+    const n = mySpecs.length;
+    const lockSet = new Set((locked || []).map((p) => `${p.myIdx}-${p.oppIdx}`));
+    const lines = [
+      `## WTC ${n}v${n} Team Pairing Matrix — Optimal Total: ${solved.totalScore}/${solved.maxScore} (${solved.verdict})`,
+      solved.bestDefender ? `Recommended Defender: P${solved.bestDefender.myIdx + 1} ${mySpecs[solved.bestDefender.myIdx].faction} (Floor ${solved.bestDefender.floor2.toFixed(1)}, ${solved.bestDefender.avoids} avoids)` : '',
+      '',
+      '### Optimal Tables:',
+      ...solved.optimalPairs.map((p, i) => `- Table ${i + 1}: P${p.myIdx + 1} ${mySpecs[p.myIdx].faction} vs E${p.oppIdx + 1} ${oppSpecs[p.oppIdx].faction} → **${p.score}**${lockSet.has(`${p.myIdx}-${p.oppIdx}`) ? ' [LOCKED]' : ''}`)
+    ].filter((x) => x !== null && x !== undefined);
+    return lines.join('\n');
   }
 
   return {
@@ -7189,6 +7789,9 @@
     detectArmyErrataDrift,
     getUnitErrataEntry,
     compareArmyAgainstMetaList,
+    estimateWtcMatchupScore,
+    solveTeamPairingMatrix,
+    formatTeamPairingMarkdown,
     ALLIANCE_ORDER,
     FACTION_ALLIANCE,
     FACTION_ICON_SPRITE,

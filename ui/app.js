@@ -8627,7 +8627,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.4.2',
+      appVersion: '5.5.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -10628,20 +10628,33 @@
     state.scoreboard = new window.W40K_SCOREBOARD.ScoreboardController({
       container: document.getElementById('scoreboardRoot'),
       badgeEl: document.getElementById('scoreTabBadge'),
-      getActiveBattleForgeArmy: () => {
+      getBattleForgeArmies: () => {
+        if (!state.armyBuilder || !Array.isArray(state.armyBuilder.armies)) return [];
+        const activeId = state.armyBuilder.activeArmyId;
+        return state.armyBuilder.armies
+          .filter((a) => a && a.id)
+          .slice()
+          .sort((a, b) => (a.id === activeId ? -1 : (b.id === activeId ? 1 : 0)))
+          .map((a) => ({ id: a.id, name: a.name || 'My Army', faction: a.faction || 'Space Marines' }));
+      },
+      getActiveBattleForgeArmy: (armyId) => {
         if (!state.armyBuilder || typeof state.armyBuilder.getActiveArmy !== 'function') return null;
-        const army = state.armyBuilder.getActiveArmy();
+        const army = (armyId && Array.isArray(state.armyBuilder.armies))
+          ? (state.armyBuilder.armies.find((a) => a && a.id === armyId) || state.armyBuilder.getActiveArmy())
+          : state.armyBuilder.getActiveArmy();
         if (!army) return null;
         let detName = '';
         let forceDisposition = '';
         let detachmentStratagems = [];
-        if (window.W40K_ARMY_BUILDER && typeof window.W40K_ARMY_BUILDER.getSelectedDetachments === 'function') {
-          const dets = window.W40K_ARMY_BUILDER.getSelectedDetachments(army, CODEX) || [];
-          detName = dets.map((d) => d.name).join(' + ');
-          const firstWithFd = dets.find((d) => d && d.forceDisposition);
+        let selectedDets = [];
+        const AB = window.W40K_ARMY_BUILDER;
+        if (AB && typeof AB.getSelectedDetachments === 'function') {
+          selectedDets = AB.getSelectedDetachments(army, CODEX) || [];
+          detName = selectedDets.map((d) => d.name).join(' + ');
+          const firstWithFd = selectedDets.find((d) => d && d.forceDisposition);
           if (firstWithFd) forceDisposition = firstWithFd.forceDisposition;
           const seenS = new Set();
-          for (const d of dets) {
+          for (const d of selectedDets) {
             for (const st of (d.stratagems || [])) {
               const nm = String(st && st.name || '').trim();
               if (!nm || seenS.has(nm.toLowerCase())) continue;
@@ -10651,6 +10664,29 @@
           }
         }
         const entries = Array.isArray(army.entries) ? army.entries : [];
+        const catMap = new Map(state.catalog.map((u) => [u.id, u]));
+        const allEnh = selectedDets.flatMap((d) => d.enhancements || []);
+        const configuredUnits = entries.map((e) => {
+          const baseU = catMap.get(e.unitId);
+          if (!baseU) return null;
+          const cfg = (AB && AB.buildConfiguredUnitForEntry) ? AB.buildConfiguredUnitForEntry(e, baseU, CODEX).unit : baseU;
+          const enhObj = e.enhancementId ? allEnh.find((x) => x.id === e.enhancementId) : null;
+          return {
+            name: cfg.name,
+            models: e.models || cfg.models || 1,
+            abilities: cfg.abilities || [],
+            weapons: cfg.weapons || [],
+            enhancements: enhObj ? [enhObj] : []
+          };
+        }).filter(Boolean);
+        const unitReminders = (window.W40K_SCOREBOARD && window.W40K_SCOREBOARD.extractArmyPhaseReminders)
+          ? window.W40K_SCOREBOARD.extractArmyPhaseReminders({
+            faction: army.faction,
+            detachments: selectedDets,
+            units: configuredUnits,
+            codex: CODEX
+          })
+          : [];
         const paintedCount = entries.filter((e) => e.paintStatus === 'battle-ready').length;
         const hasPaintTracking = entries.some((e) => e.paintStatus && e.paintStatus !== 'unbuilt');
         const allBattleReady = entries.length > 0 ? (hasPaintTracking ? paintedCount === entries.length : true) : true;
@@ -10660,6 +10696,7 @@
           detachment: detName,
           forceDisposition,
           detachmentStratagems,
+          unitReminders,
           battleReadyPct: entries.length ? Math.round((paintedCount / entries.length) * 100) : 0,
           allBattleReady
         };

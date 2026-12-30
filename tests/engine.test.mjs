@@ -627,9 +627,9 @@ test('Complete 11th Edition Roster (~1,010 official units across 29 armies, 166 
     assert.ok(DATA.FACTION_META[f], `Missing FACTION_META entry for ${f}`);
   }
 
-  // Verify ALL 952 HD-2D PNG sprite files exist on disk with valid PNG signatures
+  // Verify ALL 1,162 HD-2D PNG sprite files exist on disk with valid PNG signatures
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 952, `Expected 952 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 1162, `Expected 1162 HD-2D model sprites in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const key of catalogKeys) {
     const m = MODELS.MODEL_CATALOG[key];
     const p = path.join(PROJECT_ROOT, m.sprite);
@@ -2697,17 +2697,17 @@ test('35. 457 Hand-Inked HD-2D Sprites (Sheets 34–52), Accurate Silhouette Rem
   const fullRoster = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
   const byNm = (nm) => fullRoster.find((u) => u.name.toLowerCase() === nm.toLowerCase());
 
-  // 1. All 952 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=3.4.0
+  // 1. All 1,162 sprites exist 1-to-1 on disk, zero MD5 duplicates, and cache-busted sprite URLs include v=3.5.0
   const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
   const pngFiles = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
-  assert.equal(pngFiles.length, 952, `Expected 952 PNGs in assets/sprites, got ${pngFiles.length}`);
+  assert.equal(pngFiles.length, 1162, `Expected 1162 PNGs in assets/sprites, got ${pngFiles.length}`);
   const hashes = new Set();
   for (const f of pngFiles) {
     const h = crypto.createHash('md5').update(fs.readFileSync(path.join(spriteDir, f))).digest('hex');
     assert.ok(!hashes.has(h), `Duplicate PNG hash detected on ${f}`);
     hashes.add(h);
   }
-  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=3.4.0'), 'getSpriteUrl must append v=3.4.0 cache buster');
+  assert.ok(MODELS.getSpriteUrl('ork-squiggoth').includes('v=3.5.0'), 'getSpriteUrl must append v=3.5.0 cache buster');
   assert.equal(MODELS.MODEL_CATALOG['csm-defiler'].heightMm, 150, 'Updated 2026 Chaos Defiler must use 150mm miniature height');
   const csmDefiler = fullRoster.find((u) => u.faction === 'Chaos Space Marines' && u.name === 'Defiler');
   const weDefiler = fullRoster.find((u) => u.faction === 'World Eaters' && u.name === 'Defiler');
@@ -5318,9 +5318,9 @@ test('61. v5.0.0 Zero Intra-Faction Duplicate Sprites Across All 29 Armies (903 
   }
   assert.equal(dupGroups.length, 0, `Found intra-faction duplicate sprites:\n${dupGroups.join('\n')}`);
 
-  // 2. All 952 MODEL_CATALOG sprites render valid SVG fallbacks and have non-empty PNGs on disk
+  // 2. All 1,162 MODEL_CATALOG sprites render valid SVG fallbacks and have non-empty PNGs on disk
   const catalogKeys = Object.keys(MODELS.MODEL_CATALOG);
-  assert.equal(catalogKeys.length, 952, `Expected 952 entries in MODEL_CATALOG, got ${catalogKeys.length}`);
+  assert.equal(catalogKeys.length, 1162, `Expected 1162 entries in MODEL_CATALOG, got ${catalogKeys.length}`);
   for (const k of catalogKeys) {
     const svg = MODELS.renderUnitModelVectorSVG(k, { showBase: false });
     assert.ok(svg.startsWith('<svg ') && svg.endsWith('</svg>'), `Invalid fallback SVG for ${k}`);
@@ -5403,10 +5403,10 @@ test('62. v5.0.1 Polish: Tabletop Height Scale Parity, Arena Pulse FX, Cross-Fac
 });
 
 test('63. v5.0.2 Polish: 903/903 Uniform 256px Tight-Cropped Sprites, Arena Share URL Engaged+Enhancements Isolation & Light-Theme HUD Contrast', () => {
-  // 1. ALL 952 PNGs on disk must have uniform 256px height (zero oversized 512px/360px square-padded sprites!)
+  // 1. ALL 1,162 PNGs on disk must have uniform 256px height (zero oversized 512px/360px square-padded sprites!)
   const spriteDir = path.join(PROJECT_ROOT, 'assets', 'sprites');
   const pngFiles = fs.readdirSync(spriteDir).filter((f) => f.endsWith('.png'));
-  assert.equal(pngFiles.length, 952);
+  assert.equal(pngFiles.length, 1162);
   const badHeights = [];
   for (const f of pngFiles) {
     const buf = fs.readFileSync(path.join(spriteDir, f));
@@ -5721,7 +5721,7 @@ await testAsync('66. v5.3.0 Mega Upgrade: Offline GW Faction FAQs, 18 Iconic Leg
     ["T'au Empire", "Y'vahra Battlesuit", 'tau-yvahra'],
     ["T'au Empire", "R'varna Battlesuit", 'tau-rvarna'],
     ['Necrons', 'Tesseract Ark', 'necron-tesseract-ark'],
-    ['Necrons', 'Canoptek Tomb Stalker', 'necron-tomb-stalker'],
+    ['Necrons', 'Canoptek Tomb Sentinel', 'necron-tomb-stalker'],
     ['Tyranids', 'Barbed Hierodule', 'tyr-barbed-hierodule'],
     ['Tyranids', 'Scythed Hierodule', 'tyr-scythed-hierodule'],
     ['Chaos Space Marines', 'Greater Brass Scorpion', 'csm-brass-scorpion'],
@@ -6192,6 +6192,114 @@ test('69. v5.4.0 Mega Feature Release: Printable Datasheet Cards, Durability Mat
     const src = fs.readFileSync(path.join(PROJECT_ROOT, rel), 'utf8');
     assert.ok(src.includes('userActivation'), `${rel} must guard vibrate/AudioContext with navigator.userActivation`);
   }
+});
+
+test('70. v5.5.0 Complete Feature Release: Scoreboard Unit Phase/Once-Per-Battle Reminders, WTC/UKTC Ruin Editor, WTC 5v5/8v8 Team Pairing Matrix & 100% Bespoke Legends Sprites (1,162 PNGs)', () => {
+  const SB = require('../ui/scoreboard.js');
+  const MAP = require('../ui/tabletop-map.js');
+  const AB = require('../ui/army-builder.js');
+  const LEGENDS = require('../data/datasheets-legends-11th.js');
+
+  // 1. Scoreboard Per-Unit Phase & Once-Per-Battle Reminders
+  const rems = SB.extractArmyPhaseReminders({
+    faction: 'Space Marines',
+    detachments: [{ name: 'Gladius Task Force', rules: [{ name: 'Combat Doctrines', description: 'At the start of your Command phase, select one Combat Doctrine (Devastator, Tactical, or Assault).' }] }],
+    units: [
+      {
+        name: 'Captain',
+        models: 1,
+        abilities: [
+          { name: 'Finest Hour', description: 'Once per battle, at the start of the Fight phase, this model can use this ability (+3A & Devastating Wounds).' },
+          { name: 'Rites of Battle', description: 'Once per battle round, reduce the CP cost of a Stratagem targeting this unit by 1.' }
+        ],
+        weapons: []
+      },
+      {
+        name: 'Gladiator Lancer',
+        models: 1,
+        abilities: [],
+        weapons: [{ name: 'Hunter-killer missile', active: true, range: '48"', A: '1', S: 14, AP: -3, D: 'D6', abilities: ['One Shot'] }]
+      },
+      {
+        name: 'Gladiator Lancer',
+        models: 1,
+        abilities: [],
+        weapons: [{ name: 'Hunter-killer missile', active: true, range: '48"', A: '1', S: 14, AP: -3, D: 'D6', abilities: ['One Shot'] }]
+      }
+    ]
+  });
+  assert.ok(rems.some((r) => /oath of moment/i.test(r.title) && r.phases.includes('command')), 'Must extract Space Marines Oath of Moment Command Phase reminder');
+  assert.ok(rems.some((r) => /finest hour/i.test(r.title) && r.cadence === 'battle' && r.phases.includes('fight')), 'Must extract Captain Finest Hour as Once-Per-Battle Fight reminder');
+  const hkRems = rems.filter((r) => /hunter-killer missile/i.test(r.title));
+  assert.equal(hkRems.length, 2, 'Duplicate tanks with [ONE SHOT] missiles must get 2 independent Once-Per-Battle checkboxes');
+  assert.equal(SB.isReminderUsableInPhase(hkRems[0], 'shooting', true), true, 'Hunter-Killer Missile must be usable in active Shooting Phase');
+  assert.equal(SB.isReminderUsableInPhase(hkRems[0], 'movement', true), false, 'Hunter-Killer Missile must NOT trigger in Movement Phase');
+  assert.equal(SB.isReminderUsableInPhase({ ...hkRems[0], used: true }, 'shooting', true), false, 'Used reminder must be hidden from Usable Now strip');
+
+  // Verify per-turn reminders auto-reset on next Command Phase while Once-Per-Battle reminders persist!
+  const sb = new SB.ScoreboardController({ container: null, onToast: () => {} });
+  sb.game.players[0].unitReminders = rems.map((r) => ({ ...r, used: true }));
+  sb.game.activePlayer = 1;
+  sb.game.phaseIdx = SB.PHASES.length - 1; // End of P2 Fight Phase -> advancing starts Rd 2 P1 Command Phase!
+  sb._advancePhase();
+  assert.equal(sb.game.round, 2);
+  assert.equal(sb.game.activePlayer, 0);
+  const oathAfter = sb.game.players[0].unitReminders.find((r) => /oath of moment/i.test(r.title));
+  const finestAfter = sb.game.players[0].unitReminders.find((r) => /finest hour/i.test(r.title));
+  assert.equal(oathAfter.used, false, 'Per-turn reminder (Oath of Moment) must auto-reset on player Command Phase');
+  assert.equal(finestAfter.used, true, 'Once-Per-Battle reminder (Finest Hour) must STAY used across battle rounds');
+
+  // 2. WTC Light + UKTC 2026 Terrain Packs + Interactive Ruin Rotate / Flip 180° + Custom LoS
+  const terrIds = new Set(MAP.TERRAIN_LAYOUTS.map((t) => t.id));
+  assert.ok(terrIds.has('wtc-light') && terrIds.has('wtc-medium') && terrIds.has('wtc-heavy'), 'Map must include WTC Light, Medium & Heavy packs');
+  assert.ok(terrIds.has('uktc-1') && terrIds.has('uktc-2'), 'Map must include UKTC 2026 Layout 1 & Layout 2 packs');
+  const sampleRuin = { x: 20, y: 15, w: 6, h: 10, label: 'Custom L', rot: 0 };
+  const rot1 = MAP.rotateRuinPiece(sampleRuin);
+  assert.equal(rot1.w, 10, 'Rotating 6x10 ruin 90° must yield width 10');
+  assert.equal(rot1.h, 6, 'Rotating 6x10 ruin 90° must yield height 6');
+  assert.equal(rot1.rot, 1, 'Rotation index must increment modulo 4');
+  const flipped = MAP.flipRuins180([{ x: 6, y: 8, w: 6, h: 10, label: 'Corner', rot: 0 }]);
+  assert.equal(flipped[0].x, 48, 'Flipping 180° must mirror x = 60 - 6 - 6 = 48');
+  assert.equal(flipped[0].y, 26, 'Flipping 180° must mirror y = 44 - 8 - 10 = 26');
+  assert.equal(flipped[0].rot, 2, 'Flipping 180° must rotate L-wall by 180° (+2 mod 4)');
+
+  // 3. WTC 5v5 & 8v8 Team Event Pairing Matrix + Exact Bitmask Optimal Assignment Solver
+  const mat5 = [
+    [16, 10, 8, 12, 9],
+    [11, 15, 11, 10, 10],
+    [7, 9, 17, 8, 12],
+    [12, 12, 12, 13, 11],
+    [9, 8, 10, 14, 15]
+  ];
+  const solved5 = AB.solveTeamPairingMatrix(mat5, []);
+  // Exact global optimum picks diagonal-like 16 + 15 + 17 + 13 + 15 = 76!
+  assert.equal(solved5.totalScore, 76, `5v5 optimal assignment must achieve exact global max 76, got ${solved5.totalScore}`);
+  assert.equal(solved5.optimalPairs.length, 5);
+  assert.equal(solved5.bestDefender.myIdx, 3, 'Row 3 (min 11, 0 avoids) must be recommended as #1 Round-1 Defender');
+  // Locking a suboptimal table (0, 2 -> 8) must respect the lock and optimize remaining 4x4!
+  const solvedLocked = AB.solveTeamPairingMatrix(mat5, [{ myIdx: 0, oppIdx: 2 }]);
+  assert.ok(solvedLocked.optimalPairs.some((p) => p.myIdx === 0 && p.oppIdx === 2 && p.score === 8), 'Solver must respect locked tables');
+  assert.ok(solvedLocked.totalScore < solved5.totalScore && solvedLocked.totalScore >= 55, 'Locked matrix must cleanly re-optimize remaining tables');
+  // 8x8 WTC stress & optimality verification (fast <10ms!)
+  const mat8 = Array.from({ length: 8 }, (_, r) => Array.from({ length: 8 }, (_, c) => (r === c ? 15 : 8)));
+  const solved8 = AB.solveTeamPairingMatrix(mat8, []);
+  assert.equal(solved8.totalScore, 120, '8v8 WTC exact solver must find 8 × 15 = 120');
+  assert.equal(solved8.maxScore, 160);
+  const wtcEst = AB.estimateWtcMatchupScore({ key: 'a', faction: 'Space Marines', items: [] }, { key: 'a', faction: 'Space Marines', items: [] });
+  assert.equal(wtcEst, 10, 'Identical mirror matchup must estimate 10/20 WTC');
+
+  // 4. 100% ZERO Intra-Faction Duplicate Sprites Across ALL 1,272 Datasheets (Matched Play + ALL 253 Warhammer Legends!)
+  const all1272 = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS, ...LEGENDS.LEGENDS_DATASHEETS];
+  assert.equal(all1272.length, 1272, `Expected 1,272 total datasheets (Matched Play + Legends), got ${all1272.length}`);
+  const seenFacKey = new Map();
+  const dupsAll = [];
+  for (const u of all1272) {
+    assert.ok(MODELS.MODEL_CATALOG[u.modelKey], `Missing MODEL_CATALOG entry for ${u.faction} ${u.name} (${u.modelKey})`);
+    const fk = `${u.faction}::${u.modelKey}`;
+    if (seenFacKey.has(fk)) dupsAll.push(`${fk}: ${seenFacKey.get(fk)} | ${u.name}`);
+    else seenFacKey.set(fk, u.name);
+  }
+  assert.equal(dupsAll.length, 0, `Expected ZERO intra-faction duplicate sprites across all 1,272 datasheets (including Legends), found:\n${dupsAll.slice(0, 10).join('\n')}`);
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

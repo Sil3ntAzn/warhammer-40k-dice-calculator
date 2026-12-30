@@ -189,33 +189,73 @@
       ]
     },
     {
+      id: 'wtc-light',
+      name: 'WTC Light · Fast Firing Lanes',
+      ruins: [
+        { x: 6, y: 7, w: 6, h: 9, label: '3-Story', rot: 0 },
+        { x: 48, y: 28, w: 6, h: 9, label: '3-Story', rot: 2 },
+        { x: 18, y: 27, w: 6, h: 8, label: '2-Story', rot: 3 },
+        { x: 36, y: 9, w: 6, h: 8, label: '2-Story', rot: 1 },
+        { x: 26, y: 18, w: 8, h: 8, label: 'Low Ruin', rot: 0 },
+        { x: 10, y: 31, w: 6, h: 5, label: 'Low Ruin', rot: 3 },
+        { x: 44, y: 8, w: 6, h: 5, label: 'Low Ruin', rot: 1 }
+      ]
+    },
+    {
       id: 'wtc-medium',
       name: 'WTC Medium · Balanced',
       ruins: [
-        { x: 6, y: 6, w: 6, h: 9, label: '3-Story' },
-        { x: 48, y: 29, w: 6, h: 9, label: '3-Story' },
-        { x: 7, y: 29, w: 8, h: 6, label: '2-Story' },
-        { x: 45, y: 9, w: 8, h: 6, label: '2-Story' },
-        { x: 18, y: 11, w: 6, h: 9, label: 'L-Ruin' },
-        { x: 36, y: 24, w: 6, h: 9, label: 'L-Ruin' },
-        { x: 26, y: 7, w: 8, h: 5, label: 'Low Ruin' },
-        { x: 26, y: 32, w: 8, h: 5, label: 'Low Ruin' }
+        { x: 6, y: 6, w: 6, h: 9, label: '3-Story', rot: 0 },
+        { x: 48, y: 29, w: 6, h: 9, label: '3-Story', rot: 2 },
+        { x: 7, y: 29, w: 8, h: 6, label: '2-Story', rot: 3 },
+        { x: 45, y: 9, w: 8, h: 6, label: '2-Story', rot: 1 },
+        { x: 18, y: 11, w: 6, h: 9, label: 'L-Ruin', rot: 0 },
+        { x: 36, y: 24, w: 6, h: 9, label: 'L-Ruin', rot: 2 },
+        { x: 26, y: 7, w: 8, h: 5, label: 'Low Ruin', rot: 0 },
+        { x: 26, y: 32, w: 8, h: 5, label: 'Low Ruin', rot: 2 }
       ]
     },
     {
       id: 'wtc-heavy',
       name: 'WTC Heavy · Dense Staging',
       ruins: [
-        { x: 5, y: 5, w: 6, h: 10, label: '3-Story' },
-        { x: 5, y: 29, w: 6, h: 10, label: '3-Story' },
-        { x: 49, y: 5, w: 6, h: 10, label: '3-Story' },
-        { x: 49, y: 29, w: 6, h: 10, label: '3-Story' },
-        { x: 16, y: 6, w: 6, h: 9, label: 'L-Ruin' },
-        { x: 38, y: 29, w: 6, h: 9, label: 'L-Ruin' },
-        { x: 16, y: 29, w: 6, h: 9, label: 'L-Ruin' },
-        { x: 38, y: 6, w: 6, h: 9, label: 'L-Ruin' },
-        { x: 26, y: 12, w: 8, h: 5, label: 'Mid' },
-        { x: 26, y: 27, w: 8, h: 5, label: 'Mid' }
+        { x: 5, y: 5, w: 6, h: 10, label: '3-Story', rot: 0 },
+        { x: 5, y: 29, w: 6, h: 10, label: '3-Story', rot: 3 },
+        { x: 49, y: 5, w: 6, h: 10, label: '3-Story', rot: 1 },
+        { x: 49, y: 29, w: 6, h: 10, label: '3-Story', rot: 2 },
+        { x: 16, y: 6, w: 6, h: 9, label: 'L-Ruin', rot: 0 },
+        { x: 38, y: 29, w: 6, h: 9, label: 'L-Ruin', rot: 2 },
+        { x: 16, y: 29, w: 6, h: 9, label: 'L-Ruin', rot: 3 },
+        { x: 38, y: 6, w: 6, h: 9, label: 'L-Ruin', rot: 1 },
+        { x: 26, y: 12, w: 8, h: 5, label: 'Mid', rot: 0 },
+        { x: 26, y: 27, w: 8, h: 5, label: 'Mid', rot: 2 }
+      ]
+    },
+    {
+      id: 'uktc-1',
+      name: 'UKTC 2026 Layout 1 · Classic L-Boxes',
+      ruins: [
+        { x: 6, y: 6, w: 6, h: 12, label: 'UKTC L', rot: 0 },
+        { x: 48, y: 26, w: 6, h: 12, label: 'UKTC L', rot: 2 },
+        { x: 8, y: 28, w: 8, h: 6, label: 'Home Box', rot: 3 },
+        { x: 44, y: 10, w: 8, h: 6, label: 'Home Box', rot: 1 },
+        { x: 19, y: 16, w: 6, h: 12, label: 'Center L', rot: 0 },
+        { x: 35, y: 16, w: 6, h: 12, label: 'Center L', rot: 2 },
+        { x: 27, y: 6, w: 6, h: 6, label: 'Low Ruin', rot: 0 },
+        { x: 27, y: 32, w: 6, h: 6, label: 'Low Ruin', rot: 2 }
+      ]
+    },
+    {
+      id: 'uktc-2',
+      name: 'UKTC 2026 Layout 2 · Diagonal Mid-Boxes',
+      ruins: [
+        { x: 5, y: 16, w: 6, h: 12, label: 'Home Wall', rot: 0 },
+        { x: 49, y: 16, w: 6, h: 12, label: 'Home Wall', rot: 2 },
+        { x: 14, y: 6, w: 10, h: 6, label: 'Flank Box', rot: 0 },
+        { x: 36, y: 32, w: 10, h: 6, label: 'Flank Box', rot: 2 },
+        { x: 17, y: 27, w: 6, h: 10, label: 'Staging L', rot: 3 },
+        { x: 37, y: 7, w: 6, h: 10, label: 'Staging L', rot: 1 },
+        { x: 26, y: 17, w: 8, h: 10, label: 'Low Container', rot: 0 }
       ]
     },
     {
@@ -546,6 +586,43 @@
     };
   }
 
+  function rotateRuinPiece(ruin) {
+    if (!ruin) return null;
+    const oldW = Math.max(2, Number(ruin.w) || 6);
+    const oldH = Math.max(2, Number(ruin.h) || 6);
+    const cx = (Number(ruin.x) || 0) + oldW / 2;
+    const cy = (Number(ruin.y) || 0) + oldH / 2;
+    const newW = oldH;
+    const newH = oldW;
+    const nx = Math.max(0, Math.min(BOARD_W - newW, Math.round((cx - newW / 2) * 2) / 2));
+    const ny = Math.max(0, Math.min(BOARD_H - newH, Math.round((cy - newH / 2) * 2) / 2));
+    return {
+      ...ruin,
+      x: nx,
+      y: ny,
+      w: newW,
+      h: newH,
+      rot: ((Number(ruin.rot) || 0) + 1) % 4
+    };
+  }
+
+  function flipRuins180(ruins) {
+    return (Array.isArray(ruins) ? ruins : []).map((r) => {
+      const rw = Math.max(2, Number(r.w) || 6);
+      const rh = Math.max(2, Number(r.h) || 6);
+      const nx = Math.max(0, Math.min(BOARD_W - rw, Math.round((BOARD_W - (Number(r.x) || 0) - rw) * 2) / 2));
+      const ny = Math.max(0, Math.min(BOARD_H - rh, Math.round((BOARD_H - (Number(r.y) || 0) - rh) * 2) / 2));
+      return {
+        ...r,
+        x: nx,
+        y: ny,
+        w: rw,
+        h: rh,
+        rot: ((Number(r.rot) || 0) + 2) % 4
+      };
+    });
+  }
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
@@ -572,6 +649,10 @@
       this.losMode = Boolean(this.state.showLos);
       this.losFromId = null;
       this.losToId = null;
+      this.terrainEditMode = false;
+      this.selectedRuinIdx = -1;
+      this._draggingRuinIdx = -1;
+      this._ruinDragOffset = { dx: 0, dy: 0 };
       this._canvas = null;
       this._bindContainerEvents();
       this.render();
@@ -593,6 +674,7 @@
               showObjectives: parsed.showObjectives !== false,
               showOcControl: parsed.showOcControl !== false,
               stickyObjectives: (parsed.stickyObjectives && typeof parsed.stickyObjectives === 'object') ? parsed.stickyObjectives : {},
+              customRuins: Array.isArray(parsed.customRuins) ? parsed.customRuins : null,
               tokens: parsed.tokens
             };
           }
@@ -608,8 +690,25 @@
         showObjectives: true,
         showOcControl: true,
         stickyObjectives: {},
+        customRuins: null,
         tokens: createDefaultTokens()
       };
+    }
+
+    _getActiveTerrain() {
+      const base = TERRAIN_LAYOUTS.find((t) => t.id === this.state.terrainId) || TERRAIN_LAYOUTS[0];
+      if (Array.isArray(this.state.customRuins)) {
+        return { id: base.id, name: `${base.name} (Custom)`, ruins: this.state.customRuins };
+      }
+      return base;
+    }
+
+    _ensureCustomRuins() {
+      if (!Array.isArray(this.state.customRuins)) {
+        const base = TERRAIN_LAYOUTS.find((t) => t.id === this.state.terrainId) || TERRAIN_LAYOUTS[0];
+        this.state.customRuins = (base.ruins || []).map((r) => ({ ...r, rot: Number(r.rot) || 0 }));
+      }
+      return this.state.customRuins;
     }
 
     _save(opts) {
@@ -623,13 +722,14 @@
 
     applyRemoteState(remoteState) {
       if (!remoteState || typeof remoteState !== 'object' || !Array.isArray(remoteState.tokens)) return;
-      if (this._draggingId || this._measuring) return; // never break an active pointer drag
+      if (this._draggingId || this._measuring || this._draggingRuinIdx >= 0) return; // never break an active pointer drag
       this._suppressEmit = true;
       this.state = {
         ...this.state,
         deploymentId: DEPLOYMENTS.some((d) => d.id === remoteState.deploymentId) ? remoteState.deploymentId : this.state.deploymentId,
         terrainId: TERRAIN_LAYOUTS.some((t) => t.id === remoteState.terrainId) ? remoteState.terrainId : this.state.terrainId,
         stickyObjectives: (remoteState.stickyObjectives && typeof remoteState.stickyObjectives === 'object') ? remoteState.stickyObjectives : {},
+        customRuins: Array.isArray(remoteState.customRuins) ? remoteState.customRuins.slice(0, 24) : null,
         tokens: remoteState.tokens.slice(0, 32)
       };
       this._save({ localOnly: true });
@@ -659,6 +759,8 @@
           this.render();
         } else if (e.target.id === 'selMapTerrain') {
           this.state.terrainId = e.target.value;
+          this.state.customRuins = null;
+          this.selectedRuinIdx = -1;
           this._save();
           this.render();
         } else if (e.target.id === 'selMapTkRange') {
@@ -751,6 +853,80 @@
           this.state.showOcControl = !this.state.showOcControl;
           this._save();
           this.render();
+          return;
+        }
+        if (e.target.closest('#btnMapToggleEditTerrain')) {
+          this.terrainEditMode = !this.terrainEditMode;
+          if (this.terrainEditMode) {
+            this.rulerMode = false;
+            const ruins = this._ensureCustomRuins();
+            if (this.selectedRuinIdx < 0 || this.selectedRuinIdx >= ruins.length) {
+              this.selectedRuinIdx = ruins.length ? 0 : -1;
+            }
+          }
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnMapAddTallRuin') || e.target.closest('#btnMapAddLowRuin')) {
+          const isLow = Boolean(e.target.closest('#btnMapAddLowRuin'));
+          const ruins = this._ensureCustomRuins();
+          if (ruins.length >= 24) {
+            this.onToast('Maximum 24 terrain footprints per board.');
+            return;
+          }
+          const nr = isLow
+            ? { x: 27, y: 20, w: 6, h: 4, label: 'Low Ruin', rot: 0 }
+            : { x: 27, y: 17, w: 6, h: 10, label: 'Custom L', rot: 0 };
+          ruins.push(nr);
+          this.selectedRuinIdx = ruins.length - 1;
+          this._save();
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnMapRotateRuin')) {
+          const ruins = this._ensureCustomRuins();
+          if (this.selectedRuinIdx >= 0 && ruins[this.selectedRuinIdx]) {
+            ruins[this.selectedRuinIdx] = rotateRuinPiece(ruins[this.selectedRuinIdx]);
+            this._save();
+            this.render();
+          }
+          return;
+        }
+        if (e.target.closest('#btnMapToggleRuinHeight')) {
+          const ruins = this._ensureCustomRuins();
+          const r = this.selectedRuinIdx >= 0 ? ruins[this.selectedRuinIdx] : null;
+          if (r) {
+            const isLow = /low/i.test(r.label || '');
+            r.label = isLow ? 'Tall L-Ruin' : 'Low Ruin';
+            this._save();
+            this.render();
+          }
+          return;
+        }
+        if (e.target.closest('#btnMapFlipBoard')) {
+          const ruins = this._ensureCustomRuins();
+          this.state.customRuins = flipRuins180(ruins);
+          this._save();
+          this.render();
+          this.onToast('⇄ Flipped all terrain footprints 180° around board center!');
+          return;
+        }
+        if (e.target.closest('#btnMapDeleteRuin')) {
+          const ruins = this._ensureCustomRuins();
+          if (this.selectedRuinIdx >= 0 && ruins[this.selectedRuinIdx]) {
+            ruins.splice(this.selectedRuinIdx, 1);
+            this.selectedRuinIdx = Math.min(this.selectedRuinIdx, ruins.length - 1);
+            this._save();
+            this.render();
+          }
+          return;
+        }
+        if (e.target.closest('#btnMapResetTerrain')) {
+          this.state.customRuins = null;
+          this.selectedRuinIdx = -1;
+          this._save();
+          this.render();
+          this.onToast('↺ Restored official tournament terrain footprint preset.');
           return;
         }
         if (e.target.closest('#btnMapTkBshock')) {
@@ -907,9 +1083,37 @@
         return hit;
       };
 
+      const findRuinAt = (cx, cy, pad, scale) => {
+        const terr = this._getActiveTerrain();
+        const ruins = terr.ruins || [];
+        for (let i = ruins.length - 1; i >= 0; i--) {
+          const r = ruins[i];
+          const rx = pad + r.x * scale;
+          const ry = pad + r.y * scale;
+          const rw = r.w * scale;
+          const rh = r.h * scale;
+          if (cx >= rx && cx <= rx + rw && cy >= ry && cy <= ry + rh) return i;
+        }
+        return -1;
+      };
+
       canvas.addEventListener('pointerdown', (e) => {
         const { rect, pad, scale } = getMetrics();
         const [cx, cy] = eventToCanvas(e, rect);
+        if (this.terrainEditMode && !this.rulerMode && !e.shiftKey) {
+          const rIdx = findRuinAt(cx, cy, pad, scale);
+          if (rIdx >= 0) {
+            const ruins = this._ensureCustomRuins();
+            this.selectedRuinIdx = rIdx;
+            this._draggingRuinIdx = rIdx;
+            const [bx, by] = this._canvasToBoard(cx, cy, pad, scale);
+            this._ruinDragOffset = { dx: bx - ruins[rIdx].x, dy: by - ruins[rIdx].y };
+            if (canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ } }
+            this.draw();
+            if (this.losMode) this._updateLosStripDOM();
+            return;
+          }
+        }
         const hit = findTokenAt(cx, cy, pad, scale);
         if (hit && !this.rulerMode && !e.shiftKey) {
           this.selectedId = hit.id;
@@ -950,6 +1154,18 @@
           if (coordEl) coordEl.textContent = this._formatRulerReadout();
           return;
         }
+        if (this._draggingRuinIdx >= 0) {
+          const ruins = this._ensureCustomRuins();
+          const r = ruins[this._draggingRuinIdx];
+          if (r) {
+            const [bx, by] = this._canvasToBoard(cx, cy, pad, scale);
+            r.x = Math.max(0, Math.min(BOARD_W - r.w, Math.round((bx - this._ruinDragOffset.dx) * 2) / 2));
+            r.y = Math.max(0, Math.min(BOARD_H - r.h, Math.round((by - this._ruinDragOffset.dy) * 2) / 2));
+            this.draw();
+            if (this.losMode) this._updateLosStripDOM();
+          }
+          return;
+        }
         if (!this._draggingId) return;
         const tk = this.state.tokens.find((t) => t.id === this._draggingId);
         if (!tk) return;
@@ -969,6 +1185,12 @@
           if (this.ruler && computeDistanceInches({ x: this.ruler.x1, y: this.ruler.y1 }, { x: this.ruler.x2, y: this.ruler.y2 }) < 0.6) {
             this.ruler = null;
           }
+          this.render();
+          return;
+        }
+        if (this._draggingRuinIdx >= 0) {
+          this._draggingRuinIdx = -1;
+          this._save();
           this.render();
           return;
         }
@@ -1012,7 +1234,7 @@
       const from = (this.state.tokens || []).find((t) => t.id === this.losFromId);
       const to = (this.state.tokens || []).find((t) => t.id === this.losToId);
       if (!from || !to || from.id === to.id) return null;
-      const terr = TERRAIN_LAYOUTS.find((t) => t.id === this.state.terrainId) || TERRAIN_LAYOUTS[0];
+      const terr = this._getActiveTerrain();
       return { from, to, terrain: terr, result: evaluateLineOfSight(from, to, terr) };
     }
 
@@ -1100,7 +1322,7 @@
       const oy = pad;
 
       const dep = DEPLOYMENTS.find((d) => d.id === this.state.deploymentId) || DEPLOYMENTS[0];
-      const terr = TERRAIN_LAYOUTS.find((t) => t.id === this.state.terrainId) || TERRAIN_LAYOUTS[0];
+      const terr = this._getActiveTerrain();
 
       // Dark tactical mat
       ctx.fillStyle = '#090e1a';
@@ -1242,27 +1464,46 @@
         const ry = oy + r.y * scale;
         const rw = r.w * scale;
         const rh = r.h * scale;
+        const isSelRuin = this.terrainEditMode && ri === this.selectedRuinIdx;
         const isLosBlock = losBlockingSet.has(ri);
         const isLosCov = !isLosBlock && losCoverSet.has(ri);
-        ctx.fillStyle = isLosBlock ? 'rgba(239, 68, 68, 0.34)' : (isLosCov ? 'rgba(245, 158, 11, 0.28)' : 'rgba(71, 85, 105, 0.55)');
+        const isLow = /low/i.test(r.label || '');
+        ctx.fillStyle = isSelRuin ? 'rgba(250, 204, 21, 0.28)' : (isLosBlock ? 'rgba(239, 68, 68, 0.34)' : (isLosCov ? 'rgba(245, 158, 11, 0.28)' : (isLow ? 'rgba(100, 116, 139, 0.36)' : 'rgba(71, 85, 105, 0.55)')));
         ctx.fillRect(rx, ry, rw, rh);
-        ctx.strokeStyle = isLosBlock ? '#ef4444' : (isLosCov ? '#f59e0b' : 'rgba(203, 213, 225, 0.62)');
-        ctx.lineWidth = (isLosBlock || isLosCov) ? 2.4 : 1.6;
+        ctx.strokeStyle = isSelRuin ? '#facc15' : (isLosBlock ? '#ef4444' : (isLosCov ? '#f59e0b' : 'rgba(203, 213, 225, 0.62)'));
+        ctx.lineWidth = (isSelRuin || isLosBlock || isLosCov) ? 2.4 : 1.6;
+        if (isSelRuin) ctx.setLineDash([5, 3]);
         ctx.strokeRect(rx, ry, rw, rh);
-        // L-shaped solid blocking wall visual inside footprint
-        ctx.strokeStyle = isLosBlock ? '#fca5a5' : '#f8fafc';
-        ctx.lineWidth = 3;
+        ctx.setLineDash([]);
+        // L-shaped solid blocking wall visual inside footprint (respecting 90° rotation!)
+        const rot = ((Number(r.rot) || 0) % 4 + 4) % 4;
+        ctx.strokeStyle = isSelRuin ? '#fef08a' : (isLosBlock ? '#fca5a5' : (isLow ? 'rgba(226, 232, 240, 0.65)' : '#f8fafc'));
+        ctx.lineWidth = isLow ? 2 : 3;
         ctx.beginPath();
-        ctx.moveTo(rx + 2, ry + rh - 2);
-        ctx.lineTo(rx + 2, ry + 2);
-        ctx.lineTo(rx + rw - 2, ry + 2);
+        if (rot === 1) {
+          ctx.moveTo(rx + 2, ry + 2);
+          ctx.lineTo(rx + rw - 2, ry + 2);
+          ctx.lineTo(rx + rw - 2, ry + rh - 2);
+        } else if (rot === 2) {
+          ctx.moveTo(rx + rw - 2, ry + 2);
+          ctx.lineTo(rx + rw - 2, ry + rh - 2);
+          ctx.lineTo(rx + 2, ry + rh - 2);
+        } else if (rot === 3) {
+          ctx.moveTo(rx + rw - 2, ry + rh - 2);
+          ctx.lineTo(rx + 2, ry + rh - 2);
+          ctx.lineTo(rx + 2, ry + 2);
+        } else {
+          ctx.moveTo(rx + 2, ry + rh - 2);
+          ctx.lineTo(rx + 2, ry + 2);
+          ctx.lineTo(rx + rw - 2, ry + 2);
+        }
         ctx.stroke();
-        ctx.fillStyle = isLosBlock ? '#fecaca' : (isLosCov ? '#fde68a' : 'rgba(226, 232, 240, 0.72)');
+        ctx.fillStyle = isSelRuin ? '#fef08a' : (isLosBlock ? '#fecaca' : (isLosCov ? '#fde68a' : 'rgba(226, 232, 240, 0.72)'));
         ctx.font = 'bold 9px system-ui, sans-serif';
         ctx.textAlign = 'center';
-        const isLow = /low/i.test(r.label || '');
         const lblY = isLow ? (ry + rh - 6) : (ry + rh / 2 + 3);
-        ctx.fillText(isLosBlock ? 'OBSCURING' : (r.label || 'Ruin'), rx + rw / 2, lblY);
+        const capTxt = isSelRuin ? `${r.label || 'Ruin'} (${r.w}"×${r.h}")` : (isLosBlock ? 'OBSCURING' : (r.label || 'Ruin'));
+        ctx.fillText(capTxt, rx + rw / 2, lblY);
       });
 
       // Objective Markers (3" control ring + 40mm center marker + Live OC Ownership Coloring & Sticky Badges!)
@@ -1516,10 +1757,31 @@
             <button type="button" id="btnMapToggleRuler" class="toggle-chip ${this.rulerMode ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;" title="Drag anywhere on the board (or between two tokens) to measure exact inches &amp; 2D6 charge odds">
               <span class="dot"></span> 📏 Measure Ruler
             </button>
+            <button type="button" id="btnMapToggleEditTerrain" class="toggle-chip ${this.terrainEditMode ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;" title="Drag, rotate 90°, flip 180°, add, or customize Obscuring/Low Ruin footprints directly on the board">
+              <span class="dot"></span> 🏗️ Edit Ruins${Array.isArray(this.state.customRuins) ? ' *' : ''}
+            </button>
             ${this.ruler ? `<button type="button" id="btnMapClearRuler" class="btn btn-xs">✕ Clear Ruler</button>` : ''}
             <button type="button" id="btnMapImportArmy" class="btn btn-xs btn-primary">🛡️ Deploy Active Army</button>
             <button type="button" id="btnMapReset" class="btn btn-xs">↺ Reset</button>
           </div>
+          ${this.terrainEditMode ? (() => {
+            const ruins = this._getActiveTerrain().ruins || [];
+            const selR = this.selectedRuinIdx >= 0 ? ruins[this.selectedRuinIdx] : null;
+            return `
+              <div class="tmap-edit-bar">
+                <span class="tmap-edit-hint"><strong>🏗️ Custom Terrain Editor:</strong> Drag any ruin on the board (${ruins.length} piece${ruins.length === 1 ? '' : 's'}${selR ? ` · Selected: ${esc(selR.label || 'Ruin')} ${selR.w}"×${selR.h}"` : ''})</span>
+                <div class="tmap-edit-btns">
+                  <button type="button" id="btnMapAddTallRuin" class="btn btn-xs btn-primary">＋ Tall Ruin</button>
+                  <button type="button" id="btnMapAddLowRuin" class="btn btn-xs">＋ Low Ruin</button>
+                  <button type="button" id="btnMapRotateRuin" class="btn btn-xs" ${selR ? '' : 'disabled'}>↻ Rotate 90°</button>
+                  <button type="button" id="btnMapToggleRuinHeight" class="btn btn-xs" ${selR ? '' : 'disabled'}>↕ ${selR && /low/i.test(selR.label || '') ? 'Make Tall' : 'Make Low'}</button>
+                  <button type="button" id="btnMapFlipBoard" class="btn btn-xs" ${ruins.length ? '' : 'disabled'}>⇄ Flip 180°</button>
+                  <button type="button" id="btnMapDeleteRuin" class="btn btn-xs bf-rm-btn" ${selR ? '' : 'disabled'}>✕ Del</button>
+                  <button type="button" id="btnMapResetTerrain" class="btn btn-xs">↺ Preset</button>
+                </div>
+              </div>
+            `;
+          })() : ''}
           ${this.losMode ? `
             <div class="tmap-los-bar">
               <div class="tmap-los-pickers">
@@ -1619,6 +1881,8 @@
     getTokenEffectiveOc,
     evaluateObjectives,
     evaluateLineOfSight,
+    rotateRuinPiece,
+    flipRuins180,
     TabletopMapController
   };
 }));
