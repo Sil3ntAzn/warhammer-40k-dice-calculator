@@ -7397,4 +7397,44 @@ test('91. v5.9.8 Battle Forge Multi-Detachment Parser, Voice Command Slot Fix, D
   assert.ok(mSw91 && Number(mSw91[1]) >= 598, 'sw.js CACHE_NAME must bump to v598+');
 });
 
+test('92. v5.9.9 Scoreboard Multi-Detachment QR Snapshot Limit, Full-Fidelity Arena Swap, CondEffects Summary & Share Rule Flag', () => {
+  // 1. Scoreboard QR/Link Snapshot MUST preserve full 11th Edition 3-detachment combo strings (not truncate at 32 chars!)
+  const LIVE_SYNC92 = require('../ui/live-sync.js');
+  const refs92 = {
+    deployments: SCOREBOARD.DEPLOYMENTS,
+    twists: SCOREBOARD.TWIST_DECK,
+    forceDispositions: SCOREBOARD.FORCE_DISPOSITIONS,
+    secondaries: SCOREBOARD.SECONDARY_DECK,
+    primaryMissions: SCOREBOARD.PRIMARY_MISSIONS
+  };
+  const g92 = SCOREBOARD.createDefaultGameState();
+  const longDet = 'Assault Brethren + Deathwatch Support + Stormlance Task Force';
+  const longDet2 = 'Warrior Bioform Onslaught + Assimilation Swarm';
+  g92.players[0].detachment = longDet;
+  g92.players[1].detachment = longDet2;
+  const enc92 = LIVE_SYNC92.encodeScoreboardSnapshot(g92, refs92);
+  const dec92 = LIVE_SYNC92.decodeScoreboardSnapshot(enc92, refs92);
+  assert.equal(dec92.players[0].detachment, longDet, '3-detachment string (61 chars) must round-trip untruncated in Scoreboard QR snapshot');
+  assert.equal(dec92.players[1].detachment, longDet2, '2-detachment string (46 chars) must round-trip untruncated in Scoreboard QR snapshot');
+
+  // 2. Arena swapArenaSides() must preserve activeAbilities, Core Tactics, regenMode, battleShocked, indirectFire, embarked passengers, etc.
+  const appSrc92 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(/function swapArenaSides\(\)/.test(appSrc92), 'ui/app.js must define shared swapArenaSides() helper');
+  for (const field of ['activeAbilities:', 'useGrenades:', 'useTankShock:', 'useOverwatch:', 'useCommandReroll:', 'regenMode:', 'battleShocked:', 'indirectFire:', 'lethalMode:', 'damageMod:', 'saveReroll:', 'prevEmbA', 'prevEmbB']) {
+    assert.ok(appSrc92.includes(field), `swapArenaSides must preserve ${field}`);
+  }
+
+  // 3. Arena Share URL must encode/decode detachmentRuleOn=false via droa=0 / drob=0
+  assert.ok(appSrc92.includes("params.set('droa', '0')") && appSrc92.includes("params.set('drob', '0')"), 'buildArenaShareUrl must encode droa=0 / drob=0 when detachmentRuleOn is false');
+  assert.ok(appSrc92.includes("params.get('droa') !== '0'") && appSrc92.includes("params.get('drob') !== '0'"), 'applyIncomingShareUrl must restore droa=0 / drob=0');
+
+  // 4. formatAbilityEffectPill must display excludeTargetKeyword & condEffects
+  assert.ok(appSrc92.includes('e.excludeTargetKeyword') && appSrc92.includes('e.condEffects'), 'formatAbilityEffectPill must render excludeTargetKeyword and condEffects');
+
+  // 5. SW v599+ parity
+  const swSrc92 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw92 = swSrc92.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw92 && Number(mSw92[1]) >= 599, 'sw.js CACHE_NAME must bump to v599+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

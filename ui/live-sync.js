@@ -281,9 +281,9 @@
         .filter((i) => i >= 0)
         .slice(0, 2);
       return [
-        String(p.name || '').slice(0, 28),
-        String(p.faction || '').slice(0, 32),
-        String(p.detachment || '').slice(0, 32),
+        String(p.name || '').slice(0, 48),
+        String(p.faction || '').slice(0, 48),
+        String(p.detachment || '').slice(0, 128),
         idxOf(fds, p.forceDisposition),
         Math.max(0, Math.min(20, Number(p.cp) || 0)),
         p.painted ? 1 : 0,

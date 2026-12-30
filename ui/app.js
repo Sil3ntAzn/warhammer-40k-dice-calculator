@@ -376,6 +376,10 @@
         battleShocked: false,
         fnp: null,
         armorOfContempt: false,
+        damageMod: 'none',
+        saveReroll: 'none',
+        toughnessMod: 0,
+        invOverride: null,
         indirectFire: false,
         indirectSpotted: true,
         lethalMode: 'optimal', // 'optimal' | 'always' | 'off'
@@ -4064,6 +4068,7 @@
       else parts.push(`[${g.id}]`);
     }
     if (e.targetKeyword && e.targetKeyword.length) parts.push(`vs ${e.targetKeyword.join('/')}`);
+    if (e.excludeTargetKeyword && e.excludeTargetKeyword.length) parts.push(`excl. ${e.excludeTargetKeyword.join('/')}`);
     if (e.toughnessMod) parts.push(`+${e.toughnessMod} T`);
     if (e.woundsMod) parts.push(`+${e.woundsMod} W`);
     if (e.setSv) parts.push(`${e.setSv}+ Sv`);
@@ -4098,6 +4103,12 @@
     if (e.useGrenades) parts.push('Explosives (0 CP · 6D6 4+ MW)');
     if (e.useOverwatch) parts.push(`Fire Overwatch (${e.overwatchOn || 6}+)`);
     if (e.chargeMortals) parts.push(e.chargeMortals.summary || 'Charge Mortal Wounds');
+    if (Array.isArray(e.condEffects) && e.condEffects.length) {
+      for (const ce of e.condEffects) {
+        const sub = formatAbilityEffectPill({ effect: ce });
+        if (sub) parts.push(`(+ ${sub})`);
+      }
+    }
     if (e.psychicOnly && parts.length && !parts.some((p) => /psychic/i.test(p))) {
       return `${parts.join(', ')} (Psychic)`;
     }
@@ -8903,7 +8914,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.9.8',
+      appVersion: '5.9.9',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -9374,8 +9385,14 @@
     if (ob.stealth) params.set('sb', '1');
     if (oa.enhancements && oa.enhancements.length) params.set('ea', oa.enhancements.map((x) => x.id).join(','));
     if (ob.enhancements && ob.enhancements.length) params.set('eb', ob.enhancements.map((x) => x.id).join(','));
-    if (oa.detachmentId) params.set('da', oa.detachmentId);
-    if (ob.detachmentId) params.set('db', ob.detachmentId);
+    if (oa.detachmentId) {
+      params.set('da', oa.detachmentId);
+      if (oa.detachmentRuleOn === false) params.set('droa', '0');
+    }
+    if (ob.detachmentId) {
+      params.set('db', ob.detachmentId);
+      if (ob.detachmentRuleOn === false) params.set('drob', '0');
+    }
     if (oa.activeStratagemIds && oa.activeStratagemIds.length) params.set('sta', oa.activeStratagemIds.join(','));
     if (ob.activeStratagemIds && ob.activeStratagemIds.length) params.set('stb', ob.activeStratagemIds.join(','));
     const encodeChoiceMap = (m, allowedIds) => Object.entries(m || {})
@@ -9715,8 +9732,8 @@
       }).filter(Boolean);
       if (params.get('ea') && params.get('ea') !== '1') oa.enhancements = parseEnhList(params.get('ea'));
       if (params.get('eb') && params.get('eb') !== '1') ob.enhancements = parseEnhList(params.get('eb'));
-      if (params.get('da')) { oa.detachmentId = params.get('da'); oa.detachmentRuleOn = true; }
-      if (params.get('db')) { ob.detachmentId = params.get('db'); ob.detachmentRuleOn = true; }
+      if (params.get('da')) { oa.detachmentId = params.get('da'); oa.detachmentRuleOn = params.get('droa') !== '0'; }
+      if (params.get('db')) { ob.detachmentId = params.get('db'); ob.detachmentRuleOn = params.get('drob') !== '0'; }
       if (params.get('sta')) oa.activeStratagemIds = params.get('sta').split(',').filter(Boolean);
       if (params.get('stb')) ob.activeStratagemIds = params.get('stb').split(',').filter(Boolean);
       const parseChoiceMap = (raw) => {
@@ -10483,53 +10500,9 @@
         const actionTxt = state.mode === 'melee-duel' ? 'strikes' : (state.mode === 'shoot-duel' ? 'shoots' : 'shoots & strikes');
         showToast(`⚡ First Strike Reversed: ${firstUnit.name} ${actionTxt} first!`);
       } else {
-        // In one-way volley modes (Shooting / Fighting / Shoot -> Fight), swap sides while preserving exact unit sizes, Leaders, Enhancements & Cover!
-        const prevA = state.attackerId;
-        const prevD = state.defenderId;
-        const prevLdrA = state.attackerLeaderId;
-        const prevSupA = state.attackerSupportId;
-        const prevLdrD = state.defenderLeaderId;
-        const prevSupD = state.defenderSupportId;
-        const prevAModels = state.attacker.models;
-        const prevDModels = state.options.defender.models;
-        const prevEnhA = deepClone(state.options.attacker.enhancements || []);
-        const prevEnhB = deepClone(state.options.defender.enhancements || []);
-        const prevDefA = {
-          inCover: state.options.attacker.inCover, stealth: state.options.attacker.stealth, fnp: state.options.attacker.fnp,
-          armorOfContempt: state.options.attacker.armorOfContempt, fightOnDeathOn: state.options.attacker.fightOnDeathOn,
-          withinHalfRange: state.options.attacker.withinHalfRange, movedLe3: state.options.attacker.movedLe3, engaged: state.options.attacker.engaged, charged: state.options.attacker.charged,
-          hitMod: state.options.attacker.hitMod, woundMod: state.options.attacker.woundMod, hitReroll: state.options.attacker.hitReroll,
-          woundReroll: state.options.attacker.woundReroll, critHitOn: state.options.attacker.critHitOn,
-          detachmentId: state.options.attacker.detachmentId, detachmentRuleOn: state.options.attacker.detachmentRuleOn,
-          detachmentRuleChoices: { ...(state.options.attacker.detachmentRuleChoices || {}) },
-          activeStratagemIds: [...(state.options.attacker.activeStratagemIds || [])],
-          stratagemChoices: { ...(state.options.attacker.stratagemChoices || {}) },
-          abilityChoices: { ...(state.options.attacker.abilityChoices || {}) },
-          enhancementChoices: { ...(state.options.attacker.enhancementChoices || {}) }
-        };
-        const prevDefB = {
-          inCover: state.options.defender.inCover, stealth: state.options.defender.stealth, fnp: state.options.defender.fnp,
-          armorOfContempt: state.options.defender.armorOfContempt, fightOnDeathOn: state.options.defender.fightOnDeathOn,
-          withinHalfRange: state.options.defender.withinHalfRange, movedLe3: state.options.defender.movedLe3, engaged: state.options.defender.engaged, charged: state.options.defender.charged,
-          hitMod: state.options.defender.hitMod, woundMod: state.options.defender.woundMod, hitReroll: state.options.defender.hitReroll,
-          woundReroll: state.options.defender.woundReroll, critHitOn: state.options.defender.critHitOn,
-          detachmentId: state.options.defender.detachmentId, detachmentRuleOn: state.options.defender.detachmentRuleOn,
-          detachmentRuleChoices: { ...(state.options.defender.detachmentRuleChoices || {}) },
-          activeStratagemIds: [...(state.options.defender.activeStratagemIds || [])],
-          stratagemChoices: { ...(state.options.defender.stratagemChoices || {}) },
-          abilityChoices: { ...(state.options.defender.abilityChoices || {}) },
-          enhancementChoices: { ...(state.options.defender.enhancementChoices || {}) }
-        };
-        loadAttacker(prevD, false);
-        setAttackerModelCount(prevDModels);
-        if (prevLdrD || prevSupD) attachAttackerLeader(prevLdrD, prevSupD);
-        Object.assign(state.options.attacker, prevDefB, { enhancements: prevEnhB });
-        loadDefender(prevA, false);
-        state.options.defender.models = prevAModels;
-        if (prevLdrA || prevSupA) attachDefenderLeader(prevLdrA, prevSupA);
-        Object.assign(state.options.defender, prevDefA, { enhancements: prevEnhA });
-        recomputeAndRender(true);
-        showToast(`⚡ Reversed First Shooter: ${state.attacker.name} (${prevDModels}) now attacks ${state.defender.name} (${prevAModels})!`);
+        // In one-way volley modes (Shooting / Fighting / Shoot -> Fight), swap sides preserving 100% of unit state!
+        const res = swapArenaSides();
+        showToast(`⚡ Reversed First Shooter: ${state.attacker.name} (${res.newAModels}) now attacks ${state.defender.name} (${res.newBModels})!`);
       }
     });
     document.querySelectorAll('#arenaSpeedTabs .tab-btn').forEach((btn) => {
@@ -10655,8 +10628,50 @@
     document.getElementById('btnRollDice').addEventListener('click', rollWithAudio);
     document.getElementById('btnRollDiceSecondary').addEventListener('click', rollWithAudio);
 
-    // Swap units (preserves exact model counts, Cover/Stealth, Enhancements & Attached Leaders on both sides!)
-    document.getElementById('btnSwapUnits').addEventListener('click', () => {
+    // Shared full-fidelity side swap helper: preserves ALL combat options, unit ability toggles,
+    // choices, Core Tactics, Regen, Firing Deck passengers, Leaders, Enhancements & model counts!
+    function swapArenaSides() {
+      const snapshotSideOpts = (o) => ({
+        inCover: Boolean(o.inCover),
+        stealth: Boolean(o.stealth),
+        battleShocked: Boolean(o.battleShocked),
+        fnp: o.fnp || null,
+        armorOfContempt: Boolean(o.armorOfContempt),
+        damageMod: o.damageMod || 'none',
+        saveReroll: o.saveReroll || 'none',
+        toughnessMod: Number(o.toughnessMod) || 0,
+        invOverride: o.invOverride || null,
+        fightOnDeathOn: o.fightOnDeathOn || null,
+        withinHalfRange: Boolean(o.withinHalfRange),
+        movedLe3: Boolean(o.movedLe3),
+        engaged: Boolean(o.engaged),
+        charged: Boolean(o.charged),
+        indirectFire: Boolean(o.indirectFire),
+        indirectSpotted: o.indirectSpotted !== false,
+        lethalMode: o.lethalMode || 'optimal',
+        hitMod: Number(o.hitMod) || 0,
+        woundMod: Number(o.woundMod) || 0,
+        strengthMod: Number(o.strengthMod) || 0,
+        apMod: Number(o.apMod) || 0,
+        hitReroll: o.hitReroll || 'none',
+        woundReroll: o.woundReroll || 'none',
+        critHitOn: Number(o.critHitOn) || 6,
+        critWoundOn: Number(o.critWoundOn) || 6,
+        useGrenades: Boolean(o.useGrenades),
+        useTankShock: Boolean(o.useTankShock),
+        useOverwatch: Boolean(o.useOverwatch),
+        useCommandReroll: Boolean(o.useCommandReroll),
+        regenMode: o.regenMode || 'auto',
+        activeAbilities: { ...(o.activeAbilities || {}) },
+        abilityChoices: { ...(o.abilityChoices || {}) },
+        enhancements: deepClone(o.enhancements || []),
+        enhancementChoices: { ...(o.enhancementChoices || {}) },
+        detachmentId: o.detachmentId || null,
+        detachmentRuleOn: o.detachmentRuleOn !== false,
+        detachmentRuleChoices: { ...(o.detachmentRuleChoices || {}) },
+        activeStratagemIds: [...(o.activeStratagemIds || [])],
+        stratagemChoices: { ...(o.stratagemChoices || {}) }
+      });
       const prevA = state.attackerId;
       const prevD = state.defenderId;
       const prevLdrA = state.attackerLeaderId;
@@ -10665,43 +10680,30 @@
       const prevSupD = state.defenderSupportId;
       const prevAModels = state.attacker.models;
       const prevDModels = state.options.defender.models;
-      const prevEnhA = deepClone(state.options.attacker.enhancements || []);
-      const prevEnhB = deepClone(state.options.defender.enhancements || []);
-      const prevDefA = {
-        inCover: state.options.attacker.inCover, stealth: state.options.attacker.stealth, fnp: state.options.attacker.fnp,
-        armorOfContempt: state.options.attacker.armorOfContempt, fightOnDeathOn: state.options.attacker.fightOnDeathOn,
-        withinHalfRange: state.options.attacker.withinHalfRange, movedLe3: state.options.attacker.movedLe3, engaged: state.options.attacker.engaged, charged: state.options.attacker.charged,
-        hitMod: state.options.attacker.hitMod, woundMod: state.options.attacker.woundMod, hitReroll: state.options.attacker.hitReroll,
-        woundReroll: state.options.attacker.woundReroll, critHitOn: state.options.attacker.critHitOn,
-        detachmentId: state.options.attacker.detachmentId, detachmentRuleOn: state.options.attacker.detachmentRuleOn,
-        detachmentRuleChoices: { ...(state.options.attacker.detachmentRuleChoices || {}) },
-        activeStratagemIds: [...(state.options.attacker.activeStratagemIds || [])],
-        stratagemChoices: { ...(state.options.attacker.stratagemChoices || {}) },
-        abilityChoices: { ...(state.options.attacker.abilityChoices || {}) },
-        enhancementChoices: { ...(state.options.attacker.enhancementChoices || {}) }
-      };
-      const prevDefB = {
-        inCover: state.options.defender.inCover, stealth: state.options.defender.stealth, fnp: state.options.defender.fnp,
-        armorOfContempt: state.options.defender.armorOfContempt, fightOnDeathOn: state.options.defender.fightOnDeathOn,
-        withinHalfRange: state.options.defender.withinHalfRange, movedLe3: state.options.defender.movedLe3, engaged: state.options.defender.engaged, charged: state.options.defender.charged,
-        hitMod: state.options.defender.hitMod, woundMod: state.options.defender.woundMod, hitReroll: state.options.defender.hitReroll,
-        woundReroll: state.options.defender.woundReroll, critHitOn: state.options.defender.critHitOn,
-        detachmentId: state.options.defender.detachmentId, detachmentRuleOn: state.options.defender.detachmentRuleOn,
-        detachmentRuleChoices: { ...(state.options.defender.detachmentRuleChoices || {}) },
-        activeStratagemIds: [...(state.options.defender.activeStratagemIds || [])],
-        stratagemChoices: { ...(state.options.defender.stratagemChoices || {}) },
-        abilityChoices: { ...(state.options.defender.abilityChoices || {}) },
-        enhancementChoices: { ...(state.options.defender.enhancementChoices || {}) }
-      };
+      const prevEmbA = deepClone(state.attackerEmbarked || []);
+      const prevEmbB = deepClone(state.defenderEmbarked || []);
+      const prevOptA = snapshotSideOpts(state.options.attacker);
+      const prevOptB = snapshotSideOpts(state.options.defender);
+
       loadAttacker(prevD, false);
       setAttackerModelCount(prevDModels);
       if (prevLdrD || prevSupD) attachAttackerLeader(prevLdrD, prevSupD);
-      Object.assign(state.options.attacker, prevDefB, { enhancements: prevEnhB });
+      state.attackerEmbarked = prevEmbB;
+      Object.assign(state.options.attacker, prevOptB);
+
       loadDefender(prevA, false);
       state.options.defender.models = prevAModels;
       if (prevLdrA || prevSupA) attachDefenderLeader(prevLdrA, prevSupA);
-      Object.assign(state.options.defender, prevDefA, { enhancements: prevEnhA });
+      state.defenderEmbarked = prevEmbA;
+      Object.assign(state.options.defender, prevOptA);
+
       recomputeAndRender(true);
+      return { newAModels: prevDModels, newBModels: prevAModels };
+    }
+
+    // Swap units (preserves 100% of unit state, toggles, choices, tactics, Firing Deck, Leaders & Enhancements!)
+    document.getElementById('btnSwapUnits').addEventListener('click', () => {
+      swapArenaSides();
       showToast(`⇄ Swapped: ${state.attacker.name} now attacking ${state.defender.name}`);
     });
 
