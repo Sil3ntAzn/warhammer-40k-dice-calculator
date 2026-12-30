@@ -408,6 +408,7 @@
     if (effect.defMinus1WoundIfSGreaterT) parts.push('-1 Wound (S>T)');
     else if (effect.minusOneToWound) parts.push('-1 Wound (All)');
     if (effect.defHitPenalty) parts.push('-1 Hit');
+    if (effect.defHitPenaltyMelee) parts.push('-1 Hit (Melee)');
     if (effect.psychicOnly && parts.length && !parts.some((p) => /psychic/i.test(p))) parts.push('(Psychic)');
 
     let prefix = '';
@@ -1029,6 +1030,25 @@
       }
     }
 
+    // D3) Phase-scoping guard for Stealth + Melee-only -1 Hit (Inner Circle Companions, Chronomancer, Voldus, Junith, Skyweavers, Fluxmaster)
+    // and Dual BS/WS Mindlock (Munitorum Servitors, Grey Knights Servitors) so Ranged Stealth / +1 BS never get trapped in phase="fighting"!
+    if (out.effect && out.effect.grantStealth && out.effect.defHitPenalty && /melee\s+attacks?\s+that\s+target\s+this\s+unit\s+have\s+-1\s+to\s+hit/i.test(desc)) {
+      const nextEff = { ...out.effect, defHitPenaltyMelee: Number(out.effect.defHitPenalty) || -1 };
+      delete nextEff.defHitPenalty;
+      out = {
+        ...out,
+        phase: 'both',
+        summary: 'Stealth, -1 Hit (Melee)',
+        effect: nextEff
+      };
+    } else if (out.effect && out.effect.bsImprove && out.effect.wsImprove && out.phase !== 'both') {
+      out = {
+        ...out,
+        phase: 'both',
+        summary: `+${out.effect.bsImprove} BS, +${out.effect.wsImprove} WS`
+      };
+    }
+
     // D2) Primarch / Machine Vengeance aura hit re-roll recovery (e.g. Belisarius Cawl Invocation of Machine Vengeance)
     if ((!out.effect || !Object.keys(out.effect).length) && /machine\s+vengeance\s+target[^.]{0,60}re-roll\s+the\s+hit\s+roll/i.test(desc)) {
       out = {
@@ -1389,6 +1409,7 @@
       else if (e.defDamageMod === 'minus1' && modDmgMod !== 'half') modDmgMod = 'minus1';
       if (e.saveReroll) modSaveReroll = bestReroll(modSaveReroll, e.saveReroll);
       if (e.defHitPenalty) defHitPenalty = Math.min(defHitPenalty, Number(e.defHitPenalty));
+      if (e.defHitPenaltyMelee && phase === 'fighting') defHitPenalty = Math.min(defHitPenalty, Number(e.defHitPenaltyMelee));
       if (e.minusOneToWound) minusOneToWound = true;
       if (e.woundModIfSGtT || e.defMinus1WoundIfSGreaterT) dutyEternalActive = true;
     };
@@ -5405,6 +5426,44 @@
   // OFFICIAL 11TH EDITION ENHANCEMENT ELIGIBILITY CHECKER
   // =========================================================================
   const ENH_SM_CHAPTERS = new Set(['Blood Angels', 'Dark Angels', 'Space Wolves', 'Black Templars', 'Deathwatch']);
+  const ENH_ALLIED_DETACHMENT_FACTIONS = {
+    'chaos daemons|shadow legion': ['Chaos Space Marines'],
+    "drukhari|reaper's wager": ['Aeldari'],
+    'genestealer cults|final day': ['Tyranids'],
+    'imperial knights|questor forgepact': ['Adeptus Mechanicus']
+  };
+
+  function resolveEnhDetachmentMeta(enh, codex) {
+    let fac = String((enh && enh.faction) || '');
+    let detName = String((enh && enh.detachment) || '');
+    if ((!fac || !detName) && enh && enh.id && codex && codex.DETACHMENTS) {
+      const detEntries = Array.isArray(codex.DETACHMENTS)
+        ? codex.DETACHMENTS
+        : Object.values(codex.DETACHMENTS).flatMap((v) => (Array.isArray(v) ? v : Object.values(v || {})));
+      for (const d of detEntries) {
+        if (!d || !Array.isArray(d.enhancements)) continue;
+        if (d.enhancements.some((x) => x && x.id === enh.id)) {
+          if (!fac && d.faction) fac = String(d.faction);
+          if (!detName && d.name) detName = String(d.name);
+          break;
+        }
+      }
+    }
+    return { fac, detName };
+  }
+
+  function enhAllowsUnitFaction(enh, uFac, codex) {
+    const { fac: enhFac, detName } = resolveEnhDetachmentMeta(enh, codex);
+    if (!enhFac || enhFac === 'Universal' || (enh && enh.isCustom) || !uFac) return true;
+    if (enhFac === uFac) return true;
+    if (ENH_SM_CHAPTERS.has(uFac) && enhFac === 'Space Marines') return true;
+    if (ENH_SM_CHAPTERS.has(enhFac) && uFac === 'Space Marines') return true;
+    if (detName) {
+      const alliedList = ENH_ALLIED_DETACHMENT_FACTIONS[`${enhFac.toLowerCase()}|${detName.toLowerCase()}`];
+      if (Array.isArray(alliedList) && alliedList.includes(uFac)) return true;
+    }
+    return false;
+  }
 
   function normEnhUnitName(name) {
     return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -5452,21 +5511,17 @@
       if (rec.blocked) {
         return { eligible: false, reason: 'This Detachment forbids Enhancements.', restriction: restriction || 'Cannot be given Enhancements', isUpgrade };
       }
-      // Enforce faction match so cross-faction homonyms (e.g. World Eaters vs CSM Defiler) never leak across armies!
+      // Enforce faction match (including official 11th Ed allied detachments: Shadow Legion, Reaper's Wager, Final Day, Questor Forgepact)
+      // so cross-faction homonyms (e.g. World Eaters vs CSM Defiler) never leak across armies!
       const enhFac = String(enh.faction || '');
       const uFac = String(singleUnit.faction || '');
-      if (enhFac && enhFac !== 'Universal' && !enh.isCustom && uFac) {
-        const facMatch = enhFac === uFac
-          || (ENH_SM_CHAPTERS.has(uFac) && enhFac === 'Space Marines')
-          || (ENH_SM_CHAPTERS.has(enhFac) && uFac === 'Space Marines');
-        if (!facMatch) {
-          return {
-            eligible: false,
-            reason: `Requires a ${enhFac} unit${restriction ? ` (${restriction})` : ''}.`,
-            restriction: restriction || `${enhFac} only`,
-            isUpgrade
-          };
-        }
+      if (!enhAllowsUnitFaction(enh, uFac, codex)) {
+        return {
+          eligible: false,
+          reason: `Requires a ${enhFac || 'matching faction'} unit${restriction ? ` (${restriction})` : ''}.`,
+          restriction: restriction || `${enhFac || 'Faction'} only`,
+          isUpgrade
+        };
       }
       const allowedList = Array.isArray(rec.u) ? rec.u : [];
       if (allowedList.length > 0) {
@@ -5497,14 +5552,9 @@
       return { eligible: false, reason: 'Only non-Epic Hero CHARACTER units can take Enhancements.', restriction: restriction || 'Non-Epic Hero CHARACTER only', isUpgrade };
     }
     const enhFac = String(enh.faction || '');
-    if (enhFac && enhFac !== 'Universal' && !enh.isCustom) {
-      const uFac = String(singleUnit.faction || '');
-      const facMatch = enhFac === uFac
-        || (ENH_SM_CHAPTERS.has(uFac) && enhFac === 'Space Marines')
-        || (ENH_SM_CHAPTERS.has(enhFac) && uFac === 'Space Marines');
-      if (!facMatch) {
-        return { eligible: false, reason: `Requires a ${enhFac} Character.`, restriction: restriction || `${enhFac} CHARACTER only`, isUpgrade };
-      }
+    const uFac = String(singleUnit.faction || '');
+    if (!enhAllowsUnitFaction(enh, uFac, codex)) {
+      return { eligible: false, reason: `Requires a ${enhFac || 'matching faction'} Character.`, restriction: restriction || `${enhFac || 'Faction'} CHARACTER only`, isUpgrade };
     }
     return { eligible: true, reason: restriction || 'Eligible Character', restriction, isUpgrade };
   }

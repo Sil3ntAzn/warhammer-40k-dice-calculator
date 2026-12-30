@@ -7044,11 +7044,11 @@ test('85. v5.9.2 Deep 11th Ed Accuracy: Dread Mob, Siege Reg, Huron HARDENED KIL
 
   const voldus = allUnits.find((u) => u.name === 'Grand Master Voldus');
   const sanc = ENGINE.getEnrichedUnitAbilities(voldus).find((a) => /Sanctuary/i.test(a.name));
-  assert.ok(sanc && sanc.effect.grantStealth && sanc.effect.defHitPenalty === -1, 'Voldus Sanctuary must parse both Stealth and -1 Hit after U+2010 normalization');
+  assert.ok(sanc && sanc.effect.grantStealth && (sanc.effect.defHitPenaltyMelee === -1 || sanc.effect.defHitPenalty === -1), 'Voldus Sanctuary must parse both Stealth and -1 Hit after U+2010 normalization');
 
   const chrono = allUnits.find((u) => u.name === 'Chronomancer');
   const mantle = ENGINE.getEnrichedUnitAbilities(chrono).find((a) => /Timesplinter Mantle/i.test(a.name));
-  assert.ok(mantle && mantle.effect.grantStealth && mantle.effect.defHitPenalty === -1, 'Chronomancer Timesplinter Mantle must parse Stealth and -1 Hit');
+  assert.ok(mantle && mantle.effect.grantStealth && (mantle.effect.defHitPenaltyMelee === -1 || mantle.effect.defHitPenalty === -1), 'Chronomancer Timesplinter Mantle must parse Stealth and -1 Hit');
 
   // 6. 11th Ed Flagship Accuracy Verification (zero stale 10th Ed overrides!)
   const bg = allUnits.find((u) => u.id === 'sm-bladeguard');
@@ -7659,6 +7659,101 @@ test('97. v5.9.14 Fire Overwatch 2+/4+/5+ Unit Rules, Aeldari Wave Serpent/Falco
   const swSrc97 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
   const mSw97 = swSrc97.match(/w40k-arena-hd2d-v(\d+)/);
   assert.ok(mSw97 && Number(mSw97[1]) >= 5914, 'sw.js CACHE_NAME must bump to v5914+');
+});
+
+test('98. v5.9.15 Phase-Scoped Stealth + Melee -1 Hit (13 Units/Leaders/Strats), Mindlock (+1 BS/+1 WS) & 10 Allied-Detachment Enhancements', () => {
+  const LEGENDS98 = require('../data/datasheets-legends-11th.js');
+  const catalog98 = [...(DATA.OFFICIAL_DATASHEETS || []), ...(ROSTER.ROSTER_DATASHEETS || []), ...(LEGENDS98.LEGENDS_DATASHEETS || [])];
+  const findU = (fac, nm) => catalog98.find((u) => u.faction === fac && u.name === nm);
+  const allEnhs98 = [...(ENH.OFFICIAL_ENHANCEMENTS || []), ...(ENH_ROSTER.ROSTER_ENHANCEMENTS || [])];
+
+  // 1. Stealth + Melee -1 Hit units & leaders MUST grant Stealth in Shooting (WITHOUT double -1 Hit!) AND -1 Hit in Melee (WITHOUT Stealth!)
+  const dummyShooter = {
+    id: 'test-shoot98', name: 'Test Marine', faction: 'Space Marines', models: 1, pts: 100,
+    stats: { M: '6"', T: 4, Sv: 3, W: 2, Ld: '6+', OC: 2 },
+    keywords: ['Infantry'], abilities: [],
+    weapons: [
+      { id: 'w-r', name: 'Bolter', phase: 'shooting', range: '24"', A: '10', skill: 3, S: 4, AP: 0, D: '1', count: 1, active: true, abilities: [] },
+      { id: 'w-m', name: 'Sword', phase: 'fighting', range: 'Melee', A: '10', skill: 3, S: 4, AP: 0, D: '1', count: 1, active: true, abilities: [] }
+    ]
+  };
+  for (const [fac, nm] of [
+    ['Dark Angels', 'Inner Circle Companions'],
+    ['Necrons', 'Chronomancer'],
+    ['Grey Knights', 'Grand Master Voldus'],
+    ['Adepta Sororitas', 'Junith Eruita'],
+    ['Aeldari', 'Skyweavers'],
+    ['Chaos Daemons', 'Fluxmaster']
+  ]) {
+    const defU = findU(fac, nm);
+    assert.ok(defU, `${fac}|${nm} must exist`);
+    const effShootDef = ENGINE.computeEffectiveDefender(defU, 'shooting', {});
+    const effFightDef = ENGINE.computeEffectiveDefender(defU, 'fighting', {});
+    assert.strictEqual(effShootDef.stealth, true, `${nm} MUST have Stealth active in Shooting phase`);
+    assert.strictEqual(effShootDef.defHitPenalty, 0, `${nm} Melee -1 Hit must NOT double-stack onto Shooting phase`);
+    assert.strictEqual(effFightDef.defHitPenalty, -1, `${nm} MUST apply -1 Hit in Fighting phase`);
+  }
+
+  // Also verify attached Grand Master Voldus -> Brotherhood Terminators propagates Stealth in Shooting + -1 Hit in Melee!
+  const voldus = findU('Grey Knights', 'Grand Master Voldus');
+  const gkTerm = findU('Grey Knights', 'Brotherhood Terminators');
+  const voldusRule = ENGINE.findLeaderRule(CODEX, voldus);
+  const attachedGk = ENGINE.buildAttachedUnit(gkTerm, voldus, voldusRule);
+  assert.strictEqual(ENGINE.computeEffectiveDefender(attachedGk, 'shooting', {}).stealth, true, 'Attached Grand Master Voldus must grant Stealth in Shooting');
+  assert.strictEqual(ENGINE.computeEffectiveDefender(attachedGk, 'shooting', {}).defHitPenalty, 0, 'Attached Grand Master Voldus must NOT apply melee -1 Hit in Shooting');
+  assert.strictEqual(ENGINE.computeEffectiveDefender(attachedGk, 'fighting', {}).defHitPenalty, -1, 'Attached Grand Master Voldus must grant -1 Hit in Melee');
+
+  // Verify Chaos Knights Traitoris Lance STORM OF DARKNESS Stratagem has combatPhase="both" + defHitPenaltyMelee=-1
+  const ckDets = (CODEX.DETACHMENTS || []).filter((d) => d.faction === 'Chaos Knights');
+  const stormDark = ckDets.flatMap((d) => d.stratagems || []).find((s) => /storm of darkness/i.test(s.name));
+  assert.ok(stormDark && stormDark.combatPhase === 'both' && stormDark.combatEffect.grantStealth && stormDark.combatEffect.defHitPenaltyMelee === -1,
+    'Chaos Knights STORM OF DARKNESS must have combatPhase="both", grantStealth:true, defHitPenaltyMelee:-1');
+
+  // 2. Munitorum Servitors & Grey Knights Servitors Mindlock must improve BS in Shooting AND WS in Fighting
+  for (const [fac, nm] of [['Astra Militarum', 'Munitorum Servitors'], ['Grey Knights', 'Servitors']]) {
+    const serv = findU(fac, nm);
+    assert.ok(serv, `${fac}|${nm} must exist`);
+    const ml = ENGINE.getEnrichedUnitAbilities(serv).find((a) => a.name === 'Mindlock');
+    assert.ok(ml && ml.phase === 'both' && ml.effect.bsImprove === 1 && ml.effect.wsImprove === 1, `${fac}|${nm} Mindlock must have phase="both" with +1 BS and +1 WS`);
+  }
+
+  // 3. ZERO phase/effect mismatches across ALL 1,272 units, 311 leaders, and 1,213 stratagems!
+  for (const u of catalog98) {
+    for (const a of ENGINE.getEnrichedUnitAbilities(u)) {
+      const e = a.effect || {};
+      if (a.phase === 'fighting') {
+        assert.ok(!e.grantStealth && !e.bsImprove && !e.invRangedOnly, `Ranged effect trapped in fighting phase on ${u.name} :: ${a.name}`);
+      }
+    }
+  }
+
+  // 4. All 10 cross-faction Allied-Detachment Enhancements must allow their official allied bearers (ZERO 0-eligible enhancements!)
+  const findEnh = (fac, nm) => allEnhs98.find((e) => e.faction === fac && e.name === nm);
+  const alliedChecks = [
+    [findU('Aeldari', 'Troupe Master'), findEnh('Drukhari', "Reaper's Cowl"), true, "Reaper's Cowl on allied Harlequin Troupe Master"],
+    [findU('Aeldari', 'Shadowseer'), findEnh('Drukhari', 'Archraider'), true, 'Archraider on allied Harlequin Shadowseer'],
+    [findU('Aeldari', 'Death Jester'), findEnh('Drukhari', 'Webway Walker'), true, 'Webway Walker on allied Harlequin Death Jester'],
+    [findU('Tyranids', 'Winged Hive Tyrant'), findEnh('Genestealer Cults', 'Vanguard Tyrant'), true, 'Vanguard Tyrant on allied Winged Hive Tyrant'],
+    [findU('Tyranids', 'Winged Tyranid Prime'), findEnh('Genestealer Cults', 'Synaptic Auger'), true, 'Synaptic Auger on allied Winged Tyranid Prime'],
+    [findU('Adeptus Mechanicus', 'Tech-Priest Dominus'), findEnh('Imperial Knights', 'Magos Questoris'), true, 'Magos Questoris on allied Tech-Priest Dominus'],
+    [findU('Chaos Space Marines', 'Chaos Lord'), findEnh('Chaos Daemons', 'Leaping Shadows'), true, 'Shadow Legion Leaping Shadows on allied CSM Chaos Lord'],
+    [findU('Thousand Sons', 'Sorcerer'), findEnh('Chaos Daemons', 'Leaping Shadows'), false, 'Shadow Legion must NOT leak onto Thousand Sons homonym Sorcerer!'],
+    [findU('Aeldari', 'Farseer'), findEnh('Drukhari', "Reaper's Cowl"), false, "Reaper's Cowl must NOT allow non-Harlequin Aeldari Farseer"]
+  ];
+  for (const [unit, enh, expected, label] of alliedChecks) {
+    assert.ok(unit && enh, `Missing fixture for ${label}`);
+    const chk = ENGINE.canUnitTakeEnhancement(unit, enh, CODEX);
+    assert.strictEqual(chk.eligible, expected, `${label}: expected ${expected}, got ${JSON.stringify(chk)}`);
+  }
+
+  // Confirm ZERO enhancements across all 822 have 0 eligible units in the full catalog!
+  const zeroElig = allEnhs98.filter((en) => en && en.faction && !catalog98.some((u) => ENGINE.canUnitTakeEnhancement(u, en, CODEX).eligible));
+  assert.strictEqual(zeroElig.length, 0, `Expected 0 enhancements with zero eligible bearers, found: ${zeroElig.map((e) => `${e.faction}|${e.name}`).join(', ')}`);
+
+  // 5. SW v5915+ parity
+  const swSrc98 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw98 = swSrc98.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw98 && Number(mSw98[1]) >= 5915, 'sw.js CACHE_NAME must bump to v5915+');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

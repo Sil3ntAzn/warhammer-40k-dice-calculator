@@ -3942,6 +3942,8 @@ def _format_effect_summary(eff, phase):
         parts.append("-1 Dmg")
     if eff.get("defHitPenalty"):
         parts.append("-1 Hit (Def)")
+    if eff.get("defHitPenaltyMelee"):
+        parts.append("-1 Hit (Melee)")
     if eff.get("minusOneToWound"):
         parts.append("-1 Wound (Def)")
     if eff.get("woundModIfSGtT"):
@@ -3990,7 +3992,7 @@ OFF_KEYS = {
 DEF_KEYS = {
     "toughnessMod", "woundsMod", "setSv", "saveMod", "grantInv", "invRangedOnly",
     "grantFnp", "grantFnpMortal", "grantFnpPsychic", "grantStealth", "grantCover",
-    "armorOfContempt", "defDamageMod", "defHitPenalty", "minusOneToWound",
+    "armorOfContempt", "defDamageMod", "defHitPenalty", "defHitPenaltyMelee", "minusOneToWound",
     "woundModIfSGtT", "saveReroll",
 }
 
@@ -4048,8 +4050,8 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
             }
 
     # Detect phase from text
-    has_melee = bool(re.search(r"\b(?:melee attacks?|melee weapons?|in the fight phase|selected to fight|close combat)\b", blow))
-    has_ranged = bool(re.search(r"\b(?:ranged attacks?|ranged weapons?|in your shooting phase|selected to shoot|against ranged attacks)\b", blow))
+    has_melee = bool(re.search(r"\b(?:melee attacks?|melee weapons?|ranged and melee|weapon skill|in the fight phase|selected to fight|close combat)\b", blow))
+    has_ranged = bool(re.search(r"\b(?:ranged attacks?|ranged weapons?|ranged and melee|ballistic skill|stealth|benefit of cover|in your shooting phase|selected to shoot|against ranged attacks)\b", blow))
     phase = "both"
     if has_melee and not has_ranged:
         phase = "fighting"
@@ -4110,7 +4112,10 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
             elif re.search(r"(?:-1 to|subtract 1 from)\s+(?:the\s+)?wound rolls?", clow):
                 eff["minusOneToWound"] = True
             if re.search(r"(?:-1 to|subtract 1 from)\s+(?:the\s+)?hit rolls?", clow):
-                eff["defHitPenalty"] = -1
+                if re.search(r"\bmelee\s+attacks?\b", clow) and not re.search(r"\branged\s+attacks?\b", clow):
+                    eff["defHitPenaltyMelee"] = -1
+                else:
+                    eff["defHitPenalty"] = -1
             if re.search(r"(?:-\d+\s+ap\b|worsen\s+(?:the\s+)?(?:armour penetration|ap)\b.*?by\s+\d+)", clow):
                 eff["armorOfContempt"] = True
             if re.search(r"halve\s+the\s+damage", clow):
@@ -5751,10 +5756,13 @@ def _parse_stratagem_combat_effect(name, raw_html, sec, phase_str):
     # Refine combatPhase using the Stratagem's official phase metadata when parser left 'both'
     plow = (phase_str or "").lower()
     cphase = parsed.get("phase") or "both"
-    if cphase == "both":
-        if "shooting" in plow and "fight" not in plow:
+    eff_chk = parsed.get("effect") or {}
+    has_ranged_eff = bool(eff_chk.get("grantStealth") or eff_chk.get("grantCover") or eff_chk.get("invRangedOnly") or eff_chk.get("bsImprove"))
+    has_melee_eff = bool(eff_chk.get("defHitPenaltyMelee") or eff_chk.get("wsImprove"))
+    if cphase == "both" and not (has_ranged_eff and has_melee_eff):
+        if "shooting" in plow and "fight" not in plow and not has_melee_eff:
             cphase = "shooting"
-        elif "fight" in plow and "shooting" not in plow:
+        elif "fight" in plow and "shooting" not in plow and not has_ranged_eff:
             cphase = "fighting"
 
     out = {
@@ -6496,9 +6504,10 @@ def make_beginner_ability_tip(name, desc, eff):
         if eff.get("apMod"): pows.append(f"AP {eff['apMod']}")
         if eff.get("grantLance") or "LANCE" in ga_by_id: pows.append("+1 Wound on Charge ([LANCE])")
         tips.append(f"💪 Harder-Hitting Attacks ({', '.join(pows)}): Directly ramps up how many wounds your squad deals.")
-    if eff.get("defHitPenalty") or eff.get("minusOneToWound") or eff.get("woundModIfSGtT") or eff.get("defDamageMod") or eff.get("armorOfContempt"):
+    if eff.get("defHitPenalty") or eff.get("defHitPenaltyMelee") or eff.get("minusOneToWound") or eff.get("woundModIfSGtT") or eff.get("defDamageMod") or eff.get("armorOfContempt"):
         defs = []
         if eff.get("defHitPenalty"): defs.append("-1 to Hit")
+        if eff.get("defHitPenaltyMelee"): defs.append("-1 to Hit in Melee")
         if eff.get("minusOneToWound"): defs.append("-1 to Wound")
         if eff.get("woundModIfSGtT"): defs.append("-1 to Wound if S>T")
         if eff.get("defDamageMod") == "half": defs.append("Half Damage")

@@ -4088,6 +4088,7 @@
     if (e.defDamageMod === 'half') parts.push('Half Dmg');
     else if (e.defDamageMod === 'minus1') parts.push('-1 Dmg');
     if (e.defHitPenalty) parts.push('-1 Hit (Def)');
+    if (e.defHitPenaltyMelee) parts.push('-1 Hit (Melee)');
     if (e.minusOneToWound) parts.push('-1 Wound (Def)');
     if (e.woundModIfSGtT || e.defMinus1WoundIfSGreaterT) parts.push('-1 Wound if S>T');
     if (e.saveReroll === 'ones') parts.push('RR Save 1s');
@@ -8933,7 +8934,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.9.14',
+      appVersion: '5.9.15',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
