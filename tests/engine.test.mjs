@@ -7086,4 +7086,67 @@ test('85. v5.9.2 Deep 11th Ed Accuracy: Dread Mob, Siege Reg, Huron HARDENED KIL
   assert.ok(mSw85 && Number(mSw85[1]) >= 592, 'sw.js CACHE_NAME must bump to v592+');
 });
 
+test('86. v5.9.3 Deep Parity Fixes: 7 False excludeTargetKeyword Removed, Zero Ghost Psychic Chips, Shoot-to-Wipe Grenadiers & Zero Redundant Flagship FNP', () => {
+  const LEGENDS86 = require('../data/datasheets-legends-11th.js');
+  const allUnits = [
+    ...(DATA.OFFICIAL_DATASHEETS || []),
+    ...(ROSTER.ROSTER_DATASHEETS || []),
+    ...(LEGENDS86.LEGENDS_DATASHEETS || [])
+  ];
+  const allEnh = [...(ENH.OFFICIAL_ENHANCEMENTS || []), ...(ENH_ROSTER.ROSTER_ENHANCEMENTS || [])];
+
+  // 1. All 7 friendly-model exclusions must NOT become excludeTargetKeyword!
+  const starshatter = CODEX.DETACHMENTS.find((d) => d.name === 'Starshatter Arsenal');
+  assert.ok(!starshatter.rules[0].combatEffect.excludeTargetKeyword,
+    `Starshatter Arsenal Relentless Onslaught must NOT exclude enemy Monsters/Titanic (got ${JSON.stringify(starshatter.rules[0].combatEffect)})`);
+  const hexwarp = CODEX.DETACHMENTS.find((d) => d.name === 'Hexwarp Thrallband');
+  assert.ok(!hexwarp.rules[0].combatEffect.excludeTargetKeyword, 'Hexwarp Thrallband must NOT exclude enemy Vehicles');
+  const wurrband = CODEX.DETACHMENTS.find((d) => d.name === 'Wurrband');
+  assert.ok(!wurrband.rules[0].combatEffect.excludeTargetKeyword, 'Wurrband must NOT exclude enemy Monsters/Vehicles from Psychic +1 S');
+
+  const honComp = CODEX.DETACHMENTS.find((d) => d.name === 'Honoured Companions');
+  const avenge = honComp.stratagems.find((s) => /AVENGE THE FALLEN/i.test(s.name));
+  assert.ok(!avenge.combatEffect.excludeTargetKeyword, 'AVENGE THE FALLEN must NOT exclude enemy Characters');
+  const xeno = CODEX.DETACHMENTS.find((d) => d.name === 'Xenocreed Congregation');
+  const frenzied = xeno.stratagems.find((s) => /FRENZIED DEVOTION/i.test(s.name));
+  assert.ok(!frenzied.combatEffect.excludeTargetKeyword, 'FRENZIED DEVOTION must NOT exclude enemy Characters');
+
+  const sacred = allEnh.find((e) => /Sacred Unguents/i.test(e.name));
+  assert.ok(sacred && !sacred.effect.excludeTargetKeyword, 'Sacred Unguents must NOT exclude enemy Titanic');
+
+  const rubricSync = ROSTER.FLAGSHIP_SYNC['ts-rubric-marines'];
+  const iconFlame = rubricSync.extraAbilities.find((a) => /Icon of Flame/i.test(a.name));
+  assert.ok(iconFlame && !iconFlame.effect.excludeTargetKeyword, 'Rubric Marines Icon of Flame must NOT exclude enemy Characters');
+
+  // 2. True target exclusions MUST remain intact (Born Soldiers, Leman Russ Punisher, Dakkajet)
+  const combArms = CODEX.DETACHMENTS.find((d) => d.name === 'Combined Arms');
+  assert.deepEqual(combArms.rules[0].combatEffect.excludeTargetKeyword, ['MONSTER', 'VEHICLE'], 'Combined Arms Born Soldiers must still exclude MONSTER/VEHICLE targets');
+  const dakkajet = allUnits.find((u) => u.name === 'Dakkajet');
+  const strafing = ENGINE.getEnrichedUnitAbilities(dakkajet).find((a) => /Strafing Run/i.test(a.name));
+  assert.deepEqual(strafing.effect.excludeTargetKeyword, ['FLY'], 'Dakkajet Strafing Run must still exclude FLY targets');
+
+  // 3. ZERO meta-only ghost combat chips (e.g. {"psychicOnly":true} with no real stat/ability effect)
+  const META_ONLY = new Set(['psychicOnly', 'targetKeyword', 'excludeTargetKeyword']);
+  const ghosts = [];
+  for (const u of allUnits) {
+    for (const ab of ENGINE.getEnrichedUnitAbilities(u)) {
+      const ks = Object.keys(ab.effect || {});
+      if (ks.length > 0 && ks.every((k) => META_ONLY.has(k))) ghosts.push(`${u.name}::${ab.name}`);
+    }
+  }
+  assert.equal(ghosts.length, 0, `Expected 0 meta-only ghost combat chips, found: ${ghosts.join(', ')}`);
+
+  // 4. Shoot-to-Wipe / one-way shooting Round-1 Grenades passes first.unit (Krieg Combat Engineers Grenadiers!)
+  const engSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'engine', 'dice-engine.js'), 'utf8');
+  assert.ok(engSrc.includes("hasStratFlag(first.rawOpts, 'useGrenades', 'useGrenades', first.unit)"),
+    'oneWayShoot hasRd1Grenades must pass first.unit so unit-ability Grenadiers works in Round 1');
+
+  // 5. Redundant core-fnp-X guard present in datasheets-roster-11th.js FLAGSHIP_SYNC bootstrapper & SW v593+ parity
+  const rosterSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'data', 'datasheets-roster-11th.js'), 'utf8');
+  assert.ok(rosterSrc.includes("ab.id.startsWith('core-fnp-')"), 'FLAGSHIP_SYNC must suppress redundant core-fnp-* pills when stats.Fnp already matches');
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw86 = swSrc.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw86 && Number(mSw86[1]) >= 593, 'sw.js CACHE_NAME must bump to v593+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

@@ -3794,16 +3794,23 @@ def _extract_target_keywords(text):
     """Extract required or excluded target keywords from phrases like 'target an enemy MONSTER/VEHICLE unit'."""
     req = []
     excl = []
-    # Excluded target keywords: "(excluding MONSTER/VEHICLE units)" or "excluding MONSTER and VEHICLE"
+    # Excluded target keywords: MUST immediately follow an enemy/attack target phrase
+    # (e.g. "targets a unit (excluding MONSTERS and VEHICLES)"), NEVER friendly-model exclusions
+    # like "models in the bearer's unit (excluding CHARACTERS)" or "NECRONS model (excluding Monster models) from your army"!
     for m in re.finditer(r"excluding\s+([^).;]+)", text, flags=re.I):
         seg = m.group(1)
-        # Skip non-target exclusions like "excluding [Psychic] attacks" or friendly-aura recipient exclusions
-        if "attack" in seg.lower() or "weapon" in seg.lower():
+        # Skip non-target exclusions like "excluding [Psychic] attacks" or friendly-model exclusions
+        if "attack" in seg.lower() or "weapon" in seg.lower() or "made by" in seg.lower():
             continue
-        before = text[max(0, m.start() - 95):m.start()].lower()
-        last_friendly = before.rfind("friendly")
-        last_target = max(before.rfind("target"), before.rfind("enemy"))
-        if last_friendly >= 0 and last_friendly > last_target:
+        before_short = text[max(0, m.start() - 60):m.start()].lower().rstrip()
+        after_short = text[m.end():m.end() + 95].lower()
+        is_target_excl = bool(re.search(
+            r"(?:targets?\s+(?:an?\s+)?(?:visible\s+|enemy\s+)?(?:units?|models?)|select\s+one\s+enemy\s+unit)\s*\($",
+            before_short,
+        ))
+        if not is_target_excl:
+            continue
+        if "battle-shock" in after_short and not re.search(r"hit|wound|damage|attack|\+", after_short):
             continue
         for kw in TARGET_KW_VOCAB:
             if re.search(rf"\b{kw}S?\b", seg, flags=re.I) and kw not in excl:
@@ -7223,6 +7230,7 @@ def main():
         "            for (const ab of up.extraAbilities) {\n"
         "              const st = normAbStem(ab.name);\n"
         "              if (existingIds.has(ab.id) || (st && existingStems.has(st))) continue;\n"
+        "              if (ab.id && ab.id.startsWith('core-fnp-') && u.stats && Number(u.stats.Fnp) > 0 && ab.effect && Number(ab.effect.grantFnp) === Number(u.stats.Fnp)) continue;\n"
         "              const copy = JSON.parse(JSON.stringify(ab));\n"
         "              if (copy.effect && Object.keys(copy.effect).length > 0 && copy.defaultActive) {\n"
         "                copy.defaultActive = false;\n"

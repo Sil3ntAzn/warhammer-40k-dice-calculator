@@ -1065,8 +1065,9 @@
       };
     }
 
-    // F2) Psychic-Attack-Only offensive buff gate (Magnus, Master of Possession, Sorcerer, Sorcerer on Bike, DG Sorcerer in Termi Armour)
-    if (out.effect && !out.effect.psychicOnly && (out.role === 'attacker' || out.role === 'both') && !out.effect.grantFnpPsychic && !out.effect.grantFnpMortal) {
+    // F2) Psychic-Attack-Only offensive buff gate (Master of Possession, Sorcerer, Sorcerer on Bike, DG Sorcerer in Termi Armour)
+    // Must require at least one real combat effect key so empty/enemy-debuff auras never become {"psychicOnly":true} ghost chips!
+    if (out.effect && Object.keys(out.effect).length > 0 && !out.effect.psychicOnly && (out.role === 'attacker' || out.role === 'both') && !out.effect.grantFnpPsychic && !out.effect.grantFnpMortal) {
       if (/\b(?:for\s+psychic\s+attacks?|makes?\s+a\s+psychic\s+attack|psychic\s+weapons?\s+equipped\s+by)\b/i.test(desc)) {
         out = {
           ...out,
@@ -4669,7 +4670,7 @@
     while (rounds < maxRounds && totalAlive(stateA) > 0 && totalAlive(stateB) > 0) {
       if (oneWayShoot) {
         const hasRemainingShoot = first.shoot.some((w) => !isOneShotWeapon(w) || !usedOneShot.A.has(w.id || w.name));
-        const hasRd1Grenades = rounds === 0 && hasStratFlag(first.rawOpts, 'useGrenades', 'useGrenades');
+        const hasRd1Grenades = rounds === 0 && hasStratFlag(first.rawOpts, 'useGrenades', 'useGrenades', first.unit);
         if (!hasRemainingShoot && !hasRd1Grenades) {
           if (rounds === 0) rounds = 1;
           break;
