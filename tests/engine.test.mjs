@@ -7756,4 +7756,63 @@ test('98. v5.9.15 Phase-Scoped Stealth + Melee -1 Hit (13 Units/Leaders/Strats),
   assert.ok(mSw98 && Number(mSw98[1]) >= 5915, 'sw.js CACHE_NAME must bump to v5915+');
 });
 
+test('99. v5.9.16 [CONVERSION] >12" Range Gating, Marneus Calgar [EXTRA ATTACKS] Overhead Smash & Lossless Arena Share URLs', () => {
+  const catalog99 = [...(DATA.OFFICIAL_DATASHEETS || []), ...(ROSTER.ROSTER_DATASHEETS || [])];
+  const findU = (fac, nm) => catalog99.find((u) => u.faction === fac && u.name === nm);
+
+  // 1. [CONVERSION] must ONLY trigger 4+ Critical Hit when target is >12" away and NOT in Engagement Range!
+  const thunderkyn = catalog99.find((u) => /Thunderkyn/i.test(u.name));
+  const termie = findU('Space Marines', 'Terminator Squad');
+  assert.ok(thunderkyn && termie, 'Brôkhyr Thunderkyn & Terminator Squad must exist');
+  const spConv = (thunderkyn.weapons || []).find((w) => (w.abilities || []).some((a) => a.id === 'CONVERSION'));
+  assert.ok(spConv, 'Thunderkyn must have SP conversion beamer with CONVERSION');
+  const wConv = { ...spConv, active: true, count: 3 };
+  const effAt18 = ENGINE.computeEffectiveWeapon(wConv, thunderkyn, termie, 'shooting', 5, { attacker: { combatDistance: 18 } });
+  const effAt12 = ENGINE.computeEffectiveWeapon(wConv, thunderkyn, termie, 'shooting', 5, { attacker: { combatDistance: 12 } });
+  const effAt6 = ENGINE.computeEffectiveWeapon(wConv, thunderkyn, termie, 'shooting', 5, { attacker: { combatDistance: 6 } });
+  const effEng = ENGINE.computeEffectiveWeapon(wConv, thunderkyn, termie, 'shooting', 5, { attacker: { engaged: true } });
+  const effHalf = ENGINE.computeEffectiveWeapon(wConv, thunderkyn, termie, 'shooting', 5, { attacker: { withinHalfRange: true } });
+  assert.strictEqual(effAt18.critHitThreshold, 4, 'CONVERSION at 18" (>12") must crit on 4+');
+  assert.strictEqual(effAt12.critHitThreshold, 6, 'CONVERSION at exactly 12" (NOT >12") must NOT crit on 4+');
+  assert.strictEqual(effAt6.critHitThreshold, 6, 'CONVERSION at 6" (<=12") must NOT crit on 4+');
+  assert.strictEqual(effEng.critHitThreshold, 6, 'CONVERSION in Engagement Range must NOT crit on 4+');
+  assert.strictEqual(effHalf.critHitThreshold, 6, 'CONVERSION on 24" gun withinHalfRange (<=12") must NOT crit on 4+');
+
+  // 2. Marneus Calgar must have BOTH Gauntlets of Ultramar (6A) AND Overhead Smash ([EXTRA ATTACKS] 1A S14 D3+3) active simultaneously without mutually-exclusive profileGroup!
+  const calgar = findU('Space Marines', 'Marneus Calgar');
+  assert.ok(calgar, 'Marneus Calgar must exist');
+  const gMain = (calgar.weapons || []).find((w) => w.id === 'gauntlets-of-ultramar-fighting');
+  const gSmash = (calgar.weapons || []).find((w) => w.id === 'gauntlets-of-ultramar-overhead-smash-fighting');
+  assert.ok(gMain && gSmash, 'Marneus Calgar must have both Gauntlets of Ultramar and Overhead Smash melee profiles');
+  assert.strictEqual(gMain.active, true, 'Gauntlets of Ultramar must be active by default');
+  assert.strictEqual(gSmash.active, true, 'Overhead Smash [EXTRA ATTACKS] must be active by default');
+  assert.ok(!gMain.profileGroup && !gSmash.profileGroup, 'Main Gauntlets & Extra Attacks Overhead Smash must NOT share a mutually-exclusive profileGroup');
+
+  // Confirm ZERO units mix normal melee weapon + [EXTRA ATTACKS] bonus weapon inside the same profileGroup!
+  for (const u of catalog99) {
+    const byGrp = new Map();
+    for (const w of (u.weapons || [])) {
+      if (!w.profileGroup) continue;
+      const isEa = (w.abilities || []).some((a) => a.id === 'EXTRA ATTACKS');
+      if (!byGrp.has(w.profileGroup)) byGrp.set(w.profileGroup, new Set());
+      byGrp.get(w.profileGroup).add(isEa);
+    }
+    for (const [grp, set] of byGrp.entries()) {
+      assert.strictEqual(set.size, 1, `${u.name} profileGroup "${grp}" must not mix normal & [EXTRA ATTACKS] weapons`);
+    }
+  }
+
+  // 3. Arena Share URL parity checks in ui/app.js (Unit B Indirect Fire, Firing Deck weaponId, all 11 decks, 240" dist, 2+..6+ FNP)
+  const appSrc99 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(appSrc99.includes("params.set('ifb', '1')") && appSrc99.includes("params.get('ifb') === '1'"), 'Arena Share URL must round-trip Unit B Indirect Fire (ifb/ifsb)');
+  assert.ok(appSrc99.includes('encodeURIComponent(x.weaponId)') && appSrc99.includes('decodeURIComponent(parts.slice(3)'), 'Arena Share URL must round-trip Firing Deck embarked weaponId');
+  assert.ok(appSrc99.includes("if (state.activeDeck && state.activeDeck !== 'd6')"), 'Arena Share URL must encode all non-default analytics decks');
+  assert.ok(appSrc99.includes('distP <= 240') && appSrc99.includes('fnpa >= 2 && fnpa <= 6'), 'Arena Share URL must allow up to 240" distance and 2+..6+ FNP');
+
+  // 4. SW v5916+ parity
+  const swSrc99 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw99 = swSrc99.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw99 && Number(mSw99[1]) >= 5916, 'sw.js CACHE_NAME must bump to v5916+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

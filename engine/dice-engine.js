@@ -2058,6 +2058,19 @@
         reason = combatDistance !== null && weaponRange > 0
           ? (active ? `Active (+${ab.value || 1} Dmg at ${combatDistance}" ≤ ${weaponRange / 2}")` : `Needs ≤ ${weaponRange / 2}" (at ${combatDistance}")`)
           : (active ? `Active (+${ab.value || 1} Dmg at half range)` : 'Requires half range');
+      } else if (ab.id === 'CONVERSION') {
+        if (combatDistance !== null) {
+          active = phase === 'shooting' && combatDistance > 12 && !outOfRange && !effectiveEngaged;
+          reason = active
+            ? `Active (4+ Crit at ${combatDistance}" > 12")`
+            : (effectiveEngaged ? 'Disabled in Engagement Range (≤1")' : `Needs > 12" (at ${combatDistance}")`);
+        } else {
+          const halfForcesClose = Boolean(atkOpts.withinHalfRange && weaponRange > 0 && (weaponRange / 2) <= 12);
+          active = phase === 'shooting' && !outOfRange && !effectiveEngaged && !halfForcesClose;
+          reason = effectiveEngaged
+            ? 'Disabled in Engagement Range (≤1")'
+            : (halfForcesClose ? `Needs > 12" (within ${weaponRange / 2}" half range)` : 'Active (4+ Crit when > 12")');
+        }
       } else if (ab.id === 'BLAST') {
         const bonus = Math.floor(targetModelCount / 5) * (Number(ab.value) || 1);
         if (blockedByBlast) {
@@ -6098,7 +6111,8 @@
 
     for (const w of bodyWeapons) {
       const ph = w.phase === 'fighting' ? 'fighting' : 'shooting';
-      const gKey = w.profileGroup ? `${ph}|pg:${w.profileGroup}` : `${ph}|nm:${normWargearName(w.name)}`;
+      const isEa = Array.isArray(w.abilities) && w.abilities.some((a) => a && a.id === 'EXTRA ATTACKS');
+      const gKey = w.profileGroup ? `${ph}|pg:${w.profileGroup}` : `${ph}|nm:${normWargearName(w.name)}|ea:${isEa ? 1 : 0}`;
       if (!byPhaseGroup.has(gKey)) byPhaseGroup.set(gKey, []);
       byPhaseGroup.get(gKey).push(w);
     }

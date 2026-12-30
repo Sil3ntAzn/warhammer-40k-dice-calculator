@@ -3656,12 +3656,13 @@ def build_weapons_for_datasheet(wargear_rows, loadout_html, start_models, comp_r
         sep_m = re.split(r"\s+[—–-]\s+", wname, maxsplit=1)
         if len(sep_m) == 2 and len(sep_m[0]) >= 3:
             base_name = sep_m[0].strip()
-        parsed_names.append((r, wname, base_name))
-        group_counts[(base_name.lower(), (r.get("type") or "").lower())] += 1
+        is_ea = any(a["id"] == "EXTRA ATTACKS" for a in parse_wargear_abilities(r.get("description") or ""))
+        parsed_names.append((r, wname, base_name, is_ea))
+        group_counts[(base_name.lower(), (r.get("type") or "").strip().lower(), is_ea)] += 1
 
     group_first_seen = set()
 
-    for r, wname, base_name in parsed_names:
+    for r, wname, base_name, is_ea in parsed_names:
         wtype = (r.get("type") or "Ranged").strip().lower()
         phase = "fighting" if "melee" in wtype else "shooting"
         rng_raw = (r.get("range") or "").strip()
@@ -3687,7 +3688,7 @@ def build_weapons_for_datasheet(wargear_rows, loadout_html, start_models, comp_r
         if any(a["id"] == "TORRENT" for a in abilities):
             skill = None
 
-        gkey = (base_name.lower(), wtype)
+        gkey = (base_name.lower(), wtype, is_ea)
         has_group = group_counts[gkey] > 1
         profile_group = slugify(base_name + "-" + phase) if has_group else None
 

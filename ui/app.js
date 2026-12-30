@@ -8934,7 +8934,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.9.15',
+      appVersion: '5.9.16',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -9466,27 +9466,30 @@
     if (ob.battleShocked) params.set('bsb', '1');
     if (oa.indirectFire) params.set('ifa', '1');
     if (oa.indirectFire && oa.indirectSpotted) params.set('ifs', '1');
+    if (ob.indirectFire) params.set('ifb', '1');
+    if (ob.indirectFire && ob.indirectSpotted) params.set('ifsb', '1');
     if (oa.armorOfContempt) params.set('aoca', '1');
     if (ob.armorOfContempt) params.set('aocb', '1');
     if (oa.fnp) params.set('fnpa', String(oa.fnp));
     if (ob.fnp) params.set('fnpb', String(ob.fnp));
-    const encodeFd = (list) => (list || []).map((x) => `${x.unitId}:${x.models || 1}:${x.fdModels !== undefined ? x.fdModels : ''}`).join('|');
+    const encodeFd = (list) => (list || []).map((x) => {
+      const base = `${x.unitId}:${x.models || 1}:${x.fdModels !== undefined ? x.fdModels : ''}`;
+      return x.weaponId ? `${base}:${encodeURIComponent(x.weaponId)}` : base;
+    }).join('|');
     const fda = encodeFd(state.attackerEmbarked);
     const fdb = encodeFd(state.defenderEmbarked);
     if (fda) params.set('fda', fda);
     if (fdb) params.set('fdb', fdb);
-    if (state.activeDeck === 'alphastrike') {
-      params.set('deck', 'alphastrike');
-    } else if (state.activeDeck === 'durability') {
-      params.set('deck', 'durability');
-    } else if (state.activeDeck === 'focusfire') {
-      params.set('deck', 'focusfire');
-      if (state.focusFireMode && state.focusFireMode !== 'shooting') params.set('ffm', state.focusFireMode);
-      if (state.focusFireUnit2Id) params.set('ff2', state.focusFireUnit2Id);
-      if (state.focusFireUnit2Models) params.set('ff2m', String(state.focusFireUnit2Models));
-      if (state.focusFireUnit3Enabled && state.focusFireUnit3Id) {
-        params.set('ff3', state.focusFireUnit3Id);
-        if (state.focusFireUnit3Models) params.set('ff3m', String(state.focusFireUnit3Models));
+    if (state.activeDeck && state.activeDeck !== 'd6') {
+      params.set('deck', state.activeDeck);
+      if (state.activeDeck === 'focusfire') {
+        if (state.focusFireMode && state.focusFireMode !== 'shooting') params.set('ffm', state.focusFireMode);
+        if (state.focusFireUnit2Id) params.set('ff2', state.focusFireUnit2Id);
+        if (state.focusFireUnit2Models) params.set('ff2m', String(state.focusFireUnit2Models));
+        if (state.focusFireUnit3Enabled && state.focusFireUnit3Id) {
+          params.set('ff3', state.focusFireUnit3Id);
+          if (state.focusFireUnit3Models) params.set('ff3m', String(state.focusFireUnit3Models));
+        }
       }
     }
     return `${getShareBaseUrl()}?${params.toString()}`;
@@ -9800,19 +9803,21 @@
       if (params.get('rb') && validRegen.has(params.get('rb'))) ob.regenMode = params.get('rb');
       if (params.get('dd') === '0') state.options.deadlyDemise = false;
       const distP = Number(params.get('dist'));
-      if (Number.isFinite(distP) && distP > 0 && distP <= 96) state.options.combatDistance = distP;
+      if (Number.isFinite(distP) && distP > 0 && distP <= 240) state.options.combatDistance = distP;
       if (params.get('enga') === '1' || params.get('ea') === '1') oa.engaged = true;
       if (params.get('engb') === '1' || params.get('eb') === '1') ob.engaged = true;
       if (params.get('bsa') === '1') oa.battleShocked = true;
       if (params.get('bsb') === '1') ob.battleShocked = true;
       if (params.get('ifa') === '1') oa.indirectFire = true;
       if (params.get('ifs') === '1') oa.indirectSpotted = true;
+      if (params.get('ifb') === '1') ob.indirectFire = true;
+      if (params.get('ifsb') === '1') ob.indirectSpotted = true;
       if (params.get('aoca') === '1') oa.armorOfContempt = true;
       if (params.get('aocb') === '1') ob.armorOfContempt = true;
       const fnpa = parseInt(params.get('fnpa'), 10);
       const fnpb = parseInt(params.get('fnpb'), 10);
-      if (fnpa >= 4 && fnpa <= 6) oa.fnp = fnpa;
-      if (fnpb >= 4 && fnpb <= 6) ob.fnp = fnpb;
+      if (fnpa >= 2 && fnpa <= 6) oa.fnp = fnpa;
+      if (fnpb >= 2 && fnpb <= 6) ob.fnp = fnpb;
 
       const parseFd = (raw) => (raw || '').split('|').filter(Boolean).map((seg, i) => {
         const parts = seg.split(':');
@@ -9821,7 +9826,13 @@
         if (!pu) return null;
         const m = Math.max(1, Math.min(30, parseInt(parts[1], 10) || pu.models || 1));
         const fdM = parts[2] !== undefined && parts[2] !== '' ? Math.max(0, Math.min(m, parseInt(parts[2], 10) || 0)) : undefined;
-        const defW = ENGINE.pickDefaultFiringDeckWeapon ? ENGINE.pickDefaultFiringDeckWeapon(pu) : null;
+        let wid = null;
+        if (parts[3]) {
+          try { wid = decodeURIComponent(parts.slice(3).join(':')); } catch { wid = parts[3]; }
+        }
+        const eligW = ENGINE.getEligibleFiringDeckWeapons ? ENGINE.getEligibleFiringDeckWeapons(pu) : [];
+        const matchedW = wid ? eligW.find((w) => w.id === wid) : null;
+        const defW = matchedW || (ENGINE.pickDefaultFiringDeckWeapon ? ENGINE.pickDefaultFiringDeckWeapon(pu) : null);
         return { slotKey: `sh-fd-${i}`, unitId: pu.id, models: m, weaponId: defW ? defW.id : null, fdModels: fdM };
       }).filter(Boolean);
       if (params.get('fda')) {
