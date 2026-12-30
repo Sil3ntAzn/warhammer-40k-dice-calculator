@@ -1600,7 +1600,7 @@
         <div class="ff-head">
           <div class="bench-title-wrap">
             <strong>🔥 Focus Fire (${use3 ? '3-vs-1' : '2-vs-1'} Combined Volley) → ${esc(state.options.defender.models)}× ${esc(state.defender.name)} (${res.maxTotalHp} W)</strong>
-            <span>Sequential 40K damage carry-over: <strong>Unit A</strong> hits first, then <strong>Attacker #2${use3 ? ' → #3' : ''}</strong> finish off survivors with live <code>[BLAST]</code> &amp; <code>[CLEAVE]</code> recalculation.</span>
+            <span>Sequential 40K damage carry-over: <strong>Unit A</strong> hits first, then <strong>${use3 ? 'Attackers #2 → #3' : 'Attacker #2'}</strong> ${use3 ? 'finish' : 'finishes'} off survivors with live <code>[BLAST]</code> &amp; <code>[CLEAVE]</code> recalculation.</span>
           </div>
           <div class="ff-mode-pills">
             <button type="button" class="preset-pill ${ffMode === 'shooting' ? 'active-pill' : ''}" data-ff-mode="shooting">🎯 Shooting</button>
@@ -8941,7 +8941,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.10.3',
+      appVersion: '5.10.4',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

@@ -8393,4 +8393,162 @@ test('105. v5.10.3 Shoot-to-Fight Surviving Leader Toughness, Charge-Gated Crush
   assert.ok(mSw105 && Number(mSw105[1]) >= 51003, 'sw.js CACHE_NAME must bump to v51003+');
 });
 
+test('106. v5.10.4 Split Fire Target-2 Buff Isolation, Core Strat/Charge MW Deduplication & Focus Fire Leader Transition + Charge MW', () => {
+  // 1. simulateSplitFire Target 2 MUST NOT inherit Target 1 defensive buffs/stratagems/enhancements
+  const splitAtk = {
+    id: 'test-sf-atk', name: 'Split Attacker', faction: 'Space Marines',
+    keywords: ['VEHICLE', 'GRENADES'], stats: { M: 8, T: 10, Sv: 2, W: 14, Ld: 6, OC: 4 }, models: 1,
+    abilities: [{
+      id: 'sf-charge-mw', name: 'Brutalis Charge', role: 'attacker', phase: 'fighting', category: 'optional', defaultActive: true,
+      description: 'Each time this model ends a Charge move, select one enemy unit within Engagement Range of it and roll one D6: on a 2-3, that enemy unit suffers D3 mortal wounds; on a 4-5, that enemy unit suffers 3 mortal wounds; on a 6, that enemy unit suffers D3+3 mortal wounds.',
+      effect: {}
+    }],
+    weapons: [
+      { id: 'w-gun1', name: 'Heavy Cannon', phase: 'shooting', range: '36"', A: '8', skill: 3, S: 8, AP: -2, D: '2', abilities: [], active: true, count: 1 },
+      { id: 'w-gun2', name: 'Twin Autocannon', phase: 'shooting', range: '36"', A: '8', skill: 3, S: 8, AP: -2, D: '2', abilities: [], active: true, count: 1 },
+      { id: 'w-melee1', name: 'Dread Claws', phase: 'fighting', range: 'Melee', A: '4', skill: 3, S: 8, AP: -2, D: '2', abilities: [], active: true, count: 1 }
+    ]
+  };
+  const tgtA = {
+    id: 'test-sf-t1', name: 'Target One', faction: 'Space Marines',
+    keywords: ['INFANTRY'], stats: { M: 6, T: 4, Sv: 4, W: 2, Ld: 6, OC: 1 }, models: 10, pts: 150, abilities: [], weapons: []
+  };
+  const tgtB = {
+    id: 'test-sf-t2', name: 'Target Two', faction: 'Space Marines',
+    keywords: ['INFANTRY'], stats: { M: 6, T: 4, Sv: 4, W: 2, Ld: 6, OC: 1 }, models: 10, pts: 150, abilities: [], weapons: []
+  };
+  const heavyT1DefOpts = {
+    models: 10,
+    inCover: false,
+    damageMod: 'half',
+    fnp: 3,
+    invOverride: 2,
+    armorOfContempt: true,
+    toughnessMod: 4,
+    saveReroll: 'all',
+    stratagems: [{ id: 'mock-dr', name: 'Mock -1D', combatPhase: 'any', combatEffect: { damageMod: -1 } }],
+    enhancements: [{ id: 'mock-enh', name: 'Mock FNP', combatEffect: { fnp: 4 } }]
+  };
+  const sfClean = ENGINE.simulateSplitFire({
+    attacker: splitAtk, target1: tgtA, target2: tgtB,
+    assignments: { 'w-gun1': 1, 'w-gun2': 2 }, mode: 'shooting', trials: 1200, seed: 1060,
+    options: { attacker: { models: 1 }, defender: { models: 10, inCover: false } }
+  });
+  const sfBuffedT1 = ENGINE.simulateSplitFire({
+    attacker: splitAtk, target1: tgtA, target2: tgtB,
+    assignments: { 'w-gun1': 1, 'w-gun2': 2 }, mode: 'shooting', trials: 1200, seed: 1060,
+    options: { attacker: { models: 1 }, defender: heavyT1DefOpts }
+  });
+  assert.ok(sfBuffedT1.target1.meanDmg < sfClean.target1.meanDmg * 0.25, `Buffed Target 1 (${sfBuffedT1.target1.meanDmg.toFixed(2)}) must take far less damage than clean Target 1 (${sfClean.target1.meanDmg.toFixed(2)})`);
+  assert.ok(Math.abs(sfBuffedT1.target2.meanDmg - sfClean.target2.meanDmg) < 0.01, `Target 2 (${sfBuffedT1.target2.meanDmg.toFixed(2)}) must NOT inherit Target 1 defensive buffs (clean baseline: ${sfClean.target2.meanDmg.toFixed(2)})`);
+
+  // 2. 1-per-phase Grenades, Crushing Impact, and Charge MW MUST NOT double-fire across Target 1 + Target 2, and follow "All -> Target 2"
+  const sfAllT1 = ENGINE.simulateSplitFire({
+    attacker: splitAtk, target1: tgtA, target2: tgtB,
+    assignments: { 'w-gun1': 1, 'w-gun2': 1, 'w-melee1': 1 }, mode: 'both', trials: 800, seed: 1061,
+    options: { attacker: { models: 1, charged: true, useGrenades: true, useTankShock: true, activeAbilities: { 'sf-charge-mw': true } }, defender: { models: 10 } }
+  });
+  assert.strictEqual(sfAllT1.target2.meanDmg, 0, `Target 2 with 0 assigned weapons must take 0.0 dmg (no double-fired Grenades/Crushing Impact/Charge MW), got ${sfAllT1.target2.meanDmg}`);
+
+  const sfAllT2 = ENGINE.simulateSplitFire({
+    attacker: splitAtk, target1: tgtA, target2: tgtB,
+    assignments: { 'w-gun1': 2, 'w-gun2': 2, 'w-melee1': 2 }, mode: 'both', trials: 800, seed: 1062,
+    options: { attacker: { models: 1, charged: true, useGrenades: true, useTankShock: true, activeAbilities: { 'sf-charge-mw': true } }, defender: { models: 10 } }
+  });
+  assert.strictEqual(sfAllT2.target1.meanDmg, 0, `All->Target 2 must deal 0.0 dmg to unassigned Target 1, got ${sfAllT2.target1.meanDmg}`);
+  assert.ok(sfAllT2.target2.meanDmg > 10, `All->Target 2 must route Grenades/Crushing Impact/Charge MW + weapons onto Target 2, got ${sfAllT2.target2.meanDmg.toFixed(2)}`);
+
+  // Wrapped targets: [{ unit, models }] signature compatibility
+  const sfWrapped = ENGINE.simulateSplitFire({
+    attacker: splitAtk,
+    targets: [{ unit: tgtA, models: 5 }, { unit: tgtB, models: 5 }],
+    assignments: { 'w-gun1': 1, 'w-gun2': 2 }, mode: 'shooting', trials: 600, seed: 1063
+  });
+  assert.strictEqual(sfWrapped.target1.startModels, 5, 'Wrapped targets[0].models must set Target 1 startModels=5');
+  assert.strictEqual(sfWrapped.target2.startModels, 5, 'Wrapped targets[1].models must set Target 2 startModels=5');
+  assert.ok(sfWrapped.target1.meanDmg > 2 && sfWrapped.target2.meanDmg > 2, 'Wrapped targets signature must resolve combat on both targets');
+
+  // 3. autoOptimizeSplitFire isolates Target 2 from Target 1 buffs & strips per-phase Core Strats during per-weapon scoring
+  const optRes = ENGINE.autoOptimizeSplitFire({
+    attacker: splitAtk, target1: tgtA, target2: tgtB, mode: 'shooting',
+    options: { attacker: { models: 1, useGrenades: true }, defender: heavyT1DefOpts }
+  });
+  assert.strictEqual(optRes.assignments['w-gun1'], 2, 'Auto-optimizer must steer cannons away from heavily buffed Target 1 onto clean Target 2');
+  assert.strictEqual(optRes.assignments['w-gun2'], 2, 'Auto-optimizer must steer twin autocannons onto clean Target 2');
+
+  // 4. simulateFocusFire switches to surviving Leader Toughness/Save when Attacker #1 wipes Bodyguard
+  const bgUnit = {
+    id: 'ff-bg', name: 'Fragile Bodyguard', faction: 'Space Marines',
+    keywords: ['INFANTRY'], stats: { M: 6, T: 3, Sv: 6, W: 1, Ld: 7, OC: 1 }, models: 1, abilities: [], weapons: []
+  };
+  const toughLdr = {
+    id: 'ff-ldr', name: 'Armoured Warboss', faction: 'Space Marines',
+    keywords: ['INFANTRY', 'CHARACTER'], stats: { M: 6, T: 8, Sv: 2, Inv: 4, W: 6, Ld: 6, OC: 1 }, models: 1, abilities: [], weapons: []
+  };
+  const attachedDef = { ...bgUnit, attachedLeader: toughLdr, attachedLeaders: [toughLdr] };
+  const atk1WipeBg = {
+    id: 'ff-atk1', name: 'Sniper Squad', faction: 'Space Marines',
+    keywords: ['INFANTRY'], stats: { M: 6, T: 4, Sv: 3, W: 2, Ld: 6, OC: 1 }, models: 1, abilities: [],
+    weapons: [{ id: 'bg-pop', name: 'Sure Pop', phase: 'shooting', range: '24"', A: '6', skill: 2, S: 10, AP: -4, D: '1', abilities: [], active: true, count: 1 }]
+  };
+  const atk2LowS = {
+    id: 'ff-atk2', name: 'Small Arms Squad', faction: 'Space Marines',
+    keywords: ['INFANTRY'], stats: { M: 6, T: 4, Sv: 3, W: 2, Ld: 6, OC: 1 }, models: 1, abilities: [],
+    weapons: [{ id: 's4-rifles', name: 'S4 Rifles', phase: 'shooting', range: '24"', A: '10', skill: 2, S: 4, AP: 0, D: '1', abilities: [], active: true, count: 1 }]
+  };
+  const ffLdr = ENGINE.simulateFocusFire({
+    attackers: [atk1WipeBg, atk2LowS],
+    attackerOptions: [{ models: 1 }, { models: 1 }],
+    defender: attachedDef,
+    defenderOptions: { models: 1 },
+    mode: 'shooting', trials: 1500, seed: 1064
+  });
+  // Against T8/Sv2+ Leader, 10A BS2+ S4 AP0 deals ~0.23 dmg (vs ~4.63 if wrongly using dead T3/Sv6+ Bodyguard!)
+  assert.ok(ffLdr.attackers[1].meanDmg < 1.0, `Focus Fire Attacker #2 vs surviving T8/Sv2+ Leader must average ~0.23 dmg (not dead Bodyguard T3/Sv6+), got ${ffLdr.attackers[1].meanDmg.toFixed(2)}`);
+
+  // 5. simulateFocusFire Crushing Impact charged gating + per_model Charge MW scaling
+  const brickDef = {
+    id: 'ff-brick', name: 'Focus Brick', faction: 'Space Marines',
+    keywords: ['VEHICLE'], stats: { M: 6, T: 12, Sv: 2, W: 24, Ld: 6, OC: 2 }, models: 1, abilities: [], weapons: []
+  };
+  const jumpFf = {
+    id: 'ff-jump', name: 'Jump Focus', faction: 'Space Marines',
+    keywords: ['INFANTRY', 'VEHICLE'], stats: { M: 12, T: 10, Sv: 3, W: 2, Ld: 6, OC: 1 }, models: 5,
+    abilities: [{
+      id: 'ff-how', name: 'Hammer of Wrath', role: 'attacker', phase: 'fighting', category: 'optional', defaultActive: true,
+      description: 'Each time this unit ends a Charge move, select one enemy unit within Engagement Range of it and roll one D6 for each model in this unit that is within Engagement Range of that enemy unit: for each 4+, that enemy unit suffers 1 mortal wound.',
+      effect: {}
+    }],
+    weapons: [{ id: 'ff-tap', name: 'Weak Tap', phase: 'fighting', range: 'Melee', A: '1', skill: 6, S: 1, AP: 0, D: '1', abilities: [], active: true, count: 1 }]
+  };
+  const ffNoChg = ENGINE.simulateFocusFire({
+    attackers: [jumpFf],
+    attackerOptions: [{ models: 10, charged: false, useTankShock: true, activeAbilities: { 'ff-how': true } }],
+    defender: brickDef, defenderOptions: { models: 1 }, mode: 'fighting', trials: 1000, seed: 1065
+  });
+  const ffChg5 = ENGINE.simulateFocusFire({
+    attackers: [jumpFf],
+    attackerOptions: [{ models: 5, charged: true, useTankShock: false, activeAbilities: { 'ff-how': true } }],
+    defender: brickDef, defenderOptions: { models: 1 }, mode: 'fighting', trials: 1000, seed: 1065
+  });
+  const ffChg10 = ENGINE.simulateFocusFire({
+    attackers: [jumpFf],
+    attackerOptions: [{ models: 10, charged: true, useTankShock: false, activeAbilities: { 'ff-how': true } }],
+    defender: brickDef, defenderOptions: { models: 1 }, mode: 'fighting', trials: 1000, seed: 1065
+  });
+  const ffChgTs = ENGINE.simulateFocusFire({
+    attackers: [jumpFf],
+    attackerOptions: [{ models: 5, charged: true, useTankShock: true, activeAbilities: { 'ff-how': false } }],
+    defender: brickDef, defenderOptions: { models: 1 }, mode: 'fighting', trials: 1000, seed: 1065
+  });
+  assert.ok(ffNoChg.combined.meanDmg < 0.2, `Focus Fire uncharged unit must deal 0 Crushing Impact / Charge MW, got ${ffNoChg.combined.meanDmg.toFixed(2)}`);
+  assert.ok(ffChg10.combined.meanDmg > ffChg5.combined.meanDmg + 1.8, `Focus Fire 10-model Charge MW (${ffChg10.combined.meanDmg.toFixed(2)}) must scale above 5-model (${ffChg5.combined.meanDmg.toFixed(2)})`);
+  assert.ok(ffChgTs.combined.meanDmg > 2.5, `Focus Fire charged T10 Crushing Impact must deal ~3.3 MW, got ${ffChgTs.combined.meanDmg.toFixed(2)}`);
+
+  // 6. SW v51004+ parity
+  const swSrc106 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw106 = swSrc106.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw106 && Number(mSw106[1]) >= 51004, 'sw.js CACHE_NAME must bump to v51004+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

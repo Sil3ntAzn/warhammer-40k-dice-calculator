@@ -1291,7 +1291,7 @@
   }
 
   function getActiveChargeMortalAbilities(unit, optsObj) {
-    if (!unit) return [];
+    if (!unit || (optsObj && optsObj.skipChargeMortals)) return [];
     const charged = optsObj && optsObj.charged !== undefined ? Boolean(optsObj.charged) : true;
     const out = [];
     for (const ab of getEnrichedUnitAbilities(unit)) {
@@ -7682,12 +7682,17 @@
     const halfThreshold = Math.floor(startModels / 2);
 
     // Precompute per-attacker weapon lists & model-count bucket caches for [BLAST]/[CLEAVE]
+    // Also precompute bodyguardDead=true caches when target is an Attached Unit so if Attacker #1 wipes
+    // the Bodyguard, subsequent attackers roll against the surviving Leader's own Toughness / Save / Invuln!
+    const deadBgDefOpts = effDefStart.hasLeader ? { ...defOpts, bodyguardDead: true, leaderAlive: true } : null;
     const prepared = validAttackers.map((atk, idx) => {
       const aOpts = { ...(attackerOptions[idx] || {}) };
       const shootW = (simMode === 'shooting' || simMode === 'both') ? getActiveWeaponsForPhase(atk, 'shooting') : [];
       const fightW = (simMode === 'fighting' || simMode === 'both') ? getActiveWeaponsForPhase(atk, 'fighting') : [];
       const shootCache = new Map();
       const fightCache = new Map();
+      const shootDeadBgCache = deadBgDefOpts ? new Map() : null;
+      const fightDeadBgCache = deadBgDefOpts ? new Map() : null;
       for (let m = 1; m <= startModels; m++) {
         const b = Math.floor(m / 5);
         if (shootW.length && !shootCache.has(b)) {
@@ -7696,6 +7701,13 @@
             attacker: aOpts,
             defender: defOpts
           })));
+          if (shootDeadBgCache) {
+            shootDeadBgCache.set(b, shootW.map((w) => computeEffectiveWeapon(w, atk, defender, 'shooting', m, {
+              combatDistance,
+              attacker: aOpts,
+              defender: deadBgDefOpts
+            })));
+          }
         }
         if (fightW.length && !fightCache.has(b)) {
           fightCache.set(b, fightW.map((w) => computeEffectiveWeapon(w, atk, defender, 'fighting', m, {
@@ -7703,8 +7715,20 @@
             attacker: aOpts,
             defender: defOpts
           })));
+          if (fightDeadBgCache) {
+            fightDeadBgCache.set(b, fightW.map((w) => computeEffectiveWeapon(w, atk, defender, 'fighting', m, {
+              combatDistance: null,
+              attacker: aOpts,
+              defender: deadBgDefOpts
+            })));
+          }
         }
       }
+      const atkModels = Math.max(1, Number(aOpts.models !== undefined ? aOpts.models : atk.models) || 1);
+      const atkLdrModels = Array.isArray(atk.attachedLeaders)
+        ? atk.attachedLeaders.reduce((s, c) => s + Math.max(1, Number(c && c.models) || 1), 0)
+        : (atk.attachedLeader ? Math.max(1, Number(atk.attachedLeader.models) || 1) : 0);
+      const atkMaxW = Math.max(1, Number(atk.stats && atk.stats.W) || 1);
       return {
         unit: atk,
         opts: aOpts,
@@ -7712,8 +7736,13 @@
         fightW,
         shootCache,
         fightCache,
+        shootDeadBgCache,
+        fightDeadBgCache,
+        didCharge: aOpts.charged !== false,
         useGren: hasStratFlag(aOpts, 'useGrenades', 'useGrenades', atk),
-        useTs: hasStratFlag(aOpts, 'useTankShock', 'useTankShock', atk)
+        useTs: hasStratFlag(aOpts, 'useTankShock', 'useTankShock', atk),
+        chargeMws: getActiveChargeMortalAbilities(atk, aOpts),
+        chargeSelfState: { survivingModels: atkModels, leaderModels: atkLdrModels, woundedModelHp: atkMaxW, maxW: atkMaxW }
       };
     });
 
@@ -7752,7 +7781,8 @@
         if (p.shootW.length) {
           const aliveNow = state.survivingModels + (state.leaderModels || 0);
           if (aliveNow > 0) {
-            const effList = p.shootCache.get(Math.floor(aliveNow / 5)) || [];
+            const bgDead = Boolean(p.shootDeadBgCache && state.survivingModels <= 0 && (state.leaderModels || 0) > 0);
+            const effList = (bgDead ? p.shootDeadBgCache : p.shootCache).get(Math.floor(aliveNow / 5)) || [];
             for (let wi = 0; wi < effList.length; wi++) {
               if (state.survivingModels + (state.leaderModels || 0) <= 0) break;
               const r = resolveWeaponInstance(effList[wi], state, rng, false, cpShoot);
@@ -7762,7 +7792,7 @@
           }
         }
 
-        if ((simMode === 'fighting' || simMode === 'both') && p.useTs && (state.survivingModels + (state.leaderModels || 0)) > 0) {
+        if ((simMode === 'fighting' || simMode === 'both') && p.didCharge && p.useTs && (state.survivingModels + (state.leaderModels || 0)) > 0) {
           const tsDice = Math.max(1, Number(p.unit.stats && p.unit.stats.T) || 8);
           let tsMw = 0;
           for (let g = 0; g < tsDice; g++) if (rollD(6, rng) >= 5) tsMw++;
@@ -7773,12 +7803,24 @@
             uSlain += tr.modelsSlainNow;
           }
         }
+        if ((simMode === 'fighting' || simMode === 'both') && p.didCharge && p.chargeMws.length > 0 && (state.survivingModels + (state.leaderModels || 0)) > 0) {
+          for (let ci = 0; ci < p.chargeMws.length; ci++) {
+            if (state.survivingModels + (state.leaderModels || 0) <= 0) break;
+            const r = rollSingleChargeMortalSpec(p.chargeMws[ci].spec, p.unit, p.chargeSelfState, rng);
+            if (r.mw > 0) {
+              const cmr = applyMortalWoundsToState(r.mw, state, effDefStart, rng, false);
+              uDmg += cmr.totalDamageApplied;
+              uSlain += cmr.modelsSlainNow;
+            }
+          }
+        }
 
         const cpFight = { atkUsed: false, defUsed: false };
         if (p.fightW.length) {
           const aliveNow = state.survivingModels + (state.leaderModels || 0);
           if (aliveNow > 0) {
-            const effList = p.fightCache.get(Math.floor(aliveNow / 5)) || [];
+            const bgDead = Boolean(p.fightDeadBgCache && state.survivingModels <= 0 && (state.leaderModels || 0) > 0);
+            const effList = (bgDead ? p.fightDeadBgCache : p.fightCache).get(Math.floor(aliveNow / 5)) || [];
             for (let wi = 0; wi < effList.length; wi++) {
               if (state.survivingModels + (state.leaderModels || 0) <= 0) break;
               const r = resolveWeaponInstance(effList[wi], state, rng, false, cpFight);
@@ -8657,6 +8699,40 @@
     return { activations, for50, for80, for95, summaryText };
   }
 
+  function cleanSplitFireTarget2DefOpts(baseDef, target2, explicitModels) {
+    const bd = baseDef || {};
+    return {
+      inCover: Boolean(bd.inCover),
+      stealth: false,
+      models: Math.max(1, Number(explicitModels || (target2 && target2.models)) || 1),
+      woundedFirstModelHp: null,
+      armorOfContempt: false,
+      damageMod: 'none',
+      fnp: null,
+      invOverride: null,
+      toughnessMod: 0,
+      saveReroll: 'none',
+      battleShocked: false,
+      activeAbilities: {},
+      abilityChoices: {},
+      enhancements: [],
+      enhancementChoices: {},
+      detachmentRules: [],
+      detachmentRuleChoices: {},
+      stratagems: [],
+      stratagemChoices: {}
+    };
+  }
+
+  function stripPerPhaseCoreStratsFromAtk(atkOpts) {
+    const ao = atkOpts || {};
+    const filteredStrats = (ao.stratagems || []).filter((s) => {
+      const e = s && (s.combatEffect || s.effect);
+      return !(e && (e.useGrenades || e.useTankShock));
+    });
+    return { ...ao, useGrenades: false, useTankShock: false, skipChargeMortals: true, stratagems: filteredStrats };
+  }
+
   /**
    * Simulates splitting a single attacker unit's active weapons across TWO separate enemy targets
    * in the same activation (e.g., Lascannons into a Tank + Storm Bolters into Infantry).
@@ -8664,8 +8740,10 @@
   function simulateSplitFire(cfg) {
     const c = cfg || {};
     const attacker = c.attacker;
-    const target1 = c.target1 || (Array.isArray(c.targets) ? c.targets[0] : null);
-    const target2 = c.target2 || (Array.isArray(c.targets) ? c.targets[1] : null);
+    const rawT1 = c.target1 || (Array.isArray(c.targets) ? c.targets[0] : null);
+    const rawT2 = c.target2 || (Array.isArray(c.targets) ? c.targets[1] : null);
+    const target1 = rawT1 && rawT1.unit ? rawT1.unit : rawT1;
+    const target2 = rawT2 && rawT2.unit ? rawT2.unit : rawT2;
     if (!attacker || !target1 || !target2) {
       return {
         evalMode: 'shooting',
@@ -8694,20 +8772,18 @@
     const w1Count = atk1.weapons.filter((w) => w.active && (evalMode === 'both' || w.phase === evalMode)).length;
     const w2Count = atk2.weapons.filter((w) => w.active && (evalMode === 'both' || w.phase === evalMode)).length;
 
+    const t1Models = (rawT1 && rawT1.unit && rawT1.models) || (baseOpts.defender && baseOpts.defender.models) || target1.models;
+    const t2Models = (rawT2 && rawT2.unit && rawT2.models) || target2.models;
+    const stratsOnT2 = (w1Count === 0 && w2Count > 0);
     const opts1 = {
       ...baseOpts,
-      defender: { ...(baseOpts.defender || {}), models: Number((baseOpts.defender && baseOpts.defender.models) || target1.models) || 1 }
+      attacker: stratsOnT2 ? stripPerPhaseCoreStratsFromAtk(baseOpts.attacker) : baseOpts.attacker,
+      defender: { ...(baseOpts.defender || {}), models: Number(t1Models) || 1 }
     };
     const opts2 = {
       ...baseOpts,
-      defender: {
-        ...(baseOpts.defender || {}),
-        models: Math.max(1, Number(target2.models) || 1),
-        woundedFirstModelHp: null,
-        activeAbilityIds: null,
-        activeStratagemIds: [],
-        detachmentId: null
-      }
+      attacker: stratsOnT2 ? baseOpts.attacker : stripPerPhaseCoreStratsFromAtk(baseOpts.attacker),
+      defender: cleanSplitFireTarget2DefOpts(baseOpts.defender, target2, t2Models)
     };
 
     const sim1 = simulateCombat({ attacker: atk1, defender: target1, mode: evalMode, options: opts1, trials, seed: seedBase });
@@ -8754,20 +8830,16 @@
     const hp1 = Math.max(1, (Number(target1.models) || 1) * (Number(target1.stats && target1.stats.W) || 1));
     const hp2 = Math.max(1, (Number(target2.models) || 1) * (Number(target2.stats && target2.stats.W) || 1));
 
+    const cleanAtk = stripPerPhaseCoreStratsFromAtk(baseOpts.attacker);
     const opts1 = {
       ...baseOpts,
+      attacker: cleanAtk,
       defender: { ...(baseOpts.defender || {}), models: Number((baseOpts.defender && baseOpts.defender.models) || target1.models) || 1 }
     };
     const opts2 = {
       ...baseOpts,
-      defender: {
-        ...(baseOpts.defender || {}),
-        models: Math.max(1, Number(target2.models) || 1),
-        woundedFirstModelHp: null,
-        activeAbilityIds: null,
-        activeStratagemIds: [],
-        detachmentId: null
-      }
+      attacker: cleanAtk,
+      defender: cleanSplitFireTarget2DefOpts(baseOpts.defender, target2, target2.models)
     };
     const assignments = {};
     const perWeapon = [];
