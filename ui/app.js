@@ -218,6 +218,7 @@
   const ENH_STORAGE_KEY = 'w40k_11th_custom_enhancements_v1';
   const ERRATA_OVERRIDES_KEY = 'w40k_11th_errata_overrides_v1';
   const THEME_KEY = 'w40k_11th_theme';
+  const CB_MODE_KEY = 'w40k_11th_colorblind_v1';
   const UI_MODE_KEY = 'w40k_11th_ui_mode';
 
   function loadAndApplySavedRuleOverrides() {
@@ -8585,6 +8586,7 @@
 
   const FULL_BACKUP_KEYS = [
     'w40k_11th_battle_forge_armies_v1',
+    'w40k_11th_team_pairing_v1',
     'w40k_11th_match_history_v1',
     'w40k_11th_tournaments_v1',
     'w40k_11th_scoreboard_v2',
@@ -8596,6 +8598,7 @@
     'w40k_11th_errata_ack_v1',
     'w40k_11th_arena_biome_v1',
     'w40k_11th_theme',
+    'w40k_11th_colorblind_v1',
     'w40k_11th_ui_mode',
     'w40k_11th_hide_beginner_bar',
     'w40k_sfx_enabled_v1',
@@ -8627,7 +8630,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.5.1',
+      appVersion: '5.6.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -8656,14 +8659,18 @@
     // Live-reload all controllers & preferences cleanly without needing a hard browser reload!
     try {
       const savedTheme = localStorage.getItem(THEME_KEY);
-      if (savedTheme === 'light' || savedTheme === 'dark') {
+      if (savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'oled') {
         document.documentElement.setAttribute('data-theme', savedTheme);
         const themeBtn = document.getElementById('btnThemeToggle');
-        if (themeBtn) themeBtn.textContent = savedTheme === 'light' ? '🌙' : '☀️';
+        if (themeBtn) themeBtn.textContent = savedTheme === 'light' ? '🌙' : (savedTheme === 'oled' ? '☀️' : '🔋');
         const metaTheme = document.getElementById('metaThemeColor');
-        if (metaTheme) metaTheme.setAttribute('content', savedTheme === 'light' ? '#f3ede0' : '#080b12');
+        if (metaTheme) metaTheme.setAttribute('content', savedTheme === 'light' ? '#f3ede0' : (savedTheme === 'oled' ? '#000000' : '#080b12'));
         window.dispatchEvent(new Event('themechange'));
       }
+      const savedCb = localStorage.getItem(CB_MODE_KEY) === '1';
+      document.documentElement.dataset.cb = savedCb ? '1' : '0';
+      const cbBtn = document.getElementById('btnColorblindToggle');
+      if (cbBtn) { cbBtn.classList.toggle('cb-on', savedCb); cbBtn.setAttribute('aria-pressed', String(savedCb)); }
       const savedBiome = localStorage.getItem('w40k_11th_arena_biome_v1');
       if (savedBiome && state.arena && typeof state.arena.setBiome === 'function') {
         state.arena.setBiome(savedBiome);
@@ -9144,9 +9151,95 @@
     return `${getShareBaseUrl()}?${params.toString()}`;
   }
 
+  function encodeHomebrewUnitToken(unit) {
+    if (!unit || !unit.name) return '';
+    const compact = {
+      v: 1,
+      id: String(unit.id || `hb-${Date.now().toString(36)}`).slice(0, 48),
+      n: String(unit.name).slice(0, 64),
+      f: String(unit.faction || 'Space Marines').slice(0, 40),
+      p: Math.max(0, Math.round(Number(unit.pts) || 100)),
+      m: Math.max(1, Math.min(30, Math.round(Number(unit.models) || 1))),
+      mk: String(unit.modelKey || 'space-marine'),
+      st: unit.stats || { M: '6"', T: 4, Sv: 3, Inv: null, W: 2, Ld: '6+', OC: 1 },
+      kw: (unit.keywords || []).slice(0, 12),
+      w: (unit.weapons || []).slice(0, 8).map((w) => ({
+        id: w.id, name: w.name, phase: w.phase, range: w.range, A: w.A, skill: w.skill, S: w.S, AP: w.AP, D: w.D,
+        abilities: w.abilities || [], active: w.active !== false, perModel: w.perModel !== false, count: w.count || 1
+      })),
+      ab: (unit.abilities || []).slice(0, 6).map((a) => ({ name: a.name, description: String(a.description || '').slice(0, 200) }))
+    };
+    const json = JSON.stringify(compact);
+    const bytes = new TextEncoder().encode(json);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function decodeHomebrewUnitToken(token) {
+    const clean = String(token || '').trim().replace(/-/g, '+').replace(/_/g, '/');
+    if (!clean) return null;
+    const pad = clean.length % 4 ? '='.repeat(4 - (clean.length % 4)) : '';
+    const bin = atob(clean + pad);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const obj = JSON.parse(new TextDecoder().decode(bytes));
+    if (!obj || !obj.n) return null;
+    const id = String(obj.id || `hb-${Date.now().toString(36)}`);
+    return {
+      id: id.startsWith('hb-') ? id : `hb-${id}`,
+      name: String(obj.n),
+      faction: String(obj.f || 'Space Marines'),
+      pts: Math.max(0, Number(obj.p) || 100),
+      models: Math.max(1, Math.min(30, Number(obj.m) || 1)),
+      modelKey: String(obj.mk || 'space-marine'),
+      stats: obj.st || { M: '6"', T: 4, Sv: 3, Inv: null, W: 2, Ld: '6+', OC: 1 },
+      keywords: Array.isArray(obj.kw) ? obj.kw : [],
+      weapons: Array.isArray(obj.w) ? obj.w : [],
+      abilities: Array.isArray(obj.ab) ? obj.ab : [],
+      isCustomUpdated: true,
+      editionTag: 'Shared Homebrew Profile',
+      lastUpdated: new Date().toISOString().slice(0, 10)
+    };
+  }
+  window.W40K_HOMEBREW_SHARE = { encodeHomebrewUnitToken, decodeHomebrewUnitToken };
+
+  function shareEditedUnitLink() {
+    if (!state.editorDraft || !state._syncEditorDraft) return;
+    state._syncEditorDraft();
+    const d = deepClone(state.editorDraft);
+    const token = encodeHomebrewUnitToken(d);
+    if (!token) { showToast('Could not encode custom datasheet.'); return; }
+    const base = getPublicShareBaseUrl();
+    const url = `${base}?hb=${encodeURIComponent(token)}`;
+    shareUrlOrCopy(url, `🔗 Share Custom Datasheet: ${d.name}`, `Scan or tap to import "${d.name}" (${d.faction}, ${d.pts} pts) directly into the 40K Dice Arena`, `🔗 Copied shareable URL for custom datasheet "${d.name}"!`);
+  }
+
   function applyIncomingShareUrl() {
     if (!window.location || !window.location.search) return false;
     const params = new URLSearchParams(window.location.search);
+
+    // 0. Incoming Shared Custom / Homebrew Datasheet (?hb=<token>)
+    const hbToken = params.get('hb');
+    if (hbToken) {
+      try {
+        const unit = decodeHomebrewUnitToken(hbToken);
+        if (unit) {
+          const idx = state.catalog.findIndex((u) => u.id === unit.id);
+          if (idx >= 0) state.catalog[idx] = unit;
+          else state.catalog.unshift(unit);
+          saveCustomOverrides();
+          state.attackerFilter = { faction: 'ALL', query: '' };
+          loadAttacker(unit.id, false);
+          switchAppView('arena');
+          recomputeAndRender(true);
+          showToast(`🧬 Imported Shared Custom Unit "${unit.name}" (${unit.faction} · ${unit.pts} pts) into Unit A!`);
+          return true;
+        }
+      } catch (err) {
+        showToast(`Could not import shared custom unit: ${err.message}`);
+      }
+    }
 
     // 1. Incoming Shared Army Roster (?v=army&army=<token>)
     const armyToken = params.get('army');
@@ -9690,34 +9783,69 @@
   // 15. INITIALIZATION & GLOBAL EVENT BINDINGS
   // =========================================================================
   function initTheme() {
+    const validThemes = new Set(['dark', 'oled', 'light']);
     try {
-      const urlTheme = (window.location && window.location.search)
-        ? new URLSearchParams(window.location.search).get('theme')
-        : null;
+      const qs = (window.location && window.location.search) ? new URLSearchParams(window.location.search) : null;
+      const urlTheme = qs ? qs.get('theme') : null;
       const saved = localStorage.getItem(THEME_KEY);
-      const chosen = (urlTheme === 'light' || urlTheme === 'dark') ? urlTheme : saved;
-      if (chosen === 'light' || chosen === 'dark') {
-        document.documentElement.setAttribute('data-theme', chosen);
-      }
+      const chosen = validThemes.has(urlTheme) ? urlTheme : (validThemes.has(saved) ? saved : 'dark');
+      document.documentElement.setAttribute('data-theme', chosen);
+      const urlCb = qs ? qs.get('cb') : null;
+      const savedCb = urlCb === '1' || localStorage.getItem(CB_MODE_KEY) === '1';
+      document.documentElement.dataset.cb = savedCb ? '1' : '0';
     } catch { /* ignore */ }
     const syncIcon = () => {
-      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-      document.getElementById('btnThemeToggle').textContent = isLight ? '🌙' : '☀️';
+      const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+      const btn = document.getElementById('btnThemeToggle');
+      if (btn) {
+        btn.textContent = cur === 'dark' ? '🔋' : (cur === 'oled' ? '☀️' : '🌙');
+        btn.title = cur === 'dark'
+          ? 'Current: Dark Obsidian · Tap for OLED True-Black (AMOLED Battery Saver)'
+          : (cur === 'oled' ? 'Current: OLED True-Black · Tap for Light Parchment' : 'Current: Light Parchment · Tap for Dark Obsidian');
+      }
       const metaTheme = document.getElementById('metaThemeColor');
-      if (metaTheme) metaTheme.setAttribute('content', isLight ? '#f3ede0' : '#080b12');
+      if (metaTheme) metaTheme.setAttribute('content', cur === 'light' ? '#f3ede0' : (cur === 'oled' ? '#000000' : '#080b12'));
+      const cbBtn = document.getElementById('btnColorblindToggle');
+      const cbOn = document.documentElement.dataset.cb === '1';
+      if (cbBtn) {
+        cbBtn.classList.toggle('cb-on', cbOn);
+        cbBtn.setAttribute('aria-pressed', String(cbOn));
+        cbBtn.title = cbOn ? 'Colorblind-Safe Palette (Okabe-Ito): ON — Tap to disable' : 'Toggle Colorblind-Safe High-Contrast Palette (Okabe-Ito)';
+      }
     };
     syncIcon();
-    document.getElementById('btnThemeToggle').addEventListener('click', () => {
-      const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
-      document.documentElement.setAttribute('data-theme', next);
-      try { localStorage.setItem(THEME_KEY, next); } catch { /* ignore */ }
+    const themeBtn = document.getElementById('btnThemeToggle');
+    if (themeBtn) {
+      themeBtn.addEventListener('click', () => {
+        const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        const next = cur === 'dark' ? 'oled' : (cur === 'oled' ? 'light' : 'dark');
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem(THEME_KEY, next); } catch { /* ignore */ }
+        syncIcon();
+        renderChart();
+        if (state.metaStats && state.appView === 'meta') state.metaStats.drawMatrixChart();
+        if (state.scoreboard && state.scoreboard.mapCtrl) state.scoreboard.mapCtrl.draw();
+        showToast(next === 'oled' ? '🔋 OLED True-Black GT Battery-Saver Theme enabled!' : (next === 'light' ? '☀️ Imperial Parchment Light Theme enabled!' : '🌙 Dark Obsidian Theme enabled!'));
+      });
+    }
+    const cbBtn = document.getElementById('btnColorblindToggle');
+    if (cbBtn) {
+      cbBtn.addEventListener('click', () => {
+        const next = document.documentElement.dataset.cb === '1' ? '0' : '1';
+        document.documentElement.dataset.cb = next;
+        try { localStorage.setItem(CB_MODE_KEY, next); } catch { /* ignore */ }
+        syncIcon();
+        renderChart();
+        if (state.metaStats && state.appView === 'meta') state.metaStats.drawMatrixChart();
+        if (state.scoreboard && state.scoreboard.mapCtrl) state.scoreboard.mapCtrl.draw();
+        showToast(next === '1' ? '👁️ Colorblind-Safe Palette (Okabe-Ito) enabled!' : '👁️ Standard color palette restored.');
+      });
+    }
+    window.addEventListener('themechange', () => {
       syncIcon();
       renderChart();
       if (state.metaStats && state.appView === 'meta') state.metaStats.drawMatrixChart();
-    });
-    window.addEventListener('themechange', () => {
-      renderChart();
-      if (state.metaStats && state.appView === 'meta') state.metaStats.drawMatrixChart();
+      if (state.scoreboard && state.scoreboard.mapCtrl) state.scoreboard.mapCtrl.draw();
     });
   }
 
@@ -10195,6 +10323,8 @@
     document.getElementById('btnEditDefender').addEventListener('click', () => openDatasheetEditor('defender'));
     document.getElementById('btnEditorSave').addEventListener('click', saveEditorChanges);
     document.getElementById('btnEditorResetUnit').addEventListener('click', resetEditedUnitToOfficial);
+    const btnEdShare = document.getElementById('btnEditorShareUnit');
+    if (btnEdShare) btnEdShare.addEventListener('click', shareEditedUnitLink);
     document.getElementById('btnManageDatasheets').addEventListener('click', openManagerModal);
     const btnRules = document.getElementById('btnRulesGlossary');
     if (btnRules) btnRules.addEventListener('click', () => openRulesModal(null));
@@ -10759,6 +10889,7 @@
             moveIn: Number.isFinite(parsedM) && parsedM > 0 ? parsedM : 6,
             models: Math.max(1, Number(e.models) || u.models || 1),
             oc: Math.max(0, Number(u.stats && u.stats.OC) || 0),
+            pts: Number(u.pts) || 100,
             isVehicle: kws.includes('VEHICLE') || kws.includes('MONSTER'),
             hasOmni12: absText.includes('within 12"') && (absText.includes('reinforcements') || absText.includes('omni-scrambler'))
           };

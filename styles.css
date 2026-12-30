@@ -93,6 +93,62 @@
   --shadow-md: 0 10px 26px rgba(41, 30, 14, 0.14);
 }
 
+/* OLED True-Black GT Battery-Saver Theme (Pure #000000 for AMOLED phones during 9-hour tournaments) */
+[data-theme="oled"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --bg-elevated: #050608;
+  --card: #080a0e;
+  --card-subtle: #0e1117;
+  --surface: #0a0d12;
+  --border: #1e293b;
+  --border-strong: #334155;
+  --brass: #facc15;
+  --brass-dim: rgba(250, 204, 21, 0.42);
+  --fg: #f8fafc;
+  --text: #f8fafc;
+  --muted: #94a3b8;
+  --dim: #64748b;
+  --primary: #facc15;
+  --primary-fg: #000000;
+  --primary-soft: rgba(250, 204, 21, 0.16);
+  --shadow-sm: none;
+  --shadow-md: 0 0 0 1px #1e293b;
+}
+
+/* Colorblind-Safe High-Contrast Palette (Okabe-Ito Blue / Sky / Gold / Vermilion / Magenta) */
+[data-cb="1"] {
+  --success: #0072B2;
+  --success-soft: rgba(0, 114, 178, 0.18);
+  --danger: #D55E00;
+  --danger-soft: rgba(213, 94, 0, 0.18);
+  --warning: #E69F00;
+  --warning-soft: rgba(230, 159, 0, 0.18);
+  --shoot: #56B4E9;
+  --shoot-soft: rgba(86, 180, 233, 0.18);
+  --fight: #CC79A7;
+  --fight-soft: rgba(204, 121, 167, 0.18);
+}
+[data-cb="1"] .tp-crush { background: rgba(0, 114, 178, 0.30); color: #7dd3fc; }
+[data-cb="1"] .tp-fav { background: rgba(86, 180, 233, 0.22); color: #bae6fd; }
+[data-cb="1"] .tp-even { background: rgba(230, 159, 0, 0.22); color: #fde68a; }
+[data-cb="1"] .tp-tough { background: rgba(213, 94, 0, 0.22); color: #fdba74; }
+[data-cb="1"] .tp-avoid { background: rgba(204, 121, 167, 0.30); color: #fbcfe8; }
+[data-theme="light"][data-cb="1"] .tp-crush { background: rgba(0, 114, 178, 0.18); color: #075985; }
+[data-theme="light"][data-cb="1"] .tp-fav { background: rgba(86, 180, 233, 0.20); color: #0369a1; }
+[data-theme="light"][data-cb="1"] .tp-avoid { background: rgba(204, 121, 167, 0.22); color: #831843; }
+[data-cb="1"] .hm-great { background: rgba(0, 114, 178, 0.26) !important; }
+[data-cb="1"] .hm-ok { background: rgba(230, 159, 0, 0.20) !important; }
+[data-cb="1"] .hm-low { background: rgba(213, 94, 0, 0.24) !important; }
+[data-cb="1"] .tmap-oc-p1 { color: #56B4E9; }
+[data-cb="1"] .tmap-oc-p2 { color: #E69F00; }
+[data-theme="light"][data-cb="1"] .tmap-oc-p1 { color: #0072B2; }
+[data-theme="light"][data-cb="1"] .tmap-oc-p2 { color: #D55E00; }
+#btnColorblindToggle.cb-on {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
 *, *::before, *::after { box-sizing: border-box; }
 
 html {
@@ -12659,4 +12715,60 @@ html, body {
 }
 @media (max-width: 720px) {
   .tp-lineup-grid { grid-template-columns: 1fr; }
+}
+
+/* ==================== v5.6.0: DS POCKETS, RESERVES TRAY, 5-RD REPLAY, SWAP ADVISOR, OLED & COLORBLIND ==================== */
+.tmap-ds-bar, .tmap-replay-bar, .tmap-reserves-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  font-size: 11.5px;
+}
+.tmap-ds-bar {
+  background: rgba(16, 185, 129, 0.10);
+  border: 1px solid rgba(16, 185, 129, 0.42);
+}
+.tmap-ds-stat { font-family: var(--font-mono); color: var(--fg); }
+.tmap-replay-bar {
+  background: rgba(56, 189, 248, 0.10);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+}
+.tmap-reserves-tray {
+  background: rgba(168, 85, 247, 0.10);
+  border: 1px solid rgba(168, 85, 247, 0.42);
+}
+.tmap-res-head { color: var(--fg); }
+
+.bf-advisor-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--card-subtle);
+  border: 1px solid var(--border);
+  margin: 8px 0;
+}
+.bf-adv-diags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.bf-adv-pill {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--fg);
+}
+.bf-adv-pill.sev-high { border-color: rgba(239, 68, 68, 0.55); background: rgba(239, 68, 68, 0.12); }
+.bf-adv-pill.sev-med { border-color: rgba(245, 158, 11, 0.55); background: rgba(245, 158, 11, 0.12); }
+.bf-adv-pill.sev-ok { border-color: rgba(34, 197, 94, 0.45); background: rgba(34, 197, 94, 0.10); }
+.bf-swap-card { border-left: 3px solid var(--primary); }
+.bf-rec-foot { flex-wrap: wrap; }
+@media (max-width: 600px) {
+  .bf-rec-grid { grid-template-columns: 1fr !important; }
 }

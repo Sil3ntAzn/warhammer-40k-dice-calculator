@@ -267,16 +267,16 @@
 
   function createDefaultTokens() {
     return [
-      { id: 'tk-1', unitId: 'sm-intercessor-squad', label: 'Intercessors', side: 'A', x: 9, y: 22, moveIn: 6, rangeIn: 24, radiusIn: 1.4, models: 5, oc: 2, battleShocked: false },
-      { id: 'tk-2', unitId: 'space--infiltrator-squad', label: 'Infiltrators', side: 'A', x: 16, y: 10, moveIn: 6, rangeIn: 24, radiusIn: 1.4, screenIn: 12, models: 5, oc: 1, battleShocked: false },
-      { id: 'tk-3', unitId: 'sm-redemptor-dreadnought', label: 'Redemptor', side: 'A', x: 14, y: 31, moveIn: 8, rangeIn: 36, radiusIn: 1.9, models: 1, oc: 4, battleShocked: false },
-      { id: 'tk-4', unitId: 'ork-boyz', label: 'Boyz', side: 'B', x: 46, y: 22, moveIn: 6, rangeIn: 12, radiusIn: 1.6, models: 10, oc: 2, battleShocked: false },
-      { id: 'tk-5', unitId: 'orks-trukk', label: 'Trukk', side: 'B', x: 49, y: 12, moveIn: 12, rangeIn: 24, radiusIn: 2.0, models: 1, oc: 2, battleShocked: false }
+      { id: 'tk-1', unitId: 'sm-intercessor-squad', label: 'Intercessors', side: 'A', x: 9, y: 22, moveIn: 6, rangeIn: 24, radiusIn: 1.4, models: 5, oc: 2, pts: 80, inReserves: false, battleShocked: false },
+      { id: 'tk-2', unitId: 'space--infiltrator-squad', label: 'Infiltrators', side: 'A', x: 16, y: 10, moveIn: 6, rangeIn: 24, radiusIn: 1.4, screenIn: 12, models: 5, oc: 1, pts: 100, inReserves: false, battleShocked: false },
+      { id: 'tk-3', unitId: 'sm-redemptor-dreadnought', label: 'Redemptor', side: 'A', x: 14, y: 31, moveIn: 8, rangeIn: 36, radiusIn: 1.9, models: 1, oc: 4, pts: 210, inReserves: false, battleShocked: false },
+      { id: 'tk-4', unitId: 'ork-boyz', label: 'Boyz', side: 'B', x: 46, y: 22, moveIn: 6, rangeIn: 12, radiusIn: 1.6, models: 10, oc: 2, pts: 80, inReserves: false, battleShocked: false },
+      { id: 'tk-5', unitId: 'orks-trukk', label: 'Trukk', side: 'B', x: 49, y: 12, moveIn: 12, rangeIn: 24, radiusIn: 2.0, models: 1, oc: 2, pts: 65, inReserves: false, battleShocked: false }
     ];
   }
 
   function getTokenEffectiveOc(tk) {
-    if (!tk || tk.battleShocked) return 0;
+    if (!tk || tk.battleShocked || tk.inReserves) return 0;
     const perModel = tk.oc != null ? Math.max(0, Number(tk.oc) || 0) : 2;
     const models = tk.models != null ? Math.max(1, Number(tk.models) || 1) : 1;
     return perModel * models;
@@ -302,6 +302,7 @@
       const unitsA = [];
       const unitsB = [];
       for (const tk of list) {
+        if (tk.inReserves) continue;
         const dist = Math.hypot((Number(tk.x) || 0) - ox, (Number(tk.y) || 0) - oy);
         const reach = CONTROL_RANGE_IN + (Number(tk.radiusIn) || 1.4);
         if (dist <= reach) {
@@ -410,7 +411,7 @@
    * by friendly tokens (9" standard or 12" for Omni-scramblers / Infiltrators!).
    */
   function computeDeepStrikeCoverage(tokens, side) {
-    const friendlies = (tokens || []).filter((t) => t.side === (side || 'A'));
+    const friendlies = (tokens || []).filter((t) => !t.inReserves && t.side === (side || 'A'));
     if (!friendlies.length) return { pctCovered: 0, coveredCells: 0, totalCells: 0 };
     const step = 2; // 2" grid (30 x 22 = 660 sample points — fast & accurate within ~0.8%)
     let covered = 0;
@@ -435,6 +436,201 @@
       coveredCells: covered,
       totalCells: total
     };
+  }
+
+  /**
+   * Deep Strike & Rapid Ingress Pocket Finder (v5.6.0):
+   * Scans the 60"x44" board on a 2" grid for every legal landing cell outside opposing unit screens
+   * (supporting 9" standard, 6" Deep Strike, or 3" drop abilities, while strictly respecting 12" Omni-Scramblers!).
+   */
+  function computeDeepStrikePockets(tokens, opts) {
+    const o = opts || {};
+    const dropSide = o.dropSide === 'B' ? 'B' : 'A';
+    const dropDistIn = Math.max(3, Math.min(12, Number(o.dropDistIn) || 9));
+    const screeners = (tokens || []).filter((t) => t && !t.inReserves && t.side !== dropSide);
+    const step = 2;
+    const cols = Math.floor(BOARD_W / step);
+    const rows = Math.floor(BOARD_H / step);
+    const openGrid = Array.from({ length: rows }, () => new Uint8Array(cols));
+    const openCells = [];
+    let bestSpot = null;
+    let bestScore = -1e9;
+    const targetX = dropSide === 'A' ? BOARD_W * 0.78 : BOARD_W * 0.22;
+
+    for (let r = 0; r < rows; r++) {
+      const y = r * step + step / 2;
+      for (let c = 0; c < cols; c++) {
+        const x = c * step + step / 2;
+        let legal = true;
+        let nearest = 99;
+        for (let i = 0; i < screeners.length; i++) {
+          const sk = screeners[i];
+          const scr = Number(sk.screenIn) >= 12 ? 12 : dropDistIn;
+          const req = scr + (Number(sk.radiusIn) || 1.4);
+          const d = Math.hypot(x - sk.x, y - sk.y);
+          if (d < nearest) nearest = d - (Number(sk.radiusIn) || 1.4);
+          if (d < req) {
+            legal = false;
+            break;
+          }
+        }
+        if (legal) {
+          openGrid[r][c] = 1;
+          openCells.push({ x, y, nearestIn: Math.round(Math.max(0, nearest) * 10) / 10 });
+          const edgeBonus = (x >= 4 && x <= BOARD_W - 4 && y >= 4 && y <= BOARD_H - 4) ? 8 : 0;
+          const score = edgeBonus - Math.abs(x - targetX) * 0.65 - Math.abs(y - BOARD_H / 2) * 0.25 + Math.min(18, nearest) * 0.35;
+          if (score > bestScore) {
+            bestScore = score;
+            bestSpot = { x, y, nearestIn: Math.round(Math.max(0, nearest) * 10) / 10 };
+          }
+        }
+      }
+    }
+
+    const seen = Array.from({ length: rows }, () => new Uint8Array(cols));
+    let pocketCount = 0;
+    let largestPocketCells = 0;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (!openGrid[r][c] || seen[r][c]) continue;
+        pocketCount++;
+        const q = [[r, c]];
+        seen[r][c] = 1;
+        let sz = 0;
+        while (q.length) {
+          const [cr, cc] = q.pop();
+          sz++;
+          for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+            const nr = cr + dr, nc = cc + dc;
+            if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && openGrid[nr][nc] && !seen[nr][nc]) {
+              seen[nr][nc] = 1;
+              q.push([nr, nc]);
+            }
+          }
+        }
+        if (sz > largestPocketCells) largestPocketCells = sz;
+      }
+    }
+
+    const totalCells = rows * cols;
+    return {
+      dropSide,
+      dropDistIn,
+      openCells,
+      openCount: openCells.length,
+      totalCells,
+      openPct: totalCells > 0 ? (openCells.length / totalCells) * 100 : 0,
+      pocketCount,
+      largestPocketPct: totalCells > 0 ? (largestPocketCells / totalCells) * 100 : 0,
+      bestSpot
+    };
+  }
+
+  /**
+   * Computes 11th Ed Reserves & Deep Strike cap usage (25% Strategic Reserves / 50% Total Reserves & Units).
+   */
+  function computeReservesBudget(tokens, opts) {
+    const o = opts || {};
+    const side = o.side === 'B' ? 'B' : 'A';
+    const armyLimit = Math.max(500, Number(o.armyPtsLimit) || 2000);
+    const mine = (tokens || []).filter((t) => t && t.side === side);
+    const inRes = mine.filter((t) => Boolean(t.inReserves));
+    const reservePts = inRes.reduce((s, t) => s + (Number(t.pts) || 100), 0);
+    const maxTotalReservesPts = Math.floor(armyLimit * 0.5);
+    const maxStratReservesPts = Math.floor(armyLimit * 0.25);
+    const maxReserveUnits = Math.floor(mine.length / 2);
+    return {
+      side,
+      reserveUnits: inRes.length,
+      totalUnits: mine.length,
+      reservePts,
+      maxTotalReservesPts,
+      maxStratReservesPts,
+      maxReserveUnits,
+      reservePct: Math.round((reservePts / armyLimit) * 100),
+      overHalfPts: reservePts > maxTotalReservesPts,
+      overStratPts: reservePts > maxStratReservesPts,
+      overHalfUnits: mine.length > 1 && inRes.length > maxReserveUnits,
+      reservesList: inRes
+    };
+  }
+
+  /**
+   * Linearly interpolates matching tokens between two Battle Round snapshots for smooth animated tabletop replay.
+   */
+  function interpolateReplayTokens(snapA, snapB, t) {
+    const clampedT = Math.max(0, Math.min(1, Number(t) || 0));
+    const listA = (snapA && Array.isArray(snapA.tokens)) ? snapA.tokens : [];
+    const listB = (snapB && Array.isArray(snapB.tokens)) ? snapB.tokens : listA;
+    const mapB = new Map(listB.map((tk) => [tk.id, tk]));
+    const out = [];
+    const seen = new Set();
+    for (const a of listA) {
+      seen.add(a.id);
+      const b = mapB.get(a.id);
+      if (!b) {
+        if (clampedT < 0.85) out.push({ ...a, _ghostAlpha: 1 - clampedT });
+        continue;
+      }
+      if (a.inReserves && b.inReserves) continue;
+      if (a.inReserves && !b.inReserves) {
+        if (clampedT >= 0.35) out.push({ ...b, inReserves: false, _ghostAlpha: Math.min(1, (clampedT - 0.35) / 0.45) });
+        continue;
+      }
+      out.push({
+        ...b,
+        inReserves: false,
+        x: a.x + (b.x - a.x) * clampedT,
+        y: a.y + (b.y - a.y) * clampedT,
+        _fromX: a.x,
+        _fromY: a.y
+      });
+    }
+    for (const b of listB) {
+      if (!seen.has(b.id) && !b.inReserves && clampedT >= 0.4) {
+        out.push({ ...b, _ghostAlpha: Math.min(1, (clampedT - 0.4) / 0.4) });
+      }
+    }
+    return out;
+  }
+
+  function formatBattleReportTimelineText(snapshots, depName) {
+    const list = Object.keys(snapshots || {})
+      .map((k) => Number(k))
+      .filter((r) => r >= 1 && r <= 5 && snapshots[r])
+      .sort((a, b) => a - b);
+    if (!list.length) return 'No Battle Round snapshots captured yet.';
+    const lines = [
+      `## 🎬 Warhammer 40,000 11th Ed — ${list.length}-Round Tabletop Battle Report`,
+      `Deployment: ${depName || 'Matched Play'}`,
+      ''
+    ];
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      const s = snapshots[r];
+      const prev = i > 0 ? snapshots[list[i - 1]] : null;
+      const vpStr = s.score ? `${s.score.p1Name} ${s.score.p1Vp} VP (${s.score.p1Cp} CP) vs ${s.score.p2Name} ${s.score.p2Vp} VP (${s.score.p2Cp} CP)` : 'Snapshot recorded';
+      const ocStr = s.oc ? `Objectives: P1 ${s.oc.heldA} · P2 ${s.oc.heldB}${s.oc.contested ? ` · ${s.oc.contested} Contested` : ''}` : '';
+      lines.push(`### Battle Round ${r}`);
+      lines.push(`- **Score:** ${vpStr}`);
+      if (ocStr) lines.push(`- **Board Control:** ${ocStr}`);
+      if (prev && Array.isArray(prev.tokens) && Array.isArray(s.tokens)) {
+        const prevMap = new Map(prev.tokens.map((tk) => [tk.id, tk]));
+        const moves = [];
+        for (const tk of s.tokens) {
+          const old = prevMap.get(tk.id);
+          if (old && old.inReserves && !tk.inReserves) {
+            moves.push(`${tk.label} arrived from Reserves @ (${tk.x.toFixed(0)}",${tk.y.toFixed(0)}")`);
+          } else if (old && !old.inReserves && !tk.inReserves) {
+            const dist = Math.hypot(tk.x - old.x, tk.y - old.y);
+            if (dist >= 2.0) moves.push(`${tk.label} moved ${dist.toFixed(1)}"`);
+          }
+        }
+        if (moves.length) lines.push(`- **Key Moves:** ${moves.slice(0, 6).join(' · ')}`);
+      }
+      lines.push('');
+    }
+    return lines.join('\n');
   }
 
   function segmentIntersectsRect(x1, y1, x2, y2, r) {
@@ -631,6 +827,7 @@
     constructor(opts) {
       this.container = opts.container;
       this.getArmyTokens = opts.getArmyTokens || (() => []);
+      this.getScoreContext = opts.getScoreContext || (() => ({ round: 1, p1Name: 'P1', p2Name: 'P2', p1Vp: 0, p2Vp: 0, p1Cp: 1, p2Cp: 1 }));
       this.onDeploymentChange = opts.onDeploymentChange || null;
       this.onSendLosToArena = opts.onSendLosToArena || null;
       this.onStateChange = opts.onStateChange || null;
@@ -653,6 +850,12 @@
       this.selectedRuinIdx = -1;
       this._draggingRuinIdx = -1;
       this._ruinDragOffset = { dx: 0, dy: 0 };
+      this.replayMode = false;
+      this.replayRound = 1;
+      this._replayPlaying = false;
+      this._replayRaf = null;
+      this._replayTokensOverride = null;
+      this._replayHudLabel = '';
       this._canvas = null;
       this._bindContainerEvents();
       this.render();
@@ -673,8 +876,12 @@
               showLos: Boolean(parsed.showLos),
               showObjectives: parsed.showObjectives !== false,
               showOcControl: parsed.showOcControl !== false,
+              showDsPockets: Boolean(parsed.showDsPockets),
+              dsDropDistIn: [3, 6, 9].includes(Number(parsed.dsDropDistIn)) ? Number(parsed.dsDropDistIn) : 9,
+              dsDropSide: parsed.dsDropSide === 'B' ? 'B' : 'A',
               stickyObjectives: (parsed.stickyObjectives && typeof parsed.stickyObjectives === 'object') ? parsed.stickyObjectives : {},
               customRuins: Array.isArray(parsed.customRuins) ? parsed.customRuins : null,
+              roundSnapshots: (parsed.roundSnapshots && typeof parsed.roundSnapshots === 'object') ? parsed.roundSnapshots : {},
               tokens: parsed.tokens
             };
           }
@@ -689,8 +896,12 @@
         showLos: false,
         showObjectives: true,
         showOcControl: true,
+        showDsPockets: false,
+        dsDropDistIn: 9,
+        dsDropSide: 'A',
         stickyObjectives: {},
         customRuins: null,
+        roundSnapshots: {},
         tokens: createDefaultTokens()
       };
     }
@@ -855,6 +1066,120 @@
           this.render();
           return;
         }
+        if (e.target.closest('#btnMapToggleDsPockets')) {
+          this.state.showDsPockets = !this.state.showDsPockets;
+          this._save();
+          this.render();
+          return;
+        }
+        const dsDistBtn = e.target.closest('[data-map-ds-dist]');
+        if (dsDistBtn) {
+          this.state.dsDropDistIn = parseInt(dsDistBtn.dataset.mapDsDist, 10) || 9;
+          this._save();
+          this.render();
+          return;
+        }
+        const dsSideBtn = e.target.closest('[data-map-ds-side]');
+        if (dsSideBtn) {
+          this.state.dsDropSide = dsSideBtn.dataset.mapDsSide === 'B' ? 'B' : 'A';
+          this._save();
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnMapTkReserve')) {
+          const tk = this.state.tokens.find((t) => t.id === this.selectedId);
+          if (tk) {
+            tk.inReserves = !tk.inReserves;
+            this._save();
+            this.render();
+            this.onToast(tk.inReserves ? `🛰️ Moved ${tk.label} into Reserves / Deep Strike tray.` : `🗺️ Deployed ${tk.label} onto the 60"×44" board!`);
+          }
+          return;
+        }
+        const deployResBtn = e.target.closest('[data-map-deploy-res]');
+        if (deployResBtn) {
+          const tid = deployResBtn.dataset.mapDeployRes;
+          const tk = this.state.tokens.find((t) => t.id === tid);
+          if (tk) {
+            const pk = computeDeepStrikePockets(this.state.tokens, { dropSide: tk.side, dropDistIn: this.state.dsDropDistIn || 9 });
+            tk.inReserves = false;
+            if (pk.bestSpot) { tk.x = pk.bestSpot.x; tk.y = pk.bestSpot.y; }
+            this.selectedId = tk.id;
+            this._save();
+            this.render();
+            this.onToast(`⚡ Deep Struck ${tk.label} into open pocket @ (${tk.x.toFixed(0)}", ${tk.y.toFixed(0)}")!`);
+          }
+          return;
+        }
+        if (e.target.closest('#btnMapToggleReplay')) {
+          this.replayMode = !this.replayMode;
+          if (!this.replayMode) this._stopReplayAnimation();
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnMapSnapRound')) {
+          const sc = this.getScoreContext() || {};
+          const rd = Math.max(1, Math.min(5, Number(sc.round) || 1));
+          const dep = DEPLOYMENTS.find((d) => d.id === this.state.deploymentId) || DEPLOYMENTS[0];
+          const oc = evaluateObjectives(this.state.tokens, dep, this.state.stickyObjectives);
+          if (!this.state.roundSnapshots || typeof this.state.roundSnapshots !== 'object') this.state.roundSnapshots = {};
+          this.state.roundSnapshots[rd] = {
+            round: rd,
+            ts: Date.now(),
+            score: sc,
+            oc: { heldA: oc.heldA, heldB: oc.heldB, contested: oc.contested },
+            tokens: this.state.tokens.map((t) => ({ ...t }))
+          };
+          this.replayRound = rd;
+          this.replayMode = true;
+          this._save();
+          this.render();
+          this.onToast(`📸 Captured Battle Round ${rd} Tabletop Snapshot (${oc.heldA}v${oc.heldB} Objectives)!`);
+          return;
+        }
+        const scrubBtn = e.target.closest('[data-map-replay-rd]');
+        if (scrubBtn) {
+          const rd = parseInt(scrubBtn.dataset.mapReplayRd, 10);
+          const snap = this.state.roundSnapshots && this.state.roundSnapshots[rd];
+          if (snap) {
+            this._stopReplayAnimation();
+            this.replayRound = rd;
+            this._replayTokensOverride = snap.tokens.map((t) => ({ ...t }));
+            this._replayHudLabel = `🎬 REPLAY · RD ${rd}${snap.score ? ` · ${snap.score.p1Vp}–${snap.score.p2Vp} VP` : ''}`;
+            this.render();
+          }
+          return;
+        }
+        if (e.target.closest('#btnMapPlayReplay')) {
+          if (this._replayPlaying) {
+            this._stopReplayAnimation();
+            this.render();
+          } else {
+            this._startReplayAnimation();
+          }
+          return;
+        }
+        if (e.target.closest('#btnMapExitReplayView')) {
+          this._stopReplayAnimation();
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnMapCopyBattleRep')) {
+          const dep = DEPLOYMENTS.find((d) => d.id === this.state.deploymentId) || DEPLOYMENTS[0];
+          const txt = formatBattleReportTimelineText(this.state.roundSnapshots || {}, dep.name);
+          if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(txt).then(() => this.onToast('📋 Copied 5-Round Tabletop Battle Report to clipboard!')).catch(() => {});
+          }
+          return;
+        }
+        if (e.target.closest('#btnMapClearReplay')) {
+          this._stopReplayAnimation();
+          this.state.roundSnapshots = {};
+          this._save();
+          this.render();
+          this.onToast('✕ Cleared saved Battle Round replay snapshots.');
+          return;
+        }
         if (e.target.closest('#btnMapToggleEditTerrain')) {
           this.terrainEditMode = !this.terrainEditMode;
           if (this.terrainEditMode) {
@@ -994,6 +1319,8 @@
               screenIn: u.hasOmni12 ? 12 : 9,
               models: Math.max(1, Number(u.models) || 1),
               oc: u.oc != null ? Math.max(0, Number(u.oc) || 0) : 2,
+              pts: Number(u.pts) || 100,
+              inReserves: false,
               battleShocked: false
             };
           });
@@ -1042,9 +1369,11 @@
           return;
         }
         if (e.target.closest('#btnMapReset')) {
+          this._stopReplayAnimation();
           this.state.tokens = createDefaultTokens();
           this.state.stickyObjectives = {};
           this.state.customRuins = null;
+          this.state.roundSnapshots = {};
           this.terrainEditMode = false;
           this.selectedRuinIdx = -1;
           this.selectedId = this.state.tokens[0].id;
@@ -1076,6 +1405,7 @@
         let hit = null;
         let bestDist = Infinity;
         for (const tk of this.state.tokens) {
+          if (tk.inReserves) continue;
           const [tx, ty] = this._boardToCanvas(tk.x, tk.y, pad, scale);
           const d = Math.hypot(cx - tx, cy - ty);
           if (d <= Math.max(20, (tk.radiusIn || 1.4) * scale + 8) && d < bestDist) {
@@ -1310,6 +1640,60 @@
       return `${tk.label} @ (${tk.x.toFixed(1)}", ${tk.y.toFixed(1)}") · Nearest Obj: ${nearestObj.toFixed(1)}"${enTxt}`;
     }
 
+    _stopReplayAnimation() {
+      this._replayPlaying = false;
+      if (this._replayRaf && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(this._replayRaf);
+      }
+      this._replayRaf = null;
+      this._replayTokensOverride = null;
+      this._replayHudLabel = '';
+    }
+
+    _startReplayAnimation() {
+      const snaps = this.state.roundSnapshots || {};
+      const rds = Object.keys(snaps).map(Number).filter((r) => r >= 1 && r <= 5 && snaps[r]).sort((a, b) => a - b);
+      if (rds.length < 2) {
+        this.onToast('📸 Capture at least 2 Battle Round snapshots (e.g. Rd 1 & Rd 2) to play an animated replay!');
+        return;
+      }
+      this._stopReplayAnimation();
+      this._replayPlaying = true;
+      const segDurationMs = 1350;
+      const totalSegs = rds.length - 1;
+      const startTs = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      const step = (now) => {
+        if (!this._replayPlaying) return;
+        const elapsed = (now - startTs);
+        const totalMs = totalSegs * segDurationMs;
+        if (elapsed >= totalMs) {
+          const lastRd = rds[rds.length - 1];
+          const lastSnap = snaps[lastRd];
+          this.replayRound = lastRd;
+          this._replayPlaying = false;
+          this._replayTokensOverride = lastSnap.tokens.map((t) => ({ ...t }));
+          this._replayHudLabel = `🎬 REPLAY COMPLETE · RD ${lastRd}${lastSnap.score ? ` · ${lastSnap.score.p1Vp}–${lastSnap.score.p2Vp} VP` : ''}`;
+          this.render();
+          return;
+        }
+        const segIdx = Math.min(totalSegs - 1, Math.floor(elapsed / segDurationMs));
+        const t = (elapsed - segIdx * segDurationMs) / segDurationMs;
+        const sA = snaps[rds[segIdx]];
+        const sB = snaps[rds[segIdx + 1]];
+        this.replayRound = rds[segIdx + (t > 0.5 ? 1 : 0)];
+        this._replayTokensOverride = interpolateReplayTokens(sA, sB, t);
+        this._replayHudLabel = `🎬 PLAYING RD ${rds[segIdx]} → RD ${rds[segIdx + 1]}${sB.score ? ` · ${sB.score.p1Vp}–${sB.score.p2Vp} VP` : ''}`;
+        this.draw();
+        if (typeof requestAnimationFrame === 'function') {
+          this._replayRaf = requestAnimationFrame(step);
+        }
+      };
+      this.render();
+      if (typeof requestAnimationFrame === 'function') {
+        this._replayRaf = requestAnimationFrame(step);
+      }
+    }
+
     draw() {
       const canvas = this._canvas;
       if (!canvas) return;
@@ -1326,6 +1710,12 @@
 
       const dep = DEPLOYMENTS.find((d) => d.id === this.state.deploymentId) || DEPLOYMENTS[0];
       const terr = this._getActiveTerrain();
+      const cbMode = typeof document !== 'undefined' && document.documentElement.dataset.cb === '1';
+      const colSideA = cbMode ? '#0072B2' : '#0284c7';
+      const colSideB = cbMode ? '#D55E00' : '#e11d48';
+      const activeTokens = Array.isArray(this._replayTokensOverride)
+        ? this._replayTokensOverride
+        : this.state.tokens.filter((t) => !t.inReserves);
 
       // Dark tactical mat
       ctx.fillStyle = '#090e1a';
@@ -1365,7 +1755,7 @@
 
       // 9" Deep Strike Screening Bubbles (Friendly Side A)
       if (this.state.showScreen9) {
-        for (const tk of this.state.tokens) {
+        for (const tk of activeTokens) {
           if (tk.side !== 'A') continue;
           const [tx, ty] = this._boardToCanvas(tk.x, tk.y, pad, scale);
           const screenIn = Number(tk.screenIn) || 9;
@@ -1383,8 +1773,39 @@
         }
       }
 
+      // Deep Strike / Rapid Ingress Open Landing Pockets Overlay (v5.6.0)
+      if (this.state.showDsPockets) {
+        const pk = computeDeepStrikePockets(activeTokens, { dropSide: this.state.dsDropSide, dropDistIn: this.state.dsDropDistIn });
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(ox, oy, bw, bh);
+        ctx.clip();
+        const cellW = 2 * scale;
+        ctx.fillStyle = cbMode ? 'rgba(86, 180, 233, 0.22)' : 'rgba(16, 185, 129, 0.20)';
+        for (const cell of pk.openCells) {
+          const cx = ox + (cell.x - 1) * scale;
+          const cy = oy + (cell.y - 1) * scale;
+          ctx.fillRect(cx, cy, cellW + 0.5, cellW + 0.5);
+        }
+        if (pk.bestSpot) {
+          const [bx, by] = this._boardToCanvas(pk.bestSpot.x, pk.bestSpot.y, pad, scale);
+          ctx.beginPath();
+          ctx.arc(bx, by, 1.8 * scale, 0, Math.PI * 2);
+          ctx.strokeStyle = cbMode ? '#56B4E9' : '#34d399';
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([4, 3]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.font = 'bold 9.5px ui-monospace, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = cbMode ? '#bae6fd' : '#a7f3d0';
+          ctx.fillText(`🎯 ${pk.dropDistIn}" DROP`, bx, by - 1.8 * scale - 4);
+        }
+        ctx.restore();
+      }
+
       // Selected Token Weapon Threat Ring
-      const selTk = this.state.tokens.find((t) => t.id === this.selectedId);
+      const selTk = activeTokens.find((t) => t.id === this.selectedId);
       if (this.state.showRangeRings && selTk) {
         const [tx, ty] = this._boardToCanvas(selTk.x, selTk.y, pad, scale);
         const rPx = (Number(selTk.rangeIn) || 24) * scale;
@@ -1573,15 +1994,28 @@
       ctx.fillText('60" Battlefield Width (11th Edition Strike Force)', ox + bw / 2, oy - 7);
       ctx.fillText('44" Height · Drag tokens to move, or drag empty board (or 📏 Ruler) to measure exact inches', ox + bw / 2, oy + bh + 15);
 
-      // Draggable Unit Tokens
-      for (const tk of this.state.tokens) {
+      // Draggable Unit Tokens (with Replay Movement Trails!)
+      for (const tk of activeTokens) {
         const [tx, ty] = this._boardToCanvas(tk.x, tk.y, pad, scale);
+        if (tk._fromX != null && tk._fromY != null && Math.hypot(tk.x - tk._fromX, tk.y - tk._fromY) >= 0.8) {
+          const [fx, fy] = this._boardToCanvas(tk._fromX, tk._fromY, pad, scale);
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(fx, fy);
+          ctx.lineTo(tx, ty);
+          ctx.strokeStyle = tk.side === 'A' ? 'rgba(56, 189, 248, 0.72)' : 'rgba(244, 63, 94, 0.72)';
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([5, 4]);
+          ctx.stroke();
+          ctx.restore();
+        }
         const r = Math.max(11, (tk.radiusIn || 1.4) * scale);
         const isSel = tk.id === this.selectedId;
         ctx.save();
+        if (tk._ghostAlpha != null) ctx.globalAlpha = Math.max(0.15, Math.min(1, tk._ghostAlpha));
         ctx.beginPath();
         ctx.arc(tx, ty, r, 0, Math.PI * 2);
-        ctx.fillStyle = tk.side === 'A' ? '#0284c7' : '#e11d48';
+        ctx.fillStyle = tk.side === 'A' ? colSideA : colSideB;
         ctx.fill();
         ctx.lineWidth = isSel ? 3.2 : 2;
         ctx.strokeStyle = isSel ? '#facc15' : '#f8fafc';
@@ -1723,12 +2157,37 @@
           ctx.restore();
         }
       }
+      // Replay HUD Banner Overlay when scrubbing or animating 5-Round Battle Report
+      if (this._replayHudLabel) {
+        ctx.save();
+        ctx.font = 'bold 12px ui-monospace, SFMono-Regular, monospace';
+        const tw = ctx.measureText(this._replayHudLabel).width + 24;
+        const px = ox + (bw - tw) / 2;
+        const py = oy + 8;
+        ctx.fillStyle = 'rgba(7, 10, 18, 0.92)';
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(px, py, tw, 24, 7);
+        else ctx.rect(px, py, tw, 24);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.textAlign = 'center';
+        ctx.fillText(this._replayHudLabel, px + tw / 2, py + 16);
+        ctx.restore();
+      }
     }
 
     render() {
       if (!this.container) return;
       const dep = DEPLOYMENTS.find((d) => d.id === this.state.deploymentId) || DEPLOYMENTS[0];
       const cov = computeDeepStrikeCoverage(this.state.tokens, 'A');
+      const dsPockets = this.state.showDsPockets ? computeDeepStrikePockets(this.state.tokens, { dropSide: this.state.dsDropSide, dropDistIn: this.state.dsDropDistIn }) : null;
+      const resBudget = computeReservesBudget(this.state.tokens, { side: 'A', armyPtsLimit: 2000 });
+      const snaps = this.state.roundSnapshots || {};
+      const snapCount = [1, 2, 3, 4, 5].filter((r) => Boolean(snaps[r])).length;
+      const scNow = this.getScoreContext() || { round: 1 };
       const ocEval = evaluateObjectives(this.state.tokens, dep, this.state.stickyObjectives);
       const selTk = this.state.tokens.find((t) => t.id === this.selectedId) || null;
       const losInfo = this.losMode ? this._getActiveLosEvaluation() : null;
@@ -1763,10 +2222,49 @@
             <button type="button" id="btnMapToggleEditTerrain" class="toggle-chip ${this.terrainEditMode ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;" title="Drag, rotate 90°, flip 180°, add, or customize Obscuring/Low Ruin footprints directly on the board">
               <span class="dot"></span> 🏗️ Edit Ruins${Array.isArray(this.state.customRuins) ? ' *' : ''}
             </button>
+            <button type="button" id="btnMapToggleDsPockets" class="toggle-chip ${this.state.showDsPockets ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;" title="Highlight every legal 9&quot;/6&quot;/3&quot; Deep Strike &amp; Rapid Ingress landing pocket outside enemy screens">
+              <span class="dot"></span> ⚡ DS Pockets
+            </button>
+            <button type="button" id="btnMapToggleReplay" class="toggle-chip ${this.replayMode ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;" title="Capture Round 1–5 snapshots &amp; scrub/animate a 5-Round Tabletop Battle Report replay">
+              <span class="dot"></span> 🎬 5-Rd Replay${snapCount ? ` (${snapCount})` : ''}
+            </button>
             ${this.ruler ? `<button type="button" id="btnMapClearRuler" class="btn btn-xs">✕ Clear Ruler</button>` : ''}
             <button type="button" id="btnMapImportArmy" class="btn btn-xs btn-primary">🛡️ Deploy Active Army</button>
             <button type="button" id="btnMapReset" class="btn btn-xs">↺ Reset</button>
           </div>
+          ${this.state.showDsPockets && dsPockets ? `
+            <div class="tmap-ds-bar">
+              <div class="tmap-edit-btns">
+                <strong style="font-size:11.5px;">⚡ Deep Strike / Rapid Ingress Pockets:</strong>
+                ${[9, 6, 3].map((d) => `<button type="button" class="preset-pill ${this.state.dsDropDistIn === d ? 'active-pill' : ''}" data-map-ds-dist="${d}">${d}" Drop</button>`).join('')}
+                <button type="button" class="preset-pill ${this.state.dsDropSide === 'A' ? 'active-pill' : ''}" data-map-ds-side="A">🔵 P1 Lands</button>
+                <button type="button" class="preset-pill ${this.state.dsDropSide === 'B' ? 'active-pill' : ''}" data-map-ds-side="B">🔴 P2 Lands</button>
+              </div>
+              <span class="tmap-ds-stat"><strong>${dsPockets.openPct.toFixed(0)}% Open</strong> · ${dsPockets.pocketCount} Pocket${dsPockets.pocketCount === 1 ? '' : 's'}${dsPockets.bestSpot ? ` · Best: (${dsPockets.bestSpot.x.toFixed(0)}", ${dsPockets.bestSpot.y.toFixed(0)}")` : ' · Screened Out!'}</span>
+            </div>
+          ` : ''}
+          ${this.replayMode ? `
+            <div class="tmap-replay-bar">
+              <div class="tmap-edit-btns">
+                <button type="button" id="btnMapSnapRound" class="btn btn-xs btn-primary">📸 Snap Rd ${Math.max(1, Math.min(5, Number(scNow.round) || 1))}</button>
+                ${[1, 2, 3, 4, 5].map((r) => `<button type="button" class="preset-pill ${this.replayRound === r && snaps[r] ? 'active-pill' : ''}" data-map-replay-rd="${r}" ${snaps[r] ? '' : 'disabled'}>R${r}${snaps[r] ? ' ✓' : ''}</button>`).join('')}
+              </div>
+              <div class="tmap-edit-btns">
+                <button type="button" id="btnMapPlayReplay" class="btn btn-xs btn-primary" ${snapCount >= 2 ? '' : 'disabled'}>${this._replayPlaying ? '⏸ Pause' : '▶ Play Replay'}</button>
+                ${this._replayTokensOverride ? `<button type="button" id="btnMapExitReplayView" class="btn btn-xs">↩ Live Board</button>` : ''}
+                <button type="button" id="btnMapCopyBattleRep" class="btn btn-xs" ${snapCount ? '' : 'disabled'}>📋 Copy Report</button>
+                <button type="button" id="btnMapClearReplay" class="btn btn-xs bf-rm-btn" ${snapCount ? '' : 'disabled'}>✕ Clear</button>
+              </div>
+            </div>
+          ` : ''}
+          ${resBudget.reservesList.length ? `
+            <div class="tmap-reserves-tray">
+              <span class="tmap-res-head">🛰️ <strong>Reserves Tray (${resBudget.reserveUnits} unit${resBudget.reserveUnits === 1 ? '' : 's'} · ${resBudget.reservePts} pts · ${resBudget.reservePct}%):</strong> ${resBudget.overHalfPts ? '<em style="color:var(--danger);">⚠️ Over 50% Cap!</em>' : (resBudget.overStratPts ? '<em style="color:var(--warning);">Over 25% Strat Cap (Deep Strike OK)</em>' : '✓ Legal Reserves')}</span>
+              <div class="tmap-edit-btns">
+                ${resBudget.reservesList.map((rt) => `<button type="button" class="btn btn-xs" data-map-deploy-res="${esc(rt.id)}" title="Drop ${esc(rt.label)} directly into the best open Deep Strike pocket">⚡ Deploy ${esc(rt.label)} (${rt.pts || 100}pts)</button>`).join('')}
+              </div>
+            </div>
+          ` : ''}
           ${this.terrainEditMode ? (() => {
             const ruins = this._getActiveTerrain().ruins || [];
             const selR = this.selectedRuinIdx >= 0 ? ruins[this.selectedRuinIdx] : null;
@@ -1847,6 +2345,7 @@
                   ${[0, 1, 2, 3, 4, 5, 6, 8, 10].map((v) => `<option value="${v}" ${(selTk.oc != null ? selTk.oc : 2) === v ? 'selected' : ''}>OC ${v}/m</option>`).join('')}
                 </select>
                 <button type="button" id="btnMapTkBshock" class="toggle-chip ${selTk.battleShocked ? 'bshock-on' : ''}" style="padding:3px 7px;font-size:11px;" title="Toggle Battle-shocked (sets unit OC to 0)"><span class="dot"></span> 😱 ${selTk.battleShocked ? 'Shocked (0 OC)' : 'Battle-shock'}</button>
+                <button type="button" id="btnMapTkReserve" class="btn btn-xs" title="Toggle unit between On-Board and Reserves / Deep Strike Tray">${selTk.inReserves ? '🗺️ Deploy' : '🛰️ Reserve'}</button>
                 ${selTk.side === 'A' ? `
                   <select id="selMapTkScreen" class="ff-select" title="Selected token Deep Strike denial radius">
                     <option value="9" ${(selTk.screenIn || 9) === 9 ? 'selected' : ''}>9" Screen</option>
@@ -1881,6 +2380,10 @@
     measureRulerCallout,
     computeThreatZones,
     computeDeepStrikeCoverage,
+    computeDeepStrikePockets,
+    computeReservesBudget,
+    interpolateReplayTokens,
+    formatBattleReportTimelineText,
     getTokenEffectiveOc,
     evaluateObjectives,
     evaluateLineOfSight,

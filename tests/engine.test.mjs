@@ -6311,4 +6311,71 @@ test('70. v5.5.0 Complete Feature Release: Scoreboard Unit Phase/Once-Per-Battle
   assert.equal(dupsAll.length, 0, `Expected ZERO intra-faction duplicate sprites across all 1,272 datasheets (including Legends), found:\n${dupsAll.slice(0, 10).join('\n')}`);
 });
 
+test('71. v5.6.0 Mega Release: Deep Strike Pocket Finder, Reserves Cap Tray, 5-Round Tabletop Replay, Smart Codex Swap Advisor, OLED True-Black, Colorblind-Safe & Homebrew Unit Share', () => {
+  const MAP = require('../ui/tabletop-map.js');
+  const AB = require('../ui/army-builder.js');
+  const CODEX = require('../data/codex-11th.js');
+
+  // 1. Deep Strike Pocket Finder (9" vs 6" vs 3" + 12" Omni-Scrambler override!)
+  const tokens = [
+    { id: 'e1', label: 'Boyz', side: 'B', x: 50, y: 22, radiusIn: 1.5, screenIn: 9, inReserves: false },
+    { id: 'e2', label: 'Infiltrators', side: 'B', x: 20, y: 22, radiusIn: 1.4, screenIn: 12, inReserves: false },
+    { id: 'a1', label: 'Termies', side: 'A', x: 8, y: 22, radiusIn: 1.5, pts: 175, inReserves: true },
+    { id: 'a2', label: 'Intercessors', side: 'A', x: 10, y: 10, radiusIn: 1.4, pts: 80, inReserves: false }
+  ];
+  const pk9 = MAP.computeDeepStrikePockets(tokens, { dropSide: 'A', dropDistIn: 9 });
+  const pk3 = MAP.computeDeepStrikePockets(tokens, { dropSide: 'A', dropDistIn: 3 });
+  assert.ok(pk9.openPct > 20 && pk9.openPct < 90, `9" drop should leave open pockets, got ${pk9.openPct}`);
+  assert.ok(pk3.openPct > pk9.openPct, `3" drop (${pk3.openPct}%) must open more board space than 9" drop (${pk9.openPct}%)`);
+  assert.ok(pk3.bestSpot && pk3.pocketCount >= 1, 'Pocket finder must identify a best landing spot');
+  // Verify 12" Omni-Scrambler strictly blocks even 3" Deep Strike within 12"!
+  const badNearOmni = pk3.openCells.some((c) => Math.hypot(c.x - 20, c.y - 22) < 12 + 1.4 - 0.01);
+  assert.equal(badNearOmni, false, '12" Omni-Scrambler must strictly block even 3" Deep Strike within 12"');
+
+  // 2. Reserves Cap Budget & Off-board OC Exclusion
+  const resBud = MAP.computeReservesBudget(tokens, { side: 'A', armyPtsLimit: 2000 });
+  assert.equal(resBud.reserveUnits, 1);
+  assert.equal(resBud.reservePts, 175);
+  assert.equal(resBud.overHalfPts, false);
+  assert.equal(MAP.getTokenEffectiveOc(tokens[2]), 0, 'Unit in Reserves must contribute 0 OC on the board');
+
+  // 3. 5-Round Animated Tabletop Replay Interpolation & Report Formatting
+  const snap1 = { round: 1, score: { p1Name: 'P1', p2Name: 'P2', p1Vp: 10, p2Vp: 10, p1Cp: 2, p2Cp: 2 }, oc: { heldA: 1, heldB: 1, contested: 0 }, tokens: [{ id: 'a2', label: 'Intercessors', side: 'A', x: 10, y: 10, inReserves: false }, { id: 'a1', label: 'Termies', side: 'A', x: 8, y: 22, inReserves: true }] };
+  const snap2 = { round: 2, score: { p1Name: 'P1', p2Name: 'P2', p1Vp: 25, p2Vp: 18, p1Cp: 1, p2Cp: 3 }, oc: { heldA: 3, heldB: 1, contested: 0 }, tokens: [{ id: 'a2', label: 'Intercessors', side: 'A', x: 22, y: 18, inReserves: false }, { id: 'a1', label: 'Termies', side: 'A', x: 42, y: 34, inReserves: false }] };
+  const mid = MAP.interpolateReplayTokens(snap1, snap2, 0.5);
+  const midInt = mid.find((t) => t.id === 'a2');
+  assert.ok(midInt && Math.abs(midInt.x - 16) < 0.01 && Math.abs(midInt.y - 14) < 0.01, 'Replay t=0.5 must smoothly interpolate token midpoint');
+  const repTxt = MAP.formatBattleReportTimelineText({ 1: snap1, 2: snap2 }, 'Tipping Point');
+  assert.ok(repTxt.includes('Battle Round 1') && repTxt.includes('Battle Round 2') && repTxt.includes('arrived from Reserves'), 'Battle Report export must include rounds & Reserves arrivals');
+
+  // 4. Offline Smart List-Tuning & Codex Swap Advisor
+  const catalog = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const cap = catalog.find((u) => u.faction === 'Space Marines' && u.name === 'Captain');
+  const inter = catalog.find((u) => u.faction === 'Space Marines' && u.name === 'Intercessor Squad');
+  const testArmy = {
+    id: 'adv-test', name: 'Test', faction: 'Space Marines', battleSize: 'strike-force',
+    entries: [
+      { entryId: 'e1', unitId: cap.id, models: 1, isWarlord: true },
+      { entryId: 'e2', unitId: inter.id, models: 5 }
+    ]
+  };
+  const adv = AB.computeSmartListTuningAdvisor(testArmy, { totalPts: 170, totalOC: 11, actionMonkeyUnits: 1, antiTankUnitCount: 0 }, { totalPts: 170, limit: 2000 }, catalog, CODEX, null);
+  assert.equal(adv.screenCount, 0, 'Army without Scouts/Infiltrators must report 0 screens');
+  assert.ok(adv.diagnostics.some((d) => /Character Tax High|No T1 Screen/.test(d.label)), 'Advisor must flag high character tax / missing T1 screen');
+  assert.ok(adv.swaps.length >= 2, `Advisor must recommend concrete Space Marines Codex swaps, got ${adv.swaps.length}`);
+  assert.ok(adv.swaps.every((s) => s.addUnit.faction === 'Space Marines'), 'All Codex swap recommendations must match the army faction');
+  const screenSwap = adv.swaps.find((s) => s.gapTag === 'T1 Screen');
+  assert.ok(screenSwap && AB.classifyUnitRole(screenSwap.addUnit) !== 'character', `T1 Screen recommendation should prefer a real squad over solo Character (got ${screenSwap && screenSwap.addUnit.name})`);
+  const atSwap = adv.swaps.find((s) => s.gapTag === 'Anti-Tank');
+  assert.ok(atSwap && AB.classifyUnitRole(atSwap.addUnit) !== 'transport' && !/rhino|impulsor/i.test(atSwap.addUnit.name), `Anti-Tank recommendation must pick a genuine armor-breaker, not a transport (got ${atSwap && atSwap.addUnit.name})`);
+
+  // 5. OLED True-Black, Colorblind-Safe & Homebrew Unit Share Wiring
+  const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(cssSrc.includes('[data-theme="oled"]') && cssSrc.includes('[data-cb="1"]'), 'styles.css must define OLED True-Black & Colorblind-Safe palettes');
+  assert.ok(htmlSrc.includes('id="btnColorblindToggle"') && htmlSrc.includes('id="btnEditorShareUnit"'), 'index.html must wire Colorblind toggle & Custom Unit Share button');
+  assert.ok(appSrc.includes('encodeHomebrewUnitToken') && appSrc.includes('decodeHomebrewUnitToken') && appSrc.includes("params.get('hb')"), 'ui/app.js must wire ?hb= custom homebrew datasheet share & import');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

@@ -3885,6 +3885,32 @@
           this._copyTextSafe(md, '📋 Copied WTC Team Pairing Matrix & Optimal Tables to clipboard!');
           return;
         }
+        const swapBtn = e.target.closest('[data-bf-swap-add]');
+        if (swapBtn) {
+          const addId = swapBtn.dataset.bfSwapAdd;
+          const dropEntryId = swapBtn.dataset.bfSwapDrop || '';
+          const addU = catMap.get(addId);
+          if (addU) {
+            let droppedName = '';
+            if (dropEntryId) {
+              const dIdx = army.entries.findIndex((x) => x.entryId === dropEntryId);
+              if (dIdx >= 0) {
+                const du = catMap.get(army.entries[dIdx].unitId);
+                droppedName = du ? du.name : 'unit';
+                army.entries.splice(dIdx, 1);
+                for (const en of army.entries) {
+                  if (en.attachedToEntryId === dropEntryId) en.attachedToEntryId = null;
+                  if (en.embarkedInEntryId === dropEntryId) en.embarkedInEntryId = null;
+                }
+              }
+            }
+            this._addUnitToArmy(addId);
+            if (droppedName) {
+              this.onToast(`⇄ Swapped out ${droppedName} → added ${addU.name}!`);
+            }
+          }
+          return;
+        }
         if (e.target.closest('#btnBfPrintBriefing')) {
           const ENG = typeof window !== 'undefined' ? window.W40K_ENGINE : null;
           if (ENG && ENG.generateOpponentBriefing) {
@@ -5435,6 +5461,7 @@
         getPriceFn: P ? ((u, m) => P.getUnitPrice(u, m)) : null,
         limit: 4
       }) : null;
+      const advisor = computeSmartListTuningAdvisor(army, audit, validation, this.getCatalog() || [], this.CODEX, P);
       return `
         <div class="bf-audit-panel">
           <div class="bf-audit-head">
@@ -5465,6 +5492,33 @@
             <div class="bf-audit-notes">
               ${audit.warnings.map((w) => `<div class="bf-audit-note warn">⚠️ ${esc(w)}</div>`).join('')}
               ${audit.strengths.map((s) => `<div class="bf-audit-note ok">✅ ${esc(s)}</div>`).join('')}
+            </div>
+          ` : ''}
+          ${advisor && (advisor.diagnostics.length || advisor.swaps.length) ? `
+            <div class="bf-advisor-box">
+              <div class="bf-rec-head">
+                <strong>🎯 Competitive List-Tuning &amp; Codex Swap Advisor (${esc(army.faction)} · ${advisor.charPtsPct}% Characters · ${advisor.screenCount} Screen${advisor.screenCount === 1 ? '' : 's'})</strong>
+              </div>
+              <div class="bf-adv-diags">
+                ${advisor.diagnostics.map((d) => `<span class="bf-adv-pill sev-${d.severity}">${d.icon} <strong>${esc(d.label)}:</strong> ${esc(d.detail)}</span>`).join('')}
+              </div>
+              ${advisor.swaps.length ? `
+                <div class="bf-rec-grid" style="margin-top:7px;">
+                  ${advisor.swaps.map((sw) => `
+                    <div class="bf-rec-card bf-swap-card">
+                      <div class="bf-rec-top">
+                        <strong>${sw.dropEntry ? `⇄ Swap for ${sw.addUnit.models}× ${esc(sw.addUnit.name)}` : `＋ Add ${sw.addUnit.models}× ${esc(sw.addUnit.name)}`}</strong>
+                        <span class="mono">${sw.addPts} pts${sw.dropEntry ? ` (${sw.netDelta >= 0 ? '+' : ''}${sw.netDelta} net)` : ''}${sw.priceUsd ? ` · ${P ? P.formatUsd(sw.priceUsd) : `$${sw.priceUsd.toFixed(0)}`}` : ''}</span>
+                      </div>
+                      <div class="bf-rec-reason"><strong>Fixes ${esc(sw.gapTag)}:</strong> ${esc(sw.reason)}${sw.dropEntry ? ` · Replaces ${esc(sw.dropName)} (${sw.dropPts} pts)` : ''}</div>
+                      <div class="bf-rec-foot">
+                        <button type="button" class="btn btn-xs btn-primary" data-bf-swap-add="${esc(sw.addUnit.id)}" data-bf-swap-drop="${esc(sw.dropEntry ? sw.dropEntry.entryId : '')}">${sw.dropEntry ? '⇄ Swap Now' : '＋ Add to Roster'}</button>
+                        ${sw.priceUrl ? `<a href="${esc(sw.priceUrl)}" target="_blank" rel="noopener noreferrer" class="th-ext-link">ThriftHammer ↗</a>` : ''}
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
             </div>
           ` : ''}
           ${rec && rec.recommendations.length ? `
@@ -7809,6 +7863,193 @@
     return lines.join('\n');
   }
 
+  /**
+   * Offline Competitive List-Tuning & Codex Swap Advisor (v5.6.0):
+   * Audits Character Tax %, Infiltrator/Scout Turn-1 Jail screening, Action/Scoring OC, and Anti-Tank gaps,
+   * then pairs concrete Codex swap-in recommendations (with exact net points delta & ThriftHammer cost).
+   */
+  function computeSmartListTuningAdvisor(army, audit, validation, catalog, codex, prices) {
+    if (!army || !Array.isArray(army.entries) || !army.entries.length) {
+      return { charPtsPct: 0, screenCount: 0, diagnostics: [], swaps: [] };
+    }
+    const catMap = new Map((catalog || []).map((u) => [u.id, u]));
+    const selectedDets = getSelectedDetachments(army, codex);
+    const copyIdxMap = buildEntryCopyIndexMap(army, catMap);
+    const totalPts = Math.max(1, (validation && validation.totalPts) || (audit && audit.totalPts) || 1);
+    const limit = (validation && validation.limit) || 2000;
+    const remPts = Math.max(0, limit - totalPts);
+
+    let charPts = 0;
+    let screenCount = 0;
+    const ownedCounts = {};
+    const entryMeta = [];
+    const isForwardScreener = (u) => {
+      if (!u) return false;
+      const kws = (u.keywords || []).map((k) => String(k).toUpperCase());
+      if (kws.includes('TRANSPORT') || kws.includes('DEDICATED TRANSPORT')) return false;
+      const coreList = Array.isArray(u.coreAbilities) ? u.coreAbilities.map((c) => String(c).toLowerCase()) : [];
+      if (coreList.some((c) => /\binfiltrators?\b|\bscouts\b/.test(c))) return true;
+      if (kws.includes('INFILTRATORS') || kws.includes('SCOUTS')) return true;
+      return (u.abilities || []).some((a) => {
+        const nm = String(a && a.name || '').trim().toLowerCase();
+        return /^infiltrators?\b|^scouts\s+\d/.test(nm);
+      });
+    };
+
+    for (const e of army.entries) {
+      const u = catMap.get(e.unitId);
+      if (!u) continue;
+      ownedCounts[u.id] = (ownedCounts[u.id] || 0) + 1;
+      const pts = computeEntryPoints(e, u, codex, selectedDets, { copyIndex: copyIdxMap.get(e.entryId) || 1, armyFaction: army.faction });
+      const role = classifyUnitRole(u);
+      if (role === 'character') charPts += pts;
+      if (isForwardScreener(u)) screenCount++;
+      entryMeta.push({ entry: e, unit: u, pts, role });
+    }
+
+    const charPtsPct = Math.round((charPts / totalPts) * 100);
+    const actionMonkeys = (audit && audit.actionMonkeyUnits) || 0;
+    const totalOC = (audit && audit.totalOC) || 0;
+    const antiTankUnits = (audit && audit.antiTankUnitCount) || 0;
+
+    const diagnostics = [];
+    if (charPtsPct > 30) {
+      diagnostics.push({ severity: 'high', icon: '👑', label: 'Character Tax High', detail: `${charPtsPct}% in Characters (aim ≤25% for more board presence)` });
+    } else {
+      diagnostics.push({ severity: 'ok', icon: '👑', label: 'Character Ratio', detail: `${charPtsPct}% in HQ Characters (healthy)` });
+    }
+    if (screenCount === 0) {
+      diagnostics.push({ severity: 'high', icon: '🛡️', label: 'No T1 Screen', detail: '0 Infiltrators/Scouts — vulnerable to Turn-1 Jail rush' });
+    } else {
+      diagnostics.push({ severity: 'ok', icon: '🛡️', label: 'Forward Screen', detail: `${screenCount} Infiltrator/Scout unit${screenCount === 1 ? '' : 's'} ready` });
+    }
+    const ocTarget = Math.round((limit / 2000) * 30);
+    if (actionMonkeys < 2 || totalOC < ocTarget) {
+      diagnostics.push({ severity: 'med', icon: '🚩', label: 'Mission Play Thin', detail: `${actionMonkeys} cheap scorer${actionMonkeys === 1 ? '' : 's'} · ${totalOC} OC (aim ≥${ocTarget} OC)` });
+    } else {
+      diagnostics.push({ severity: 'ok', icon: '🚩', label: 'Scoring Depth', detail: `${actionMonkeys} cheap scorers · ${totalOC} total OC` });
+    }
+
+    // Find Codex candidates from the army's own faction (+ shared Space Marines for SM Chapters; non-Legends, Matched-Play legal, not at max copy cap)
+    const detNamesLower = selectedDets.map((d) => String(d.name || '').toLowerCase()).join(' ');
+    const facPool = (catalog || []).filter((u) => {
+      if (!u || u.isLegends) return false;
+      const inFac = u.faction === army.faction || (SM_CHAPTERS.has(army.faction) && u.faction === 'Space Marines');
+      if (!inFac) return false;
+      const kws = (u.keywords || []).map((k) => String(k).toUpperCase());
+      // Avoid detachment-locked sub-faction units (Summoned Daemons / Ynnari / Black Templars Psykers) unless matching detachment is active
+      if (kws.includes('SUMMONED') && !/tallyband|daemonkin|carnival|changehost|scintillating/i.test(detNamesLower)) return false;
+      if (kws.includes('YNNARI') && !/ynnead|ynnari/i.test(detNamesLower)) return false;
+      if (army.faction === 'Black Templars' && kws.includes('PSYKER')) return false;
+      const cap = getUnitMaxCopies(u, army, codex, catMap, selectedDets).max;
+      return (ownedCounts[u.id] || 0) < cap;
+    });
+
+    // Pick best trim candidate if remaining budget is tight (< 120 pts)
+    const trimCandidates = entryMeta
+      .filter((x) => !x.entry.isWarlord)
+      .sort((a, b) => ((b.role === 'character' && charPtsPct > 30 ? 200 : 0) + b.pts) - ((a.role === 'character' && charPtsPct > 30 ? 200 : 0) + a.pts));
+    const pickDrop = (addPts) => {
+      if (addPts <= remPts) return null;
+      const need = addPts - remPts;
+      return trimCandidates.find((x) => x.pts >= need) || trimCandidates[0] || null;
+    };
+
+    const swaps = [];
+    const usedAddIds = new Set();
+    const pushSwap = (u, gapTag, reason) => {
+      if (!u || usedAddIds.has(u.id)) return;
+      usedAddIds.add(u.id);
+      const tiers = getCostTiersForUnit(codex, u);
+      const addM = tiers[0] ? tiers[0].models : (u.models || 1);
+      const addPts = tiers[0] ? tiers[0].pts : (Number(u.pts) || 100);
+      const drop = pickDrop(addPts);
+      const pi = prices && prices.getUnitPrice ? prices.getUnitPrice(u, addM) : null;
+      swaps.push({
+        gapTag,
+        reason,
+        addUnit: { ...u, models: addM },
+        addPts,
+        dropEntry: drop ? drop.entry : null,
+        dropName: drop ? drop.unit.name : '',
+        dropPts: drop ? drop.pts : 0,
+        netDelta: drop ? (addPts - drop.pts) : addPts,
+        priceUsd: pi ? pi.totalPrice : null,
+        priceUrl: pi ? pi.url : null
+      });
+    };
+
+    // Gap 1: Zero Infiltrator / Scout Screen -> recommend best cheap non-Character Codex screen unit!
+    if (screenCount === 0) {
+      const screeners = facPool
+        .filter((u) => isForwardScreener(u))
+        .sort((a, b) => {
+          const ca = classifyUnitRole(a) === 'character' ? 1 : 0;
+          const cb = classifyUnitRole(b) === 'character' ? 1 : 0;
+          if (ca !== cb) return ca - cb;
+          return (Number(a.pts) || 999) - (Number(b.pts) || 999);
+        });
+      if (screeners[0]) {
+        pushSwap(screeners[0], 'T1 Screen', `Forward-deploys with Infiltrators/Scouts to block Turn-1 rush & hold mid-board early`);
+      }
+    }
+
+    // Gap 2: Thin Mission / Action Play -> recommend highest OC-per-point cheap unit (<=125 pts)!
+    if (actionMonkeys < 2 || totalOC < ocTarget) {
+      const scorers = facPool
+        .filter((u) => !usedAddIds.has(u.id) && (Number(u.pts) || 999) <= 125 && ((Number(u.stats && u.stats.OC) || 0) * (u.models || 1)) >= 5)
+        .sort((a, b) => (((Number(b.stats && b.stats.OC) || 1) * (b.models || 1)) / Math.max(20, Number(b.pts) || 100)) - (((Number(a.stats && a.stats.OC) || 1) * (a.models || 1)) / Math.max(20, Number(a.pts) || 100)));
+      if (scorers[0]) {
+        const ocTot = (Number(scorers[0].stats && scorers[0].stats.OC) || 1) * (scorers[0].models || 1);
+        pushSwap(scorers[0], 'Scoring OC', `Adds ${ocTot} OC cheap mission-play & secondary action utility`);
+      }
+    }
+
+    // Gap 3: Thin Anti-Tank (< 2 dedicated T12 threats) -> recommend top real S10+/Melta armor-breaker (no transports, no One-Shot-only missiles)!
+    if (antiTankUnits < 2) {
+      const meanDiceVal = (raw) => {
+        if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+        const s = String(raw || '1').trim().toUpperCase();
+        if (/^\d+(\.\d+)?$/.test(s)) return Number(s);
+        const m = s.match(/^(\d*)D(\d+)([+-]\d+)?$/);
+        if (m) {
+          const n = m[1] ? Number(m[1]) : 1;
+          const sides = Number(m[2]) || 6;
+          const bonus = m[3] ? Number(m[3]) : 0;
+          return n * ((sides + 1) / 2) + bonus;
+        }
+        return 1;
+      };
+      const isOneShotWep = (w) => (w.abilities || []).some((ab) => /one\s*shot/i.test(typeof ab === 'string' ? ab : String(ab && ab.id || '')));
+      const hasAntiArmorTag = (w) => (w.abilities || []).some((ab) => /melta|anti-vehicle|anti-monster/i.test(typeof ab === 'string' ? ab : String(ab && ab.id || '')));
+      const atScore = (u) => {
+        if (classifyUnitRole(u) === 'transport') return 0;
+        const kws = (u.keywords || []).map((k) => String(k).toUpperCase());
+        if (kws.includes('DEDICATED TRANSPORT')) return 0;
+        return (u.weapons || []).reduce((sum, w) => {
+          if (!w || w.active === false || isOneShotWep(w)) return sum;
+          const s = Number(w.S) || 0;
+          const ap = Math.abs(Number(w.AP) || 0);
+          const isHeavyAt = s >= 10 || (s >= 9 && ap >= 2 && hasAntiArmorTag(w));
+          if (!isHeavyAt) return sum;
+          const cnt = Math.max(1, Number(w.count) || 1);
+          const a = meanDiceVal(w.A);
+          const d = meanDiceVal(w.D);
+          if (d < 1.8) return sum;
+          return sum + cnt * a * d * (1 + Math.min(4, ap) * 0.25) * (s >= 12 ? 1.35 : 1.0);
+        }, 0);
+      };
+      const atUnits = facPool
+        .filter((u) => !usedAddIds.has(u.id) && atScore(u) >= 8 && (Number(u.pts) || 999) <= 320)
+        .sort((a, b) => (atScore(b) / Math.max(80, Number(b.pts) || 180)) - (atScore(a) / Math.max(80, Number(a.pts) || 180)));
+      if (atUnits[0]) {
+        pushSwap(atUnits[0], 'Anti-Tank', `Dedicated high-Strength armor breaker to crack T12 2+ Knights & heavy vehicles`);
+      }
+    }
+
+    return { charPtsPct, screenCount, diagnostics, swaps: swaps.slice(0, 3) };
+  }
+
   return {
     ArmyBuilderController,
     BATTLE_SIZES,
@@ -7825,6 +8066,7 @@
     estimateWtcMatchupScore,
     solveTeamPairingMatrix,
     formatTeamPairingMarkdown,
+    computeSmartListTuningAdvisor,
     ALLIANCE_ORDER,
     FACTION_ALLIANCE,
     FACTION_ICON_SPRITE,

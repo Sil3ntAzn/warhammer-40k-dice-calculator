@@ -5016,6 +5016,19 @@
               }
             },
             getArmyTokens: this.getArmyTokens,
+            getScoreContext: () => {
+              const p0 = this.game.players[0] || {};
+              const p1 = this.game.players[1] || {};
+              return {
+                round: this.game.round || 1,
+                p1Name: p0.name || 'P1',
+                p2Name: p1.name || 'P2',
+                p1Vp: computePlayerScore(p0).total,
+                p2Vp: computePlayerScore(p1).total,
+                p1Cp: Number(p0.cp) || 0,
+                p2Cp: Number(p1.cp) || 0
+              };
+            },
             onSendLosToArena: this.onSendLosToArena,
             onToast: this.onToast
           });
