@@ -4000,7 +4000,16 @@ DEF_KEYS = {
 }
 
 
-def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
+_NON_SELF_AURA_KWS = (
+    "WAR DOG", "INFANTRY", "VEHICLE", "MONSTER", "BATTLELINE", "MOUNTED", "WALKER", "BEAST", "SWARM",
+    "TERMAGANTS", "HORMAGAUNTS", "GARGOYLES", "GRETCHIN", "ARMIGER", "TERMINATOR", "DREADNOUGHT",
+    "BATTLESUIT", "SKITARII", "KATAPHRON", "KASTELAN", "CANOPTEK", "RUBRIC", "TZAANGOR",
+    "KHORNE BERZERKERS", "JAKHALS", "KROOT", "VESPID", "KABALITE", "WYCH", "WRACKS",
+    "ASPECT WARRIOR", "WRAITH CONSTRUCT", "NEOPHYTE", "ACOLYTE", "POXWALKER", "PLAGUE MARINE",
+)
+
+
+def parse_11th_combat_effect(name, raw_html, is_enhancement=False, unit_keywords=None):
     """
     Unified 11th Edition Wahapedia Combat Effect Parser for Datasheet Abilities,
     Detachment Enhancements, and Leader Buffs.
@@ -4043,6 +4052,26 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
             "effect": {}, "role": "both", "phase": "both", "summary": "",
             "category": "reference", "defaultActive": False, "requiresCharge": False,
         }
+    # Guard against "another friendly" / non-self keyword-mismatched friendly (Aura) buffs!
+    if not is_enhancement and not re.search(r"while this (?:model|unit) is leading", blow):
+        stripped_self_ref = re.sub(r"(?:within\s+\d+\"\s+of|visible\s+to)\s+this\s+(?:model|unit)", "", blow)
+        if re.search(r"(?:while|when|each time)\s+another\s+friendly", blow) and not re.search(r"\b(?:this model|this unit|models? in this unit)\b", stripped_self_ref):
+            return {
+                "effect": {}, "role": "both", "phase": "both", "summary": "",
+                "category": "reference", "defaultActive": False, "requiresCharge": False,
+            }
+        if unit_keywords:
+            m_aura = re.search(r"while\s+a\s+friendly\s+([^,.]{2,70}?)\s+(?:unit|model)\s+is\s+(?:wholly\s+)?within\s+\d+\"", blow)
+            if m_aura and not re.search(r"(?:and|or)\s+this\s+(?:model|unit)|this\s+unit'?s\s+attacks", blow):
+                tgt_up = m_aura.group(1).upper()
+                ukws_up = {str(k).upper() for k in unit_keywords if k}
+                for rkw in _NON_SELF_AURA_KWS:
+                    if re.search(rf"\b{re.escape(rkw)}\b", tgt_up):
+                        if rkw not in ukws_up and not any(rkw in k for k in ukws_up):
+                            return {
+                                "effect": {}, "role": "both", "phase": "both", "summary": "",
+                                "category": "reference", "defaultActive": False, "requiresCharge": False,
+                            }
     # Pure enemy debuff after shooting/fighting ("select one enemy unit hit... that enemy unit has -1 to hit")
     if re.search(r"select one enemy unit.*?that (?:enemy )?unit (?:has|must|cannot|suffers)", blow) and not re.search(
         r"(?:this unit'?s|this model'?s|your unit'?s|that unit'?s|the bearer'?s|models in (?:this|that|your) unit'?s?)\s+(?:ranged |melee )?(?:attacks|weapons)"
@@ -4242,13 +4271,14 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
                 if 1 <= v <= 4:
                     eff["toughnessMod"] = max(eff.get("toughnessMod", 0), v)
 
-        # Fight on Death / Shoot on Death
-        if ("do not remove" in clow or "destroyed by a melee attack" in clow or "destroyed by an attack" in clow) and ("has not fought" in clow or "fight after" in clow or "can fight" in clow):
-            mf = re.search(r"on a (\d)\+", clow)
-            eff["fightOnDeathOn"] = int(mf.group(1)) if mf else 1
-        elif ("do not remove" in clow or "is destroyed" in clow) and ("shoot after" in clow or "can shoot" in clow) and "has not fought" not in clow:
-            ms = re.search(r"on a (\d)\+", clow)
-            eff["shootOnDeathOn"] = int(ms.group(1)) if ms else 1
+        # Fight on Death / Shoot on Death (never on "another friendly" triggers; handle combined "shoot or fight"!)
+        if not re.search(r"another\s+friendly", clow):
+            if ("do not remove" in clow or "destroyed by a melee attack" in clow or "destroyed by an attack" in clow) and ("has not fought" in clow or "fight after" in clow or "can fight" in clow or "shoot or fight" in clow):
+                mf = re.search(r"on a (\d)\+", clow)
+                eff["fightOnDeathOn"] = int(mf.group(1)) if mf else 1
+            if ("do not remove" in clow or "is destroyed" in clow) and ("shoot after" in clow or "can shoot" in clow or "shoot or fight" in clow or "shoot using normal shooting" in clow):
+                ms = re.search(r"on a (\d)\+", clow)
+                eff["shootOnDeathOn"] = int(ms.group(1)) if ms else 1
 
         # --- B. OFFENSIVE PATTERNS (skip when explicitly inside a defensive incoming-attack clause!) ---
         if is_def_clause:
@@ -4465,11 +4495,14 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
         elif excl_kw:
             eff["excludeTargetKeyword"] = excl_kw
 
-    # Tag Psychic-weapon-only offensive buffs (Seersight Strike, Psychic Destroyer, Arcane Might, Power of the Hive Mind, Truesilver Channelling, Devastating Sorcery)
+    # Tag Psychic-weapon-only offensive & defensive buffs
     if has_off and not eff.get("grantFnpPsychic") and not eff.get("grantFnpMortal"):
         if re.search(r"\b(?:psychic\s+weapons?\s+equipped\s+by|for\s+psychic\s+attacks?|makes?\s+a\s+psychic\s+attack|characteristic(?:s)?\s+of\s+(?:ranged\s+|melee\s+)?psychic\s+weapons?)\b", blow):
             if not re.search(r"hit\s+by\s+one\s+or\s+more\s+psychic\s+attacks|excluding\s+psychic", blow):
                 eff["psychicOnly"] = True
+    if has_def and (eff.get("defHitPenalty") or eff.get("defHitPenaltyMelee") or eff.get("minusOneToWound")) and not eff.get("grantFnpPsychic") and not eff.get("grantFnpMortal"):
+        if re.search(r"\b(?:each\s+time\s+a\s+psychic\s+attack\s+targets|makes?\s+a\s+psychic\s+attack)\b", blow):
+            eff["psychicOnly"] = True
 
     if has_both_spec or (has_off and has_def):
         role = "both"
@@ -4850,7 +4883,7 @@ def parse_unit_abilities(ds_ab_rows, abils_ref, display_faction="", keywords=Non
                 emitted_any = False
                 for bi, btxt in enumerate(bullet_opts[:3]):
                     clean_b = re.sub(r"^or:\s*", "", btxt, flags=re.I).strip()
-                    p_opt = parse_11th_combat_effect(aname, clean_b, is_enhancement=False)
+                    p_opt = parse_11th_combat_effect(aname, clean_b, is_enhancement=False, unit_keywords=keywords)
                     if p_opt["effect"]:
                         emitted_any = True
                         short_lbl = p_opt["summary"] or f"Option {bi + 1}"
@@ -4869,7 +4902,7 @@ def parse_unit_abilities(ds_ab_rows, abils_ref, display_faction="", keywords=Non
                 if emitted_any:
                     continue
 
-            parsed = parse_11th_combat_effect(aname, raw_desc, is_enhancement=False)
+            parsed = parse_11th_combat_effect(aname, raw_desc, is_enhancement=False, unit_keywords=keywords)
             if not parsed["effect"]:
                 if atype != "Primarch" and ref_count >= 8:
                     continue

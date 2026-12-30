@@ -335,11 +335,22 @@
       role = 'defender';
       effect.grantStealth = true;
     }
-    const mFod = txt.match(/destroyed\s+by\s+a\s+melee\s+attack[^.]*roll\s+one\s+d6\.?\s*on\s+a\s+([2-5])\+,[^.]*fight/i);
-    if (mFod) {
+    const mOnDeath = txt.match(/destroyed[^.]{0,80}?roll\s+one\s+d6[:.;]?\s*on\s+a\s+([2-6])\+,[^.]{0,140}?(shoot\s+or\s+fight|fight\s+or\s+shoot|fight|shoot)/i);
+    if (mOnDeath && !/another\s+friendly/i.test(txt)) {
+      const thresh = Number(mOnDeath[1]);
+      const kind = mOnDeath[2].toLowerCase();
       role = 'defender';
-      phase = 'fighting';
-      effect.fightOnDeathOn = Number(mFod[1]);
+      if (kind.includes('shoot') && kind.includes('fight')) {
+        phase = 'both';
+        effect.shootOnDeathOn = thresh;
+        effect.fightOnDeathOn = thresh;
+      } else if (kind.includes('shoot')) {
+        phase = 'shooting';
+        effect.shootOnDeathOn = thresh;
+      } else {
+        phase = 'fighting';
+        effect.fightOnDeathOn = thresh;
+      }
     }
     if (Object.keys(effect).length > 0 && role === 'attacker' && /\b(?:with\s+a\s+psychic\s+weapon|psychic\s+weapons?\s+equipped\s+by|for\s+psychic\s+attacks?)\b/i.test(txt) && !effect.grantFnpPsychic) {
       effect.psychicOnly = true;
@@ -404,7 +415,12 @@
       if (effect.grantFnpPsychic) parts.push(`FNP ${effect.grantFnpPsychic}+ vs Psychic`);
     }
     if (effect.grantStealth) parts.push('Stealth');
-    if (effect.fightOnDeathOn) parts.push(`Fight on Death ${effect.fightOnDeathOn}+`);
+    if (effect.shootOnDeathOn && effect.fightOnDeathOn && effect.shootOnDeathOn === effect.fightOnDeathOn) {
+      parts.push(`Shoot/Fight on Death ${effect.fightOnDeathOn}+`);
+    } else {
+      if (effect.shootOnDeathOn) parts.push(`Shoot on Death ${effect.shootOnDeathOn}+`);
+      if (effect.fightOnDeathOn) parts.push(`Fight on Death ${effect.fightOnDeathOn}+`);
+    }
     if (effect.defMinus1WoundIfSGreaterT) parts.push('-1 Wound (S>T)');
     else if (effect.minusOneToWound) parts.push('-1 Wound (All)');
     if (effect.defHitPenalty) parts.push('-1 Hit');
@@ -1099,10 +1115,12 @@
       };
     }
 
-    // F2) Psychic-Attack-Only offensive buff gate (Master of Possession, Sorcerer, Sorcerer on Bike, DG Sorcerer in Termi Armour)
+    // F2) Psychic-Attack-Only offensive & defensive buff gate
     // Must require at least one real combat effect key so empty/enemy-debuff auras never become {"psychicOnly":true} ghost chips!
-    if (out.effect && Object.keys(out.effect).length > 0 && !out.effect.psychicOnly && (out.role === 'attacker' || out.role === 'both') && !out.effect.grantFnpPsychic && !out.effect.grantFnpMortal) {
-      if (/\b(?:for\s+psychic\s+attacks?|makes?\s+a\s+psychic\s+attack|psychic\s+weapons?\s+equipped\s+by)\b/i.test(desc)) {
+    if (out.effect && Object.keys(out.effect).length > 0 && !out.effect.psychicOnly && !out.effect.grantFnpPsychic && !out.effect.grantFnpMortal) {
+      const isOffPsy = (out.role === 'attacker' || out.role === 'both') && /\b(?:for\s+psychic\s+attacks?|makes?\s+a\s+psychic\s+attack|psychic\s+weapons?\s+equipped\s+by)\b/i.test(desc);
+      const isDefPsy = (out.role === 'defender' || out.role === 'both') && (out.effect.defHitPenalty || out.effect.defHitPenaltyMelee || out.effect.minusOneToWound) && /\b(?:each\s+time\s+a\s+psychic\s+attack\s+targets|makes?\s+a\s+psychic\s+attack)\b/i.test(desc);
+      if (isOffPsy || isDefPsy) {
         out = {
           ...out,
           effect: { ...out.effect, psychicOnly: true },
@@ -1364,7 +1382,9 @@
     let modSaveReroll = 'none';
     let dutyEternalActive = false;
     let defHitPenalty = 0;
+    let defHitPenaltyPsychic = 0;
     let minusOneToWound = false;
+    let minusOneToWoundPsychic = false;
     let modLoneOp = 0;
     const invNotes = [];
 
@@ -1412,9 +1432,15 @@
       if (e.defDamageMod === 'half') modDmgMod = 'half';
       else if (e.defDamageMod === 'minus1' && modDmgMod !== 'half') modDmgMod = 'minus1';
       if (e.saveReroll) modSaveReroll = bestReroll(modSaveReroll, e.saveReroll);
-      if (e.defHitPenalty) defHitPenalty = Math.min(defHitPenalty, Number(e.defHitPenalty));
-      if (e.defHitPenaltyMelee && phase === 'fighting') defHitPenalty = Math.min(defHitPenalty, Number(e.defHitPenaltyMelee));
-      if (e.minusOneToWound) minusOneToWound = true;
+      if (e.psychicOnly) {
+        if (e.defHitPenalty) defHitPenaltyPsychic = Math.min(defHitPenaltyPsychic, Number(e.defHitPenalty));
+        if (e.defHitPenaltyMelee && phase === 'fighting') defHitPenaltyPsychic = Math.min(defHitPenaltyPsychic, Number(e.defHitPenaltyMelee));
+        if (e.minusOneToWound) minusOneToWoundPsychic = true;
+      } else {
+        if (e.defHitPenalty) defHitPenalty = Math.min(defHitPenalty, Number(e.defHitPenalty));
+        if (e.defHitPenaltyMelee && phase === 'fighting') defHitPenalty = Math.min(defHitPenalty, Number(e.defHitPenaltyMelee));
+        if (e.minusOneToWound) minusOneToWound = true;
+      }
       if (e.woundModIfSGtT || e.defMinus1WoundIfSGreaterT) dutyEternalActive = true;
       if (e.loneOperativeRange) modLoneOp = Math.max(modLoneOp, Number(e.loneOperativeRange) || 0);
       else if (e.grantLoneOperative) modLoneOp = Math.max(modLoneOp, 12);
@@ -1581,7 +1607,9 @@
       saveReroll,
       dutyEternalActive,
       defHitPenalty,
+      defHitPenaltyPsychic,
       minusOneToWound,
+      minusOneToWoundPsychic,
       keywords: normalizeKeywords(defender.keywords),
       activeAbilities,
       defEnhancements
@@ -2307,8 +2335,10 @@
     }
 
     // Hit roll modifiers (clamped to [-1, +1] per Core Rules)
-    let rawHitMod = (Number(atkOpts.hitMod) || 0) + abilityHitMod + (Number(effDef.defHitPenalty) || 0);
-    if (effDef.defHitPenalty) skillReasons.push('-1 Hit (Target Leader Aura)');
+    const effDefHitPen = (Number(effDef.defHitPenalty) || 0) + (isPsychic ? (Number(effDef.defHitPenaltyPsychic) || 0) : 0);
+    let rawHitMod = (Number(atkOpts.hitMod) || 0) + abilityHitMod + effDefHitPen;
+    if (effDef.defHitPenalty) skillReasons.push('-1 Hit (Target Defensive Aura)');
+    else if (isPsychic && effDef.defHitPenaltyPsychic) skillReasons.push('-1 Hit (vs Psychic)');
     if (hasActive('HEAVY')) rawHitMod += 1;
     // Official 11th Ed Close-Quarters Shooting (10.06): Engaged Monsters/Vehicles suffer -1 Hit on non-[CLOSE-QUARTERS] ranged guns
     // unless a special ability (e.g. Line-breaker, Siege Shield, Close-quarters Warfare, Point-Blank Barrage, Ficklefire) waives it.
@@ -2371,7 +2401,7 @@
     let rawWoundMod = (Number(atkOpts.woundMod) || 0) + abilityWoundMod;
     if (hasActive('LANCE')) rawWoundMod += 1;
     if (effDef.dutyEternalActive && effS > effTargetT) rawWoundMod -= 1;
-    if (effDef.minusOneToWound) rawWoundMod -= 1;
+    if (effDef.minusOneToWound || (isPsychic && effDef.minusOneToWoundPsychic)) rawWoundMod -= 1;
     const netWoundMod = Math.max(-1, Math.min(1, rawWoundMod));
     const isPrecision = Boolean(hasActive('PRECISION'));
 
@@ -4949,9 +4979,6 @@
           if (totalAlive(second.state) <= 0 || totalAlive(first.state) <= 0 || !fireRes1.firedAny) break;
           continue;
         }
-        if (secSlainShoot > 0) {
-          maybeTriggerDeadlyDemise(rounds, secSlainShoot, second.side, second.unit, first.unit, first.state, first.effDef);
-        }
         if (secSlainShoot > 0 && totalAlive(first.state) > 0) {
           const sodT = getOnDeathThreshold(second.unit, second.atkOpts, second.defOpts, 'shoot', options);
           const sodPassed = rollOnDeathSurvivors(secSlainShoot, sodT, rng);
@@ -4965,6 +4992,9 @@
             }
           }
         }
+        if (secSlainShoot > 0) {
+          maybeTriggerDeadlyDemise(rounds, secSlainShoot, second.side, second.unit, first.unit, first.state, first.effDef);
+        }
         if (totalAlive(second.state) <= 0 || totalAlive(first.state) <= 0) break;
 
         runGrenadesFor(rounds, second, first);
@@ -4973,9 +5003,6 @@
         const firstBeforeShoot2 = totalAlive(first.state);
         fireSide(rounds, 'shooting', second.side, second.unit, first.unit, second.state, first.state, second.shoot, second.startBody, second.atkOpts, first.defOpts, second.effDef, isEngaged, null, false);
         const firstSlainShoot = firstBeforeShoot2 - totalAlive(first.state);
-        if (firstSlainShoot > 0) {
-          maybeTriggerDeadlyDemise(rounds, firstSlainShoot, first.side, first.unit, second.unit, second.state, second.effDef);
-        }
         if (firstSlainShoot > 0 && totalAlive(second.state) > 0) {
           const sodT = getOnDeathThreshold(first.unit, first.atkOpts, first.defOpts, 'shoot', options);
           const sodPassed = rollOnDeathSurvivors(firstSlainShoot, sodT, rng);
@@ -4988,6 +5015,9 @@
               for (let k = beforeLen; k < events.length; k++) events[k].modifiers.unshift(lbl);
             }
           }
+        }
+        if (firstSlainShoot > 0) {
+          maybeTriggerDeadlyDemise(rounds, firstSlainShoot, first.side, first.unit, second.unit, second.state, second.effDef);
         }
         if (totalAlive(first.state) <= 0 || totalAlive(second.state) <= 0) break;
       }
@@ -8141,6 +8171,7 @@
       stealth: [],
       deadlyDemise: [],
       fightOnDeath: [],
+      shootOnDeath: [],
       overwatchTorrent: [],
       feelNoPain: [],
       regeneration: []
@@ -8173,6 +8204,10 @@
       if (fnpTag) gotchas.feelNoPain.push(`${lbl} (${fnpTag})`);
       if ((u.abilities || []).some((a) => a && a.effect && a.effect.fightOnDeathOn) || /fight on death|not fought this phase.*do not remove/i.test(allAbText)) {
         gotchas.fightOnDeath.push(lbl);
+      }
+      const sodAb = (u.abilities || []).find((a) => a && a.effect && a.effect.shootOnDeathOn);
+      if (sodAb) {
+        gotchas.shootOnDeath.push(`${lbl} (${sodAb.effect.shootOnDeathOn}+)`);
       }
       const regen = getBetweenRoundRegenInfo(u, { regenMode: 'auto' });
       if (regen) gotchas.regeneration.push(`${lbl} (${regen.label})`);
@@ -8223,6 +8258,7 @@
     };
     addSec('⚡', 'Fights First', g.fightsFirst);
     addSec('☠️', 'Fight on Death', g.fightOnDeath);
+    addSec('🔫', 'Shoot on Death', g.shootOnDeath);
     addSec('🎯', 'Infiltrators', g.infiltrators);
     addSec('🏃', 'Scouts Pre-Game Move', g.scouts);
     addSec('🛰️', 'Deep Strike Reserves', g.deepStrike);

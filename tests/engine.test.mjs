@@ -8551,4 +8551,122 @@ test('106. v5.10.4 Split Fire Target-2 Buff Isolation, Core Strat/Charge MW Dedu
   assert.ok(mSw106 && Number(mSw106[1]) >= 51004, 'sw.js CACHE_NAME must bump to v51004+');
 });
 
+test('107. v5.10.5 Non-Self Aura Fixes, Defensive Psychic-Only Gating, 6 Wired Debuffs, Shoot-on-Death Parity & Voice Verbs', () => {
+  const LEGENDS107 = require('../data/datasheets-legends-11th.js');
+  const allUnits107 = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS, ...(LEGENDS107.LEGENDS_DATASHEETS || [])];
+  const findU = (name, fac) => allUnits107.find((u) => u.name === name && (!fac || u.faction === fac));
+
+  // 1. Non-self friendly auras & another-friendly triggers MUST NOT self-buff the bearer
+  const mustBeEmpty = [
+    ['Chaos Cerastus Knight Castigator', 'Offerings for the Dark Gods (Aura)'],
+    ['Chaos Cerastus Knight Atrapos', 'Consumed with Hunger (Aura)'],
+    ['Chaos Cerastus Knight Lancer', 'Dark Fervour (Aura)'],
+    ['Knight Desecrator', 'Taskmaster (Aura)'],
+    ['Knight Rampager', 'Frenzied Rampage (Aura)'],
+    ['Knight Ruinator', 'Close-range Killers (Aura)'],
+    ['Vashtorr the Arkifane', 'Unholy Mechanisms (Aura)'],
+    ['Illuminor Szeras', 'Mechanical Augmentation (Aura)'],
+    ['Tervigon', 'Brood Progenitor (Aura, Psychic)'],
+    ['Heretic Astartes Daemon Prince', 'Dark Blessing (Aura)'],
+    ['Convergence of Dominion', 'Reanimation Nodes (Aura)'],
+    ['Onager Dunecrawler', 'Emanatus Force Field (Aura)'],
+    ['Grey Knights Dreadnought', 'Wisdom of the Ancients (Aura)'],
+    ['Dreadnought', 'Wisdom of the Ancients'],
+    ['Avenger Strike Fighter', 'Fiery Vengeance']
+  ];
+  for (const [uName, abName] of mustBeEmpty) {
+    const u = findU(uName);
+    assert.ok(u, `Unit ${uName} must exist`);
+    const ab = (u.abilities || []).find((a) => a.name === abName);
+    assert.ok(ab, `Ability ${uName} :: ${abName} must exist`);
+    assert.strictEqual(Object.keys(ab.effect || {}).length, 0, `${uName} :: ${abName} must NOT self-buff bearer (got ${JSON.stringify(ab.effect)})`);
+  }
+  // Verify self-affecting auras were preserved!
+  const venDread = findU('Venerable Dreadnought', 'Space Marines');
+  const vdAb = venDread && (venDread.abilities || []).find((a) => a.name === 'Wisdom of the Ancients');
+  assert.strictEqual(vdAb && vdAb.effect && vdAb.effect.hitReroll, 'ones', 'Venerable Dreadnought self-affecting Wisdom of the Ancients must keep hitReroll=ones');
+  const bt = findU('Bloodthirster', 'Chaos Daemons');
+  const btAb = bt && (bt.abilities || []).find((a) => a.name === 'Daemon Lord of Khorne (Aura)');
+  assert.strictEqual(btAb && btAb.effect && btAb.effect.hitMod, 1, 'Bloodthirster self-matching Khorne aura must keep hitMod=1');
+
+  // 2. Defensive psychicOnly gating (Inquisitor Ostromandeus & The Blue Scribes)
+  const ostro = findU('Inquisitor Ostromandeus');
+  assert.ok(ostro, 'Inquisitor Ostromandeus must exist');
+  const mockPsyAtk = {
+    id: 'test-psy-atk', name: 'Test Caster', faction: 'Space Marines', keywords: ['INFANTRY', 'PSYKER'],
+    stats: { M: 6, T: 4, Sv: 3, W: 2, Ld: 6, OC: 1 }, models: 1, abilities: [], weapons: []
+  };
+  const bolter = { id: 'w-bolt', name: 'Bolt Rifle', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 4, AP: -1, D: '1', abilities: [], active: true, count: 1 };
+  const smite = { id: 'w-smite', name: 'Witchfire', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 4, AP: -1, D: '1', abilities: [{ id: 'PSYCHIC' }], active: true, count: 1 };
+  const ewBolt = ENGINE.computeEffectiveWeapon(bolter, mockPsyAtk, ostro, 'shooting', 1, { attacker: {}, defender: {} });
+  const ewPsy = ENGINE.computeEffectiveWeapon(smite, mockPsyAtk, ostro, 'shooting', 1, { attacker: {}, defender: {} });
+  assert.strictEqual(ewBolt.netHitMod, 0, 'Non-psychic Bolt Rifle vs Ostromandeus must NOT suffer -1 Hit');
+  assert.strictEqual(ewBolt.netWoundMod, 0, 'Non-psychic Bolt Rifle vs Ostromandeus must NOT suffer -1 Wound');
+  assert.strictEqual(ewPsy.netHitMod, -1, '[PSYCHIC] Witchfire vs Ostromandeus MUST suffer -1 Hit');
+  assert.strictEqual(ewPsy.netWoundMod, -1, '[PSYCHIC] Witchfire vs Ostromandeus MUST suffer -1 Wound');
+
+  const scribes = findU('The Blue Scribes');
+  const scAb = scribes && (scribes.abilities || []).find((a) => a.name === "P'tarix's Sorcerous Syphon (Aura)");
+  assert.ok(scAb && scAb.effect && scAb.effect.minusOneToWound && scAb.effect.psychicOnly, 'The Blue Scribes must have psychicOnly -1 Wound aura');
+  const ewScBolt = ENGINE.computeEffectiveWeapon(bolter, mockPsyAtk, scribes, 'shooting', 1, { attacker: {}, defender: { activeAbilities: { [scAb.id]: true } } });
+  const ewScPsy = ENGINE.computeEffectiveWeapon(smite, mockPsyAtk, scribes, 'shooting', 1, { attacker: {}, defender: { activeAbilities: { [scAb.id]: true } } });
+  assert.strictEqual(ewScBolt.netWoundMod, 0, 'Non-psychic attack vs Blue Scribes must NOT suffer -1 Wound');
+  assert.strictEqual(ewScPsy.netWoundMod, -1, '[PSYCHIC] attack vs Blue Scribes MUST suffer -1 Wound');
+
+  // 3. Wired iconic defensive debuffs: Maleceptor 2-tier choice, Vashtorr Reorder Reality, Nurglings Mischief Makers, Broodlord Hypnotic Gaze, Canoptek Macrocytes
+  const maleceptor = findU('Maleceptor', 'Tyranids');
+  const edAb = maleceptor && (maleceptor.abilities || []).find((a) => a.name === 'Encephalic Diffusion (Aura, Psychic)');
+  assert.ok(edAb && Array.isArray(edAb.choices) && edAb.choices.length === 2, 'Maleceptor Encephalic Diffusion must offer 2 selectable choices (-1 Hit vs -1 Hit & -1 Wound)');
+  const ewMalHit = ENGINE.computeEffectiveWeapon(bolter, mockPsyAtk, maleceptor, 'shooting', 1, { attacker: {}, defender: { activeAbilities: { [edAb.id]: true }, abilityChoices: { [edAb.id]: 'hit' } } });
+  const ewMalBh = ENGINE.computeEffectiveWeapon(bolter, mockPsyAtk, maleceptor, 'shooting', 1, { attacker: {}, defender: { activeAbilities: { [edAb.id]: true }, abilityChoices: { [edAb.id]: 'below_half' } } });
+  assert.strictEqual(ewMalHit.netHitMod, -1, 'Maleceptor choice 1 must apply -1 Hit');
+  assert.strictEqual(ewMalHit.netWoundMod, 0, 'Maleceptor choice 1 must NOT apply -1 Wound');
+  assert.strictEqual(ewMalBh.netHitMod, -1, 'Maleceptor choice 2 must apply -1 Hit');
+  assert.strictEqual(ewMalBh.netWoundMod, -1, 'Maleceptor choice 2 must apply -1 Wound');
+
+  const vashtorr = findU('Vashtorr the Arkifane');
+  const rrAb = vashtorr && (vashtorr.abilities || []).find((a) => a.name === 'Reorder Reality');
+  assert.strictEqual(rrAb && rrAb.effect && rrAb.effect.defHitPenalty, -1, 'Vashtorr Reorder Reality must provide -1 Hit');
+  const nurg = findU('Nurglings', 'Chaos Daemons');
+  const mmAb = nurg && (nurg.abilities || []).find((a) => a.name === 'Mischief Makers');
+  assert.strictEqual(mmAb && mmAb.effect && mmAb.effect.defHitPenaltyMelee, -1, 'Nurglings Mischief Makers must provide melee-only -1 Hit');
+
+  // 4. Shoot-on-Death completeness: UNENDING FIDELITY, parseCombatEffectFragment, Opponent Briefing, Avenger guard
+  const hc = (CODEX.DETACHMENTS || []).find((d) => d.name === 'Hallowed Conclave');
+  const uf = hc && (hc.stratagems || []).find((s) => s.name === 'UNENDING FIDELITY');
+  assert.ok(uf && uf.combatEffect && uf.combatEffect.fightOnDeathOn === 4 && uf.combatEffect.shootOnDeathOn === 4, 'Hallowed Conclave UNENDING FIDELITY must have both fightOnDeathOn=4 and shootOnDeathOn=4');
+  const dummyGk = findU('Strike Squad', 'Grey Knights') || allUnits107[0];
+  assert.strictEqual(ENGINE.getOnDeathThreshold(dummyGk, {}, { stratagems: [uf] }, 'shoot', {}), 4, 'UNENDING FIDELITY must trigger Shoot-on-Death 4+');
+  assert.strictEqual(ENGINE.getOnDeathThreshold(dummyGk, {}, { stratagems: [uf] }, 'fight', {}), 4, 'UNENDING FIDELITY must trigger Fight-on-Death 4+');
+
+  const avenger = findU('Avenger Strike Fighter');
+  assert.strictEqual(ENGINE.getOnDeathThreshold(avenger, {}, {}, 'shoot', {}), null, 'Avenger Strike Fighter Fiery Vengeance must NOT trigger self Shoot-on-Death');
+
+  const parsedBoth = ENGINE.parseCombatEffectFragment('each time a model is destroyed, roll one D6. On a 4+, it can shoot or fight after attacking unit.');
+  assert.strictEqual(parsedBoth && parsedBoth.effect.shootOnDeathOn, 4, 'parseCombatEffectFragment must parse shootOnDeathOn from "shoot or fight"');
+  assert.strictEqual(parsedBoth && parsedBoth.effect.fightOnDeathOn, 4, 'parseCombatEffectFragment must parse fightOnDeathOn from "shoot or fight"');
+
+  const lrc = findU('Leman Russ Commander');
+  const kriegHws = findU('Krieg Heavy Weapons Squad');
+  const br107 = ENGINE.generateOpponentBriefing([{ unit: lrc, pts: 235 }, { unit: kriegHws, pts: 75 }]);
+  assert.strictEqual(br107.gotchas.shootOnDeath.length, 2, 'Opponent Briefing must flag both Leman Russ Commander and Krieg HWS under shootOnDeath');
+  const brTxt107 = ENGINE.formatOpponentBriefingText(br107, { armyName: 'Guard Test', faction: 'Astra Militarum', totalPts: 310 });
+  assert.ok(/Shoot on Death/i.test(brTxt107) && /Leman Russ Commander \(2\+\)/.test(brTxt107), 'Opponent Briefing text must list Shoot on Death (2+)');
+
+  // 5. Hands-Free Voice Scoreboard natural verb conjugations (loses/spends/uses/deducts/removes/gains/scores)
+  assert.deepStrictEqual(SCOREBOARD.parseVoiceCommand('player 2 loses 1 cp'), { action: 'cp', playerIdx: 1, delta: -1 });
+  assert.deepStrictEqual(SCOREBOARD.parseVoiceCommand('player 1 spends 2 cp'), { action: 'cp', playerIdx: 0, delta: -2 });
+  assert.deepStrictEqual(SCOREBOARD.parseVoiceCommand('p2 uses 1 cp'), { action: 'cp', playerIdx: 1, delta: -1 });
+  assert.deepStrictEqual(SCOREBOARD.parseVoiceCommand('player 1 deducts 3 primary'), { action: 'vp', kind: 'primary', playerIdx: 0, delta: -3 });
+  assert.deepStrictEqual(SCOREBOARD.parseVoiceCommand('player 2 removes 4 secondary'), { action: 'vp', kind: 'secondary', playerIdx: 1, delta: -4 });
+  assert.deepStrictEqual(SCOREBOARD.parseVoiceCommand('player 1 gains cp'), { action: 'cp', playerIdx: 0, delta: 1 });
+  assert.deepStrictEqual(SCOREBOARD.parseVoiceCommand('player 1 scores 5 primary'), { action: 'vp', kind: 'primary', playerIdx: 0, delta: 5 });
+  assert.deepStrictEqual(SCOREBOARD.parseVoiceCommand('player 2 secondary 1 scores 4'), { action: 'vp', kind: 'secondary', playerIdx: 1, delta: 4 });
+
+  // 6. SW v51005+ parity
+  const swSrc107 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw107 = swSrc107.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw107 && Number(mSw107[1]) >= 51005, 'sw.js CACHE_NAME must bump to v51005+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

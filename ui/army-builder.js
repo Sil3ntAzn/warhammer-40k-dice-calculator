@@ -3988,6 +3988,7 @@
             const g = br.gotchas;
             const gRows = [
               ['Fights First', g.fightsFirst], ['Fight on Death', g.fightOnDeath],
+              ['Shoot on Death', g.shootOnDeath],
               ['Infiltrators', g.infiltrators], ['Scouts Move', g.scouts],
               ['Deep Strike', g.deepStrike], ['Lone Operative', g.loneOperative],
               ['Stealth', g.stealth], ['Torrent Overwatch', g.overwatchTorrent],
@@ -5172,6 +5173,7 @@
       const cards = [
         ['⚡ Fights First', g.fightsFirst],
         ['☠️ Fight on Death', g.fightOnDeath],
+        ['🔫 Shoot on Death', g.shootOnDeath],
         ['🎯 Infiltrators', g.infiltrators],
         ['🏃 Scouts Move', g.scouts],
         ['🛰️ Deep Strike', g.deepStrike],

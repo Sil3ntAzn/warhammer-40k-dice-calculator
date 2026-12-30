@@ -1728,13 +1728,13 @@
       return { action: 'draw_sec', playerIdx };
     }
 
-    // Player-targeted VP or CP adjustment: "player 1 plus 5 primary", "score secondary 1 for 5", "p2 spend 1 cp"
-    const isMinus = /\b(minus|subtract|spend|use|lose|remove)\b|-/.test(norm);
-    const isPlus = /\b(plus|add|score|gain)\b|\+/.test(norm);
+    // Player-targeted VP or CP adjustment: "player 1 plus 5 primary", "score secondary 1 for 5", "p2 spends/loses 1 cp"
+    const isMinus = /\b(minus|subtract(?:s|ed)?|spend(?:s)?|spent|use(?:s|d)?|los(?:e|es|t)|remov(?:e|es|ed)|deduct(?:s|ed)?|drop(?:s|ped)?|pay(?:s)?|paid)\b|-/.test(norm);
+    const isPlus = /\b(plus|add(?:s|ed)?|scor(?:e|es|ed)|gain(?:s|ed)?|get(?:s)?|got|earn(?:s|ed)?)\b|\+/.test(norm);
     // Strip "player 1"/"p2" AND strip slot index ("secondary 1 for 5" / "card 2 plus 4") when a score follows it
     const normForAmt = norm
       .replace(/\b(?:player\s*[12]|p[12])\b/g, '')
-      .replace(/\b(?:secondary|secondaries|card|slot)\s+[12]\b(?=\s*(?:for|plus|add|minus|subtract|score|\+|-)?\s*\d{1,2}\b)/g, '');
+      .replace(/\b(?:secondary|secondaries|card|slot)\s+[12]\b(?=\s*(?:for|plus|add(?:s|ed)?|minus|subtract(?:s|ed)?|scor(?:e|es|ed)|\+|-)?\s*\d{1,2}\b)/g, '');
     const mAmt = normForAmt.match(/\b(\d{1,2})\b/);
     const amt = mAmt ? Math.max(1, Math.min(15, parseInt(mAmt[1], 10))) : 1;
 
