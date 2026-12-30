@@ -9000,13 +9000,89 @@ test('110. v6.0.0 Full Suite: Army Counter & Leader Ranker, Pop the Transport, M
   const swSrc110 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
 
   assert.ok(appSrc110.includes("'w40k_11th_saved_matchups_v1'"), 'Saved Matchups key must be included in FULL_BACKUP_KEYS');
-  assert.ok(appSrc110.includes("appVersion: '6.0.0'"), 'Backup appVersion must be 6.0.0');
+  assert.ok(/appVersion:\s*'6\./.test(appSrc110), 'Backup appVersion must be 6.x');
   assert.ok(htmlSrc110.includes('id="savedMatchupsDrawer"') && htmlSrc110.includes('data-deck="counters"') && htmlSrc110.includes('data-deck="poptransport"'), 'index.html must mount Bookmarks, Counters & Pop Transport');
-  assert.ok(htmlSrc110.includes('styles.css?v=6.0.0') && htmlSrc110.includes('ui/app.js?v=6.0.0'), 'index.html assets must bump to v6.0.0');
+  assert.ok(/styles\.css\?v=6\./.test(htmlSrc110) && /ui\/app\.js\?v=6\./.test(htmlSrc110), 'index.html assets must bump to v6.x');
   assert.ok(sbSrc110.includes('id="btnSbGiantClock"') && sbSrc110.includes('id="sbGiantClockOverlay"'), 'Scoreboard must include Giant Tap-Anywhere Chess Clock overlay');
   assert.ok(abSrc110.includes('id="btnBfPosterPng"'), 'Battle Forge must include Poster PNG button');
   const mSw110 = swSrc110.match(/w40k-arena-hd2d-v(\d+)/);
   assert.ok(mSw110 && Number(mSw110[1]) >= 60000, 'sw.js CACHE_NAME must bump monotonically to v60000+');
+});
+
+test('111. v6.0.1 Deep Stress-Test Fixes: Torrent Auto Profile (Zero BSnull+), Multi-Model Baseline Pts Scaling, Bookmark Weapon Snapshots, Poster QR Overflow Fallback, 11th Ed Primary Pace & Colorblind Giant Clock', () => {
+  const fullCat111 = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const catMap111 = new Map(fullCat111.map((u) => [u.id, u]));
+
+  // 1. ZERO BSnull+ on [TORRENT] weapons in rankLeaderAndLoadoutOptions across Wraithlord & Flamer squads!
+  const wraith111 = catMap111.get('ael-wraithlord');
+  const inter111 = catMap111.get('sm-intercessor-squad');
+  const rlWraith = ENGINE.rankLeaderAndLoadoutOptions({
+    attacker: wraith111, defender: inter111, codex: CODEX, catalog: fullCat111, mode: 'shooting', trials: 300, seed: 1111
+  });
+  const flamerCmp = rlWraith.weaponComparisons.find((w) => /Flamer/i.test(w.name));
+  assert.ok(flamerCmp, 'Wraithlord must have Flamer in weaponComparisons');
+  assert.ok(!/null|undefined/i.test(flamerCmp.profile), `Torrent weapon profile must never render BSnull+, got: ${flamerCmp.profile}`);
+  assert.ok(flamerCmp.profile.includes('Auto'), `Torrent weapon profile must display Auto, got: ${flamerCmp.profile}`);
+
+  // 2. Multi-model squad baseline.pts scales accurately (10-man Intercessors = 160 pts, NOT 80 pts!)
+  const inter10 = { ...JSON.parse(JSON.stringify(inter111)), models: 10 };
+  const rlInter10 = ENGINE.rankLeaderAndLoadoutOptions({
+    attacker: inter10, defender: inter111, codex: CODEX, catalog: fullCat111, mode: 'shooting', trials: 300, seed: 1112
+  });
+  assert.ok(rlInter10.baseline.pts >= 150, `10-model Intercessor baseline.pts must scale (~160 pts), got ${rlInter10.baseline.pts}`);
+
+  // 3. computeVpTrajectory: out-of-order round continuity (zero gaps) & 11th Ed Rounds 2-5 Primary scoring pace
+  const gPace = SCOREBOARD.createDefaultGameState();
+  gPace.round = 3;
+  gPace.players[0].painted = true;
+  gPace.players[1].painted = true;
+  // R1: 0 Pri, 5 Sec; R2: 10 Pri, 5 Sec; R3: 10 Pri, 5 Sec -> 20 Pri across 2 Primary rounds (10/rd pace -> +20 over R4-R5 = 40 Pri!), 15 Sec across 3 rounds (5/rd -> 25 Sec) + 10 Painted = 75 VP!
+  gPace.players[0].rounds = [
+    { primary: 0, secondary: 5 },
+    { primary: 10, secondary: 5 },
+    { primary: 10, secondary: 5 },
+    { primary: 0, secondary: 0 },
+    { primary: 0, secondary: 0 }
+  ];
+  const tPace = SCOREBOARD.computeVpTrajectory(gPace);
+  assert.strictEqual(tPace.projP1, 75, `10/rd Primary pace (R2-R3) + 5/rd Secondary + 10 Painted must project 75 VP, got ${tPace.projP1}`);
+
+  const gOutOfOrder = SCOREBOARD.createDefaultGameState();
+  gOutOfOrder.round = 2;
+  gOutOfOrder.players[0].rounds = [
+    { primary: 0, secondary: 5 },
+    { primary: 10, secondary: 5 },
+    { primary: 0, secondary: 0 },
+    { primary: 10, secondary: 5 },
+    { primary: 0, secondary: 0 }
+  ];
+  const tOoo = SCOREBOARD.computeVpTrajectory(gOutOfOrder);
+  assert.strictEqual(tOoo.currentRound, 4, 'Scoring Round 4 while round=2 must advance effectiveRound to 4 cleanly');
+  assert.deepStrictEqual(tOoo.rounds.map((r) => r.hasData), [true, true, true, true, false], 'Out-of-order scoring must have zero polyline gaps across R1-R4');
+
+  // 4. Battle Forge Poster QR overflow flag & graceful fallback on 28-unit Onslaught army
+  const cap111 = ROSTER.ROSTER_DATASHEETS.find((u) => u.faction === 'Space Marines' && u.name === 'Captain');
+  const swarm28 = {
+    id: 'swarm28', name: 'Onslaught Swarm Tournament Roster 2026', faction: 'Space Marines', battleSize: 'onslaught',
+    detachmentId: 'sm-gladius-task-force', detachmentIds: ['sm-gladius-task-force'],
+    entries: Array.from({ length: 28 }, (_, i) => ({ entryId: `e${i}`, unitId: i === 0 ? cap111.id : inter111.id, models: i === 0 ? 1 : 5, isWarlord: i === 0 }))
+  };
+  const poster28 = ARMY_BUILDER.buildArmyPosterPayload(swarm28, catMap111, CODEX, [], null, {});
+  assert.strictEqual(poster28.qrFits, false, '28-unit Onslaught poster must flag qrFits=false when share URL exceeds QR V25');
+  const abSrc111 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'army-builder.js'), 'utf8');
+  assert.ok(abSrc111.includes('ONSLAUGHT / LARGE ROSTER'), 'Poster canvas must render graceful fallback badge when QR overflows');
+
+  // 5. Bookmark custom weapons persistence, Battle Forge wargear/enhancements in Counters, Colorblind Giant Clock & v6.0.1 parity
+  const appSrc111 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  const cssSrc111 = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
+  const htmlSrc111 = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  const swSrc111 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  assert.ok(appSrc111.includes('attackerWeapons: snapWeapons(state.attacker)') && appSrc111.includes('applySavedWeapons(state.attacker, bm.attackerWeapons)'), 'Bookmarks must snapshot & restore custom active weapon toggles and counts');
+  assert.ok(appSrc111.includes('buildConfiguredUnitForEntry'), 'Best Counter in My Army must evaluate exact Battle Forge custom wargear & enhancements');
+  assert.ok(cssSrc111.includes('[data-cb="1"] .sb-gc-half.sb-gc-p1.is-active') && cssSrc111.includes('[data-cb="1"] .sb-gc-half.sb-gc-p2.is-active'), 'Giant Chess Clock must support Okabe-Ito Colorblind palette');
+  assert.ok(appSrc111.includes("appVersion: '6.0.1'") && htmlSrc111.includes('ui/app.js?v=6.0.1'), 'App version & asset tags must bump to 6.0.1');
+  const mSw111 = swSrc111.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw111 && Number(mSw111[1]) >= 60001, 'sw.js CACHE_NAME must bump monotonically to v60001+');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

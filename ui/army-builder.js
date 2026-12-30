@@ -8341,6 +8341,7 @@
       roles,
       units,
       shareUrl,
+      qrFits: Boolean(shareUrl && shareUrl.length <= 1270),
       accentColor: o.accentColor || '#d4a33b',
       generatedDate: new Date().toISOString().slice(0, 10)
     };
@@ -8553,6 +8554,10 @@
       ctx.fillText('PTS', cx + cardW - 14, cy + 52);
     });
 
+    const QR = (typeof window !== 'undefined' && window.W40K_QR) ? window.W40K_QR : null;
+    const qrMatrix = (QR && typeof QR.encodeQR === 'function' && p.shareUrl) ? QR.encodeQR(p.shareUrl) : null;
+    const hasQr = Boolean(qrMatrix && qrMatrix.size && qrMatrix.modules);
+
     if (hasOverflow) {
       const rem = allUnits.length - visibleUnits.length;
       const remPts = allUnits.slice(visibleUnits.length).reduce((s, u) => s + u.pts, 0);
@@ -8570,7 +8575,7 @@
       ctx.fillText(`+ ${rem} More Unit${rem === 1 ? '' : 's'} (${remPts} pts)`, cx + cardW / 2, cy + 48);
       ctx.fillStyle = '#94a3b8';
       ctx.font = '600 14px system-ui, sans-serif';
-      ctx.fillText('Scan QR Code below to view & import complete roster', cx + cardW / 2, cy + 74);
+      ctx.fillText(hasQr ? 'Scan QR Code below to view & import complete roster' : 'Use Battle Forge Export JSON / Copy List for full roster', cx + cardW / 2, cy + 74);
     }
 
     const footY = H - 156;
@@ -8587,39 +8592,53 @@
     ctx.fillText(`${p.totalUnits || 0} Units  ·  ${p.totalModels || 0} Models  ·  ${p.generatedDate || ''}`, 52, footY + 46);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '600 15px system-ui, sans-serif';
-    ctx.fillText('Generated offline by Warhammer 40K Dice Arena v6.0.0 · Battle Forge', 52, footY + 78);
+    ctx.fillText('Generated offline by Warhammer 40K Dice Arena v6.0.1 · Battle Forge', 52, footY + 78);
     ctx.fillStyle = accent;
     ctx.font = '700 14px ui-monospace, SFMono-Regular, monospace';
     ctx.fillText('sil3ntazn.github.io/warhammer-40k-dice-calculator', 52, footY + 106);
 
-    const QR = (typeof window !== 'undefined' && window.W40K_QR) ? window.W40K_QR : null;
-    if (QR && typeof QR.encodeQR === 'function' && p.shareUrl) {
-      const qr = QR.encodeQR(p.shareUrl);
-      if (qr && qr.size && qr.modules) {
-        const boxS = 114;
-        const bx = W - 52 - boxS;
-        const by = footY + 14;
-        rRect(bx, by, boxS, boxS, 10);
-        ctx.fillStyle = '#ffffff';
-        ctx.fill();
-        const pad = 7;
-        const cell = (boxS - pad * 2) / qr.size;
-        ctx.fillStyle = '#090d16';
-        for (let r = 0; r < qr.size; r++) {
-          for (let c = 0; c < qr.size; c++) {
-            if (qr.modules[r][c]) {
-              ctx.fillRect(bx + pad + c * cell, by + pad + r * cell, Math.ceil(cell), Math.ceil(cell));
-            }
+    if (hasQr) {
+      const boxS = 114;
+      const bx = W - 52 - boxS;
+      const by = footY + 14;
+      rRect(bx, by, boxS, boxS, 10);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      const pad = 7;
+      const cell = (boxS - pad * 2) / qrMatrix.size;
+      ctx.fillStyle = '#090d16';
+      for (let r = 0; r < qrMatrix.size; r++) {
+        for (let c = 0; c < qrMatrix.size; c++) {
+          if (qrMatrix.modules[r][c]) {
+            ctx.fillRect(bx + pad + c * cell, by + pad + r * cell, Math.ceil(cell), Math.ceil(cell));
           }
         }
-        ctx.textAlign = 'right';
-        ctx.fillStyle = '#cbd5e1';
-        ctx.font = '800 13px system-ui, sans-serif';
-        ctx.fillText('SCAN TO IMPORT', bx - 14, by + 48);
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '600 12px system-ui, sans-serif';
-        ctx.fillText('LIVE 40K ROSTER', bx - 14, by + 68);
       }
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '800 13px system-ui, sans-serif';
+      ctx.fillText('SCAN TO IMPORT', bx - 14, by + 48);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 12px system-ui, sans-serif';
+      ctx.fillText('LIVE 40K ROSTER', bx - 14, by + 68);
+    } else {
+      const boxW = 248;
+      const boxH = 74;
+      const bx = W - 52 - boxW;
+      const by = footY + 34;
+      rRect(bx, by, boxW, boxH, 10);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.fill();
+      ctx.strokeStyle = `${accent}88`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '800 14px system-ui, sans-serif';
+      ctx.fillText('ONSLAUGHT / LARGE ROSTER', bx + boxW / 2, by + 31);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 12px system-ui, sans-serif';
+      ctx.fillText('Share via Battle Forge Export JSON', bx + boxW / 2, by + 53);
     }
 
     return canvas;

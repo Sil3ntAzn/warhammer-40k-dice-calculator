@@ -9491,8 +9491,17 @@
           weapons: JSON.parse(JSON.stringify((attacker.weapons || []).filter((w) => !w.isLeaderWeapon)))
         };
 
-    const basePts = Math.max(1, Number(catBase ? catBase.pts : attacker.pts) || 100);
-    const baseSimOpts = { attacker: { ...atkOptsBase }, defender: defOpts };
+    const catBaseModels = Math.max(1, Number(catBase ? catBase.models : attacker.models) || 1);
+    const bgModels = Math.max(1, Number(baseBodyguard.models) || catBaseModels);
+    let basePts = Math.max(1, Number(catBase ? catBase.pts : attacker.pts) || 100);
+    if (catBase && Array.isArray(catBase.costTiers) && catBase.costTiers.length) {
+      const sortedTiers = [...catBase.costTiers].sort((a, b) => Number(a.models) - Number(b.models));
+      const matched = sortedTiers.find((t) => Number(t.models) >= bgModels) || sortedTiers[sortedTiers.length - 1];
+      if (matched && Number(matched.pts) > 0) basePts = Number(matched.pts);
+    } else if (catBase && bgModels !== catBaseModels) {
+      basePts = Math.max(1, Math.round(basePts * (bgModels / catBaseModels)));
+    }
+    const baseSimOpts = { attacker: { ...atkOptsBase, models: bgModels }, defender: defOpts };
     if (combatDistance !== undefined) baseSimOpts.combatDistance = combatDistance;
 
     const baseSim = simulateCombat({
@@ -9542,7 +9551,7 @@
         }
       }
       const candSimOpts = {
-        attacker: { ...atkOptsBase, disabledAbilities: [...candDisabled] },
+        attacker: { ...atkOptsBase, models: bgModels, disabledAbilities: [...candDisabled] },
         defender: defOpts
       };
       if (combatDistance !== undefined) candSimOpts.combatDistance = combatDistance;
@@ -9616,6 +9625,10 @@
       const meanDmg = Number(wSim && wSim.summary && wSim.summary.meanDmg) || 0;
       const meanSlain = Number(wSim && wSim.summary && wSim.summary.meanSlain) || 0;
       const wipeProb = Number(wSim && wSim.summary && wSim.summary.wipeProb) || 0;
+      const isTorrent = (w.abilities || []).some((a) => a && (a.id === 'TORRENT' || /torrent/i.test(String(a.name || a))));
+      const skillTxt = (isTorrent || w.skill === null || w.skill === undefined)
+        ? 'Auto'
+        : `${w.phase === 'fighting' ? 'WS' : 'BS'}${w.skill}+`;
       weaponComparisons.push({
         id: w.id,
         name: w.name,
@@ -9623,7 +9636,7 @@
         count: Number(w.count) || 0,
         testedCount: testCount,
         active: Boolean(w.active),
-        profile: `A${w.A} ${w.phase === 'fighting' ? 'WS' : 'BS'}${w.skill}+ S${w.S} AP${w.AP} D${w.D}`,
+        profile: `A ${w.A} · ${skillTxt} · S${w.S} · AP${w.AP} · D ${w.D}`,
         keywords: Array.isArray(w.keywords) ? [...w.keywords] : [],
         meanDmg,
         dmgPerWeapon: meanDmg / testCount,

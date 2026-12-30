@@ -877,6 +877,16 @@
     let biggestSwingAbs = 0;
     let prevLead = p0Paint - p1Paint;
 
+    let highestScoredRound = 1;
+    for (let i = 0; i < 5; i++) {
+      const r0 = (Array.isArray(p0.rounds) && p0.rounds[i]) || {};
+      const r1 = (Array.isArray(p1.rounds) && p1.rounds[i]) || {};
+      if ((Number(r0.primary) || 0) > 0 || (Number(r0.secondary) || 0) > 0 || (Number(r1.primary) || 0) > 0 || (Number(r1.secondary) || 0) > 0) {
+        highestScoredRound = i + 1;
+      }
+    }
+    const effectiveRound = Math.max(curRd, highestScoredRound);
+
     const rounds = [];
     for (let i = 0; i < 5; i++) {
       const r0 = (Array.isArray(p0.rounds) && p0.rounds[i]) || { primary: 0, secondary: 0 };
@@ -903,7 +913,7 @@
       const lead = tot0 - tot1;
       const swing = lead - prevLead;
       const rdNum = i + 1;
-      const hasData = rdNum <= curRd || g0Pri > 0 || g0Sec > 0 || g1Pri > 0 || g1Sec > 0;
+      const hasData = rdNum <= effectiveRound;
 
       if (hasData) {
         if (lead > maxLeadP1) maxLeadP1 = lead;
@@ -937,16 +947,15 @@
       prevLead = lead;
     }
 
-    const playedRounds = rounds.filter((r) => r.hasData);
-    const lastPlayed = playedRounds[playedRounds.length - 1] || rounds[0];
-    const playedCount = Math.max(1, playedRounds.length);
-    const remRounds = Math.max(0, 5 - playedCount);
+    const lastPlayed = rounds[effectiveRound - 1] || rounds[0];
+    const remRounds = Math.max(0, 5 - effectiveRound);
 
-    // Project remaining Primary (scores mainly R2-R5) and Secondary (scores R1-R5) conservatively within official caps
-    const avgPri0 = lastPlayed.p1Primary / playedCount;
-    const avgSec0 = lastPlayed.p1Secondary / playedCount;
-    const avgPri1 = lastPlayed.p2Primary / playedCount;
-    const avgSec1 = lastPlayed.p2Secondary / playedCount;
+    // Official 11th Ed: Primary Missions score on Rounds 2–5 (4 scoring rounds), Secondary scores on Rounds 1–5 (5 rounds).
+    const priDenom = effectiveRound >= 2 ? (effectiveRound - 1) : 1;
+    const avgPri0 = lastPlayed.p1Primary / priDenom;
+    const avgSec0 = lastPlayed.p1Secondary / effectiveRound;
+    const avgPri1 = lastPlayed.p2Primary / priDenom;
+    const avgSec1 = lastPlayed.p2Secondary / effectiveRound;
 
     const projP1 = remRounds > 0
       ? Math.min(MAX_TOTAL_VP, Math.round(Math.min(PRIMARY_CAP, lastPlayed.p1Primary + avgPri0 * remRounds) + Math.min(SECONDARY_CAP, lastPlayed.p1Secondary + avgSec0 * remRounds) + p0Paint))
@@ -956,7 +965,7 @@
       : lastPlayed.p2Total;
 
     return {
-      currentRound: curRd,
+      currentRound: effectiveRound,
       p1Name: p0.name || 'Player 1',
       p2Name: p1.name || 'Player 2',
       p1Painted: p0Paint,
@@ -2032,6 +2041,15 @@
         });
       }
       this._bindEvents();
+      if (typeof document !== 'undefined') {
+        this._onKeyDownEsc = (ev) => {
+          if (ev.key === 'Escape' && this.giantClockOpen) {
+            this.giantClockOpen = false;
+            this.render();
+          }
+        };
+        document.addEventListener('keydown', this._onKeyDownEsc);
+      }
       this.render();
     }
 

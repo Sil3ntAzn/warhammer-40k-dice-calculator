@@ -2796,21 +2796,43 @@
         chosen = armies.find((a) => a.id === (state.armyBuilder && state.armyBuilder.activeArmyId)) || armies[0];
         co.armyId = chosen.id;
       }
+      const AB = window.W40K_ARMY_BUILDER || null;
+      const enhById = new Map((state.enhancementCatalog || []).map((e) => [e.id, e]));
       const items = [];
       for (const entry of chosen.entries) {
         if (entry.attachedToEntryId) continue;
         const base = catMap.get(entry.unitId);
         if (!base) continue;
-        let unit = deepClone(base);
-        const attachedChars = chosen.entries
-          .filter((x) => x.attachedToEntryId === entry.entryId)
-          .map((x) => catMap.get(x.unitId))
+        let unit = (AB && typeof AB.buildConfiguredUnitForEntry === 'function')
+          ? deepClone(AB.buildConfiguredUnitForEntry(entry, base, CODEX).unit || base)
+          : deepClone(base);
+        const attachedEntries = chosen.entries.filter((x) => x.attachedToEntryId === entry.entryId);
+        const attachedChars = attachedEntries
+          .map((x) => {
+            const cu = catMap.get(x.unitId);
+            if (!cu) return null;
+            return (AB && typeof AB.buildConfiguredUnitForEntry === 'function')
+              ? deepClone(AB.buildConfiguredUnitForEntry(x, cu, CODEX).unit || cu)
+              : deepClone(cu);
+          })
           .filter(Boolean);
-        let totalPts = Number(entry.ptsOverride) || Math.round((Number(base.pts) || 100) * ((Number(entry.models) || base.models || 1) / Math.max(1, Number(base.models) || 1)));
+        let totalPts = (AB && typeof AB.computeEntryPoints === 'function')
+          ? AB.computeEntryPoints(entry, base, enhById)
+          : (Number(entry.ptsOverride) || Math.round((Number(base.pts) || 100) * ((Number(entry.models) || base.models || 1) / Math.max(1, Number(base.models) || 1))));
+        const itemEnhs = [];
+        if (entry.enhancementId && enhById.has(entry.enhancementId)) itemEnhs.push(deepClone(enhById.get(entry.enhancementId)));
+        for (const ae of attachedEntries) {
+          const au = catMap.get(ae.unitId);
+          if (au) {
+            totalPts += (AB && typeof AB.computeEntryPoints === 'function')
+              ? AB.computeEntryPoints(ae, au, enhById)
+              : (Number(au.pts) || 0);
+          }
+          if (ae.enhancementId && enhById.has(ae.enhancementId)) itemEnhs.push(deepClone(enhById.get(ae.enhancementId)));
+        }
         if (attachedChars.length && ENGINE.buildAttachedUnit) {
           const rulesList = attachedChars.map((c) => ENGINE.findLeaderRule ? ENGINE.findLeaderRule(CODEX, c) : null);
           unit = ENGINE.buildAttachedUnit(unit, attachedChars, rulesList);
-          totalPts += attachedChars.reduce((s, c) => s + (Number(c.pts) || 0), 0);
         }
         const ldrTxt = attachedChars.length ? ` + ${attachedChars.map((c) => c.name).join(' + ')}` : '';
         items.push({
@@ -2821,7 +2843,8 @@
           unit,
           models: Math.max(1, Number(entry.models) || Number(base.models) || 1),
           pts: Math.max(1, totalPts),
-          leaderIds: attachedChars.map((c) => c.id)
+          leaderIds: attachedChars.map((c) => c.id),
+          options: itemEnhs.length ? { enhancements: itemEnhs } : undefined
         });
       }
       return { source: 'army', armies, selectedArmy: chosen, items };
@@ -2917,7 +2940,7 @@
           <div>
             <strong style="font-size:14px;">🏆 Best Counter in My Army &amp; Leader / Weapon Optimizer</strong>
             <div style="font-size:12px;color:var(--muted);margin-top:2px;">
-              Target: <strong>${esc(state.defender.name)}</strong> (${tgtSum ? `${tgtSum.models} models · ${tgtSum.maxHp}W · ${tgtSum.pts} pts` : ''}) · Live buffs &amp; distance synced.
+              Target: <strong>${esc(state.defender.name)}</strong> (${tgtSum ? `${tgtSum.models} model${tgtSum.models === 1 ? '' : 's'} · ${tgtSum.maxHp}W · ${tgtSum.pts} pts` : ''}) · Live buffs &amp; distance synced.
             </div>
           </div>
           <div class="co-controls">
@@ -3184,7 +3207,8 @@
     );
     const passChoices = legalPassengers.length ? legalPassengers : (fallbackInf.length ? fallbackInf : state.catalog.filter((u) => u && u.stats && u.id !== transport.id).slice(0, 30));
 
-    let passenger = passChoices.find((u) => u.id === pt.passengerId) || passChoices[0];
+    const preferredDefaultPass = passChoices.find((u) => !(u.keywords || []).some((k) => String(k).toUpperCase() === 'CHARACTER') && (Number(u.models) || 1) >= 5) || passChoices[0];
+    let passenger = passChoices.find((u) => u.id === pt.passengerId) || preferredDefaultPass;
     const spacesPerModel = (passenger && spacesById.get(passenger.id)) || 1;
     const effectiveMaxModels = Math.max(1, Math.floor(maxCap / spacesPerModel));
     if (passenger && pt.passengerId !== passenger.id) {
@@ -3482,6 +3506,11 @@
     const aName = state.attacker ? (state.attacker.baseName || state.attacker.name) : 'Unit A';
     const bName = state.defender ? (state.defender.baseName || state.defender.name) : 'Unit B';
     const cleanName = String(customName || '').trim() || `${aName} vs ${bName}`;
+    const snapWeapons = (u) => ((u && u.weapons) || []).map((w) => ({
+      id: w.id,
+      active: Boolean(w.active),
+      count: Number(w.count) || 0
+    }));
     const bm = {
       id: `bm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       name: cleanName.slice(0, 80),
@@ -3495,6 +3524,7 @@
       attackerLeaderId: state.attackerLeaderId || null,
       attackerSupportId: state.attackerSupportId || null,
       attackerEmbarked: deepClone(state.attackerEmbarked || []),
+      attackerWeapons: snapWeapons(state.attacker),
       attackerOpts: snapshotFullSideOptsForBookmark(state.options.attacker),
       defenderId: state.defenderId,
       defenderName: bName,
@@ -3502,6 +3532,7 @@
       defenderLeaderId: state.defenderLeaderId || null,
       defenderSupportId: state.defenderSupportId || null,
       defenderEmbarked: deepClone(state.defenderEmbarked || []),
+      defenderWeapons: snapWeapons(state.defender),
       defenderOpts: snapshotFullSideOptsForBookmark(state.options.defender)
     };
     state.savedMatchups = [bm, ...(state.savedMatchups || [])].slice(0, 40);
@@ -3512,6 +3543,17 @@
   function applySavedMatchupBookmark(id) {
     const bm = (state.savedMatchups || []).find((x) => x.id === id);
     if (!bm) return false;
+    const applySavedWeapons = (u, savedList) => {
+      if (!u || !Array.isArray(u.weapons) || !Array.isArray(savedList) || !savedList.length) return;
+      const byId = new Map(savedList.map((w) => [w.id, w]));
+      for (const w of u.weapons) {
+        if (byId.has(w.id)) {
+          const sw = byId.get(w.id);
+          w.active = Boolean(sw.active);
+          w.count = Math.max(0, Number(sw.count) || 0);
+        }
+      }
+    };
     state.mode = bm.mode || 'duel';
     state.options.firstSide = bm.firstSide === 'B' ? 'B' : 'A';
     state.options.combatDistance = bm.combatDistance != null ? Number(bm.combatDistance) : null;
@@ -3523,6 +3565,7 @@
         attachAttackerLeader(bm.attackerLeaderId || null, bm.attackerSupportId || null);
       }
       state.attackerEmbarked = deepClone(bm.attackerEmbarked || []);
+      applySavedWeapons(state.attacker, bm.attackerWeapons);
       if (bm.attackerOpts) Object.assign(state.options.attacker, deepClone(bm.attackerOpts));
     }
     if (bm.defenderId && state.catalog.some((u) => u.id === bm.defenderId)) {
@@ -3533,6 +3576,7 @@
         attachDefenderLeader(bm.defenderLeaderId || null, bm.defenderSupportId || null);
       }
       state.defenderEmbarked = deepClone(bm.defenderEmbarked || []);
+      applySavedWeapons(state.defender, bm.defenderWeapons);
       if (bm.defenderOpts) Object.assign(state.options.defender, deepClone(bm.defenderOpts));
     }
     recomputeAndRender(true);
@@ -9815,7 +9859,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '6.0.0',
+      appVersion: '6.0.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
