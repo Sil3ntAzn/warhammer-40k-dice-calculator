@@ -858,6 +858,209 @@
     return { rawPrimary, rawSecondary, primary, secondary, painted, total };
   }
 
+  // v6.0.0 Round 1–5 Cumulative VP Momentum & Projected Final Score Engine
+  function computeVpTrajectory(game) {
+    const g = game || createDefaultGameState();
+    const p0 = (g.players && g.players[0]) || createPlayerState('Player 1', 'Space Marines');
+    const p1 = (g.players && g.players[1]) || createPlayerState('Player 2', 'Orks');
+    const curRd = Math.max(1, Math.min(5, Number(g.round) || 1));
+    const p0Paint = p0.painted ? PAINTED_BONUS : 0;
+    const p1Paint = p1.painted ? PAINTED_BONUS : 0;
+
+    let rawP0Pri = 0; let rawP0Sec = 0;
+    let rawP1Pri = 0; let rawP1Sec = 0;
+    let prevTot0 = p0Paint;
+    let prevTot1 = p1Paint;
+    let maxLeadP1 = 0;
+    let maxLeadP2 = 0;
+    let biggestSwingRound = null;
+    let biggestSwingAbs = 0;
+    let prevLead = p0Paint - p1Paint;
+
+    const rounds = [];
+    for (let i = 0; i < 5; i++) {
+      const r0 = (Array.isArray(p0.rounds) && p0.rounds[i]) || { primary: 0, secondary: 0 };
+      const r1 = (Array.isArray(p1.rounds) && p1.rounds[i]) || { primary: 0, secondary: 0 };
+      const g0Pri = Math.min(ROUND_VP_CAP, Math.max(0, Number(r0.primary) || 0));
+      const g0Sec = Math.min(ROUND_VP_CAP, Math.max(0, Number(r0.secondary) || 0));
+      const g1Pri = Math.min(ROUND_VP_CAP, Math.max(0, Number(r1.primary) || 0));
+      const g1Sec = Math.min(ROUND_VP_CAP, Math.max(0, Number(r1.secondary) || 0));
+
+      rawP0Pri += g0Pri;
+      rawP0Sec += g0Sec;
+      rawP1Pri += g1Pri;
+      rawP1Sec += g1Sec;
+
+      const c0Pri = Math.min(PRIMARY_CAP, rawP0Pri);
+      const c0Sec = Math.min(SECONDARY_CAP, rawP0Sec);
+      const c1Pri = Math.min(PRIMARY_CAP, rawP1Pri);
+      const c1Sec = Math.min(SECONDARY_CAP, rawP1Sec);
+
+      const tot0 = Math.min(MAX_TOTAL_VP, c0Pri + c0Sec + p0Paint);
+      const tot1 = Math.min(MAX_TOTAL_VP, c1Pri + c1Sec + p1Paint);
+      const d0 = tot0 - prevTot0;
+      const d1 = tot1 - prevTot1;
+      const lead = tot0 - tot1;
+      const swing = lead - prevLead;
+      const rdNum = i + 1;
+      const hasData = rdNum <= curRd || g0Pri > 0 || g0Sec > 0 || g1Pri > 0 || g1Sec > 0;
+
+      if (hasData) {
+        if (lead > maxLeadP1) maxLeadP1 = lead;
+        if (-lead > maxLeadP2) maxLeadP2 = -lead;
+        if (Math.abs(swing) > biggestSwingAbs) {
+          biggestSwingAbs = Math.abs(swing);
+          biggestSwingRound = { round: rdNum, swing, leader: swing >= 0 ? p0.name : p1.name };
+        }
+      }
+
+      rounds.push({
+        round: rdNum,
+        hasData,
+        p1PriGain: g0Pri,
+        p1SecGain: g0Sec,
+        p1Primary: c0Pri,
+        p1Secondary: c0Sec,
+        p1Total: tot0,
+        p1Delta: d0,
+        p2PriGain: g1Pri,
+        p2SecGain: g1Sec,
+        p2Primary: c1Pri,
+        p2Secondary: c1Sec,
+        p2Total: tot1,
+        p2Delta: d1,
+        lead,
+        swing
+      });
+      prevTot0 = tot0;
+      prevTot1 = tot1;
+      prevLead = lead;
+    }
+
+    const playedRounds = rounds.filter((r) => r.hasData);
+    const lastPlayed = playedRounds[playedRounds.length - 1] || rounds[0];
+    const playedCount = Math.max(1, playedRounds.length);
+    const remRounds = Math.max(0, 5 - playedCount);
+
+    // Project remaining Primary (scores mainly R2-R5) and Secondary (scores R1-R5) conservatively within official caps
+    const avgPri0 = lastPlayed.p1Primary / playedCount;
+    const avgSec0 = lastPlayed.p1Secondary / playedCount;
+    const avgPri1 = lastPlayed.p2Primary / playedCount;
+    const avgSec1 = lastPlayed.p2Secondary / playedCount;
+
+    const projP1 = remRounds > 0
+      ? Math.min(MAX_TOTAL_VP, Math.round(Math.min(PRIMARY_CAP, lastPlayed.p1Primary + avgPri0 * remRounds) + Math.min(SECONDARY_CAP, lastPlayed.p1Secondary + avgSec0 * remRounds) + p0Paint))
+      : lastPlayed.p1Total;
+    const projP2 = remRounds > 0
+      ? Math.min(MAX_TOTAL_VP, Math.round(Math.min(PRIMARY_CAP, lastPlayed.p2Primary + avgPri1 * remRounds) + Math.min(SECONDARY_CAP, lastPlayed.p2Secondary + avgSec1 * remRounds) + p1Paint))
+      : lastPlayed.p2Total;
+
+    return {
+      currentRound: curRd,
+      p1Name: p0.name || 'Player 1',
+      p2Name: p1.name || 'Player 2',
+      p1Painted: p0Paint,
+      p2Painted: p1Paint,
+      rounds,
+      currentP1: lastPlayed.p1Total,
+      currentP2: lastPlayed.p2Total,
+      currentLead: lastPlayed.lead,
+      maxLeadP1,
+      maxLeadP2,
+      projP1,
+      projP2,
+      biggestSwingRound
+    };
+  }
+
+  function renderVpMomentumSvg(traj, opts) {
+    const t = traj || computeVpTrajectory(null);
+    const cb = Boolean(opts && opts.colorblind);
+    const c1 = cb ? '#0072B2' : '#38bdf8';
+    const c2 = cb ? '#D55E00' : '#fb7185';
+    const W = 640;
+    const H = 196;
+    const padL = 38;
+    const padR = 26;
+    const padT = 18;
+    const padB = 28;
+    const pw = W - padL - padR;
+    const ph = H - padT - padB;
+    const xFor = (rdIdx) => padL + (rdIdx / 4) * pw; // rdIdx 0..4 => R1..R5
+    const yFor = (vp) => padT + ph - (Math.max(0, Math.min(100, vp)) / 100) * ph;
+
+    const played = t.rounds.filter((r) => r.hasData);
+    const pts1 = played.map((r) => `${xFor(r.round - 1).toFixed(1)},${yFor(r.p1Total).toFixed(1)}`).join(' ');
+    const pts2 = played.map((r) => `${xFor(r.round - 1).toFixed(1)},${yFor(r.p2Total).toFixed(1)}`).join(' ');
+
+    // Translucent area under lines
+    const areaPath = (ptsArr, key) => {
+      if (!ptsArr.length) return '';
+      const firstX = xFor(ptsArr[0].round - 1).toFixed(1);
+      const lastX = xFor(ptsArr[ptsArr.length - 1].round - 1).toFixed(1);
+      const baseY = yFor(0).toFixed(1);
+      const line = ptsArr.map((r) => `L${xFor(r.round - 1).toFixed(1)},${yFor(r[key]).toFixed(1)}`).join(' ');
+      return `M${firstX},${baseY} ${line} L${lastX},${baseY} Z`;
+    };
+
+    // Dashed projection segment from last played round to R5
+    const lastP = played[played.length - 1];
+    const showProj = lastP && lastP.round < 5;
+    const projLines = showProj ? `
+      <line x1="${xFor(lastP.round - 1).toFixed(1)}" y1="${yFor(lastP.p1Total).toFixed(1)}" x2="${xFor(4).toFixed(1)}" y2="${yFor(t.projP1).toFixed(1)}" stroke="${c1}" stroke-width="2" stroke-dasharray="5,4" opacity="0.65" />
+      <line x1="${xFor(lastP.round - 1).toFixed(1)}" y1="${yFor(lastP.p2Total).toFixed(1)}" x2="${xFor(4).toFixed(1)}" y2="${yFor(t.projP2).toFixed(1)}" stroke="${c2}" stroke-width="2" stroke-dasharray="5,4" opacity="0.65" />
+      <circle cx="${xFor(4).toFixed(1)}" cy="${yFor(t.projP1).toFixed(1)}" r="3.5" fill="none" stroke="${c1}" stroke-width="2" />
+      <circle cx="${xFor(4).toFixed(1)}" cy="${yFor(t.projP2).toFixed(1)}" r="3.5" fill="none" stroke="${c2}" stroke-width="2" />
+    ` : '';
+
+    const gridY = [0, 25, 50, 75, 100].map((v) => {
+      const y = yFor(v).toFixed(1);
+      return `
+        <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border)" stroke-width="1" stroke-dasharray="${v === 0 ? '' : '3,4'}" opacity="0.65" />
+        <text x="${padL - 6}" y="${Number(y) + 4}" text-anchor="end" font-size="10" fill="var(--muted)" font-family="var(--font-mono)">${v}</text>
+      `;
+    }).join('');
+
+    const curX = xFor(t.currentRound - 1);
+    const rdGuides = t.rounds.map((r, i) => {
+      const x = xFor(i).toFixed(1);
+      const isCur = r.round === t.currentRound;
+      return `
+        <line x1="${x}" y1="${padT}" x2="${x}" y2="${H - padB}" stroke="${isCur ? 'var(--primary)' : 'var(--border)'}" stroke-width="${isCur ? '1.5' : '1'}" opacity="${isCur ? '0.6' : '0.35'}" />
+        <text x="${x}" y="${H - 8}" text-anchor="middle" font-size="11" font-weight="${isCur ? '800' : '600'}" fill="${isCur ? 'var(--primary)' : 'var(--muted)'}" font-family="var(--font-mono)">R${r.round}</text>
+      `;
+    }).join('');
+
+    const dots = played.map((r) => {
+      const x = xFor(r.round - 1);
+      const y1 = yFor(r.p1Total);
+      const y2 = yFor(r.p2Total);
+      const close = Math.abs(y1 - y2) < 14;
+      const lblY1 = close ? Math.max(12, Math.min(y1, y2) - 8) : Math.max(12, y1 - 8);
+      const lblY2 = close ? Math.min(H - padB - 4, Math.max(y1, y2) + 14) : Math.max(12, y2 - 8);
+      return `
+        <circle cx="${x.toFixed(1)}" cy="${y1.toFixed(1)}" r="4.5" fill="${c1}" stroke="var(--card)" stroke-width="1.8" />
+        <text x="${x.toFixed(1)}" y="${lblY1.toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${c1}" font-family="var(--font-mono)">${r.p1Total}</text>
+        <circle cx="${x.toFixed(1)}" cy="${y2.toFixed(1)}" r="4.5" fill="${c2}" stroke="var(--card)" stroke-width="1.8" />
+        <text x="${x.toFixed(1)}" y="${lblY2.toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${c2}" font-family="var(--font-mono)">${r.p2Total}</text>
+      `;
+    }).join('');
+
+    return `
+      <svg class="sb-momentum-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Round 1 to 5 Cumulative Victory Points Momentum Chart">
+        <rect x="${(curX - 18).toFixed(1)}" y="${padT}" width="36" height="${ph}" rx="6" fill="var(--primary)" opacity="0.08" />
+        ${gridY}
+        ${rdGuides}
+        ${played.length >= 2 ? `<path d="${areaPath(played, 'p1Total')}" fill="${c1}" opacity="0.11" />` : ''}
+        ${played.length >= 2 ? `<path d="${areaPath(played, 'p2Total')}" fill="${c2}" opacity="0.11" />` : ''}
+        ${projLines}
+        ${played.length >= 2 ? `<polyline points="${pts1}" fill="none" stroke="${c1}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+        ${played.length >= 2 ? `<polyline points="${pts2}" fill="none" stroke="${c2}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+        ${dots}
+      </svg>
+    `;
+  }
+
   function formatClock(sec) {
     const s = Math.max(0, Math.floor(Number(sec) || 0));
     const h = Math.floor(s / 3600);
@@ -1788,6 +1991,8 @@
       this._lastDetStrats = { 0: [], 1: [] };
       this.timerRunning = false;
       this._timerId = null;
+      this.giantClockOpen = false;
+      this.giantClockFlipP2 = true;
       this._clockAnchorMs = 0;
       this._clockBaseElapsed = [
         Math.max(0, Number(this.game.players[0] && this.game.players[0].elapsedSec) || 0),
@@ -2861,6 +3066,16 @@
           pill.classList.toggle('clock-expired', disp.status === 'expired');
         }
       }
+      const gEl = this.container && this.container.querySelector(`[data-sb-giant-clock="${pi}"]`);
+      if (gEl) {
+        gEl.textContent = disp.text;
+        const half = gEl.closest('.sb-gc-half');
+        if (half) {
+          half.classList.toggle('clock-warn15', disp.status === 'warn15');
+          half.classList.toggle('clock-warn5', disp.status === 'warn5');
+          half.classList.toggle('clock-expired', disp.status === 'expired');
+        }
+      }
       // Fire soft 15-min, 5-min & Time-Up tournament audio alerts exactly once per threshold!
       if (budget > 0 && prevRem !== null) {
         const SFX = (typeof window !== 'undefined' && window.W40K_SFX) ? window.W40K_SFX : null;
@@ -3673,6 +3888,49 @@
         }
         if (e.target.closest('#btnSbToggleClock')) {
           this._toggleTimer();
+          return;
+        }
+        if (e.target.closest('#btnSbGiantClock, [data-gc-open]')) {
+          this.giantClockOpen = true;
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnGcExit')) {
+          this.giantClockOpen = false;
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnGcToggleTimer')) {
+          triggerHaptic(12);
+          this._toggleTimer();
+          return;
+        }
+        if (e.target.closest('#btnGcFlipP2')) {
+          this.giantClockFlipP2 = !this.giantClockFlipP2;
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnGcNextPhase')) {
+          triggerHaptic(12);
+          this._advancePhase();
+          return;
+        }
+        const gcHalf = e.target.closest('[data-gc-tap]');
+        if (gcHalf) {
+          if (!this._canEditGlobal(true)) return;
+          const tappedIdx = parseInt(gcHalf.dataset.gcTap, 10) === 1 ? 1 : 0;
+          const nextIdx = tappedIdx === 0 ? 1 : 0;
+          triggerHaptic(18);
+          if (this.timerRunning) this._commitClockElapsed();
+          g.activePlayer = nextIdx;
+          this._reanchorClock();
+          if (!this.timerRunning) {
+            this._startClockTicker();
+          }
+          const SFX = (typeof window !== 'undefined' && window.W40K_SFX) ? window.W40K_SFX : null;
+          if (SFX && typeof SFX.playDiceClick === 'function') SFX.playDiceClick();
+          this._save();
+          this.render();
           return;
         }
         if (e.target.closest('#btnSbGainBothCp')) {
@@ -4892,6 +5150,9 @@
               <button type="button" id="btnSbToggleClock" class="btn btn-sm ${this.timerRunning ? 'btn-primary' : ''}">
                 ${this.timerRunning ? '⏸ Pause Clock' : '⏱ Start Clock'}
               </button>
+              <button type="button" id="btnSbGiantClock" class="btn btn-sm" title="Full-screen Tap-Anywhere Tabletop Chess Clock with 180° Flipped Opponent Half">
+                🕰️ Giant Clock
+              </button>
               <button type="button" id="btnSbWakeLock" class="btn btn-sm ${this.wakeLockWanted ? 'btn-awake-on' : ''}" title="Keep your phone screen awake during tabletop games (Screen Wake Lock API)">
                 ${this.wakeLockWanted ? '☀️ Awake ON' : '☀️ Keep Awake'}
               </button>
@@ -5026,6 +5287,7 @@
                 <span class="sb-mh-score ${g.activePlayer === 1 ? 'is-act' : ''}">P2 <b>${s1.total}</b> <small>${g.players[1].cp}CP</small></span>
               </div>
               <span class="sb-mh-phase">Rd ${g.round} · ${esc(curPhase.short)}</span>
+              <button type="button" class="btn btn-xs" data-gc-open="1" aria-label="Open Giant Tabletop Chess Clock" title="Open Full-Screen Tap-Anywhere Chess Clock">🕰️</button>
               <button type="button" class="btn btn-xs sb-mh-sync-btn ${this.isLiveSyncActive() ? 'is-live' : ''}" data-sb-open-sync="1" aria-label="Link Phones Live Sync" title="Link two phones for live scoring">
                 ${this.isLiveSyncActive() ? `🟢 ${1 + ((this.liveStatus && this.liveStatus.peerCount) || 0)}` : '📡'}
               </button>
@@ -5043,6 +5305,70 @@
             ${renderPlayerCard(g.players[0], 0, s0, s1)}
             ${renderPlayerCard(g.players[1], 1, s1, s0)}
           </div>
+
+          <!-- v6.0.0 Live Round 1–5 VP Momentum Chart & Final Score Projection -->
+          ${(() => {
+            const traj = computeVpTrajectory(g);
+            const isCb = typeof document !== 'undefined' && document.documentElement.dataset.cb === '1';
+            const leadTxt = traj.currentLead === 0
+              ? '⚖️ Tied'
+              : (traj.currentLead > 0
+                ? `🔵 ${esc(traj.p1Name)} +${traj.currentLead} VP`
+                : `🔴 ${esc(traj.p2Name)} +${Math.abs(traj.currentLead)} VP`);
+            const swingTxt = traj.biggestSwingRound && Math.abs(traj.biggestSwingRound.swing) > 0
+              ? `Biggest Swing: Rd ${traj.biggestSwingRound.round} (${esc(traj.biggestSwingRound.leader)} ${traj.biggestSwingRound.swing > 0 ? '+' : ''}${traj.biggestSwingRound.swing})`
+              : 'Score points to track momentum swings';
+            return `
+              <div class="sb-momentum-card">
+                <div class="sb-momentum-head">
+                  <div>
+                    <strong>📈 Round 1–5 VP Momentum &amp; Pace Projection</strong>
+                    <div class="sb-momentum-sub">${swingTxt}</div>
+                  </div>
+                  <div class="sb-momentum-badges">
+                    <span class="sb-mom-pill">${leadTxt}</span>
+                    <span class="sb-mom-pill">Proj Final: <strong>${traj.projP1}–${traj.projP2}</strong></span>
+                  </div>
+                </div>
+                <div class="sb-momentum-legend">
+                  <span><i class="sb-leg-dot p1"></i> ${esc(traj.p1Name)} (${s0.total} VP)</span>
+                  <span><i class="sb-leg-dot p2"></i> ${esc(traj.p2Name)} (${s1.total} VP)</span>
+                  ${traj.currentRound < 5 ? '<span style="color:var(--muted);">— Dashed = Projected R5 Pace</span>' : ''}
+                </div>
+                ${renderVpMomentumSvg(traj, { colorblind: isCb })}
+              </div>
+            `;
+          })()}
+
+          <!-- v6.0.0 Full-Screen Giant Tap-Anywhere Tabletop Chess Clock Overlay -->
+          ${this.giantClockOpen ? (() => {
+            const budget = Math.max(0, Number(g.clockBudgetSec) || 0);
+            const clk0 = getPlayerClockDisplay(g.players[0], budget);
+            const clk1 = getPlayerClockDisplay(g.players[1], budget);
+            const act = g.activePlayer === 1 ? 1 : 0;
+            const stCls = (c) => (c.status === 'expired' ? 'clock-expired' : (c.status === 'warn5' ? 'clock-warn5' : (c.status === 'warn15' ? 'clock-warn15' : '')));
+            return `
+              <div id="sbGiantClockOverlay" class="sb-giant-clock-overlay" role="dialog" aria-modal="true" aria-label="Giant Tabletop Chess Clock">
+                <button type="button" class="sb-gc-half sb-gc-p2 ${this.giantClockFlipP2 ? 'is-flipped' : ''} ${act === 1 ? 'is-active' : ''} ${stCls(clk1)}" data-gc-tap="1">
+                  <span class="sb-gc-meta">${esc(g.players[1].name)} · ${esc(g.players[1].faction || '')} · <strong>${s1.total} VP</strong> · ${g.players[1].cp} CP</span>
+                  <span class="sb-gc-time" data-sb-giant-clock="1">${esc(clk1.text)}</span>
+                  <span class="sb-gc-hint">${act === 1 ? (this.timerRunning ? '⚡ YOUR TURN — TAP ANYWHERE TO PASS CLOCK' : '⏸ PAUSED — TAP TO START OPPONENT CLOCK') : 'WAITING — TAP TO PASS TO P1'}</span>
+                </button>
+                <div class="sb-gc-bar">
+                  <span class="sb-gc-round">RD ${g.round}/5 · ${esc(curPhase.short)}</span>
+                  <button type="button" id="btnGcToggleTimer" class="btn btn-sm ${this.timerRunning ? 'btn-primary' : ''}">${this.timerRunning ? '⏸ Pause' : '▶ Start'}</button>
+                  <button type="button" id="btnGcNextPhase" class="btn btn-sm">Next Phase →</button>
+                  <button type="button" id="btnGcFlipP2" class="btn btn-sm">${this.giantClockFlipP2 ? '🔄 P2 Flipped 180°' : '🔄 Unflipped'}</button>
+                  <button type="button" id="btnGcExit" class="btn btn-sm bf-rm-btn">✕ Exit</button>
+                </div>
+                <button type="button" class="sb-gc-half sb-gc-p1 ${act === 0 ? 'is-active' : ''} ${stCls(clk0)}" data-gc-tap="0">
+                  <span class="sb-gc-meta">${esc(g.players[0].name)} · ${esc(g.players[0].faction || '')} · <strong>${s0.total} VP</strong> · ${g.players[0].cp} CP</span>
+                  <span class="sb-gc-time" data-sb-giant-clock="0">${esc(clk0.text)}</span>
+                  <span class="sb-gc-hint">${act === 0 ? (this.timerRunning ? '⚡ YOUR TURN — TAP ANYWHERE TO PASS CLOCK' : '⏸ PAUSED — TAP TO START OPPONENT CLOCK') : 'WAITING — TAP TO PASS TO P2'}</span>
+                </button>
+              </div>
+            `;
+          })() : ''}
 
           <!-- Compact Match Log -->
           ${(g.log || []).length ? `
@@ -5266,6 +5592,8 @@
     createPlayerState,
     createDefaultGameState,
     computePlayerScore,
+    computeVpTrajectory,
+    renderVpMomentumSvg,
     computeMatchHistoryStats,
     formatClock,
     formatMatchReportText,

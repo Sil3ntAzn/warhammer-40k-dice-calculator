@@ -9292,23 +9292,659 @@
       };
     }
 
+      return {
+        mode: simMode,
+        trials,
+        autoTarget,
+        attackers: attackers.map((a, idx) => ({ idx, name: a.unit.name, faction: a.unit.faction, modelKey: a.unit.modelKey, models: a.models, pts: a.pts, assignedTarget: assignments[idx] })),
+        defenders: defenderResults,
+        pairMatrix,
+        assignments,
+        totalCommittedPts,
+        totalEnemyPts,
+        expectedPtsDestroyed,
+        tradeEfficiency,
+        expectedTargetsWiped,
+        startEnemyOc,
+        remainingEnemyOc,
+        overkillPct,
+        counterPunch: counterResult
+      };
+    }
+
+  // =========================================================================
+  // 22. v6.0.0 BEST COUNTER IN MY ARMY + ELIGIBLE LEADER / WEAPON OPTIMIZER
+  // =========================================================================
+  function scaleUnitForRanker(unit, desiredModels) {
+    if (!unit) return unit;
+    const baseM = Math.max(1, Number(unit.models) || 1);
+    const m = Math.max(1, Number(desiredModels) || baseM);
+    if (m === baseM) return unit;
     return {
-      mode: simMode,
+      ...unit,
+      models: m,
+      weapons: (unit.weapons || []).map((w) => ({
+        ...w,
+        count: w.isLeaderWeapon ? w.count : scaleWeaponCountForSurvivors(w, baseM, m)
+      }))
+    };
+  }
+
+  function rankArmyCounters(cfg) {
+    const c = cfg || {};
+    const rawItems = Array.isArray(c.armyItems) ? c.armyItems : [];
+    const defender = c.defender || null;
+    if (!defender || !rawItems.length) {
+      return {
+        mode: c.mode || 'shooting',
+        trials: 0,
+        targetSummary: null,
+        rankings: [],
+        bestCounter: null,
+        highestWipe: null,
+        mostEfficient: null
+      };
+    }
+
+    const mode = (c.mode === 'fighting' || c.mode === 'both') ? c.mode : 'shooting';
+    const defOpts = { ...(c.defenderOptions || {}) };
+    const combatDistance = Number(c.combatDistance) > 0 ? Number(c.combatDistance) : undefined;
+    const perUnitTrials = Math.max(250, Math.min(4000, Number(c.trials) || 1000));
+    const seedBase = Number(c.seed) || 60001;
+
+    const effDef = computeEffectiveDefender(defender, mode === 'fighting' ? 'fighting' : 'shooting', defOpts);
+    const defModels = effDef.models + (effDef.leaderModels || 0);
+    const defMaxHp = Math.max(1, ((effDef.models - 1) * effDef.W + effDef.woundedFirstModelHp) + (effDef.leaderTotalHp || 0));
+    const defPts = Math.max(1, Number(c.defenderPts) || Number(defender.pts) || 100);
+
+    const rankings = [];
+    for (let i = 0; i < rawItems.length; i++) {
+      const entry = rawItems[i];
+      const baseUnit = entry && entry.unit ? entry.unit : entry;
+      if (!baseUnit || !baseUnit.name) continue;
+
+      const models = Math.max(1, Number(entry.models !== undefined ? entry.models : baseUnit.models) || 1);
+      const pts = Math.max(1, Number(entry.pts !== undefined ? entry.pts : baseUnit.pts) || 100);
+      const scaledUnit = scaleUnitForRanker(baseUnit, models);
+      const atkOpts = {
+        withinHalfRange: true,
+        charged: mode !== 'shooting',
+        ...(entry.options || {}),
+        models
+      };
+      const simOpts = {
+        attacker: atkOpts,
+        defender: defOpts
+      };
+      if (combatDistance !== undefined) simOpts.combatDistance = combatDistance;
+
+      const sim = simulateCombat({
+        attacker: scaledUnit,
+        defender,
+        mode,
+        options: simOpts,
+        trials: perUnitTrials,
+        seed: seedBase + i * 137
+      });
+
+      const meanDmg = Number(sim && sim.summary && sim.summary.meanDmg) || 0;
+      const meanSlain = Number(sim && sim.summary && sim.summary.meanSlain) || 0;
+      const wipeProb = Number(sim && sim.summary && sim.summary.wipeProb) || 0;
+      const halfStrengthProb = Number(sim && sim.summary && sim.summary.halfStrengthProb) || 0;
+      const ptsDestroyed = Math.min(defPts, (meanDmg / defMaxHp) * defPts);
+      const dmgPer100Pts = (meanDmg / pts) * 100;
+      const ptsDestroyedPer100Pts = (ptsDestroyed / pts) * 100;
+      const efficiencyRatio = ptsDestroyed / pts;
+
+      let verdict = '⚠️ Poor Matchup';
+      if (wipeProb >= 0.70) verdict = '🔥 One-Phase Wipe';
+      else if (wipeProb >= 0.35 || efficiencyRatio >= 1.15) verdict = '✅ Strong Counter';
+      else if (efficiencyRatio >= 0.65 || meanDmg >= defMaxHp * 0.35) verdict = '⚖️ Solid Trade / Chip';
+
+      const score = (wipeProb * 100) + ((meanDmg / defMaxHp) * 45) + (Math.min(2.5, efficiencyRatio) * 15);
+      rankings.push({
+        idx: entry.index !== undefined ? entry.index : i,
+        id: entry.id || baseUnit.id,
+        label: entry.label || baseUnit.name,
+        unit: baseUnit,
+        models,
+        pts,
+        meanDmg,
+        meanSlain,
+        wipeProb,
+        halfStrengthProb,
+        ptsDestroyed,
+        dmgPer100Pts,
+        ptsDestroyedPer100Pts,
+        efficiencyRatio,
+        verdict,
+        score
+      });
+    }
+
+    rankings.sort((a, b) => (b.score - a.score) || (b.meanDmg - a.meanDmg) || (a.pts - b.pts));
+    const bestCounter = rankings[0] || null;
+    const highestWipe = rankings.length
+      ? [...rankings].sort((a, b) => (b.wipeProb - a.wipeProb) || (b.meanDmg - a.meanDmg))[0]
+      : null;
+    const mostEfficient = rankings.length
+      ? [...rankings].sort((a, b) => (b.efficiencyRatio - a.efficiencyRatio) || (b.dmgPer100Pts - a.dmgPer100Pts))[0]
+      : null;
+
+    return {
+      mode,
+      trials: perUnitTrials,
+      targetSummary: {
+        id: defender.id,
+        name: defender.name,
+        faction: defender.faction,
+        models: defModels,
+        maxHp: defMaxHp,
+        pts: defPts
+      },
+      rankings,
+      bestCounter,
+      highestWipe,
+      mostEfficient
+    };
+  }
+
+  function rankLeaderAndLoadoutOptions(cfg) {
+    const c = cfg || {};
+    const attacker = c.attacker || null;
+    const defender = c.defender || null;
+    if (!attacker || !defender) {
+      return {
+        mode: c.mode || 'shooting',
+        trials: 0,
+        baseline: null,
+        leaders: [],
+        bestLeader: null,
+        weaponComparisons: []
+      };
+    }
+
+    const mode = (c.mode === 'fighting' || c.mode === 'both') ? c.mode : 'shooting';
+    const codex = c.codex || null;
+    const catalog = Array.isArray(c.catalog) ? c.catalog : [];
+    const atkOptsBase = { ...(c.attackerOptions || {}) };
+    const defOpts = { ...(c.defenderOptions || {}) };
+    const combatDistance = Number(c.combatDistance) > 0 ? Number(c.combatDistance) : undefined;
+    const perTrials = Math.max(250, Math.min(4000, Number(c.trials) || 1000));
+    const seedBase = Number(c.seed) || 61001;
+
+    // Resolve unattached base bodyguard while preserving current model count & non-leader weapons
+    const baseLookupId = attacker.baseId || attacker.id;
+    const catBase = catalog.find((u) => u && u.id === baseLookupId) || null;
+    const baseBodyguard = catBase
+      ? {
+          ...JSON.parse(JSON.stringify(catBase)),
+          models: Math.max(1, Number(attacker.models) || Number(catBase.models) || 1),
+          weapons: (attacker.weapons || []).filter((w) => !w.isLeaderWeapon).length
+            ? JSON.parse(JSON.stringify((attacker.weapons || []).filter((w) => !w.isLeaderWeapon)))
+            : JSON.parse(JSON.stringify(catBase.weapons || []))
+        }
+      : {
+          ...JSON.parse(JSON.stringify(attacker)),
+          attachedLeader: null,
+          attachedLeaders: [],
+          weapons: JSON.parse(JSON.stringify((attacker.weapons || []).filter((w) => !w.isLeaderWeapon)))
+        };
+
+    const basePts = Math.max(1, Number(catBase ? catBase.pts : attacker.pts) || 100);
+    const baseSimOpts = { attacker: { ...atkOptsBase }, defender: defOpts };
+    if (combatDistance !== undefined) baseSimOpts.combatDistance = combatDistance;
+
+    const baseSim = simulateCombat({
+      attacker: baseBodyguard,
+      defender,
+      mode,
+      options: baseSimOpts,
+      trials: perTrials,
+      seed: seedBase
+    });
+    const baseMeanDmg = Number(baseSim && baseSim.summary && baseSim.summary.meanDmg) || 0;
+    const baseMeanSlain = Number(baseSim && baseSim.summary && baseSim.summary.meanSlain) || 0;
+    const baseWipeProb = Number(baseSim && baseSim.summary && baseSim.summary.wipeProb) || 0;
+
+    const baseline = {
+      id: baseBodyguard.id,
+      name: baseBodyguard.baseName || baseBodyguard.name,
+      pts: basePts,
+      meanDmg: baseMeanDmg,
+      meanSlain: baseMeanSlain,
+      wipeProb: baseWipeProb,
+      dmgPer100Pts: (baseMeanDmg / basePts) * 100
+    };
+
+    // Evaluate all eligible Leaders & Supports for this bodyguard
+    const elig = (codex && catalog.length)
+      ? getEligibleAttachmentsForBodyguard(codex, catalog, baseBodyguard)
+      : { leaders: [], supports: [] };
+    const candidates = [
+      ...(elig.leaders || []).map((x) => ({ ...x, role: 'leader' })),
+      ...(elig.supports || []).map((x) => ({ ...x, role: 'support' }))
+    ];
+
+    const leaderRows = [];
+    for (let i = 0; i < candidates.length; i++) {
+      const cand = candidates[i];
+      if (!cand || !cand.unit) continue;
+      const attached = buildAttachedUnit(baseBodyguard, cand.unit, cand.rule);
+      const leaderPts = Math.max(1, Number(cand.unit.pts) || 50);
+      const totalPts = basePts + leaderPts;
+
+      // Ensure bodyguard While-Led abilities & leader default-active abilities aren't stuck in disabledAbilities
+      const candDisabled = new Set(Array.isArray(atkOptsBase.disabledAbilities) ? atkOptsBase.disabledAbilities : []);
+      for (const ab of getEnrichedUnitAbilities(attached)) {
+        if (ab && (ab.fromLeader || ab.requiresAttachedLeader) && ab.defaultActive !== false) {
+          candDisabled.delete(ab.id);
+        }
+      }
+      const candSimOpts = {
+        attacker: { ...atkOptsBase, disabledAbilities: [...candDisabled] },
+        defender: defOpts
+      };
+      if (combatDistance !== undefined) candSimOpts.combatDistance = combatDistance;
+
+      const lSim = simulateCombat({
+        attacker: attached,
+        defender,
+        mode,
+        options: candSimOpts,
+        trials: perTrials,
+        seed: seedBase + (i + 1) * 101
+      });
+      const meanDmg = Number(lSim && lSim.summary && lSim.summary.meanDmg) || 0;
+      const meanSlain = Number(lSim && lSim.summary && lSim.summary.meanSlain) || 0;
+      const wipeProb = Number(lSim && lSim.summary && lSim.summary.wipeProb) || 0;
+      const dmgLift = meanDmg - baseMeanDmg;
+      const dmgLiftPct = baseMeanDmg > 0.01 ? (dmgLift / baseMeanDmg) * 100 : (dmgLift > 0 ? 100 : 0);
+      const slainLift = meanSlain - baseMeanSlain;
+      const wipeLift = wipeProb - baseWipeProb;
+
+      leaderRows.push({
+        id: cand.unit.id,
+        name: cand.unit.name,
+        faction: cand.unit.faction,
+        modelKey: cand.unit.modelKey,
+        role: cand.role,
+        leaderPts,
+        totalPts,
+        meanDmg,
+        dmgLift,
+        dmgLiftPct,
+        meanSlain,
+        slainLift,
+        wipeProb,
+        wipeLift,
+        dmgPer100Pts: (meanDmg / totalPts) * 100,
+        liftPer100Pts: (dmgLift / leaderPts) * 100
+      });
+    }
+
+    leaderRows.sort((a, b) => (b.dmgLift - a.dmgLift) || (b.wipeLift - a.wipeLift) || (b.liftPer100Pts - a.liftPer100Pts));
+
+    // Evaluate individual Weapon Profiles A/B on the current attacker
+    const weaponList = (attacker.weapons || []).filter((w) => {
+      if (!w) return false;
+      if (mode === 'both') return true;
+      return w.phase === mode;
+    });
+    const weaponComparisons = [];
+    for (let wi = 0; wi < weaponList.length; wi++) {
+      const w = weaponList[wi];
+      const testCount = Math.max(1, Number(w.count) || 1);
+      const soloUnit = {
+        ...attacker,
+        weapons: [{ ...w, active: true, count: testCount }]
+      };
+      const wSimOpts = {
+        attacker: { ...atkOptsBase, useGrenades: false, useTankShock: false },
+        defender: defOpts
+      };
+      if (combatDistance !== undefined) wSimOpts.combatDistance = combatDistance;
+
+      const wSim = simulateCombat({
+        attacker: soloUnit,
+        defender,
+        mode: w.phase === 'fighting' ? 'fighting' : 'shooting',
+        options: wSimOpts,
+        trials: Math.min(800, perTrials),
+        seed: seedBase + 5000 + wi * 53
+      });
+      const meanDmg = Number(wSim && wSim.summary && wSim.summary.meanDmg) || 0;
+      const meanSlain = Number(wSim && wSim.summary && wSim.summary.meanSlain) || 0;
+      const wipeProb = Number(wSim && wSim.summary && wSim.summary.wipeProb) || 0;
+      weaponComparisons.push({
+        id: w.id,
+        name: w.name,
+        phase: w.phase,
+        count: Number(w.count) || 0,
+        testedCount: testCount,
+        active: Boolean(w.active),
+        profile: `A${w.A} ${w.phase === 'fighting' ? 'WS' : 'BS'}${w.skill}+ S${w.S} AP${w.AP} D${w.D}`,
+        keywords: Array.isArray(w.keywords) ? [...w.keywords] : [],
+        meanDmg,
+        dmgPerWeapon: meanDmg / testCount,
+        meanSlain,
+        wipeProb
+      });
+    }
+    weaponComparisons.sort((a, b) => (b.meanDmg - a.meanDmg) || (b.dmgPerWeapon - a.dmgPerWeapon));
+
+    return {
+      mode,
+      trials: perTrials,
+      baseline,
+      leaders: leaderRows,
+      bestLeader: leaderRows[0] || null,
+      weaponComparisons
+    };
+  }
+
+  // =========================================================================
+  // 23. v6.0.0 "POP THE TRANSPORT" FULL-CHAIN SIMULATOR
+  //     Stage 1: Wave #1 vs Transport → Stage 2: Deadly Demise + Normal/Emergency
+  //     Disembarkation Crash MWs (Passengers become Battle-shocked!) →
+  //     Stage 3: Optional Wave #2 Follow-Up Volley into Disembarked Passengers
+  // =========================================================================
+  function simulatePopTheTransport(cfg) {
+    const c = cfg || {};
+    const wave1Attacker = c.wave1Attacker || null;
+    const transport = c.transport || null;
+    const passengers = c.passengers || null;
+    if (!wave1Attacker || !transport || !passengers) {
+      throw new Error('simulatePopTheTransport requires wave1Attacker, transport, and passengers');
+    }
+
+    const mode = (c.mode === 'fighting' || c.mode === 'both') ? c.mode : 'shooting';
+    const wave2Attacker = c.wave2Attacker || null;
+    const wave2Mode = (c.wave2Mode === 'fighting' || c.wave2Mode === 'both')
+      ? c.wave2Mode
+      : (c.wave2Mode === 'shooting' ? 'shooting' : mode);
+    const emergencyDisembark = Boolean(c.emergencyDisembark);
+    const crashFailThreshold = emergencyDisembark ? 3 : 1; // 11th Ed: 1s normally, 1–3 on Emergency Disembarkation
+    const trials = Math.max(200, Math.min(10000, Number(c.trials) || 2500));
+    const rng = createRng(c.seed !== undefined ? c.seed : 62001);
+    const combatDistance = Number(c.combatDistance) > 0 ? Number(c.combatDistance) : undefined;
+
+    const w1Opts = { ...(c.wave1Options || {}) };
+    const tOpts = { ...(c.transportOptions || {}), models: 1 };
+    const passModels = Math.max(1, Number(c.passengerModels !== undefined ? c.passengerModels : passengers.models) || 1);
+    // 11th Ed Core Rules: passengers disembarking from a destroyed Transport are ALWAYS Battle-shocked!
+    const pOpts = { ...(c.passengerOptions || {}), models: passModels, battleShocked: true };
+    const w2Opts = { ...(c.wave2Options || {}) };
+
+    const transOptsWrap = { attacker: w1Opts, defender: tOpts };
+    if (combatDistance !== undefined) transOptsWrap.combatDistance = combatDistance;
+
+    const effTransShoot = computeEffectiveDefender(transport, 'shooting', tOpts);
+    const effTransFight = computeEffectiveDefender(transport, 'fighting', tOpts);
+    const transMaxHp = Math.max(1, ((effTransShoot.models - 1) * effTransShoot.W + effTransShoot.woundedFirstModelHp) + (effTransShoot.leaderTotalHp || 0));
+    const transportPts = Math.max(1, Number(c.transportPts) || Number(transport.pts) || 85);
+
+    const w1ShootWeapons = (mode === 'shooting' || mode === 'both') ? getActiveWeaponsForPhase(wave1Attacker, 'shooting') : [];
+    const w1FightWeapons = (mode === 'fighting' || mode === 'both') ? getActiveWeaponsForPhase(wave1Attacker, 'fighting') : [];
+    const w1ShootEff = w1ShootWeapons.map((w) => computeEffectiveWeapon(w, wave1Attacker, transport, 'shooting', 1, transOptsWrap));
+    const w1FightEff = w1FightWeapons.map((w) => computeEffectiveWeapon(w, wave1Attacker, transport, 'fighting', 1, transOptsWrap));
+    const w1GrenOn = hasStratFlag(w1Opts, 'useGrenades', 'useGrenades', wave1Attacker);
+    const w1TsOn = hasStratFlag(w1Opts, 'useTankShock', 'useTankShock', wave1Attacker);
+    const w1ChargeMws = getActiveChargeMortalAbilities(wave1Attacker, w1Opts);
+    const w1Charged = w1Opts.charged !== false;
+    const w1SelfState = {
+      survivingModels: Math.max(1, Number(w1Opts.models !== undefined ? w1Opts.models : wave1Attacker.models) || 1),
+      leaderModels: Array.isArray(wave1Attacker.attachedLeaders) ? wave1Attacker.attachedLeaders.length : (wave1Attacker.attachedLeader ? 1 : 0),
+      woundedModelHp: Math.max(1, Number(wave1Attacker.stats && wave1Attacker.stats.W) || 1),
+      maxW: Math.max(1, Number(wave1Attacker.stats && wave1Attacker.stats.W) || 1)
+    };
+
+    const ddExpr = getDeadlyDemiseExpr(transport);
+    const ddParsed = ddExpr ? parseDiceExpr(ddExpr) : null;
+
+    const effPassShoot = computeEffectiveDefender(passengers, 'shooting', pOpts);
+    const effPassFight = computeEffectiveDefender(passengers, 'fighting', pOpts);
+    const passStartTotalModels = effPassShoot.models + (effPassShoot.leaderModels || 0);
+    const passMaxHp = Math.max(1, ((effPassShoot.models - 1) * effPassShoot.W + effPassShoot.woundedFirstModelHp) + (effPassShoot.leaderTotalHp || 0));
+    const basePassModels = Math.max(1, Number(passengers.models) || 1);
+    const passengerPts = Math.max(1, Number(c.passengerPts) || Math.round((Number(passengers.pts) || 100) * (passModels / basePassModels)));
+
+    // Pre-cache Wave #2 effective weapons by surviving passenger model count bucket (for dynamic Blast / Cleave!)
+    const w2OptsWrap = { attacker: w2Opts, defender: pOpts };
+    if (combatDistance !== undefined) w2OptsWrap.combatDistance = combatDistance;
+    const w2ShootWeapons = (wave2Attacker && (wave2Mode === 'shooting' || wave2Mode === 'both'))
+      ? getActiveWeaponsForPhase(wave2Attacker, 'shooting')
+      : [];
+    const w2FightWeapons = (wave2Attacker && (wave2Mode === 'fighting' || wave2Mode === 'both'))
+      ? getActiveWeaponsForPhase(wave2Attacker, 'fighting')
+      : [];
+    const w2ShootByBucket = new Map();
+    const w2FightByBucket = new Map();
+    if (wave2Attacker) {
+      for (let m = 1; m <= passStartTotalModels; m++) {
+        const b = Math.floor(m / 5);
+        if (w2ShootWeapons.length && !w2ShootByBucket.has(b)) {
+          w2ShootByBucket.set(b, w2ShootWeapons.map((w) => computeEffectiveWeapon(w, wave2Attacker, passengers, 'shooting', m, w2OptsWrap)));
+        }
+        if (w2FightWeapons.length && !w2FightByBucket.has(b)) {
+          w2FightByBucket.set(b, w2FightWeapons.map((w) => computeEffectiveWeapon(w, wave2Attacker, passengers, 'fighting', m, w2OptsWrap)));
+        }
+      }
+    }
+    const w2GrenOn = wave2Attacker ? hasStratFlag(w2Opts, 'useGrenades', 'useGrenades', wave2Attacker) : false;
+    const w2TsOn = wave2Attacker ? hasStratFlag(w2Opts, 'useTankShock', 'useTankShock', wave2Attacker) : false;
+    const w2ChargeMws = wave2Attacker ? getActiveChargeMortalAbilities(wave2Attacker, w2Opts) : [];
+    const w2Charged = w2Opts.charged !== false;
+    const w2SelfState = wave2Attacker ? {
+      survivingModels: Math.max(1, Number(w2Opts.models !== undefined ? w2Opts.models : wave2Attacker.models) || 1),
+      leaderModels: Array.isArray(wave2Attacker.attachedLeaders) ? wave2Attacker.attachedLeaders.length : (wave2Attacker.attachedLeader ? 1 : 0),
+      woundedModelHp: Math.max(1, Number(wave2Attacker.stats && wave2Attacker.stats.W) || 1),
+      maxW: Math.max(1, Number(wave2Attacker.stats && wave2Attacker.stats.W) || 1)
+    } : null;
+
+    let poppedCount = 0;
+    let sumTransDmg = 0;
+    let ddTriggers = 0;
+    let sumDdMw = 0;
+    let sumCrashMw = 0;
+    let sumCrashSlain = 0;
+    let sumW2Dmg = 0;
+    let sumW2Slain = 0;
+    let sumPassTotalSlain = 0;
+    let sumPassTotalDmg = 0;
+    let passWipeCount = 0;
+
+    for (let t = 0; t < trials; t++) {
+      // STAGE 1: Wave #1 attacks Transport
+      const tState = createUnitCombatState(effTransShoot);
+      let tDmg = 0;
+      const cp1 = { atkUsed: false, defUsed: false };
+
+      if ((mode === 'shooting' || mode === 'both') && w1GrenOn && (tState.survivingModels + tState.leaderModels) > 0) {
+        let gMw = 0;
+        for (let g = 0; g < 6; g++) if (rollD(6, rng) >= 4) gMw++;
+        if (gMw > 0) tDmg += applyMortalWoundsToState(gMw, tState, effTransShoot, rng, false).totalDamageApplied;
+      }
+      if (w1ShootEff.length && (tState.survivingModels + tState.leaderModels) > 0) {
+        for (let i = 0; i < w1ShootEff.length; i++) {
+          tDmg += resolveWeaponInstance(w1ShootEff[i], tState, rng, false, cp1).damageDealt;
+        }
+      }
+      if ((mode === 'fighting' || mode === 'both') && w1TsOn && w1Charged && (tState.survivingModels + tState.leaderModels) > 0) {
+        const tsDice = Math.max(1, Number(wave1Attacker.stats && wave1Attacker.stats.T) || 8);
+        let tsMw = 0;
+        for (let g = 0; g < tsDice; g++) if (rollD(6, rng) >= 5) tsMw++;
+        tsMw = Math.min(6, tsMw);
+        if (tsMw > 0) tDmg += applyMortalWoundsToState(tsMw, tState, effTransFight, rng, false).totalDamageApplied;
+      }
+      if ((mode === 'fighting' || mode === 'both') && w1ChargeMws.length && w1Charged && (tState.survivingModels + tState.leaderModels) > 0) {
+        for (let ci = 0; ci < w1ChargeMws.length; ci++) {
+          if ((tState.survivingModels + tState.leaderModels) <= 0) break;
+          const cm = rollSingleChargeMortalSpec(w1ChargeMws[ci].spec, wave1Attacker, w1SelfState, rng);
+          if (cm.mw > 0) tDmg += applyMortalWoundsToState(cm.mw, tState, effTransFight, rng, false).totalDamageApplied;
+        }
+      }
+      if (w1FightEff.length && (tState.survivingModels + tState.leaderModels) > 0) {
+        const cp1f = { atkUsed: false, defUsed: false };
+        for (let i = 0; i < w1FightEff.length; i++) {
+          tDmg += resolveWeaponInstance(w1FightEff[i], tState, rng, false, cp1f).damageDealt;
+        }
+      }
+      sumTransDmg += Math.min(transMaxHp, tDmg);
+
+      const popped = (tState.survivingModels + tState.leaderModels) <= 0;
+      if (!popped) continue;
+      poppedCount++;
+
+      // STAGE 2A: Deadly Demise (resolved before disembarkation — nearby units splash MWs)
+      if (ddParsed && rollD(6, rng) === 6) {
+        ddTriggers++;
+        sumDdMw += rollDiceExpr(ddParsed, rng);
+      }
+
+      // STAGE 2B: Disembarkation Crash Rolls (1D6 per passenger model: 1 = 1 MW; Emergency = 1-3 = 1 MW)
+      const pState = createUnitCombatState(effPassShoot);
+      let crashFails = 0;
+      for (let m = 0; m < passStartTotalModels; m++) {
+        if (rollD(6, rng) <= crashFailThreshold) crashFails++;
+      }
+      let trialCrashDmg = 0;
+      let trialCrashSlain = 0;
+      if (crashFails > 0) {
+        const cr = applyMortalWoundsToState(crashFails, pState, effPassShoot, rng, false);
+        trialCrashDmg = cr.totalDamageApplied;
+        trialCrashSlain = cr.modelsSlainNow;
+      }
+      sumCrashMw += trialCrashDmg;
+      sumCrashSlain += trialCrashSlain;
+
+      // STAGE 3: Optional Wave #2 Follow-Up into Surviving Battle-shocked Passengers
+      let trialW2Dmg = 0;
+      let trialW2Slain = 0;
+      const aliveAfterCrash = pState.survivingModels + pState.leaderModels;
+      if (wave2Attacker && aliveAfterCrash > 0) {
+        const cp2s = { atkUsed: false, defUsed: false };
+        if ((wave2Mode === 'shooting' || wave2Mode === 'both') && w2GrenOn && (pState.survivingModels + pState.leaderModels) > 0) {
+          let gMw = 0;
+          for (let g = 0; g < 6; g++) if (rollD(6, rng) >= 4) gMw++;
+          if (gMw > 0) {
+            const gr = applyMortalWoundsToState(gMw, pState, effPassShoot, rng, false);
+            trialW2Dmg += gr.totalDamageApplied;
+            trialW2Slain += gr.modelsSlainNow;
+          }
+        }
+        if (w2ShootWeapons.length && (pState.survivingModels + pState.leaderModels) > 0) {
+          const b = Math.floor((pState.survivingModels + pState.leaderModels) / 5);
+          const list = w2ShootByBucket.get(b) || w2ShootByBucket.get(0) || [];
+          for (let i = 0; i < list.length; i++) {
+            const r = resolveWeaponInstance(list[i], pState, rng, false, cp2s);
+            trialW2Dmg += r.damageDealt;
+            trialW2Slain += r.modelsSlain;
+          }
+        }
+        if ((wave2Mode === 'fighting' || wave2Mode === 'both') && w2TsOn && w2Charged && (pState.survivingModels + pState.leaderModels) > 0) {
+          const tsDice = Math.max(1, Number(wave2Attacker.stats && wave2Attacker.stats.T) || 8);
+          let tsMw = 0;
+          for (let g = 0; g < tsDice; g++) if (rollD(6, rng) >= 5) tsMw++;
+          tsMw = Math.min(6, tsMw);
+          if (tsMw > 0) {
+            const tsr = applyMortalWoundsToState(tsMw, pState, effPassFight, rng, false);
+            trialW2Dmg += tsr.totalDamageApplied;
+            trialW2Slain += tsr.modelsSlainNow;
+          }
+        }
+        if ((wave2Mode === 'fighting' || wave2Mode === 'both') && w2ChargeMws.length && w2Charged && (pState.survivingModels + pState.leaderModels) > 0) {
+          for (let ci = 0; ci < w2ChargeMws.length; ci++) {
+            if ((pState.survivingModels + pState.leaderModels) <= 0) break;
+            const cm = rollSingleChargeMortalSpec(w2ChargeMws[ci].spec, wave2Attacker, w2SelfState, rng);
+            if (cm.mw > 0) {
+              const cr2 = applyMortalWoundsToState(cm.mw, pState, effPassFight, rng, false);
+              trialW2Dmg += cr2.totalDamageApplied;
+              trialW2Slain += cr2.modelsSlainNow;
+            }
+          }
+        }
+        if (w2FightWeapons.length && (pState.survivingModels + pState.leaderModels) > 0) {
+          const cp2f = { atkUsed: false, defUsed: false };
+          const b = Math.floor((pState.survivingModels + pState.leaderModels) / 5);
+          const list = w2FightByBucket.get(b) || w2FightByBucket.get(0) || [];
+          for (let i = 0; i < list.length; i++) {
+            const r = resolveWeaponInstance(list[i], pState, rng, false, cp2f);
+            trialW2Dmg += r.damageDealt;
+            trialW2Slain += r.modelsSlain;
+          }
+        }
+      }
+
+      sumW2Dmg += trialW2Dmg;
+      sumW2Slain += trialW2Slain;
+      sumPassTotalDmg += Math.min(passMaxHp, trialCrashDmg + trialW2Dmg);
+      sumPassTotalSlain += Math.min(passStartTotalModels, trialCrashSlain + trialW2Slain);
+      if ((pState.survivingModels + pState.leaderModels) <= 0) {
+        passWipeCount++;
+      }
+    }
+
+    const popProb = poppedCount / trials;
+    const denomPop = Math.max(1, poppedCount);
+    const transportMeanDmg = sumTransDmg / trials;
+    const deadlyDemiseProb = ddTriggers / trials;
+    const deadlyDemiseMeanMw = sumDdMw / trials;
+    const deadlyDemiseMeanMwWhenPopped = poppedCount > 0 ? sumDdMw / denomPop : 0;
+    const crashMeanMw = sumCrashMw / trials;
+    const crashMeanMwWhenPopped = poppedCount > 0 ? sumCrashMw / denomPop : 0;
+    const crashMeanSlain = sumCrashSlain / trials;
+    const crashMeanSlainWhenPopped = poppedCount > 0 ? sumCrashSlain / denomPop : 0;
+    const wave2MeanDmg = sumW2Dmg / trials;
+    const wave2MeanDmgWhenPopped = poppedCount > 0 ? sumW2Dmg / denomPop : 0;
+    const wave2MeanSlain = sumW2Slain / trials;
+    const wave2MeanSlainWhenPopped = poppedCount > 0 ? sumW2Slain / denomPop : 0;
+    const passengerTotalSlain = sumPassTotalSlain / trials;
+    const passengerTotalSlainWhenPopped = poppedCount > 0 ? sumPassTotalSlain / denomPop : 0;
+    const passengerSurvivingModels = Math.max(0, passStartTotalModels - passengerTotalSlain);
+    const passengerWipeProb = passWipeCount / trials;
+    const passengerWipeProbWhenPopped = poppedCount > 0 ? passWipeCount / denomPop : 0;
+
+    const expTransPts = Math.min(transportPts, (transportMeanDmg / transMaxHp) * transportPts);
+    const expPassPts = Math.min(passengerPts, ((sumPassTotalDmg / trials) / passMaxHp) * passengerPts);
+
+    return {
       trials,
-      autoTarget,
-      attackers: attackers.map((a, idx) => ({ idx, name: a.unit.name, faction: a.unit.faction, modelKey: a.unit.modelKey, models: a.models, pts: a.pts, assignedTarget: assignments[idx] })),
-      defenders: defenderResults,
-      pairMatrix,
-      assignments,
-      totalCommittedPts,
-      totalEnemyPts,
-      expectedPtsDestroyed,
-      tradeEfficiency,
-      expectedTargetsWiped,
-      startEnemyOc,
-      remainingEnemyOc,
-      overkillPct,
-      counterPunch: counterResult
+      mode,
+      wave2Mode,
+      emergencyDisembark,
+      crashFailThreshold,
+      passengersBattleShocked: true,
+      wave1Name: wave1Attacker.name,
+      transportName: transport.name,
+      transportPts,
+      transportMaxHp: transMaxHp,
+      transportMeanDmg,
+      popProb,
+      deadlyDemiseExpr: ddExpr,
+      deadlyDemiseProb,
+      deadlyDemiseMeanMw,
+      deadlyDemiseMeanMwWhenPopped,
+      passengerName: passengers.name,
+      passengerModels: passStartTotalModels,
+      passengerPts,
+      passengerMaxHp: passMaxHp,
+      crashMeanMw,
+      crashMeanMwWhenPopped,
+      crashMeanSlain,
+      crashMeanSlainWhenPopped,
+      wave2Name: wave2Attacker ? wave2Attacker.name : null,
+      wave2MeanDmg,
+      wave2MeanDmgWhenPopped,
+      wave2MeanSlain,
+      wave2MeanSlainWhenPopped,
+      passengerTotalSlain,
+      passengerTotalSlainWhenPopped,
+      passengerSurvivingModels,
+      passengerWipeProb,
+      passengerWipeProbWhenPopped,
+      fullComboWipeProb: passengerWipeProb,
+      totalPtsDestroyed: expTransPts + expPassPts
     };
   }
 
@@ -9369,6 +10005,9 @@
     simulateSplitFire,
     autoOptimizeSplitFire,
     simulateAlphaStrike,
+    rankArmyCounters,
+    rankLeaderAndLoadoutOptions,
+    simulatePopTheTransport,
     rollLiveTimeline,
     scaleWeaponCountForSurvivors,
     allocateWeaponsForSurvivors,

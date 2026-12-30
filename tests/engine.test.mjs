@@ -8858,4 +8858,155 @@ test('109. v5.10.7 Official GW Damage Modifier Order (Halve Before +D), Alpha St
   assert.ok(mSw109 && Number(mSw109[1]) >= 51007, 'sw.js CACHE_NAME must bump to v51007+');
 });
 
+test('110. v6.0.0 Full Suite: Army Counter & Leader Ranker, Pop the Transport, Map Waypoints & 2" Pivot, Battle Forge Poster PNG, VP Momentum Chart, Giant Chess Clock & Saved Matchups', () => {
+  const fullCat110 = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const catMap110 = new Map(fullCat110.map((u) => [u.id, u]));
+  const inter110 = fullCat110.find((u) => u.id === 'sm-intercessor-squad');
+  const hellb110 = fullCat110.find((u) => u.id === 'sm-hellblasters');
+  const erad110 = fullCat110.find((u) => u.id === 'sm-eradicator-squad');
+  const rhino110 = fullCat110.find((u) => /Rhino/i.test(u.name) && (u.keywords || []).includes('TRANSPORT'));
+  const cargo110 = fullCat110.find((u) => u.faction === rhino110.faction && (u.keywords || []).includes('INFANTRY') && u.models >= 5);
+  assert.ok(inter110 && hellb110 && erad110 && rhino110 && cargo110, 'Test datasheets must exist');
+
+  // 1. Best Counter in My Army Ranker
+  const rc = ENGINE.rankArmyCounters({
+    armyItems: [inter110, hellb110, erad110],
+    defender: rhino110,
+    mode: 'shooting',
+    trials: 600,
+    seed: 1101
+  });
+  assert.strictEqual(rc.rankings.length, 3, 'Should rank all 3 units');
+  assert.strictEqual(rc.bestCounter.id, erad110.id, 'Anti-tank Eradicators must rank #1 vs Rhino transport');
+  assert.ok(rc.bestCounter.meanDmg > rc.rankings[2].meanDmg, 'Rankings must order higher damage counter ahead of bolters');
+  assert.ok(rc.bestCounter.efficiencyRatio > 0 && Number.isFinite(rc.bestCounter.dmgPer100Pts), 'Efficiency metrics must be finite');
+
+  // 2. Eligible Leader & Weapon Profile A/B Optimizer
+  const rl = ENGINE.rankLeaderAndLoadoutOptions({
+    attacker: inter110,
+    defender: cargo110,
+    codex: CODEX,
+    catalog: fullCat110,
+    mode: 'shooting',
+    trials: 500,
+    seed: 1102
+  });
+  assert.ok(rl.baseline && rl.baseline.meanDmg > 0, 'Baseline unattached unit must produce positive damage');
+  assert.ok(rl.leaders.length >= 5, `Intercessor Squad must evaluate >=5 eligible Leaders, got ${rl.leaders.length}`);
+  assert.ok(rl.bestLeader && rl.bestLeader.dmgLift > 0, 'Top offensive Leader must provide positive damage lift');
+  assert.ok(rl.weaponComparisons.length >= 1 && rl.weaponComparisons[0].meanDmg >= rl.weaponComparisons[rl.weaponComparisons.length - 1].meanDmg, 'Weapon A/B comparisons must be sorted descending by meanDmg');
+
+  // 3. "Pop the Transport" Full-Chain Simulator (Wave 1 -> Deadly Demise + Normal/Emergency Crash + Battle-shock -> Wave 2)
+  const popNormal = ENGINE.simulatePopTheTransport({
+    wave1Attacker: erad110,
+    transport: rhino110,
+    passengers: cargo110,
+    passengerModels: 10,
+    wave2Attacker: hellb110,
+    mode: 'shooting',
+    emergencyDisembark: false,
+    trials: 1200,
+    seed: 1103
+  });
+  const popEmerg = ENGINE.simulatePopTheTransport({
+    wave1Attacker: erad110,
+    transport: rhino110,
+    passengers: cargo110,
+    passengerModels: 10,
+    wave2Attacker: hellb110,
+    mode: 'shooting',
+    emergencyDisembark: true,
+    trials: 1200,
+    seed: 1103
+  });
+  assert.strictEqual(popNormal.passengersBattleShocked, true, 'Disembarked passengers must be Battle-shocked');
+  assert.strictEqual(popNormal.crashFailThreshold, 1, 'Normal disembark fails on 1s');
+  assert.strictEqual(popEmerg.crashFailThreshold, 3, 'Emergency disembark fails on 1-3s');
+  assert.ok(popNormal.popProb > 0.25 && popNormal.popProb <= 1, `Expected strong pop probability, got ${popNormal.popProb}`);
+  assert.ok(popEmerg.crashMeanMwWhenPopped > popNormal.crashMeanMwWhenPopped * 2.1, 'Emergency disembark crash MWs (1-3) must be ~3x normal disembark (1s)');
+  assert.ok(popNormal.wave2MeanSlainWhenPopped > 1, 'Wave #2 Hellblasters must inflict casualties on disembarked passengers');
+  assert.ok(popNormal.fullComboWipeProb <= popNormal.popProb + 1e-9, 'Full combo wipe cannot exceed transport pop probability');
+
+  // 4. Map Multi-Waypoint Pathing, 2" Hull Pivot Penalty & Exact 2D6 Charge Odds
+  const gw1 = TABLETOP_MAP.TERRAIN_LAYOUTS[0];
+  const pathStraight = TABLETOP_MAP.evaluatePathRoute([{ x: 10, y: 22 }, { x: 18, y: 22 }], gw1, { pivotPenalty: false, moveIn: 6 });
+  assert.strictEqual(pathStraight.effectivePathIn, 8, 'Straight 8" path must measure 8.0"');
+  assert.strictEqual(pathStraight.directChargeRoll, 7, '8" distance minus 1" engagement = 7+ charge roll');
+  assert.ok(Math.abs(pathStraight.pCharge - (21 / 36)) < 1e-6, 'Exact 7+ on 2D6 must be 21/36 (58.33%)');
+  const expectedRr = 1 - Math.pow(1 - 21 / 36, 2);
+  assert.ok(Math.abs(pathStraight.pChargeReroll - expectedRr) < 1e-6, '1-CP Re-roll charge odds must match 1-(1-p)^2');
+
+  const pathPivot = TABLETOP_MAP.evaluatePathRoute([{ x: 10, y: 22 }, { x: 14, y: 16 }, { x: 18, y: 22 }], gw1, { pivotPenalty: true, moveIn: 6 });
+  assert.strictEqual(pathPivot.pivotPenaltyIn, 2, 'Hull Pivot must add exact +2"');
+  assert.ok(Math.abs(pathPivot.effectivePathIn - (pathPivot.rawPathIn + 2)) < 0.15, 'Effective path must equal raw polyline + 2" pivot');
+  assert.ok(pathPivot.detourDeltaIn > 2, 'Detour + pivot must exceed straight-line shortcut');
+
+  // 5. Battle Forge HD-2D Army Showcase Poster PNG Payload (1080x1350 + Role Bar + QR)
+  const cap110 = ROSTER.ROSTER_DATASHEETS.find((u) => u.faction === 'Space Marines' && u.name === 'Captain');
+  const testArmy110 = {
+    id: 'bf-v6-test',
+    name: 'v6.0.0 Ultramarines GT',
+    faction: 'Space Marines',
+    battleSize: 'strike',
+    detachmentId: 'sm-gladius-task-force',
+    detachmentIds: ['sm-gladius-task-force'],
+    entries: [
+      { entryId: 'e1', unitId: cap110.id, models: 1, isWarlord: true },
+      { entryId: 'e2', unitId: inter110.id, models: 5 },
+      { entryId: 'e3', unitId: hellb110.id, models: 10 },
+      { entryId: 'e4', unitId: erad110.id, models: 3 }
+    ]
+  };
+  const poster = ARMY_BUILDER.buildArmyPosterPayload(testArmy110, catMap110, CODEX, [], null, {});
+  assert.strictEqual(poster.width, 1080);
+  assert.strictEqual(poster.height, 1350);
+  assert.strictEqual(poster.totalUnits, 4, 'Poster must include all 4 army units');
+  assert.strictEqual(poster.units[0].isWarlord, true, 'Warlord must sort first on Poster');
+  assert.ok(poster.roles.length >= 2, 'Poster must compute role composition breakdown');
+  assert.ok(poster.shareUrl.includes('?v=army&army='), 'Poster must embed scannable share URL for offline QR');
+
+  // 6. Scoreboard VP Momentum Trajectory + SVG Chart + Giant Chess Clock Markup
+  const game110 = SCOREBOARD.createDefaultGameState();
+  game110.round = 3;
+  game110.players[0].painted = true;
+  game110.players[1].painted = true;
+  game110.players[0].rounds = [
+    { primary: 0, secondary: 10 },
+    { primary: 15, secondary: 10 },
+    { primary: 15, secondary: 10 },
+    { primary: 0, secondary: 0 },
+    { primary: 0, secondary: 0 }
+  ];
+  game110.players[1].rounds = [
+    { primary: 0, secondary: 5 },
+    { primary: 10, secondary: 5 },
+    { primary: 5, secondary: 5 },
+    { primary: 0, secondary: 0 },
+    { primary: 0, secondary: 0 }
+  ];
+  const traj = SCOREBOARD.computeVpTrajectory(game110);
+  assert.strictEqual(traj.currentP1, 70, 'P1 R3 cumulative must be 30P + 30S + 10 Painted = 70');
+  assert.strictEqual(traj.currentP2, 40, 'P2 R3 cumulative must be 15P + 15S + 10 Painted = 40');
+  assert.strictEqual(traj.currentLead, 30, 'Lead must be +30 VP');
+  assert.ok(traj.projP1 <= 100 && traj.projP2 <= 100, 'Projected final scores must respect 100 VP cap');
+  const svg110 = SCOREBOARD.renderVpMomentumSvg(traj, { colorblind: true });
+  assert.ok(svg110.includes('<svg') && svg110.includes('#0072B2') && svg110.includes('#D55E00'), 'VP Momentum SVG must support Okabe-Ito Colorblind palette');
+
+  // 7. Saved Matchups Library, UI Hooks & v6.0.0 Version / SW Cache Parity
+  const appSrc110 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  const htmlSrc110 = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  const sbSrc110 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'scoreboard.js'), 'utf8');
+  const abSrc110 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'army-builder.js'), 'utf8');
+  const swSrc110 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+
+  assert.ok(appSrc110.includes("'w40k_11th_saved_matchups_v1'"), 'Saved Matchups key must be included in FULL_BACKUP_KEYS');
+  assert.ok(appSrc110.includes("appVersion: '6.0.0'"), 'Backup appVersion must be 6.0.0');
+  assert.ok(htmlSrc110.includes('id="savedMatchupsDrawer"') && htmlSrc110.includes('data-deck="counters"') && htmlSrc110.includes('data-deck="poptransport"'), 'index.html must mount Bookmarks, Counters & Pop Transport');
+  assert.ok(htmlSrc110.includes('styles.css?v=6.0.0') && htmlSrc110.includes('ui/app.js?v=6.0.0'), 'index.html assets must bump to v6.0.0');
+  assert.ok(sbSrc110.includes('id="btnSbGiantClock"') && sbSrc110.includes('id="sbGiantClockOverlay"'), 'Scoreboard must include Giant Tap-Anywhere Chess Clock overlay');
+  assert.ok(abSrc110.includes('id="btnBfPosterPng"'), 'Battle Forge must include Poster PNG button');
+  const mSw110 = swSrc110.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw110 && Number(mSw110[1]) >= 60000, 'sw.js CACHE_NAME must bump monotonically to v60000+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

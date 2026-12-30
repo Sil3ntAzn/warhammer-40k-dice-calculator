@@ -831,6 +831,105 @@
     });
   }
 
+  // Exact 2D6 success probability (11th Ed Charge Roll)
+  function exact2d6AtLeast(target) {
+    const t = Math.ceil(Number(target) || 2);
+    if (t <= 2) return 1;
+    if (t > 12) return 0;
+    let ways = 0;
+    for (let d1 = 1; d1 <= 6; d1++) {
+      for (let d2 = 1; d2 <= 6; d2++) {
+        if (d1 + d2 >= t) ways++;
+      }
+    }
+    return ways / 36;
+  }
+
+  // v6.0.0 Multi-Waypoint Movement / Charge Pathing + Official 2" Hull Pivot Penalty
+  function evaluatePathRoute(points, terrainLayout, opts) {
+    const pts = Array.isArray(points) ? points.filter((p) => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y))) : [];
+    const o = opts || {};
+    const pivotPenalty = Boolean(o.pivotPenalty);
+    const moveIn = Math.max(0, Number(o.moveIn) || 0);
+    const chargeMod = Number(o.chargeMod) || 0;
+    const engagementIn = o.engagementIn !== undefined ? Math.max(0, Number(o.engagementIn)) : 1;
+    const ruins = (terrainLayout && Array.isArray(terrainLayout.ruins)) ? terrainLayout.ruins : [];
+
+    const segments = [];
+    let rawPathIn = 0;
+    let crossesRuinCount = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const d = Math.hypot(Number(b.x) - Number(a.x), Number(b.y) - Number(a.y));
+      let crossesRuin = false;
+      for (const r of ruins) {
+        if (segmentIntersectsRect(Number(a.x), Number(a.y), Number(b.x), Number(b.y), r)) {
+          crossesRuin = true;
+          break;
+        }
+      }
+      if (crossesRuin) crossesRuinCount++;
+      rawPathIn += d;
+      segments.push({
+        x1: Number(a.x),
+        y1: Number(a.y),
+        x2: Number(b.x),
+        y2: Number(b.y),
+        distIn: Math.round(d * 10) / 10,
+        crossesRuin
+      });
+    }
+
+    const pivotPenaltyIn = (pivotPenalty && pts.length >= 2) ? 2 : 0;
+    const effectivePathIn = rawPathIn + pivotPenaltyIn;
+    const directIn = pts.length >= 2
+      ? Math.hypot(Number(pts[pts.length - 1].x) - Number(pts[0].x), Number(pts[pts.length - 1].y) - Number(pts[0].y))
+      : 0;
+    const detourDeltaIn = Math.max(0, effectivePathIn - directIn);
+
+    // Direct 2D6 Charge (starting at pts[0], ending within Engagement Range of pts[last])
+    const rawChargeDist = Math.max(0, effectivePathIn - engagementIn);
+    const directChargeRoll = pts.length >= 2
+      ? (rawChargeDist <= 0 ? 2 : Math.ceil(rawChargeDist - chargeMod))
+      : null;
+    const pCharge = directChargeRoll !== null ? exact2d6AtLeast(directChargeRoll) : 0;
+    const pChargeReroll = directChargeRoll !== null ? (1 - Math.pow(1 - pCharge, 2)) : 0;
+
+    // Move-then-Charge (using selected unit's Movement M" first, including optional 2" Hull Pivot spent during Move!)
+    const canReachWithMove = pts.length >= 2 && moveIn > 0 && effectivePathIn <= moveIn;
+    const remainingAfterMoveIn = pts.length >= 2 ? Math.max(0, effectivePathIn - moveIn - engagementIn) : 0;
+    const postMoveChargeRoll = (pts.length >= 2 && moveIn > 0)
+      ? (remainingAfterMoveIn <= 0 ? 2 : Math.ceil(remainingAfterMoveIn - chargeMod))
+      : null;
+    const pPostMoveCharge = postMoveChargeRoll !== null ? exact2d6AtLeast(postMoveChargeRoll) : 0;
+    const pPostMoveChargeReroll = postMoveChargeRoll !== null ? (1 - Math.pow(1 - pPostMoveCharge, 2)) : 0;
+
+    const r1 = (n) => Math.round(n * 10) / 10;
+    return {
+      pointCount: pts.length,
+      segments,
+      rawPathIn: r1(rawPathIn),
+      pivotPenalty,
+      pivotPenaltyIn,
+      effectivePathIn: r1(effectivePathIn),
+      directIn: r1(directIn),
+      detourDeltaIn: r1(detourDeltaIn),
+      crossesRuinCount,
+      cleanAroundRuins: pts.length >= 2 && crossesRuinCount === 0,
+      moveIn,
+      chargeMod,
+      directChargeRoll,
+      pCharge,
+      pChargeReroll,
+      canReachWithMove,
+      remainingAfterMoveIn: r1(remainingAfterMoveIn),
+      postMoveChargeRoll,
+      pPostMoveCharge,
+      pPostMoveChargeReroll
+    };
+  }
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
@@ -855,6 +954,10 @@
       this.rulerMode = false;
       this._measuring = false;
       this.ruler = null; // { x1, y1, x2, y2, fromLabel, toLabel }
+      this.pathMode = false;
+      this.pathPoints = []; // [{ x, y, label }]
+      this.pathPivotPenalty = false;
+      this.pathChargeMod = 0;
       this.losMode = Boolean(this.state.showLos);
       this.losFromId = null;
       this.losToId = null;
@@ -1064,6 +1167,46 @@
         }
         if (e.target.closest('#btnMapToggleRuler')) {
           this.rulerMode = !this.rulerMode;
+          if (this.rulerMode) {
+            this.pathMode = false;
+            this.terrainEditMode = false;
+          }
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnMapTogglePath')) {
+          this.pathMode = !this.pathMode;
+          if (this.pathMode) {
+            this.rulerMode = false;
+            this.terrainEditMode = false;
+            if (!this.pathPoints.length) {
+              const sel = this.state.tokens.find((t) => t.id === this.selectedId && !t.inReserves);
+              if (sel) this.pathPoints = [{ x: sel.x, y: sel.y, label: sel.label }];
+            }
+          }
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnMapPathPivot')) {
+          this.pathPivotPenalty = !this.pathPivotPenalty;
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnMapPathSeedSelected')) {
+          const sel = this.state.tokens.find((t) => t.id === this.selectedId && !t.inReserves);
+          if (sel) {
+            this.pathPoints = [{ x: sel.x, y: sel.y, label: sel.label }];
+            this.render();
+          }
+          return;
+        }
+        if (e.target.closest('#btnMapPathUndo')) {
+          if (this.pathPoints.length) this.pathPoints.pop();
+          this.render();
+          return;
+        }
+        if (e.target.closest('#btnMapPathClear')) {
+          this.pathPoints = [];
           this.render();
           return;
         }
@@ -1225,6 +1368,7 @@
           this.terrainEditMode = !this.terrainEditMode;
           if (this.terrainEditMode) {
             this.rulerMode = false;
+            this.pathMode = false;
             const ruins = this._ensureCustomRuins();
             if (this.selectedRuinIdx < 0 || this.selectedRuinIdx >= ruins.length) {
               this.selectedRuinIdx = ruins.length ? 0 : -1;
@@ -1425,6 +1569,9 @@
           if (this.losMode) this._ensureLosPair();
           this.ruler = null;
           this.rulerMode = false;
+          this.pathPoints = [];
+          this.pathMode = false;
+          this.pathPivotPenalty = false;
           this._save();
           this.render();
           this.onToast('↺ Reset 60"×44" deployment tokens & terrain preset.');
@@ -1484,6 +1631,20 @@
         }
         const { rect, pad, scale } = getMetrics();
         const [cx, cy] = eventToCanvas(e, rect);
+        if (this.pathMode && !e.shiftKey) {
+          const hitTk = findTokenAt(cx, cy, pad, scale);
+          const [bx, by] = hitTk ? [hitTk.x, hitTk.y] : this._canvasToBoard(cx, cy, pad, scale);
+          const sx = Math.round(bx * 2) / 2;
+          const sy = Math.round(by * 2) / 2;
+          if (this.pathPoints.length >= 12) {
+            this.onToast('Maximum 12 waypoints per path — tap ✕ Clear to start a new route.');
+            return;
+          }
+          this.pathPoints.push({ x: sx, y: sy, label: hitTk ? hitTk.label : `W${this.pathPoints.length + 1}` });
+          this.draw();
+          this._updatePathBarDOM();
+          return;
+        }
         if (this.terrainEditMode && !this.rulerMode && !e.shiftKey) {
           const rIdx = findRuinAt(cx, cy, pad, scale);
           if (rIdx >= 0) {
@@ -1640,6 +1801,33 @@
       if (r.withinEngagement) flags.push('⚔️ Engagement Range (≤1")');
       else if (r.loneOpSafe) flags.push(`👻 >${r.loneOpThreshold || 12}" (${r.targetLoneOpIn ? `Lone Op ${r.targetLoneOpIn}"` : 'Lone Op'} Protected)`);
       box.innerHTML = `<strong style="color:${r.color};">${esc(r.label)}</strong> · <span>${esc(flags.join(' · '))}</span>`;
+    }
+
+    _updatePathBarDOM() {
+      const bar = this.container && this.container.querySelector('.tmap-path-bar');
+      const selTk = this.state.tokens.find((t) => t.id === this.selectedId) || null;
+      const pathEval = evaluatePathRoute(this.pathPoints || [], this._getActiveTerrain(), {
+        pivotPenalty: this.pathPivotPenalty,
+        moveIn: selTk ? nonNegNum(selTk.moveIn, 6) : 6,
+        chargeMod: this.pathChargeMod || 0
+      });
+      const statsEl = bar && bar.querySelector('.tmap-path-stats');
+      if (statsEl) {
+        statsEl.innerHTML = pathEval && pathEval.pointCount >= 2 ? `
+          <span><strong>${pathEval.effectivePathIn}"</strong> total${pathEval.pivotPenalty ? ` (${pathEval.rawPathIn}" + 2" pivot)` : ''} · Direct: ${pathEval.directIn}"${pathEval.detourDeltaIn > 0.1 ? ` (+${pathEval.detourDeltaIn}" detour)` : ''}</span>
+          <span>${pathEval.cleanAroundRuins ? '✅ Clean Around Ruins' : `🧱 Crosses ${pathEval.crossesRuinCount} Ruin Wall${pathEval.crossesRuinCount > 1 ? 's' : ''} (Breachable Infantry Only)`}</span>
+          <span>🎲 Direct Charge: <strong>${pathEval.directChargeRoll > 12 ? 'Impossible (>12")' : `${pathEval.directChargeRoll}+ (${Math.round(pathEval.pCharge * 100)}% · ${Math.round(pathEval.pChargeReroll * 100)}% RR)`}</strong></span>
+          ${selTk ? `<span>🏃 After ${pathEval.moveIn}" Move: <strong>${pathEval.canReachWithMove ? '✅ Reaches in Move!' : (pathEval.postMoveChargeRoll > 12 ? `Too Far (${pathEval.remainingAfterMoveIn}" left)` : `Needs ${pathEval.postMoveChargeRoll}+ (${Math.round(pathEval.pPostMoveCharge * 100)}% · ${Math.round(pathEval.pPostMoveChargeReroll * 100)}% RR)`)}</strong></span>` : ''}
+        ` : '<span style="color:var(--muted);">Click waypoints on the 60"×44" board (or tokens) to route around ruin walls and calculate exact 2D6 Charge odds.</span>';
+      }
+      const undoBtn = bar && bar.querySelector('#btnMapPathUndo');
+      const clrBtn = bar && bar.querySelector('#btnMapPathClear');
+      if (undoBtn) undoBtn.disabled = !this.pathPoints.length;
+      if (clrBtn) clrBtn.disabled = !this.pathPoints.length;
+      const togBtn = this.container && this.container.querySelector('#btnMapTogglePath');
+      if (togBtn) {
+        togBtn.innerHTML = `<span class="dot"></span> 📐 Path + Charge${this.pathPoints.length >= 2 ? ` (${pathEval.effectivePathIn}")` : ''}`;
+      }
     }
 
     _updateOcBarDOM() {
@@ -2220,6 +2408,91 @@
           ctx.restore();
         }
       }
+
+      // v6.0.0 Multi-Waypoint Pathing Overlay (Around Ruin Walls + 2" Hull Pivot + Live 2D6 Charge Odds)
+      if (this.pathPoints && this.pathPoints.length >= 1) {
+        const selTkForMove = this.state.tokens.find((t) => t.id === this.selectedId && !t.inReserves);
+        const pathEval = evaluatePathRoute(this.pathPoints, terr, {
+          pivotPenalty: this.pathPivotPenalty,
+          moveIn: selTkForMove ? nonNegNum(selTkForMove.moveIn, 6) : 6,
+          chargeMod: this.pathChargeMod || 0
+        });
+        ctx.save();
+        // Faint cyan Breachable straight-line shortcut when routing around corners (3+ points)
+        if (this.pathPoints.length >= 3) {
+          const p0 = this._boardToCanvas(this.pathPoints[0].x, this.pathPoints[0].y, pad, scale);
+          const pN = this._boardToCanvas(this.pathPoints[this.pathPoints.length - 1].x, this.pathPoints[this.pathPoints.length - 1].y, pad, scale);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([4, 5]);
+          ctx.beginPath();
+          ctx.moveTo(p0[0], p0[1]);
+          ctx.lineTo(pN[0], pN[1]);
+          ctx.stroke();
+        }
+        // Waypoint segments
+        for (const seg of pathEval.segments) {
+          const [sx1, sy1] = this._boardToCanvas(seg.x1, seg.y1, pad, scale);
+          const [sx2, sy2] = this._boardToCanvas(seg.x2, seg.y2, pad, scale);
+          ctx.strokeStyle = seg.crossesRuin ? '#fb7185' : '#34d399';
+          ctx.lineWidth = 3;
+          ctx.setLineDash(seg.crossesRuin ? [5, 4] : [8, 4]);
+          ctx.beginPath();
+          ctx.moveTo(sx1, sy1);
+          ctx.lineTo(sx2, sy2);
+          ctx.stroke();
+          // Segment inch label
+          const mx = (sx1 + sx2) / 2;
+          const my = (sy1 + sy2) / 2 - 8;
+          ctx.setLineDash([]);
+          ctx.font = 'bold 10px ui-monospace, SFMono-Regular, monospace';
+          const lbl = `${seg.distIn}"${seg.crossesRuin ? ' 🧱' : ''}`;
+          const tw = ctx.measureText(lbl).width + 10;
+          ctx.fillStyle = 'rgba(7, 10, 18, 0.9)';
+          ctx.fillRect(mx - tw / 2, my - 9, tw, 15);
+          ctx.fillStyle = seg.crossesRuin ? '#fda4af' : '#6ee7b7';
+          ctx.textAlign = 'center';
+          ctx.fillText(lbl, mx, my + 2);
+        }
+        // Waypoint nodes
+        ctx.setLineDash([]);
+        this.pathPoints.forEach((pt, idx) => {
+          const [px, py] = this._boardToCanvas(pt.x, pt.y, pad, scale);
+          ctx.beginPath();
+          ctx.arc(px, py, 6, 0, Math.PI * 2);
+          ctx.fillStyle = idx === 0 ? '#38bdf8' : (idx === this.pathPoints.length - 1 ? '#facc15' : '#34d399');
+          ctx.fill();
+          ctx.strokeStyle = '#070a12';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        });
+        // Total & Charge Odds pill near final waypoint
+        if (this.pathPoints.length >= 2) {
+          const last = this.pathPoints[this.pathPoints.length - 1];
+          const [lx, ly] = this._boardToCanvas(last.x, last.y, pad, scale);
+          const chgTxt = pathEval.directChargeRoll > 12
+            ? 'Out of 12" Charge'
+            : `${pathEval.directChargeRoll}+ Chg (${Math.round(pathEval.pCharge * 100)}% / ${Math.round(pathEval.pChargeReroll * 100)}% RR)`;
+          const pill = `${pathEval.effectivePathIn}"${pathEval.pivotPenalty ? ' (incl. +2" Pivot)' : ''} · ${chgTxt}`;
+          ctx.font = 'bold 11px ui-monospace, SFMono-Regular, monospace';
+          const tw = ctx.measureText(pill).width + 16;
+          const bx = Math.max(ox + 6, Math.min(ox + bw - tw - 6, lx - tw / 2));
+          const by = Math.max(oy + 6, Math.min(oy + bh - 26, ly - 28));
+          ctx.fillStyle = 'rgba(7, 10, 18, 0.94)';
+          ctx.strokeStyle = pathEval.crossesRuinCount ? '#fb7185' : '#34d399';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(bx, by, tw, 22, 6);
+          else ctx.rect(bx, by, tw, 22);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ecfdf5';
+          ctx.textAlign = 'center';
+          ctx.fillText(pill, bx + tw / 2, by + 15);
+        }
+        ctx.restore();
+      }
+
       // Replay HUD Banner Overlay when scrubbing or animating 5-Round Battle Report
       if (this._replayHudLabel) {
         ctx.save();
@@ -2257,6 +2530,13 @@
       const ocEval = evaluateObjectives(this.state.tokens, dep, this.state.stickyObjectives);
       const selTk = this.state.tokens.find((t) => t.id === this.selectedId) || null;
       const losInfo = this.losMode ? this._getActiveLosEvaluation() : null;
+      const pathEval = (this.pathMode || (this.pathPoints && this.pathPoints.length >= 2))
+        ? evaluatePathRoute(this.pathPoints || [], this._getActiveTerrain(), {
+            pivotPenalty: this.pathPivotPenalty,
+            moveIn: selTk ? nonNegNum(selTk.moveIn, 6) : 6,
+            chargeMod: this.pathChargeMod || 0
+          })
+        : null;
 
       this.container.innerHTML = `
         <div class="tmap-shell">
@@ -2285,6 +2565,9 @@
             <button type="button" id="btnMapToggleRuler" class="toggle-chip ${this.rulerMode ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;" title="Drag anywhere on the board (or between two tokens) to measure exact inches &amp; 2D6 charge odds">
               <span class="dot"></span> 📏 Measure Ruler
             </button>
+            <button type="button" id="btnMapTogglePath" class="toggle-chip ${this.pathMode ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;" title="Click waypoints around ruin corners with optional 11th Ed +2&quot; Hull Pivot penalty &amp; live 2D6 Charge odds">
+              <span class="dot"></span> 📐 Path + Charge${this.pathPoints && this.pathPoints.length >= 2 ? ` (${pathEval ? pathEval.effectivePathIn : 0}")` : ''}
+            </button>
             <button type="button" id="btnMapToggleEditTerrain" class="toggle-chip ${this.terrainEditMode ? 'on' : ''}" style="padding:4px 9px;font-size:11.5px;" title="Drag, rotate 90°, flip 180°, add, or customize Obscuring/Low Ruin footprints directly on the board">
               <span class="dot"></span> 🏗️ Edit Ruins${Array.isArray(this.state.customRuins) ? ' *' : ''}
             </button>
@@ -2298,6 +2581,27 @@
             <button type="button" id="btnMapImportArmy" class="btn btn-xs btn-primary">🛡️ Deploy Active Army</button>
             <button type="button" id="btnMapReset" class="btn btn-xs">↺ Reset</button>
           </div>
+          ${this.pathMode ? `
+            <div class="tmap-path-bar">
+              <div class="tmap-edit-btns">
+                <strong style="font-size:11.5px;">📐 Multi-Waypoint Pathing:</strong>
+                <button type="button" id="btnMapPathPivot" class="toggle-chip ${this.pathPivotPenalty ? 'on' : ''}" style="padding:3px 8px;font-size:11px;" title="Official 11th Ed Hull Pivot Penalty (+2&quot; for non-round hull Vehicles / Monsters pivoting around terrain)">
+                  <span class="dot"></span> 🔄 +2" Hull Pivot
+                </button>
+                <button type="button" id="btnMapPathSeedSelected" class="btn btn-xs" ${selTk && !selTk.inReserves ? '' : 'disabled'}>🎯 Start @ Selected</button>
+                <button type="button" id="btnMapPathUndo" class="btn btn-xs" ${this.pathPoints.length ? '' : 'disabled'}>↩ Undo</button>
+                <button type="button" id="btnMapPathClear" class="btn btn-xs" ${this.pathPoints.length ? '' : 'disabled'}>✕ Clear</button>
+              </div>
+              <div class="tmap-path-stats">
+                ${pathEval && pathEval.pointCount >= 2 ? `
+                  <span><strong>${pathEval.effectivePathIn}"</strong> total${pathEval.pivotPenalty ? ` (${pathEval.rawPathIn}" + 2" pivot)` : ''} · Direct: ${pathEval.directIn}"${pathEval.detourDeltaIn > 0.1 ? ` (+${pathEval.detourDeltaIn}" detour)` : ''}</span>
+                  <span>${pathEval.cleanAroundRuins ? '✅ Clean Around Ruins' : `🧱 Crosses ${pathEval.crossesRuinCount} Ruin Wall${pathEval.crossesRuinCount > 1 ? 's' : ''} (Breachable Infantry Only)`}</span>
+                  <span>🎲 Direct Charge: <strong>${pathEval.directChargeRoll > 12 ? 'Impossible (>12")' : `${pathEval.directChargeRoll}+ (${Math.round(pathEval.pCharge * 100)}% · ${Math.round(pathEval.pChargeReroll * 100)}% RR)`}</strong></span>
+                  ${selTk ? `<span>🏃 After ${pathEval.moveIn}" Move: <strong>${pathEval.canReachWithMove ? '✅ Reaches in Move!' : (pathEval.postMoveChargeRoll > 12 ? `Too Far (${pathEval.remainingAfterMoveIn}" left)` : `Needs ${pathEval.postMoveChargeRoll}+ (${Math.round(pathEval.pPostMoveCharge * 100)}% · ${Math.round(pathEval.pPostMoveChargeReroll * 100)}% RR)`)}</strong></span>` : ''}
+                ` : '<span style="color:var(--muted);">Click waypoints on the 60"×44" board (or tokens) to route around ruin walls and calculate exact 2D6 Charge odds.</span>'}
+              </div>
+            </div>
+          ` : ''}
           ${this.state.showDsPockets && dsPockets ? `
             <div class="tmap-ds-bar">
               <div class="tmap-edit-btns">
@@ -2461,6 +2765,7 @@
     getTokenEffectiveOc,
     evaluateObjectives,
     evaluateLineOfSight,
+    evaluatePathRoute,
     rotateRuinPiece,
     flipRuins180,
     TabletopMapController

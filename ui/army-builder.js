@@ -4120,6 +4120,14 @@
           this._openDatasheetCardsPreviewModal(army, catMap);
           return;
         }
+        if (e.target.closest('#btnBfPosterPng')) {
+          if (!army.entries.length) {
+            this.onToast('Add at least one unit to generate an HD-2D Army Showcase Poster PNG.');
+            return;
+          }
+          this._openArmyPosterModal(army, catMap, null);
+          return;
+        }
         if (e.target.closest('#btnBfPrintSheet')) {
           if (!army.entries.length) {
             this.onToast('Add at least one unit to print your Tabletop Cheat Sheet.');
@@ -7257,6 +7265,7 @@
                 <button type="button" id="btnBfBriefing" class="btn btn-sm ${this.briefingOpen ? 'btn-primary' : ''}" title="Generate a Pre-Game Opponent Briefing &amp; Gotcha Card (Fights First, Lone Op, Infiltrators, Scouts, Overwatch &amp; Threat Ranges)">🤝 Briefing</button>
                 <button type="button" id="btnBfCrusadeToggle" class="btn btn-sm ${army.crusadeMode ? 'btn-primary' : ''}" title="Toggle Narrative Crusade Campaign Tracking (XP, Rank, Battle Honours, Battle Scars, Supply Limit &amp; Requisition Points)">📖 Crusade</button>
                 <button type="button" id="btnBfPrintCards" class="btn btn-sm" title="Preview &amp; print cut-out 11th Edition Unit Datasheet Cards (2×2 grid with HD-2D sprites, stats &amp; custom wargear)">🃏 Datasheet Cards</button>
+                <button type="button" id="btnBfPosterPng" class="btn btn-sm" title="Generate a 1080×1350 HD-2D Army Showcase Poster PNG with unit sprites, role breakdown &amp; scannable QR code">🖼️ Poster PNG</button>
                 <button type="button" id="btnBfPrintSheet" class="btn btn-sm" title="Print or Save PDF of a clean 1-page Tabletop Game-Day Army &amp; Stratagem Cheat Sheet">🖨️ Print / PDF</button>
               </div>
 
@@ -7563,6 +7572,115 @@
       } else {
         fallback();
       }
+    }
+
+    _openArmyPosterModal(army, catMap, validation) {
+      if (typeof document === 'undefined') return;
+      const enhList = typeof this.getEnhancementCatalog === 'function' ? this.getEnhancementCatalog() : [];
+      const facMeta = (this.DATA && this.DATA.FACTION_META && this.DATA.FACTION_META[army.faction]) || null;
+      const accentColor = (facMeta && facMeta.color) || '#d4a33b';
+      const shareBase = (typeof window !== 'undefined' && window.location && /^https?:/.test(window.location.href))
+        ? window.location.href.split('?')[0].split('#')[0]
+        : DEFAULT_PUBLIC_SHARE_URL;
+      const payload = buildArmyPosterPayload(army, catMap, this.CODEX, enhList, validation, {
+        accentColor,
+        shareBaseUrl: shareBase,
+        getSpriteUrl: (u) => (this.MODELS && typeof this.MODELS.getSpriteUrl === 'function')
+          ? this.MODELS.getSpriteUrl(u.modelKey, u.customPhotoUrl, u.id)
+          : null
+      });
+
+      let backdrop = document.getElementById('bfPosterPngModal');
+      if (!backdrop) {
+        backdrop = document.createElement('div');
+        backdrop.id = 'bfPosterPngModal';
+        backdrop.className = 'modal-backdrop';
+        backdrop.setAttribute('role', 'dialog');
+        backdrop.setAttribute('aria-modal', 'true');
+        backdrop.innerHTML = `
+          <div class="modal-panel" style="max-width:680px;width:96vw;">
+            <div class="modal-header">
+              <h3>🖼️ HD-2D Army Showcase Poster PNG (1080×1350)</h3>
+              <button type="button" class="btn btn-sm" data-close-poster="1">✕ Close</button>
+            </div>
+            <div class="modal-body" style="text-align:center;">
+              <canvas id="bfPosterPngCanvas" width="1080" height="1350" style="max-height:68vh;width:auto;max-width:100%;height:auto;border-radius:10px;border:1px solid var(--border);box-shadow:0 8px 28px rgba(0,0,0,0.45);"></canvas>
+              <div style="margin-top:8px;font-size:12px;color:var(--muted);">1080×1350 Tournament Roster Card with HD-2D Unit Sprites, Role Bar &amp; Scannable Offline QR — rendered 100% locally.</div>
+            </div>
+            <div class="modal-footer" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;">
+              <button type="button" class="btn btn-sm" id="btnBfPosterCopy">📋 Copy PNG</button>
+              <button type="button" class="btn btn-sm" id="btnBfPosterShare" hidden>📱 Share</button>
+              <button type="button" class="btn btn-sm btn-primary" id="btnBfPosterDownload">📥 Download PNG</button>
+            </div>
+          </div>
+        `;
+        backdrop.addEventListener('click', (ev) => {
+          if (ev.target === backdrop || ev.target.closest('[data-close-poster]')) {
+            backdrop.classList.remove('open');
+          }
+        });
+        document.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Escape' && backdrop.classList.contains('open')) {
+            backdrop.classList.remove('open');
+          }
+        });
+        document.body.appendChild(backdrop);
+      }
+      backdrop.classList.add('open');
+      const canvas = backdrop.querySelector('#bfPosterPngCanvas');
+      const btnDl = backdrop.querySelector('#btnBfPosterDownload');
+      const btnCopy = backdrop.querySelector('#btnBfPosterCopy');
+      const btnShare = backdrop.querySelector('#btnBfPosterShare');
+      if (btnDl) btnDl.disabled = true;
+      if (btnCopy) btnCopy.disabled = true;
+
+      renderArmyPosterCanvas(payload, canvas).then(() => {
+        if (btnDl) btnDl.disabled = false;
+        if (btnCopy) btnCopy.disabled = false;
+        const fileName = `w40k-army-poster-${slugifyFilename(payload.armyName || payload.faction)}.png`;
+        const toBlobAsync = () => new Promise((res) => canvas.toBlob((b) => res(b), 'image/png'));
+        if (btnDl) {
+          btnDl.onclick = () => {
+            const a = document.createElement('a');
+            a.href = canvas.toDataURL('image/png');
+            a.download = fileName;
+            a.click();
+            this.onToast(`📥 Downloaded ${fileName}!`);
+          };
+        }
+        if (btnCopy) {
+          btnCopy.onclick = async () => {
+            try {
+              const blob = await toBlobAsync();
+              if (blob && navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof window.ClipboardItem === 'function') {
+                await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]);
+                this.onToast('📋 Copied HD-2D Army Showcase Poster PNG to clipboard!');
+              } else if (btnDl) {
+                btnDl.click();
+              }
+            } catch {
+              if (btnDl) btnDl.click();
+            }
+          };
+        }
+        if (btnShare) {
+          const canShareFiles = Boolean(navigator.share && navigator.canShare);
+          btnShare.hidden = !canShareFiles;
+          if (canShareFiles) {
+            btnShare.onclick = async () => {
+              try {
+                const blob = await toBlobAsync();
+                const file = new File([blob], fileName, { type: 'image/png' });
+                if (navigator.canShare({ files: [file] })) {
+                  await navigator.share({ title: payload.armyName, text: `${payload.armyName} (${payload.totalPts}/${payload.limit} pts)`, files: [file] });
+                } else if (btnDl) {
+                  btnDl.click();
+                }
+              } catch { /* cancelled */ }
+            };
+          }
+        }
+      });
     }
 
     _getTeamSlotCombatItems(meta) {
@@ -8120,6 +8238,393 @@
     return { charPtsPct, screenCount, diagnostics, swaps: swaps.slice(0, 3) };
   }
 
+  // =========================================================================
+  // v6.0.0 BATTLE FORGE HD-2D ARMY SHOWCASE POSTER PNG (1080×1350)
+  // =========================================================================
+  function buildArmyPosterPayload(army, catMap, CODEX, enhList, validation, opts) {
+    const o = opts || {};
+    const val = validation || validateArmy(army, catMap, CODEX, enhList || []);
+    const dets = getSelectedDetachments(army, CODEX);
+    const enhById = new Map((enhList || []).map((e) => [e.id, e]));
+    const copyIndexMap = buildEntryCopyIndexMap(army, catMap);
+    const entries = (army && Array.isArray(army.entries)) ? army.entries : [];
+
+    const roleBuckets = {
+      character: { label: 'Characters', color: '#f59e0b', count: 0, pts: 0 },
+      battleline: { label: 'Battleline', color: '#38bdf8', count: 0, pts: 0 },
+      vehicle: { label: 'Vehicles / Monsters', color: '#ef4444', count: 0, pts: 0 },
+      transport: { label: 'Transports', color: '#a855f7', count: 0, pts: 0 },
+      other: { label: 'Infantry / Other', color: '#10b981', count: 0, pts: 0 }
+    };
+
+    const units = [];
+    let totalModels = 0;
+    for (const entry of entries) {
+      const u = catMap && typeof catMap.get === 'function' ? catMap.get(entry.unitId) : null;
+      if (!u) continue;
+      const pricing = computeEntryPricingDetails(entry, u, enhById, copyIndexMap, army, CODEX);
+      const effRole = classifyEffectiveUnitRole(u, dets, army);
+      const kws = (u.keywords || []).map((k) => String(k).toUpperCase());
+      let bucketKey = 'other';
+      if (effRole === 'character') bucketKey = 'character';
+      else if (effRole === 'battleline') bucketKey = 'battleline';
+      else if (effRole === 'transport') bucketKey = 'transport';
+      else if (kws.includes('VEHICLE') || kws.includes('MONSTER')) bucketKey = 'vehicle';
+      roleBuckets[bucketKey].count += 1;
+      roleBuckets[bucketKey].pts += pricing.pts;
+
+      const models = Math.max(1, Number(entry.models) || Number(u.models) || 1);
+      totalModels += models;
+      const enhObj = entry.enhancementId ? enhById.get(entry.enhancementId) : null;
+      const attachedTo = entry.attachedToEntryId
+        ? entries.find((x) => x.entryId === entry.attachedToEntryId)
+        : null;
+      const attachedToUnit = attachedTo && catMap.get(attachedTo.unitId);
+      const spriteUrl = typeof o.getSpriteUrl === 'function' ? o.getSpriteUrl(u) : null;
+
+      units.push({
+        entryId: entry.entryId,
+        unitId: u.id,
+        name: u.name,
+        faction: u.faction,
+        models,
+        pts: pricing.pts,
+        role: bucketKey,
+        isWarlord: Boolean(entry.isWarlord),
+        enhancementName: enhObj ? enhObj.name : '',
+        attachedToName: attachedToUnit ? attachedToUnit.name : '',
+        modelKey: u.modelKey || '',
+        spriteUrl: spriteUrl || null
+      });
+    }
+
+    const roleOrder = { character: 0, battleline: 1, vehicle: 2, other: 3, transport: 4 };
+    units.sort((a, b) => (b.isWarlord - a.isWarlord) || (roleOrder[a.role] - roleOrder[b.role]) || (b.pts - a.pts));
+
+    const roleSumPts = Object.values(roleBuckets).reduce((s, b) => s + b.pts, 0);
+    const totalPts = Math.max(0, Number(val.totalPts) || roleSumPts);
+    const roleDenom = Math.max(1, roleSumPts);
+    const roles = Object.entries(roleBuckets)
+      .filter(([, b]) => b.count > 0)
+      .map(([key, b]) => ({
+        key,
+        label: b.label,
+        color: b.color,
+        count: b.count,
+        pts: b.pts,
+        pct: Math.round((b.pts / roleDenom) * 100)
+      }));
+
+    let shareUrl = '';
+    try {
+      const token = encodeArmyForShare(army);
+      const base = o.shareBaseUrl || DEFAULT_PUBLIC_SHARE_URL;
+      shareUrl = `${base}?v=army&army=${encodeURIComponent(token)}`;
+    } catch {
+      shareUrl = o.shareBaseUrl || DEFAULT_PUBLIC_SHARE_URL;
+    }
+
+    return {
+      width: 1080,
+      height: 1350,
+      armyName: (army && army.name) || `${(army && army.faction) || 'Warhammer 40K'} Strike Force`,
+      faction: (army && army.faction) || 'Space Marines',
+      battleSize: (val && val.sizeLabel) || 'Strike Force',
+      totalPts,
+      limit: (val && val.limit) || 2000,
+      dpUsed: (val && val.dpUsed) || 0,
+      dpLimit: (val && val.dpLimit) || 2,
+      valid: Boolean(val && val.valid),
+      totalUnits: units.length,
+      totalModels,
+      detachments: dets.map((d) => ({ id: d.id, name: d.name, dp: getDetachmentDp(d, army.faction) })),
+      roles,
+      units,
+      shareUrl,
+      accentColor: o.accentColor || '#d4a33b',
+      generatedDate: new Date().toISOString().slice(0, 10)
+    };
+  }
+
+  function loadPosterImgSafe(url) {
+    return new Promise((resolve) => {
+      if (!url || typeof Image === 'undefined') return resolve(null);
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      const timer = setTimeout(() => resolve(null), 2400);
+      img.onload = () => { clearTimeout(timer); resolve(img); };
+      img.onerror = () => { clearTimeout(timer); resolve(null); };
+      img.src = url;
+    });
+  }
+
+  async function renderArmyPosterCanvas(payload, canvasEl) {
+    const W = 1080;
+    const H = 1350;
+    const canvas = canvasEl || (typeof document !== 'undefined' ? document.createElement('canvas') : null);
+    if (!canvas) return null;
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return canvas;
+
+    const p = payload || {};
+    const accent = p.accentColor || '#d4a33b';
+    const rRect = (x, y, w, h, r) => {
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+      else ctx.rect(x, y, w, h);
+    };
+    const ellip = (txt, maxW) => {
+      const s = String(txt || '');
+      if (ctx.measureText(s).width <= maxW) return s;
+      let out = s;
+      while (out.length > 3 && ctx.measureText(`${out}…`).width > maxW) out = out.slice(0, -1);
+      return `${out}…`;
+    };
+
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, '#070b14');
+    bgGrad.addColorStop(0.5, '#0d1424');
+    bgGrad.addColorStop(1, '#060911');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    const glow = ctx.createRadialGradient(W * 0.5, 110, 20, W * 0.5, 110, 560);
+    glow.addColorStop(0, `${accent}33`);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, 520);
+
+    ctx.strokeStyle = `${accent}99`;
+    ctx.lineWidth = 3;
+    rRect(20, 20, W - 40, H - 40, 18);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 1;
+    rRect(30, 30, W - 60, H - 60, 12);
+    ctx.stroke();
+
+    ctx.fillStyle = accent;
+    ctx.font = '800 16px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('WARHAMMER 40,000  ·  11TH EDITION  ·  CHAPTER APPROVED 2026–27', 52, 72);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '900 40px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.fillText(ellip(p.armyName || p.faction, 680), 52, 122);
+
+    const detTxt = (p.detachments || []).length
+      ? p.detachments.map((d) => d.name).join(' + ')
+      : 'No Detachment Selected';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '700 20px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.fillText(ellip(`${p.faction}  ·  ${detTxt}  ·  ${p.dpUsed}/${p.dpLimit} DP`, 680), 52, 156);
+
+    rRect(760, 56, 268, 108, 14);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = p.valid ? '#22c55e' : '#f59e0b';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '900 32px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillText(`${(p.totalPts || 0).toLocaleString()} / ${(p.limit || 2000).toLocaleString()}`, 894, 102);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '700 13px system-ui, sans-serif';
+    ctx.fillText(`${String(p.battleSize || 'STRIKE FORCE').toUpperCase()} PTS`, 894, 124);
+    ctx.fillStyle = p.valid ? '#4ade80' : '#fbbf24';
+    ctx.font = '800 14px system-ui, sans-serif';
+    ctx.fillText(p.valid ? '✓ MATCHED PLAY LEGAL' : '⚠ CHECK ROSTER NOTES', 894, 150);
+
+    const barX = 52;
+    const barY = 186;
+    const barW = W - 104;
+    const barH = 18;
+    rRect(barX, barY, barW, barH, 9);
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.85)';
+    ctx.fill();
+
+    let curX = barX;
+    const roles = Array.isArray(p.roles) ? p.roles : [];
+    const totalRolePts = Math.max(1, roles.reduce((s, r) => s + r.pts, 0));
+    ctx.save();
+    rRect(barX, barY, barW, barH, 9);
+    ctx.clip();
+    for (const r of roles) {
+      const segW = (r.pts / totalRolePts) * barW;
+      ctx.fillStyle = r.color;
+      ctx.fillRect(curX, barY, Math.max(4, segW), barH);
+      curX += segW;
+    }
+    ctx.restore();
+
+    let legX = barX;
+    ctx.textAlign = 'left';
+    ctx.font = '700 14px system-ui, sans-serif';
+    for (const r of roles) {
+      ctx.fillStyle = r.color;
+      ctx.fillRect(legX, barY + 26, 12, 12);
+      const txt = `${r.label}: ${r.pts} pts (${r.pct}%)`;
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillText(txt, legX + 18, barY + 37);
+      legX += ctx.measureText(txt).width + 34;
+      if (legX > W - 180) break;
+    }
+
+    const allUnits = Array.isArray(p.units) ? p.units : [];
+    const maxSlots = 16;
+    const hasOverflow = allUnits.length > maxSlots;
+    const visibleUnits = hasOverflow ? allUnits.slice(0, maxSlots - 1) : allUnits.slice(0, maxSlots);
+
+    const imgs = await Promise.all(visibleUnits.map((u) => loadPosterImgSafe(u.spriteUrl)));
+
+    const gridTop = 248;
+    const colGap = 20;
+    const rowGap = 14;
+    const cardW = (W - 104 - colGap) / 2;
+    const cardH = 104;
+
+    visibleUnits.forEach((u, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const cx = 52 + col * (cardW + colGap);
+      const cy = gridTop + row * (cardH + rowGap);
+
+      rRect(cx, cy, cardW, cardH, 12);
+      ctx.fillStyle = u.isWarlord ? 'rgba(212, 163, 59, 0.14)' : 'rgba(15, 23, 42, 0.86)';
+      ctx.fill();
+      ctx.strokeStyle = u.isWarlord ? '#f59e0b' : 'rgba(148, 163, 184, 0.22)';
+      ctx.lineWidth = u.isWarlord ? 2 : 1.2;
+      ctx.stroke();
+
+      const spX = cx + 10;
+      const spY = cy + 10;
+      const spS = 84;
+      rRect(spX, spY, spS, spS, 10);
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.9)';
+      ctx.fill();
+      const img = imgs[idx];
+      if (img) {
+        ctx.save();
+        rRect(spX, spY, spS, spS, 10);
+        ctx.clip();
+        const scale = Math.min(spS / Math.max(1, img.width), spS / Math.max(1, img.height));
+        const dw = img.width * scale;
+        const dh = img.height * scale;
+        ctx.drawImage(img, spX + (spS - dw) / 2, spY + (spS - dh) / 2, dw, dh);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = accent;
+        ctx.font = '900 24px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        const initials = String(u.name || '40K').split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+        ctx.fillText(initials, spX + spS / 2, spY + 52);
+      }
+
+      const tx = spX + spS + 14;
+      const maxTw = cardW - spS - 110;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '800 18px system-ui, sans-serif';
+      ctx.fillText(ellip(`${u.isWarlord ? '👑 ' : ''}${u.name}`, maxTw), tx, cy + 34);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '700 14px system-ui, sans-serif';
+      const subParts = [`${u.models} model${u.models === 1 ? '' : 's'}`];
+      if (u.isWarlord) subParts.push('WARLORD');
+      if (u.attachedToName) subParts.push(`→ ${u.attachedToName}`);
+      ctx.fillText(ellip(subParts.join(' · '), maxTw + 20), tx, cy + 58);
+
+      if (u.enhancementName) {
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = '700 13px system-ui, sans-serif';
+        ctx.fillText(ellip(`✦ ${u.enhancementName}`, maxTw + 20), tx, cy + 82);
+      }
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = accent;
+      ctx.font = '900 20px ui-monospace, SFMono-Regular, monospace';
+      ctx.fillText(`${u.pts}`, cx + cardW - 14, cy + 36);
+      ctx.fillStyle = '#64748b';
+      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.fillText('PTS', cx + cardW - 14, cy + 52);
+    });
+
+    if (hasOverflow) {
+      const rem = allUnits.length - visibleUnits.length;
+      const remPts = allUnits.slice(visibleUnits.length).reduce((s, u) => s + u.pts, 0);
+      const cx = 52 + 1 * (cardW + colGap);
+      const cy = gridTop + 7 * (cardH + rowGap);
+      rRect(cx, cy, cardW, cardH, 12);
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.72)';
+      ctx.fill();
+      ctx.strokeStyle = `${accent}66`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '800 20px system-ui, sans-serif';
+      ctx.fillText(`+ ${rem} More Unit${rem === 1 ? '' : 's'} (${remPts} pts)`, cx + cardW / 2, cy + 48);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 14px system-ui, sans-serif';
+      ctx.fillText('Scan QR Code below to view & import complete roster', cx + cardW / 2, cy + 74);
+    }
+
+    const footY = H - 156;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(52, footY);
+    ctx.lineTo(W - 52, footY);
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '800 20px system-ui, sans-serif';
+    ctx.fillText(`${p.totalUnits || 0} Units  ·  ${p.totalModels || 0} Models  ·  ${p.generatedDate || ''}`, 52, footY + 46);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '600 15px system-ui, sans-serif';
+    ctx.fillText('Generated offline by Warhammer 40K Dice Arena v6.0.0 · Battle Forge', 52, footY + 78);
+    ctx.fillStyle = accent;
+    ctx.font = '700 14px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillText('sil3ntazn.github.io/warhammer-40k-dice-calculator', 52, footY + 106);
+
+    const QR = (typeof window !== 'undefined' && window.W40K_QR) ? window.W40K_QR : null;
+    if (QR && typeof QR.encodeQR === 'function' && p.shareUrl) {
+      const qr = QR.encodeQR(p.shareUrl);
+      if (qr && qr.size && qr.modules) {
+        const boxS = 114;
+        const bx = W - 52 - boxS;
+        const by = footY + 14;
+        rRect(bx, by, boxS, boxS, 10);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        const pad = 7;
+        const cell = (boxS - pad * 2) / qr.size;
+        ctx.fillStyle = '#090d16';
+        for (let r = 0; r < qr.size; r++) {
+          for (let c = 0; c < qr.size; c++) {
+            if (qr.modules[r][c]) {
+              ctx.fillRect(bx + pad + c * cell, by + pad + r * cell, Math.ceil(cell), Math.ceil(cell));
+            }
+          }
+        }
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '800 13px system-ui, sans-serif';
+        ctx.fillText('SCAN TO IMPORT', bx - 14, by + 48);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillText('LIVE 40K ROSTER', bx - 14, by + 68);
+      }
+    }
+
+    return canvas;
+  }
+
   return {
     ArmyBuilderController,
     BATTLE_SIZES,
@@ -8137,6 +8642,8 @@
     solveTeamPairingMatrix,
     formatTeamPairingMarkdown,
     computeSmartListTuningAdvisor,
+    buildArmyPosterPayload,
+    renderArmyPosterCanvas,
     ALLIANCE_ORDER,
     FACTION_ALLIANCE,
     FACTION_ICON_SPRITE,

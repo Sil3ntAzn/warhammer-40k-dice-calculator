@@ -503,6 +503,28 @@
       ],
       metaListId: ''
     },
+    counterOpt: {
+      mode: 'shooting',
+      armyId: '',
+      fallbackFaction: 'Space Marines',
+      sameFactionLeadersOnly: true
+    },
+    popTransport: {
+      mode: 'shooting',
+      wave2Mode: 'shooting',
+      transportId: '',
+      transportFaction: 'ALL',
+      passengerId: '',
+      passengerModels: 5,
+      showAllPassengers: false,
+      emergencyDisembark: false,
+      passengerCover: false,
+      wave2Id: 'sm-hellblasters',
+      wave2Faction: 'ALL',
+      wave2Models: null
+    },
+    savedMatchups: [],
+    bookmarksOpen: false,
     chargeOddsMod: 0,
     chargeOddsReroll: false,
     chargeOdds3d6: false,
@@ -1154,6 +1176,8 @@
     if (state.activeDeck === 'focusfire') renderFocusFirePanel();
     if (state.activeDeck === 'splitfire') renderSplitFirePanel();
     if (state.activeDeck === 'alphastrike') renderAlphaStrikePanel();
+    if (state.activeDeck === 'counters') renderCounterOptimizerPanel();
+    if (state.activeDeck === 'poptransport') renderPopTransportPanel();
     if (state.activeDeck === 'compare') renderBuildComparePanel();
     if (state.activeDeck === 'attrition') renderAttritionPanel();
     if (state.activeDeck === 'roi') renderBuffRoiPanel();
@@ -2753,6 +2777,849 @@
           as.attackers[ai].targetIdx = as.attackers[ai].targetIdx === di ? 'auto' : di;
           renderAlphaStrikePanel();
         }
+      });
+    });
+  }
+
+  // =========================================================================
+  // 3A-4. v6.0.0 BEST COUNTER IN MY ARMY + ELIGIBLE LEADER / WEAPON OPTIMIZER
+  // =========================================================================
+  function getActiveArmyEntriesForCounters() {
+    const armies = (state.armyBuilder && Array.isArray(state.armyBuilder.armies))
+      ? state.armyBuilder.armies.filter((a) => a && Array.isArray(a.entries) && a.entries.length > 0)
+      : [];
+    const catMap = new Map(state.catalog.map((u) => [u.id, u]));
+    const co = state.counterOpt;
+    if (armies.length) {
+      let chosen = armies.find((a) => a.id === co.armyId);
+      if (!chosen) {
+        chosen = armies.find((a) => a.id === (state.armyBuilder && state.armyBuilder.activeArmyId)) || armies[0];
+        co.armyId = chosen.id;
+      }
+      const items = [];
+      for (const entry of chosen.entries) {
+        if (entry.attachedToEntryId) continue;
+        const base = catMap.get(entry.unitId);
+        if (!base) continue;
+        let unit = deepClone(base);
+        const attachedChars = chosen.entries
+          .filter((x) => x.attachedToEntryId === entry.entryId)
+          .map((x) => catMap.get(x.unitId))
+          .filter(Boolean);
+        let totalPts = Number(entry.ptsOverride) || Math.round((Number(base.pts) || 100) * ((Number(entry.models) || base.models || 1) / Math.max(1, Number(base.models) || 1)));
+        if (attachedChars.length && ENGINE.buildAttachedUnit) {
+          const rulesList = attachedChars.map((c) => ENGINE.findLeaderRule ? ENGINE.findLeaderRule(CODEX, c) : null);
+          unit = ENGINE.buildAttachedUnit(unit, attachedChars, rulesList);
+          totalPts += attachedChars.reduce((s, c) => s + (Number(c.pts) || 0), 0);
+        }
+        const ldrTxt = attachedChars.length ? ` + ${attachedChars.map((c) => c.name).join(' + ')}` : '';
+        items.push({
+          id: base.id,
+          entryId: entry.entryId,
+          armyId: chosen.id,
+          label: `${entry.models || base.models}× ${base.name}${ldrTxt}`,
+          unit,
+          models: Math.max(1, Number(entry.models) || Number(base.models) || 1),
+          pts: Math.max(1, totalPts),
+          leaderIds: attachedChars.map((c) => c.id)
+        });
+      }
+      return { source: 'army', armies, selectedArmy: chosen, items };
+    }
+
+    // No saved Battle Forge army yet — benchmark up to 12 representative units from the chosen faction
+    const fac = co.fallbackFaction || (state.attacker && state.attacker.faction) || 'Space Marines';
+    co.fallbackFaction = fac;
+    const facUnits = state.catalog
+      .filter((u) => u && u.faction === fac && !u.isLegends && (u.weapons || []).length > 0)
+      .slice(0, 12);
+    return {
+      source: 'faction',
+      armies: [],
+      selectedArmy: null,
+      items: facUnits.map((u) => ({
+        id: u.id,
+        label: `${u.models}× ${u.name}`,
+        unit: u,
+        models: Math.max(1, Number(u.models) || 1),
+        pts: Math.max(1, Number(u.pts) || 100),
+        leaderIds: []
+      }))
+    };
+  }
+
+  function renderCounterOptimizerPanel() {
+    const root = document.getElementById('counterOptRoot');
+    if (!root || !state.attacker || !state.defender || !ENGINE.rankArmyCounters || !ENGINE.rankLeaderAndLoadoutOptions) return;
+
+    const co = state.counterOpt;
+    const mode = co.mode || 'shooting';
+    syncSideDetachmentAndStratagems('attacker');
+    syncSideDetachmentAndStratagems('defender');
+    const defOpts = { ...(state.options.defender || {}) };
+    const atkOpts = { ...(state.options.attacker || {}) };
+    const combatDistance = state.options.combatDistance != null ? Number(state.options.combatDistance) : undefined;
+
+    const armyCtx = getActiveArmyEntriesForCounters();
+    const counterRes = ENGINE.rankArmyCounters({
+      armyItems: armyCtx.items,
+      defender: state.defender,
+      defenderOptions: defOpts,
+      mode,
+      combatDistance,
+      trials: 800,
+      seed: 60101
+    });
+
+    const ldrRes = ENGINE.rankLeaderAndLoadoutOptions({
+      attacker: state.attacker,
+      attackerOptions: atkOpts,
+      defender: state.defender,
+      defenderOptions: defOpts,
+      codex: CODEX,
+      catalog: state.catalog,
+      mode,
+      combatDistance,
+      trials: 700,
+      seed: 61101
+    });
+
+    const baseFac = (state.attacker && state.attacker.faction) || '';
+    const hasCrossFacLeaders = (ldrRes.leaders || []).some((l) => l.faction && l.faction !== baseFac);
+    const visibleLeaders = (ldrRes.leaders || []).filter((l) => !co.sameFactionLeadersOnly || !hasCrossFacLeaders || l.faction === baseFac);
+
+    const allFactions = [...new Set(state.catalog.map((u) => u.faction))].sort();
+    const sourcePickerHtml = armyCtx.source === 'army'
+      ? `
+        <label class="field-inline">
+          <span>🛡️ Battle Forge Army</span>
+          <select id="selCoArmy">
+            ${armyCtx.armies.map((a) => `<option value="${esc(a.id)}" ${a.id === armyCtx.selectedArmy.id ? 'selected' : ''}>${esc(a.name)} (${a.entries.length} units)</option>`).join('')}
+          </select>
+        </label>`
+      : `
+        <label class="field-inline">
+          <span>Faction Roster (Sample)</span>
+          <select id="selCoFallbackFac">
+            ${allFactions.map((f) => `<option value="${esc(f)}" ${f === co.fallbackFaction ? 'selected' : ''}>${esc(f)}</option>`).join('')}
+          </select>
+        </label>
+        <button type="button" id="btnCoGoArmy" class="btn btn-sm">🛡️ Build My Army</button>`;
+
+    const topC = counterRes.bestCounter;
+    const topW = counterRes.highestWipe;
+    const topE = counterRes.mostEfficient;
+    const tgtSum = counterRes.targetSummary;
+
+    root.innerHTML = `
+      <div class="co-wrap">
+        <div class="co-header">
+          <div>
+            <strong style="font-size:14px;">🏆 Best Counter in My Army &amp; Leader / Weapon Optimizer</strong>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px;">
+              Target: <strong>${esc(state.defender.name)}</strong> (${tgtSum ? `${tgtSum.models} models · ${tgtSum.maxHp}W · ${tgtSum.pts} pts` : ''}) · Live buffs &amp; distance synced.
+            </div>
+          </div>
+          <div class="co-controls">
+            <div class="tab-strip" id="coModeTabs">
+              <button type="button" class="tab-btn ${mode === 'shooting' ? 'active' : ''}" data-co-mode="shooting">🎯 Shooting</button>
+              <button type="button" class="tab-btn ${mode === 'fighting' ? 'active' : ''}" data-co-mode="fighting">🗡️ Fighting</button>
+              <button type="button" class="tab-btn ${mode === 'both' ? 'active' : ''}" data-co-mode="both">⚔️ Both</button>
+            </div>
+            ${sourcePickerHtml}
+          </div>
+        </div>
+
+        <div class="co-kpi-row">
+          <div class="co-kpi-card accent-gold">
+            <div class="co-kpi-lbl">🏆 #1 Best Counter</div>
+            <div class="co-kpi-val">${topC ? esc(topC.label) : '—'}</div>
+            <div class="co-kpi-sub">${topC ? `${topC.meanDmg.toFixed(1)} dmg · ${(topC.wipeProb * 100).toFixed(0)}% wipe · ${topC.verdict}` : 'Add units to Battle Forge'}</div>
+          </div>
+          <div class="co-kpi-card accent-red">
+            <div class="co-kpi-lbl">💀 Highest One-Phase Wipe %</div>
+            <div class="co-kpi-val">${topW ? `${(topW.wipeProb * 100).toFixed(1)}%` : '—'}</div>
+            <div class="co-kpi-sub">${topW ? `${esc(topW.label)} (${topW.meanSlain.toFixed(1)} models slain)` : '—'}</div>
+          </div>
+          <div class="co-kpi-card accent-green">
+            <div class="co-kpi-lbl">⚡ Best Points Efficiency</div>
+            <div class="co-kpi-val">${topE ? `${topE.efficiencyRatio.toFixed(2)}×` : '—'}</div>
+            <div class="co-kpi-sub">${topE ? `${esc(topE.label)} (${topE.ptsDestroyed.toFixed(0)} / ${topE.pts} pts)` : '—'}</div>
+          </div>
+        </div>
+
+        <div class="co-section">
+          <div class="co-section-head">
+            <strong>📋 ${armyCtx.source === 'army' ? `My Army Rankings vs ${esc(state.defender.name)}` : `${esc(co.fallbackFaction)} Sample Rankings vs ${esc(state.defender.name)}`}</strong>
+            <span class="co-note">Click <strong>Load Unit A</strong> to test any unit live with full animations</span>
+          </div>
+          <div class="co-table-wrap">
+            <table class="co-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Unit</th>
+                  <th>Pts</th>
+                  <th>Avg Dmg</th>
+                  <th>Slain</th>
+                  <th>Wipe %</th>
+                  <th>Pts Eff.</th>
+                  <th>Verdict</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${(counterRes.rankings || []).map((r, i) => `
+                  <tr class="${i === 0 ? 'co-row-top' : ''}">
+                    <td><strong>#${i + 1}</strong></td>
+                    <td><strong>${esc(r.label)}</strong></td>
+                    <td class="mono">${r.pts}</td>
+                    <td class="mono">${r.meanDmg.toFixed(1)}</td>
+                    <td class="mono">${r.meanSlain.toFixed(1)}</td>
+                    <td class="mono" style="color:${r.wipeProb >= 0.65 ? 'var(--success)' : (r.wipeProb >= 0.3 ? 'var(--primary)' : 'var(--muted)')};font-weight:800;">${(r.wipeProb * 100).toFixed(0)}%</td>
+                    <td class="mono">${r.efficiencyRatio.toFixed(2)}×</td>
+                    <td><span class="co-verdict-pill">${esc(r.verdict)}</span></td>
+                    <td><button type="button" class="btn btn-sm" data-co-load-idx="${i}">⚔️ Load A</button></td>
+                  </tr>
+                `).join('') || '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:14px;">No units available to rank.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="co-split-grid">
+          <div class="co-section">
+            <div class="co-section-head">
+              <strong>👑 Eligible Leader Ranker for ${esc(ldrRes.baseline ? ldrRes.baseline.name : state.attacker.name)}</strong>
+              ${hasCrossFacLeaders ? `
+                <label class="co-chk-inline">
+                  <input type="checkbox" id="chkCoSameFacLdr" ${co.sameFactionLeadersOnly ? 'checked' : ''} />
+                  <span>Same Faction Only</span>
+                </label>` : ''}
+            </div>
+            <div class="co-base-strip">
+              Unattached Baseline (${ldrRes.baseline ? ldrRes.baseline.pts : 0} pts):
+              <strong>${ldrRes.baseline ? ldrRes.baseline.meanDmg.toFixed(2) : '0.00'} avg dmg</strong> ·
+              <strong>${ldrRes.baseline ? (ldrRes.baseline.wipeProb * 100).toFixed(1) : '0.0'}% wipe</strong>
+            </div>
+            <div class="co-table-wrap">
+              <table class="co-table">
+                <thead>
+                  <tr>
+                    <th>Leader</th>
+                    <th>Pts</th>
+                    <th>Dmg Lift</th>
+                    <th>Wipe %</th>
+                    <th>Lift/100p</th>
+                    <th>Attach</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${visibleLeaders.slice(0, 12).map((l) => {
+                    const isCur = state.attackerLeaderId === l.id || state.attackerSupportId === l.id;
+                    const liftColor = l.dmgLift > 0.25 ? 'var(--success)' : (l.dmgLift < -0.1 ? 'var(--danger)' : 'var(--muted)');
+                    const facTag = l.faction && l.faction !== baseFac ? ` <span class="co-fac-tag">${esc(l.faction)}</span>` : '';
+                    return `
+                      <tr class="${isCur ? 'co-row-top' : ''}">
+                        <td>
+                          <strong>${esc(l.name)}</strong>${facTag}
+                          ${l.role === 'support' ? '<span class="co-fac-tag">✚ Co-Lead</span>' : ''}
+                        </td>
+                        <td class="mono">+${l.leaderPts}</td>
+                        <td class="mono" style="color:${liftColor};font-weight:800;">${l.dmgLift >= 0 ? '+' : ''}${l.dmgLift.toFixed(2)} (${l.dmgLiftPct >= 0 ? '+' : ''}${l.dmgLiftPct.toFixed(0)}%)</td>
+                        <td class="mono">${(l.wipeProb * 100).toFixed(0)}%</td>
+                        <td class="mono">${l.liftPer100Pts >= 0 ? '+' : ''}${l.liftPer100Pts.toFixed(1)}</td>
+                        <td>
+                          <button type="button" class="btn btn-sm ${isCur ? 'btn-primary' : ''}" data-co-attach-id="${esc(l.id)}" data-co-attach-role="${esc(l.role)}">
+                            ${isCur ? '✓ Attached' : '👑 Attach'}
+                          </button>
+                        </td>
+                      </tr>`;
+                  }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:12px;">No eligible Leaders can attach to this unit.</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="co-section">
+            <div class="co-section-head">
+              <strong>🔫 Weapon Profile A/B Comparison (${esc(state.attacker.name)})</strong>
+              <span class="co-note">Solo output per weapon option vs ${esc(state.defender.name)}</span>
+            </div>
+            <div class="co-table-wrap">
+              <table class="co-table">
+                <thead>
+                  <tr>
+                    <th>Weapon</th>
+                    <th>Profile</th>
+                    <th>Avg Dmg</th>
+                    <th>/Model</th>
+                    <th>Wipe %</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${(ldrRes.weaponComparisons || []).map((w) => `
+                    <tr>
+                      <td><strong>${esc(w.name)}</strong> <span class="co-note">(×${w.testedCount})</span></td>
+                      <td class="mono" style="font-size:11px;">${esc(w.profile)}</td>
+                      <td class="mono" style="font-weight:800;">${w.meanDmg.toFixed(2)}</td>
+                      <td class="mono">${w.dmgPerWeapon.toFixed(2)}</td>
+                      <td class="mono">${(w.wipeProb * 100).toFixed(0)}%</td>
+                      <td>
+                        <button type="button" class="btn btn-sm ${w.active ? 'btn-primary' : ''}" data-co-toggle-wpn="${esc(w.id)}">
+                          ${w.active ? '✓ On' : 'Off'}
+                        </button>
+                      </td>
+                    </tr>
+                  `).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:12px;">No weapons in this phase.</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll('[data-co-mode]').forEach((b) => {
+      b.addEventListener('click', () => {
+        co.mode = b.dataset.coMode;
+        renderCounterOptimizerPanel();
+      });
+    });
+    const selArmy = root.querySelector('#selCoArmy');
+    if (selArmy) selArmy.addEventListener('change', (e) => { co.armyId = e.target.value; renderCounterOptimizerPanel(); });
+    const selFac = root.querySelector('#selCoFallbackFac');
+    if (selFac) selFac.addEventListener('change', (e) => { co.fallbackFaction = e.target.value; renderCounterOptimizerPanel(); });
+    const btnGoArmy = root.querySelector('#btnCoGoArmy');
+    if (btnGoArmy) btnGoArmy.addEventListener('click', () => switchAppView('army'));
+    const chkSame = root.querySelector('#chkCoSameFacLdr');
+    if (chkSame) chkSame.addEventListener('change', (e) => { co.sameFactionLeadersOnly = Boolean(e.target.checked); renderCounterOptimizerPanel(); });
+
+    root.querySelectorAll('[data-co-load-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const rankRow = counterRes.rankings[Number(btn.dataset.coLoadIdx)];
+        if (!rankRow) return;
+        const srcItem = armyCtx.items.find((it) => it.id === rankRow.id && it.label === rankRow.label);
+        state.attackerFilter = { faction: 'ALL', query: '' };
+        loadAttacker(rankRow.id, false);
+        setAttackerModelCount(rankRow.models);
+        if (srcItem && srcItem.leaderIds && srcItem.leaderIds.length) {
+          attachAttackerLeader(srcItem.leaderIds[0] || null, srcItem.leaderIds[1] || null);
+        }
+        recomputeAndRender(true);
+        showToast(`⚔️ Loaded ${rankRow.label} into Unit A!`);
+      });
+    });
+
+    root.querySelectorAll('[data-co-attach-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const lid = btn.dataset.coAttachId;
+        const role = btn.dataset.coAttachRole;
+        if (role === 'support') {
+          attachAttackerLeader(undefined, state.attackerSupportId === lid ? null : lid);
+        } else {
+          attachAttackerLeader(state.attackerLeaderId === lid ? null : lid, undefined);
+        }
+        recomputeAndRender(true);
+        showToast(`👑 Updated Leader attachment on ${state.attacker.baseName || state.attacker.name}!`);
+      });
+    });
+
+    root.querySelectorAll('[data-co-toggle-wpn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const wid = btn.dataset.coToggleWpn;
+        const w = (state.attacker.weapons || []).find((x) => x.id === wid);
+        if (w) {
+          w.active = !w.active;
+          if (w.active && (!w.count || w.count < 1)) w.count = 1;
+          recomputeAndRender(true);
+        }
+      });
+    });
+  }
+
+  // =========================================================================
+  // 3A-5. v6.0.0 "POP THE TRANSPORT" SIMULATOR PANEL
+  // =========================================================================
+  function renderPopTransportPanel() {
+    const root = document.getElementById('popTransportRoot');
+    if (!root || !state.attacker || !ENGINE.simulatePopTheTransport) return;
+
+    const pt = state.popTransport;
+    const allTransports = state.catalog.filter((u) =>
+      u && (u.keywords || []).some((k) => String(k).toUpperCase() === 'TRANSPORT')
+    );
+    const defIsTransport = state.defender && (state.defender.keywords || []).some((k) => String(k).toUpperCase() === 'TRANSPORT');
+
+    let transport = allTransports.find((u) => u.id === pt.transportId)
+      || (defIsTransport ? state.defender : null)
+      || allTransports.find((u) => /impulsor|rhino|trukk/i.test(u.name))
+      || allTransports[0];
+    if (!transport) {
+      root.innerHTML = '<div style="padding:14px;color:var(--muted);">No Transport datasheets loaded.</div>';
+      return;
+    }
+    pt.transportId = transport.id;
+
+    const transFactions = [...new Set(allTransports.map((u) => u.faction))].sort();
+    const filteredTransports = pt.transportFaction === 'ALL'
+      ? allTransports
+      : allTransports.filter((u) => u.faction === pt.transportFaction);
+    if (!filteredTransports.some((u) => u.id === transport.id) && filteredTransports.length) {
+      transport = filteredTransports[0];
+      pt.transportId = transport.id;
+    }
+
+    const tProfile = ENGINE.getTransportProfile ? ENGINE.getTransportProfile(CODEX, transport) : { capacity: 12 };
+    const maxCap = Math.max(1, Number(tProfile && tProfile.capacity) || 12);
+    const legalRaw = (!pt.showAllPassengers && ENGINE.getEligiblePassengersForTransport)
+      ? ENGINE.getEligiblePassengersForTransport(CODEX, state.catalog, transport)
+      : [];
+    const spacesById = new Map(legalRaw.map((x) => [x && x.unit && x.unit.id, Math.max(1, Number(x && x.spacesPerModel) || 1)]));
+    const legalPassengers = legalRaw.map((x) => (x && x.unit ? x.unit : x)).filter((u) => u && u.id && u.stats);
+    const fallbackInf = state.catalog.filter((u) =>
+      u && u.stats && u.faction === transport.faction && u.id !== transport.id &&
+      (u.keywords || []).some((k) => String(k).toUpperCase() === 'INFANTRY')
+    );
+    const passChoices = legalPassengers.length ? legalPassengers : (fallbackInf.length ? fallbackInf : state.catalog.filter((u) => u && u.stats && u.id !== transport.id).slice(0, 30));
+
+    let passenger = passChoices.find((u) => u.id === pt.passengerId) || passChoices[0];
+    const spacesPerModel = (passenger && spacesById.get(passenger.id)) || 1;
+    const effectiveMaxModels = Math.max(1, Math.floor(maxCap / spacesPerModel));
+    if (passenger && pt.passengerId !== passenger.id) {
+      pt.passengerId = passenger.id;
+      pt.passengerModels = Math.min(effectiveMaxModels, Math.max(1, Number(passenger.models) || 5));
+    }
+    pt.passengerModels = Math.max(1, Math.min(effectiveMaxModels, Number(pt.passengerModels) || 5));
+
+    // Wave #2 unit
+    const wave2Factions = [...new Set(state.catalog.map((u) => u.faction))].sort();
+    const wave2Pool = pt.wave2Faction === 'ALL' ? state.catalog : state.catalog.filter((u) => u.faction === pt.wave2Faction);
+    let wave2Unit = pt.wave2Id === 'NONE'
+      ? null
+      : (state.catalog.find((u) => u.id === pt.wave2Id) || wave2Pool[0] || null);
+    if (wave2Unit && pt.wave2Models) {
+      const bm = Math.max(1, Number(wave2Unit.models) || 1);
+      const wm = Math.max(1, Math.min(30, Number(pt.wave2Models) || bm));
+      if (wm !== bm) {
+        wave2Unit = {
+          ...wave2Unit,
+          models: wm,
+          weapons: (wave2Unit.weapons || []).map((w) => ({
+            ...w,
+            count: w.isLeaderWeapon ? w.count : ENGINE.scaleWeaponCountForSurvivors(w, bm, wm)
+          }))
+        };
+      }
+    }
+
+    syncSideDetachmentAndStratagems('attacker');
+    syncSideDetachmentAndStratagems('defender');
+    const w1Opts = { ...(state.options.attacker || {}) };
+    const tOpts = transport.id === state.defenderId
+      ? { ...(state.options.defender || {}) }
+      : { inCover: false };
+    const combatDistance = state.options.combatDistance != null ? Number(state.options.combatDistance) : undefined;
+
+    const sim = ENGINE.simulatePopTheTransport({
+      wave1Attacker: state.attacker,
+      wave1Options: w1Opts,
+      transport,
+      transportOptions: tOpts,
+      passengers: passenger,
+      passengerModels: pt.passengerModels,
+      passengerOptions: { inCover: Boolean(pt.passengerCover) },
+      wave2Attacker: wave2Unit,
+      wave2Options: { withinHalfRange: true, charged: pt.wave2Mode !== 'shooting' },
+      mode: pt.mode,
+      wave2Mode: pt.wave2Mode,
+      emergencyDisembark: Boolean(pt.emergencyDisembark),
+      combatDistance,
+      trials: 2500,
+      seed: 62101
+    });
+
+    const popPct = (sim.popProb * 100).toFixed(1);
+    const fullWipePct = (sim.fullComboWipeProb * 100).toFixed(1);
+    const passWipeCondPct = (sim.passengerWipeProbWhenPopped * 100).toFixed(1);
+    const ddTxt = sim.deadlyDemiseExpr
+      ? `Deadly Demise ${sim.deadlyDemiseExpr} (${(sim.deadlyDemiseProb * 100).toFixed(1)}% · ${sim.deadlyDemiseMeanMwWhenPopped.toFixed(2)} avg splash MW on nearby units)`
+      : 'No Deadly Demise';
+
+    root.innerHTML = `
+      <div class="pop-wrap">
+        <div class="co-header">
+          <div>
+            <strong style="font-size:14px;">💥 "Pop the Transport" Full-Chain Simulator</strong>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px;">
+              Simulates 2,500 trials of <strong>Wave #1 → Transport Wreck → Deadly Demise &amp; Crash MWs (Cargo Battle-shocked!) → Wave #2 Volley</strong>.
+            </div>
+          </div>
+          <button type="button" id="btnPopLoadTransportB" class="btn btn-sm">🛡️ Load Transport as Unit B</button>
+        </div>
+
+        <div class="pop-stage-grid">
+          <div class="pop-stage-card">
+            <div class="pop-stage-title">1️⃣ Wave #1 → Target Transport</div>
+            <div class="pop-stage-sub">Wave #1: <strong>${esc(state.attacker.name)}</strong> (Live Unit A buffs active)</div>
+            <div class="pop-fields">
+              <label class="field-inline">
+                <span>Wave #1 Phase</span>
+                <select id="selPopW1Mode">
+                  <option value="shooting" ${pt.mode === 'shooting' ? 'selected' : ''}>🎯 Shooting</option>
+                  <option value="fighting" ${pt.mode === 'fighting' ? 'selected' : ''}>🗡️ Fighting</option>
+                  <option value="both" ${pt.mode === 'both' ? 'selected' : ''}>⚔️ Shoot + Fight</option>
+                </select>
+              </label>
+              <label class="field-inline">
+                <span>Transport Faction</span>
+                <select id="selPopTransFac">
+                  <option value="ALL" ${pt.transportFaction === 'ALL' ? 'selected' : ''}>All Factions (${allTransports.length})</option>
+                  ${transFactions.map((f) => `<option value="${esc(f)}" ${pt.transportFaction === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}
+                </select>
+              </label>
+              <label class="field-inline">
+                <span>Transport (${transport.stats.T}T · ${transport.stats.W}W · ${transport.stats.Sv}+)</span>
+                <select id="selPopTransport">
+                  ${filteredTransports.map((u) => `<option value="${esc(u.id)}" ${u.id === transport.id ? 'selected' : ''}>${esc(u.name)} (${u.pts} pts)</option>`).join('')}
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="pop-stage-card">
+            <div class="pop-stage-title">2️⃣ Embarked Cargo &amp; Crash Roll</div>
+            <div class="pop-stage-sub">Capacity: <strong>${maxCap}</strong> · Disembarking units are <strong>😱 Battle-shocked</strong> (OC 0, No Strats)</div>
+            <div class="pop-fields">
+              <label class="field-inline">
+                <span>Passengers (${legalPassengers.length && !pt.showAllPassengers ? 'Legal Cargo' : 'Faction Infantry'})</span>
+                <select id="selPopPassenger">
+                  ${passChoices.map((u) => `<option value="${esc(u.id)}" ${u.id === passenger.id ? 'selected' : ''}>${esc(u.name)} (${u.stats.T}T ${u.stats.W}W ${u.stats.Sv}+)</option>`).join('')}
+                </select>
+              </label>
+              <div class="pop-inline-row">
+                <label class="field-inline" style="flex:1;">
+                  <span>Models</span>
+                  <input type="number" id="inpPopPassModels" min="1" max="${effectiveMaxModels}" value="${pt.passengerModels}" />
+                </label>
+                <button type="button" id="btnPopEmergency" class="toggle-chip ${pt.emergencyDisembark ? 'bshock-on' : ''}" title="11th Ed Emergency Disembarkation (when surrounded / cannot fit within 3&quot;): models take 1 Mortal Wound on rolls of 1–3 instead of 1!">
+                  <span class="dot"></span> ${pt.emergencyDisembark ? '🚨 Emergency (1–3 Fail)' : 'Normal Crash (1s Fail)'}
+                </button>
+              </div>
+              <div class="pop-inline-row">
+                <button type="button" id="btnPopPassCover" class="toggle-chip ${pt.passengerCover ? 'def-on' : ''}">
+                  <span class="dot"></span> 🧱 Cargo Lands in Cover
+                </button>
+                <label class="co-chk-inline">
+                  <input type="checkbox" id="chkPopAllPass" ${pt.showAllPassengers ? 'checked' : ''} />
+                  <span>All Infantry</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="pop-stage-card">
+            <div class="pop-stage-title">3️⃣ Wave #2 Follow-Up Volley</div>
+            <div class="pop-stage-sub">Fires/Charges into surviving Battle-shocked passengers when Transport pops</div>
+            <div class="pop-fields">
+              <label class="field-inline">
+                <span>Wave #2 Faction</span>
+                <select id="selPopW2Fac">
+                  <option value="ALL" ${pt.wave2Faction === 'ALL' ? 'selected' : ''}>All Factions</option>
+                  ${wave2Factions.map((f) => `<option value="${esc(f)}" ${pt.wave2Faction === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}
+                </select>
+              </label>
+              <label class="field-inline">
+                <span>Wave #2 Unit</span>
+                <select id="selPopW2Unit">
+                  <option value="NONE" ${pt.wave2Id === 'NONE' ? 'selected' : ''}>— None (Pop + Crash Only) —</option>
+                  ${wave2Pool.map((u) => `<option value="${esc(u.id)}" ${u.id === pt.wave2Id ? 'selected' : ''}>${esc(u.name)} (${u.pts} pts)</option>`).join('')}
+                </select>
+              </label>
+              <label class="field-inline">
+                <span>Wave #2 Phase</span>
+                <select id="selPopW2Mode" ${pt.wave2Id === 'NONE' ? 'disabled' : ''}>
+                  <option value="shooting" ${pt.wave2Mode === 'shooting' ? 'selected' : ''}>🎯 Shooting</option>
+                  <option value="fighting" ${pt.wave2Mode === 'fighting' ? 'selected' : ''}>🗡️ Fighting</option>
+                  <option value="both" ${pt.wave2Mode === 'both' ? 'selected' : ''}>⚔️ Shoot + Fight</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="pop-kpi-row">
+          <div class="co-kpi-card accent-gold">
+            <div class="co-kpi-lbl">💥 Transport Pop %</div>
+            <div class="co-kpi-val">${popPct}%</div>
+            <div class="co-kpi-sub">${sim.transportMeanDmg.toFixed(1)} / ${sim.transportMaxHp}W avg dmg</div>
+          </div>
+          <div class="co-kpi-card accent-red">
+            <div class="co-kpi-lbl">🚨 Crash MWs (${pt.emergencyDisembark ? '1–3' : '1s'})</div>
+            <div class="co-kpi-val">${sim.crashMeanMwWhenPopped.toFixed(2)} MW</div>
+            <div class="co-kpi-sub">${sim.crashMeanSlainWhenPopped.toFixed(2)} slain when popped (${sim.crashMeanSlain.toFixed(2)} overall)</div>
+          </div>
+          <div class="co-kpi-card accent-blue">
+            <div class="co-kpi-lbl">🎯 Wave #2 Follow-Up</div>
+            <div class="co-kpi-val">${wave2Unit ? `${sim.wave2MeanSlainWhenPopped.toFixed(1)} slain` : 'Off'}</div>
+            <div class="co-kpi-sub">${wave2Unit ? `${sim.wave2MeanDmgWhenPopped.toFixed(1)} avg dmg when popped` : 'Select a Wave #2 unit'}</div>
+          </div>
+          <div class="co-kpi-card accent-green">
+            <div class="co-kpi-lbl">☠️ Full Transport + Cargo Wipe</div>
+            <div class="co-kpi-val">${fullWipePct}%</div>
+            <div class="co-kpi-sub">${passWipeCondPct}% cargo wipe once popped · ~${sim.totalPtsDestroyed.toFixed(0)} pts killed</div>
+          </div>
+        </div>
+
+        <div class="pop-summary-bar">
+          <span>💣 <strong>${esc(ddTxt)}</strong> (per 11th Ed Core Rules, Deadly Demise resolves before disembarkation — cargo is unaffected by its own transport's explosion).</span>
+          <span>👥 Expected surviving <strong>${esc(sim.passengerName)}</strong>: <strong>${sim.passengerSurvivingModels.toFixed(1)} / ${sim.passengerModels}</strong> (Battle-shocked if popped).</span>
+        </div>
+      </div>
+    `;
+
+    const bind = (sel, ev, fn) => { const el = root.querySelector(sel); if (el) el.addEventListener(ev, fn); };
+    bind('#selPopW1Mode', 'change', (e) => { pt.mode = e.target.value; renderPopTransportPanel(); });
+    bind('#selPopTransFac', 'change', (e) => { pt.transportFaction = e.target.value; renderPopTransportPanel(); });
+    bind('#selPopTransport', 'change', (e) => { pt.transportId = e.target.value; pt.passengerId = ''; renderPopTransportPanel(); });
+    bind('#selPopPassenger', 'change', (e) => {
+      pt.passengerId = e.target.value;
+      const p = state.catalog.find((u) => u.id === pt.passengerId);
+      if (p) pt.passengerModels = Math.min(maxCap, Math.max(1, Number(p.models) || 5));
+      renderPopTransportPanel();
+    });
+    bind('#inpPopPassModels', 'change', (e) => {
+      pt.passengerModels = Math.max(1, Math.min(effectiveMaxModels, parseInt(e.target.value, 10) || 1));
+      renderPopTransportPanel();
+    });
+    bind('#btnPopEmergency', 'click', () => { pt.emergencyDisembark = !pt.emergencyDisembark; renderPopTransportPanel(); });
+    bind('#btnPopPassCover', 'click', () => { pt.passengerCover = !pt.passengerCover; renderPopTransportPanel(); });
+    bind('#chkPopAllPass', 'change', (e) => { pt.showAllPassengers = Boolean(e.target.checked); renderPopTransportPanel(); });
+    bind('#selPopW2Fac', 'change', (e) => { pt.wave2Faction = e.target.value; renderPopTransportPanel(); });
+    bind('#selPopW2Unit', 'change', (e) => { pt.wave2Id = e.target.value; pt.wave2Models = null; renderPopTransportPanel(); });
+    bind('#selPopW2Mode', 'change', (e) => { pt.wave2Mode = e.target.value; renderPopTransportPanel(); });
+    bind('#btnPopLoadTransportB', 'click', () => {
+      state.defenderFilter = { faction: 'ALL', query: '' };
+      loadDefender(transport.id, false);
+      recomputeAndRender(true);
+      showToast(`🛡️ Loaded ${transport.name} into Unit B!`);
+    });
+  }
+
+  // =========================================================================
+  // 3A-6. v6.0.0 SAVED CUSTOM MATCHUP BOOKMARKS LIBRARY
+  // =========================================================================
+  const SAVED_MATCHUPS_KEY = 'w40k_11th_saved_matchups_v1';
+
+  function loadSavedMatchups() {
+    try {
+      const raw = localStorage.getItem(SAVED_MATCHUPS_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveSavedMatchups() {
+    try {
+      localStorage.setItem(SAVED_MATCHUPS_KEY, JSON.stringify(state.savedMatchups || []));
+    } catch { /* ignore quota */ }
+    syncBookmarksBadge();
+  }
+
+  function syncBookmarksBadge() {
+    const badge = document.getElementById('bookmarksCountBadge');
+    if (badge) badge.textContent = String((state.savedMatchups || []).length);
+  }
+
+  function snapshotFullSideOptsForBookmark(o) {
+    return {
+      inCover: Boolean(o.inCover),
+      stealth: Boolean(o.stealth),
+      battleShocked: Boolean(o.battleShocked),
+      fnp: o.fnp || null,
+      armorOfContempt: Boolean(o.armorOfContempt),
+      damageMod: o.damageMod || 'none',
+      saveReroll: o.saveReroll || 'none',
+      toughnessMod: Number(o.toughnessMod) || 0,
+      invOverride: o.invOverride || null,
+      fightOnDeathOn: o.fightOnDeathOn || null,
+      withinHalfRange: Boolean(o.withinHalfRange),
+      movedLe3: Boolean(o.movedLe3),
+      engaged: Boolean(o.engaged),
+      charged: Boolean(o.charged),
+      indirectFire: Boolean(o.indirectFire),
+      indirectSpotted: o.indirectSpotted !== false,
+      lethalMode: o.lethalMode || 'optimal',
+      hitMod: Number(o.hitMod) || 0,
+      woundMod: Number(o.woundMod) || 0,
+      strengthMod: Number(o.strengthMod) || 0,
+      apMod: Number(o.apMod) || 0,
+      hitReroll: o.hitReroll || 'none',
+      woundReroll: o.woundReroll || 'none',
+      critHitOn: Number(o.critHitOn) || 6,
+      critWoundOn: Number(o.critWoundOn) || 6,
+      useGrenades: Boolean(o.useGrenades),
+      useTankShock: Boolean(o.useTankShock),
+      useOverwatch: Boolean(o.useOverwatch),
+      useCommandReroll: Boolean(o.useCommandReroll),
+      regenMode: o.regenMode || 'auto',
+      activeAbilities: { ...(o.activeAbilities || {}) },
+      abilityChoices: { ...(o.abilityChoices || {}) },
+      enhancements: deepClone(o.enhancements || []),
+      enhancementChoices: { ...(o.enhancementChoices || {}) },
+      detachmentId: o.detachmentId || null,
+      detachmentRuleOn: o.detachmentRuleOn !== false,
+      detachmentRuleChoices: { ...(o.detachmentRuleChoices || {}) },
+      activeStratagemIds: [...(o.activeStratagemIds || [])],
+      stratagemChoices: { ...(o.stratagemChoices || {}) }
+    };
+  }
+
+  function captureCurrentMatchupSnapshot(customName) {
+    const aName = state.attacker ? (state.attacker.baseName || state.attacker.name) : 'Unit A';
+    const bName = state.defender ? (state.defender.baseName || state.defender.name) : 'Unit B';
+    const cleanName = String(customName || '').trim() || `${aName} vs ${bName}`;
+    const bm = {
+      id: `bm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: cleanName.slice(0, 80),
+      savedUtc: new Date().toISOString(),
+      mode: state.mode,
+      firstSide: state.options.firstSide || 'A',
+      combatDistance: state.options.combatDistance != null ? Number(state.options.combatDistance) : null,
+      attackerId: state.attackerId,
+      attackerName: aName,
+      attackerModels: state.attacker ? Number(state.attacker.models) || 1 : 1,
+      attackerLeaderId: state.attackerLeaderId || null,
+      attackerSupportId: state.attackerSupportId || null,
+      attackerEmbarked: deepClone(state.attackerEmbarked || []),
+      attackerOpts: snapshotFullSideOptsForBookmark(state.options.attacker),
+      defenderId: state.defenderId,
+      defenderName: bName,
+      defenderModels: Number(state.options.defender.models) || (state.defender ? Number(state.defender.models) || 1 : 1),
+      defenderLeaderId: state.defenderLeaderId || null,
+      defenderSupportId: state.defenderSupportId || null,
+      defenderEmbarked: deepClone(state.defenderEmbarked || []),
+      defenderOpts: snapshotFullSideOptsForBookmark(state.options.defender)
+    };
+    state.savedMatchups = [bm, ...(state.savedMatchups || [])].slice(0, 40);
+    saveSavedMatchups();
+    return bm;
+  }
+
+  function applySavedMatchupBookmark(id) {
+    const bm = (state.savedMatchups || []).find((x) => x.id === id);
+    if (!bm) return false;
+    state.mode = bm.mode || 'duel';
+    state.options.firstSide = bm.firstSide === 'B' ? 'B' : 'A';
+    state.options.combatDistance = bm.combatDistance != null ? Number(bm.combatDistance) : null;
+    if (bm.attackerId && state.catalog.some((u) => u.id === bm.attackerId)) {
+      state.attackerFilter = { faction: 'ALL', query: '' };
+      loadAttacker(bm.attackerId, false);
+      if (bm.attackerModels >= 1) setAttackerModelCount(bm.attackerModels);
+      if (bm.attackerLeaderId || bm.attackerSupportId) {
+        attachAttackerLeader(bm.attackerLeaderId || null, bm.attackerSupportId || null);
+      }
+      state.attackerEmbarked = deepClone(bm.attackerEmbarked || []);
+      if (bm.attackerOpts) Object.assign(state.options.attacker, deepClone(bm.attackerOpts));
+    }
+    if (bm.defenderId && state.catalog.some((u) => u.id === bm.defenderId)) {
+      state.defenderFilter = { faction: 'ALL', query: '' };
+      loadDefender(bm.defenderId, false);
+      if (bm.defenderModels >= 1) state.options.defender.models = bm.defenderModels;
+      if (bm.defenderLeaderId || bm.defenderSupportId) {
+        attachDefenderLeader(bm.defenderLeaderId || null, bm.defenderSupportId || null);
+      }
+      state.defenderEmbarked = deepClone(bm.defenderEmbarked || []);
+      if (bm.defenderOpts) Object.assign(state.options.defender, deepClone(bm.defenderOpts));
+    }
+    recomputeAndRender(true);
+    showToast(`🔖 Loaded bookmark "${bm.name}"!`);
+    return true;
+  }
+
+  function deleteSavedMatchupBookmark(id) {
+    state.savedMatchups = (state.savedMatchups || []).filter((x) => x.id !== id);
+    saveSavedMatchups();
+    renderSavedMatchupsDrawer();
+  }
+
+  function renderSavedMatchupsDrawer() {
+    const drawer = document.getElementById('savedMatchupsDrawer');
+    const toggleBtn = document.getElementById('btnToggleBookmarks');
+    if (!drawer) return;
+    drawer.hidden = !state.bookmarksOpen;
+    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', String(Boolean(state.bookmarksOpen)));
+    if (!state.bookmarksOpen) return;
+
+    const aName = state.attacker ? (state.attacker.baseName || state.attacker.name) : 'Unit A';
+    const bName = state.defender ? (state.defender.baseName || state.defender.name) : 'Unit B';
+    const placeholder = `${aName} vs ${bName}`;
+    const list = state.savedMatchups || [];
+
+    drawer.innerHTML = `
+      <div class="bm-bar-head">
+        <div class="bm-save-row">
+          <strong style="font-size:12.5px;">🔖 Saved Custom Matchups (${list.length}/40)</strong>
+          <input type="text" id="inpBookmarkName" class="bm-input" maxlength="80" placeholder="${esc(placeholder)}" aria-label="Custom matchup bookmark name" />
+          <button type="button" id="btnSaveCurrentMatchup" class="btn btn-primary btn-sm">💾 Save Current</button>
+          <button type="button" id="btnCloseBookmarksDrawer" class="btn btn-sm" aria-label="Close Bookmarks">✕</button>
+        </div>
+      </div>
+      ${list.length ? `
+        <div class="bm-list">
+          ${list.map((bm) => `
+            <div class="bm-card">
+              <div class="bm-card-main">
+                <div class="bm-card-title">${esc(bm.name)}</div>
+                <div class="bm-card-meta">
+                  <span>${esc(bm.attackerModels)}× ${esc(bm.attackerName || bm.attackerId)}</span>
+                  <span>vs</span>
+                  <span>${esc(bm.defenderModels)}× ${esc(bm.defenderName || bm.defenderId)}</span>
+                  <span class="bm-mode-pill">${esc(bm.mode)}</span>
+                  ${bm.attackerLeaderId || bm.defenderLeaderId ? '<span class="bm-mode-pill">👑 Led</span>' : ''}
+                  ${bm.combatDistance ? `<span class="bm-mode-pill">${bm.combatDistance}"</span>` : ''}
+                </div>
+              </div>
+              <div class="bm-card-actions">
+                <button type="button" class="btn btn-primary btn-sm" data-bm-load="${esc(bm.id)}">▶ Load</button>
+                <button type="button" class="btn btn-sm" data-bm-del="${esc(bm.id)}" title="Delete bookmark" aria-label="Delete ${esc(bm.name)}">🗑️</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>`
+      : '<div class="bm-empty">No saved matchups yet. Configure Unit A, Unit B, Leaders, Detachments &amp; Stratagems, then click <strong>💾 Save Current</strong> to bookmark for instant 1-tap recall (included in Profile Backups).</div>'}
+    `;
+
+    const btnSave = drawer.querySelector('#btnSaveCurrentMatchup');
+    const inp = drawer.querySelector('#inpBookmarkName');
+    if (btnSave) {
+      btnSave.addEventListener('click', () => {
+        const bm = captureCurrentMatchupSnapshot(inp ? inp.value : '');
+        renderSavedMatchupsDrawer();
+        showToast(`🔖 Saved "${bm.name}" to Bookmarks!`);
+      });
+    }
+    const btnClose = drawer.querySelector('#btnCloseBookmarksDrawer');
+    if (btnClose) {
+      btnClose.addEventListener('click', () => {
+        state.bookmarksOpen = false;
+        renderSavedMatchupsDrawer();
+      });
+    }
+    drawer.querySelectorAll('[data-bm-load]').forEach((b) => {
+      b.addEventListener('click', () => {
+        applySavedMatchupBookmark(b.dataset.bmLoad);
+        state.bookmarksOpen = false;
+        renderSavedMatchupsDrawer();
+      });
+    });
+    drawer.querySelectorAll('[data-bm-del]').forEach((b) => {
+      b.addEventListener('click', () => {
+        deleteSavedMatchupBookmark(b.dataset.bmDel);
+        showToast('🗑️ Deleted saved matchup bookmark.');
       });
     });
   }
@@ -8907,6 +9774,7 @@
     'w40k_11th_scoreboard_v2',
     'w40k_11th_tabletop_map_v1',
     'w40k_11th_custom_photos_v1',
+    'w40k_11th_saved_matchups_v1',
     'w40k_11th_datasheets_v1',
     'w40k_11th_custom_enhancements_v1',
     'w40k_11th_errata_overrides_v1',
@@ -8923,7 +9791,8 @@
   function formatBackupSummary(sum) {
     const s = sum || {};
     const p = (n, sing, plur) => `${n} ${n === 1 ? sing : plur}`;
-    return `${p(s.armies || 0, 'Army', 'Armies')} · ${p(s.matches || 0, 'Match', 'Matches')} · ${p(s.tournaments || 0, 'Event', 'Events')} · ${p(s.customPhotos || 0, 'Photo', 'Photos')}`;
+    const bmPart = s.bookmarks ? ` · ${p(s.bookmarks, 'Bookmark', 'Bookmarks')}` : '';
+    return `${p(s.armies || 0, 'Army', 'Armies')} · ${p(s.matches || 0, 'Match', 'Matches')} · ${p(s.tournaments || 0, 'Event', 'Events')} · ${p(s.customPhotos || 0, 'Photo', 'Photos')}${bmPart}`;
   }
 
   function exportFullProfileBackup() {
@@ -8943,15 +9812,17 @@
     const histArr = (() => { try { return JSON.parse(stores.w40k_11th_match_history_v1 || '[]'); } catch { return []; } })();
     const tourArr = (() => { try { return JSON.parse(stores.w40k_11th_tournaments_v1 || '[]'); } catch { return []; } })();
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
+    const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.10.7',
+      appVersion: '6.0.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
         matches: Array.isArray(histArr) ? histArr.length : 0,
         tournaments: Array.isArray(tourArr) ? tourArr.length : 0,
-        customPhotos: photosObj && typeof photosObj === 'object' ? Object.keys(photosObj).length : 0
+        customPhotos: photosObj && typeof photosObj === 'object' ? Object.keys(photosObj).length : 0,
+        bookmarks: Array.isArray(bmArr) ? bmArr.length : 0
       },
       stores
     };
@@ -9031,6 +9902,9 @@
     }
     loadAndApplySavedRuleOverrides();
     syncRulesOverrideButtonBadge();
+    state.savedMatchups = loadSavedMatchups();
+    syncBookmarksBadge();
+    if (state.bookmarksOpen) renderSavedMatchupsDrawer();
     renderAttackerPanel();
     renderDefenderPanel();
     recomputeAndRender(false);
@@ -10598,6 +11472,8 @@
         if (state.activeDeck === 'focusfire') renderFocusFirePanel();
         if (state.activeDeck === 'splitfire') renderSplitFirePanel();
         if (state.activeDeck === 'alphastrike') renderAlphaStrikePanel();
+        if (state.activeDeck === 'counters') renderCounterOptimizerPanel();
+        if (state.activeDeck === 'poptransport') renderPopTransportPanel();
         if (state.activeDeck === 'compare') renderBuildComparePanel();
         if (state.activeDeck === 'attrition') renderAttritionPanel();
         if (state.activeDeck === 'roi') renderBuffRoiPanel();
@@ -10750,6 +11626,15 @@
       swapArenaSides();
       showToast(`⇄ Swapped: ${state.attacker.name} now attacking ${state.defender.name}`);
     });
+
+    // Saved Custom Matchups Bookmarks Toggle (v6.0.0)
+    const btnToggleBm = document.getElementById('btnToggleBookmarks');
+    if (btnToggleBm) {
+      btnToggleBm.addEventListener('click', () => {
+        state.bookmarksOpen = !state.bookmarksOpen;
+        renderSavedMatchupsDrawer();
+      });
+    }
 
     // Squad view toggle
     document.querySelectorAll('#squadViewToggle .tab-btn').forEach((btn) => {
@@ -11549,6 +12434,8 @@
 
   initPwaAndMobileSupport();
   syncRulesOverrideButtonBadge();
+  state.savedMatchups = loadSavedMatchups();
+  syncBookmarksBadge();
   if (state.armyBuilder) {
     renderAttackerPanel();
     renderDefenderPanel();
@@ -11559,7 +12446,10 @@
     applyIncomingShareUrl,
     openQrShareModal,
     exportFullProfileBackup,
-    restoreFullProfileBackup
+    restoreFullProfileBackup,
+    captureCurrentMatchupSnapshot,
+    applySavedMatchupBookmark,
+    getSavedMatchups: () => state.savedMatchups || []
   };
   window.W40K_APP_TOUR = {
     start: startNewcomerTour,
