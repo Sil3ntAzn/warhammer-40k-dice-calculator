@@ -6480,4 +6480,16 @@ test('76. v5.6.5 Complete Okabe-Ito Colorblind-Safe Dice Parity (Arena Console +
   assert.ok(frSrc.includes("'[SUSTAINED HITS: Off]'") && !frSrc.includes('any red failed die'), 'Fast-Roller must show clean [SUSTAINED HITS: Off] label and color-neutral failed-die hint');
 });
 
+test('77. v5.6.6 Hands-Free Voice Scoreboard Natural-Phrase & Targeted-CP Fixes', () => {
+  // Natural tabletop phrases without "plus"/"score" must work cleanly
+  assert.deepEqual(SCOREBOARD.parseVoiceCommand('player 1 primary 10'), { action: 'vp', kind: 'primary', playerIdx: 0, delta: 10 });
+  assert.deepEqual(SCOREBOARD.parseVoiceCommand('p2 secondary 5'), { action: 'vp', kind: 'secondary', playerIdx: 1, delta: 5 });
+  assert.deepEqual(SCOREBOARD.parseVoiceCommand('primary five'), { action: 'vp', kind: 'primary', playerIdx: null, delta: 5 });
+  // Player-targeted "gain cp" must credit ONLY that player, NOT trigger gain_both_cp!
+  assert.deepEqual(SCOREBOARD.parseVoiceCommand('player 2 gain cp'), { action: 'cp', playerIdx: 1, delta: 1 });
+  assert.deepEqual(SCOREBOARD.parseVoiceCommand('player 1 gain 2 cp'), { action: 'cp', playerIdx: 0, delta: 2 });
+  // Untargeted "gain cp" still gives both players +1 CP in Command Phase
+  assert.deepEqual(SCOREBOARD.parseVoiceCommand('gain cp'), { action: 'gain_both_cp' });
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

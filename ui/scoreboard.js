@@ -1716,27 +1716,26 @@
     if (/\b(pause\s+clock|stop\s+clock|halt\s+clock)\b/.test(norm)) return { action: 'clock', running: false };
     if (/\b(switch\s+player|swap\s+player|switch\s+turn|pass\s+turn|end\s+turn)\b/.test(norm)) return { action: 'switch_player' };
     if (/\b(undo|undo\s+last)\b/.test(norm)) return { action: 'undo' };
-    if (/\b(gain\s+cp|plus\s+1\s+cp\s+both|both\s+cp|command\s+phase\s+cp)\b/.test(norm)) return { action: 'gain_both_cp' };
-    if (/\bdraw\s+(?:secondar\w*|tactical\w*|cards?)\b/.test(norm)) {
-      const pi = /\b(?:player\s*2|p2)\b/.test(norm) ? 1 : (/\b(?:player\s*1|p1)\b/.test(norm) ? 0 : null);
-      return { action: 'draw_sec', playerIdx: pi };
-    }
-
-    // Player-targeted VP or CP adjustment: "player 1 plus 5 primary", "p2 spend 1 cp", "add 4 secondary"
     const mPlayer = norm.match(/\b(?:player\s*([12])|p([12]))\b/);
     const playerIdx = mPlayer ? (parseInt(mPlayer[1] || mPlayer[2], 10) - 1) : null;
+    if (playerIdx === null && /\b(gain\s+cp|plus\s+1\s+cp\s+both|both\s+cp|command\s+phase\s+cp)\b/.test(norm)) return { action: 'gain_both_cp' };
+    if (/\bdraw\s+(?:secondar\w*|tactical\w*|cards?)\b/.test(norm)) {
+      return { action: 'draw_sec', playerIdx };
+    }
+
+    // Player-targeted VP or CP adjustment: "player 1 plus 5 primary", "player 1 primary 10", "p2 spend 1 cp", "player 2 gain cp"
     const isMinus = /\b(minus|subtract|spend|use|lose|remove)\b|-/.test(norm);
     const isPlus = /\b(plus|add|score|gain)\b|\+/.test(norm);
     const mAmt = norm.replace(/\b(?:player\s*[12]|p[12])\b/g, '').match(/\b(\d{1,2})\b/);
     const amt = mAmt ? Math.max(1, Math.min(15, parseInt(mAmt[1], 10))) : 1;
 
-    if (/\b(cp|command\s+points?)\b/.test(norm) && (isMinus || isPlus)) {
+    if (/\b(cp|command\s+points?)\b/.test(norm) && (isMinus || isPlus || mAmt)) {
       return { action: 'cp', playerIdx, delta: isMinus ? -amt : amt };
     }
-    if (/\b(primary|primaries)\b/.test(norm) && (isMinus || isPlus)) {
+    if (/\b(primary|primaries)\b/.test(norm) && (isMinus || isPlus || mAmt)) {
       return { action: 'vp', kind: 'primary', playerIdx, delta: isMinus ? -amt : amt };
     }
-    if (/\b(secondary|secondaries)\b/.test(norm) && (isMinus || isPlus)) {
+    if (/\b(secondary|secondaries)\b/.test(norm) && (isMinus || isPlus || mAmt)) {
       return { action: 'vp', kind: 'secondary', playerIdx, delta: isMinus ? -amt : amt };
     }
     return null;
