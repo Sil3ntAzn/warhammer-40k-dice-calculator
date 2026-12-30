@@ -8630,7 +8630,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.6.1',
+      appVersion: '5.6.2',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -8661,16 +8661,10 @@
       const savedTheme = localStorage.getItem(THEME_KEY);
       if (savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'oled') {
         document.documentElement.setAttribute('data-theme', savedTheme);
-        const themeBtn = document.getElementById('btnThemeToggle');
-        if (themeBtn) themeBtn.textContent = savedTheme === 'light' ? '🌙' : (savedTheme === 'oled' ? '☀️' : '🔋');
-        const metaTheme = document.getElementById('metaThemeColor');
-        if (metaTheme) metaTheme.setAttribute('content', savedTheme === 'light' ? '#f3ede0' : (savedTheme === 'oled' ? '#000000' : '#080b12'));
-        window.dispatchEvent(new Event('themechange'));
       }
       const savedCb = localStorage.getItem(CB_MODE_KEY) === '1';
       document.documentElement.dataset.cb = savedCb ? '1' : '0';
-      const cbBtn = document.getElementById('btnColorblindToggle');
-      if (cbBtn) { cbBtn.classList.toggle('cb-on', savedCb); cbBtn.setAttribute('aria-pressed', String(savedCb)); }
+      window.dispatchEvent(new Event('themechange'));
       const savedBiome = localStorage.getItem('w40k_11th_arena_biome_v1');
       if (savedBiome && state.arena && typeof state.arena.setBiome === 'function') {
         state.arena.setBiome(savedBiome);
@@ -8696,6 +8690,9 @@
     if (state.armyBuilder) {
       state.armyBuilder.armies = state.armyBuilder._loadArmies();
       state.armyBuilder.activeArmyId = state.armyBuilder.armies[0] ? state.armyBuilder.armies[0].id : null;
+      if (typeof state.armyBuilder._loadTeamPairing === 'function') {
+        state.armyBuilder.teamPairState = state.armyBuilder._loadTeamPairing();
+      }
       state.armyBuilder.render();
     }
     if (state.scoreboard) {
@@ -8732,7 +8729,7 @@
   // =========================================================================
   // OFFLINE TOURNAMENT PACK — PWA SPRITE PRE-CACHER (v5.3.0)
   // =========================================================================
-  const OFFLINE_SPRITE_CACHE = 'w40k-arena-sprites-v340';
+  const OFFLINE_SPRITE_CACHE = 'w40k-arena-sprites-v350';
   let offlinePackAbort = false;
   let offlinePackRunning = false;
   let lastOfflineCacheStats = null;
@@ -9153,28 +9150,64 @@
 
   function encodeHomebrewUnitToken(unit) {
     if (!unit || !unit.name) return '';
-    const compact = {
-      v: 1,
-      id: String(unit.id || `hb-${Date.now().toString(36)}`).slice(0, 48),
-      n: String(unit.name).slice(0, 64),
-      f: String(unit.faction || 'Space Marines').slice(0, 40),
-      p: Math.max(0, Math.round(Number(unit.pts) || 100)),
-      m: Math.max(1, Math.min(30, Math.round(Number(unit.models) || 1))),
-      mk: String(unit.modelKey || 'space-marine'),
-      st: unit.stats || { M: '6"', T: 4, Sv: 3, Inv: null, W: 2, Ld: '6+', OC: 1 },
-      kw: (unit.keywords || []).slice(0, 12),
-      ca: Array.isArray(unit.coreAbilities) ? unit.coreAbilities.slice(0, 8) : [],
-      w: (unit.weapons || []).slice(0, 8).map((w) => ({
-        id: w.id, name: w.name, phase: w.phase, range: w.range, A: w.A, skill: w.skill, S: w.S, AP: w.AP, D: w.D,
-        abilities: w.abilities || [], active: w.active !== false, perModel: w.perModel !== false, count: w.count || 1
-      })),
-      ab: (unit.abilities || []).slice(0, 6).map((a) => ({ name: a.name, description: String(a.description || '').slice(0, 200) }))
+    const encAb = (ab) => {
+      if (!ab) return '';
+      if (typeof ab === 'string') return ab;
+      let s = String(ab.id || '');
+      if (ab.keyword) s += `:${ab.keyword}`;
+      if (ab.value !== undefined && ab.value !== null && ab.value !== '') s += `=${ab.value}`;
+      if (ab.condition) s += `@${ab.condition}`;
+      return s;
     };
-    const json = JSON.stringify(compact);
-    const bytes = new TextEncoder().encode(json);
-    let bin = '';
-    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const buildPayload = (descCap, maxWeps, maxAbs, maxKw) => {
+      const weps = (unit.weapons || []).filter((w) => w && w.name);
+      const picked = weps.length > maxWeps
+        ? [...weps.filter((w) => w.active !== false), ...weps.filter((w) => w.active === false)].slice(0, maxWeps)
+        : weps;
+      const st = unit.stats || {};
+      const compact = {
+        v: 2,
+        id: String(unit.id || `hb-${Date.now().toString(36)}`).slice(0, 32),
+        n: String(unit.name).slice(0, 56),
+        f: String(unit.faction || 'Space Marines').slice(0, 32),
+        p: Math.max(0, Math.round(Number(unit.pts) || 100)),
+        m: Math.max(1, Math.min(30, Math.round(Number(unit.models) || 1))),
+        mk: String(unit.modelKey || 'space-marine').slice(0, 36),
+        st: [st.M || '6"', Number(st.T) || 4, Number(st.Sv) || 3, st.Inv != null && st.Inv !== '' ? Number(st.Inv) : 0, Number(st.W) || 2, st.Ld || '6+', Number(st.OC) || 1],
+        w: picked.map((w) => {
+          const abs = Array.isArray(w.abilities) ? w.abilities.map(encAb).filter(Boolean) : [];
+          const row = [
+            String(w.name).slice(0, 34),
+            w.phase === 'fighting' ? 'f' : 's',
+            w.phase === 'fighting' ? 'M' : String(w.range || '24"').replace(/"$/, ''),
+            w.A, w.skill, w.S, w.AP, w.D
+          ];
+          const flags = (w.active === false ? 1 : 0) | (w.perModel === false ? 2 : 0);
+          const cnt = Number(w.count) > 1 ? Number(w.count) : 0;
+          if (abs.length || flags || cnt) row.push(abs);
+          if (flags || cnt) row.push(flags);
+          if (cnt) row.push(cnt);
+          return row;
+        })
+      };
+      if (maxKw > 0 && Array.isArray(unit.keywords) && unit.keywords.length) compact.kw = unit.keywords.slice(0, maxKw);
+      if (Array.isArray(unit.coreAbilities) && unit.coreAbilities.length) compact.ca = unit.coreAbilities.slice(0, 6);
+      if (maxAbs > 0 && Array.isArray(unit.abilities) && unit.abilities.length) {
+        compact.ab = unit.abilities.slice(0, maxAbs).map((a) => (
+          descCap > 0 ? [String(a.name || '').slice(0, 32), String(a.description || '').slice(0, descCap)] : [String(a.name || '').slice(0, 32)]
+        ));
+      }
+      const bytes = new TextEncoder().encode(JSON.stringify(compact));
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    };
+    // Target <= 760-char token so full URL (~820 bytes) scans cleanly via Offline ISO QR Code!
+    let tok = buildPayload(90, 7, 4, 8);
+    if (tok.length > 760) tok = buildPayload(0, 6, 3, 6);
+    if (tok.length > 760) tok = buildPayload(0, 5, 2, 4);
+    if (tok.length > 760) tok = buildPayload(0, 4, 0, 3);
+    return tok;
   }
 
   function decodeHomebrewUnitToken(token) {
@@ -9187,12 +9220,67 @@
     const obj = JSON.parse(new TextDecoder().decode(bytes));
     if (!obj || !obj.n) return null;
     const id = String(obj.id || `hb-${Date.now().toString(36)}`);
-    const rawSt = (obj.st && typeof obj.st === 'object') ? obj.st : {};
     const clampNum = (v, lo, hi, fb) => {
       const n = Number(v);
       return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fb;
     };
-    const invRaw = rawSt.Inv != null && rawSt.Inv !== '' ? clampNum(rawSt.Inv, 2, 6, null) : null;
+    const decAb = (ab) => {
+      if (ab && typeof ab === 'object') return ab;
+      const raw = String(ab || '').trim();
+      if (!raw) return null;
+      const [mainAndVal, cond] = raw.split('@');
+      const [idAndKw, valPart] = mainAndVal.split('=');
+      const [abId, kw] = idAndKw.split(':');
+      const out = { id: abId };
+      if (kw) out.keyword = kw;
+      if (valPart !== undefined && valPart !== '') out.value = /^\d+$/.test(valPart) ? Number(valPart) : valPart;
+      if (cond) out.condition = cond;
+      return out;
+    };
+    const stArr = Array.isArray(obj.st) ? obj.st : null;
+    const rawSt = stArr
+      ? { M: stArr[0], T: stArr[1], Sv: stArr[2], Inv: stArr[3] || null, W: stArr[4], Ld: stArr[5], OC: stArr[6] }
+      : ((obj.st && typeof obj.st === 'object') ? obj.st : {});
+    const invRaw = rawSt.Inv != null && rawSt.Inv !== '' && Number(rawSt.Inv) > 0 ? clampNum(rawSt.Inv, 2, 6, null) : null;
+    const rawWeps = Array.isArray(obj.w) ? obj.w : [];
+    const weapons = rawWeps.map((w, wi) => {
+      if (Array.isArray(w)) {
+        const phase = w[1] === 'f' ? 'fighting' : 'shooting';
+        const rng = phase === 'fighting' ? 'Melee' : (String(w[2] || '24').endsWith('"') ? String(w[2]) : `${w[2]}"`);
+        const flags = Number(w[9]) || 0;
+        const cnt = Number(w[10]) || 1;
+        return {
+          id: `hb-w-${wi + 1}`,
+          name: String(w[0] || `Weapon ${wi + 1}`),
+          phase,
+          range: rng,
+          A: w[3] != null ? w[3] : 1,
+          skill: w[4] != null ? w[4] : 3,
+          S: w[5] != null ? w[5] : 4,
+          AP: w[6] != null ? w[6] : 0,
+          D: w[7] != null ? w[7] : 1,
+          abilities: Array.isArray(w[8]) ? w[8].map(decAb).filter(Boolean) : [],
+          active: (flags & 1) === 0,
+          perModel: (flags & 2) === 0,
+          count: cnt
+        };
+      }
+      if (!w || !w.name) return null;
+      return {
+        id: w.id || `hb-w-${wi + 1}`,
+        name: w.name, phase: w.phase || 'shooting', range: w.range || '24"',
+        A: w.A != null ? w.A : 1, skill: w.skill != null ? w.skill : 3,
+        S: w.S != null ? w.S : 4, AP: w.AP != null ? w.AP : 0, D: w.D != null ? w.D : 1,
+        abilities: Array.isArray(w.abilities) ? w.abilities.map(decAb).filter(Boolean) : [],
+        active: w.active !== false,
+        perModel: w.perModel !== false,
+        count: Number(w.count) || 1
+      };
+    }).filter(Boolean);
+    const abilities = (Array.isArray(obj.ab) ? obj.ab : []).map((a) => {
+      if (Array.isArray(a)) return a[0] ? { name: String(a[0]), description: String(a[1] || '') } : null;
+      return (a && a.name) ? { name: String(a.name), description: String(a.description || '') } : null;
+    }).filter(Boolean);
     return {
       id: id.startsWith('hb-') ? id : `hb-${id}`,
       name: String(obj.n).slice(0, 64),
@@ -9211,8 +9299,8 @@
       },
       keywords: Array.isArray(obj.kw) ? obj.kw.map((k) => String(k).slice(0, 32)) : [],
       coreAbilities: Array.isArray(obj.ca) ? obj.ca.map((c) => String(c).slice(0, 32)) : [],
-      weapons: Array.isArray(obj.w) ? obj.w.filter((w) => w && w.name) : [],
-      abilities: Array.isArray(obj.ab) ? obj.ab.filter((a) => a && a.name) : [],
+      weapons,
+      abilities,
       isCustomUpdated: true,
       editionTag: 'Shared Homebrew Profile',
       lastUpdated: new Date().toISOString().slice(0, 10)
@@ -9226,7 +9314,7 @@
     const d = deepClone(state.editorDraft);
     const token = encodeHomebrewUnitToken(d);
     if (!token) { showToast('Could not encode custom datasheet.'); return; }
-    const base = getPublicShareBaseUrl();
+    const base = getShareBaseUrl();
     const url = `${base}?hb=${encodeURIComponent(token)}`;
     shareUrlOrCopy(url, `🔗 Share Custom Datasheet: ${d.name}`, `Scan or tap to import "${d.name}" (${d.faction}, ${d.pts} pts) directly into the 40K Dice Arena`, `🔗 Copied shareable URL for custom datasheet "${d.name}"!`);
   }

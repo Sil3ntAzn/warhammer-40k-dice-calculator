@@ -6415,7 +6415,28 @@ test('72. v5.6.1 Polish & Bug Fixes: Map Replay/Reserves/LoS Isolation, P2 Reser
   // 3. OLED True-Black zero gradient, Light+CB WTC contrast, Mobile utility labels & Homebrew coreAbilities + stat clamping
   assert.ok(cssSrc.includes('html[data-theme="oled"]') && cssSrc.includes('background-image: none !important;'), 'OLED True-Black must disable html radial gradient for true #000000 AMOLED pixels');
   assert.ok(cssSrc.includes('[data-theme="light"][data-cb="1"] .tp-even') && cssSrc.includes('[data-theme="light"] .tmap-ds-bar'), 'Light + Colorblind-Safe contrast overrides must cover WTC matrix and v5.6.0 Map/Advisor bars');
-  assert.ok(appSrc.includes('ca: Array.isArray(unit.coreAbilities)') && appSrc.includes('const clampNum ='), 'Homebrew share encoder/decoder must preserve coreAbilities and clamp numeric stats');
+  assert.ok(appSrc.includes('ca: Array.isArray(unit.coreAbilities)') || appSrc.includes('compact.ca = unit.coreAbilities'), 'Homebrew share encoder/decoder must preserve coreAbilities');
+  assert.ok(appSrc.includes('const clampNum ='), 'Homebrew share decoder must clamp numeric stats');
+});
+
+test('73. v5.6.2 Critical Fixes: Homebrew Share getShareBaseUrl(), Offline Sprite Cache SW Parity (v350), Full Backup Restore Live Sync & QR-Compact Homebrew Payloads', () => {
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+
+  // 1. shareEditedUnitLink must call getShareBaseUrl() (never undefined getPublicShareBaseUrl!)
+  assert.ok(!appSrc.includes('getPublicShareBaseUrl'), 'ui/app.js must never call undefined getPublicShareBaseUrl()');
+  assert.ok(appSrc.includes('const base = getShareBaseUrl();'), 'shareEditedUnitLink must use getShareBaseUrl()');
+
+  // 2. Permanent Offline Sprite Cache Parity Guard between ui/app.js and sw.js
+  const appCache = (appSrc.match(/const OFFLINE_SPRITE_CACHE = '([^']+)'/) || [])[1];
+  const swCache = (swSrc.match(/const SPRITE_CACHE_NAME = '([^']+)'/) || [])[1];
+  assert.ok(appCache && swCache && appCache === swCache, `OFFLINE_SPRITE_CACHE (${appCache}) must strictly match sw.js SPRITE_CACHE_NAME (${swCache})`);
+
+  // 3. Full Profile Backup Restore must sync teamPairState & fire themechange AFTER applying data-cb
+  assert.ok(appSrc.includes('state.armyBuilder.teamPairState = state.armyBuilder._loadTeamPairing()'), 'restoreFullProfileBackup must live-reload saved WTC Team Pairing state');
+  const cbIdx = appSrc.indexOf("document.documentElement.dataset.cb = savedCb ? '1' : '0';");
+  const evIdx = appSrc.indexOf("window.dispatchEvent(new Event('themechange'));", cbIdx - 250);
+  assert.ok(cbIdx > 0 && evIdx > cbIdx, 'restoreFullProfileBackup must set data-cb before dispatching themechange so syncIcon updates both buttons cleanly');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);
