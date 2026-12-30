@@ -158,8 +158,10 @@
 
   function checkTargetKeywordsAny(requiredArr, targetKeywords) {
     if (!requiredArr || !requiredArr.length) return true;
+    const arr = Array.isArray(requiredArr) ? requiredArr : String(requiredArr).split(/[|/,]+/).filter(Boolean);
+    if (!arr.length) return true;
     const kw = normalizeKeywords(targetKeywords);
-    return requiredArr.some((r) => kw.includes(String(r).trim().toUpperCase()));
+    return arr.some((r) => kw.includes(String(r).trim().toUpperCase()));
   }
 
   // Official Warhammer 40K Wound Roll table (Strength vs Toughness)
@@ -169,6 +171,588 @@
     if (S === T) return 4;
     if (S * 2 <= T) return 6;
     return 5;
+  }
+
+  // =========================================================================
+  // 2B. EITHER/OR CHOICE STRATAGEMS & OPTIONAL / CHARGE-MW UNIT ABILITIES (v5.7.0)
+  // =========================================================================
+  function parseCombatEffectFragment(rawText, defaultPhase) {
+    const txt = String(rawText || '').replace(/\s+/g, ' ').trim();
+    if (!txt) return null;
+    const effect = {};
+    const grantAbilities = [];
+    const seenGrant = new Set();
+    let role = 'attacker';
+    let phase = defaultPhase || 'both';
+    let extraCp = 0;
+
+    if (/\+\s*1\s*cp\b/i.test(txt)) extraCp = 1;
+    if (/\bmelee\s+(?:weapons?|attacks?)\b/i.test(txt) && !/\branged\s+(?:weapons?|attacks?)\b/i.test(txt)) phase = 'fighting';
+    else if (/\branged\s+(?:weapons?|attacks?)\b/i.test(txt) && !/\bmelee\s+(?:weapons?|attacks?)\b/i.test(txt)) phase = 'shooting';
+
+    const pushGrant = (id, val, cond) => {
+      const k = `${id}|${val || ''}|${cond || ''}`;
+      if (seenGrant.has(k)) return;
+      seenGrant.add(k);
+      const o = { id };
+      if (val !== undefined && val !== null && val !== '') o.value = val;
+      if (cond) o.condition = cond;
+      grantAbilities.push(o);
+    };
+
+    // Bracketed weapon abilities (including optional ": Monster/Vehicle" conditions!)
+    for (const m of txt.matchAll(/\[([^\]]+)\]/g)) {
+      const inner = m[1].trim();
+      const [mainRaw, condRaw] = inner.split(':').map((s) => s.trim());
+      const up = mainRaw.toUpperCase();
+      const cond = condRaw || undefined;
+      if (/^LETHAL\s+HITS?$/.test(up)) pushGrant('LETHAL HITS', undefined, cond);
+      else if (/^SUSTAIN(?:ED|DED)\s+HITS?(?:\s+(D3|D6|\d+))?$/.test(up)) {
+        const vm = up.match(/(D3|D6|\d+)$/);
+        pushGrant('SUSTAINED HITS', vm ? (/^\d+$/.test(vm[1]) ? Number(vm[1]) : vm[1]) : 1, cond);
+      } else if (/^DEVASTATING\s+WOUNDS?$/.test(up)) pushGrant('DEVASTATING WOUNDS', undefined, cond);
+      else if (/^IGNORES?\s+COVER$/.test(up)) pushGrant('IGNORES COVER', undefined, cond);
+      else if (/^LANCE$/.test(up)) pushGrant('LANCE', undefined, cond);
+      else if (/^PRECISION$/.test(up)) pushGrant('PRECISION', undefined, cond);
+      else if (/^TWIN[- ]LINKED$/.test(up)) pushGrant('TWIN-LINKED', undefined, cond);
+      else if (/^HAZARDOUS$/.test(up)) pushGrant('HAZARDOUS', undefined, cond);
+      else if (/^ASSAULT$/.test(up)) pushGrant('ASSAULT', undefined, cond);
+      else if (/^HEAVY$/.test(up)) pushGrant('HEAVY', undefined, cond);
+      else if (/^RAPID\s+FIRE(?:\s+(\d+|D\d+))?$/.test(up)) {
+        const vm = up.match(/(\d+|D\d+)$/);
+        pushGrant('RAPID FIRE', vm ? (/^\d+$/.test(vm[1]) ? Number(vm[1]) : vm[1]) : 1, cond);
+      } else if (/^CLEAVE(?:\s+(\d+|D\d+))?$/.test(up)) {
+        const vm = up.match(/(\d+|D\d+)$/);
+        pushGrant('CLEAVE', vm ? (/^\d+$/.test(vm[1]) ? Number(vm[1]) : vm[1]) : 1, cond);
+      }
+    }
+    if (grantAbilities.length) effect.grantAbilities = grantAbilities;
+
+    // Target keyword conditions on the clause itself
+    if (/\b(?:target|targeting)\s+(?:a|an)\s+monster\s*\/\s*vehicle\b|\bmonster\s*\/\s*vehicle\s+unit\b/i.test(txt)) {
+      if (!grantAbilities.some((g) => g.condition)) effect.targetKeyword = ['MONSTER', 'VEHICLE'];
+    } else if (/\bnon-monster\s*\/\s*vehicle\b/i.test(txt)) {
+      if (!grantAbilities.some((g) => g.condition)) effect.excludeTargetKeyword = ['MONSTER', 'VEHICLE'];
+    }
+
+    // Attacks / Strength / AP / Damage / BS / WS modifiers
+    const mAddA = txt.match(/(?:\+\s*(\d+)\s*A\b|improve\s+the\s+attacks\s+characteristic[^.]{0,60}\bby\s+(\d+)|add\s+(\d+)\s+to\s+the\s+attacks\s+characteristic)/i);
+    if (mAddA) effect.attacksMod = Number(mAddA[1] || mAddA[2] || mAddA[3]);
+    const mAddS = txt.match(/(?:\+\s*(\d+)\s*S\b|improve\s+the\s+strength\s+characteristic[^.]{0,50}\bby\s+(\d+)|add\s+(\d+)\s+to\s+the\s+strength)/i);
+    if (mAddS) effect.strengthMod = Number(mAddS[1] || mAddS[2] || mAddS[3]);
+    if (/(?:\+\s*1\s*AP\b|\+\s*1\s*S\s*,\s*AP\b|improve\s+the\s+(?:armour\s+penetration|ap)\s+characteristic[^.]{0,50}\bby\s+1)/i.test(txt)) {
+      effect.apMod = -1;
+    } else if (/(?:\+\s*2\s*AP\b|improve\s+the\s+(?:armour\s+penetration|ap)\s+characteristic[^.]{0,50}\bby\s+2)/i.test(txt)) {
+      effect.apMod = -2;
+    }
+    const mAddD = txt.match(/(?:\+\s*(\d+)\s*D\b|add\s+(\d+)\s+to\s+the\s+damage\s+characteristic)/i);
+    if (mAddD) effect.damageMod = Number(mAddD[1] || mAddD[2]);
+
+    if (/improve\s+the\s+ballistic\s+skill\s+characteristic[^.]{0,60}\bby\s+1/i.test(txt)) {
+      effect.bsImprove = 1;
+      phase = 'shooting';
+    }
+    if (/improve\s+the\s+weapon\s+skill\s+characteristic[^.]{0,60}\bby\s+1/i.test(txt)) {
+      effect.wsImprove = 1;
+      phase = 'fighting';
+    }
+
+    // Defensive effects (exact property names matched by applyDefEffect!)
+    const isDefTarget = /\b(?:attacks?\s+that\s+target|targeting)\s+(?:this|your)\s+(?:unit|model)\b/i.test(txt);
+    if (isDefTarget && /(?:-1\s+to\s+wound|subtract\s+1\s+from\s+the\s+wound\s+roll)/i.test(txt)) {
+      role = 'defender';
+      if (/s\s+greater\s+than|strength\s+characteristic\s+is\s+greater\s+than/i.test(txt)) effect.defMinus1WoundIfSGreaterT = true;
+      else effect.minusOneToWound = true;
+    } else if (isDefTarget && /(?:-1\s+to\s+hit|subtract\s+1\s+from\s+the\s+hit\s+roll)/i.test(txt)) {
+      role = 'defender';
+      effect.defHitPenalty = -1;
+    } else {
+      if (/(?:\+1\s+to\s+hit|add\s+1\s+to\s+the\s+hit\s+roll)/i.test(txt)) effect.hitMod = 1;
+      if (/(?:\+1\s+to\s+wound|add\s+1\s+to\s+the\s+wound\s+roll)/i.test(txt)) effect.woundMod = 1;
+    }
+
+    if (/improve\s+the\s+save\s+characteristic[^.]{0,50}\bby\s+1/i.test(txt)) {
+      role = 'defender';
+      effect.saveMod = 1;
+    }
+    const mInv = txt.match(/\b([2-6])\+?\s*(?:insv|invulnerable\s+save)\b/i);
+    if (mInv) {
+      role = 'defender';
+      effect.grantInv = Number(mInv[1]);
+    }
+    const mAddT = txt.match(/\+\s*(\d+)\s*T\b/i);
+    if (mAddT) {
+      role = 'defender';
+      effect.toughnessMod = Number(mAddT[1]);
+    }
+    const mFnp = txt.match(/\bfeel\s+no\s+pain\s+([4-6])\+/i);
+    if (mFnp) {
+      role = 'defender';
+      effect.grantFnp = Number(mFnp[1]);
+    }
+
+    // Re-rolls (handles combined phrasing like "re-roll hit rolls of 1 and wound rolls of 1")
+    if (/re-roll\s+(?:the\s+)?hit\s+rolls?\s+of\s+1/i.test(txt)) effect.hitReroll = 'ones';
+    else if (/re-roll\s+(?:the\s+)?hit\s+rolls?/i.test(txt)) effect.hitReroll = 'failed';
+    if (/re-roll[^.]{0,40}\bwound\s+rolls?\s+of\s+1/i.test(txt)) effect.woundReroll = 'ones';
+    else if (/re-roll[^.]{0,40}\bwound\s+rolls?/i.test(txt)) effect.woundReroll = 'failed';
+
+    // Crit hit threshold
+    const mCrit = txt.match(/unmodified\s+hit\s+roll\s+of\s+([45])\+/i);
+    if (mCrit) effect.critHitOn = Number(mCrit[1]);
+
+    // Rapid Fire +1 / Cleave +1 upgrade wording ("already has [RAPID FIRE], +1 to the value")
+    if (/already\s+has\s+\[rapid\s+fire\][^.]*\+1/i.test(txt)) {
+      effect.grantAbilities = [{ id: 'RAPID FIRE', value: 2 }];
+      phase = 'shooting';
+    } else if (/already\s+has\s+\[cleave\][^.]*\+1/i.test(txt)) {
+      effect.grantAbilities = [{ id: 'CLEAVE', value: 2 }];
+      phase = 'fighting';
+    }
+
+    if (!Object.keys(effect).length) return null;
+
+    // Build crisp human-readable summary pill
+    const parts = [];
+    for (const ga of (effect.grantAbilities || [])) {
+      let s = ga.id;
+      if (ga.value !== undefined) s += ` ${ga.value}`;
+      if (ga.condition) s += `: ${ga.condition}`;
+      parts.push(`[${s}]`);
+    }
+    if (effect.attacksMod) parts.push(`+${effect.attacksMod} A`);
+    if (effect.strengthMod) parts.push(`+${effect.strengthMod} S`);
+    if (effect.apMod) parts.push(`${effect.apMod} AP`);
+    if (effect.damageMod) parts.push(`+${effect.damageMod} D`);
+    if (effect.bsImprove) parts.push(`+${effect.bsImprove} BS`);
+    if (effect.wsImprove) parts.push(`+${effect.wsImprove} WS`);
+    if (effect.hitMod) parts.push(`+${effect.hitMod} Hit`);
+    if (effect.woundMod) parts.push(`+${effect.woundMod} Wound`);
+    if (effect.hitReroll === 'ones') parts.push('RR Hit 1s');
+    else if (effect.hitReroll) parts.push('RR Hits');
+    if (effect.woundReroll === 'ones') parts.push('RR Wound 1s');
+    else if (effect.woundReroll) parts.push('RR Wounds');
+    if (effect.critHitOn) parts.push(`Crit ${effect.critHitOn}+`);
+    if (effect.saveMod) parts.push(`+${effect.saveMod} Save`);
+    if (effect.grantInv) parts.push(`${effect.grantInv}++ Inv`);
+    if (effect.toughnessMod) parts.push(`+${effect.toughnessMod} T`);
+    if (effect.grantFnp) parts.push(`FNP ${effect.grantFnp}+`);
+    if (effect.defMinus1WoundIfSGreaterT) parts.push('-1 Wound (S>T)');
+    else if (effect.minusOneToWound) parts.push('-1 Wound (All)');
+    if (effect.defHitPenalty) parts.push('-1 Hit');
+
+    let prefix = '';
+    if (/\bif\s+(?:your\s+unit\s+is\s+)?entrenched\b/i.test(txt)) prefix = 'Entrenched: ';
+    else if (/\bif\s+(?:the\s+)?assault\s+doctrine\b/i.test(txt)) prefix = 'Assault Doc: ';
+    else if (/\bif\s+(?:the\s+)?devastator\s+doctrine\b/i.test(txt)) prefix = 'Devastator Doc: ';
+    else if (/\bif\s+(?:your\s+unit\s+is\s+a\s+)?character\b/i.test(txt)) prefix = 'Character: ';
+    else if (/\bif\s+(?:your\s+unit\s+has\s+)?mounted\b/i.test(txt)) prefix = 'Mounted: ';
+    else if (/\bpsyker\s*\/\s*battle-shocked\b/i.test(txt)) prefix = 'vs Psyker/Shocked: ';
+    else if (Array.isArray(effect.targetKeyword) && effect.targetKeyword.includes('MONSTER')) prefix = 'vs Mon/Veh: ';
+    else if (/\brapid\s+fire\s+weapons?\b/i.test(txt)) prefix = 'Rapid Fire: ';
+    else if (/already\s+has\s+\[(?:rapid\s+fire|cleave)\]/i.test(txt)) prefix = 'Upgrade: ';
+
+    const summary = `${prefix}${parts.join(', ')}${extraCp ? ' (+1CP)' : ''}`;
+    return { effect, role, phase, summary, extraCp };
+  }
+
+  function extractChoicesFromProse(rawText, defaultPhase) {
+    const text = String(rawText || '').trim();
+    if (!text) return [];
+    const out = [];
+    const seenSig = new Set();
+    const addChoice = (parsed, customLabel) => {
+      if (!parsed || !parsed.effect || !Object.keys(parsed.effect).length) return;
+      const sig = JSON.stringify(parsed.effect) + '|' + (parsed.extraCp || 0);
+      if (seenSig.has(sig)) return;
+      seenSig.add(sig);
+      out.push({
+        id: `opt-${out.length + 1}`,
+        label: customLabel || parsed.summary,
+        summary: parsed.summary,
+        effect: parsed.effect,
+        role: parsed.role,
+        phase: parsed.phase,
+        extraCp: parsed.extraCp || 0
+      });
+    };
+
+    let basePhase = defaultPhase || 'both';
+    const intro = text.split(/•|\n/)[0] || text;
+    if (/\bmelee\s+(?:weapons?|attacks?)\b/i.test(intro) && !/\branged\s+(?:weapons?|attacks?)\b/i.test(intro)) basePhase = 'fighting';
+    else if (/\branged\s+(?:weapons?|attacks?)\b/i.test(intro) && !/\bmelee\s+(?:weapons?|attacks?)\b/i.test(intro)) basePhase = 'shooting';
+
+    // Pattern 1: Bulleted options ("• [lethal hits]. • Or: [Sustained Hits 1].")
+    if (text.includes('•')) {
+      const segs = text.split('•').slice(1).map((s) => s.trim()).filter(Boolean);
+      const hasChoiceCue = /(?:^|\s)or:|select\s+(?:one|either)|choose\s+(?:one|either)|one\s+of\s+the\s+following/i.test(text);
+      if (hasChoiceCue && segs.length >= 2) {
+        for (const seg of segs) {
+          const parsed = parseCombatEffectFragment(seg, basePhase);
+          if (parsed) addChoice(parsed);
+        }
+        if (out.length >= 2) return out;
+        out.length = 0;
+        seenSig.clear();
+      }
+    }
+
+    // Pattern 2: Inline "+1CP | Or:" or "Or:" split without bullets (Hulking Brutes, Adaptive Instincts, etc.)
+    if (/(?:\n|\.\s*|\+\s*1\s*cp\s*)or:/i.test(text)) {
+      const segs = text.split(/(?:\n\s*(?:\+\s*1\s*cp\s*\n\s*)?|\.\s*)or:/i).map((s) => s.trim()).filter(Boolean);
+      const hadPlus1Cp = /\+\s*1\s*cp\s*(?:\n|\s)*or:/i.test(text);
+      if (segs.length >= 2) {
+        segs.forEach((seg, idx) => {
+          let cleanSeg = seg;
+          if (idx === 0) {
+            const brIdx = seg.indexOf('[');
+            const searchSlice = brIdx >= 0 ? seg.slice(0, brIdx) : seg;
+            const colIdx = searchSlice.lastIndexOf(':');
+            if (colIdx >= 0) cleanSeg = seg.slice(colIdx + 1).trim() || seg;
+          }
+          const parsed = parseCombatEffectFragment((idx > 0 && hadPlus1Cp ? '+1CP ' : '') + cleanSeg, basePhase);
+          if (parsed) addChoice(parsed);
+        });
+        if (out.length >= 2) return out;
+        out.length = 0;
+        seenSig.clear();
+      }
+    }
+
+    // Pattern 3: "Select either the [A] or [B]" OR "select one of the following: [A], [B], [C]"
+    if (/(?:select\s+either|choose\s+(?:one|either)|select\s+one\s+of\s+the\s+following)/i.test(text)) {
+      const brackets = [...text.matchAll(/\[([^\]]+)\]/g)].map((m) => `[${m[1].trim()}]`);
+      const uniqueBrackets = [...new Set(brackets.map((b) => b.toUpperCase()))];
+      if (uniqueBrackets.length >= 2) {
+        const allowTwoShrine = /select\s+two\s+of\s+the\s+following/i.test(text);
+        for (const b of brackets) {
+          const parsed = parseCombatEffectFragment(b, basePhase);
+          if (parsed) addChoice(parsed);
+        }
+        if (allowTwoShrine && out.length >= 2 && out.length <= 4) {
+          const baseList = out.slice();
+          for (let i = 0; i < baseList.length; i++) {
+            for (let j = i + 1; j < baseList.length; j++) {
+              const merged = {
+                effect: { grantAbilities: [...(baseList[i].effect.grantAbilities || []), ...(baseList[j].effect.grantAbilities || [])] },
+                role: baseList[i].role,
+                phase: baseList[i].phase,
+                summary: `Shrine Token: ${baseList[i].summary} + ${baseList[j].summary}`,
+                extraCp: 0
+              };
+              addChoice(merged);
+            }
+          }
+        }
+        if (out.length >= 2) return out;
+        out.length = 0;
+        seenSig.clear();
+      }
+
+      // Sentence-split choices after "select one of the following:" (e.g., Trajann Valoris Moment Shackle: "+3 A." / "3+ InSv.")
+      const afterColon = text.includes(':') ? text.slice(text.indexOf(':') + 1).trim() : '';
+      if (afterColon) {
+        const sentences = afterColon.split(/\.\s+(?=[A-Z0-9+])|;\s*/).map((s) => s.trim()).filter((s) => s.length >= 4);
+        if (sentences.length >= 2) {
+          for (const sen of sentences) {
+            const parsed = parseCombatEffectFragment(sen, basePhase);
+            if (parsed) addChoice(parsed);
+          }
+          if (out.length >= 2) return out;
+        }
+      }
+    }
+
+    return [];
+  }
+
+  function getStratagemChoices(strat) {
+    if (!strat) return [];
+    if (Array.isArray(strat.combatChoices) && strat.combatChoices.length >= 2) return strat.combatChoices;
+    if (Array.isArray(strat._parsedChoices)) return strat._parsedChoices;
+    const choices = extractChoicesFromProse(strat.effect || strat.description || '', strat.combatPhase || 'both');
+    try { Object.defineProperty(strat, '_parsedChoices', { value: choices, enumerable: false, configurable: true }); } catch { /* ignore */ }
+    return choices;
+  }
+
+  function resolveStratagemWithChoice(strat, selectedChoiceId) {
+    if (!strat) return null;
+    const choices = getStratagemChoices(strat);
+    if (!choices.length) return strat;
+    const picked = choices.find((c) => c.id === selectedChoiceId) || choices[0];
+    return {
+      ...strat,
+      cp: (Number(strat.cp) || 1) + (Number(picked.extraCp) || 0),
+      combatEffect: picked.effect,
+      combatRole: picked.role || strat.combatRole || 'both',
+      combatPhase: picked.phase || strat.combatPhase || 'both',
+      combatSummary: picked.summary,
+      selectedChoiceId: picked.id,
+      selectedChoiceLabel: picked.label
+    };
+  }
+
+  function parseChargeMortalsFromText(text) {
+    const t = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!/mortal\s+wounds?/i.test(t) || !/charge\s+move/i.test(t)) return null;
+
+    if (/remaining\s+wounds/i.test(t)) {
+      const mOn = t.match(/for\s+each\s+(\d)\+/i);
+      const mCap = t.match(/maximum\s+of\s+(\d+)/i);
+      return {
+        mode: 'rem_wounds',
+        on: mOn ? Number(mOn[1]) : 4,
+        dmg: '1',
+        cap: mCap ? Number(mCap[1]) : 6,
+        summary: `Charge MW: 1D6/rem W (${mOn ? mOn[1] : 4}+ → 1 MW, max ${mCap ? mCap[1] : 6})`
+      };
+    }
+
+    if (/for\s+each\s+model\s+in\s+this/i.test(t)) {
+      const mOn = t.match(/(?:for\s+each|on\s+a)\s+(\d)\+[^.]*suffers?\s+(D3\+\d+|D3|D6|\d+)\s+mortal/i);
+      const mCap = t.match(/maximum\s+of\s+(\d+)/i);
+      const onVal = mOn ? Number(mOn[1]) : 4;
+      const dmgVal = mOn ? mOn[2].toUpperCase() : '1';
+      return {
+        mode: 'per_model',
+        on: onVal,
+        dmg: dmgVal,
+        cap: mCap ? Number(mCap[1]) : 0,
+        summary: `Charge MW: 1D6/model ${onVal}+ → ${dmgVal} MW${mCap ? ` (max ${mCap[1]})` : ''}`
+      };
+    }
+
+    const table = [];
+    for (const m of t.matchAll(/on\s+a\s+(\d)(?:\s*[-–]\s*(\d)|\+)?\s*,?\s*(?:that\s+(?:enemy\s+)?unit\s+)?suffers?\s+(D3\+\d+|D6\+\d+|D3|D6|\d+)\s+mortal/gi)) {
+      const lo = Number(m[1]);
+      const hi = m[2] ? Number(m[2]) : (m[0].includes('+') ? 6 : lo);
+      table.push({ min: lo, max: hi, dmg: m[3].toUpperCase() });
+    }
+    if (table.length) {
+      const desc = table.map((b) => `${b.min === b.max ? b.min : `${b.min}–${b.max}`}:${b.dmg}`).join(' / ');
+      return {
+        mode: 'd6_table',
+        table,
+        summary: `Charge MW (D6): ${desc}`
+      };
+    }
+    return null;
+  }
+
+  function enrichUnitAbility(ab) {
+    if (!ab || typeof ab !== 'object') return ab;
+    if (ab._enrichedV570) return ab;
+    const desc = String(ab.description || '');
+    const hasCurEff = Boolean(ab.effect && Object.keys(ab.effect).length > 0);
+    let out = ab;
+
+    // A) Free / -1 CP Core Combat Stratagems (Brutalis Charge -> Crushing Impact, Shock Charge, Grenadiers, Fire Overwatch!)
+    if (!hasCurEff && /stratagem/i.test(desc)) {
+      if (/(crushing\s+impact|tank\s+shock)/i.test(desc) && !/cannot\s+be\s+targeted/i.test(desc)) {
+        out = {
+          ...ab,
+          category: 'optional',
+          defaultActive: false,
+          requiresCharge: true,
+          optionalReason: '0 CP Charge',
+          role: 'attacker',
+          phase: 'fighting',
+          summary: 'Crushing Impact (0 CP · T D6 5+ MW)',
+          effect: { useTankShock: true, freeCoreStratagem: 'Crushing Impact' }
+        };
+      } else if (/(explosives|grenades)\s+stratagem/i.test(desc) && /(0\s*cp|-1\s*cp|regardless\s+of\s+any\s+other\s+uses)/i.test(desc)) {
+        out = {
+          ...ab,
+          category: 'optional',
+          defaultActive: false,
+          optionalReason: '0 CP Shoot',
+          role: 'attacker',
+          phase: 'shooting',
+          summary: 'Explosives (0 CP · 6D6 4+ MW)',
+          effect: { useGrenades: true, freeCoreStratagem: 'Explosives' }
+        };
+      } else if (/fire\s+overwatch/i.test(desc) && !/cannot\s+be\s+targeted/i.test(desc)) {
+        const mOw = desc.match(/unmodified\s+hit\s+rolls?\s+of\s+([45])\+/i);
+        const owOn = mOw ? Number(mOw[1]) : 6;
+        const isFree = /(0\s*cp|-1\s*cp)/i.test(desc);
+        out = {
+          ...ab,
+          category: 'optional',
+          defaultActive: false,
+          optionalReason: isFree ? '0 CP Overwatch' : `Overwatch ${owOn}+`,
+          role: 'defender',
+          phase: 'shooting',
+          summary: `Fire Overwatch (${isFree ? '0 CP · ' : ''}${owOn}+ to Hit)`,
+          effect: { useOverwatch: true, overwatchOn: owOn, freeCoreStratagem: isFree ? 'Fire Overwatch' : undefined }
+        };
+      }
+    }
+
+    // B) Charge Mortal Wound Datasheet Abilities (Hammer of Wrath, Crimson Harvest, Brass Stampede, Daemonic Destruction, etc.)
+    if ((!out.effect || !Object.keys(out.effect).length)) {
+      const cmw = parseChargeMortalsFromText(desc);
+      if (cmw) {
+        out = {
+          ...out,
+          category: 'optional',
+          defaultActive: false,
+          requiresCharge: true,
+          optionalReason: 'On Charge',
+          role: 'attacker',
+          phase: 'fighting',
+          summary: cmw.summary,
+          effect: { chargeMortals: cmw }
+        };
+      }
+    }
+
+    // C) Either/Or Choice Datasheet Abilities (Embodied Prophecy, Moment Shackle, Harbinger of Death, Master of Magicks, etc.)
+    const isAlreadySplitVariant = /\(\[(?:LETHAL|SUSTAINED|IGNORES)|\(\+\d\s*[ATSD]|\(Melee:|\(Ranged:/.test(String(out.name || ''));
+    if (!isAlreadySplitVariant && (!Array.isArray(out.choices) || !out.choices.length)) {
+      const choices = extractChoicesFromProse(desc, out.phase || 'both');
+      if (choices.length >= 2) {
+        const roles = new Set(choices.map((c) => c.role));
+        const phases = new Set(choices.map((c) => c.phase));
+        out = {
+          ...out,
+          category: 'optional',
+          defaultActive: false,
+          optionalReason: 'Choose 1',
+          role: roles.size === 1 ? [...roles][0] : 'both',
+          phase: phases.size === 1 ? [...phases][0] : 'both',
+          choices,
+          summary: choices.map((c) => c.summary).slice(0, 2).join(' or '),
+          effect: choices[0].effect
+        };
+      }
+    }
+
+    try { Object.defineProperty(out, '_enrichedV570', { value: true, enumerable: false, configurable: true }); } catch { /* ignore */ }
+    return out;
+  }
+
+  function getEnrichedUnitAbilities(unit) {
+    if (!unit || !Array.isArray(unit.abilities)) return [];
+    const enriched = unit.abilities.map((ab) => enrichUnitAbility(ab));
+    const groupCounts = new Map();
+    for (const ab of enriched) {
+      if (!ab || !ab.name || ab.isArmyRule) continue;
+      const desc = String(ab.description || '');
+      if (!/(?:select\s+one\s+of\s+the\s+following|select\s+either|choose\s+one|\bor:)/i.test(desc)) continue;
+      const base = String(ab.name).split(/\s*\(/)[0].trim().toLowerCase();
+      if (base.length >= 4) groupCounts.set(base, (groupCounts.get(base) || 0) + 1);
+    }
+    return enriched.map((ab) => {
+      if (!ab || !ab.name) return ab;
+      const idLc = String(ab.id || '').toLowerCase();
+      if (!ab.exclusiveGroup) {
+        if (/^(?:martial-)?katah-(?:sustained|lethal|dacatarai|rendax)/.test(idLc)) {
+          return { ...ab, exclusiveGroup: 'martial-katah' };
+        }
+        if (/^(?:admech|adm)-(?:protector|conqueror)/.test(idLc)) {
+          return { ...ab, exclusiveGroup: 'doctrina-imperatives' };
+        }
+        if (/^dark-pacts-(?:lethal|sustained)/.test(idLc)) {
+          return { ...ab, exclusiveGroup: 'dark-pacts' };
+        }
+      }
+      if (ab.isArmyRule) return ab;
+      const base = String(ab.name).split(/\s*\(/)[0].trim().toLowerCase();
+      if ((groupCounts.get(base) || 0) >= 2 && !ab.exclusiveGroup) {
+        return { ...ab, exclusiveGroup: base };
+      }
+      return ab;
+    });
+  }
+
+  function resolveUnitAbilityForOpts(ab, optsObj) {
+    const eAb = enrichUnitAbility(ab);
+    if (!eAb) return null;
+    if (Array.isArray(eAb.choices) && eAb.choices.length) {
+      const selId = optsObj && optsObj.abilityChoices && optsObj.abilityChoices[eAb.id];
+      const picked = eAb.choices.find((c) => c.id === selId) || eAb.choices[0];
+      return {
+        ab: eAb,
+        effect: picked.effect || {},
+        role: picked.role || eAb.role || 'both',
+        phase: picked.phase || eAb.phase || 'both',
+        label: `${eAb.name} (${picked.label})`
+      };
+    }
+    return {
+      ab: eAb,
+      effect: eAb.effect || {},
+      role: eAb.role || 'both',
+      phase: eAb.phase || 'both',
+      label: eAb.name || 'Ability'
+    };
+  }
+
+  function getActiveUnitOverwatchThreshold(unit, optsObj) {
+    let best = 6;
+    const abs = getEnrichedUnitAbilities(unit);
+    for (const ab of abs) {
+      if (!ab) continue;
+      const isOn = optsObj && optsObj.activeAbilities && ab.id in optsObj.activeAbilities
+        ? Boolean(optsObj.activeAbilities[ab.id])
+        : Boolean(ab.defaultActive);
+      if (!isOn) continue;
+      const fx = ab.effect || {};
+      if (fx.overwatchOn && Number(fx.overwatchOn) >= 4 && Number(fx.overwatchOn) < best) {
+        best = Number(fx.overwatchOn);
+      }
+    }
+    return best;
+  }
+
+  function getActiveChargeMortalAbilities(unit, optsObj) {
+    if (!unit) return [];
+    const charged = optsObj && optsObj.charged !== undefined ? Boolean(optsObj.charged) : true;
+    const out = [];
+    for (const ab of getEnrichedUnitAbilities(unit)) {
+      if (!ab || !ab.effect || !ab.effect.chargeMortals) continue;
+      if (ab.requiresCharge && !charged) continue;
+      const isOn = optsObj && optsObj.activeAbilities && ab.id in optsObj.activeAbilities
+        ? Boolean(optsObj.activeAbilities[ab.id])
+        : Boolean(ab.defaultActive);
+      if (isOn) out.push({ ab, spec: ab.effect.chargeMortals });
+    }
+    return out;
+  }
+
+  function rollSingleChargeMortalSpec(spec, unit, stateSelf, rng) {
+    const dice = [];
+    let mw = 0;
+    if (spec.mode === 'per_model') {
+      const nModels = stateSelf
+        ? Math.max(1, (stateSelf.survivingModels || 0) + (stateSelf.leaderModels || 0))
+        : Math.max(1, Number(unit && unit.models) || 1);
+      const dmgExpr = parseDiceExpr(spec.dmg || '1');
+      for (let i = 0; i < nModels; i++) {
+        const f = rollD(6, rng);
+        const hit = f >= (spec.on || 4);
+        if (hit) mw += rollDiceExpr(dmgExpr, rng);
+        dice.push({ face: f, outcome: hit ? 'crit' : 'fail', badges: hit ? ['MW'] : [] });
+      }
+      if (spec.cap > 0) mw = Math.min(spec.cap, mw);
+    } else if (spec.mode === 'rem_wounds') {
+      const remW = stateSelf
+        ? Math.max(1, getStateHpSummary(stateSelf).totalHp)
+        : Math.max(1, Number(unit && unit.stats && unit.stats.W) || 10);
+      for (let i = 0; i < remW; i++) {
+        const f = rollD(6, rng);
+        const hit = f >= (spec.on || 4);
+        if (hit) mw += 1;
+        dice.push({ face: f, outcome: hit ? 'crit' : 'fail', badges: hit ? ['MW'] : [] });
+      }
+      if (spec.cap > 0) mw = Math.min(spec.cap, mw);
+    } else if (spec.mode === 'd6_table') {
+      const f = rollD(6, rng);
+      const bracket = (spec.table || []).find((b) => f >= b.min && f <= b.max);
+      if (bracket) mw = rollDiceExpr(parseDiceExpr(bracket.dmg), rng);
+      dice.push({ face: f, outcome: mw > 0 ? 'crit' : 'fail', badges: mw > 0 ? [`${mw} MW`] : [] });
+    }
+    return { mw, dice };
   }
 
   // =========================================================================
@@ -265,10 +849,12 @@
     }
 
     // Active defender unit abilities (skip requiresLeaderAlive buffs if attached Leader was sniped!)
-    const activeAbilities = (defender.abilities || []).filter((ab) => {
+    const activeAbilities = getEnrichedUnitAbilities(defender).filter((ab) => {
       if (!ab) return false;
-      const abRole = ab.role || 'both';
-      const abPhase = ab.phase || 'both';
+      const resolved = resolveUnitAbilityForOpts(ab, o);
+      if (!resolved) return false;
+      const abRole = resolved.role;
+      const abPhase = resolved.phase;
       if (abRole !== 'defender' && abRole !== 'both') return false;
       if (abPhase !== 'both' && abPhase !== phase) return false;
       if (ab.requiresLeaderAlive && o.leaderAlive === false) return false;
@@ -278,7 +864,8 @@
       return Boolean(toggled);
     });
     for (const ab of activeAbilities) {
-      applyDefEffect(ab.effect || {}, ab.name || 'Ability');
+      const resolved = resolveUnitAbilityForOpts(ab, o);
+      applyDefEffect(resolved.effect || {}, resolved.label || 'Ability');
     }
 
     const effT = Math.max(1, baseT + (Number(o.toughnessMod) || 0) + modT);
@@ -698,10 +1285,11 @@
     };
 
     // Collect active attacker datasheet abilities applicable to this phase
-    const activeAtkAbilities = (attacker.abilities || []).filter((ab) => {
-      if (!ab) return false;
-      const abRole = ab.role || 'both';
-      const abPhase = ab.phase || 'both';
+    const activeAtkResolved = getEnrichedUnitAbilities(attacker).map((ab) => resolveUnitAbilityForOpts(ab, atkOpts)).filter((res) => {
+      if (!res || !res.ab) return false;
+      const ab = res.ab;
+      const abRole = res.role;
+      const abPhase = res.phase;
       if (abRole !== 'attacker' && abRole !== 'both') return false;
       if (abPhase !== 'both' && abPhase !== phase) return false;
       if (ab.requiresCharge && !atkOpts.charged) return false;
@@ -710,9 +1298,10 @@
         ? atkOpts.activeAbilities[ab.id]
         : ab.defaultActive;
       if (!toggled) return false;
-      if (!passesTargetGate(ab.effect)) return false;
+      if (!passesTargetGate(res.effect)) return false;
       return true;
     });
+    const activeAtkAbilities = activeAtkResolved.map((r) => r.ab);
 
     // Helper to merge standardized ability/enhancement/leader buff payloads
     const grantedAbilities = [];
@@ -774,8 +1363,8 @@
       if (e.damageReroll) damageReroll = true;
     };
 
-    for (const ab of activeAtkAbilities) {
-      applyOffEffect(ab.effect || {}, ab.name);
+    for (const res of activeAtkResolved) {
+      applyOffEffect(res.effect || {}, res.label);
     }
 
     // Apply equipped Attacker Enhancements for this phase (enforcing charge & target keyword gates!)
@@ -1023,7 +1612,8 @@
 
     // Indirect Fire unmodified fail floor (11th Ed Sec 10.07) & Fire Overwatch (unmodified 6+ only, or 5+ errata override; Torrent still auto-hits!)
     const isOverwatch = phase === 'shooting' && Boolean(atkOpts.overwatchMode || (opts && opts.overwatchMode)) && !isTorrent;
-    const owHitMin = Number(coreRules.overwatchHitOn) === 5 ? 5 : 6;
+    const unitOwMin = getActiveUnitOverwatchThreshold(attacker, atkOpts);
+    const owHitMin = Math.min(Number(coreRules.overwatchHitOn) === 5 ? 5 : 6, unitOwMin);
     const indUnspottedMin = Number(coreRules.indirectUnspottedMin) === 4 ? 4 : 6;
     const indirectMinUnmod = isOverwatch ? owHitMin : (isIndirect ? (atkOpts.indirectSpotted ? 4 : indUnspottedMin) : 2);
     if (isOverwatch) {
@@ -1493,15 +2083,30 @@
     return { totalDamageApplied, bodyguardDamage, bodyguardSlain, leaderDamage, modelsSlainNow, leaderSlainNow, fnpLog };
   }
 
-  function hasStratFlag(optsObj, directKey, effectKey) {
-    if (!optsObj || optsObj.battleShocked) return false;
-    if (optsObj[directKey]) return true;
+  function getStratFlagSource(optsObj, directKey, effectKey, unit) {
+    if (!optsObj || optsObj.battleShocked) return null;
+    if (optsObj[directKey]) return { source: 'Core Stratagem', free: false };
     const list = optsObj.stratagems || [];
     for (let i = 0; i < list.length; i++) {
       const fx = list[i] && (list[i].combatEffect || list[i].effect);
-      if (fx && fx[effectKey]) return true;
+      if (fx && fx[effectKey]) return { source: list[i].name || 'Stratagem', free: false };
     }
-    return false;
+    if (unit) {
+      const charged = optsObj.charged !== undefined ? Boolean(optsObj.charged) : true;
+      for (const ab of getEnrichedUnitAbilities(unit)) {
+        if (!ab || !ab.effect || !ab.effect[effectKey]) continue;
+        if (ab.requiresCharge && !charged) continue;
+        const isOn = optsObj.activeAbilities && ab.id in optsObj.activeAbilities
+          ? Boolean(optsObj.activeAbilities[ab.id])
+          : Boolean(ab.defaultActive);
+        if (isOn) return { source: ab.name || 'Unit Ability', free: Boolean(ab.effect.freeCoreStratagem) };
+      }
+    }
+    return null;
+  }
+
+  function hasStratFlag(optsObj, directKey, effectKey, unit) {
+    return Boolean(getStratFlagSource(optsObj, directKey, effectKey, unit));
   }
 
   function resolveWeaponInstance(eff, state, rng, recordDice, cpState) {
@@ -1803,10 +2408,11 @@
       let tFightDmg = 0, tFightSlain = 0;
       let tHazard = 0;
 
-      // Optional Round-1 Grenades / Explosives (1 CP) before Shooting
-      const atkGrenOn = hasStratFlag(atkOpts, 'useGrenades', 'useGrenades');
-      const atkTsOn = hasStratFlag(atkOpts, 'useTankShock', 'useTankShock');
-      const atkCpChargeRR = Boolean(chargeOpts.reroll || hasStratFlag(atkOpts, 'useCommandReroll', 'commandReroll'));
+      // Optional Round-1 Grenades / Explosives (1 CP or 0 CP via unit ability) before Shooting
+      const atkGrenOn = hasStratFlag(atkOpts, 'useGrenades', 'useGrenades', attacker);
+      const atkTsOn = hasStratFlag(atkOpts, 'useTankShock', 'useTankShock', attacker);
+      const atkChargeMws = getActiveChargeMortalAbilities(attacker, atkOpts);
+      const atkCpChargeRR = Boolean(chargeOpts.reroll || hasStratFlag(atkOpts, 'useCommandReroll', 'commandReroll', attacker));
       if ((mode === 'shooting' || mode === 'both') && atkGrenOn) {
         let gMw = 0;
         for (let g = 0; g < 6; g++) if (rollD(6, rng) >= 4) gMw++;
@@ -1844,7 +2450,7 @@
       }
       if (chargeSucceeded) chargeSuccessCount++;
 
-      // Optional Tank Shock / Crushing Impact (1 CP) on Charge before Fighting
+      // Optional Tank Shock / Crushing Impact (1 CP or 0 CP Brutalis Charge!) & Charge MW Abilities on Charge before Fighting
       if ((mode === 'fighting' || mode === 'both') && atkTsOn && aliveAfterShoot > 0 && chargeSucceeded) {
         const tsDice = Math.max(1, Number(attacker.stats && attacker.stats.T) || 8);
         let tsMw = 0;
@@ -1854,6 +2460,17 @@
           const tsr = applyMortalWoundsToState(tsMw, state, effDefFight, rng, false);
           tFightDmg += tsr.totalDamageApplied;
           tFightSlain += tsr.modelsSlainNow;
+        }
+      }
+      if ((mode === 'fighting' || mode === 'both') && atkChargeMws.length > 0 && aliveAfterShoot > 0 && chargeSucceeded) {
+        for (let ci = 0; ci < atkChargeMws.length; ci++) {
+          if ((state.survivingModels + state.leaderModels) <= 0) break;
+          const r = rollSingleChargeMortalSpec(atkChargeMws[ci].spec, attacker, null, rng);
+          if (r.mw > 0) {
+            const cmr = applyMortalWoundsToState(r.mw, state, effDefFight, rng, false);
+            tFightDmg += cmr.totalDamageApplied;
+            tFightSlain += cmr.modelsSlainNow;
+          }
         }
       }
 
@@ -3355,10 +3972,10 @@
       enhancements: defOptsB.enhancements || [],
       detachmentRules: defOptsB.detachmentRules || [],
       stratagems: defOptsB.stratagems || [],
-      useGrenades: hasStratFlag(defOptsB, 'useGrenades', 'useGrenades'),
-      useTankShock: hasStratFlag(defOptsB, 'useTankShock', 'useTankShock'),
-      useOverwatch: hasStratFlag(defOptsB, 'useOverwatch', 'useOverwatch'),
-      useCommandReroll: hasStratFlag(defOptsB, 'useCommandReroll', 'commandReroll'),
+      useGrenades: hasStratFlag(defOptsB, 'useGrenades', 'useGrenades', unitB),
+      useTankShock: hasStratFlag(defOptsB, 'useTankShock', 'useTankShock', unitB),
+      useOverwatch: hasStratFlag(defOptsB, 'useOverwatch', 'useOverwatch', unitB),
+      useCommandReroll: hasStratFlag(defOptsB, 'useCommandReroll', 'commandReroll', unitB),
       regenMode: defOptsB.regenMode || 'off'
     };
 
@@ -3373,7 +3990,8 @@
     let isEngaged = meleeOnly || Boolean(atkOptsA.engaged) || Boolean(defOptsB.engaged) || (Number.isFinite(startDist) && startDist > 0 && startDist <= 1);
 
     const runGrenadesFor = (round, actor, target) => {
-      if (round !== 1 || !hasStratFlag(actor.rawOpts, 'useGrenades', 'useGrenades') || totalAlive(actor.state) <= 0 || totalAlive(target.state) <= 0) return;
+      const grenSrc = round === 1 ? getStratFlagSource(actor.rawOpts, 'useGrenades', 'useGrenades', actor.unit) : null;
+      if (!grenSrc || totalAlive(actor.state) <= 0 || totalAlive(target.state) <= 0) return;
       const gDice = [];
       let mw = 0;
       for (let i = 0; i < 6; i++) {
@@ -3385,11 +4003,12 @@
       const res = mw > 0 ? applyMortalWoundsToState(mw, target.state, target.effDef, rng, recordTimeline) : { totalDamageApplied: 0, modelsSlainNow: 0 };
       if (target.side === 'B') totalDmgToB += Number(res.totalDamageApplied) || 0;
       if (recordTimeline) {
+        const gTitle = grenSrc.free ? `💣 ${grenSrc.source}: Explosives (0 CP)` : '💣 Core Stratagem: Grenades (1 CP)';
         events.push(makeSpecialDuelEvent(
           round, 'shooting', actor.side, actor.unit, target.unit,
-          '💣 Core Stratagem: Grenades (1 CP)',
-          ['💣 GRENADES (4+)', `${res.totalDamageApplied} MW`],
-          [{ label: 'GRENADES 6D6 (4+)', kind: 'wound', dice: gDice, totalDamage: res.totalDamageApplied }],
+          gTitle,
+          ['💣 EXPLOSIVES (4+)', `${res.totalDamageApplied} MW`],
+          [{ label: 'EXPLOSIVES 6D6 (4+)', kind: 'wound', dice: gDice, totalDamage: res.totalDamageApplied }],
           res.totalDamageApplied, res.modelsSlainNow,
           stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
         ));
@@ -3398,29 +4017,52 @@
     };
 
     const runTankShockFor = (round, actor, target) => {
-      if (round !== 1 || !hasStratFlag(actor.rawOpts, 'useTankShock', 'useTankShock') || totalAlive(actor.state) <= 0 || totalAlive(target.state) <= 0) return;
-      const nDice = Math.max(1, Number(actor.unit.stats && actor.unit.stats.T) || 8);
-      const tDice = [];
-      let mw = 0;
-      for (let i = 0; i < nDice; i++) {
-        const f = rollD(6, rng);
-        const hit = f >= 5;
-        if (hit) mw++;
-        tDice.push({ face: f, outcome: hit ? 'crit' : 'fail', badges: hit ? ['MW'] : [] });
+      if (round !== 1 || totalAlive(actor.state) <= 0 || totalAlive(target.state) <= 0) return;
+      const tsSrc = getStratFlagSource(actor.rawOpts, 'useTankShock', 'useTankShock', actor.unit);
+      if (tsSrc) {
+        const nDice = Math.max(1, Number(actor.unit.stats && actor.unit.stats.T) || 8);
+        const tDice = [];
+        let mw = 0;
+        for (let i = 0; i < nDice; i++) {
+          const f = rollD(6, rng);
+          const hit = f >= 5;
+          if (hit) mw++;
+          tDice.push({ face: f, outcome: hit ? 'crit' : 'fail', badges: hit ? ['MW'] : [] });
+        }
+        mw = Math.min(6, mw);
+        const res = mw > 0 ? applyMortalWoundsToState(mw, target.state, target.effDef, rng, recordTimeline) : { totalDamageApplied: 0, modelsSlainNow: 0 };
+        if (recordTimeline) {
+          const tsTitle = tsSrc.free
+            ? `🚜 ${tsSrc.source}: Crushing Impact (0 CP · ${nDice}D6)`
+            : `🚜 Core Stratagem: Crushing Impact (1 CP · ${nDice}D6)`;
+          events.push(makeSpecialDuelEvent(
+            round, 'fighting', actor.side, actor.unit, target.unit,
+            tsTitle,
+            ['🚜 CRUSHING IMPACT (5+)', `${res.totalDamageApplied} MW`],
+            [{ label: `CRUSHING IMPACT ${nDice}D6 (5+ · MAX 6)`, kind: 'wound', dice: tDice.slice(0, 24), totalDamage: res.totalDamageApplied }],
+            res.totalDamageApplied, res.modelsSlainNow,
+            stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
+          ));
+        }
+        if (res.modelsSlainNow > 0) maybeTriggerDeadlyDemise(round, res.modelsSlainNow, target.side, target.unit, actor.unit, actor.state, actor.effDef);
       }
-      mw = Math.min(6, mw);
-      const res = mw > 0 ? applyMortalWoundsToState(mw, target.state, target.effDef, rng, recordTimeline) : { totalDamageApplied: 0, modelsSlainNow: 0 };
-      if (recordTimeline) {
-        events.push(makeSpecialDuelEvent(
-          round, 'fighting', actor.side, actor.unit, target.unit,
-          `🚜 Core Stratagem: Tank Shock (1 CP · ${nDice}D6)`,
-          ['🚜 TANK SHOCK (5+)', `${res.totalDamageApplied} MW`],
-          [{ label: `TANK SHOCK ${nDice}D6 (5+ · MAX 6)`, kind: 'wound', dice: tDice.slice(0, 24), totalDamage: res.totalDamageApplied }],
-          res.totalDamageApplied, res.modelsSlainNow,
-          stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
-        ));
+      const cmws = getActiveChargeMortalAbilities(actor.unit, actor.rawOpts);
+      for (const item of cmws) {
+        if (totalAlive(actor.state) <= 0 || totalAlive(target.state) <= 0) break;
+        const r = rollSingleChargeMortalSpec(item.spec, actor.unit, actor.state, rng);
+        const res = r.mw > 0 ? applyMortalWoundsToState(r.mw, target.state, target.effDef, rng, recordTimeline) : { totalDamageApplied: 0, modelsSlainNow: 0 };
+        if (recordTimeline) {
+          events.push(makeSpecialDuelEvent(
+            round, 'fighting', actor.side, actor.unit, target.unit,
+            `⚡ ${item.ab.name}`,
+            ['⚡ CHARGE MW', `${res.totalDamageApplied} MW`],
+            [{ label: `${item.ab.name.toUpperCase()} (${r.dice.length}D6)`, kind: 'wound', dice: r.dice.slice(0, 24), totalDamage: res.totalDamageApplied }],
+            res.totalDamageApplied, res.modelsSlainNow,
+            stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
+          ));
+        }
+        if (res.modelsSlainNow > 0) maybeTriggerDeadlyDemise(round, res.modelsSlainNow, target.side, target.unit, actor.unit, actor.state, actor.effDef);
       }
-      if (res.modelsSlainNow > 0) maybeTriggerDeadlyDemise(round, res.modelsSlainNow, target.side, target.unit, actor.unit, actor.state, actor.effDef);
     };
 
     while (rounds < maxRounds && totalAlive(stateA) > 0 && totalAlive(stateB) > 0) {
@@ -3528,8 +4170,8 @@
 
       // Fight Phase (skipped completely in Shoot Duel so units stay at range and never become Engaged!)
       if (!shootOnly) {
-        // Pre-Charge Fire Overwatch (Round 1 Full Duel: defender shoots on unmodified 6+ before incoming Charge!)
-        if (!meleeOnly && rounds === 1 && hasStratFlag(second.rawOpts, 'useOverwatch', 'useOverwatch') && second.shoot.length > 0 && totalAlive(second.state) > 0 && totalAlive(first.state) > 0) {
+        // Pre-Charge Fire Overwatch (Round 1 Full Duel: defender shoots on unmodified 6+ or unit 5+/4+ before incoming Charge!)
+        if (!meleeOnly && rounds === 1 && hasStratFlag(second.rawOpts, 'useOverwatch', 'useOverwatch', second.unit) && second.shoot.length > 0 && totalAlive(second.state) > 0 && totalAlive(first.state) > 0) {
           const firstBeforeOw = totalAlive(first.state);
           fireSide(rounds, 'shooting', second.side, second.unit, first.unit, second.state, first.state, second.shoot, second.startBody, second.atkOpts, first.defOpts, second.effDef, false, null, true);
           const owSlain = firstBeforeOw - totalAlive(first.state);
@@ -3944,8 +4586,9 @@
     const aliveA = () => stateA.survivingModels + (stateA.leaderModels || 0);
     const events = [];
 
-    // Optional Grenades (1 CP) before Shooting
-    if ((mode === 'shooting' || mode === 'both') && atkOpts.useGrenades && aliveB() > 0 && aliveA() > 0) {
+    // Optional Grenades / Explosives (1 CP or 0 CP unit ability) before Shooting
+    const tlGrenSrc = (mode === 'shooting' || mode === 'both') ? getStratFlagSource(atkOpts, 'useGrenades', 'useGrenades', attacker) : null;
+    if (tlGrenSrc && aliveB() > 0 && aliveA() > 0) {
       const gDice = [];
       let mw = 0;
       for (let i = 0; i < 6; i++) {
@@ -3957,7 +4600,7 @@
       const gr = mw > 0 ? applyMortalWoundsToState(mw, stateB, effDefB, rng, true) : { totalDamageApplied: 0, modelsSlainNow: 0 };
       events.push(makeSpecialDuelEvent(
         1, 'shooting', 'A', attacker, defender,
-        '💣 Core Stratagem: Grenades (1 CP)',
+        tlGrenSrc.free ? `💣 ${tlGrenSrc.source}: Explosives (0 CP)` : '💣 Core Stratagem: Grenades (1 CP)',
         ['💣 GRENADES (4+)', `${gr.totalDamageApplied} MW`],
         [{ label: 'GRENADES 6D6 (4+)', kind: 'wound', dice: gDice, totalDamage: gr.totalDamageApplied }],
         gr.totalDamageApplied, gr.modelsSlainNow,
@@ -4065,8 +4708,9 @@
       });
     }
 
-    // Optional Tank Shock (1 CP) on Charge before Fighting
-    if ((mode === 'fighting' || mode === 'both') && atkOpts.useTankShock && aliveB() > 0 && aliveA() > 0 && chargeSucceeded) {
+    // Optional Tank Shock / Crushing Impact (1 CP or 0 CP Brutalis Charge!) & Charge MW Abilities on Charge before Fighting
+    const tlTsSrc = (mode === 'fighting' || mode === 'both') ? getStratFlagSource(atkOpts, 'useTankShock', 'useTankShock', attacker) : null;
+    if (tlTsSrc && aliveB() > 0 && aliveA() > 0 && chargeSucceeded) {
       const nDice = Math.max(1, Number(attacker.stats && attacker.stats.T) || 8);
       const tDice = [];
       let mw = 0;
@@ -4080,12 +4724,27 @@
       const tsr = mw > 0 ? applyMortalWoundsToState(mw, stateB, effDefB, rng, true) : { totalDamageApplied: 0, modelsSlainNow: 0 };
       events.push(makeSpecialDuelEvent(
         1, 'fighting', 'A', attacker, defender,
-        `🚜 Core Stratagem: Tank Shock (1 CP · ${nDice}D6)`,
+        tlTsSrc.free ? `🚜 ${tlTsSrc.source}: Crushing Impact (0 CP · ${nDice}D6)` : `🚜 Core Stratagem: Tank Shock (1 CP · ${nDice}D6)`,
         ['🚜 TANK SHOCK (5+)', `${tsr.totalDamageApplied} MW`],
         [{ label: `TANK SHOCK ${nDice}D6 (5+ · MAX 6)`, kind: 'wound', dice: tDice.slice(0, 24), totalDamage: tsr.totalDamageApplied }],
         tsr.totalDamageApplied, tsr.modelsSlainNow,
         stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
       ));
+    }
+    if ((mode === 'fighting' || mode === 'both') && aliveB() > 0 && aliveA() > 0 && chargeSucceeded) {
+      for (const item of getActiveChargeMortalAbilities(attacker, atkOpts)) {
+        if (aliveB() <= 0 || aliveA() <= 0) break;
+        const r = rollSingleChargeMortalSpec(item.spec, attacker, stateA, rng);
+        const cmr = r.mw > 0 ? applyMortalWoundsToState(r.mw, stateB, effDefB, rng, true) : { totalDamageApplied: 0, modelsSlainNow: 0 };
+        events.push(makeSpecialDuelEvent(
+          1, 'fighting', 'A', attacker, defender,
+          `⚡ ${item.ab.name}`,
+          ['⚡ CHARGE MW', `${cmr.totalDamageApplied} MW`],
+          [{ label: `${item.ab.name.toUpperCase()} (${r.dice.length}D6)`, kind: 'wound', dice: r.dice.slice(0, 24), totalDamage: cmr.totalDamageApplied }],
+          cmr.totalDamageApplied, cmr.modelsSlainNow,
+          stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
+        ));
+      }
     }
 
     if (fightWeapons.length > 0 && aliveB() > 0 && aliveA() > 0 && chargeSucceeded) {
@@ -6163,8 +6822,8 @@
         fightW,
         shootCache,
         fightCache,
-        useGren: hasStratFlag(aOpts, 'useGrenades', 'useGrenades'),
-        useTs: hasStratFlag(aOpts, 'useTankShock', 'useTankShock')
+        useGren: hasStratFlag(aOpts, 'useGrenades', 'useGrenades', atk),
+        useTs: hasStratFlag(aOpts, 'useTankShock', 'useTankShock', atk)
       };
     });
 
@@ -7572,6 +8231,13 @@
     getActiveCoreRuleOverrides,
     setCoreRuleOverrides,
     countActiveRuleOverrides,
+    parseCombatEffectFragment,
+    getStratagemChoices,
+    resolveStratagemWithChoice,
+    enrichUnitAbility,
+    getEnrichedUnitAbilities,
+    resolveUnitAbilityForOpts,
+    parseChargeMortalsFromText,
     parseDiceExpr,
     avgDiceExpr,
     minDiceExpr,

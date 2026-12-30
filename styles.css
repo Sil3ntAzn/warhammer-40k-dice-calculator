@@ -6387,6 +6387,124 @@ html, body {
   color: #fb923c;
   border-color: rgba(249, 115, 22, 0.38);
 }
+.ab-trig-pill.choice-tag {
+  background: rgba(168, 85, 247, 0.18);
+  color: #d8b4fe;
+  border-color: rgba(168, 85, 247, 0.45);
+}
+/* v5.7.0 — Inline Either/Or Choice Radio Pills (Mercy is Weakness, Embodied Prophecy, Moment Shackle, etc.) */
+.choice-chip-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  flex: 1 1 100%;
+  background: rgba(234, 179, 8, 0.06);
+  border: 1px solid rgba(234, 179, 8, 0.34);
+  border-radius: 9px;
+  padding: 5px 6px 6px;
+}
+.choice-chip-group.def-accent {
+  background: rgba(56, 189, 248, 0.06);
+  border-color: rgba(56, 189, 248, 0.34);
+}
+.choice-chip-group > .toggle-chip {
+  width: 100%;
+  justify-content: flex-start;
+}
+.choice-pill-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 2px 0;
+}
+.choice-pill-lbl {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-right: 2px;
+}
+.choice-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--card-subtle);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
+}
+.choice-pill-btn:hover {
+  border-color: var(--primary);
+  color: var(--fg);
+}
+.choice-pill-btn.active {
+  background: rgba(234, 179, 8, 0.22);
+  border-color: var(--primary);
+  color: var(--primary);
+  box-shadow: 0 0 0 1px rgba(234, 179, 8, 0.25);
+}
+.choice-chip-group.def-accent .choice-pill-btn.active {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: var(--info);
+  color: var(--info);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
+}
+[data-theme="oled"] .choice-chip-group {
+  background: #0a0a06;
+  border-color: rgba(250, 204, 21, 0.42);
+}
+[data-theme="oled"] .choice-chip-group.def-accent {
+  background: #050a0f;
+  border-color: rgba(56, 189, 248, 0.42);
+}
+[data-theme="oled"] .choice-pill-btn {
+  background: #09090b;
+  border-color: #27272a;
+}
+[data-theme="light"] .ab-trig-pill.choice-tag {
+  color: #7e22ce;
+  border-color: rgba(126, 34, 206, 0.42);
+  background: rgba(168, 85, 247, 0.12);
+}
+[data-theme="light"] .choice-chip-group {
+  background: rgba(217, 119, 6, 0.06);
+  border-color: rgba(180, 83, 9, 0.35);
+}
+[data-theme="light"] .choice-chip-group.def-accent {
+  background: rgba(2, 132, 199, 0.06);
+  border-color: rgba(3, 105, 161, 0.35);
+}
+[data-theme="light"] .choice-pill-btn.active {
+  background: rgba(217, 119, 6, 0.16);
+  border-color: #b45309;
+  color: #92400e;
+}
+[data-theme="light"] .choice-chip-group.def-accent .choice-pill-btn.active {
+  background: rgba(2, 132, 199, 0.16);
+  border-color: #0369a1;
+  color: #075985;
+}
+[data-cb="1"] .choice-pill-btn.active {
+  background: rgba(230, 159, 0, 0.24);
+  border-color: #e69f00;
+  color: #e69f00;
+}
+[data-cb="1"] .choice-chip-group.def-accent .choice-pill-btn.active {
+  background: rgba(86, 180, 233, 0.24);
+  border-color: #56b4e9;
+  color: #56b4e9;
+}
 .arena-duel-off-box {
   background: linear-gradient(135deg, rgba(56, 189, 248, 0.06), var(--card-subtle));
   border: 1px solid rgba(56, 189, 248, 0.35);

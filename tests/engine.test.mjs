@@ -6507,4 +6507,118 @@ test('78. v5.6.7 Zero URL Query Collision (?cb=1 Defender Cover vs ?colorblind=1
   assert.equal(imgsNoAlt.length, 0, `Expected 0 <img> tags without alt= in index.html, found ${imgsNoAlt.length}`);
 });
 
+test('79. v5.7.0 Either/Or Choice Stratagems (Mercy is Weakness), Brutalis Charge & Optional/Choice/Charge-MW Unit Abilities', () => {
+  const ALL_UNITS = [
+    ...(DATA.OFFICIAL_DATASHEETS || []),
+    ...(Array.isArray(ROSTER) ? ROSTER : (ROSTER.OFFICIAL_DATASHEETS || ROSTER.ROSTER_DATASHEETS || ROSTER.UNITS || []))
+  ];
+  // 1. Mercy is Weakness (Space Marines — Ironclad Champions): cleanly splits [LETHAL HITS] vs [SUSTAINED HITS 1]
+  const ironclad = CODEX.DETACHMENTS.find((d) => /ironclad champions/i.test(d.name));
+  assert.ok(ironclad, 'Ironclad Champions detachment must exist');
+  const mercy = ironclad.stratagems.find((s) => /mercy is weakness/i.test(s.name));
+  assert.ok(mercy, 'Mercy is Weakness stratagem must exist');
+  const mercyChoices = ENGINE.getStratagemChoices(mercy);
+  assert.equal(mercyChoices.length, 2, 'Mercy is Weakness must expose 2 distinct mutually-exclusive choices');
+  const resLethal = ENGINE.resolveStratagemWithChoice(mercy, mercyChoices[0].id);
+  const resSustained = ENGINE.resolveStratagemWithChoice(mercy, mercyChoices[1].id);
+  assert.deepEqual(resLethal.combatEffect.grantAbilities.map((g) => g.id), ['LETHAL HITS'], 'Choice 1 must grant ONLY [LETHAL HITS]');
+  assert.deepEqual(resSustained.combatEffect.grantAbilities.map((g) => g.id), ['SUSTAINED HITS'], 'Choice 2 must grant ONLY [SUSTAINED HITS 1]');
+  assert.equal(resSustained.combatEffect.grantAbilities[0].value, 1);
+
+  // Verify combat engine applies ONLY the chosen option (never illegally stacks both!)
+  const intercessors = ALL_UNITS.find((u) => /intercessor squad/i.test(u.name));
+  const boyz = ALL_UNITS.find((u) => /^(?:ork\s+)?boyz$/i.test(u.name));
+  assert.ok(intercessors && boyz, 'Intercessor Squad and Boyz must exist');
+  const boltRifle = intercessors.weapons.find((w) => w.phase === 'shooting' && w.active);
+  const effWithLethal = ENGINE.computeEffectiveWeapon(boltRifle, intercessors, boyz, 'shooting', 10, {
+    attacker: { stratagems: [resLethal] }, defender: { models: 10 }
+  });
+  const effWithSustained = ENGINE.computeEffectiveWeapon(boltRifle, intercessors, boyz, 'shooting', 10, {
+    attacker: { stratagems: [resSustained] }, defender: { models: 10 }
+  });
+  assert.ok(effWithLethal.hasLethalAbility && !effWithLethal.sustainedExpr,
+    'Mercy is Weakness (Lethal) must grant [LETHAL HITS] without stacking [SUSTAINED HITS]');
+  assert.ok(effWithSustained.sustainedExpr && effWithSustained.sustainedExpr.raw === '1' && !effWithSustained.hasLethalAbility,
+    'Mercy is Weakness (Sustained 1) must grant [SUSTAINED HITS 1] without stacking [LETHAL HITS]');
+
+  // 2. Across all detachments: >= 20 Either/Or choice stratagems parsed cleanly (including Hulking Brutes +1CP, Pious Enmity RR Hit+Wound 1s, Preternatural Precision 6 combos)
+  let totalChoiceStrats = 0;
+  for (const det of CODEX.DETACHMENTS) {
+    for (const s of (det.stratagems || [])) {
+      if (ENGINE.getStratagemChoices(s).length >= 2) totalChoiceStrats++;
+    }
+  }
+  assert.ok(totalChoiceStrats >= 20, `Expected >=20 parsed Either/Or choice stratagems, got ${totalChoiceStrats}`);
+
+  const vow = CODEX.DETACHMENTS.find((d) => /vow-sworn crusaders/i.test(d.name));
+  const pious = vow && vow.stratagems.find((s) => /pious enmity/i.test(s.name));
+  const piousChoices = ENGINE.getStratagemChoices(pious);
+  assert.equal(piousChoices.length, 2, 'Pious Enmity must have 2 choices');
+  assert.equal(piousChoices[1].effect.hitReroll, 'ones');
+  assert.equal(piousChoices[1].effect.woundReroll, 'ones');
+  assert.ok(Array.isArray(piousChoices[1].effect.targetKeyword) && piousChoices[1].effect.targetKeyword.includes('MONSTER'),
+    'Pious Enmity choice 2 targetKeyword must be an Array containing MONSTER/VEHICLE');
+
+  const bully = CODEX.DETACHMENTS.find((d) => /bully boyz/i.test(d.name));
+  const hulking = bully && bully.stratagems.find((s) => /hulking brutes/i.test(s.name));
+  const hulkChoices = ENGINE.getStratagemChoices(hulking);
+  assert.equal(hulkChoices.length, 2, 'Hulking Brutes must have 2 choices');
+  assert.equal(ENGINE.resolveStratagemWithChoice(hulking, hulkChoices[0].id).cp, 1);
+  assert.equal(ENGINE.resolveStratagemWithChoice(hulking, hulkChoices[1].id).cp, 2, 'Hulking Brutes +1CP option must resolve to 2 CP');
+
+  // 3. Brutalis Dreadnought — Brutalis Charge promoted to optional toggleable ability (OFF by default, requiresCharge, 0 CP Crushing Impact)
+  const brutalis = ALL_UNITS.find((u) => /brutalis dreadnought/i.test(u.name));
+  assert.ok(brutalis, 'Brutalis Dreadnought must exist');
+  const brutAbs = ENGINE.getEnrichedUnitAbilities(brutalis);
+  const bcAb = brutAbs.find((a) => /brutalis charge/i.test(a.name));
+  assert.ok(bcAb, 'Brutalis Charge ability must exist');
+  assert.equal(bcAb.category, 'optional', 'Brutalis Charge must be toggleable optional');
+  assert.equal(bcAb.defaultActive, false, 'Brutalis Charge must default OFF until user activates it');
+  assert.equal(bcAb.requiresCharge, true, 'Brutalis Charge must require charging');
+  assert.equal(bcAb.effect.useTankShock, true, 'Brutalis Charge must trigger Crushing Impact / Tank Shock MW');
+
+  const simBrutOff = ENGINE.simulateCombat({ attacker: brutalis, defender: intercessors, mode: 'fighting', trials: 4000, options: { attacker: { charged: true, activeAbilities: { [bcAb.id]: false } }, defender: { models: 10 } } });
+  const simBrutOn = ENGINE.simulateCombat({ attacker: brutalis, defender: intercessors, mode: 'fighting', trials: 4000, options: { attacker: { charged: true, activeAbilities: { [bcAb.id]: true } }, defender: { models: 10 } } });
+  const simBrutNoChg = ENGINE.simulateCombat({ attacker: brutalis, defender: intercessors, mode: 'fighting', trials: 4000, options: { attacker: { charged: false, activeAbilities: { [bcAb.id]: true } }, defender: { models: 10 } } });
+  assert.ok(simBrutOn.summary.meanDmg > simBrutOff.summary.meanDmg + 1.8, `Brutalis Charge ON must deal ~2.7+ extra MW on charge (OFF=${simBrutOff.summary.meanDmg.toFixed(2)}, ON=${simBrutOn.summary.meanDmg.toFixed(2)})`);
+  assert.ok(Math.abs(simBrutNoChg.summary.meanDmg - simBrutOff.summary.meanDmg) < 0.6, 'Brutalis Charge must deal 0 extra MW when unit did NOT charge');
+  const brutTl = ENGINE.rollLiveTimeline({ attacker: brutalis, defender: intercessors, mode: 'fighting', options: { attacker: { charged: true, activeAbilities: { [bcAb.id]: true } }, defender: { models: 10 } } });
+  assert.ok(brutTl.events.some((ev) => /brutalis charge/i.test(ev.weaponName || '')), 'Live Arena timeline must explicitly credit Brutalis Charge: Crushing Impact');
+
+  // 4. Charge Mortal Wound Datasheet Abilities (Hammer of Wrath / Brass Stampede) toggle ON/OFF cleanly
+  const bloodcrushers = ALL_UNITS.find((u) => /^bloodcrushers$/i.test(u.name));
+  assert.ok(bloodcrushers, 'Bloodcrushers must exist');
+  const brass = ENGINE.getEnrichedUnitAbilities(bloodcrushers).find((a) => /brass stampede/i.test(a.name));
+  assert.ok(brass && brass.category === 'optional' && brass.effect && brass.effect.chargeMortals, 'Brass Stampede must enrich as optional chargeMortals');
+  const simBrassOff = ENGINE.simulateCombat({ attacker: bloodcrushers, defender: intercessors, mode: 'fighting', trials: 3000, options: { attacker: { charged: true, activeAbilities: { [brass.id]: false } }, defender: { models: 10 } } });
+  const simBrassOn = ENGINE.simulateCombat({ attacker: bloodcrushers, defender: intercessors, mode: 'fighting', trials: 3000, options: { attacker: { charged: true, activeAbilities: { [brass.id]: true } }, defender: { models: 10 } } });
+  assert.ok(simBrassOn.summary.meanDmg > simBrassOff.summary.meanDmg + 1.5, 'Brass Stampede ON must deal charge mortal wounds');
+
+  // 5. Choice Unit Abilities (Trajann Valoris Moment Shackle: +3 A vs 3++ Inv; Zephyrim Embodied Prophecy; Captain Titus Press the Attack)
+  const trajann = ALL_UNITS.find((u) => /trajann valoris/i.test(u.name));
+  const shackle = ENGINE.getEnrichedUnitAbilities(trajann).find((a) => /moment shackle/i.test(a.name));
+  assert.ok(shackle && Array.isArray(shackle.choices) && shackle.choices.length === 2, 'Trajann Moment Shackle must expose 2 choices (+3 A vs 3++ Inv)');
+  const invChoice = shackle.choices.find((c) => c.effect.grantInv === 3);
+  const atkChoice = shackle.choices.find((c) => c.effect.attacksMod === 3);
+  assert.ok(invChoice && atkChoice, 'Moment Shackle must have both +3 A and 3++ Inv choices');
+  const defTraj3Inv = ENGINE.computeEffectiveDefender(trajann, 'fighting', { activeAbilities: { [shackle.id]: true }, abilityChoices: { [shackle.id]: invChoice.id } });
+  const defTraj3Atk = ENGINE.computeEffectiveDefender(trajann, 'fighting', { activeAbilities: { [shackle.id]: true }, abilityChoices: { [shackle.id]: atkChoice.id } });
+  assert.equal(defTraj3Inv.effInv, 3, 'Moment Shackle (3++ Inv) must grant 3++ Invulnerable Save');
+  assert.equal(defTraj3Atk.effInv, 4, 'Moment Shackle (+3 A) must NOT grant 3++ Invulnerable Save');
+
+  // 6. Mutually-exclusive stance groups (Custodes Martial Ka'tah, AdMech Doctrina Imperatives, Tyranid Warriors Adaptive Instincts)
+  const cg = ALL_UNITS.find((u) => /^custodian guard$/i.test(u.name));
+  const katah = ENGINE.getEnrichedUnitAbilities(cg).filter((a) => a.exclusiveGroup === 'martial-katah');
+  assert.equal(katah.length, 2, 'Custodian Guard Martial Ka\'tah Dacatarai & Rendax must share exclusiveGroup="martial-katah"');
+
+  // 7. UI & CSS wiring + v5.7.0 cache parity checks
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  assert.ok(appSrc.includes('data-arena-strat-choice') && appSrc.includes('data-arena-ab-choice'), 'app.js must wire inline choice radio pills for both stratagems and unit abilities');
+  assert.ok(appSrc.includes('exclusiveGroup') && appSrc.includes('resolveStratagemWithChoice'), 'app.js must enforce exclusiveGroup mutual exclusion and resolveStratagemWithChoice');
+  assert.ok(cssSrc.includes('.choice-pill-bar') && cssSrc.includes('[data-cb="1"] .choice-pill-btn.active'), 'styles.css must style choice pills including Okabe-Ito Colorblind mode');
+  assert.ok(swSrc.includes('v570-'), 'sw.js CACHE_NAME must bump to v570');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);
