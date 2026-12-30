@@ -1527,7 +1527,7 @@
     const blob = `${name || ''} ${text || ''}`.toLowerCase();
     const isOnceBattle = /\bonce per battle\b|\bonce per game\b|\bone shot\b|\b\[one shot\]\b/.test(blob);
     const phases = [];
-    if (/\bcommand phase\b|\bstart of the battle round\b|\bstart of your turn\b|\bsticky\b|\bremains under your control\b|\bgain 1 cp\b|\bcp cost\b|\breduce the cp\b/.test(blob)) phases.push('command');
+    if (/\bcommand phase\b|\bstart of the battle\b|\bdeclare battle formations\b|\bstart of your turn\b|\bsticky\b|\bremains under your control\b|\bgain 1 cp\b|\bcp cost\b|\breduce the cp\b/.test(blob)) phases.push('command');
     if (/\bmovement phase\b|\breinforcements\b|\bdeep strike\b|\bnormal move\b|\bfall back\b|\badvance\b|\binfiltrat|\bscouts\b|\bwithin 9"\b/.test(blob)) phases.push('movement');
     if (/\bshooting phase\b|\bselected to shoot\b|\branged attack|\boverwatch\b|\bone shot\b|\bhunter-killer\b|\bseeker missile\b/.test(blob)) phases.push('shooting');
     if (/\bcharge phase\b|\bdeclare a charge\b|\bcharge roll\b|\bheroic intervention\b|\btank shock\b/.test(blob)) phases.push('charge');
@@ -1631,7 +1631,7 @@
       for (const ab of abs) {
         if (!ab || !ab.name) continue;
         const nm = String(ab.name).trim();
-        const desc = String(ab.description || ab.text || '').replace(/\s+/g, ' ').trim();
+        const desc = String(ab.description || ab.text || '').replace(/\s+/g, ' ').replace(/\.([A-Z\[])/g, '. $1').trim();
         if (!desc) continue;
         // Skip generic core keywords that don't need active checkboxes unless phase-specific
         if (/^(leader|deadly demise|deep strike|damaged:|invulnerable save|firing deck|transport)$/i.test(nm)) continue;
@@ -4125,6 +4125,8 @@
               g.players[pi].detachment = facDets[0] || '';
             }
             g.players[pi].detachmentStratagems = null;
+            g.players[pi].unitReminders = [];
+            this._inspectedReminder[pi] = null;
             for (const k of [...this._expandedDetStrats]) {
               if (k.startsWith(`${pi}::`)) this._expandedDetStrats.delete(k);
             }
@@ -4150,6 +4152,8 @@
           if (g.players[pi]) {
             g.players[pi].detachment = dInp.value.trim();
             g.players[pi].detachmentStratagems = null;
+            g.players[pi].unitReminders = [];
+            this._inspectedReminder[pi] = null;
             for (const k of [...this._expandedDetStrats]) {
               if (k.startsWith(`${pi}::`)) this._expandedDetStrats.delete(k);
             }

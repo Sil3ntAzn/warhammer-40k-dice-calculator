@@ -3882,9 +3882,7 @@
         if (e.target.closest('#btnTpCopyMd')) {
           const ctx = this._computeTeamPairingModel();
           const md = formatTeamPairingMarkdown(ctx.mySpecs, ctx.oppSpecs, ctx.scores, ctx.solved, this.teamPairState.locked || []);
-          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            navigator.clipboard.writeText(md).then(() => this.onToast('📋 Copied WTC Team Pairing Matrix & Optimal Tables to clipboard!')).catch(() => {});
-          }
+          this._copyTextSafe(md, '📋 Copied WTC Team Pairing Matrix & Optimal Tables to clipboard!');
           return;
         }
         if (e.target.closest('#btnBfPrintBriefing')) {
@@ -3954,9 +3952,7 @@
               detachment: dets.map((d) => d.name).join(' + '),
               totalPts: val.totalPts
             });
-            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-              navigator.clipboard.writeText(txt).then(() => this.onToast('🤝 Copied Opponent Pre-Game Briefing Card to clipboard!')).catch(() => {});
-            }
+            this._copyTextSafe(txt, '🤝 Copied Opponent Pre-Game Briefing Card to clipboard!');
           }
           return;
         }
@@ -4466,8 +4462,19 @@
           const side = e.target.dataset.tpSlotSide;
           const idx = parseInt(e.target.dataset.tpSlotIdx, 10);
           if (Number.isInteger(idx) && idx >= 0) {
-            if (side === 'my') this.teamPairState.mySlots[idx] = e.target.value;
-            else this.teamPairState.oppSlots[idx] = e.target.value;
+            if (side === 'my') {
+              this.teamPairState.mySlots[idx] = e.target.value;
+              this.teamPairState.locked = (this.teamPairState.locked || []).filter((p) => p.myIdx !== idx);
+              for (const k of Object.keys(this.teamPairState.overrides || {})) {
+                if (k.startsWith(`${idx}-`)) delete this.teamPairState.overrides[k];
+              }
+            } else {
+              this.teamPairState.oppSlots[idx] = e.target.value;
+              this.teamPairState.locked = (this.teamPairState.locked || []).filter((p) => p.oppIdx !== idx);
+              for (const k of Object.keys(this.teamPairState.overrides || {})) {
+                if (k.endsWith(`-${idx}`)) delete this.teamPairState.overrides[k];
+              }
+            }
             this._saveTeamPairState();
             this.render();
           }
@@ -7416,10 +7423,31 @@
       return { key: s || 'fac::Space Marines', label: 'Space Marines', faction: 'Space Marines', detachment: 'Gladius Task Force', source: 'fac' };
     }
 
+    _copyTextSafe(text, toastMsg) {
+      const fallback = () => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = String(text || '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          if (toastMsg) this.onToast(toastMsg);
+        } catch { /* ignore */ }
+      };
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(String(text || '')).then(() => { if (toastMsg) this.onToast(toastMsg); }).catch(fallback);
+      } else {
+        fallback();
+      }
+    }
+
     _getTeamSlotCombatItems(meta) {
       if (!meta) return [];
       const cacheKey = meta.source === 'saved' && meta.army
-        ? `saved::${meta.army.id}::${(meta.army.entries || []).length}`
+        ? `saved::${meta.army.id}::${(meta.army.entries || []).map((e) => `${e.unitId}:${e.models}:${e.enhancementId || ''}:${JSON.stringify(e.wargearChoices || {})}`).join('|')}`
         : meta.key;
       if (this._teamItemCache.has(cacheKey)) return this._teamItemCache.get(cacheKey);
       let items = [];
@@ -7486,7 +7514,12 @@
         ${gts.length ? `<optgroup label="🏆 Top-Finish GT Lists (${gts.length})">${gts.map((g) => `<option value="gt::${esc(g.id)}" ${selectedKey === `gt::${g.id}` ? 'selected' : ''}>${g.ranking ? `#${g.ranking} ` : ''}${esc(g.faction)} — ${esc(g.detachment || 'GT')} (${esc(g.player || 'GT')})</option>`).join('')}</optgroup>` : ''}
         <optgroup label="⚔️ 29 Faction Archetypes">${facs.map((f) => `<option value="fac::${esc(f)}" ${selectedKey === `fac::${f}` ? 'selected' : ''}>${esc(f)} (Archetype)</option>`).join('')}</optgroup>
       `;
-      const focusOpp = Math.max(0, Math.min(sz - 1, this.teamPairState.focusOppIdx || 0));
+      const lockedOppSet = new Set(locked.map((p) => p.oppIdx));
+      let focusOpp = Math.max(0, Math.min(sz - 1, this.teamPairState.focusOppIdx || 0));
+      if (lockedOppSet.has(focusOpp)) {
+        const firstOpen = oppSpecs.findIndex((_, oi) => !lockedOppSet.has(oi));
+        if (firstOpen >= 0) focusOpp = firstOpen;
+      }
       const bestDef = solved.bestDefender;
       const atkPicks = (solved.attackerPicksByOpp && solved.attackerPicksByOpp[focusOpp]) || [];
       const wtcCls = (v) => (v >= 14 ? 'tp-crush' : (v >= 12 ? 'tp-fav' : (v >= 9 ? 'tp-even' : (v >= 6 ? 'tp-tough' : 'tp-avoid'))));

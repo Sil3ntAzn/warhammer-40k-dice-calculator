@@ -6248,6 +6248,15 @@ test('70. v5.5.0 Complete Feature Release: Scoreboard Unit Phase/Once-Per-Battle
   const finestAfter = sb.game.players[0].unitReminders.find((r) => /finest hour/i.test(r.title));
   assert.equal(oathAfter.used, false, 'Per-turn reminder (Oath of Moment) must auto-reset on player Command Phase');
   assert.equal(finestAfter.used, true, 'Once-Per-Battle reminder (Finest Hour) must STAY used across battle rounds');
+  // Verify period spacing normalization & start-of-battle timing (Command, not every phase)
+  const normRems = SB.extractArmyPhaseReminders({
+    faction: 'Space Marines',
+    detachments: [],
+    units: [{ name: 'Terminators', models: 5, abilities: [{ name: 'Teleport Homer', description: 'At the start of the battle, place token.Once per battle.[Deep Strike].' }], weapons: [] }]
+  });
+  const th = normRems.find((r) => /teleport homer/i.test(r.title));
+  assert.ok(th && th.phases.includes('command') && !th.phases.includes('any'), 'Start-of-battle reminder must bind to Command phase rather than every phase');
+  assert.ok(th.text.includes('token. Once per battle. [Deep Strike].'), 'extractArmyPhaseReminders must normalize missing spaces after periods');
 
   // 2. WTC Light + UKTC 2026 Terrain Packs + Interactive Ruin Rotate / Flip 180° + Custom LoS
   const terrIds = new Set(MAP.TERRAIN_LAYOUTS.map((t) => t.id));

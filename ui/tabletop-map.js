@@ -1044,6 +1044,9 @@
         if (e.target.closest('#btnMapReset')) {
           this.state.tokens = createDefaultTokens();
           this.state.stickyObjectives = {};
+          this.state.customRuins = null;
+          this.terrainEditMode = false;
+          this.selectedRuinIdx = -1;
           this.selectedId = this.state.tokens[0].id;
           this.losFromId = null;
           this.losToId = null;
@@ -1052,7 +1055,7 @@
           this.rulerMode = false;
           this._save();
           this.render();
-          this.onToast('↺ Reset 60"×44" deployment tokens.');
+          this.onToast('↺ Reset 60"×44" deployment tokens & terrain preset.');
         }
       });
     }
