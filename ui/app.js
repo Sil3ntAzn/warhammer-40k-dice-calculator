@@ -8933,7 +8933,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.9.12',
+      appVersion: '5.9.13',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -9870,6 +9870,8 @@
         state.armyBuilder.auditOpen = bfPanel === 'audit';
         state.armyBuilder.briefingOpen = bfPanel === 'briefing';
         state.armyBuilder.matchupOpen = bfPanel === 'matchup';
+        state.armyBuilder.metaCompareOpen = bfPanel === 'meta';
+        state.armyBuilder.teamPairOpen = bfPanel === 'teampair';
       }
       switchAppView('army');
       return true;
@@ -11356,24 +11358,63 @@
         const army = state.armyBuilder.getActiveArmy();
         if (!army || !Array.isArray(army.entries)) return [];
         const catMap = new Map(state.catalog.map((u) => [u.id, u]));
-        const attachedIds = new Set(army.entries.filter((e) => e.attachedToEntryId).map((e) => e.entryId));
+        const AB = window.W40K_ARMY_BUILDER;
+        const selectedDets = (AB && AB.getSelectedDetachments) ? AB.getSelectedDetachments(army, CODEX) : [];
+        const copyIdxMap = (AB && AB.buildEntryCopyIndexMap) ? AB.buildEntryCopyIndexMap(army, catMap) : new Map();
+        const attachedByBg = new Map();
+        const attachedIds = new Set();
+        for (const en of army.entries) {
+          if (en && en.attachedToEntryId) {
+            attachedIds.add(en.entryId);
+            if (!attachedByBg.has(en.attachedToEntryId)) attachedByBg.set(en.attachedToEntryId, []);
+            attachedByBg.get(en.attachedToEntryId).push(en);
+          }
+        }
+        const entryPts = (en, u) => {
+          if (AB && AB.computeEntryPoints) {
+            return AB.computeEntryPoints(en, u, CODEX, selectedDets, { copyIndex: copyIdxMap.get(en.entryId) || 1, armyFaction: army.faction });
+          }
+          return Number(u && u.pts) || 100;
+        };
+        const has12ScreenText = (txt) => /12["'″]/.test(txt)
+          && /(?:cannot be set up|can't be set up|not be set up|from reserves|as reinforcements|reinforcements)/i.test(txt);
+
         return army.entries.filter((e) => !attachedIds.has(e.entryId)).map((e) => {
-          const u = catMap.get(e.unitId);
-          if (!u) return null;
-          const kws = (u.keywords || []).map((k) => String(k).toUpperCase());
-          const absText = (u.abilities || []).map((a) => `${a.name || ''} ${a.description || ''}`).join(' ').toLowerCase();
-          const maxR = (u.weapons || []).filter((w) => w.phase === 'shooting' && w.active).reduce((mx, w) => Math.max(mx, ENGINE.parseWeaponRangeInches ? ENGINE.parseWeaponRangeInches(w.range) : 24), 0);
-          const parsedM = parseInt(String((u.stats && u.stats.M) || '6'), 10);
+          const baseU = catMap.get(e.unitId);
+          if (!baseU) return null;
+          const cfg = (AB && AB.buildConfiguredUnitForEntry) ? AB.buildConfiguredUnitForEntry(e, baseU, CODEX) : null;
+          const u = (cfg && cfg.unit) || baseU;
+          const ldrEntries = attachedByBg.get(e.entryId) || [];
+          const allUnitObjs = [u];
+          let totalPts = entryPts(e, baseU);
+          const bgModels = Math.max(1, Number(e.models) || baseU.models || 1);
+          let totalModels = bgModels;
+          for (const le of ldrEntries) {
+            const lu = catMap.get(le.unitId);
+            if (!lu) continue;
+            const lCfg = (AB && AB.buildConfiguredUnitForEntry) ? AB.buildConfiguredUnitForEntry(le, lu, CODEX) : null;
+            allUnitObjs.push((lCfg && lCfg.unit) || lu);
+            totalPts += entryPts(le, lu);
+            totalModels += Math.max(1, Number(le.models) || lu.models || 1);
+          }
+          const kws = allUnitObjs.flatMap((x) => (x.keywords || []).map((k) => String(k).toUpperCase()));
+          const absText = allUnitObjs.flatMap((x) => (x.abilities || []).map((a) => `${a.name || ''} ${a.description || ''}`)).join(' ').toLowerCase();
+          const maxR = allUnitObjs.flatMap((x) => (x.weapons || []).filter((w) => w.phase === 'shooting' && w.active !== false && (w.count == null || w.count > 0)))
+            .reduce((mx, w) => Math.max(mx, ENGINE.parseWeaponRangeInches ? ENGINE.parseWeaponRangeInches(w.range) : 24), 0);
+          const rawM = String((baseU.stats && baseU.stats.M) || '6').trim();
+          const isImmobile = rawM === '-' || rawM === '0' || rawM === '0"';
+          const parsedM = parseInt(rawM, 10);
+          const ldrSuffix = ldrEntries.length ? ` + ${ldrEntries.map((le) => (catMap.get(le.unitId) || {}).name).filter(Boolean).join(' + ')}` : '';
           return {
-            unitId: u.id,
-            label: u.name,
+            unitId: baseU.id,
+            label: `${baseU.name}${ldrSuffix}`,
             rangeIn: maxR || 12,
-            moveIn: Number.isFinite(parsedM) && parsedM > 0 ? parsedM : 6,
-            models: Math.max(1, Number(e.models) || u.models || 1),
-            oc: Math.max(0, Number(u.stats && u.stats.OC) || 0),
-            pts: Number(u.pts) || 100,
+            moveIn: isImmobile ? 0 : (Number.isFinite(parsedM) && parsedM > 0 ? parsedM : 6),
+            models: totalModels,
+            oc: Math.max(0, Number(baseU.stats && baseU.stats.OC) || 0),
+            pts: Math.max(0, Math.round(totalPts)),
             isVehicle: kws.includes('VEHICLE') || kws.includes('MONSTER'),
-            hasOmni12: absText.includes('within 12"') && (absText.includes('reinforcements') || absText.includes('omni-scrambler'))
+            hasOmni12: has12ScreenText(absText)
           };
         }).filter(Boolean);
       },
@@ -11433,9 +11474,13 @@
         const catMap = new Map(state.catalog.map((u) => [u.id, u]));
         if (losInfo.from && losInfo.from.unitId && catMap.has(losInfo.from.unitId)) {
           loadAttacker(losInfo.from.unitId, false);
+          const fm = parseInt(losInfo.from.models, 10);
+          if (fm >= 1 && fm <= 30) setAttackerModelCount(fm);
         }
         if (losInfo.to && losInfo.to.unitId && catMap.has(losInfo.to.unitId)) {
           loadDefender(losInfo.to.unitId, false);
+          const tm = parseInt(losInfo.to.models, 10);
+          if (tm >= 1 && tm <= 30) state.options.defender.models = tm;
         }
         state.mode = r.withinEngagement ? 'fighting' : 'shooting';
         const dIn = Math.max(1, Math.round(r.edgeDistIn || 18));

@@ -1343,7 +1343,7 @@
               side: 'A',
               x: 5 + col * 7,
               y: Math.min(40, 5 + row * 5.6),
-              moveIn: Number(u.moveIn) || 6,
+              moveIn: (u.moveIn !== undefined && u.moveIn !== null && Number.isFinite(Number(u.moveIn)) && Number(u.moveIn) >= 0) ? Number(u.moveIn) : 6,
               rangeIn: Number(u.rangeIn) || 24,
               radiusIn: u.isVehicle ? 2.0 : 1.4,
               screenIn: u.hasOmni12 ? 12 : 9,

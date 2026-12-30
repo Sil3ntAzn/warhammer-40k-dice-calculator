@@ -7531,4 +7531,38 @@ test('95. v5.9.12 Fast-Roller [ANTI-X]+Twin-Linked & Crit-Hit Reroll Guard, Sess
   assert.ok(mSw95 && Number(mSw95[1]) >= 5912, 'sw.js CACHE_NAME must bump to v5912+');
 });
 
+test('96. v5.9.13 Battle Forge -> 60x44 Map Sync (Attached Leaders, 12" Reserves Screeners, MFM Pts, Immobile Fortifications) & LoS Model Count Parity', () => {
+  const appSrc96 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  const tmSrc96 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'tabletop-map.js'), 'utf8');
+
+  // 1. getArmyTokens must combine attached Leaders' pts, models, custom wargear rangeIn & 12" Reserves denial abilities (Darkstrider, Kharseth, Geomancer, Navigator, Technoarcheologist, Clamavus)
+  assert.ok(appSrc96.includes('attachedByBg') && appSrc96.includes('AB.computeEntryPoints'), 'getArmyTokens must compute exact combined MFM points including attached Leaders & Enhancements');
+  assert.ok(appSrc96.includes('AB.buildConfiguredUnitForEntry'), 'getArmyTokens must pull configured wargear rangeIn');
+  assert.ok(appSrc96.includes('from reserves|as reinforcements|reinforcements'), 'getArmyTokens has12ScreenText must match 11th Ed "from Reserves" screeners (Darkstrider, Kharseth, Geomancer)');
+
+  // 2. Verify all 8 genuine 12" Reserves/Reinforcements screeners in the catalog match has12ScreenText
+  const catalog96 = [...(DATA.OFFICIAL_DATASHEETS || []), ...(ROSTER.ROSTER_DATASHEETS || [])];
+  const has12Screen = (u) => {
+    const txt = (u.abilities || []).map((a) => `${a.name || ''} ${a.description || ''}`).join(' ').toLowerCase();
+    return /12["'″]/.test(txt) && /(?:cannot be set up|can't be set up|not be set up|from reserves|as reinforcements|reinforcements)/i.test(txt);
+  };
+  for (const name of ['Darkstrider', 'Kharseth', 'Geomancer', 'Technoarcheologist', 'Navigator', 'Clamavus', 'Knight Tyrant']) {
+    const u = catalog96.find((x) => x.name === name);
+    assert.ok(u && has12Screen(u), `12" Reserves screener "${name}" must be detected for 60x44 Map 12" screen bubble`);
+  }
+
+  // 3. Immobile Fortifications (moveIn = 0) must stay 0 in tabletop-map.js (not fallback to 6")
+  assert.ok(appSrc96.includes("const isImmobile = rawM === '-' || rawM === '0' || rawM === '0\"';"), 'getArmyTokens must detect immobile M="-" fortifications');
+  assert.ok(tmSrc96.includes('Number(u.moveIn) >= 0) ? Number(u.moveIn) : 6'), 'tabletop-map.js must preserve moveIn=0 for immobile fortifications');
+
+  // 4. onSendLosToArena must preserve Map token model counts (from.models & to.models) and ?v=army&bf= must clear all 5 drawers
+  assert.ok(appSrc96.includes('setAttackerModelCount(fm)') && appSrc96.includes('state.options.defender.models = tm'), 'onSendLosToArena must transfer Map token model counts to Arena');
+  assert.ok(appSrc96.includes("state.armyBuilder.metaCompareOpen = bfPanel === 'meta'") && appSrc96.includes("state.armyBuilder.teamPairOpen = bfPanel === 'teampair'"), '?v=army&bf= must enforce strict 5-drawer mutual exclusion');
+
+  // 5. SW v5913+ parity
+  const swSrc96 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw96 = swSrc96.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw96 && Number(mSw96[1]) >= 5913, 'sw.js CACHE_NAME must bump to v5913+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);
