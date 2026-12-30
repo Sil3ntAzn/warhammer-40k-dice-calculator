@@ -4213,8 +4213,12 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
         if m_ranged_lim:
             eff["loneOperativeRange"] = max(eff.get("loneOperativeRange", 0), int(m_ranged_lim.group(1)))
         else:
-            m_lo = re.search(r"\b(?:has|have|gains?)\s+(?:the\s+)?lone\s+operative(?:\s+(\d+)\s*[\"\u201d\u2033]?)?", clow)
-            if m_lo and not re.search(r"\bif\s+(?:this|that|your|the)\s+(?:unit|model|bearer)\s+has\s+(?:the\s+)?lone\s+operative\b", clow) and not re.search(r"(?:loses?|cannot|ignores?|excluding)\s+(?:the\s+)?lone\s+operative", clow):
+            m_lo = re.search(r"\b(?:has|have|gains?)\s*:?\s*(?:stealth\s*)?(?:the\s+)?lone\s+operative(?:\s+(\d+)\s*[\"\u201d\u2033]?)?", clow)
+            if (
+                m_lo
+                and not re.search(r"\bif\s+(?:this|that|your|the)\s+(?:unit|model|bearer)\s+has\s+(?:the\s+)?lone\s+operative\b", clow)
+                and not re.search(r"(?:do\s+not|does\s+not|cannot|loses?|ignores?|excluding)\s+(?:have\s+)?(?:the\s+)?lone\s+operative", clow)
+            ):
                 eff["loneOperativeRange"] = max(eff.get("loneOperativeRange", 0), int(m_lo.group(1) or 12))
 
         if re.search(r"\bfights?\s+first\b", clow) and "loses" not in clow and "cannot" not in clow:
@@ -4493,7 +4497,12 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
         optional_reason = "On Objective"
     elif re.search(r"below\s+(?:half|starting)[\s-]strength|lost\s+one\s+or\s+more\s+wounds|damaged", blow):
         optional_reason = "Damaged / Below Strength"
-    elif re.search(r"within\s+(?:3|6|9|12|18|24)\"|closest\s+eligible|hidden\s+unit|battle-shocked|ingress\s+move|disembarked|remained\s+stationary|advanced|fell\s+back|doctrine|oath\s+of\s+moment|afflicted|empowered|shadow\s+of\s+chaos", blow):
+    elif re.search(r"roll\s+one\s+d6\s+for\s+that\s+unit\.\s*on\s+a\s+\d\+|while\s+a\s+model\s+is\s+affected\s+by\s+this\s+ability", blow):
+        optional_reason = "Situational"
+    elif re.search(
+        r"within\s+(?:3|6|9|12|18|24)\"|closest\s+eligible|hidden\s+unit|battle-shocked|ingress\s+move|disembarked|remained\s+stationary|advanced|fell\s+back|doctrine|oath\s+of\s+moment|afflicted|empowered|shadow\s+of\s+chaos",
+        re.sub(r"if\s+the\s+attacking\s+model\s+is\s+within\s+\d+\s*[\"\u201d\u2033]?", "", blow),
+    ):
         optional_reason = "Situational"
     elif requires_charge:
         optional_reason = "On Charge"

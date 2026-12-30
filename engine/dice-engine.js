@@ -8100,7 +8100,12 @@
       const scoutTag = coreAbs.find((a) => /scouts/i.test(a));
       if (scoutTag) gotchas.scouts.push(`${lbl} (${scoutTag})`);
       if (coreLow.some((a) => a.includes('deep strike'))) gotchas.deepStrike.push(lbl);
-      const loRange = getLoneOperativeRange(u);
+      let loRange = getLoneOperativeRange(u);
+      for (const ab of (u.abilities || [])) {
+        if (ab && ab.defaultActive !== false && ab.effect && Number(ab.effect.loneOperativeRange) > loRange) {
+          loRange = Number(ab.effect.loneOperativeRange);
+        }
+      }
       if (loRange > 0) gotchas.loneOperative.push(`${lbl} (${loRange}")`);
       if (coreLow.some((a) => a.includes('stealth'))) gotchas.stealth.push(lbl);
       const ddExpr = getDeadlyDemiseExpr(u);

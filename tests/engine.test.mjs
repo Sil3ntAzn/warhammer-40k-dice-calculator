@@ -8182,4 +8182,75 @@ test('102. v5.10.0 Duel Choice/Indirect Forwarding, 43 Stratagems + 13 Enhanceme
   assert.ok(mSw102 && Number(mSw102[1]) >= 51000, 'sw.js CACHE_NAME must bump to v51000+');
 });
 
+test('103. v5.10.1 All 13 Missing Damage-Reduction Unit Abilities, 18" Untargetable Leaders/Units, Opponent Briefing & Zero Lone-Op False Positives', () => {
+  const LEGENDS103 = require('../data/datasheets-legends-11th.js');
+  const catalog103 = [...(DATA.OFFICIAL_DATASHEETS || []), ...(ROSTER.ROSTER_DATASHEETS || []), ...(LEGENDS103.LEGENDS_DATASHEETS || [])];
+  const findU = (fac, nm) => catalog103.find((u) => u.faction === fac && u.name === nm);
+
+  // 1. ZERO unit abilities across all 1,272 datasheets mentioning "subtract 1 from the damage" or "halve the damage" may lack defDamageMod!
+  const missingDmg = [];
+  for (const u of catalog103) {
+    for (const ab of (u.abilities || [])) {
+      if (/subtract 1 from the damage|halve the damage/i.test(String(ab.description || ''))) {
+        if (!ab.effect || !ab.effect.defDamageMod) missingDmg.push(`${u.faction}|${u.name}::${ab.name}`);
+      }
+    }
+  }
+  assert.strictEqual(missingDmg.length, 0, `Expected 0 damage-reduction abilities missing defDamageMod, found: ${missingDmg.join(', ')}`);
+
+  // Spot-check live effective defender profiles for Bullgryn, Chaos Lord in Termie, Wraithknight & Void Dragon
+  const bullgryn = findU('Astra Militarum', 'Bullgryn Squad');
+  const termieLord = findU('Chaos Space Marines', 'Chaos Lord in Terminator Armour');
+  const wraithknight = findU('Aeldari', 'Wraithknight');
+  const voidDragon = findU('Necrons', "C'tan Shard of the Void Dragon");
+  const shadowsun = findU("T'au Empire", 'Commander Shadowsun');
+  assert.ok(bullgryn && termieLord && wraithknight && voidDragon && shadowsun, 'Core defensive units must exist');
+  assert.strictEqual(ENGINE.computeEffectiveDefender(bullgryn, 'shooting', {}).damageMod, 'minus1', 'Bullgryn Squad Wall of Muscle must activate -1 Damage');
+  assert.strictEqual(ENGINE.computeEffectiveDefender(termieLord, 'shooting', {}).damageMod, 'half', 'Chaos Lord in Terminator Armour Formidably Resilient must activate Half Damage');
+  const wkDef = ENGINE.computeEffectiveDefender(wraithknight, 'shooting', {});
+  assert.ok(wkDef.effInv === 4 && wkDef.damageMod === 'minus1', 'Wraithknight Scattershield must grant BOTH 4++ Inv AND -1 Damage');
+  assert.strictEqual(ENGINE.computeEffectiveDefender(voidDragon, 'shooting', {}).damageMod, 'minus1', 'C\'tan Shard of the Void Dragon Necrodermis must activate -1 Damage');
+  assert.strictEqual(ENGINE.computeEffectiveDefender(shadowsun, 'shooting', {}).minusOneToWound, true, 'Commander Shadowsun Advanced Guardian Drone must grant Ranged -1 to Wound');
+
+  // 2. 18" Untargetable Units (Voidweaver) & Attached Leaders (Shadowseer + Troupe, Exalted Sorcerer on Disc + Rubrics) + Opponent Briefing
+  const intercessors = findU('Space Marines', 'Intercessor Squad');
+  const boltRifle = (intercessors.weapons || []).find((w) => w.phase === 'shooting');
+  const voidweaver = findU('Aeldari', 'Voidweaver');
+  const shadowseer = findU('Aeldari', 'Shadowseer');
+  const troupe = findU('Aeldari', 'Troupe');
+  const discSorc = findU('Thousand Sons', 'Exalted Sorcerer on Disc of Tzeentch');
+  const rubrics = findU('Thousand Sons', 'Rubric Marines');
+  assert.ok(voidweaver && shadowseer && troupe && discSorc && rubrics, '18" untargetable units & leaders must exist');
+
+  assert.strictEqual(ENGINE.computeEffectiveWeapon(boltRifle, intercessors, voidweaver, 'shooting', 5, { combatDistance: 24 }).blockedByLoneOp, true, 'Voidweaver Polychromatic Camouflage (18") must block shooting at 24"');
+  assert.strictEqual(ENGINE.computeEffectiveWeapon(boltRifle, intercessors, voidweaver, 'shooting', 5, { combatDistance: 12 }).blockedByLoneOp, false, 'Voidweaver (18") must allow shooting at 12"');
+
+  const ledTroupe = ENGINE.buildAttachedUnit(troupe, [shadowseer], [ENGINE.findLeaderRule(CODEX, shadowseer)]);
+  assert.strictEqual(ENGINE.computeEffectiveWeapon(boltRifle, intercessors, ledTroupe, 'shooting', 5, { combatDistance: 24 }).blockedByLoneOp, true, 'Shadowseer Fog of Dreams (18") must protect attached Troupe at 24"');
+  const ledRubrics = ENGINE.buildAttachedUnit(rubrics, [discSorc], [ENGINE.findLeaderRule(CODEX, discSorc)]);
+  assert.strictEqual(ENGINE.computeEffectiveWeapon(boltRifle, intercessors, ledRubrics, 'shooting', 5, { combatDistance: 24 }).blockedByLoneOp, true, 'Exalted Sorcerer on Disc Illusions of Tzeentch (18") must protect attached Rubrics at 24"');
+
+  const briefing103 = ENGINE.generateOpponentBriefing([{ unit: voidweaver, pts: voidweaver.pts }, { unit: ledTroupe, pts: troupe.pts + shadowseer.pts }]);
+  assert.ok(briefing103.gotchas.loneOperative.some((s) => /Voidweaver.*18"/.test(s)), 'Opponent Briefing must flag Voidweaver (18") untargetable protection');
+  assert.ok(briefing103.gotchas.loneOperative.some((s) => /Troupe.*18"/.test(s)), 'Opponent Briefing must flag Shadowseer-led Troupe (18") untargetable protection');
+
+  // 3. Zero false positives: Vindicare Assassin Deadshot must NOT grant Lone Op; Enginseer leadBuff must NOT grant Lone Op when leading!
+  const vindicare = findU('Imperial Agents', 'Vindicare Assassin');
+  const deadshot = (vindicare.abilities || []).find((a) => a.name === 'Deadshot');
+  assert.ok(deadshot && !(deadshot.effect && deadshot.effect.loneOperativeRange), 'Vindicare Assassin Deadshot must NOT falsely grant loneOperativeRange');
+  const engLdr = CODEX.LEADERS && CODEX.LEADERS['adeptus mechanicus|techpriestenginseer'];
+  assert.ok(engLdr && !(engLdr.leadBuffs || []).some((b) => b.effect && b.effect.loneOperativeRange), 'Tech-Priest Enginseer leadBuff must NOT grant Lone Op while leading');
+
+  // 4. Merged partial Enhancements (Shroud of the Hidden Blade Stealth+12", Greyveil Hex Stealth+18")
+  const shroud = (ENH_ROSTER.ROSTER_ENHANCEMENTS || []).find((e) => e.name === 'Shroud of the Hidden Blade');
+  const greyveil = (ENH_ROSTER.ROSTER_ENHANCEMENTS || []).find((e) => e.name === 'Greyveil Hex');
+  assert.ok(shroud && shroud.effect.grantStealth && shroud.effect.loneOperativeRange === 12, 'Shroud of the Hidden Blade must have BOTH Stealth AND Lone Op 12"');
+  assert.ok(greyveil && greyveil.effect.grantStealth && greyveil.effect.loneOperativeRange === 18, 'Greyveil Hex must have BOTH Stealth AND Lone Op 18"');
+
+  // 5. SW v51001+ parity
+  const swSrc103 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw103 = swSrc103.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw103 && Number(mSw103[1]) >= 51001, 'sw.js CACHE_NAME must bump to v51001+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);
