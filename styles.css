@@ -833,6 +833,10 @@ a:focus-visible {
 .hm-die.hm-dev     { background: #7e22ce; border: 1.5px solid #e879f9; box-shadow: 0 0 8px rgba(192, 132, 252, 0.5); }
 .hm-die.hm-fail    { background: #7f1d1d; border: 1.5px solid #f87171; opacity: 0.76; }
 .hm-die.hm-damage  { background: #991b1b; border: 1.5px solid #fb7185; }
+[data-cb="1"] .hm-die.hm-success, [data-cb="1"] .hm-mini-die.hm-success { background: #0072B2; border-color: #56B4E9; }
+[data-cb="1"] .hm-die.hm-fail, [data-cb="1"] .hm-mini-die.hm-fail { background: #9a3412; border-color: #D55E00; }
+[data-cb="1"] .hm-die.hm-damage, [data-cb="1"] .hm-mini-die.hm-damage { background: #b45309; border-color: #E69F00; }
+[data-cb="1"] .hm-die.hm-dev, [data-cb="1"] .hm-mini-die.hm-dev { background: #831843; border-color: #CC79A7; }
 
 .hm-die.hm-spin { animation: hmDieRoll 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes hmDieRoll {
@@ -9621,6 +9625,14 @@ html, body {
 [data-theme="light"] .fr-die-dev { color: #6b21a8; }
 [data-theme="light"] .fr-die-saved { color: #0369a1; }
 [data-theme="light"] .fr-die-fail { color: #b91c1c; }
+[data-cb="1"] .fr-die-hit, [data-cb="1"] .fr-die-wound, [data-cb="1"] .fr-die-auto { background: rgba(0, 114, 178, 0.22); border-color: #0072B2; color: #7dd3fc; }
+[data-cb="1"] .fr-die-fail { background: rgba(213, 94, 0, 0.22); border-color: #D55E00; color: #fdba74; }
+[data-cb="1"] .fr-die-crit { background: rgba(230, 159, 0, 0.24); border-color: #E69F00; color: #fde68a; }
+[data-cb="1"] .fr-die-dev { background: rgba(204, 121, 167, 0.26); border-color: #CC79A7; color: #fbcfe8; }
+[data-theme="light"][data-cb="1"] .fr-die-hit, [data-theme="light"][data-cb="1"] .fr-die-wound, [data-theme="light"][data-cb="1"] .fr-die-auto { color: #075985; background: rgba(0, 114, 178, 0.16); }
+[data-theme="light"][data-cb="1"] .fr-die-fail { color: #9a3412; background: rgba(213, 94, 0, 0.16); }
+[data-theme="light"][data-cb="1"] .fr-die-crit { color: #854d0e; background: rgba(230, 159, 0, 0.18); }
+[data-theme="light"][data-cb="1"] .fr-die-dev { color: #831843; background: rgba(204, 121, 167, 0.18); }
 
 /* Quick Painted Miniature Snap/Upload Button on Arena Model Cards */
 .mini-snap-btn, .mini-snap-clear {

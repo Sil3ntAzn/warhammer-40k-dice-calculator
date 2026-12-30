@@ -526,7 +526,7 @@
           <div class="fr-top">
             <div>
               <strong>🎲 Live Tabletop Fast-Roll Dice Tray (Up to 120 D6!)</strong>
-              <span class="bf-audit-sub">Roll physical tabletop volleys fast on your phone. Tap any red failed die to spend a <strong>1 CP Command Re-roll</strong>!</span>
+              <span class="bf-audit-sub">Roll physical tabletop volleys fast on your phone. Tap any failed die to spend a <strong>1 CP Command Re-roll</strong>!</span>
             </div>
             <div class="fr-session-pills">
               <span class="sb-clock-pill">☠️ Session Slain: <strong>${this.sessionSlain}</strong></span>
@@ -575,7 +575,7 @@
           <div class="fr-abilities-row">
             <button type="button" class="toggle-chip ${c.torrent ? 'on' : ''}" data-fr-toggle="torrent"><span class="dot"></span> [TORRENT]</button>
             <button type="button" class="toggle-chip ${c.lethal ? 'on' : ''}" data-fr-toggle="lethal"><span class="dot"></span> [LETHAL HITS]</button>
-            <button type="button" class="toggle-chip ${c.sustained > 0 ? 'on' : ''}" data-fr-toggle="sustained"><span class="dot"></span> [SUSTAINED HITS ${c.sustained || 0}]</button>
+            <button type="button" class="toggle-chip ${c.sustained > 0 ? 'on' : ''}" data-fr-toggle="sustained"><span class="dot"></span> ${c.sustained > 0 ? `[SUSTAINED HITS ${c.sustained}]` : '[SUSTAINED HITS: Off]'}</button>
             <button type="button" class="toggle-chip ${c.devastating ? 'on' : ''}" data-fr-toggle="devastating"><span class="dot"></span> [DEVASTATING WOUNDS]</button>
             ${this.onSpendCp ? `<button type="button" class="toggle-chip ${this.syncCpWithScoreboard ? 'on' : ''}" data-fr-toggle="syncCp" title="Automatically deduct -1 CP from the Active Player on the Live Scoreboard when tapping a die to Command Re-roll"><span class="dot"></span> ⚡ Sync CP w/ Scoreboard</button>` : ''}
           </div>

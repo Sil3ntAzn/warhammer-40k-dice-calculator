@@ -6471,4 +6471,13 @@ test('75. v5.6.4 Mobile Toolbar & Recap PNG Polish: Zero-Orphan Battle Forge Hea
   assert.ok(defGame.missionName.length <= 42, `Default Scoreboard missionName should fit cleanly on 360px mobile inputs (got ${defGame.missionName.length} chars)`);
 });
 
+test('76. v5.6.5 Complete Okabe-Ito Colorblind-Safe Dice Parity (Arena Console + 120-D6 Fast-Roller) & Sustained Label Polish', () => {
+  const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
+  const frSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'fast-roller.js'), 'utf8');
+
+  assert.ok(cssSrc.includes('[data-cb="1"] .hm-die.hm-success') && cssSrc.includes('[data-cb="1"] .hm-die.hm-fail'), 'Arena Dice Console dice must support Okabe-Ito Colorblind-Safe palette');
+  assert.ok(cssSrc.includes('[data-cb="1"] .fr-die-hit') && cssSrc.includes('[data-theme="light"][data-cb="1"] .fr-die-fail'), '120-D6 Live Fast-Roller dice must support Okabe-Ito Colorblind-Safe palette in Dark, OLED & Light themes');
+  assert.ok(frSrc.includes("'[SUSTAINED HITS: Off]'") && !frSrc.includes('any red failed die'), 'Fast-Roller must show clean [SUSTAINED HITS: Off] label and color-neutral failed-die hint');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);
