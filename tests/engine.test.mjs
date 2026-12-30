@@ -7553,7 +7553,7 @@ test('96. v5.9.13 Battle Forge -> 60x44 Map Sync (Attached Leaders, 12" Reserves
 
   // 3. Immobile Fortifications (moveIn = 0) must stay 0 in tabletop-map.js (not fallback to 6")
   assert.ok(appSrc96.includes("const isImmobile = rawM === '-' || rawM === '0' || rawM === '0\"';"), 'getArmyTokens must detect immobile M="-" fortifications');
-  assert.ok(tmSrc96.includes('Number(u.moveIn) >= 0) ? Number(u.moveIn) : 6'), 'tabletop-map.js must preserve moveIn=0 for immobile fortifications');
+  assert.ok(tmSrc96.includes('nonNegNum(u.moveIn, 6)') || tmSrc96.includes('Number(u.moveIn) >= 0) ? Number(u.moveIn) : 6'), 'tabletop-map.js must preserve moveIn=0 for immobile fortifications');
 
   // 4. onSendLosToArena must preserve Map token model counts (from.models & to.models) and ?v=army&bf= must clear all 5 drawers
   assert.ok(appSrc96.includes('setAttackerModelCount(fm)') && appSrc96.includes('state.options.defender.models = tm'), 'onSendLosToArena must transfer Map token model counts to Arena');
@@ -7563,6 +7563,102 @@ test('96. v5.9.13 Battle Forge -> 60x44 Map Sync (Attached Leaders, 12" Reserves
   const swSrc96 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
   const mSw96 = swSrc96.match(/w40k-arena-hd2d-v(\d+)/);
   assert.ok(mSw96 && Number(mSw96[1]) >= 5913, 'sw.js CACHE_NAME must bump to v5913+');
+});
+
+test('97. v5.9.14 Fire Overwatch 2+/4+/5+ Unit Rules, Aeldari Wave Serpent/Falcon & Tyranid Transports, and 60x44 Map 0-Move/0-Range/Titanic OC', () => {
+  const catalog97 = [...(DATA.OFFICIAL_DATASHEETS || []), ...(ROSTER.ROSTER_DATASHEETS || [])];
+  const findU = (fac, nm) => catalog97.find((u) => u.faction === fac && u.name === nm);
+  const dummyDef = {
+    id: 'test-ow-def', name: 'Target', faction: 'Orks', models: 20, pts: 100,
+    stats: { M: '6"', T: 4, Sv: 7, W: 1, Ld: '7+', OC: 2 },
+    keywords: ['Infantry'], abilities: [], weapons: []
+  };
+
+  // 1. Hexmark Destroyer (2+ Overwatch), Firestrike Servo-Turrets (4+), Canoptek Doomstalker (5+), Hive Guard / Cadian HWS / Ironkin Steeljacks (5+ base / 4+ conditional)
+  const hexmark = findU('Necrons', 'Hexmark Destroyer');
+  assert.ok(hexmark, 'Hexmark Destroyer must exist in catalog');
+  const hexAb = ENGINE.getEnrichedUnitAbilities(hexmark).find((a) => a.effect && a.effect.overwatchOn);
+  assert.strictEqual(hexAb && hexAb.effect.overwatchOn, 2, 'Hexmark Destroyer Inescapable Death must parse 2+ Overwatch');
+  assert.strictEqual(hexAb && hexAb.role, 'both', 'Overwatch datasheet abilities must have role="both"');
+  const hexOwSim = ENGINE.simulateCombat({
+    attacker: hexmark, defender: dummyDef, mode: 'shooting',
+    options: { attacker: { overwatchMode: true }, defender: { stealth: true } }, trials: 500, seed: 97
+  });
+  assert.strictEqual(hexOwSim.shootEffList[0].effSkill, 2, 'Hexmark Destroyer Fire Overwatch must hit on unmodified 2+');
+  assert.strictEqual(hexOwSim.shootEffList[0].netHitMod, 0, 'Fire Overwatch must ignore Stealth / hit modifiers (netHitMod === 0)');
+
+  const firestrike = findU('Space Marines', 'Firestrike Servo-Turrets');
+  const doomstalker = findU('Necrons', 'Canoptek Doomstalker');
+  const hiveGuard = findU('Tyranids', 'Hive Guard');
+  assert.strictEqual(
+    ENGINE.simulateCombat({ attacker: firestrike, defender: dummyDef, mode: 'shooting', options: { attacker: { overwatchMode: true } }, trials: 300, seed: 97 }).shootEffList[0].effSkill,
+    4, 'Firestrike Servo-Turrets Fire Overwatch must hit on unmodified 4+'
+  );
+  assert.strictEqual(
+    ENGINE.simulateCombat({ attacker: doomstalker, defender: dummyDef, mode: 'shooting', options: { attacker: { overwatchMode: true } }, trials: 300, seed: 97 }).shootEffList[0].effSkill,
+    5, 'Canoptek Doomstalker Fire Overwatch must hit on unmodified 5+'
+  );
+  const hgAb = ENGINE.getEnrichedUnitAbilities(hiveGuard).find((a) => a.effect && a.effect.overwatchOn);
+  assert.ok(hgAb && Array.isArray(hgAb.choices) && hgAb.choices.length === 2, 'Hive Guard must expose Base 5+ vs Condition Met 4+ Overwatch choices');
+  assert.strictEqual(
+    ENGINE.simulateCombat({ attacker: hiveGuard, defender: dummyDef, mode: 'shooting', options: { attacker: { overwatchMode: true } }, trials: 300, seed: 97 }).shootEffList[0].effSkill,
+    5, 'Hive Guard default Fire Overwatch must be 5+'
+  );
+  assert.strictEqual(
+    ENGINE.simulateCombat({ attacker: hiveGuard, defender: dummyDef, mode: 'shooting', options: { attacker: { overwatchMode: true, abilityChoices: { [hgAb.id]: 'cond' } } }, trials: 300, seed: 97 }).shootEffList[0].effSkill,
+    4, 'Hive Guard conditional Fire Overwatch choice must upgrade to 4+'
+  );
+  assert.strictEqual(
+    ENGINE.simulateCombat({ attacker: hexmark, defender: dummyDef, mode: 'shooting', options: { attacker: { overwatchMode: true, activeAbilities: { [hexAb.id]: false } } }, trials: 300, seed: 97 }).shootEffList[0].effSkill,
+    6, 'Explicitly disabling unit Overwatch ability must fall back to 6+'
+  );
+
+  // 2. Aeldari Wave Serpent & Falcon transport embarkation (fixed inverted Asuryani/Yvraine/Visarch exclusion & Falcon Wraith Construct 2-space rule)
+  const waveSerpent = findU('Aeldari', 'Wave Serpent');
+  const falcon = findU('Aeldari', 'Falcon');
+  const fireDragons = findU('Aeldari', 'Fire Dragons');
+  const wraithguard = findU('Aeldari', 'Wraithguard');
+  const yvraine = findU('Aeldari', 'Yvraine');
+  const visarch = findU('Aeldari', 'The Visarch');
+  const swoopingHawks = findU('Aeldari', 'Swooping Hawks');
+  const ynnariKabs = findU('Aeldari', 'Ynnari Kabalite Warriors');
+
+  for (const [tName, tr] of [['Wave Serpent', waveSerpent], ['Falcon', falcon]]) {
+    assert.ok(ENGINE.canUnitEmbarkInTransport(tr, fireDragons, CODEX).eligible, `${tName} must allow Asuryani Fire Dragons to embark`);
+    assert.ok(ENGINE.canUnitEmbarkInTransport(tr, yvraine, CODEX).eligible, `${tName} must allow Yvraine to embark`);
+    assert.ok(ENGINE.canUnitEmbarkInTransport(tr, visarch, CODEX).eligible, `${tName} must allow The Visarch to embark`);
+    const wgChk = ENGINE.canUnitEmbarkInTransport(tr, wraithguard, CODEX);
+    assert.ok(wgChk.eligible && wgChk.spacesPerModel === 2, `${tName} must allow Wraithguard at 2 spaces/model (got ${JSON.stringify(wgChk)})`);
+    assert.strictEqual(ENGINE.canUnitEmbarkInTransport(tr, swoopingHawks, CODEX).eligible, false, `${tName} must block Jump Pack models`);
+    assert.strictEqual(ENGINE.canUnitEmbarkInTransport(tr, ynnariKabs, CODEX).eligible, false, `${tName} must block Ynnari-only Drukhari models`);
+  }
+
+  // 3. Tyranids Tyrannocyte & Hierophant W>1 3-space multiplier & Hierophant FLY exclusion
+  const tyrannocyte = findU('Tyranids', 'Tyrannocyte');
+  const hierophant = findU('Tyranids', 'Hierophant');
+  const termagants = findU('Tyranids', 'Termagants');
+  const gargoyles = findU('Tyranids', 'Gargoyles');
+  const warriorUnit = catalog97.find((u) => u.faction === 'Tyranids' && /Tyranid Warriors/i.test(u.name) && (u.stats && u.stats.W > 1));
+  assert.strictEqual(ENGINE.canUnitEmbarkInTransport(tyrannocyte, termagants, CODEX).spacesPerModel, 1, 'Termagants (1W) take 1 space in Tyrannocyte');
+  assert.strictEqual(ENGINE.canUnitEmbarkInTransport(tyrannocyte, warriorUnit, CODEX).spacesPerModel, 3, 'Tyranid Warriors (>1W) must take 3 spaces/model in Tyrannocyte');
+  assert.strictEqual(ENGINE.canUnitEmbarkInTransport(hierophant, warriorUnit, CODEX).spacesPerModel, 3, 'Tyranid Warriors (>1W) must take 3 spaces/model in Hierophant');
+  assert.strictEqual(ENGINE.canUnitEmbarkInTransport(hierophant, gargoyles, CODEX).eligible, false, 'Hierophant must block FLY models (Gargoyles)');
+
+  // 4. 60x44 Map zero-move/zero-range/Titanic OC & Scoreboard 0-CP stratagem hardening
+  const tmSrc97 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'tabletop-map.js'), 'utf8');
+  const appSrc97 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  const sbSrc97 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'scoreboard.js'), 'utf8');
+  const engSrc97 = fs.readFileSync(path.join(PROJECT_ROOT, 'engine', 'dice-engine.js'), 'utf8');
+  assert.ok(tmSrc97.includes('function nonNegNum(') && tmSrc97.includes('Immobile (0")') && tmSrc97.includes('Melee Only (0")'), 'tabletop-map.js must support Immobile (0") & Melee Only (0") tokens');
+  assert.ok(tmSrc97.includes('if (tz.moveIn <= 0) continue;'), 'tabletop-map.js must skip Move/Charge threat rings for immobile fortifications');
+  assert.ok(appSrc97.includes('rangeIn: maxR,'), 'getArmyTokens must pass rangeIn: maxR (0 for pure-melee units, not fallback 12")');
+  assert.ok(sbSrc97.includes('Math.max(0, parsedCost)'), 'scoreboard.js must support 0 CP stratagem clicks without forcing 1 CP');
+  assert.ok(engSrc97.includes("FIRE OVERWATCH (${eff.effSkill}+)"), 'rollLiveTimeline Overwatch badge must show actual unit Overwatch threshold');
+
+  // 5. SW v5914+ parity
+  const swSrc97 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw97 = swSrc97.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw97 && Number(mSw97[1]) >= 5914, 'sw.js CACHE_NAME must bump to v5914+');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

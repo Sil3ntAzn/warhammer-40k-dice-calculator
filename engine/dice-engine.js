@@ -931,18 +931,29 @@
           effect: { useGrenades: true, freeCoreStratagem: 'Explosives' }
         };
       } else if (/fire\s+overwatch/i.test(desc) && !/cannot\s+be\s+targeted/i.test(desc)) {
-        const mOw = desc.match(/unmodified\s+hit\s+rolls?\s+of\s+([45])\+/i);
-        const owOn = mOw ? Number(mOw[1]) : 6;
+        const owMatches = [...desc.matchAll(/unmodified\s+hit\s+rolls?\s+of\s+([2-5])\+/gi)].map((m) => Number(m[1]));
+        const owOn = owMatches.length ? owMatches[0] : 6;
+        const condOwOn = owMatches.length > 1 ? Math.min(...owMatches) : null;
+        const hasCondUpgrade = Boolean(condOwOn && condOwOn < owOn);
         const isFree = /(0\s*cp|-1\s*cp)/i.test(desc);
+        const baseEff = { useOverwatch: true, overwatchOn: owOn, freeCoreStratagem: isFree ? 'Fire Overwatch' : undefined };
         out = {
           ...ab,
           category: 'optional',
           defaultActive: false,
-          optionalReason: isFree ? '0 CP Overwatch' : `Overwatch ${owOn}+`,
-          role: 'defender',
+          optionalReason: isFree ? `0 CP Overwatch (${owOn}+)` : `Overwatch ${owOn}+`,
+          role: 'both',
           phase: 'shooting',
-          summary: `Fire Overwatch (${isFree ? '0 CP · ' : ''}${owOn}+ to Hit)`,
-          effect: { useOverwatch: true, overwatchOn: owOn, freeCoreStratagem: isFree ? 'Fire Overwatch' : undefined }
+          summary: hasCondUpgrade
+            ? `Fire Overwatch (${isFree ? '0 CP · ' : ''}${owOn}+ / ${condOwOn}+ Cond.)`
+            : `Fire Overwatch (${isFree ? '0 CP · ' : ''}${owOn}+ to Hit)`,
+          effect: baseEff,
+          ...(hasCondUpgrade ? {
+            choices: [
+              { id: 'base', label: `Overwatch ${owOn}+ (Base)`, effect: baseEff },
+              { id: 'cond', label: `Overwatch ${condOwOn}+ (Condition Met)`, effect: { ...baseEff, overwatchOn: condOwOn } }
+            ]
+          } : {})
         };
       }
     }
@@ -1237,19 +1248,21 @@
     };
   }
 
-  function getActiveUnitOverwatchThreshold(unit, optsObj) {
+  function getActiveUnitOverwatchThreshold(unit, optsObj, isOverwatchActive) {
     let best = 6;
     const abs = getEnrichedUnitAbilities(unit);
     for (const ab of abs) {
       if (!ab) continue;
-      const isOn = optsObj && optsObj.activeAbilities && ab.id in optsObj.activeAbilities
-        ? Boolean(optsObj.activeAbilities[ab.id])
-        : Boolean(ab.defaultActive);
+      const res = resolveUnitAbilityForOpts(ab, optsObj);
+      const fx = (res && res.effect) || ab.effect || {};
+      const owVal = Number(fx.overwatchOn);
+      if (!(owVal >= 2 && owVal < 6)) continue;
+      const explicitMap = optsObj && optsObj.activeAbilities;
+      const isOn = explicitMap && ab.id in explicitMap
+        ? Boolean(explicitMap[ab.id])
+        : (isOverwatchActive ? true : Boolean(ab.defaultActive));
       if (!isOn) continue;
-      const fx = ab.effect || {};
-      if (fx.overwatchOn && Number(fx.overwatchOn) >= 4 && Number(fx.overwatchOn) < best) {
-        best = Number(fx.overwatchOn);
-      }
+      if (owVal < best) best = owVal;
     }
     return best;
   }
@@ -2175,7 +2188,7 @@
         skillReasons.push('-1 Hit (Engaged Shooting)');
       }
     }
-    const netHitMod = Math.max(-1, Math.min(1, rawHitMod));
+    let netHitMod = Math.max(-1, Math.min(1, rawHitMod));
 
     // Critical Hit threshold
     let critHitThreshold = Math.min(
@@ -2194,14 +2207,15 @@
     const lethalAb = hasActive('LETHAL HITS');
     const hasLethalAbility = Boolean(lethalAb);
 
-    // Indirect Fire unmodified fail floor (11th Ed Sec 10.07) & Fire Overwatch (unmodified 6+ only, or 5+ errata override; Torrent still auto-hits!)
+    // Indirect Fire unmodified fail floor (11th Ed Sec 10.07) & Fire Overwatch (unmodified 6+ only, or unit/errata override; Torrent still auto-hits!)
     const isOverwatch = phase === 'shooting' && Boolean(atkOpts.overwatchMode || (opts && opts.overwatchMode)) && !isTorrent;
-    const unitOwMin = getActiveUnitOverwatchThreshold(attacker, atkOpts);
+    const unitOwMin = getActiveUnitOverwatchThreshold(attacker, atkOpts, isOverwatch);
     const owHitMin = Math.min(Number(coreRules.overwatchHitOn) === 5 ? 5 : 6, unitOwMin);
     const indUnspottedMin = Number(coreRules.indirectUnspottedMin) === 4 ? 4 : 6;
     const indirectMinUnmod = isOverwatch ? owHitMin : (isIndirect ? (atkOpts.indirectSpotted ? 4 : indUnspottedMin) : 2);
     if (isOverwatch) {
       effSkill = owHitMin;
+      netHitMod = 0;
       critHitThreshold = 6;
       skillReasons.push(`Fire Overwatch (Unmodified ${owHitMin}+ only)`);
     }
@@ -4515,7 +4529,7 @@
           const ev = makeLiveWeaponEvent(round, phase, side, atkUnit, defUnit, eff, res, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB);
           if (isDamaged) ev.modifiers.unshift('DAMAGED -1 HIT');
           if (isOneShot) ev.modifiers.unshift('🚀 ONE SHOT');
-          if (overwatchMode) ev.modifiers.unshift('🔥 FIRE OVERWATCH (6+)');
+          if (overwatchMode) ev.modifiers.unshift(eff.isTorrent ? '🔥 FIRE OVERWATCH (TORRENT)' : `🔥 FIRE OVERWATCH (${eff.effSkill}+)`);
           if (phase === 'shooting' && isEngaged && !overwatchMode) {
             const isCQ = (w.abilities || []).some((a) => a.id === 'CLOSE-QUARTERS' || a.id === 'PISTOL');
             if (eff.blastOverrideSource) {
@@ -6828,6 +6842,20 @@
       }
     }
 
+    // Conditional exclusions (e.g. Wave Serpent / Falcon: "cannot transport YNNARI models (excluding ASURYANI/YVRAINE/THE VISARCH)")
+    if (Array.isArray(prof.exclCond)) {
+      for (const ec of prof.exclCond) {
+        if (!ec || !ec.kw) continue;
+        if (unitMatchesTransportToken(passengerUnit, ec.kw)) {
+          const allowedException = Array.isArray(ec.unless) && ec.unless.some((uTok) => unitMatchesTransportToken(passengerUnit, uTok));
+          if (!allowedException) {
+            const exLabel = Array.isArray(ec.unless) && ec.unless.length ? ` (unless ${ec.unless.join('/')})` : '';
+            return { eligible: false, reason: `Cannot transport ${ec.kw} models${exLabel}.`, spacesPerModel: 1, fdSlotsPerWeapon: 1 };
+          }
+        }
+      }
+    }
+
     // Multi-space model costs (e.g. Mega Armour = 2, Gravis = 2, Ogryn = 3, Ghazghkull = 4, Heavy Weapons Squad = 2)
     let spacesPerModel = 1;
     if (Array.isArray(prof.sc)) {
@@ -6835,6 +6863,12 @@
         if (unitMatchesTransportToken(passengerUnit, sc.kw)) {
           spacesPerModel = Math.max(spacesPerModel, Number(sc.sp) || 1);
         }
+      }
+    }
+    if (prof.scWoundsGt && Number(prof.scWoundsGt.sp) > 1) {
+      const modelW = Number(passengerUnit.stats && passengerUnit.stats.W) || 1;
+      if (modelW > (Number(prof.scWoundsGt.gt) || 1)) {
+        spacesPerModel = Math.max(spacesPerModel, Number(prof.scWoundsGt.sp));
       }
     }
     const heavyEmbark = isHeavyEmbarkUnit(codex, passengerUnit);

@@ -352,17 +352,25 @@
     };
   }
 
+  function nonNegNum(val, fallback) {
+    if (val === undefined || val === null || val === '') return fallback;
+    const n = Number(val);
+    return Number.isFinite(n) && n >= 0 ? n : fallback;
+  }
+
   /**
    * Computes Turn-1 Movement + Charge (M+7" avg / M+10" high-roll) & Move+Shoot (M+Gun) threat radii in inches.
+   * Preserves moveIn === 0 (immobile Fortifications) and rangeIn === 0 (pure-melee units).
    */
   function computeThreatZones(token) {
-    const m = Math.max(3, Math.min(20, Number(token && token.moveIn) || 6));
-    const gun = Math.max(0, Number(token && token.rangeIn) || 24);
+    const rawM = nonNegNum(token && token.moveIn, 6);
+    const m = rawM === 0 ? 0 : Math.max(1, Math.min(40, rawM));
+    const gun = nonNegNum(token && token.rangeIn, 24);
     return {
       moveIn: m,
-      avgChargeIn: m + 7,
-      highChargeIn: m + 10,
-      moveShootIn: m + gun
+      avgChargeIn: m > 0 ? m + 7 : 0,
+      highChargeIn: m > 0 ? m + 10 : 0,
+      moveShootIn: gun > 0 ? m + gun : 0
     };
   }
 
@@ -739,9 +747,9 @@
     // Target gets Benefit of Cover if any part is obscured by terrain (not all 5 rays clear) or stands inside terrain
     const benefitOfCover = !blocked && (targetInTerrain || clearRays < rays.length);
     const status = blocked ? 'blocked' : (benefitOfCover ? 'cover' : 'clear');
-    const weaponRange = Number(fromTk.rangeIn) || 24;
-    const inRange = edgeDistIn <= weaponRange + 0.05;
-    const halfRange = edgeDistIn <= (weaponRange / 2) + 0.05;
+    const weaponRange = nonNegNum(fromTk.rangeIn, 24);
+    const inRange = weaponRange > 0 && edgeDistIn <= weaponRange + 0.05;
+    const halfRange = weaponRange > 0 && edgeDistIn <= (weaponRange / 2) + 0.05;
     const loneOpSafe = edgeDistIn > 12.0;
     const withinEngagement = edgeDistIn <= 1.05;
 
@@ -980,7 +988,7 @@
         } else if (e.target.id === 'selMapTkRange') {
           const tk = this.state.tokens.find((t) => t.id === this.selectedId);
           if (tk) {
-            tk.rangeIn = parseInt(e.target.value, 10) || 24;
+            tk.rangeIn = nonNegNum(parseInt(e.target.value, 10), 24);
             this._save();
             this.draw();
             if (this.losMode) this._updateLosStripDOM();
@@ -988,7 +996,7 @@
         } else if (e.target.id === 'selMapTkMove') {
           const tk = this.state.tokens.find((t) => t.id === this.selectedId);
           if (tk) {
-            tk.moveIn = parseInt(e.target.value, 10) || 6;
+            tk.moveIn = nonNegNum(parseInt(e.target.value, 10), 6);
             this._save();
             this.render();
           }
@@ -1010,7 +1018,7 @@
           const tk = this.state.tokens.find((t) => t.id === this.selectedId);
           if (tk) {
             const parsedOc = parseInt(e.target.value, 10);
-            tk.oc = Number.isFinite(parsedOc) ? Math.max(0, Math.min(12, parsedOc)) : 2;
+            tk.oc = Number.isFinite(parsedOc) ? Math.max(0, Math.min(30, parsedOc)) : 2;
             this._save();
             this.render();
           }
@@ -1343,8 +1351,8 @@
               side: 'A',
               x: 5 + col * 7,
               y: Math.min(40, 5 + row * 5.6),
-              moveIn: (u.moveIn !== undefined && u.moveIn !== null && Number.isFinite(Number(u.moveIn)) && Number(u.moveIn) >= 0) ? Number(u.moveIn) : 6,
-              rangeIn: Number(u.rangeIn) || 24,
+              moveIn: nonNegNum(u.moveIn, 6),
+              rangeIn: nonNegNum(u.rangeIn, 24),
               radiusIn: u.isVehicle ? 2.0 : 1.4,
               screenIn: u.hasOmni12 ? 12 : 9,
               models: Math.max(1, Number(u.models) || 1),
@@ -1621,7 +1629,9 @@
       const r = info.result;
       const flags = [];
       flags.push(`${r.edgeDistIn}" edge-to-edge`);
-      flags.push(r.inRange ? (r.halfRange ? `In Half-Range (≤${Math.round(r.weaponRange / 2)}")` : `In ${r.weaponRange}" Range`) : `Out of ${r.weaponRange}" Range`);
+      flags.push(r.weaponRange <= 0
+        ? '⚔️ Melee Only (No Ranged)'
+        : (r.inRange ? (r.halfRange ? `In Half-Range (≤${Math.round(r.weaponRange / 2)}")` : `In ${r.weaponRange}" Range`) : `Out of ${r.weaponRange}" Range`));
       if (r.withinEngagement) flags.push('⚔️ Engagement Range (≤1")');
       else if (r.loneOpSafe) flags.push('👻 >12" (Lone Op Protected)');
       box.innerHTML = `<strong style="color:${r.color};">${esc(r.label)}</strong> · <span>${esc(flags.join(' · '))}</span>`;
@@ -1850,9 +1860,10 @@
 
       // Selected Token Weapon Threat Ring
       const selTk = activeTokens.find((t) => t.id === this.selectedId);
-      if (this.state.showRangeRings && selTk) {
+      const selRangeIn = selTk ? nonNegNum(selTk.rangeIn, 24) : 0;
+      if (this.state.showRangeRings && selTk && selRangeIn > 0) {
         const [tx, ty] = this._boardToCanvas(selTk.x, selTk.y, pad, scale);
-        const rPx = (Number(selTk.rangeIn) || 24) * scale;
+        const rPx = selRangeIn * scale;
         ctx.save();
         ctx.beginPath();
         ctx.rect(ox, oy, bw, bh);
@@ -1875,6 +1886,7 @@
         const foes = activeTokens.filter((t) => t.side === 'B');
         for (const tk of foes) {
           const tz = computeThreatZones(tk);
+          if (tz.moveIn <= 0) continue; // Immobile Fortifications cannot Move or Charge
           const [tx, ty] = this._boardToCanvas(tk.x, tk.y, pad, scale);
           const baseRad = Number(tk.radiusIn) || 1.5;
           // M + 10" High-Roll Charge Ring (amber dashed)
@@ -1903,7 +1915,7 @@
           ctx.fillText(`⚡${tz.avgChargeIn}"/${tz.highChargeIn}"`, lblX, ty - 4);
         }
         // For the selected token (Friendly or Enemy), also show M + Gun Range Move-and-Shoot Threat!
-        if (selTk && Number(selTk.rangeIn) > 0) {
+        if (selTk && selRangeIn > 0) {
           const tzSel = computeThreatZones(selTk);
           const [sx, sy] = this._boardToCanvas(selTk.x, selTk.y, pad, scale);
           const rShoot = (tzSel.moveShootIn + (selTk.radiusIn || 1.4)) * scale;
@@ -2350,7 +2362,7 @@
               <div id="mapLosVerdictText" class="tmap-los-verdict">
                 ${losInfo && losInfo.result ? `
                   <strong style="color:${losInfo.result.color};">${esc(losInfo.result.label)}</strong> ·
-                  <span>${losInfo.result.edgeDistIn}" edge-to-edge · ${losInfo.result.inRange ? (losInfo.result.halfRange ? `In Half-Range (≤${Math.round(losInfo.result.weaponRange / 2)}")` : `In ${losInfo.result.weaponRange}" Range`) : `Out of ${losInfo.result.weaponRange}" Range`}${losInfo.result.withinEngagement ? ' · ⚔️ Engagement Range' : (losInfo.result.loneOpSafe ? ' · 👻 >12" (Lone Op Safe)' : '')}</span>
+                  <span>${losInfo.result.edgeDistIn}" edge-to-edge · ${losInfo.result.weaponRange <= 0 ? '⚔️ Melee Only (No Ranged)' : (losInfo.result.inRange ? (losInfo.result.halfRange ? `In Half-Range (≤${Math.round(losInfo.result.weaponRange / 2)}")` : `In ${losInfo.result.weaponRange}" Range`) : `Out of ${losInfo.result.weaponRange}" Range`)}${losInfo.result.withinEngagement ? ' · ⚔️ Engagement Range' : (losInfo.result.loneOpSafe ? ' · 👻 >12" (Lone Op Safe)' : '')}</span>
                 ` : 'Select two units to cast Line-of-Sight.'}
               </div>
               ${losInfo && losInfo.result ? `
@@ -2382,16 +2394,23 @@
           <div class="tmap-bottom-bar">
             <div id="mapSelectedReadout" class="tmap-readout">${esc(this.ruler ? this._formatRulerReadout() : this._formatSelectedReadout(selTk))}</div>
             <div class="tmap-token-ctrls">
-              ${selTk ? `
+              ${selTk ? (() => {
+                const curMove = nonNegNum(selTk.moveIn, 6);
+                const curRange = nonNegNum(selTk.rangeIn, 24);
+                const curOc = nonNegNum(selTk.oc, 2);
+                const moveOpts = Array.from(new Set([0, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 40, curMove])).sort((a, b) => a - b);
+                const rangeOpts = Array.from(new Set([0, 6, 9, 12, 18, 24, 30, 36, 48, 60, 72, 120, 240, curRange])).sort((a, b) => a - b);
+                const ocOpts = Array.from(new Set([0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, curOc])).sort((a, b) => a - b);
+                return `
                 <select id="selMapTkMove" class="ff-select" title="Selected token Movement (M) for Turn-1 threat rings">
-                  ${[5, 6, 7, 8, 9, 10, 12, 14, 16].map((m) => `<option value="${m}" ${(selTk.moveIn || 6) === m ? 'selected' : ''}>Move ${m}"</option>`).join('')}
+                  ${moveOpts.map((m) => `<option value="${m}" ${curMove === m ? 'selected' : ''}>${m === 0 ? 'Immobile (0")' : `Move ${m}"`}</option>`).join('')}
                 </select>
                 <select id="selMapTkRange" class="ff-select" title="Selected token weapon range ring">
-                  ${[12, 18, 24, 36, 48].map((r) => `<option value="${r}" ${(selTk.rangeIn || 24) === r ? 'selected' : ''}>Range ${r}"</option>`).join('')}
+                  ${rangeOpts.map((r) => `<option value="${r}" ${curRange === r ? 'selected' : ''}>${r === 0 ? 'Melee Only (0")' : `Range ${r}"`}</option>`).join('')}
                 </select>
                 <label class="tmap-mini-inp" title="Surviving models in selected unit (for OC × models)"><span>M</span><input type="number" id="inpMapTkModels" min="1" max="30" value="${selTk.models || 1}" /></label>
                 <select id="selMapTkOc" class="ff-select" title="Per-model Objective Control (OC)">
-                  ${[0, 1, 2, 3, 4, 5, 6, 8, 10].map((v) => `<option value="${v}" ${(selTk.oc != null ? selTk.oc : 2) === v ? 'selected' : ''}>OC ${v}/m</option>`).join('')}
+                  ${ocOpts.map((v) => `<option value="${v}" ${curOc === v ? 'selected' : ''}>OC ${v}/m</option>`).join('')}
                 </select>
                 <button type="button" id="btnMapTkBshock" class="toggle-chip ${selTk.battleShocked ? 'bshock-on' : ''}" style="padding:3px 7px;font-size:11px;" title="Toggle Battle-shocked (sets unit OC to 0)"><span class="dot"></span> 😱 ${selTk.battleShocked ? 'Shocked (0 OC)' : 'Battle-shock'}</button>
                 <button type="button" id="btnMapTkReserve" class="btn btn-xs" title="Toggle unit between On-Board and Reserves / Deep Strike Tray">${selTk.inReserves ? '🗺️ Deploy' : '🛰️ Reserve'}</button>
@@ -2402,7 +2421,8 @@
                   </select>
                 ` : ''}
                 <button type="button" id="btnMapDeleteSelected" class="btn btn-xs bf-rm-btn">✕ Remove</button>
-              ` : ''}
+              `;
+              })() : ''}
               <input type="text" id="inpMapNewToken" class="sb-bs-inp" placeholder="Unit name…" style="max-width:130px;" />
               <button type="button" class="btn btn-xs btn-primary" data-map-add-side="A">＋ Friendly</button>
               <button type="button" class="btn btn-xs" data-map-add-side="B">＋ Enemy</button>

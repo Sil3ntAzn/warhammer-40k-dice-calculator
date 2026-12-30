@@ -3778,10 +3778,25 @@
           const url = this.getShareUrl();
           if (typeof this.onShareArmy === 'function') {
             this.onShareArmy(army, url);
-          } else if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            navigator.clipboard.writeText(url)
-              .then(() => this.onToast(`🔗 Copied shareable phone link for "${army.name}"!`))
-              .catch(() => this.onToast('Share URL ready.'));
+          } else {
+            const fallbackCopy = () => {
+              const ta = document.createElement('textarea');
+              ta.value = url;
+              ta.style.position = 'fixed';
+              ta.style.opacity = '0';
+              document.body.appendChild(ta);
+              ta.select();
+              try { document.execCommand('copy'); } catch { /* ignore */ }
+              document.body.removeChild(ta);
+              this.onToast(`🔗 Copied shareable phone link for "${army.name}"!`);
+            };
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+              navigator.clipboard.writeText(url)
+                .then(() => this.onToast(`🔗 Copied shareable phone link for "${army.name}"!`))
+                .catch(fallbackCopy);
+            } else {
+              fallbackCopy();
+            }
           }
           return;
         }

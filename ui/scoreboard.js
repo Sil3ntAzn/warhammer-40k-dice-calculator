@@ -3707,7 +3707,8 @@
         if (stBtn) {
           const pi = parseInt(stBtn.dataset.sbP, 10);
           if (!this._canEditSeat(pi)) return;
-          const cost = parseInt(stBtn.dataset.sbCost, 10) || 1;
+          const parsedCost = parseInt(stBtn.dataset.sbCost, 10);
+          const cost = Number.isFinite(parsedCost) ? Math.max(0, parsedCost) : 1;
           const nm = stBtn.dataset.sbStrat;
           const p = g.players[pi];
           if (p) {

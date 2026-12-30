@@ -8933,7 +8933,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.9.13',
+      appVersion: '5.9.14',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -11408,7 +11408,7 @@
           return {
             unitId: baseU.id,
             label: `${baseU.name}${ldrSuffix}`,
-            rangeIn: maxR || 12,
+            rangeIn: maxR,
             moveIn: isImmobile ? 0 : (Number.isFinite(parsedM) && parsedM > 0 ? parsedM : 6),
             models: totalModels,
             oc: Math.max(0, Number(baseU.stats && baseU.stats.OC) || 0),

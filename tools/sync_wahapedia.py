@@ -5542,34 +5542,78 @@ def parse_transport_rule(transport_html, firing_deck_val):
         if "inquisitor" in cap_low and "inquisitorial agent" in cap_low:
             req_any_kws = ["INQUISITOR", "INQUISITORIAL AGENT"]
 
-    # Excluded keywords / unit names
+    # Excluded keywords / unit names (and conditional exclusions like "cannot transport YNNARI models (excluding ASURYANI/YVRAINE/THE VISARCH)")
     excluded = []
-    def _add_excl(raw_seg):
+    excluded_cond = []
+
+    def _split_tokens(raw_seg):
         s = re.sub(r"\bmodels?\b", "", raw_seg, flags=re.I)
         s = re.sub(r"^\s*the\s+", "", s, flags=re.I).strip(" .;:()")
+        out = []
         if not s:
-            return
+            return out
         for part in re.split(r"\s*/\s*|\s*,\s*|\s+or\s+|\s+and\s+", s, flags=re.I):
             p = re.sub(r"^\s*the\s+", "", part.strip(" .;:()"), flags=re.I).upper()
-            if p and len(p) >= 3 and p not in excluded:
+            if p and len(p) >= 3 and p not in out:
+                out.append(p)
+        return out
+
+    def _add_excl(raw_seg):
+        for p in _split_tokens(raw_seg):
+            if p not in excluded:
                 excluded.append(p)
 
-    for m_ex in re.finditer(r"cannot transport\s+([^.]+)", txt, flags=re.I):
-        _add_excl(m_ex.group(1))
-    for m_ex2 in re.finditer(r"\(\s*excluding\s+([^)]+)\)", txt, flags=re.I):
-        _add_excl(m_ex2.group(1))
+    # Split each sentence so nested "(excluding ...)" inside a "cannot transport ..." sentence
+    # becomes an exception (exclCond.unless) instead of being wrongly added to `excl`!
+    for sent in re.split(r"(?<=[.!?])\s+", txt):
+        if re.search(r"cannot transport\b", sent, flags=re.I):
+            for m_ct in re.finditer(r"cannot transport\s+(.+?)(?=(?:,?\s*(?:and\s+)?(?:it|this model)\s+cannot transport\b)|[.!?]|$)", sent, flags=re.I):
+                seg = m_ct.group(1).strip().rstrip(".,;")
+                if not seg:
+                    continue
+                if re.search(r"models?\s+that\s+can\s+fly\b", seg, flags=re.I):
+                    if "FLY" not in excluded:
+                        excluded.append("FLY")
+                    continue
+                m_cond = re.search(r"^(.*?)\(\s*excluding\s+([^)]+)\)", seg, flags=re.I)
+                if m_cond:
+                    pre_raw = m_cond.group(1).strip(" ,;.")
+                    unless_toks = _split_tokens(m_cond.group(2))
+                    # Split leading unconditional items (e.g. "Jump Pack models or Ynnari models")
+                    parts_pre = re.split(r"\s*,\s*|\s+or\s+|\s+and\s+", pre_raw, flags=re.I)
+                    parts_pre = [x.strip() for x in parts_pre if x.strip()]
+                    if len(parts_pre) > 1:
+                        for unc in parts_pre[:-1]:
+                            _add_excl(unc)
+                        cond_kw_list = _split_tokens(parts_pre[-1])
+                    else:
+                        cond_kw_list = _split_tokens(pre_raw)
+                    for ckw in cond_kw_list:
+                        excluded_cond.append({"kw": ckw, "unless": unless_toks})
+                else:
+                    _add_excl(seg)
+        else:
+            for m_ex2 in re.finditer(r"\(\s*excluding\s+([^)]+)\)", sent, flags=re.I):
+                _add_excl(m_ex2.group(1))
 
-    # Multi-space models: "Each Mega Armour/Jump Pack model takes up the space of 2 models."
+    # Multi-space models: "Each Mega Armour/Jump Pack model takes [up] the space of 2 models."
     space_costs = []
     seen_sc = set()
-    for m_sc in re.finditer(r"each\s+([^.]+?)\s+models?\s+takes?\s+up\s+the\s+space\s+of\s+(\d+)\s+models?", txt, flags=re.I):
+    for m_sc in re.finditer(r"each\s+([^.]+?)\s+models?\s+takes?\s+(?:up\s+)?the\s+space\s+of\s+(\d+)\s+models?", txt, flags=re.I):
         raw_who = m_sc.group(1).strip()
+        if re.search(r"wounds\s+characteristic", raw_who, flags=re.I):
+            continue
         sp = int(m_sc.group(2))
         for part in re.split(r"\s*/\s*|\s*,\s*|\s+or\s+|\s+and\s+", raw_who, flags=re.I):
             kw = re.sub(r"\bmodels?\b", "", part, flags=re.I).strip(" .;:()").upper()
             if kw and len(kw) >= 3 and kw not in seen_sc:
                 seen_sc.add(kw)
                 space_costs.append({"kw": kw, "sp": sp})
+
+    sc_wounds_gt = None
+    m_wgt = re.search(r"wounds\s+characteristic\s+of\s+more\s+than\s+(\d+)\s+takes?\s+(?:up\s+)?the\s+space\s+of\s+(\d+)\s+models?", txt, flags=re.I)
+    if m_wgt:
+        sc_wounds_gt = {"gt": int(m_wgt.group(1)), "sp": int(m_wgt.group(2))}
 
     obj = {"fd": fd, "cap": cap, "t": txt}
     if req_kws:
@@ -5580,8 +5624,12 @@ def parse_transport_rule(transport_html, firing_deck_val):
         obj["allow"] = allowed_units
     if excluded:
         obj["excl"] = excluded
+    if excluded_cond:
+        obj["exclCond"] = excluded_cond
     if space_costs:
         obj["sc"] = space_costs
+    if sc_wounds_gt:
+        obj["scWoundsGt"] = sc_wounds_gt
     return obj
 
 
