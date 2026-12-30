@@ -2325,7 +2325,7 @@
           ` : ''}
           ${allReserves.length ? `
             <div class="tmap-reserves-tray">
-              <span class="tmap-res-head">🛰️ <strong>Reserves Tray (${allReserves.length} unit${allReserves.length === 1 ? '' : 's'}${resBudget.reserveUnits ? ` · P1 ${resBudget.reservePts} pts / ${resBudget.reservePct}%` : ''}${resBudgetB.reserveUnits ? ` · P2 ${resBudgetB.reservePts} pts` : ''}):</strong> ${resBudget.overHalfPts || resBudgetB.overHalfPts ? '<em style="color:var(--danger);">⚠️ Over 50% Cap!</em>' : (resBudget.overStratPts ? '<em style="color:var(--warning);">Over 25% Strat Cap (Deep Strike OK)</em>' : '✓ Legal Reserves')}</span>
+              <span class="tmap-res-head">🛰️ <strong>Reserves Tray (${allReserves.length} unit${allReserves.length === 1 ? '' : 's'}${resBudget.reserveUnits ? ` · P1 ${resBudget.reservePts} pts / ${resBudget.reservePct}%` : ''}${resBudgetB.reserveUnits ? ` · P2 ${resBudgetB.reservePts} pts` : ''}):</strong> ${resBudget.overHalfPts || resBudgetB.overHalfPts ? '<em style="color:var(--danger);">⚠️ Over 50% Cap!</em>' : (resBudget.overStratPts || resBudgetB.overStratPts ? '<em style="color:var(--warning);">Over 25% Strat Cap (Deep Strike OK)</em>' : '✓ Legal Reserves')}</span>
               <div class="tmap-edit-btns">
                 ${allReserves.map((rt) => `<button type="button" class="btn btn-xs" data-map-deploy-res="${esc(rt.id)}" title="Drop ${esc(rt.label)} directly into the best open Deep Strike pocket">${rt.side === 'B' ? '🔴' : '🔵'} ⚡ Deploy ${esc(rt.label)} (${rt.pts || 100}pts)</button>`).join('')}
               </div>

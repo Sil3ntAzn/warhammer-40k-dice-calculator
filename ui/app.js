@@ -97,6 +97,7 @@
         : (ENGINE && ENGINE.getLoneOperativeRange ? ENGINE.getLoneOperativeRange(state.attacker) : 0);
       const loActive = Math.max(defLo, atkLo);
       const loHint = loActive ? ` · Lone Op (${loActive}") active` : '';
+      const loBlocks15 = loActive > 0 ? (15 > loActive) : true;
       const loBlocks18 = loActive > 0 ? (18 > loActive) : true;
       const loBlocks24 = loActive > 0 ? (24 > loActive) : true;
       chips.push(`
@@ -108,6 +109,7 @@
             <option value="6" ${distVal === '6' ? 'selected' : ''}>6" (Point-Blank / Melta)</option>
             <option value="9" ${distVal === '9' ? 'selected' : ''}>9" (Deep Strike / Close)</option>
             <option value="12" ${distVal === '12' ? 'selected' : ''}>12" (Rapid Fire / Lone Op)</option>
+            <option value="15" ${distVal === '15' ? 'selected' : ''}>15" (${loBlocks15 ? 'Conversion >12" — 12" Lone Op Blocks!' : 'Mid-Close — Inside 15"/18" Untargetable'})</option>
             <option value="18" ${distVal === '18' ? 'selected' : ''}>18" (${loBlocks18 ? 'Mid Range — Lone Op Blocks!' : 'Mid Range — Inside 18" Untargetable'})</option>
             <option value="24" ${distVal === '24' ? 'selected' : ''}>24" (${loBlocks24 ? 'Long — Lone Op Blocks!' : 'Long Range'})</option>
             <option value="36" ${distVal === '36' ? 'selected' : ''}>36" (Heavy Weapons Only)</option>
@@ -8943,7 +8945,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.10.6',
+      appVersion: '5.10.7',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -11491,7 +11493,7 @@
               damage: String(w.D || '1'),
               torrent: abIds.includes('TORRENT'),
               lethal: abIds.includes('LETHAL HITS'),
-              sustained: susAb ? (Number(susAb.value) || 1) : 0,
+              sustained: susAb ? Math.max(1, Math.min(3, Math.round(ENGINE.avgDiceExpr ? ENGINE.avgDiceExpr(String(susAb.value || '1')) : (Number(susAb.value) || 1)))) : 0,
               devastating: abIds.includes('DEVASTATING WOUNDS'),
               ignoresCover: abIds.includes('IGNORES COVER'),
               woundReroll: abIds.includes('TWIN-LINKED') ? 'all' : 'none',
@@ -11503,7 +11505,7 @@
               meltaOn: false,
               rapidFire: Math.min(60, rfPer * wCount),
               rapidFireOn: false,
-              blastWeapons: abIds.includes('BLAST') ? wCount : 1,
+              blastWeapons: (abIds.includes('BLAST') || abIds.includes('CLEAVE')) ? wCount : 1,
               blastBonus: 0
             });
           }
@@ -11528,10 +11530,10 @@
           if (tm >= 1 && tm <= 30) state.options.defender.models = tm;
         }
         state.mode = r.withinEngagement ? 'fighting' : 'shooting';
-        const dIn = Math.max(1, Math.round(r.edgeDistIn || 18));
-        // Snap to nearest UI range dropdown step so the control displays cleanly while matching tabletop range bands
-        const steps = [1, 6, 9, 12, 18, 24, 36, 48];
-        state.options.combatDistance = steps.reduce((best, s) => Math.abs(s - dIn) < Math.abs(best - dIn) ? s : best, 18);
+        const dIn = Math.max(1, Math.ceil(Number(r.edgeDistIn) || 18));
+        // Round UP to the smallest UI range step >= measured distance so shots never falsely cross 12"/15"/18" Lone Op or [CONVERSION] boundaries!
+        const steps = [1, 6, 9, 12, 15, 18, 24, 36, 48];
+        state.options.combatDistance = steps.find((s) => s >= dIn) || 48;
         state.options.defender.inCover = Boolean(r.benefitOfCover);
         state.options.attacker.engaged = Boolean(r.withinEngagement);
         state.options.attacker.withinHalfRange = Boolean(r.halfRange);

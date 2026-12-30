@@ -8760,4 +8760,102 @@ test('108. v5.10.6 Character-Only Bodyguard FNP (grantLeaderFnp), While-Led Gati
   assert.ok(mSw108 && Number(mSw108[1]) >= 51006, 'sw.js CACHE_NAME must bump to v51006+');
 });
 
+test('109. v5.10.7 Official GW Damage Modifier Order (Halve Before +D), Alpha Strike Attached Units, LiveSync Stale-Rev/Ghost-Leave Guard & Map/Roller Polish', () => {
+  const LS109 = require('../ui/live-sync.js');
+
+  // 1. Official GW Rules Commentary Modifier Order: Divide/Halve (round up) BEFORE Add (+X D), then -1 D (min 1), then +[MELTA X]!
+  const mockAtk109 = {
+    id: 'test-dmg-order-atk', name: 'Master-Crafted Gunner', faction: 'Space Marines', keywords: ['INFANTRY'],
+    stats: { M: 6, T: 4, Sv: 3, W: 2, Ld: 6, OC: 1 }, models: 1, abilities: [],
+    weapons: [
+      { id: 'w-d5', name: 'D5 Cannon', phase: 'shooting', range: '24"', A: '1', skill: 2, S: 12, AP: -6, D: '5', abilities: [], active: true, count: 1 },
+      { id: 'w-d4m2', name: 'D4 Melta 2', phase: 'shooting', range: '24"', A: '1', skill: 2, S: 12, AP: -6, D: '4', abilities: [{ id: 'MELTA', value: 2 }], active: true, count: 1 },
+      { id: 'w-d1m2', name: 'D1 Melta 2', phase: 'shooting', range: '24"', A: '1', skill: 2, S: 12, AP: -6, D: '1', abilities: [{ id: 'MELTA', value: 2 }], active: true, count: 1 }
+    ]
+  };
+  const mockDef109 = {
+    id: 'test-dmg-order-def', name: 'HalfD Brick', faction: 'Necrons', keywords: ['MONSTER'],
+    stats: { M: 6, T: 4, Sv: 7, W: 50, Ld: 6, OC: 1 }, models: 1, abilities: [], weapons: []
+  };
+  const plus1DEnh = { id: 'enh-p1d', name: 'Master-Crafted +1D', role: 'attacker', phase: 'both', effect: { damageMod: 1 } };
+
+  // D5 + (+1D enhancement) vs Half Damage -> ceil(5/2) + 1 = 4 (NOT ceil(6/2) = 3!)
+  const ewD5Half = ENGINE.computeEffectiveWeapon(mockAtk109.weapons[0], mockAtk109, mockDef109, 'shooting', 1, {
+    attacker: { enhancements: [plus1DEnh] }, defender: { damageMod: 'half' }
+  });
+  assert.strictEqual(ewD5Half.resolveSingleDamageValue(5), 4, 'D5 + (+1D) vs Half Damage must be ceil(5/2)+1 = 4 (NOT 3)');
+
+  // Numeric attacker.damageMod also works and follows Halve -> Add order!
+  const ewD3Num = ENGINE.computeEffectiveWeapon(mockAtk109.weapons[0], mockAtk109, mockDef109, 'shooting', 1, {
+    attacker: { damageMod: 1 }, defender: { damageMod: 'half' }
+  });
+  assert.strictEqual(ewD3Num.resolveSingleDamageValue(3), 3, 'D3 + numeric attacker.damageMod(+1) vs Half Damage must be ceil(3/2)+1 = 3');
+
+  // D4 + (+1D) + [MELTA 2] vs Half Damage -> ceil(4/2) + 1 + 2 = 5
+  const ewD4MeltaHalf = ENGINE.computeEffectiveWeapon(mockAtk109.weapons[1], mockAtk109, mockDef109, 'shooting', 1, {
+    attacker: { withinHalfRange: true, enhancements: [plus1DEnh] }, defender: { damageMod: 'half' }
+  });
+  assert.strictEqual(ewD4MeltaHalf.resolveSingleDamageValue(4), 5, 'D4 + (+1D) + Melta 2 vs Half Damage must be ceil(4/2)+1+2 = 5');
+
+  // D1 + [MELTA 2] vs -1 Damage -> max(1, 1 - 1) + 2 = 3
+  const ewD1MeltaMin1 = ENGINE.computeEffectiveWeapon(mockAtk109.weapons[2], mockAtk109, mockDef109, 'shooting', 1, {
+    attacker: { withinHalfRange: true }, defender: { damageMod: 'minus1' }
+  });
+  assert.strictEqual(ewD1MeltaMin1.resolveSingleDamageValue(1), 3, 'D1 + Melta 2 vs -1 Damage must be max(1,1-1)+2 = 3');
+
+  // D2 + (+1D) vs -1 Damage -> max(1, 2 + 1 - 1) = 2
+  const ewD2Both = ENGINE.computeEffectiveWeapon(mockAtk109.weapons[0], mockAtk109, mockDef109, 'shooting', 1, {
+    attacker: { enhancements: [plus1DEnh] }, defender: { damageMod: 'minus1' }
+  });
+  assert.strictEqual(ewD2Both.resolveSingleDamageValue(2), 2, 'D2 + (+1D) vs -1 Damage must net to 2');
+
+  // 2. simulateAlphaStrike preserves Attached Leader HP, OC, fixed Leader pts & does NOT scale isLeaderWeapon!
+  const inter109 = DATA.OFFICIAL_DATASHEETS.find((u) => u.name === 'Intercessor Squad');
+  const cap109 = ROSTER.ROSTER_DATASHEETS.find((u) => u.faction === 'Space Marines' && u.name === 'Captain');
+  const attInt109 = ENGINE.buildAttachedUnit(inter109, cap109, ENGINE.findLeaderRule(CODEX, cap109));
+  const expectedLdrW = Number(cap109.stats.W) || 5;
+  const expectedLdrOc = Number(cap109.stats.OC) || 1;
+  const expectedBgPts = Number(inter109.pts) || 80;
+  const expectedLdrPts = Number(cap109.pts) || 80;
+  const as109 = ENGINE.simulateAlphaStrike({
+    attackers: [{ unit: attInt109, models: 10 }],
+    defenders: [{ unit: attInt109, models: 5 }],
+    mode: 'shooting', trials: 400, seed: 109
+  });
+  assert.strictEqual(as109.defenders[0].maxHp, 5 * 2 + expectedLdrW, 'Alpha Strike defender maxHp must include Attached Leader W');
+  assert.strictEqual(as109.defenders[0].startOc, 5 * 2 + expectedLdrOc, 'Alpha Strike defender startOc must include Attached Leader OC');
+  assert.strictEqual(as109.attackers[0].pts, expectedLdrPts + expectedBgPts * 2, 'Alpha Strike scaled attached unit pts must scale ONLY Bodyguard pts, keeping Leader pts fixed');
+
+  // 3. LiveSync P2P stale out-of-order revision guard & ghost-leave prevention
+  let peerChanges = 0;
+  const receivedRevs = [];
+  const sess = new LS109.LiveSyncSession({
+    roomCode: 'TEST-99', role: 'guest', disableNetwork: true,
+    onPeerChange: () => { peerChanges++; },
+    onRemoteState: (ev) => { receivedRevs.push(ev.rev); }
+  });
+  // Unknown peer sending 'leave' must NOT trigger ghost peer add+remove!
+  sess._handleIncoming({ type: 'leave', msgId: 'm-ghost', senderId: 'ghost-1', senderRole: 'host', senderName: 'Ghost' }, 'mqtt');
+  assert.strictEqual(peerChanges, 0, 'Leave from unknown peer must NOT emit spurious onPeerChange');
+  // Out-of-order state rev 5 (fast WebRTC) followed by late rev 4 (slow ntfy fallback) must ignore rev 4!
+  sess._handleIncoming({ type: 'state', msgId: 'm-r5', senderId: 'h-1', senderRole: 'host', senderName: 'Host', rev: 5, game: { round: 2 } }, 'p2p');
+  sess._handleIncoming({ type: 'state', msgId: 'm-r4', senderId: 'h-1', senderRole: 'host', senderName: 'Host', rev: 4, game: { round: 1 } }, 'https');
+  sess._handleIncoming({ type: 'state', msgId: 'm-r6', senderId: 'h-1', senderRole: 'host', senderName: 'Host', rev: 6, game: { round: 3 } }, 'p2p');
+  assert.deepStrictEqual(receivedRevs, [5, 6], 'LiveSync must ignore late out-of-order rev 4 arriving after rev 5, while accepting newer rev 6');
+  sess.destroy();
+
+  // 4. Map -> Arena 15" band & round-up guard, P2 Reserves warning, and Fast-Roller SUSTAINED D3 + CLEAVE presets
+  const appSrc109 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(appSrc109.includes('<option value="15"'), 'Arena Range selector must include 15" option (between 12" Lone Op and 18" Untargetable)');
+  assert.ok(appSrc109.includes('steps.find((s) => s >= dIn) || 48'), 'Map -> Arena LoS handoff must round UP so 13"-14" shots never snap down inside 12" Lone Op');
+  assert.ok(appSrc109.includes("abIds.includes('BLAST') || abIds.includes('CLEAVE')"), 'Fast-Roller Battle Forge preset must wire 11th Ed [CLEAVE] weapons');
+  const mapSrc109 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'tabletop-map.js'), 'utf8');
+  assert.ok(mapSrc109.includes('resBudget.overStratPts || resBudgetB.overStratPts'), 'Map Reserves tray must check 25% Strategic Reserves cap for BOTH P1 and P2');
+
+  // 5. SW v51007+ parity
+  const swSrc109 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw109 = swSrc109.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw109 && Number(mSw109[1]) >= 51007, 'sw.js CACHE_NAME must bump to v51007+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

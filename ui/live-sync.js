@@ -453,6 +453,7 @@
       this._peerNeedsNtfy = false;
 
       this._heartbeatTimer = null;
+      this._helloTimer = null;
       this._lastBroadcastState = null;
 
       this._onVisChange = () => {
@@ -509,7 +510,7 @@
       }
 
       // Immediately announce on local BroadcastChannel too
-      setTimeout(() => {
+      this._helloTimer = setTimeout(() => {
         if (!this.destroyed) this._announceHello();
       }, 120);
     }
@@ -525,6 +526,7 @@
       clearTimeout(this._mqttReconnectTimer);
       clearTimeout(this._ntfyTimer);
       clearTimeout(this._ntfyReconnectTimer);
+      clearTimeout(this._helloTimer);
 
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', this._onVisChange);
@@ -1086,6 +1088,19 @@
       if (this._markSeen(msg.msgId)) return;
       if (via === 'https') this._peerNeedsNtfy = true;
 
+      // Handle 'leave' BEFORE _ensurePeer so stale/unknown leave notices never spawn & immediately delete a ghost peer!
+      if (msg.type === 'leave') {
+        const existing = this.peers.get(msg.senderId);
+        if (existing) {
+          try { if (existing.dc) existing.dc.close(); } catch { /* ignore */ }
+          try { if (existing.pc) existing.pc.close(); } catch { /* ignore */ }
+          this.peers.delete(msg.senderId);
+          this._emitStatus('connected');
+          this.onPeerChange(this.getStatusSnapshot());
+        }
+        return;
+      }
+
       const peer = this._ensurePeer(msg.senderId, msg.senderRole, msg.senderName);
       peer.lastSeen = Date.now();
 
@@ -1131,15 +1146,19 @@
           }
           break;
 
-        case 'state':
+        case 'state': {
           // Spectators can NEVER mutate game state!
           if (msg.senderRole === 'spectator') return;
+          const msgRev = Number(msg.rev) || 0;
+          // Ignore stale out-of-order state packets arriving late over slower fallback transports (e.g. ntfy/MQTT after WebRTC P2P)
+          if (msgRev > 0 && peer.lastStateRev && msgRev < peer.lastStateRev) return;
+          if (msgRev > 0) peer.lastStateRev = msgRev;
           if (msg.senderRole === 'host' && (msg.permMode === 'seats' || msg.permMode === 'shared')) {
             const permChanged = this.permMode !== msg.permMode;
             this.permMode = msg.permMode;
             if (permChanged) this._emitStatus('connected');
           }
-          if (Number(msg.rev) > this.rev) this.rev = Number(msg.rev);
+          if (msgRev > this.rev) this.rev = msgRev;
           this.onRemoteState({
             game: msg.game,
             clock: msg.clock || null,
@@ -1147,10 +1166,11 @@
             senderId: msg.senderId,
             senderRole: msg.senderRole,
             senderName: msg.senderName,
-            rev: Number(msg.rev) || 0,
+            rev: msgRev,
             via
           });
           break;
+        }
 
         case 'secret_commit':
         case 'secret_reveal':

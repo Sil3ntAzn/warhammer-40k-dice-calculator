@@ -2459,16 +2459,21 @@
     const bestSaveNeeded = effDef.effInv ? Math.min(armorSaveNeeded, effDef.effInv) : armorSaveNeeded;
     const usingInvuln = Boolean(effDef.effInv && effDef.effInv < armorSaveNeeded);
 
-    // --- 5. DAMAGE & MELTA (Official Modifier Order: +Enhancement D -> Half -> -1 -> +Melta) ---
+    // --- 5. DAMAGE & MELTA (Official GW Rules Commentary Modifier Order: Divide/Halve -> Add/Subtract -> +Melta) ---
     const baseD = parseDiceExpr(weapon.D);
     const meltaAb = hasActive('MELTA');
     const meltaBonus = meltaAb ? (Number(meltaAb.value) || 1) : 0;
-    const enhDamageBonus = abilityDamageMod;
+    const atkOptDmgBonus = (typeof atkOpts.damageMod === 'number' && Number.isFinite(atkOpts.damageMod)) ? atkOpts.damageMod : 0;
+    const enhDamageBonus = abilityDamageMod + atkOptDmgBonus;
 
     function resolveSingleDamageValue(rawRoll) {
-      let d = rawRoll + enhDamageBonus;
+      let d = Math.max(1, rawRoll);
+      // 1. Divide/Halve (round up) BEFORE Add/Subtract (+X D, -1 D)
       if (effDef.damageMod === 'half') d = Math.ceil(d / 2);
-      else if (effDef.damageMod === 'minus1') d = Math.max(1, d - 1);
+      // 2. Add/Subtract characteristic modifiers (+X D from Enhancements/Abilities/Strats, -1 D min 1)
+      d += enhDamageBonus;
+      if (effDef.damageMod === 'minus1') d = Math.max(1, d - 1);
+      // 3. Apply [MELTA X] AFTER characteristic modifiers & minimum-1 floor
       d += meltaBonus;
       return Math.max(1, d);
     }
@@ -9004,25 +9009,37 @@
       const baseU = item.unit;
       const baseM = Math.max(1, Number(baseU.models) || 1);
       const tgtM = Math.max(1, Math.min(30, Number(item.models) || baseM));
+      const ldrs = (Array.isArray(baseU.attachedLeaders) && baseU.attachedLeaders.length)
+        ? baseU.attachedLeaders
+        : (baseU.attachedLeader ? [baseU.attachedLeader] : []);
+      const ldrModels = ldrs.reduce((s, c) => s + Math.max(1, Number(c && c.models) || 1), 0);
+      const ldrHp = ldrs.reduce((s, c) => s + Math.max(1, Number(c && c.models) || 1) * Math.max(1, Number(c && c.stats && c.stats.W) || 4), 0);
+      const ldrOc = ldrs.reduce((s, c) => s + Math.max(1, Number(c && c.models) || 1) * Math.max(0, Number(c && c.stats && c.stats.OC) || 0), 0);
+      const ldrPts = ldrs.reduce((s, c) => s + Math.max(0, Number(c && c.pts) || 0), 0);
       const scaled = tgtM === baseM ? baseU : {
         ...baseU,
         models: tgtM,
         weapons: (baseU.weapons || []).map((w) => ({
           ...w,
-          count: scaleWeaponCountForSurvivors(w, baseM, tgtM)
+          count: w.isLeaderWeapon ? w.count : scaleWeaponCountForSurvivors(w, baseM, tgtM)
         }))
       };
+      const baseTotalPts = Number(baseU.pts) || 100;
+      const baseBodyPts = Math.max(0, baseTotalPts - ldrPts);
       const pts = Number(item.pts) > 0
         ? Number(item.pts)
-        : Math.max(10, Math.round((Number(baseU.pts) || 100) * (tgtM / baseM)));
+        : Math.max(10, ldrPts + Math.round(baseBodyPts * (tgtM / baseM)));
       const perModelW = Math.max(1, Number(baseU.stats && baseU.stats.W) || 1);
       const perModelOc = Math.max(0, Number(baseU.stats && baseU.stats.OC) || 0);
+      const totalModels = tgtM + ldrModels;
       return {
         unit: scaled,
         models: tgtM,
+        totalModels,
+        ldrModels,
         pts,
-        maxHp: tgtM * perModelW,
-        startOc: tgtM * perModelOc,
+        maxHp: tgtM * perModelW + ldrHp,
+        startOc: tgtM * perModelOc + ldrOc,
         perModelOc,
         targetIdx: item.targetIdx,
         options: item.options || {}
@@ -9128,13 +9145,14 @@
           idx: di,
           unit: def.unit,
           models: def.models,
+          totalModels: def.totalModels,
           pts: def.pts,
           maxHp: def.maxHp,
           startOc: def.startOc,
           assignedAttackers: [],
           meanDmg: 0,
           meanSlain: 0,
-          survivingModels: def.models,
+          survivingModels: def.totalModels,
           remainingOc: def.startOc,
           wipeProb: 0,
           ptsKilled: 0,
@@ -9153,8 +9171,8 @@
       const meanDmg = Number(ff && ff.combined && ff.combined.meanDmg) || 0;
       const meanSlain = Number(ff && ff.combined && ff.combined.meanSlain) || 0;
       const wipeProb = Number(ff && ff.combined && ff.combined.wipeProb) || 0;
-      const survModels = Math.max(0, def.models - meanSlain);
-      const remOc = survModels * def.perModelOc;
+      const survModels = Math.max(0, def.totalModels - meanSlain);
+      const remOc = def.totalModels > 0 ? (survModels / def.totalModels) * def.startOc : 0;
       const hpFrac = Math.min(1, meanDmg / Math.max(1, def.maxHp));
       // Expected value destroyed blends wipe full-value + proportional chip value
       const ptsKilled = Math.min(def.pts, hpFrac * def.pts);
@@ -9204,7 +9222,7 @@
             models: aliveM,
             weapons: (baseD.weapons || []).map((w) => ({
               ...w,
-              count: scaleWeaponCountForSurvivors(w, dr.models, aliveM)
+              count: w.isLeaderWeapon ? w.count : scaleWeaponCountForSurvivors(w, dr.models, aliveM)
             }))
           };
           return {
