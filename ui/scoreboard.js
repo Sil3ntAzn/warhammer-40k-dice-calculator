@@ -1715,7 +1715,7 @@
     if (/\b(next\s+phase|advance\s+phase|next\s+turn)\b/.test(norm)) return { action: 'next_phase' };
     if (/\b(start\s+clock|resume\s+clock|begin\s+clock)\b/.test(norm)) return { action: 'clock', running: true };
     if (/\b(pause\s+clock|stop\s+clock|halt\s+clock)\b/.test(norm)) return { action: 'clock', running: false };
-    if (/\b(switch\s+player|swap\s+player|switch\s+turn|pass\s+turn|end\s+turn)\b/.test(norm)) return { action: 'switch_player' };
+    if (/\b(switch\s+player|swap\s+player|switch\s+clock|swap\s+clock|switch\s+turn|pass\s+turn|end\s+turn)\b/.test(norm)) return { action: 'switch_player' };
     if (/\b(undo|undo\s+last)\b/.test(norm)) return { action: 'undo' };
     const mPlayer = norm.match(/\b(?:player\s*([12])|p([12]))\b/);
     const playerIdx = mPlayer ? (parseInt(mPlayer[1] || mPlayer[2], 10) - 1) : null;
@@ -1724,10 +1724,14 @@
       return { action: 'draw_sec', playerIdx };
     }
 
-    // Player-targeted VP or CP adjustment: "player 1 plus 5 primary", "player 1 primary 10", "p2 spend 1 cp", "player 2 gain cp"
+    // Player-targeted VP or CP adjustment: "player 1 plus 5 primary", "score secondary 1 for 5", "p2 spend 1 cp"
     const isMinus = /\b(minus|subtract|spend|use|lose|remove)\b|-/.test(norm);
     const isPlus = /\b(plus|add|score|gain)\b|\+/.test(norm);
-    const mAmt = norm.replace(/\b(?:player\s*[12]|p[12])\b/g, '').match(/\b(\d{1,2})\b/);
+    // Strip "player 1"/"p2" AND strip slot index ("secondary 1 for 5" / "card 2 plus 4") when a score follows it
+    const normForAmt = norm
+      .replace(/\b(?:player\s*[12]|p[12])\b/g, '')
+      .replace(/\b(?:secondary|secondaries|card|slot)\s+[12]\b(?=\s*(?:for|plus|add|minus|subtract|score|\+|-)?\s*\d{1,2}\b)/g, '');
+    const mAmt = normForAmt.match(/\b(\d{1,2})\b/);
     const amt = mAmt ? Math.max(1, Math.min(15, parseInt(mAmt[1], 10))) : 1;
 
     if (/\b(cp|command\s+points?)\b/.test(norm) && (isMinus || isPlus || mAmt)) {
@@ -2992,6 +2996,7 @@
         if (this.timerRunning) this._commitClockElapsed();
         g.activePlayer = g.activePlayer === 0 ? 1 : 0;
         if (this.timerRunning) this._reanchorClock();
+        this._pushLog(`Voice Cmd: Switched turn to ${g.players[g.activePlayer].name}`);
         this._save();
         this.render();
         this._speak(`Switched turn to ${g.players[g.activePlayer].name}.`);

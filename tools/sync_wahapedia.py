@@ -3667,6 +3667,8 @@ def build_weapons_for_datasheet(wargear_rows, loadout_html, start_models, comp_r
         rng_raw = (r.get("range") or "").strip()
         if phase == "fighting" or rng_raw.lower() == "melee":
             rng = "Melee"
+        elif rng_raw.upper() in ("N/A", "-", "UNLIMITED"):
+            rng = "N/A"
         else:
             rng = f'{rng_raw}"' if rng_raw and not rng_raw.endswith('"') else (rng_raw or '24"')
 
@@ -5512,7 +5514,7 @@ def parse_transport_rule(transport_html, firing_deck_val):
     if not txt and fd <= 0:
         return None
 
-    m_cap = re.search(r"transport capacity of (\d+)\s+([^.]+)", txt, flags=re.I)
+    m_cap = re.search(r"transport capacity of[:\s]*(\d+)\s+([^.]+)", txt, flags=re.I)
     cap = int(m_cap.group(1)) if m_cap else (fd if fd > 0 else 0)
     if cap <= 0 and fd <= 0:
         return None

@@ -7326,4 +7326,75 @@ test('90. v5.9.7 Scoreboard Reminder Fixes: [ONE SHOT] Object Extraction, Once-P
   assert.ok(mSw90 && Number(mSw90[1]) >= 597, 'sw.js CACHE_NAME must bump to v597+');
 });
 
+test('91. v5.9.8 Battle Forge Multi-Detachment Parser, Voice Command Slot Fix, Deathwatch Support & Data Cleanups', () => {
+  const LEGENDS91 = require('../data/datasheets-legends-11th.js');
+  const catalog91 = [...(DATA.OFFICIAL_DATASHEETS || []), ...(ROSTER.ROSTER_DATASHEETS || []), ...(LEGENDS91.LEGENDS_DATASHEETS || [])];
+  const catById91 = new Map(catalog91.map((u) => [u.id, u]));
+
+  // 1. Detachments containing "Incursion" / "Onslaught" must NEVER be hijacked as Battle Size!
+  for (const [fac, detLine, unitLine, expectedIds] of [
+    ['Chaos Daemons', 'Daemonic Incursion (3 DP)', 'Bloodletters (110 Points)', ['det-chaos-daemonic-incursion']],
+    ['World Eaters', 'Goretrack Onslaught (2 DP)', 'Khorne Berzerkers (180 Points)', ['det-world-goretrack-onslaught']],
+    ['Tyranids', 'Vanguard Onslaught (2 DP) + Warrior Bioform Onslaught (1 DP)', 'Termagants (60 Points)', ['det-tyrani-vanguard-onslaught', 'det-tyrani-warrior-bioform-onslaught']]
+  ]) {
+    const txt = `Hijack Guard (2000 Points)\n${fac}\n${detLine}\nStrike Force (2000 Points)\n\nBATTLELINE\n${unitLine}\n`;
+    const parsed = ARMY_BUILDER.parseArmyFromText(txt, catalog91, CODEX).armies[0];
+    assert.equal(parsed.battleSize, 'strike-force', `${fac} / ${detLine} must keep battleSize="strike-force"`);
+    assert.deepEqual(parsed.detachmentIds, expectedIds, `${fac} / ${detLine} must preserve exact detachmentIds`);
+  }
+
+  // 2. Multi-line detachments, NewRecruit parenthetical subtitles, (3/3 Detachment Points), and plain Key: Value headers
+  const mlTxt = `Multi Line (2000 Points)\nLeagues of Votann\nDêlve Assault Shift (2 Detachment Points)\nFarseekers (1 Detachment Point)\nStrike Force (2000 Points)\n\nBATTLELINE\nHearthkyn Warriors (100 Points)\n`;
+  const mlParsed = ARMY_BUILDER.parseArmyFromText(mlTxt, catalog91, CODEX).armies[0];
+  assert.deepEqual(mlParsed.detachmentIds, ['det-league-d-lve-assault-shift', 'det-league-farseekers'], 'Multi-line 11th Ed detachments must accumulate all detachments');
+
+  const nrTxt = `+++++++++++++++++++++++++++++++++++++++++++++++\n+ FACTION KEYWORD: Imperium - Adepta Sororitas\n+ DETACHMENT: Bringers of Flame, Chorus of Condemnation (Fervent Purgation)\n+ TOTAL ARMY POINTS: 2000pts\n+++++++++++++++++++++++++++++++++++++++++++++++\n\nBATTLELINE\nBattle Sisters Squad (105 Points)\n`;
+  const nrParsed = ARMY_BUILDER.parseArmyFromText(nrTxt, catalog91, CODEX).armies[0];
+  assert.deepEqual(nrParsed.detachmentIds, ['det-adepta-bringers-of-flame', 'det-adepta-chorus-of-condemnation'], 'NewRecruit parenthetical rule subtitle must strip cleanly');
+
+  const plainHdr = `List Name: All Dogs\nFactions Used: Chaos Knights, Heretic Astartes\nDetachment(s): Iconoclast Fiefdom, Houndpack Lance\nArmy Points: 2000\n\nOTHER DATASHEETS\nWar Dog Brigand (165 Points)\n`;
+  const ckParsed = ARMY_BUILDER.parseArmyFromText(plainHdr, catalog91, CODEX).armies[0];
+  assert.equal(ckParsed.faction, 'Chaos Knights', 'Plain "Factions Used: Chaos Knights, Heretic Astartes" must pick primary Chaos Knights');
+  assert.deepEqual(ckParsed.detachmentIds, ['det-chaos-iconoclast-fiefdom', 'det-chaos-houndpack-lance'], 'Plain "Detachment(s):" header must match both Chaos Knights detachments');
+
+  const fracDp = `GSC Triple (2000 Points)\nGenestealer Cults\nDetachments: Heroes of The Uprising, Xenocult Masses, Purestrain Broodswarm (3/3 Detachment Points)\n\nOTHER DATASHEETS\nAberrants (135 Points)\n`;
+  const gscParsed = ARMY_BUILDER.parseArmyFromText(fracDp, catalog91, CODEX).armies[0];
+  assert.equal(gscParsed.detachmentIds.length, 3, '(3/3 Detachment Points) suffix must strip cleanly to match all 3 GSC detachments');
+
+  // 3. Deathwatch Support (1 DP) shared across Space Marines & Divergent Chapters
+  assert.ok(ARMY_BUILDER.getDetachmentsForFaction(CODEX, 'Space Marines').some((d) => d.id === 'det-deathw-deathwatch-support'), 'Space Marines must include Deathwatch Support');
+  assert.ok(ARMY_BUILDER.getDetachmentsForFaction(CODEX, 'Dark Angels').some((d) => d.id === 'det-deathw-deathwatch-support'), 'Dark Angels must include Deathwatch Support');
+
+  // 4. Lossless GW Text export -> reparse round-trip across ALL 226 bundled GT meta lists!
+  const META_LISTS91 = require('../data/meta-lists-11th.js');
+  const gtLists = Object.values((META_LISTS91 && META_LISTS91.LISTS) || {});
+  assert.ok(gtLists.length >= 200, 'Expected 200+ bundled GT meta lists');
+  for (const item of gtLists) {
+    const a = ARMY_BUILDER.parseArmyFromText(item.text, catalog91, CODEX, { faction: item.faction, detachmentHint: item.detachment }).armies[0];
+    const exported = ARMY_BUILDER.formatArmyExportText(a, catById91, CODEX);
+    const rep = ARMY_BUILDER.parseArmyFromText(exported, catalog91, CODEX).armies[0];
+    assert.deepEqual(rep.detachmentIds, a.detachmentIds, `Export->reparse detachment drift on ${item.faction} (${item.player})`);
+    assert.equal(rep.entries.length, a.entries.length, `Export->reparse entry count drift on ${item.faction} (${item.player})`);
+  }
+
+  // 5. Scoreboard Voice Command slot-number fix & swap/switch clock support
+  assert.deepEqual(SCOREBOARD.parseVoiceCommand('score secondary 1 for 5'), { action: 'vp', kind: 'secondary', playerIdx: null, delta: 5 });
+  assert.deepEqual(SCOREBOARD.parseVoiceCommand('player 2 secondary 2 plus 4'), { action: 'vp', kind: 'secondary', playerIdx: 1, delta: 4 });
+  assert.deepEqual(SCOREBOARD.parseVoiceCommand('p2 secondary 5'), { action: 'vp', kind: 'secondary', playerIdx: 1, delta: 5 });
+  assert.deepEqual(SCOREBOARD.parseVoiceCommand('p2 secondary 2'), { action: 'vp', kind: 'secondary', playerIdx: 1, delta: 2 });
+  assert.deepEqual(SCOREBOARD.parseVoiceCommand('swap clock'), { action: 'switch_player' });
+  assert.deepEqual(SCOREBOARD.parseVoiceCommand('switch clock'), { action: 'switch_player' });
+
+  // 6. Deathstrike missile range cleanup (no stray N/A") & T'au Manta transport capacity
+  const dsUnit = catalog91.find((u) => u.name === 'Deathstrike');
+  assert.ok(dsUnit && dsUnit.weapons[0] && dsUnit.weapons[0].range === 'N/A', `Deathstrike missile range must be clean "N/A" (got ${dsUnit && dsUnit.weapons[0] && dsUnit.weapons[0].range})`);
+  const mantaTr = CODEX.TRANSPORTS && CODEX.TRANSPORTS["t'au empire|manta"];
+  assert.ok(mantaTr && mantaTr.cap === 200, 'T\'au Empire Manta must have cap=200 in W40K_CODEX.TRANSPORTS');
+
+  // 7. SW v598+ parity
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw91 = swSrc.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw91 && Number(mSw91[1]) >= 598, 'sw.js CACHE_NAME must bump to v598+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

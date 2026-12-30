@@ -4619,7 +4619,8 @@
   function getArenaDetachmentsForFaction(faction) {
     const all = (CODEX && CODEX.DETACHMENTS) || [];
     const isSmCh = SM_CHAPTER_NAMES.has(faction);
-    const matching = all.filter((d) => d && (d.faction === faction || (isSmCh && d.isSpaceMarineCodex)));
+    const isSmOrCh = faction === 'Space Marines' || isSmCh;
+    const matching = all.filter((d) => d && (d.faction === faction || (isSmCh && d.isSpaceMarineCodex) || (isSmOrCh && d.id === 'det-deathw-deathwatch-support')));
     matching.sort((a, b) => {
       const ownA = a.faction === faction ? 0 : 1;
       const ownB = b.faction === faction ? 0 : 1;
@@ -8902,7 +8903,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.9.7',
+      appVersion: '5.9.8',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -11289,12 +11290,16 @@
       getDetachmentsForFaction: (faction) => {
         if (!CODEX || !Array.isArray(CODEX.DETACHMENTS) || !faction) return [];
         const smChapters = new Set(['Blood Angels', 'Dark Angels', 'Space Wolves', 'Black Templars', 'Deathwatch', 'Imperial Fists', 'Iron Hands', 'Raven Guard', 'Salamanders', 'Ultramarines', 'White Scars']);
+        const isSmOrCh = faction === 'Space Marines' || smChapters.has(faction);
         const own = CODEX.DETACHMENTS.filter((d) => d.faction === faction).map((d) => d.name);
         const shared = smChapters.has(faction)
           ? CODEX.DETACHMENTS.filter((d) => d.faction === 'Space Marines').map((d) => d.name)
           : [];
+        const extra = (isSmOrCh && faction !== 'Deathwatch')
+          ? CODEX.DETACHMENTS.filter((d) => d.id === 'det-deathw-deathwatch-support').map((d) => d.name)
+          : [];
         const seen = new Set();
-        return [...own, ...shared].filter((nm) => {
+        return [...own, ...shared, ...extra].filter((nm) => {
           const k = String(nm || '').toLowerCase();
           if (!k || seen.has(k)) return false;
           seen.add(k);
@@ -11303,10 +11308,11 @@
       },
       getStratagemsForDetachment: (faction, detNameStr) => {
         if (!CODEX || !Array.isArray(CODEX.DETACHMENTS)) return [];
+        const smChapters = new Set(['Space Marines', 'Blood Angels', 'Dark Angels', 'Space Wolves', 'Black Templars', 'Deathwatch', 'Imperial Fists', 'Iron Hands', 'Raven Guard', 'Salamanders', 'Ultramarines', 'White Scars']);
         const names = String(detNameStr || '').split(/\s*[+,]\s*/).map((s) => s.trim().toLowerCase()).filter(Boolean);
         let dets = [];
         if (names.length) {
-          dets = CODEX.DETACHMENTS.filter((d) => names.includes(String(d.name || '').toLowerCase()) && (!faction || d.faction === faction || d.faction === 'Space Marines'));
+          dets = CODEX.DETACHMENTS.filter((d) => names.includes(String(d.name || '').toLowerCase()) && (!faction || d.faction === faction || d.faction === 'Space Marines' || (smChapters.has(faction) && d.id === 'det-deathw-deathwatch-support')));
         }
         if (!dets.length && faction) {
           const first = CODEX.DETACHMENTS.find((d) => d.faction === faction);

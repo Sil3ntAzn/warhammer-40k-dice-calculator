@@ -583,12 +583,15 @@
   function getDetachmentsForFaction(codex, faction) {
     const all = (codex && codex.DETACHMENTS) || [];
     if (!faction || faction === 'ALL') return all;
+    const dwSupport = all.filter((d) => d.id === 'det-deathw-deathwatch-support');
     if (SM_CHAPTERS.has(faction)) {
       const own = all.filter((d) => d.faction === faction);
       const shared = all.filter((d) => d.faction === 'Space Marines' && d.isSpaceMarineCodex);
-      return [...own, ...shared];
+      const extra = faction === 'Deathwatch' ? [] : dwSupport;
+      return [...own, ...shared, ...extra];
     }
     const direct = all.filter((d) => d.faction === faction);
+    if (faction === 'Space Marines') return [...direct, ...dwSupport];
     return direct.length ? direct : all.filter((d) => d.faction === 'Space Marines').slice(0, 6);
   }
 
@@ -2293,33 +2296,55 @@
     ]);
 
     let name = '';
-    let faction = hint.faction && factions.includes(hint.faction) ? hint.faction : '';
+    const hintFac = hint.faction || hint.factionHint || '';
+    let faction = hintFac && factions.includes(hintFac) ? hintFac : '';
     let detachmentNames = [];
     let battleSize = 'strike-force';
 
-    const matchDetachmentComboLine = (lineStr, facHint) => {
-      const stripped = String(lineStr || '')
-        .replace(/\s*\(\s*\d+\s*(?:Detachment\s+Points?|DP)\s*\)\s*$/i, '')
+    const addDetachmentNames = (matchedList) => {
+      for (const d of (matchedList || [])) {
+        if (!d || !d.name) continue;
+        if (detachmentNames.length >= 3) break;
+        if (!detachmentNames.some((n) => normalizeLooseName(n) === normalizeLooseName(d.name))) {
+          detachmentNames.push(d.name);
+        }
+      }
+    };
+
+    const matchDetachmentComboLine = (lineStr, facHint, allowPartial) => {
+      const rawLine = String(lineStr || '');
+      const hasDpTag = /\(\s*\d+(?:\s*\/\s*\d+)?\s*(?:Detachment\s+Points?|DP)\s*\)/i.test(rawLine);
+      const stripped = rawLine
+        .replace(/\s*\(\s*\d+(?:\s*\/\s*\d+)?\s*(?:Detachment\s+Points?|DP)\s*\)\s*$/i, '')
         .trim();
       if (!stripped) return [];
       const detPool = facHint ? getDetachmentsForFaction(codex, facHint) : ((codex && codex.DETACHMENTS) || []);
       if (!detPool.length) return [];
+      const findDet = (cand) => {
+        const c1 = normalizeLooseName(cand);
+        let hit = detPool.find((d) => normalizeLooseName(d.name) === c1);
+        if (!hit && /\([^)]*\)\s*$/.test(cand)) {
+          const c2 = normalizeLooseName(cand.replace(/\s*\([^)]*\)\s*$/, '').trim());
+          if (c2) hit = detPool.find((d) => normalizeLooseName(d.name) === c2);
+        }
+        return hit || null;
+      };
       // Exact single detachment match first
-      const single = detPool.find((d) => normalizeLooseName(d.name) === normalizeLooseName(stripped));
+      const single = findDet(stripped);
       if (single) return [single];
       // Multi-detachment split on "+", ",", ", and", or " and "
       const rawParts = stripped
         .split(/\s*\+\s*|\s*,\s*(?:and\s+)?|\s+and\s+/i)
-        .map((p) => p.replace(/\s*\(\s*\d+\s*DP\s*\)\s*$/i, '').trim())
+        .map((p) => p.replace(/\s*\(\s*\d+(?:\s*\/\s*\d+)?\s*(?:Detachment\s+Points?|DP)\s*\)\s*$/i, '').trim())
         .filter(Boolean);
       if (rawParts.length < 2) return [];
       const matched = [];
       for (const p of rawParts) {
-        const hit = detPool.find((d) => normalizeLooseName(d.name) === normalizeLooseName(p));
-        if (hit) matched.push(hit);
+        const hit = findDet(p);
+        if (hit && !matched.some((x) => x.id === hit.id)) matched.push(hit);
       }
-      // Accept if all parts matched, or at least 2 parts matched for real 11th Ed multi-det lists
-      return (matched.length === rawParts.length || matched.length >= 2) ? matched : [];
+      // Accept if all parts matched, at least 2 parts matched, or >=1 matched on an explicit Detachment/DP line
+      return (matched.length === rawParts.length || matched.length >= 2 || ((allowPartial || hasDpTag) && matched.length >= 1)) ? matched : [];
     };
 
     let bodyStart = 0;
@@ -2330,30 +2355,32 @@
         bodyStart = i;
         break;
       }
-      // Best Coast Pairings (BCP) / WTC Tournament Header Block (`+++++` and `+ KEY: Value`)
+      // Best Coast Pairings (BCP) / WTC Tournament Header Block (`+++++`, `+ KEY: Value`, or plain `Key: Value`)
       if (/^\+{5,}$/.test(ln)) {
         bodyStart = i + 1;
         continue;
       }
-      const mBcp = ln.match(/^\+\s*([A-Z][A-Z0-9\s/_-]+?)\s*:\s*(.*)$/i);
+      const mBcp = ln.match(/^\+\s*([A-Z][A-Z0-9\s/_()-]+?)\s*:\s*(.*)$/i)
+        || ln.match(/^(LIST\s+NAME|PLAYER\s*\/\s*LIST|ARMY\s+NAME|FACTION\s+KEYWORD|FACTIONS?\s+USED|FACTIONS?|DETACHMENT\s+RULE|DETACHMENTS?(?:\(S\))?|TOTAL\s+ARMY\s+POINTS|ARMY\s+POINTS|BATTLE\s+SIZE)\s*:\s*(.*)$/i);
       if (mBcp) {
         const key = mBcp[1].trim().toUpperCase();
         const val = mBcp[2].trim();
         if (key === 'LIST NAME' || key === 'PLAYER / LIST' || key === 'ARMY NAME') {
           if (val) name = val;
-        } else if (key === 'FACTION KEYWORD' || key === 'FACTION') {
-          const cleanFac = val.replace(/\s*\(Allies:.*$/i, '').replace(/^Imperium\s*[-–—]\s*|^Chaos\s*[-–—]\s*|^Xenos\s*[-–—]\s*/i, '').trim();
+        } else if (key === 'FACTION KEYWORD' || key === 'FACTION' || key === 'FACTIONS' || key === 'FACTIONS USED') {
+          const primaryFacVal = val.split(',')[0].trim();
+          const cleanFac = primaryFacVal.replace(/\s*\(Allies:.*$/i, '').replace(/^Imperium\s*[-–—]\s*|^Chaos\s*[-–—]\s*|^Xenos\s*[-–—]\s*/i, '').trim();
           const hitF = factions.find((f) => normalizeLooseName(f) === normalizeLooseName(cleanFac))
             || resolveCatalogueFaction(cleanFac, catalog);
           if (hitF) faction = hitF;
-        } else if (key === 'DETACHMENT') {
+        } else if (key === 'DETACHMENT' || key === 'DETACHMENTS' || key === 'DETACHMENT(S)' || key === 'DETACHMENT RULE') {
           const cleanDet = val.replace(/\s*\[[^\]]*\]\s*$/g, '').trim();
-          const matchedDets = matchDetachmentComboLine(cleanDet, faction);
+          const matchedDets = matchDetachmentComboLine(cleanDet, faction, true);
           if (matchedDets.length) {
-            detachmentNames = matchedDets.map((d) => d.name);
+            addDetachmentNames(matchedDets);
             if (!faction) faction = matchedDets[0].faction;
           }
-        } else if (key === 'TOTAL ARMY POINTS' || key === 'BATTLE SIZE') {
+        } else if (key === 'TOTAL ARMY POINTS' || key === 'ARMY POINTS' || key === 'BATTLE SIZE') {
           if (/incursion|1,?000/i.test(val)) battleSize = 'incursion';
           else if (/onslaught|3,?000/i.test(val)) battleSize = 'onslaught';
           else battleSize = 'strike-force';
@@ -2377,24 +2404,24 @@
         bodyStart = i + 1;
         continue;
       }
-      if (/(incursion|strike\s*force|onslaught)/i.test(ln)) {
+      // Match single OR multi-detachment line BEFORE battle-size check so detachments containing
+      // "Incursion" or "Onslaught" (Daemonic Incursion, Vanguard Onslaught, Warrior Bioform Onslaught, Goretrack Onslaught)
+      // are never hijacked as battle size, and consecutive multi-line 11th Ed detachments all accumulate!
+      if (detachmentNames.length < 3) {
+        const matchedDets = matchDetachmentComboLine(ln, faction, false);
+        if (matchedDets.length) {
+          addDetachmentNames(matchedDets);
+          if (!faction) faction = matchedDets[0].faction;
+          bodyStart = i + 1;
+          continue;
+        }
+      }
+      if (/^(?:battle\s*size\s*:\s*)?(?:incursion|strike\s*force|onslaught)\b/i.test(ln)) {
         if (/incursion/i.test(ln)) battleSize = 'incursion';
         else if (/onslaught/i.test(ln)) battleSize = 'onslaught';
         else battleSize = 'strike-force';
         bodyStart = i + 1;
         continue;
-      }
-      // Match single OR multi-detachment line:
-      //  "Wrath of the Rock (2 DP) + Inner Circle Task Force (1 DP)"
-      //  "Blitz Brigade, Brute Bosses, and Bully Boyz (3 Detachment Points)"
-      if (!detachmentNames.length) {
-        const matchedDets = matchDetachmentComboLine(ln, faction);
-        if (matchedDets.length) {
-          detachmentNames = matchedDets.map((d) => d.name);
-          if (!faction) faction = matchedDets[0].faction;
-          bodyStart = i + 1;
-          continue;
-        }
       }
       if (i === 0 && !name && !findUnitByIdOrName(catalog, faction, null, ln)) {
         name = ln;
@@ -2403,8 +2430,8 @@
     }
 
     if (!detachmentNames.length && hint.detachmentHint) {
-      const matchedHint = matchDetachmentComboLine(hint.detachmentHint, faction);
-      if (matchedHint.length) detachmentNames = matchedHint.map((d) => d.name);
+      const matchedHint = matchDetachmentComboLine(hint.detachmentHint, faction, true);
+      if (matchedHint.length) addDetachmentNames(matchedHint);
     }
 
     const entries = [];
