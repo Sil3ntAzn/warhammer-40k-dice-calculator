@@ -8316,4 +8316,81 @@ test('104. v5.10.2 Hazardous MW/Psychic FNP & Attached Pool Sync, 2 Detachment R
   assert.ok(mSw104 && Number(mSw104[1]) >= 51002, 'sw.js CACHE_NAME must bump to v51002+');
 });
 
+test('105. v5.10.3 Shoot-to-Fight Surviving Leader Toughness, Charge-Gated Crushing Impact/Charge MW & Per-Model Charge MW Scaling', () => {
+  // 1. Shoot -> Fight (mode: 'both'): If Shooting wipes a fragile T3/Sv6+ Bodyguard leaving a tough T8/Sv2+ Leader,
+  //    BOTH simulateCombat AND rollLiveTimeline MUST switch to the surviving Leader's T8/Sv2+ stats in the Fight phase!
+  const mockAtk = {
+    id: 'test-sf-atk', name: 'Test Shooter Fighter', faction: 'Space Marines',
+    keywords: ['INFANTRY', 'VEHICLE'], stats: { M: 6, T: 10, Sv: 3, W: 10, Ld: 6, OC: 2 }, models: 1, abilities: [],
+    weapons: [
+      { id: 'gun', name: 'Precision Killer', phase: 'shooting', range: '24"', A: '2', skill: 2, S: 10, AP: -4, D: '1', abilities: [{ id: 'TORRENT' }], active: true, count: 1 },
+      { id: 'blade', name: 'Light Blade', phase: 'fighting', range: 'Melee', A: '10', skill: 2, S: 4, AP: 0, D: '1', abilities: [], active: true, count: 1 }
+    ]
+  };
+  const fragileBg = {
+    id: 'test-bg', name: 'Fragile Guard', faction: 'Astra Militarum',
+    keywords: ['INFANTRY'], stats: { M: 6, T: 3, Sv: 6, W: 1, Ld: 7, OC: 2 }, models: 1, abilities: [], weapons: []
+  };
+  const toughLdr = {
+    id: 'test-ldr', name: 'Iron Lord', faction: 'Astra Militarum',
+    keywords: ['CHARACTER', 'INFANTRY'], stats: { M: 6, T: 8, Sv: 2, Inv: 4, W: 6, Ld: 6, OC: 1 }, models: 1, abilities: [], weapons: []
+  };
+  const attachedTarget = ENGINE.buildAttachedUnit(fragileBg, [toughLdr], [null]);
+
+  const tlSf = ENGINE.rollLiveTimeline({
+    attacker: mockAtk, defender: attachedTarget, mode: 'both', seed: 105,
+    options: { attacker: { models: 1, charged: true }, defender: { models: 1 } }
+  });
+  const fightEv = tlSf.events.find((e) => e.phase === 'fighting' && e.weaponName === 'Light Blade');
+  assert.ok(fightEv, 'Expected Light Blade fighting event after Shooting wipes 1W Bodyguard');
+  const woundStep = fightEv.steps.find((s) => s.kind === 'wound');
+  assert.ok(woundStep && /6\+/.test(woundStep.label), `After Bodyguard dies in Shooting, S4 melee must wound surviving T8 Leader on 6+, got "${woundStep && woundStep.label}"`);
+
+  const simSf = ENGINE.simulateCombat({
+    attacker: mockAtk, defender: attachedTarget, mode: 'both', trials: 1500, seed: 105,
+    options: { attacker: { models: 1, charged: true }, defender: { models: 1 } }
+  });
+  // Against T8/Sv2+, 10A WS2+ S4 AP0 deals ~10*(5/6)*(1/6)*(1/6) = 0.23 fight dmg (vs ~4.63 if wrongly using dead T3/Sv6+ Bodyguard!)
+  assert.ok(simSf.summary.meanFightDmg < 1.0, `Fight phase vs surviving T8/Sv2+ Leader must average ~0.23 dmg (not dead T3/Sv6+ Bodyguard!), got ${simSf.summary.meanFightDmg.toFixed(2)}`);
+
+  // 2. Crushing Impact (useTankShock) MUST NOT trigger when charged === false (in simulateCombat, rollLiveTimeline, AND melee-duel)!
+  const dummyDef = {
+    id: 'test-brick', name: 'Test Brick', faction: 'Space Marines',
+    keywords: ['VEHICLE'], stats: { M: 6, T: 12, Sv: 2, W: 20, Ld: 6, OC: 2 }, models: 1, abilities: [], weapons: []
+  };
+  const noFightAtk = { ...mockAtk, weapons: [{ id: 'fist', name: 'Weak Tap', phase: 'fighting', range: 'Melee', A: '1', skill: 6, S: 1, AP: 0, D: '1', abilities: [], active: true, count: 1 }] };
+  const simTsChg = ENGINE.simulateCombat({ attacker: noFightAtk, defender: dummyDef, mode: 'fighting', trials: 1000, seed: 105, options: { attacker: { useTankShock: true, charged: true } } });
+  const simTsNoChg = ENGINE.simulateCombat({ attacker: noFightAtk, defender: dummyDef, mode: 'fighting', trials: 1000, seed: 105, options: { attacker: { useTankShock: true, charged: false } } });
+  assert.ok(simTsChg.summary.meanDmg > 2.5, `Crushing Impact with charged=true must deal ~3.3 MW (got ${simTsChg.summary.meanDmg.toFixed(2)})`);
+  assert.ok(simTsNoChg.summary.meanDmg < 0.2, `Crushing Impact with charged=false must deal 0 MW (got ${simTsNoChg.summary.meanDmg.toFixed(2)})`);
+
+  const tlTsNoChg = ENGINE.rollLiveTimeline({ attacker: noFightAtk, defender: dummyDef, mode: 'fighting', seed: 105, options: { attacker: { useTankShock: true, charged: false } } });
+  const tlTsChg = ENGINE.rollLiveTimeline({ attacker: noFightAtk, defender: dummyDef, mode: 'fighting', seed: 105, options: { attacker: { useTankShock: true, charged: true } } });
+  assert.strictEqual(tlTsNoChg.events.some((e) => /Crushing Impact|Tank Shock/i.test(e.weaponName || '')), false, 'rollLiveTimeline (fighting) must NOT fire Crushing Impact when charged=false');
+  assert.strictEqual(tlTsChg.events.some((e) => /Crushing Impact/i.test(e.weaponName || '')), true, 'rollLiveTimeline (fighting) must credit Crushing Impact when charged=true');
+
+  const tlDuelNoChg = ENGINE.rollLiveTimeline({ attacker: noFightAtk, defender: dummyDef, mode: 'melee-duel', seed: 105, options: { attacker: { useTankShock: true, charged: false } } });
+  assert.strictEqual(tlDuelNoChg.events.some((e) => /Crushing Impact|Tank Shock/i.test(e.weaponName || '')), false, 'Melee Duel must NOT fire Crushing Impact when charged=false');
+
+  // 3. Per-model Charge MW ability (Hammer of Wrath style) in simulateCombat MUST scale with options.attacker.models (10 vs 5)!
+  const jumpMock = {
+    id: 'test-jump', name: 'Jump Squad', faction: 'Space Marines',
+    keywords: ['INFANTRY', 'JUMP PACK'], stats: { M: 12, T: 4, Sv: 3, W: 2, Ld: 6, OC: 1 }, models: 5,
+    abilities: [{
+      id: 'how-test', name: 'Hammer of Wrath', role: 'attacker', phase: 'fighting', category: 'optional', defaultActive: true,
+      description: 'Each time this unit ends a Charge move, select one enemy unit within Engagement Range of it and roll one D6 for each model in this unit that is within Engagement Range of that enemy unit: for each 4+, that enemy unit suffers 1 mortal wound.',
+      effect: {}
+    }],
+    weapons: [{ id: 'tap', name: 'Weak Tap', phase: 'fighting', range: 'Melee', A: '1', skill: 6, S: 1, AP: 0, D: '1', abilities: [], active: true, count: 1 }]
+  };
+  const simHow5 = ENGINE.simulateCombat({ attacker: jumpMock, defender: dummyDef, mode: 'fighting', trials: 1000, seed: 105, options: { attacker: { models: 5, charged: true, activeAbilities: { 'how-test': true } } } });
+  const simHow10 = ENGINE.simulateCombat({ attacker: jumpMock, defender: dummyDef, mode: 'fighting', trials: 1000, seed: 105, options: { attacker: { models: 10, charged: true, activeAbilities: { 'how-test': true } } } });
+  assert.ok(simHow10.summary.meanDmg > simHow5.summary.meanDmg + 1.8, `10-model Hammer of Wrath (${simHow10.summary.meanDmg.toFixed(2)} MW) must scale above 5-model (${simHow5.summary.meanDmg.toFixed(2)} MW)`);
+
+  // 4. SW v51003+ parity
+  const swSrc105 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw105 = swSrc105.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw105 && Number(mSw105[1]) >= 51003, 'sw.js CACHE_NAME must bump to v51003+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

@@ -3113,8 +3113,14 @@
     );
 
     // Cache Fight effective weapons by surviving model count (0..startModels) so [CLEAVE X] dynamically updates per trial!
+    // Also precompute bodyguardDead=true fight profiles when target is an Attached Unit so if Shooting wipes the Bodyguard,
+    // the Fight phase rolls wounds against the surviving Leader's own Toughness / Save / Invuln (11th Ed Attached Unit rule)!
     const fightEffByModels = new Map();
+    const fightEffBodyDeadByModels = effDefFight.hasLeader ? new Map() : null;
     if (fightWeapons.length > 0) {
+      const deadBgOpts = effDefFight.hasLeader
+        ? { ...options, defender: { ...defOpts, bodyguardDead: true, leaderAlive: true } }
+        : null;
       for (let m = 1; m <= startModels; m++) {
         // Group by Math.floor(m / 5) since only Blast/Cleave depend on model count
         const bucket = Math.floor(m / 5);
@@ -3123,8 +3129,31 @@
             computeEffectiveWeapon(w, attacker, defender, 'fighting', m, options)
           ));
         }
+        if (fightEffBodyDeadByModels && !fightEffBodyDeadByModels.has(bucket)) {
+          fightEffBodyDeadByModels.set(bucket, fightWeapons.map((w) =>
+            computeEffectiveWeapon(w, attacker, defender, 'fighting', m, deadBgOpts)
+          ));
+        }
       }
     }
+
+    // Hoist trial-invariant Stratagem & Charge MW lookups outside the 20,000-trial loop for speed & accuracy!
+    const atkGrenOn = hasStratFlag(atkOpts, 'useGrenades', 'useGrenades', attacker);
+    const atkTsOn = hasStratFlag(atkOpts, 'useTankShock', 'useTankShock', attacker);
+    const atkChargeMws = getActiveChargeMortalAbilities(attacker, atkOpts);
+    const atkCpChargeRR = Boolean(chargeOpts.reroll || hasStratFlag(atkOpts, 'useCommandReroll', 'commandReroll', attacker));
+    const atkChargedFlag = atkOpts.charged !== false;
+    const atkBodyModelsForCharge = Math.max(1, Number(atkOpts.models !== undefined ? atkOpts.models : attacker.models) || 1);
+    const atkLdrModelsForCharge = Array.isArray(attacker.attachedLeaders)
+      ? attacker.attachedLeaders.reduce((s, c) => s + Math.max(1, Number(c && c.models) || 1), 0)
+      : (attacker.attachedLeader ? Math.max(1, Number(attacker.attachedLeader.models) || 1) : 0);
+    const atkMaxWForCharge = Math.max(1, Number(attacker.stats && attacker.stats.W) || 1);
+    const atkChargeSelfState = {
+      survivingModels: atkBodyModelsForCharge,
+      leaderModels: atkLdrModelsForCharge,
+      woundedModelHp: atkMaxWForCharge,
+      maxW: atkMaxWForCharge
+    };
 
     // Exact 2D6 charge success probability if charge check enabled in 'both' mode
     let chargeSuccessCount = 0;
@@ -3157,10 +3186,6 @@
       let tHazard = 0;
 
       // Optional Round-1 Grenades / Explosives (1 CP or 0 CP via unit ability) before Shooting
-      const atkGrenOn = hasStratFlag(atkOpts, 'useGrenades', 'useGrenades', attacker);
-      const atkTsOn = hasStratFlag(atkOpts, 'useTankShock', 'useTankShock', attacker);
-      const atkChargeMws = getActiveChargeMortalAbilities(attacker, atkOpts);
-      const atkCpChargeRR = Boolean(chargeOpts.reroll || hasStratFlag(atkOpts, 'useCommandReroll', 'commandReroll', attacker));
       if ((mode === 'shooting' || mode === 'both') && atkGrenOn) {
         let gMw = 0;
         for (let g = 0; g < 6; g++) if (rollD(6, rng) >= 4) gMw++;
@@ -3198,8 +3223,9 @@
       }
       if (chargeSucceeded) chargeSuccessCount++;
 
-      // Optional Tank Shock / Crushing Impact (1 CP or 0 CP Brutalis Charge!) & Charge MW Abilities on Charge before Fighting
-      if ((mode === 'fighting' || mode === 'both') && atkTsOn && aliveAfterShoot > 0 && chargeSucceeded) {
+      // Optional Crushing Impact / Tank Shock (1 CP or 0 CP Brutalis Charge!) & Charge MW Abilities (strictly gated on actually charging!)
+      const didCharge = atkChargedFlag && chargeSucceeded;
+      if ((mode === 'fighting' || mode === 'both') && atkTsOn && aliveAfterShoot > 0 && didCharge) {
         const tsDice = Math.max(1, Number(attacker.stats && attacker.stats.T) || 8);
         let tsMw = 0;
         for (let g = 0; g < tsDice; g++) if (rollD(6, rng) >= 5) tsMw++;
@@ -3210,10 +3236,10 @@
           tFightSlain += tsr.modelsSlainNow;
         }
       }
-      if ((mode === 'fighting' || mode === 'both') && atkChargeMws.length > 0 && aliveAfterShoot > 0 && chargeSucceeded) {
+      if ((mode === 'fighting' || mode === 'both') && atkChargeMws.length > 0 && aliveAfterShoot > 0 && didCharge) {
         for (let ci = 0; ci < atkChargeMws.length; ci++) {
           if ((state.survivingModels + state.leaderModels) <= 0) break;
-          const r = rollSingleChargeMortalSpec(atkChargeMws[ci].spec, attacker, null, rng);
+          const r = rollSingleChargeMortalSpec(atkChargeMws[ci].spec, attacker, atkChargeSelfState, rng);
           if (r.mw > 0) {
             const cmr = applyMortalWoundsToState(r.mw, state, effDefFight, rng, false);
             tFightDmg += cmr.totalDamageApplied;
@@ -3224,9 +3250,13 @@
 
       // Phase 2: Fighting (only if target models survive & charge succeeded!)
       const cpFight = { atkUsed: false, defUsed: false };
-      if (fightWeapons.length > 0 && aliveAfterShoot > 0 && chargeSucceeded) {
-        const bucket = Math.floor(aliveAfterShoot / 5);
-        const list = fightEffByModels.get(bucket) || fightEffList;
+      const aliveAtFight = state.survivingModels + state.leaderModels;
+      if (fightWeapons.length > 0 && aliveAtFight > 0 && chargeSucceeded) {
+        const bucket = Math.floor(aliveAtFight / 5);
+        const useBodyDeadList = Boolean(fightEffBodyDeadByModels && state.survivingModels <= 0 && state.leaderModels > 0);
+        const list = useBodyDeadList
+          ? (fightEffBodyDeadByModels.get(bucket) || fightEffList)
+          : (fightEffByModels.get(bucket) || fightEffList);
         for (let i = 0; i < list.length; i++) {
           const r = resolveWeaponInstance(list[i], state, rng, false, cpFight);
           tFightDmg += r.damageDealt;
@@ -4811,6 +4841,7 @@
 
     const runTankShockFor = (round, actor, target) => {
       if (round !== 1 || totalAlive(actor.state) <= 0 || totalAlive(target.state) <= 0) return;
+      if (actor.atkOpts && actor.atkOpts.charged === false) return;
       const tsSrc = getStratFlagSource(actor.rawOpts, 'useTankShock', 'useTankShock', actor.unit);
       if (tsSrc) {
         const nDice = Math.max(1, Number(actor.unit.stats && actor.unit.stats.T) || 8);
@@ -5511,9 +5542,10 @@
       });
     }
 
-    // Optional Tank Shock / Crushing Impact (1 CP or 0 CP Brutalis Charge!) & Charge MW Abilities on Charge before Fighting
+    // Optional Crushing Impact / Tank Shock (1 CP or 0 CP Brutalis Charge!) & Charge MW Abilities (strictly gated on charging!)
+    const didChargeTl = (atkOpts.charged !== false) && chargeSucceeded;
     const tlTsSrc = (mode === 'fighting' || mode === 'both') ? getStratFlagSource(atkOpts, 'useTankShock', 'useTankShock', attacker) : null;
-    if (tlTsSrc && aliveB() > 0 && aliveA() > 0 && chargeSucceeded) {
+    if (tlTsSrc && aliveB() > 0 && aliveA() > 0 && didChargeTl) {
       const nDice = Math.max(1, Number(attacker.stats && attacker.stats.T) || 8);
       const tDice = [];
       let mw = 0;
@@ -5527,14 +5559,14 @@
       const tsr = mw > 0 ? applyMortalWoundsToState(mw, stateB, effDefB, rng, true) : { totalDamageApplied: 0, modelsSlainNow: 0 };
       events.push(makeSpecialDuelEvent(
         1, 'fighting', 'A', attacker, defender,
-        tlTsSrc.free ? `🚜 ${tlTsSrc.source}: Crushing Impact (0 CP · ${nDice}D6)` : `🚜 Core Stratagem: Tank Shock (1 CP · ${nDice}D6)`,
-        ['🚜 TANK SHOCK (5+)', `${tsr.totalDamageApplied} MW`],
-        [{ label: `TANK SHOCK ${nDice}D6 (5+ · MAX 6)`, kind: 'wound', dice: tDice.slice(0, 24), totalDamage: tsr.totalDamageApplied }],
+        tlTsSrc.free ? `🚜 ${tlTsSrc.source}: Crushing Impact (0 CP · ${nDice}D6)` : `🚜 Core Stratagem: Crushing Impact (1 CP · ${nDice}D6)`,
+        ['🚜 CRUSHING IMPACT (5+)', `${tsr.totalDamageApplied} MW`],
+        [{ label: `CRUSHING IMPACT ${nDice}D6 (5+ · MAX 6)`, kind: 'wound', dice: tDice.slice(0, 24), totalDamage: tsr.totalDamageApplied }],
         tsr.totalDamageApplied, tsr.modelsSlainNow,
         stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
       ));
     }
-    if ((mode === 'fighting' || mode === 'both') && aliveB() > 0 && aliveA() > 0 && chargeSucceeded) {
+    if ((mode === 'fighting' || mode === 'both') && aliveB() > 0 && aliveA() > 0 && didChargeTl) {
       for (const item of getActiveChargeMortalAbilities(attacker, atkOpts)) {
         if (aliveB() <= 0 || aliveA() <= 0) break;
         const r = rollSingleChargeMortalSpec(item.spec, attacker, stateA, rng);
@@ -5556,7 +5588,12 @@
       for (const { weapon: w, count: scaledCount } of allocatedFight) {
         if (aliveB() <= 0 || aliveA() <= 0) break;
         const scaledW = scaledCount === w.count ? w : { ...w, count: scaledCount };
-        const eff = computeEffectiveWeapon(scaledW, attacker, defender, 'fighting', survivingAtFight, options);
+        const fightOpts = {
+          ...options,
+          attacker: { ...atkOpts, leaderAlive: (stateA.leaderModels || 0) > 0 },
+          defender: { ...defOpts, bodyguardDead: stateB.survivingModels <= 0, leaderAlive: (stateB.leaderModels || 0) > 0 }
+        };
+        const eff = computeEffectiveWeapon(scaledW, attacker, defender, 'fighting', survivingAtFight, fightOpts);
         const res = resolveWeaponInstance(eff, stateB, rng, true);
         const hazardSlain = res.hazardFails > 0
           ? applyHazardousSelfCasualties(attacker, stateA, effDefA, res.hazardFails, rng, eff.isPsychic)
