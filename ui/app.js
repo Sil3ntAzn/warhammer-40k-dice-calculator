@@ -7803,27 +7803,45 @@
       const a = document.createElement('a');
       a.href = url;
       a.download = `warhammer-40k-11th-datasheets-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1200);
       showToast('⬇ Exported official + updated datasheets JSON');
     });
 
     body.querySelector('#btnCopyCurrentJson').addEventListener('click', async () => {
+      const jsonStr = JSON.stringify(state.attacker, null, 2);
       try {
-        await navigator.clipboard.writeText(JSON.stringify(state.attacker, null, 2));
-        showToast(`📋 Copied ${state.attacker.name} JSON to clipboard`);
-      } catch {
-        body.querySelector('#txtImportJson').value = JSON.stringify(state.attacker, null, 2);
-        showToast('Placed Attacker JSON in text box below');
-      }
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(jsonStr);
+          showToast(`📋 Copied ${state.attacker.name} JSON to clipboard`);
+          return;
+        }
+        const ta = document.createElement('textarea');
+        ta.value = jsonStr;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;opacity:0;left:-9999px;top:0;';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand && document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) {
+          showToast(`📋 Copied ${state.attacker.name} JSON to clipboard`);
+          return;
+        }
+      } catch { /* fall through */ }
+      body.querySelector('#txtImportJson').value = jsonStr;
+      showToast('Placed Attacker JSON in text box below');
     });
 
     body.querySelector('#btnResetAllOfficial').addEventListener('click', () => {
       if (!window.confirm('Reset all datasheets to the Official 11th Edition (Dec 2026) baseline?')) return;
-      localStorage.removeItem(STORAGE_KEY);
-      state.catalog = deepClone(DATA.OFFICIAL_DATASHEETS);
+      try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore private mode */ }
+      state.catalog = loadDatasheetCatalog();
       loadAttacker('sm-intercessor-squad', false);
       loadDefender('ork-boyz', false);
+      if (state.armyBuilder && typeof state.armyBuilder.render === 'function') state.armyBuilder.render();
       closeModal('managerModal');
       recomputeAndRender(true);
       showToast('↺ Restored Official 11th Edition Baseline Datasheets');
@@ -7848,6 +7866,7 @@
         }
         if (count === 0) throw new Error('No valid datasheet objects found (requires id, name, stats).');
         saveCustomOverrides();
+        if (state.armyBuilder && typeof state.armyBuilder.render === 'function') state.armyBuilder.render();
         closeModal('managerModal');
         recomputeAndRender(true);
         showToast(`✓ Synced ${count} datasheet profile${count > 1 ? 's' : ''} live!`);
@@ -8914,7 +8933,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.9.10',
+      appVersion: '5.9.11',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

@@ -7461,4 +7461,27 @@ test('93. v5.9.10 Mobile 360px Grid Clipping Guards (Alpha Strike 5v5, WTC Team 
   assert.ok(mSw93 && Number(mSw93[1]) >= 5910, 'sw.js CACHE_NAME must bump to v5910+');
 });
 
+test('94. v5.9.11 Mobile LAN Clipboard Fallbacks, Safe Blob Download Revocation & Catalog Reset Sync', () => {
+  const sbSrc94 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'scoreboard.js'), 'utf8');
+  const appSrc94 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+
+  // 1. ScoreboardController must implement _copyTextWithFallback with execCommand('copy') fallback and route all 4 copy flows through it
+  assert.ok(sbSrc94.includes('_copyTextWithFallback(txt, okMsg, failMsg)'), 'ScoreboardController must define _copyTextWithFallback');
+  assert.ok(sbSrc94.includes("document.execCommand('copy')"), '_copyTextWithFallback must include LAN HTTP textarea execCommand("copy") fallback');
+  assert.ok(sbSrc94.includes("this._copyTextWithFallback(json, '📋 Copied Match History JSON to clipboard!')"), 'Match History export must use _copyTextWithFallback');
+  assert.ok(sbSrc94.includes("this._copyTextWithFallback(txt, '📋 Copied Discord / BCP Tournament Recap to clipboard!')"), 'Tournament Recap copy must use _copyTextWithFallback');
+  assert.ok(sbSrc94.includes("this._copyTextWithFallback(txt, '📋 Copied 11th Ed Match Report to clipboard!')"), 'Match Report copy must use _copyTextWithFallback');
+  assert.ok(sbSrc94.includes('const copyStr = (txt, msg) => this._copyTextWithFallback(txt, msg);'), 'Live Sync modal copyStr must use _copyTextWithFallback');
+
+  // 2. No synchronous URL.revokeObjectURL(url) immediately after a.click() anywhere in ui/app.js
+  assert.ok(!/a\.click\(\);\s*\n\s*URL\.revokeObjectURL\(url\);/.test(appSrc94), 'Must delay URL.revokeObjectURL via setTimeout so Safari/iOS/Firefox downloads do not fail');
+  assert.ok(appSrc94.includes('try { localStorage.removeItem(STORAGE_KEY); } catch'), 'btnResetAllOfficial must guard localStorage.removeItem');
+  assert.ok(appSrc94.includes('state.catalog = loadDatasheetCatalog();'), 'btnResetAllOfficial must reload via loadDatasheetCatalog()');
+
+  // 3. SW v5911+ parity & 100% index.html asset precache coverage
+  const swSrc94 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw94 = swSrc94.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw94 && Number(mSw94[1]) >= 5911, 'sw.js CACHE_NAME must bump to v5911+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

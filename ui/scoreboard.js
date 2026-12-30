@@ -2029,6 +2029,31 @@
       };
     }
 
+    _copyTextWithFallback(txt, okMsg, failMsg) {
+      const str = String(txt || '');
+      const fallback = () => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = str;
+          ta.setAttribute('readonly', '');
+          ta.style.cssText = 'position:fixed;opacity:0;left:-9999px;top:0;';
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, str.length);
+          const ok = document.execCommand && document.execCommand('copy');
+          document.body.removeChild(ta);
+          this.onToast(ok ? okMsg : (failMsg || '⚠️ Could not copy automatically — tap and hold to copy.'));
+        } catch {
+          this.onToast(failMsg || '⚠️ Could not copy automatically — tap and hold to copy.');
+        }
+      };
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(str).then(() => this.onToast(okMsg)).catch(fallback);
+      } else {
+        fallback();
+      }
+    }
+
     isLiveSyncActive() {
       return Boolean(this.liveSync && !this.liveSync.destroyed);
     }
@@ -2686,13 +2711,7 @@
       }
 
       // Bind modal interactions cleanly (re-bound per render on fresh DOM inside #sbLiveSyncModalBody)
-      const copyStr = (txt, msg) => {
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-          navigator.clipboard.writeText(txt).then(() => this.onToast(msg)).catch(() => this.onToast(msg));
-        } else {
-          this.onToast(msg);
-        }
-      };
+      const copyStr = (txt, msg) => this._copyTextWithFallback(txt, msg);
 
       body.querySelectorAll('[data-sb-host-pref]').forEach((b) => {
         b.addEventListener('click', () => {
@@ -3540,9 +3559,7 @@
         }
         if (e.target.closest('#btnSbExportHistory')) {
           const json = JSON.stringify(this.history, null, 2);
-          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            navigator.clipboard.writeText(json).then(() => this.onToast('📋 Copied Match History JSON to clipboard!')).catch(() => {});
-          }
+          this._copyTextWithFallback(json, '📋 Copied Match History JSON to clipboard!');
           return;
         }
         if (e.target.closest('#btnSbRollMatch')) {
@@ -3933,11 +3950,7 @@
           const run = this._getActiveTournament();
           if (run) {
             const txt = formatTournamentRecapText(run);
-            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-              navigator.clipboard.writeText(txt).then(() => this.onToast('📋 Copied Discord / BCP Tournament Recap to clipboard!')).catch(() => {});
-            } else {
-              this.onToast('📋 Tournament Recap generated.');
-            }
+            this._copyTextWithFallback(txt, '📋 Copied Discord / BCP Tournament Recap to clipboard!');
           }
           return;
         }
@@ -3968,11 +3981,7 @@
         }
         if (e.target.closest('#btnSbCopyReport')) {
           const txt = formatMatchReportText(g);
-          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            navigator.clipboard.writeText(txt).then(() => this.onToast('📋 Copied 11th Ed Match Report to clipboard!')).catch(() => {});
-          } else {
-            this.onToast('Match report generated.');
-          }
+          this._copyTextWithFallback(txt, '📋 Copied 11th Ed Match Report to clipboard!');
           return;
         }
         if (e.target.closest('#btnSbResetGame')) {
