@@ -7269,4 +7269,61 @@ test('89. v5.9.6 Live Fast-Roller Fixes: Preset Reset (critHitOn/antiOn/woundMod
   assert.ok(mSw89 && Number(mSw89[1]) >= 596, 'sw.js CACHE_NAME must bump to v596+');
 });
 
+test('90. v5.9.7 Scoreboard Reminder Fixes: [ONE SHOT] Object Extraction, Once-Per-Battle-Round Cadence, Shadow in the Warp Turn & 100% Sprite File Integrity', () => {
+  // 1. [ONE SHOT] weapons stored as { id: 'ONE SHOT' } objects MUST be extracted into Scoreboard once-per-battle reminders!
+  const remsOneShot = SCOREBOARD.extractArmyPhaseReminders({
+    faction: 'Space Marines',
+    units: [{
+      name: 'Impulsor',
+      weapons: [{ name: 'Hunter-killer missile', active: true, range: '48"', A: '1', S: 14, AP: -3, D: 'D6', abilities: [{ id: 'ONE SHOT' }] }],
+      abilities: []
+    }]
+  });
+  const hk = remsOneShot.find((r) => /Hunter-killer missile/i.test(r.title));
+  assert.ok(hk && hk.cadence === 'battle' && hk.phases.includes('shooting'),
+    `[ONE SHOT] object weapon must extract as Shooting once-per-battle reminder (got ${JSON.stringify(hk)})`);
+
+  // 2. "Once per battle round" abilities (e.g. Tactical Leader) MUST stay cadence='turn' (reusable each round), NOT permanently expended cadence='battle'!
+  const remsRound = SCOREBOARD.extractArmyPhaseReminders({
+    faction: 'Tyranids',
+    units: [{
+      name: 'Hive Tyrant',
+      weapons: [],
+      abilities: [
+        { name: 'Tactical Leader (Once per battle round, per army)', description: 'When you target this unit with a core stratagem, that use is -1 CP.' },
+        { name: 'Finest Hour (Once per battle, per unit)', description: 'At the start of the Fight phase, this model has +3 A.' }
+      ]
+    }]
+  });
+  const tacLdr = remsRound.find((r) => /Tactical Leader/i.test(r.title));
+  const finest = remsRound.find((r) => /Finest Hour/i.test(r.title));
+  assert.ok(tacLdr && tacLdr.cadence === 'turn', `Once-per-battle-round ability must keep cadence="turn" (got ${JSON.stringify(tacLdr)})`);
+  assert.ok(finest && finest.cadence === 'battle', `True Once-per-battle ability must keep cadence="battle" (got ${JSON.stringify(finest)})`);
+
+  // 3. Tyranids Shadow in the Warp must be usable in EITHER player's Command phase (turn='either')!
+  const shadow = remsRound.find((r) => /Shadow in the Warp/i.test(r.title));
+  assert.ok(shadow && shadow.turn === 'either', 'Shadow in the Warp must have turn="either"');
+  assert.equal(SCOREBOARD.isReminderUsableInPhase(shadow, 'command', true), true, 'Shadow in the Warp usable in Your Command phase');
+  assert.equal(SCOREBOARD.isReminderUsableInPhase(shadow, 'command', false), true, 'Shadow in the Warp usable in Opponent Command phase');
+
+  // 4. All 29 factions (including Adeptus Titanicus) have Army Phase Reminders + 100% of 1,272+ units resolve to valid sprite PNGs on disk!
+  const titRem = SCOREBOARD.extractArmyPhaseReminders({ faction: 'Adeptus Titanicus', units: [] });
+  assert.ok(titRem.length >= 1, 'Adeptus Titanicus must have a canonical Army Phase Reminder');
+  const LEGENDS90 = require('../data/datasheets-legends-11th.js');
+  const allU = [...(DATA.OFFICIAL_DATASHEETS || []), ...(ROSTER.ROSTER_DATASHEETS || []), ...(LEGENDS90.LEGENDS_DATASHEETS || [])];
+  const diskPngs = new Set(fs.readdirSync(path.join(PROJECT_ROOT, 'assets', 'sprites')).filter((f) => f.endsWith('.png')));
+  const missingSprites = [];
+  for (const u of allU) {
+    const sp = MODELS.getSpriteUrl(u.modelKey) || '';
+    const bn = sp ? path.basename(sp.split('?')[0]) : '';
+    if (!bn || !diskPngs.has(bn)) missingSprites.push(`${u.id}:${u.modelKey}`);
+  }
+  assert.equal(missingSprites.length, 0, `All ${allU.length} datasheets must resolve to valid PNG sprites on disk (missing: ${missingSprites.slice(0, 5).join(', ')})`);
+
+  // 5. SW v597+ parity
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw90 = swSrc.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw90 && Number(mSw90[1]) >= 597, 'sw.js CACHE_NAME must bump to v597+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

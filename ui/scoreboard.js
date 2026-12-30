@@ -1502,15 +1502,15 @@
     'Space Wolves': { title: 'Oath of Moment', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Start of your Command phase: select 1 enemy Oath target.' },
     'Black Templars': { title: 'Oath of Moment', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Start of your Command phase: select 1 enemy Oath target.' },
     'Deathwatch': { title: 'Oath of Moment', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Start of your Command phase: select 1 enemy Oath target.' },
-    'Orks': { title: 'Waaagh! (Once per Battle)', phases: ['command'], turn: 'your', cadence: 'battle', text: 'Start of the Battle Round (Once per Battle): Advance & Charge, +1 S & +1 A melee, 5++ Invuln across all ORKS units.' },
+    'Orks': { title: 'Waaagh! / Riled Up', phases: ['command'], turn: 'your', cadence: 'battle', text: '11th Ed Orks: Call Waaagh! (Once per Battle) & track Riled Up units (5++ Invuln and ranged [ASSAULT]).' },
     'Adepta Sororitas': { title: 'Acts of Faith (Miracle Dice)', phases: ['any'], turn: 'either', cadence: 'turn', text: 'Gain 1 Miracle die at start of each turn and when Adepta Sororitas units are destroyed; substitute dice rolls.' },
-    'Tyranids': { title: 'Shadow in the Warp (Once per Battle)', phases: ['command'], turn: 'your', cadence: 'battle', text: 'Either player\'s Command phase (Once per Battle): every enemy unit on the board must take a Battle-shock test.' },
+    'Tyranids': { title: 'Shadow in the Warp (Once per Battle)', phases: ['command'], turn: 'either', cadence: 'battle', text: 'Either player\'s Command phase (Once per Battle): every enemy unit on the board must take a Battle-shock test.' },
     'Necrons': { title: 'Reanimation Protocols', phases: ['command'], turn: 'your', cadence: 'turn', text: 'End of your Command phase: every damaged Necrons unit reanimates D3 lost wounds / slain models.' },
     'Astra Militarum': { title: 'Voice of Command (Orders)', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Your Command phase: Officers issue Orders (Take Aim!, Move! Move! Move!, Fix Bayonets!, Take Cover!, Duty & Honour!).' },
     'World Eaters': { title: 'Blessings of Khorne', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Start of Battle Round: roll 8D6 to activate up to 2 Khorne Blessings (FNP, Sustained, Lethal, +2" Move, Fight on Death).' },
     'Chaos Space Marines': { title: 'Dark Pacts', phases: ['shooting', 'fight'], turn: 'either', cadence: 'turn', text: 'Each time a unit shoots or fights: choose [LETHAL HITS] or [SUSTAINED HITS 1], then pass a Leadership test or suffer D3 mortals.' },
     'Aeldari': { title: 'Battle Focus / Strands of Fate', phases: ['movement', 'shooting', 'fight'], turn: 'either', cadence: 'turn', text: 'Spend agile Battle Focus tokens for Swift as the Wind, Flitting Shadows, Fade Back, or Star Engines.' },
-    'Drukhari': { title: 'Power from Pain', phases: ['movement', 'shooting', 'charge', 'fight'], turn: 'your', cadence: 'turn', text: 'Spend Pain tokens at start of Movement, Shooting, Charge, or Fight to Empower units (re-roll Hits / Advance & Charge).' },
+    'Drukhari': { title: 'Power from Pain', phases: ['movement', 'shooting', 'charge', 'fight'], turn: 'either', cadence: 'turn', text: 'Spend Pain tokens to Empower Drukhari units and trigger each datasheet\'s 11th Ed (Pain) ability.' },
     "T'au Empire": { title: 'For the Greater Good (Observe)', phases: ['shooting'], turn: 'your', cadence: 'turn', text: 'Your Shooting phase: pair Observer units to Spot enemy targets for Guided units (+1 BS & Markerlight Ignores Cover).' },
     'Adeptus Mechanicus': { title: 'Doctrina Imperatives', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Start of Battle Round: choose Protector Imperative (Heavy, +1 BS) or Conqueror Imperative (Assault, +1 WS, -1 AP).' },
     'Grey Knights': { title: 'Teleport Assault', phases: ['command'], turn: 'opp', cadence: 'turn', text: 'End of your opponent\'s turn: lift up to 3 eligible Grey Knights units into Strategic Reserves for Deep Strike.' },
@@ -1523,12 +1523,13 @@
     'Death Guard': { title: "Nurgle's Gift (Contagion Range)", phases: ['command'], turn: 'your', cadence: 'turn', text: 'Contagion Aura expands each round (Rd1: 3", Rd2: 6", Rd3+: 9") imposing -1 T and Plague debuff.' },
     'Chaos Daemons': { title: 'The Shadow of Chaos', phases: ['command'], turn: 'either', cadence: 'turn', text: 'Check Shadow of Chaos board control for 6" Deep Strike & Battle-shock healing/mortal wounds.' },
     'Emperor\'s Children': { title: 'Thrill Seekers', phases: ['movement', 'charge'], turn: 'your', cadence: 'turn', text: 'Units can Advance & Shoot / Advance & Charge into untouched enemy targets.' },
-    'Imperial Agents': { title: 'Assigned Agents / Retinue', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Check Assassin/Inquisitor once-per-battle tricks, Shadow Assignment swap & free CP refunds.' }
+    'Imperial Agents': { title: 'Assigned Agents / Retinue', phases: ['command'], turn: 'your', cadence: 'turn', text: 'Check Assassin/Inquisitor once-per-battle tricks, Shadow Assignment swap & free CP refunds.' },
+    'Adeptus Titanicus': { title: 'Super-Heavy Walker / Void Shields', phases: ['command', 'shooting'], turn: 'either', cadence: 'turn', text: 'Check Towering LoS, Super-Heavy Walker movement over terrain, and Titan Void Shield / Overwatch triggers.' }
   };
 
   function _detectReminderTiming(name, text) {
     const blob = `${name || ''} ${text || ''}`.toLowerCase();
-    const isOnceBattle = /\bonce per battle\b|\bonce per game\b|\bone shot\b|\b\[one shot\]\b/.test(blob);
+    const isOnceBattle = /\bonce per battle\b(?!\s+round)|\bonce per game\b|\bone shot\b|\b\[one shot\]\b/.test(blob);
     const phases = [];
     if (/\bcommand phase\b|\bstart of the battle\b|\bdeclare battle formations\b|\bstart of your turn\b|\bsticky\b|\bremains under your control\b|\bgain 1 cp\b|\bcp cost\b|\breduce the cp\b/.test(blob)) phases.push('command');
     if (/\bmovement phase\b|\breinforcements\b|\bdeep strike\b|\bnormal move\b|\bfall back\b|\badvance\b|\binfiltrat|\bscouts\b|\bwithin 9"\b/.test(blob)) phases.push('movement');
@@ -1609,7 +1610,7 @@
       const unitLabel = cnt > 1 ? `${u.name} #${cnt}` : u.name;
 
       // 3a. [ONE SHOT] weapons (e.g., Hunter-Killer Missile, Seeker Missile, Tachyon Arrow) — tracked individually per unit!
-      const oneShots = (u.weapons || []).filter((w) => w && w.active !== false && Array.isArray(w.abilities) && w.abilities.some((ab) => /one\s*shot/i.test(String(ab))));
+      const oneShots = (u.weapons || []).filter((w) => w && w.active !== false && Array.isArray(w.abilities) && w.abilities.some((ab) => /one\s*shot/i.test(String(ab && typeof ab === 'object' ? (ab.id || ab.name || '') : ab))));
       for (const w of oneShots) {
         const wk = `os::${unitLabel}::${w.name}`.toLowerCase();
         if (seenKeys.has(wk)) continue;
@@ -1639,7 +1640,7 @@
         // Skip generic core keywords that don't need active checkboxes unless phase-specific
         if (/^(leader|deadly demise|deep strike|damaged:|invulnerable save|firing deck|transport)$/i.test(nm)) continue;
         const blob = `${nm} ${desc}`.toLowerCase();
-        const isOnce = /\bonce per battle\b|\bonce per game\b/.test(blob);
+        const isOnce = /\bonce per battle\b(?!\s+round)|\bonce per game\b/.test(blob);
         const isHighValuePhase = /\b(command phase|movement phase|shooting phase|charge phase|fight phase|start of the battle round|end of your opponent|free stratagem|reduce the cp|0 cp|fights first|fight on death|remains under your control|sticky|once per battle round|once per turn|miracle|pain token|oath of moment|cabal|reanimat)\b/.test(blob);
         if (!isOnce && !isHighValuePhase) continue;
         const dedupKey = isOnce ? `once::${unitLabel}::${nm}`.toLowerCase() : `ab::${u.name}::${nm}`.toLowerCase();
