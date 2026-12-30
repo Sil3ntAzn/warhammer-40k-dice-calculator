@@ -3302,6 +3302,21 @@
       } catch { /* ignore */ }
     }
 
+    _scrollToDrawerPanel(which) {
+      if (typeof requestAnimationFrame !== 'function' || !this.container) return;
+      requestAnimationFrame(() => {
+        const target = which === 'crusade'
+          ? this.container.querySelector('.bf-crusade-bar, .crusade-banner, .bf-roster-scroll')
+          : (() => {
+            const closeBtn = this.container.querySelector(`[data-bf-close-panel="${which}"]`);
+            return closeBtn ? (closeBtn.closest('.bf-audit-panel') || closeBtn) : null;
+          })();
+        if (target && typeof target.scrollIntoView === 'function') {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    }
+
     getActiveArmy() {
       const a = this.armies.find((x) => x.id === this.activeArmyId) || this.armies[0];
       this._ensureArmyDetIds(a);
@@ -3776,8 +3791,9 @@
           } else {
             this.auditOpen = !this.auditOpen;
           }
-          if (this.auditOpen) { this.briefingOpen = false; this.matchupOpen = false; this.gtDiffOpen = false; }
+          if (this.auditOpen) { this.briefingOpen = false; this.matchupOpen = false; this.gtDiffOpen = false; this.teamPairOpen = false; }
           this.render();
+          if (this.auditOpen) this._scrollToDrawerPanel('audit');
           return;
         }
         if (e.target.closest('#btnBfBriefing')) {
@@ -3793,6 +3809,7 @@
           }
           if (this.briefingOpen) { this.auditOpen = false; this.matchupOpen = false; this.gtDiffOpen = false; this.teamPairOpen = false; }
           this.render();
+          if (this.briefingOpen) this._scrollToDrawerPanel('briefing');
           return;
         }
         if (e.target.closest('#btnBfTeamPair')) {
@@ -3807,6 +3824,7 @@
             this._ensureTeamPairSlots();
           }
           this.render();
+          if (this.teamPairOpen) this._scrollToDrawerPanel('teampair');
           return;
         }
         const closeP = e.target.closest('[data-bf-close-panel]');
@@ -3995,6 +4013,7 @@
           }
           if (this.matchupOpen) { this.auditOpen = false; this.briefingOpen = false; this.gtDiffOpen = false; this.teamPairOpen = false; }
           this.render();
+          if (this.matchupOpen) this._scrollToDrawerPanel('matchup');
           return;
         }
         if (e.target.closest('#btnBfGtDiff')) {
@@ -4006,6 +4025,7 @@
           }
           if (this.gtDiffOpen) { this.auditOpen = false; this.briefingOpen = false; this.matchupOpen = false; this.teamPairOpen = false; }
           this.render();
+          if (this.gtDiffOpen) this._scrollToDrawerPanel('gtdiff');
           return;
         }
         const loadGtBtn = e.target.closest('[data-bf-load-gt-diff]');
@@ -4083,6 +4103,7 @@
           }
           this._saveArmies();
           this.render();
+          if (army.crusadeMode) this._scrollToDrawerPanel('crusade');
           this.onToast(army.crusadeMode ? '📖 Crusade Narrative Tracker enabled on this roster!' : '📖 Crusade Mode hidden (your XP & Honours stay saved).');
           return;
         }

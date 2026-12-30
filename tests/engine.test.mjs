@@ -7186,4 +7186,38 @@ test('87. v5.9.4 Conditional Bonus Effects (Ordo Malleus Destroy the Daemonic, D
   assert.ok(mSw87 && Number(mSw87[1]) >= 594, 'sw.js CACHE_NAME must bump to v594+');
 });
 
+test('88. v5.9.5 Battle Forge Tool Drawer Mutual Exclusion, Mobile Auto-Scroll & Zero Dead/Duplicate DOM IDs', () => {
+  // 1. Audit Army must close Team Pairings too (all 5 Battle Forge tool drawers mutually exclusive + auto-scroll into view!)
+  const abSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'army-builder.js'), 'utf8');
+  assert.ok(abSrc.includes('if (this.auditOpen) { this.briefingOpen = false; this.matchupOpen = false; this.gtDiffOpen = false; this.teamPairOpen = false; }'),
+    'Opening Audit Army must close Team Pairings (mutual exclusion across all 5 Battle Forge tool drawers)');
+  assert.ok(abSrc.includes('_scrollToDrawerPanel(which)') && abSrc.includes("this._scrollToDrawerPanel('teampair')") && abSrc.includes("this._scrollToDrawerPanel('audit')"),
+    'Battle Forge tool drawers must auto-scroll smoothly into view when opened on phones');
+
+  // 2. Permanent CI guard: ZERO dead getElementById(...) references & ZERO duplicate static id="..." in index.html
+  const html = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  const uiFiles = ['ui/app.js', 'ui/arena.js', 'ui/army-builder.js', 'ui/scoreboard.js', 'ui/tabletop-map.js', 'ui/fast-roller.js', 'ui/meta-stats.js', 'ui/live-sync.js', 'ui/sfx.js'];
+  const allSrc = html + '\n' + uiFiles.map((f) => fs.readFileSync(path.join(PROJECT_ROOT, f), 'utf8')).join('\n');
+  const declaredIds = new Set();
+  for (const m of allSrc.matchAll(/\bid\s*=\s*["']([A-Za-z0-9_-]+)["']/g)) declaredIds.add(m[1]);
+  for (const m of allSrc.matchAll(/\.id\s*=\s*["']([A-Za-z0-9_-]+)["']/g)) declaredIds.add(m[1]);
+  const deadIds = [];
+  for (const f of uiFiles) {
+    const src = fs.readFileSync(path.join(PROJECT_ROOT, f), 'utf8');
+    for (const m of src.matchAll(/getElementById\(\s*["']([A-Za-z0-9_-]+)["']\s*\)/g)) {
+      if (!declaredIds.has(m[1])) deadIds.push(`${f}:#${m[1]}`);
+    }
+  }
+  assert.equal(deadIds.length, 0, `Expected 0 dead getElementById references, found: ${deadIds.join(', ')}`);
+  const htmlIdCounts = new Map();
+  for (const m of html.matchAll(/\bid="([A-Za-z0-9_-]+)"/g)) htmlIdCounts.set(m[1], (htmlIdCounts.get(m[1]) || 0) + 1);
+  const dupHtmlIds = [...htmlIdCounts.entries()].filter(([, c]) => c > 1).map(([id]) => id);
+  assert.equal(dupHtmlIds.length, 0, `Expected 0 duplicate static IDs in index.html, found: ${dupHtmlIds.join(', ')}`);
+
+  // 3. SW v595+ parity
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw88 = swSrc.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw88 && Number(mSw88[1]) >= 595, 'sw.js CACHE_NAME must bump to v595+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);
