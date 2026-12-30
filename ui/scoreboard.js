@@ -4303,6 +4303,7 @@
           if (!this._canEditGlobal(false)) return;
           this._pushUndo();
           if (this.timerRunning) this._stopClockTicker();
+          this.giantClockOpen = false;
           this.game = createDefaultGameState();
           this._clockBaseElapsed = [0, 0];
           this._clockAnchorMs = 0;

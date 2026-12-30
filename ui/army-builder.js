@@ -8332,8 +8332,8 @@
       battleSize: (val && val.sizeLabel) || 'Strike Force',
       totalPts,
       limit: (val && val.limit) || 2000,
-      dpUsed: (val && val.dpUsed) || 0,
-      dpLimit: (val && val.dpLimit) || 2,
+      dpUsed: (val && (val.usedDp !== undefined ? val.usedDp : val.dpUsed)) || 0,
+      dpLimit: (val && val.dpLimit) || 3,
       valid: Boolean(val && val.valid),
       totalUnits: units.length,
       totalModels,
@@ -8592,7 +8592,7 @@
     ctx.fillText(`${p.totalUnits || 0} Units  ·  ${p.totalModels || 0} Models  ·  ${p.generatedDate || ''}`, 52, footY + 46);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '600 15px system-ui, sans-serif';
-    ctx.fillText('Generated offline by Warhammer 40K Dice Arena v6.0.1 · Battle Forge', 52, footY + 78);
+    ctx.fillText('Generated offline by Warhammer 40K Dice Arena v6.0.2 · Battle Forge', 52, footY + 78);
     ctx.fillStyle = accent;
     ctx.font = '700 14px ui-monospace, SFMono-Regular, monospace';
     ctx.fillText('sil3ntazn.github.io/warhammer-40k-dice-calculator', 52, footY + 106);

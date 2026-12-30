@@ -518,6 +518,7 @@
       passengerModels: 5,
       showAllPassengers: false,
       emergencyDisembark: false,
+      transportCover: false,
       passengerCover: false,
       wave2Id: 'sm-hellblasters',
       wave2Faction: 'ALL',
@@ -3242,8 +3243,8 @@
     syncSideDetachmentAndStratagems('defender');
     const w1Opts = { ...(state.options.attacker || {}) };
     const tOpts = transport.id === state.defenderId
-      ? { ...(state.options.defender || {}) }
-      : { inCover: false };
+      ? { ...(state.options.defender || {}), inCover: Boolean(state.options.defender.inCover || pt.transportCover) }
+      : { inCover: Boolean(pt.transportCover) };
     const combatDistance = state.options.combatDistance != null ? Number(state.options.combatDistance) : undefined;
 
     const sim = ENGINE.simulatePopTheTransport({
@@ -3309,6 +3310,9 @@
                   ${filteredTransports.map((u) => `<option value="${esc(u.id)}" ${u.id === transport.id ? 'selected' : ''}>${esc(u.name)} (${u.pts} pts)</option>`).join('')}
                 </select>
               </label>
+              <button type="button" id="btnPopTransCover" class="toggle-chip ${pt.transportCover ? 'def-on' : ''}">
+                <span class="dot"></span> 🧱 Transport in Cover
+              </button>
             </div>
           </div>
 
@@ -3361,14 +3365,20 @@
                   ${wave2Pool.map((u) => `<option value="${esc(u.id)}" ${u.id === pt.wave2Id ? 'selected' : ''}>${esc(u.name)} (${u.pts} pts)</option>`).join('')}
                 </select>
               </label>
-              <label class="field-inline">
-                <span>Wave #2 Phase</span>
-                <select id="selPopW2Mode" ${pt.wave2Id === 'NONE' ? 'disabled' : ''}>
-                  <option value="shooting" ${pt.wave2Mode === 'shooting' ? 'selected' : ''}>🎯 Shooting</option>
-                  <option value="fighting" ${pt.wave2Mode === 'fighting' ? 'selected' : ''}>🗡️ Fighting</option>
-                  <option value="both" ${pt.wave2Mode === 'both' ? 'selected' : ''}>⚔️ Shoot + Fight</option>
-                </select>
-              </label>
+              <div class="pop-inline-row">
+                <label class="field-inline" style="flex:1;">
+                  <span>Wave #2 Phase</span>
+                  <select id="selPopW2Mode" ${pt.wave2Id === 'NONE' ? 'disabled' : ''}>
+                    <option value="shooting" ${pt.wave2Mode === 'shooting' ? 'selected' : ''}>🎯 Shooting</option>
+                    <option value="fighting" ${pt.wave2Mode === 'fighting' ? 'selected' : ''}>🗡️ Fighting</option>
+                    <option value="both" ${pt.wave2Mode === 'both' ? 'selected' : ''}>⚔️ Shoot + Fight</option>
+                  </select>
+                </label>
+                <label class="field-inline" style="width:92px;">
+                  <span>Models</span>
+                  <input type="number" id="inpPopW2Models" min="1" max="30" value="${wave2Unit ? wave2Unit.models : 5}" ${pt.wave2Id === 'NONE' ? 'disabled' : ''} />
+                </label>
+              </div>
             </div>
           </div>
         </div>
@@ -3407,10 +3417,13 @@
     bind('#selPopW1Mode', 'change', (e) => { pt.mode = e.target.value; renderPopTransportPanel(); });
     bind('#selPopTransFac', 'change', (e) => { pt.transportFaction = e.target.value; renderPopTransportPanel(); });
     bind('#selPopTransport', 'change', (e) => { pt.transportId = e.target.value; pt.passengerId = ''; renderPopTransportPanel(); });
+    bind('#btnPopTransCover', 'click', () => { pt.transportCover = !pt.transportCover; renderPopTransportPanel(); });
     bind('#selPopPassenger', 'change', (e) => {
       pt.passengerId = e.target.value;
       const p = state.catalog.find((u) => u.id === pt.passengerId);
-      if (p) pt.passengerModels = Math.min(maxCap, Math.max(1, Number(p.models) || 5));
+      const spm = (p && spacesById.get(p.id)) || 1;
+      const capLim = Math.max(1, Math.floor(maxCap / spm));
+      if (p) pt.passengerModels = Math.min(capLim, Math.max(1, Number(p.models) || 5));
       renderPopTransportPanel();
     });
     bind('#inpPopPassModels', 'change', (e) => {
@@ -3423,6 +3436,10 @@
     bind('#selPopW2Fac', 'change', (e) => { pt.wave2Faction = e.target.value; renderPopTransportPanel(); });
     bind('#selPopW2Unit', 'change', (e) => { pt.wave2Id = e.target.value; pt.wave2Models = null; renderPopTransportPanel(); });
     bind('#selPopW2Mode', 'change', (e) => { pt.wave2Mode = e.target.value; renderPopTransportPanel(); });
+    bind('#inpPopW2Models', 'change', (e) => {
+      pt.wave2Models = Math.max(1, Math.min(30, parseInt(e.target.value, 10) || 1));
+      renderPopTransportPanel();
+    });
     bind('#btnPopLoadTransportB', 'click', () => {
       state.defenderFilter = { faction: 'ALL', query: '' };
       loadDefender(transport.id, false);
@@ -3565,6 +3582,7 @@
         attachAttackerLeader(bm.attackerLeaderId || null, bm.attackerSupportId || null);
       }
       state.attackerEmbarked = deepClone(bm.attackerEmbarked || []);
+      if (state.attackerEmbarked.length) rebuildSideWithFiringDeck('attacker');
       applySavedWeapons(state.attacker, bm.attackerWeapons);
       if (bm.attackerOpts) Object.assign(state.options.attacker, deepClone(bm.attackerOpts));
     }
@@ -3576,6 +3594,7 @@
         attachDefenderLeader(bm.defenderLeaderId || null, bm.defenderSupportId || null);
       }
       state.defenderEmbarked = deepClone(bm.defenderEmbarked || []);
+      if (state.defenderEmbarked.length) rebuildSideWithFiringDeck('defender');
       applySavedWeapons(state.defender, bm.defenderWeapons);
       if (bm.defenderOpts) Object.assign(state.options.defender, deepClone(bm.defenderOpts));
     }
@@ -9859,7 +9878,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '6.0.1',
+      appVersion: '6.0.2',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -10774,7 +10793,7 @@
       }
 
       const deckParam = params.get('deck');
-      if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark', 'durability', 'focusfire', 'alphastrike', 'compare', 'attrition', 'roi', 'splitfire']).has(deckParam)) {
+      if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark', 'durability', 'focusfire', 'alphastrike', 'counters', 'poptransport', 'compare', 'attrition', 'roi', 'splitfire']).has(deckParam)) {
         state.activeDeck = deckParam;
         document.querySelectorAll('#analyticsDeckTabs .tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.deck === deckParam));
         document.querySelectorAll('.deck-pane').forEach((p) => p.classList.toggle('active', p.id === `deck-${deckParam}`));
@@ -11653,12 +11672,14 @@
       setAttackerModelCount(prevDModels);
       if (prevLdrD || prevSupD) attachAttackerLeader(prevLdrD, prevSupD);
       state.attackerEmbarked = prevEmbB;
+      if (state.attackerEmbarked.length) rebuildSideWithFiringDeck('attacker');
       Object.assign(state.options.attacker, prevOptB);
 
       loadDefender(prevA, false);
       state.options.defender.models = prevAModels;
       if (prevLdrA || prevSupA) attachDefenderLeader(prevLdrA, prevSupA);
       state.defenderEmbarked = prevEmbA;
+      if (state.defenderEmbarked.length) rebuildSideWithFiringDeck('defender');
       Object.assign(state.options.defender, prevOptA);
 
       recomputeAndRender(true);

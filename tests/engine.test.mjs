@@ -9080,9 +9080,51 @@ test('111. v6.0.1 Deep Stress-Test Fixes: Torrent Auto Profile (Zero BSnull+), M
   assert.ok(appSrc111.includes('attackerWeapons: snapWeapons(state.attacker)') && appSrc111.includes('applySavedWeapons(state.attacker, bm.attackerWeapons)'), 'Bookmarks must snapshot & restore custom active weapon toggles and counts');
   assert.ok(appSrc111.includes('buildConfiguredUnitForEntry'), 'Best Counter in My Army must evaluate exact Battle Forge custom wargear & enhancements');
   assert.ok(cssSrc111.includes('[data-cb="1"] .sb-gc-half.sb-gc-p1.is-active') && cssSrc111.includes('[data-cb="1"] .sb-gc-half.sb-gc-p2.is-active'), 'Giant Chess Clock must support Okabe-Ito Colorblind palette');
-  assert.ok(appSrc111.includes("appVersion: '6.0.1'") && htmlSrc111.includes('ui/app.js?v=6.0.1'), 'App version & asset tags must bump to 6.0.1');
+  assert.ok(/appVersion:\s*'6\./.test(appSrc111) && /ui\/app\.js\?v=6\./.test(htmlSrc111), 'App version & asset tags must be 6.x');
   const mSw111 = swSrc111.match(/w40k-arena-hd2d-v(\d+)/);
   assert.ok(mSw111 && Number(mSw111[1]) >= 60001, 'sw.js CACHE_NAME must bump monotonically to v60001+');
+});
+
+test('112. v6.0.2 Limit-Test Fixes: Battle Forge Poster usedDp Accuracy, Firing Deck Rebuild on Bookmark/Swap, Share URL ?deck=counters|poptransport, Pop Transport Cover & Wave 2 Scaling, Map Clear Path', () => {
+  const fullCat112 = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const catMap112 = new Map(fullCat112.map((u) => [u.id, u]));
+  const cap112 = ROSTER.ROSTER_DATASHEETS.find((u) => u.faction === 'Space Marines' && u.name === 'Captain');
+  const inter112 = catMap112.get('sm-intercessor-squad');
+
+  // 1. Battle Forge Poster PNG must read validation.usedDp (NOT nonexistent val.dpUsed -> 0!)
+  const army112 = {
+    id: 'bf-dp-test', name: 'DP Accuracy Strike Force', faction: 'Space Marines', battleSize: 'strike-force',
+    detachmentId: 'sm-gladius-task-force', detachmentIds: ['sm-gladius-task-force'],
+    entries: [
+      { entryId: 'e1', unitId: cap112.id, models: 1, isWarlord: true },
+      { entryId: 'e2', unitId: inter112.id, models: 5 }
+    ]
+  };
+  const val112 = ARMY_BUILDER.validateArmy(army112, catMap112, CODEX, []);
+  const poster112 = ARMY_BUILDER.buildArmyPosterPayload(army112, catMap112, CODEX, [], val112, {});
+  assert.ok(val112.usedDp >= 1, `Gladius Task Force must spend >= 1 DP, got ${val112.usedDp}`);
+  assert.strictEqual(poster112.dpUsed, val112.usedDp, `Poster dpUsed (${poster112.dpUsed}) must match validation.usedDp (${val112.usedDp}), not 0!`);
+  assert.strictEqual(poster112.dpLimit, 3, 'Strike Force poster dpLimit must be 3');
+
+  // 2. Firing Deck rebuild on Bookmark Load & Swap Sides + Share URL ?deck=counters|poptransport + Pop Transport Cover & Wave 2 models
+  const appSrc112 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(appSrc112.includes("if (state.attackerEmbarked.length) rebuildSideWithFiringDeck('attacker');"), 'Bookmarks & Swap Sides must rebuild Firing Deck embarked guns on attacker');
+  assert.ok(appSrc112.includes("if (state.defenderEmbarked.length) rebuildSideWithFiringDeck('defender');"), 'Bookmarks & Swap Sides must rebuild Firing Deck embarked guns on defender');
+  assert.ok(appSrc112.includes("'counters', 'poptransport'"), 'Share URL ?deck= whitelist must support counters and poptransport tabs');
+  assert.ok(appSrc112.includes('id="btnPopTransCover"') && appSrc112.includes('id="inpPopW2Models"'), 'Pop Transport UI must expose Transport in Cover toggle & Wave 2 model count stepper');
+
+  // 3. Map toolbar Clear Path button when Path Mode is toggled off + Scoreboard New Game closes Giant Clock
+  const mapSrc112 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'tabletop-map.js'), 'utf8');
+  const sbSrc112 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'scoreboard.js'), 'utf8');
+  assert.ok(mapSrc112.includes('!this.pathMode && this.pathPoints && this.pathPoints.length'), 'Map toolbar must show Clear Path button when waypoints remain after closing Path Mode');
+  assert.ok(sbSrc112.includes('this.giantClockOpen = false;\n          this.game = createDefaultGameState();') || sbSrc112.includes('this.giantClockOpen = false;\r\n          this.game = createDefaultGameState();'), 'Scoreboard New Game reset must close Giant Clock cleanly');
+
+  // 4. v6.0.2 & monotonic SW cache parity
+  const htmlSrc112 = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  const swSrc112 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  assert.ok(appSrc112.includes("appVersion: '6.0.2'") && htmlSrc112.includes('ui/app.js?v=6.0.2'), 'App version & asset tags must bump to 6.0.2');
+  const mSw112 = swSrc112.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw112 && Number(mSw112[1]) >= 60002, 'sw.js CACHE_NAME must bump monotonically to v60002+');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

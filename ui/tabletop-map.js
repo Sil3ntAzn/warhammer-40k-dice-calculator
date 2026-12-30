@@ -2578,6 +2578,7 @@
               <span class="dot"></span> 🎬 5-Rd Replay${snapCount ? ` (${snapCount})` : ''}
             </button>
             ${this.ruler ? `<button type="button" id="btnMapClearRuler" class="btn btn-xs">✕ Clear Ruler</button>` : ''}
+            ${!this.pathMode && this.pathPoints && this.pathPoints.length ? `<button type="button" id="btnMapPathClear" class="btn btn-xs">✕ Clear Path</button>` : ''}
             <button type="button" id="btnMapImportArmy" class="btn btn-xs btn-primary">🛡️ Deploy Active Army</button>
             <button type="button" id="btnMapReset" class="btn btn-xs">↺ Reset</button>
           </div>
