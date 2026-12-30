@@ -4021,6 +4021,7 @@
     const av = e.attacksMod || e.addA;
     const sv = e.strengthMod || e.addS;
     const dv = e.damageMod || e.addD;
+    if (e.setAttacks) parts.push(`A = ${e.setAttacks}`);
     if (av) parts.push(`${av > 0 ? '+' : ''}${av} A`);
     if (sv) parts.push(`${sv > 0 ? '+' : ''}${sv} S`);
     if (e.apMod) parts.push(`AP ${e.apMod}`);
@@ -4062,6 +4063,12 @@
     if (e.grantInv) parts.push(`${e.grantInv}++ Inv`);
     if (e.invRangedOnly) parts.push(`${e.invRangedOnly}++ Ranged Inv`);
     if (e.grantFnp) parts.push(`FNP ${e.grantFnp}+`);
+    if (e.grantFnpMortal && e.grantFnpPsychic && e.grantFnpMortal === e.grantFnpPsychic) {
+      parts.push(`FNP ${e.grantFnpMortal}+ vs Psychic/MW`);
+    } else {
+      if (e.grantFnpMortal) parts.push(`FNP ${e.grantFnpMortal}+ vs MW`);
+      if (e.grantFnpPsychic) parts.push(`FNP ${e.grantFnpPsychic}+ vs Psychic`);
+    }
     if (e.grantStealth) parts.push('Stealth');
     if (e.grantCover) parts.push('Cover');
     if (e.armorOfContempt) parts.push('Worsen AP 1');
@@ -5926,6 +5933,9 @@
         <strong style="color:var(--fg)">11th Ed Defense:</strong>
         T<strong>${effDef.effT}</strong> · Sv <strong>${effDef.effSv}+</strong>${effDef.effInv ? ` / <strong>${effDef.effInv}++</strong>` : ''} · W <strong>${effDef.W}</strong>
         ${effDef.fnp ? ` · <strong>${effDef.fnp}+++ FNP</strong>` : ''}
+        ${effDef.fnpMortalOnly && effDef.fnpPsychicOnly && effDef.fnpMortalOnly === effDef.fnpPsychicOnly
+          ? ` · <span style="color:var(--both)"><strong>${effDef.fnpMortalOnly}+ FNP vs Psychic/MW</strong></span>`
+          : `${effDef.fnpMortalOnly ? ` · <span style="color:var(--both)"><strong>${effDef.fnpMortalOnly}+ FNP vs MW</strong></span>` : ''}${effDef.fnpPsychicOnly ? ` · <span style="color:var(--both)"><strong>${effDef.fnpPsychicOnly}+ FNP vs Psychic</strong></span>` : ''}`}
         ${effDef.stealth ? ' · <span style="color:var(--info)">Stealth (Cover BS-1, immune to Ignores Cover)</span>' : (effDef.inCover ? ' · <span style="color:var(--info)">Benefit of Cover (BS-1 vs Ranged)</span>' : '')}
         ${effDef.dutyEternalActive ? ' · <span style="color:var(--primary)">-1 Wound if S &gt; T</span>' : ''}
         ${effDef.minusOneToWound ? ' · <span style="color:var(--primary)">-1 Wound (Def)</span>' : ''}
@@ -6437,9 +6447,15 @@
         ? `Sv ${effDef.effSv}+ vs AP ${eff.effAP} → No Save!`
         : `${eff.usingInvuln ? `${effDef.effInv}+ Invuln` : `Sv ${effDef.effSv}+ vs AP ${eff.effAP} → ${eff.armorSaveNeeded}+`}${effDef.saveReroll !== 'none' ? ` · RR ${effDef.saveReroll}` : ''}${eff.hasDevastating ? ' · Dev bypasses!' : ''}`;
 
-      const fnpSubtitle = effDef.fnp
-        ? `FNP ${effDef.fnp}+ ignores ${pct(eff.fnpPassProb)} · Eff Dmg ${fmt(eff.avgDmgAfterFnp)}/unsaved`
-        : `Dmg ${eff.effectiveD} (Avg ${fmt(eff.avgDmgBeforeFnp)}) · No FNP`;
+      const shownFnpVal = eff.effFnpNormal || (eff.hasDevastating ? eff.effFnpDev : null);
+      const shownFnpScope = !effDef.fnp && eff.isPsychic && effDef.fnpPsychic
+        ? ' (vs Psychic)'
+        : (!effDef.fnp && eff.hasDevastating && eff.effFnpDev ? ' (vs Dev MW)' : '');
+      const fnpSubtitle = eff.effFnpNormal
+        ? `FNP ${eff.effFnpNormal}+${shownFnpScope} ignores ${pct(eff.fnpPassProb)} · Eff Dmg ${fmt(eff.avgDmgAfterFnp)}/unsaved`
+        : (eff.hasDevastating && eff.effFnpDev
+          ? `Dmg ${eff.effectiveD} (Avg ${fmt(eff.avgDmgBeforeFnp)}) · FNP ${eff.effFnpDev}+ vs Dev MW ONLY`
+          : `Dmg ${eff.effectiveD} (Avg ${fmt(eff.avgDmgBeforeFnp)}) · No FNP${effDef.fnpMortalOnly || effDef.fnpPsychicOnly ? ' (MW/Psychic FNP does not apply)' : ''}`);
 
       return `
         <div class="weapon-prob-card">
@@ -6487,10 +6503,10 @@
             <!-- DAMAGE & FNP -->
             <div class="stage-box">
               <div class="stage-top">
-                <span class="stage-name">4. Damage ${effDef.fnp ? '& FNP' : ''}</span>
+                <span class="stage-name">4. Damage ${shownFnpVal ? '& FNP' : ''}</span>
                 <span class="stage-pct" style="color:var(--shoot)">${fmt(eff.avgDmgAfterFnp)} W</span>
               </div>
-              ${effDef.fnp
+              ${shownFnpVal
                 ? renderD6FaceStrip(eff.fnpFaces, 'none', 'fnp')
                 : `<div style="display:flex;align-items:center;justify-content:space-between;padding:7px 8px;border-radius:6px;background:var(--bg);border:1px solid var(--border);font-family:var(--font-mono);font-size:12px;">
                     <span>D: <strong>${esc(eff.effectiveD)}</strong></span>
@@ -7121,14 +7137,20 @@
           </div>
         ` : ''}
 
-        ${d.fnpLog.length ? `
+        ${d.fnpLog.length ? (() => {
+          const logFnpVal = eff.effFnpNormal || eff.effFnpDev || eff.effDef.fnp;
+          const logFnpScope = !eff.effDef.fnp && eff.isPsychic && eff.effDef.fnpPsychic
+            ? ' vs Psychic'
+            : (!eff.effDef.fnp && eff.effDef.fnpMortal ? ' vs MW' : '');
+          return `
           <div class="dice-stage-row">
             <div class="dice-stage-label">
-              <span>Feel No Pain (${eff.effDef.fnp}+): Ignored ${d.fnpLog.filter((x) => x.ignored).length} / ${d.fnpLog.length}</span>
+              <span>Feel No Pain (${logFnpVal}+${logFnpScope}): Ignored ${d.fnpLog.filter((x) => x.ignored).length} / ${d.fnpLog.length}</span>
             </div>
             <div class="rolled-dice-flex">${renderPool(d.fnpLog, 'fnp')}</div>
           </div>
-        ` : ''}
+        `;
+        })() : ''}
 
         ${d.hazardDice.length ? `
           <div class="dice-stage-row">
@@ -8788,7 +8810,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.7.0',
+      appVersion: '5.8.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

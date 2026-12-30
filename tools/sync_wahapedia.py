@@ -3895,6 +3895,13 @@ def _format_effect_summary(eff, phase):
         parts.append(f"{eff['invRangedOnly']}++ Ranged Inv")
     if eff.get("grantFnp"):
         parts.append(f"FNP {eff['grantFnp']}+")
+    if eff.get("grantFnpMortal") and eff.get("grantFnpPsychic") and eff["grantFnpMortal"] == eff["grantFnpPsychic"]:
+        parts.append(f"FNP {eff['grantFnpMortal']}+ vs Psychic/MW")
+    else:
+        if eff.get("grantFnpMortal"):
+            parts.append(f"FNP {eff['grantFnpMortal']}+ vs MW")
+        if eff.get("grantFnpPsychic"):
+            parts.append(f"FNP {eff['grantFnpPsychic']}+ vs Psychic")
     if eff.get("grantStealth"):
         parts.append("Stealth")
     if eff.get("grantCover"):
@@ -3952,8 +3959,9 @@ OFF_KEYS = {
 }
 DEF_KEYS = {
     "toughnessMod", "woundsMod", "setSv", "saveMod", "grantInv", "invRangedOnly",
-    "grantFnp", "grantStealth", "grantCover", "armorOfContempt", "defDamageMod",
-    "defHitPenalty", "minusOneToWound", "woundModIfSGtT", "saveReroll",
+    "grantFnp", "grantFnpMortal", "grantFnpPsychic", "grantStealth", "grantCover",
+    "armorOfContempt", "defDamageMod", "defHitPenalty", "minusOneToWound",
+    "woundModIfSGtT", "saveReroll",
 }
 
 
@@ -4082,11 +4090,19 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
                     eff["defDamageMod"] = "minus1"
 
         # Intrinsic defensive traits (valid in neutral or def clauses, NOT enemy debuffs)
-        m_fnp = re.search(r"feel\s+no\s+pain\s+(\d)\+(?!\s+against\s+(?:mortal|psychic))", clow)
-        if m_fnp and "against mortal" not in clow and "against psychic" not in clow:
-            v = int(m_fnp.group(1))
+        m_fnp_any = re.search(r"feel\s+no\s+pain\s+(\d)\+", clow)
+        if m_fnp_any:
+            v = int(m_fnp_any.group(1))
             if 2 <= v <= 6:
-                eff["grantFnp"] = min(eff.get("grantFnp", 7), v)
+                has_mw_scope = bool(re.search(r"against[^.]{0,60}mortal\s+wounds?|mortal\s+wounds?[^.]{0,40}feel\s+no\s+pain", clow))
+                has_psy_scope = bool(re.search(r"against[^.]{0,60}psychic\s+attacks?|psychic\s+attacks?[^.]{0,40}feel\s+no\s+pain", clow))
+                if has_mw_scope or has_psy_scope:
+                    if has_mw_scope:
+                        eff["grantFnpMortal"] = min(eff.get("grantFnpMortal", 7), v)
+                    if has_psy_scope:
+                        eff["grantFnpPsychic"] = min(eff.get("grantFnpPsychic", 7), v)
+                else:
+                    eff["grantFnp"] = min(eff.get("grantFnp", 7), v)
 
         m_inv = re.search(r"\b(\d)\+\s*(?:insv|invulnerable\s+save)", clow)
         if m_inv and "cannot use" not in clow and "ignore" not in clow:
@@ -4354,9 +4370,9 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
     # Determine requiresCharge & required vs optional classification!
     requires_charge = bool(re.search(r"made\s+a\s+charge\s+move|charge\s+bonus|charged\s+this\s+turn", blow))
     optional_reason = ""
-    if re.search(r"once\s+per\s+battle|once\s+per\s+turn|once\s+per\s+phase|you\s+can\s+use\s+this\s+ability", blow) or "once per battle" in nlow:
+    if re.search(r"once\s+per\s+battle|twice\s+per\s+battle|once\s+per\s+turn|once\s+per\s+phase|you\s+can\s+use\s+this\s+ability", blow) or "once per battle" in nlow:
         optional_reason = "Once per battle / Activate"
-    elif "psychic roll" in blow or "psychic level" in nlow:
+    elif "psychic roll" in blow or "psychic level" in nlow or re.search(r"roll\s+one\s+d6:\s*on\s+a\s+1", blow):
         optional_reason = "Psychic Power"
     elif "select one of the following" in blow or "choose one" in blow:
         optional_reason = "Choose Stance"
@@ -4702,7 +4718,7 @@ def parse_unit_abilities(ds_ab_rows, abils_ref, display_faction="", keywords=Non
                     "description": f"Each time this model would lose a wound, roll a D6: on a {val}+, that wound is not lost.",
                     "effect": {"grantFnp": val},
                 })
-        elif atype in ("Datasheet", "Wargear", "Datasheet (Psychic)", "Psychic") and desc:
+        elif atype in ("Datasheet", "Wargear", "Datasheet (Psychic)", "Psychic", "Primarch") and desc:
             if low in seen or low in ("leader", "support", "deep strike", "scouts", "infiltrators", "lone operative", "deadly demise", "firing deck", "hover"):
                 continue
             seen.add(low)
@@ -4735,16 +4751,17 @@ def parse_unit_abilities(ds_ab_rows, abils_ref, display_faction="", keywords=Non
 
             parsed = parse_11th_combat_effect(aname, raw_desc, is_enhancement=False)
             if not parsed["effect"]:
-                if ref_count >= 8:
+                if atype != "Primarch" and ref_count >= 8:
                     continue
-                ref_count += 1
+                if atype != "Primarch":
+                    ref_count += 1
             ab_obj = {
                 "id": "ds-" + slugify(aname)[:32],
                 "name": aname,
                 "role": parsed["role"],
                 "phase": parsed["phase"],
-                "category": parsed["category"],
-                "defaultActive": parsed["defaultActive"],
+                "category": "optional" if (atype == "Primarch" and parsed["effect"]) else parsed["category"],
+                "defaultActive": False if atype == "Primarch" else parsed["defaultActive"],
                 "description": desc,
                 "effect": parsed["effect"],
             }
@@ -4752,7 +4769,9 @@ def parse_unit_abilities(ds_ab_rows, abils_ref, display_faction="", keywords=Non
                 ab_obj["summary"] = parsed["summary"]
             if parsed["requiresCharge"]:
                 ab_obj["requiresCharge"] = True
-            if parsed.get("optionalReason"):
+            if atype == "Primarch" and parsed["effect"]:
+                ab_obj["optionalReason"] = "Psychic Power" if "psychic level" in low else "Primarch / Pick"
+            elif parsed.get("optionalReason"):
                 ab_obj["optionalReason"] = parsed["optionalReason"]
             abilities.append(ab_obj)
 

@@ -6618,7 +6618,105 @@ test('79. v5.7.0 Either/Or Choice Stratagems (Mercy is Weakness), Brutalis Charg
   assert.ok(appSrc.includes('data-arena-strat-choice') && appSrc.includes('data-arena-ab-choice'), 'app.js must wire inline choice radio pills for both stratagems and unit abilities');
   assert.ok(appSrc.includes('exclusiveGroup') && appSrc.includes('resolveStratagemWithChoice'), 'app.js must enforce exclusiveGroup mutual exclusion and resolveStratagemWithChoice');
   assert.ok(cssSrc.includes('.choice-pill-bar') && cssSrc.includes('[data-cb="1"] .choice-pill-btn.active'), 'styles.css must style choice pills including Okabe-Ito Colorblind mode');
-  assert.ok(swSrc.includes('v570-'), 'sw.js CACHE_NAME must bump to v570');
+  assert.ok(swSrc.includes('v580-') || swSrc.includes('v570-'), 'sw.js CACHE_NAME must bump to v570+');
+});
+
+test('80. v5.8.0 Lion El\'Jonson (Scoped MW/Psychic FNP + Once-Per-Battle 3++ Inv Split), 80 Primarch Sub-Abilities & Named Multi-Stance Choices', () => {
+  const ALL_UNITS = [
+    ...(DATA.OFFICIAL_DATASHEETS || []),
+    ...(Array.isArray(ROSTER) ? ROSTER : (ROSTER.OFFICIAL_DATASHEETS || ROSTER.ROSTER_DATASHEETS || ROSTER.UNITS || []))
+  ];
+
+  // 1. Lion El'Jonson: The Emperor's Shield splits into Built-In (-1 Wound S>T) + Optional Once-Per-Battle (3++ Inv)
+  const lion = ALL_UNITS.find((u) => /lion el/i.test(u.name));
+  assert.ok(lion, 'Lion El\'Jonson must exist');
+  const lionAbs = ENGINE.getEnrichedUnitAbilities(lion);
+  const shieldPassive = lionAbs.find((a) => /emperor's shield.*-1 wound/i.test(a.name));
+  const shieldOnce = lionAbs.find((a) => /emperor's shield.*3\+\+ inv.*once per battle/i.test(a.name));
+  const watchers = lionAbs.find((a) => /no hiding from the watchers/i.test(a.name));
+  const martial = lionAbs.find((a) => /martial exemplar/i.test(a.name));
+  assert.ok(shieldPassive && shieldPassive.category === 'required' && shieldPassive.defaultActive === true,
+    'Lion El\'Jonson -1 Wound (S>T) must be Built-In Always-On');
+  assert.ok(shieldOnce && shieldOnce.category === 'optional' && shieldOnce.defaultActive === false && shieldOnce.effect.grantInv === 3,
+    'Lion El\'Jonson 3++ Inv must be Optional (Once per battle, OFF by default)');
+  assert.ok(watchers && watchers.category === 'optional' && watchers.defaultActive === false,
+    'Lion El\'Jonson Primarch ability No Hiding from the Watchers must be present & optional');
+  assert.equal(watchers.effect.grantFnp, undefined, 'No Hiding from the Watchers must NEVER set universal grantFnp');
+  assert.equal(watchers.effect.grantFnpMortal, 5, 'No Hiding from the Watchers must grant 5+ FNP vs Mortal Wounds');
+  assert.equal(watchers.effect.grantFnpPsychic, 5, 'No Hiding from the Watchers must grant 5+ FNP vs Psychic Attacks');
+  assert.ok(martial && martial.category === 'optional' && martial.effect.hitReroll === 'ones' && martial.effect.woundReroll === 'ones',
+    'Lion El\'Jonson Primarch ability Martial Exemplar (RR Hit 1s + Wound 1s) must be present & optional');
+
+  // Default Lion has 4++ Inv (NOT 3++!) and -1 Wound if S>T, with NO FNP
+  const defDefault = ENGINE.computeEffectiveDefender(lion, 'shooting', {});
+  assert.equal(defDefault.effInv, 4, 'Lion default Invuln must be 4+ when Once-Per-Battle 3++ is OFF');
+  assert.equal(defDefault.dutyEternalActive, true, 'Lion default defense must have -1 Wound if S>T active');
+  assert.equal(defDefault.fnp, null, 'Lion must have no universal FNP');
+
+  // Toggling 3++ Inv ON upgrades Inv 4+ -> 3+
+  const def3Inv = ENGINE.computeEffectiveDefender(lion, 'shooting', { activeAbilities: { [shieldOnce.id]: true } });
+  assert.equal(def3Inv.effInv, 3, 'Toggling Lion Once-Per-Battle 3++ Inv ON must upgrade Invuln to 3+');
+
+  // Scoped FNP Combat Execution: Regular Bolter gets ZERO FNP, Psychic gets 5+ FNP, Devastating Wounds & Mortal Wounds get 5+ FNP!
+  const intercessors = ALL_UNITS.find((u) => /intercessor squad/i.test(u.name));
+  const bolter = intercessors.weapons.find((w) => w.phase === 'shooting' && w.active);
+  const psyAttacker = {
+    ...intercessors, id: 'test-psyker-unit',
+    weapons: [{ ...bolter, id: 'test-psy-wep', name: 'Psychic Lance', count: 4, A: '2', S: 10, AP: -3, D: '3', active: true, abilities: [{ id: 'PSYCHIC' }] }]
+  };
+  const normalAttacker = {
+    ...intercessors, id: 'test-norm-unit',
+    weapons: [{ ...bolter, id: 'test-norm-wep', name: 'Regular Lance', count: 4, A: '2', S: 10, AP: -3, D: '3', active: true, abilities: [] }]
+  };
+  const simNormOff = ENGINE.simulateCombat({ attacker: normalAttacker, defender: lion, mode: 'shooting', trials: 3000, options: { defender: { activeAbilities: { [watchers.id]: false } } } });
+  const simNormOn = ENGINE.simulateCombat({ attacker: normalAttacker, defender: lion, mode: 'shooting', trials: 3000, options: { defender: { activeAbilities: { [watchers.id]: true } } } });
+  const simPsyOff = ENGINE.simulateCombat({ attacker: psyAttacker, defender: lion, mode: 'shooting', trials: 3000, options: { defender: { activeAbilities: { [watchers.id]: false } } } });
+  const simPsyOn = ENGINE.simulateCombat({ attacker: psyAttacker, defender: lion, mode: 'shooting', trials: 3000, options: { defender: { activeAbilities: { [watchers.id]: true } } } });
+  assert.ok(Math.abs(simNormOn.summary.meanDmg - simNormOff.summary.meanDmg) < 0.8,
+    `No Hiding from the Watchers must NOT reduce normal non-Psychic non-MW damage (OFF=${simNormOff.summary.meanDmg.toFixed(2)}, ON=${simNormOn.summary.meanDmg.toFixed(2)})`);
+  assert.ok(simPsyOn.summary.meanDmg < simPsyOff.summary.meanDmg * 0.78,
+    `No Hiding from the Watchers MUST reduce [PSYCHIC] damage by ~33% (OFF=${simPsyOff.summary.meanDmg.toFixed(2)}, ON=${simPsyOn.summary.meanDmg.toFixed(2)})`);
+
+  // Mortal wounds (Explosives/Grenades) must also respect Lion's 5+ MW FNP!
+  const mwZeroAtk = { ...intercessors, weapons: [] };
+  const simMwOff = ENGINE.simulateCombat({ attacker: mwZeroAtk, defender: lion, mode: 'shooting', trials: 4000, options: { attacker: { useGrenades: true }, defender: { activeAbilities: { [watchers.id]: false } } } });
+  const simMwOn = ENGINE.simulateCombat({ attacker: mwZeroAtk, defender: lion, mode: 'shooting', trials: 4000, options: { attacker: { useGrenades: true }, defender: { activeAbilities: { [watchers.id]: true } } } });
+  assert.ok(simMwOn.summary.meanDmg < simMwOff.summary.meanDmg * 0.78,
+    `No Hiding from the Watchers MUST reduce Mortal Wound damage by ~33% (OFF=${simMwOff.summary.meanDmg.toFixed(2)}, ON=${simMwOn.summary.meanDmg.toFixed(2)})`);
+
+  // 2. Named Multi-Stance Unit Abilities: Troupe Dance of Death (3 stances, never stacked!) & Wracks Experimental Enhancements (A=3 vs A=4+Hazardous)
+  const troupe = ALL_UNITS.find((u) => /^troupe$/i.test(u.name));
+  const dance = ENGINE.getEnrichedUnitAbilities(troupe).find((a) => /dance of death/i.test(a.name));
+  assert.ok(dance && Array.isArray(dance.choices) && dance.choices.length === 3,
+    `Troupe Dance of Death must expose all 3 stances (got ${dance && dance.choices ? dance.choices.length : 0})`);
+  const wracks = ALL_UNITS.find((u) => /^wracks$/i.test(u.name));
+  const expEnh = ENGINE.getEnrichedUnitAbilities(wracks).find((a) => /experimental enhancements/i.test(a.name));
+  assert.ok(expEnh && Array.isArray(expEnh.choices) && expEnh.choices.length === 2, 'Wracks Experimental Enhancements must expose 2 Pain choices (A=3 vs A=4 + Hazardous)');
+
+  // 3. Limited-use & Psychic-roll abilities must NEVER be auto-enabled as Always-On Built-In
+  const psyker = ALL_UNITS.find((u) => /^primaris psyker$/i.test(u.name));
+  const barrier = ENGINE.getEnrichedUnitAbilities(psyker).find((a) => /psychic barrier/i.test(a.name));
+  const malign = ENGINE.getEnrichedUnitAbilities(psyker).find((a) => /malign wardings/i.test(a.name));
+  assert.ok(barrier && barrier.category === 'optional' && barrier.defaultActive === false, 'Primaris Psyker Psychic Barrier must be optional');
+  assert.ok(malign && malign.effect.grantFnpPsychic === 4 && !malign.effect.grantFnp, 'Primaris Psyker Malign Wardings must grant 4+ FNP vs Psychic ONLY');
+  const earth = ALL_UNITS.find((u) => /^cthonian earthshakers$/i.test(u.name));
+  const geo = ENGINE.getEnrichedUnitAbilities(earth).find((a) => /geomantic hunters/i.test(a.name));
+  assert.ok(geo && geo.category === 'optional' && geo.defaultActive === false, 'Cthonian Earthshakers Geomantic Hunters (twice per battle) must be optional');
+
+  // 4. Primarch sub-abilities synced cleanly (Fulgrim, Belisarius Cawl, Chaplain Grimaldus, Azrael Watcher in the Dark)
+  const fulgrim = ALL_UNITS.find((u) => /^fulgrim$/i.test(u.name));
+  assert.ok(ENGINE.getEnrichedUnitAbilities(fulgrim).some((a) => /beguiling form/i.test(a.name)), 'Fulgrim must include Primarch ability Beguiling Form');
+  const cawl = ALL_UNITS.find((u) => /^belisarius cawl$/i.test(u.name));
+  assert.ok(ENGINE.getEnrichedUnitAbilities(cawl).some((a) => /invocation of machine vengeance/i.test(a.name) && a.effect.hitReroll === 'failed'),
+    'Belisarius Cawl must include Invocation of Machine Vengeance (RR Hits)');
+  const azrael = ALL_UNITS.find((u) => /^azrael$/i.test(u.name));
+  const azWatcher = ENGINE.getEnrichedUnitAbilities(azrael).find((a) => /watcher in the dark/i.test(a.name));
+  assert.ok(azWatcher && azWatcher.category === 'optional' && azWatcher.effect.grantFnpMortal === 4 && !azWatcher.effect.grantFnp,
+    'Azrael Watcher in the Dark must be optional 4+ FNP vs Mortal Wounds ONLY');
+
+  // 5. Cache parity v5.8.0
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  assert.ok(swSrc.includes('v580-'), 'sw.js CACHE_NAME must bump to v580');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

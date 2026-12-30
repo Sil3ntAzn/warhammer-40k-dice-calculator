@@ -236,6 +236,8 @@
     }
 
     // Attacks / Strength / AP / Damage / BS / WS modifiers
+    const mSetA = txt.match(/attacks\s+characteristic\s+of\s+(\d+)\b/i);
+    if (mSetA) effect.setAttacks = Number(mSetA[1]);
     const mAddA = txt.match(/(?:\+\s*(\d+)\s*A\b|improve\s+the\s+attacks\s+characteristic[^.]{0,60}\bby\s+(\d+)|add\s+(\d+)\s+to\s+the\s+attacks\s+characteristic)/i);
     if (mAddA) effect.attacksMod = Number(mAddA[1] || mAddA[2] || mAddA[3]);
     const mAddS = txt.match(/(?:\+\s*(\d+)\s*S\b|improve\s+the\s+strength\s+characteristic[^.]{0,50}\bby\s+(\d+)|add\s+(\d+)\s+to\s+the\s+strength)/i);
@@ -258,7 +260,7 @@
     }
 
     // Defensive effects (exact property names matched by applyDefEffect!)
-    const isDefTarget = /\b(?:attacks?\s+that\s+target|targeting)\s+(?:this|your)\s+(?:unit|model)\b/i.test(txt);
+    const isDefTarget = /\b(?:attacks?\s+(?:that\s+)?targets?|targeting)\s+(?:this|your)\s+(?:unit|model)\b/i.test(txt);
     if (isDefTarget && /(?:-1\s+to\s+wound|subtract\s+1\s+from\s+the\s+wound\s+roll)/i.test(txt)) {
       role = 'defender';
       if (/s\s+greater\s+than|strength\s+characteristic\s+is\s+greater\s+than/i.test(txt)) effect.defMinus1WoundIfSGreaterT = true;
@@ -285,15 +287,23 @@
       role = 'defender';
       effect.toughnessMod = Number(mAddT[1]);
     }
-    const mFnp = txt.match(/\bfeel\s+no\s+pain\s+([4-6])\+/i);
+    const mFnp = txt.match(/\bfeel\s+no\s+pain\s+([2-6])\+/i);
     if (mFnp) {
       role = 'defender';
-      effect.grantFnp = Number(mFnp[1]);
+      const fv = Number(mFnp[1]);
+      const hasMwScope = /\bagainst\b[^.]{0,60}\bmortal\s+wounds?\b|\bmortal\s+wounds?\b[^.]{0,40}\bfeel\s+no\s+pain\b/i.test(txt);
+      const hasPsyScope = /\bagainst\b[^.]{0,60}\bpsychic\s+attacks?\b|\bpsychic\s+attacks?\b[^.]{0,40}\bfeel\s+no\s+pain\b/i.test(txt);
+      if (hasMwScope || hasPsyScope) {
+        if (hasMwScope) effect.grantFnpMortal = fv;
+        if (hasPsyScope) effect.grantFnpPsychic = fv;
+      } else {
+        effect.grantFnp = fv;
+      }
     }
 
-    // Re-rolls (handles combined phrasing like "re-roll hit rolls of 1 and wound rolls of 1")
-    if (/re-roll\s+(?:the\s+)?hit\s+rolls?\s+of\s+1/i.test(txt)) effect.hitReroll = 'ones';
-    else if (/re-roll\s+(?:the\s+)?hit\s+rolls?/i.test(txt)) effect.hitReroll = 'failed';
+    // Re-rolls (handles combined phrasing like "re-roll hit rolls of 1 and wound rolls of 1" AND "re-roll a Hit roll of 1")
+    if (/re-roll\s+(?:the\s+|a\s+|an\s+)?hit\s+rolls?\s+of\s+1/i.test(txt)) effect.hitReroll = 'ones';
+    else if (/re-roll\s+(?:the\s+|a\s+|an\s+)?hit\s+rolls?/i.test(txt)) effect.hitReroll = 'failed';
     if (/re-roll[^.]{0,40}\bwound\s+rolls?\s+of\s+1/i.test(txt)) effect.woundReroll = 'ones';
     else if (/re-roll[^.]{0,40}\bwound\s+rolls?/i.test(txt)) effect.woundReroll = 'failed';
 
@@ -320,6 +330,7 @@
       if (ga.condition) s += `: ${ga.condition}`;
       parts.push(`[${s}]`);
     }
+    if (effect.setAttacks) parts.push(`A = ${effect.setAttacks}`);
     if (effect.attacksMod) parts.push(`+${effect.attacksMod} A`);
     if (effect.strengthMod) parts.push(`+${effect.strengthMod} S`);
     if (effect.apMod) parts.push(`${effect.apMod} AP`);
@@ -337,6 +348,12 @@
     if (effect.grantInv) parts.push(`${effect.grantInv}++ Inv`);
     if (effect.toughnessMod) parts.push(`+${effect.toughnessMod} T`);
     if (effect.grantFnp) parts.push(`FNP ${effect.grantFnp}+`);
+    if (effect.grantFnpMortal && effect.grantFnpPsychic && effect.grantFnpMortal === effect.grantFnpPsychic) {
+      parts.push(`FNP ${effect.grantFnpMortal}+ vs Psychic/MW`);
+    } else {
+      if (effect.grantFnpMortal) parts.push(`FNP ${effect.grantFnpMortal}+ vs MW`);
+      if (effect.grantFnpPsychic) parts.push(`FNP ${effect.grantFnpPsychic}+ vs Psychic`);
+    }
     if (effect.defMinus1WoundIfSGreaterT) parts.push('-1 Wound (S>T)');
     else if (effect.minusOneToWound) parts.push('-1 Wound (All)');
     if (effect.defHitPenalty) parts.push('-1 Hit');
@@ -449,10 +466,29 @@
         seenSig.clear();
       }
 
-      // Sentence-split choices after "select one of the following:" (e.g., Trajann Valoris Moment Shackle: "+3 A." / "3+ InSv.")
+      // Sentence-split & Named-Stance choices after "select one of the following:"
+      // Handles Trajann Valoris Moment Shackle ("+3 A." / "3+ InSv."),
+      // Troupe Dance of Death ("Hero's Prowess: ... Villain's Doom: ... Trickster's Grace: ..."),
+      // and Wracks Experimental Enhancements ("...Attacks characteristic of 3.Melee weapons...of 4 and [HAZARDOUS].")
       const afterColon = text.includes(':') ? text.slice(text.indexOf(':') + 1).trim() : '';
       if (afterColon) {
-        const sentences = afterColon.split(/\.\s+(?=[A-Z0-9+])|;\s*/).map((s) => s.trim()).filter((s) => s.length >= 4);
+        // Pattern 4A: Named stances ("Title: rule text.Title 2: rule text.")
+        const namedChunks = afterColon.split(/(?<=\.)\s*(?=[A-Z][A-Za-z'\- ]{2,28}:)/).map((s) => s.trim()).filter(Boolean);
+        if (namedChunks.length >= 2 && namedChunks.every((c) => /^[A-Z][A-Za-z'\- ]{2,28}:/.test(c))) {
+          for (const ch of namedChunks) {
+            const ci = ch.indexOf(':');
+            const stanceTitle = ch.slice(0, ci).trim();
+            const stanceBody = ch.slice(ci + 1).trim();
+            const parsed = parseCombatEffectFragment(stanceBody, basePhase);
+            if (parsed) addChoice(parsed, `${stanceTitle}: ${parsed.summary}`);
+          }
+          if (out.length >= 2) return out;
+          out.length = 0;
+          seenSig.clear();
+        }
+
+        // Pattern 4B: Sentence-split choices (tolerates missing space after period like "3.Melee")
+        const sentences = afterColon.split(/\.\s*(?=[A-Z0-9+])|;\s*/).map((s) => s.trim()).filter((s) => s.length >= 4);
         if (sentences.length >= 2) {
           for (const sen of sentences) {
             const parsed = parseCombatEffectFragment(sen, basePhase);
@@ -606,7 +642,7 @@
       }
     }
 
-    // C) Either/Or Choice Datasheet Abilities (Embodied Prophecy, Moment Shackle, Harbinger of Death, Master of Magicks, etc.)
+    // C) Either/Or Choice Datasheet Abilities (Embodied Prophecy, Moment Shackle, Dance of Death, Experimental Enhancements, etc.)
     const isAlreadySplitVariant = /\(\[(?:LETHAL|SUSTAINED|IGNORES)|\(\+\d\s*[ATSD]|\(Melee:|\(Ranged:/.test(String(out.name || ''));
     if (!isAlreadySplitVariant && (!Array.isArray(out.choices) || !out.choices.length)) {
       const choices = extractChoicesFromProse(desc, out.phase || 'both');
@@ -627,13 +663,155 @@
       }
     }
 
+    // D) Scoped Feel No Pain (against Mortal Wounds and/or Psychic Attacks — Lion El'Jonson, Watchers in the Dark, Broadside, Norn Emissary, Flesh Hounds, Librarians, etc.)
+    const mScopedFnp = desc.match(/\bfeel\s+no\s+pain\s+([2-6])\+/i);
+    if (mScopedFnp && !Array.isArray(out.choices)) {
+      const hasMwScope = /\bagainst\b[^.]{0,65}\bmortal\s+wounds?\b|\bmortal\s+wounds?\b[^.]{0,40}\bfeel\s+no\s+pain\b/i.test(desc);
+      const hasPsyScope = /\bagainst\b[^.]{0,65}\bpsychic\s+attacks?\b|\bpsychic\s+attacks?\b[^.]{0,40}\bfeel\s+no\s+pain\b/i.test(desc);
+      if (hasMwScope || hasPsyScope) {
+        const fv = Number(mScopedFnp[1]);
+        const nextEff = { ...(out.effect || {}) };
+        // NEVER leave a scoped FNP as universal grantFnp (blocks normal bolters/melee falsely!)
+        delete nextEff.grantFnp;
+        if (hasMwScope) nextEff.grantFnpMortal = fv;
+        if (hasPsyScope) nextEff.grantFnpPsychic = fv;
+        const scopeLabel = (hasMwScope && hasPsyScope)
+          ? `FNP ${fv}+ vs Psychic/MW`
+          : (hasMwScope ? `FNP ${fv}+ vs MW` : `FNP ${fv}+ vs Psychic`);
+        const isOptFnp = /once\s+per\s+battle|summon|select\s+up\s+to|primarch|aura|\(aura\)|within\s+\d+"/i.test(desc + ' ' + String(out.name || ''));
+        const optReason = /once\s+per\s+battle|summon/i.test(desc + ' ' + String(out.name || ''))
+          ? 'Once per battle'
+          : (/aura|\(aura\)|within\s+\d+"/i.test(desc + ' ' + String(out.name || '')) ? 'Primarch / Aura' : (out.optionalReason || ''));
+        out = {
+          ...out,
+          role: 'defender',
+          phase: (hasPsyScope && !hasMwScope) ? 'both' : 'both',
+          category: isOptFnp ? 'optional' : 'required',
+          defaultActive: !isOptFnp,
+          optionalReason: isOptFnp ? (optReason || 'Optional') : undefined,
+          summary: scopeLabel,
+          effect: nextEff
+        };
+      }
+    }
+
+    // D2) Primarch / Machine Vengeance aura hit re-roll recovery (e.g. Belisarius Cawl Invocation of Machine Vengeance)
+    if ((!out.effect || !Object.keys(out.effect).length) && /machine\s+vengeance\s+target[^.]{0,60}re-roll\s+the\s+hit\s+roll/i.test(desc)) {
+      out = {
+        ...out,
+        role: 'attacker',
+        phase: 'both',
+        category: 'optional',
+        defaultActive: false,
+        optionalReason: 'Primarch / Pick',
+        summary: 'RR Hits (vs Vengeance Target)',
+        effect: { hitReroll: 'failed' }
+      };
+    }
+
+    // E) Once/Twice-Per-Battle & Psychic-Roll Guard: never auto-enable optional activations as Always-On Built-In!
+    // (Fixes Cthonian Earthshakers Geomantic Hunters, Primaris/Rogue Psyker Psychic Barrier, Foul Blightspawn Blinding Spray)
+    if ((out.category === 'required' || out.defaultActive === true) && !out._compoundPassivePart) {
+      const fullTxt = `${out.name || ''} ${desc}`;
+      const isLimitedActivation = /\b(?:once\s+per\s+battle|twice\s+per\s+battle|can\s+only\s+be\s+selected\s+for\s+this\s+ability\s+once\s+per\s+battle|roll\s+one\s+d6:\s*on\s+a\s+1)\b/i.test(fullTxt);
+      if (isLimitedActivation) {
+        out = {
+          ...out,
+          category: 'optional',
+          defaultActive: false,
+          optionalReason: /roll\s+one\s+d6:\s*on\s+a\s+1/i.test(desc) ? 'Psychic Roll (2+)' : 'Once per battle'
+        };
+      }
+    }
+
     try { Object.defineProperty(out, '_enrichedV570', { value: true, enumerable: false, configurable: true }); } catch { /* ignore */ }
     return out;
   }
 
   function getEnrichedUnitAbilities(unit) {
     if (!unit || !Array.isArray(unit.abilities)) return [];
-    const enriched = unit.abilities.map((ab) => enrichUnitAbility(ab));
+
+    // Pre-pass: count split-variant names so single orphan split variants (e.g. Bladeguard Veteran Squad)
+    // can safely expand into full Pick-1 choices, while true multi-variant siblings get exclusiveGroup.
+    const rawBaseCounts = new Map();
+    for (const ab of unit.abilities) {
+      if (!ab || !ab.name || ab.isArmyRule) continue;
+      const base = String(ab.name).split(/\s*\(/)[0].trim().toLowerCase();
+      if (base.length >= 4) rawBaseCounts.set(base, (rawBaseCounts.get(base) || 0) + 1);
+    }
+
+    const enriched = [];
+    for (const rawAb of unit.abilities) {
+      if (!rawAb) continue;
+      const desc = String(rawAb.description || '');
+
+      // F) Compound Always-On + "(Once per battle...)" splitter (e.g. Lion El'Jonson: The Emperor's Shield!)
+      // Passive clause BEFORE "(Once per battle" stays Built-In Required (ON); Once-per-battle clause AFTER becomes Optional (OFF)!
+      const opbMatch = desc.match(/\(?\s*once\s+per\s+battle[^)]*\)?/i);
+      if (opbMatch && opbMatch.index > 25 && !rawAb.isArmyRule) {
+        const beforeTxt = desc.slice(0, opbMatch.index).trim();
+        const afterTxt = desc.slice(opbMatch.index).trim();
+        const pBefore = parseCombatEffectFragment(beforeTxt, rawAb.phase || 'both');
+        const pAfter = parseCombatEffectFragment(afterTxt, rawAb.phase || 'both');
+        if (pBefore && pAfter && JSON.stringify(pBefore.effect) !== JSON.stringify(pAfter.effect)) {
+          enriched.push(enrichUnitAbility({
+            ...rawAb,
+            id: `${rawAb.id}-passive`,
+            name: `${rawAb.name} (${pBefore.summary})`,
+            role: pBefore.role,
+            phase: pBefore.phase,
+            category: 'required',
+            defaultActive: true,
+            optionalReason: undefined,
+            summary: pBefore.summary,
+            description: beforeTxt,
+            effect: pBefore.effect,
+            _compoundPassivePart: true
+          }));
+          enriched.push(enrichUnitAbility({
+            ...rawAb,
+            id: `${rawAb.id}-once`,
+            name: `${rawAb.name} — ${pAfter.summary} (Once per battle)`,
+            role: pAfter.role,
+            phase: pAfter.phase,
+            category: 'optional',
+            defaultActive: false,
+            optionalReason: 'Once per battle',
+            summary: pAfter.summary,
+            description: afterTxt,
+            effect: pAfter.effect
+          }));
+          continue;
+        }
+      }
+
+      // Single-variant split remnant recovery (e.g. Bladeguard "(Melee: +1 Hit)" missing its "-1 Hit Def" Or: option)
+      const baseKey = String(rawAb.name || '').split(/\s*\(/)[0].trim().toLowerCase();
+      if ((rawBaseCounts.get(baseKey) || 0) === 1 && /\((?:Melee|Ranged):/i.test(String(rawAb.name || '')) && /\bor:/i.test(desc)) {
+        const choices = extractChoicesFromProse(desc, rawAb.phase || 'both');
+        if (choices.length >= 2) {
+          const cleanName = String(rawAb.name).replace(/\s*\((?:Melee|Ranged):[^)]*\)\s*$/i, '').trim();
+          const roles = new Set(choices.map((c) => c.role));
+          const phases = new Set(choices.map((c) => c.phase));
+          enriched.push({
+            ...rawAb,
+            name: cleanName,
+            category: 'optional',
+            defaultActive: false,
+            optionalReason: 'Choose 1',
+            role: roles.size === 1 ? [...roles][0] : 'both',
+            phase: phases.size === 1 ? [...phases][0] : 'both',
+            choices,
+            summary: choices.map((c) => c.summary).slice(0, 2).join(' or '),
+            effect: choices[0].effect
+          });
+          continue;
+        }
+      }
+
+      enriched.push(enrichUnitAbility(rawAb));
+    }
+
     const groupCounts = new Map();
     for (const ab of enriched) {
       if (!ab || !ab.name || ab.isArmyRule) continue;
@@ -770,6 +948,8 @@
     let modSaveImprove = 0;
     let modInv = null;
     let modFnp = null;
+    let modFnpMortal = null;
+    let modFnpPsychic = null;
     let modStealth = false;
     let modCover = false;
     let modAoC = false;
@@ -809,6 +989,14 @@
       if (e.grantFnp) {
         const fv = Number(e.grantFnp);
         modFnp = modFnp ? Math.min(modFnp, fv) : fv;
+      }
+      if (e.grantFnpMortal) {
+        const fv = Number(e.grantFnpMortal);
+        modFnpMortal = modFnpMortal ? Math.min(modFnpMortal, fv) : fv;
+      }
+      if (e.grantFnpPsychic) {
+        const fv = Number(e.grantFnpPsychic);
+        modFnpPsychic = modFnpPsychic ? Math.min(modFnpPsychic, fv) : fv;
       }
       if (e.grantStealth) modStealth = true;
       if (e.grantCover) modCover = true;
@@ -886,6 +1074,10 @@
 
     const baseFnp = o.fnp ? Number(o.fnp) : (activeStats.Fnp ? Number(activeStats.Fnp) : null);
     const fnp = modFnp ? (baseFnp ? Math.min(baseFnp, modFnp) : modFnp) : baseFnp;
+    const fnpMortal = modFnpMortal ? (fnp ? Math.min(fnp, modFnpMortal) : modFnpMortal) : fnp;
+    const fnpPsychic = modFnpPsychic ? (fnp ? Math.min(fnp, modFnpPsychic) : modFnpPsychic) : fnp;
+    const fnpMortalOnly = (modFnpMortal && (!fnp || modFnpMortal < fnp)) ? modFnpMortal : null;
+    const fnpPsychicOnly = (modFnpPsychic && (!fnp || modFnpPsychic < fnp)) ? modFnpPsychic : null;
     const stealth = Boolean(o.stealth) || modStealth;
     const inCover = Boolean(o.inCover) || modCover;
     const armorOfContempt = Boolean(o.armorOfContempt) || modAoC;
@@ -957,6 +1149,10 @@
       leaderW,
       leaderTotalHp,
       fnp,
+      fnpMortal,
+      fnpPsychic,
+      fnpMortalOnly,
+      fnpPsychicOnly,
       stealth,
       inCover,
       armorOfContempt,
@@ -1149,7 +1345,9 @@
       if (!hasBody && Array.isArray(state.attachedPools)) {
         targetPool = state.attachedPools.find((p) => p.survivingModels > 0) || null;
       }
-      const fnpVal = targetPool ? (targetPool.fnp || effDef.fnp) : effDef.fnp;
+      const poolFnp = targetPool ? targetPool.fnp : null;
+      const defMwFnp = effDef.fnpMortal || effDef.fnp || null;
+      const fnpVal = (poolFnp && defMwFnp) ? Math.min(poolFnp, defMwFnp) : (poolFnp || defMwFnp);
       if (fnpVal) {
         const fRoll = rollD(6, rng);
         const ignored = fRoll >= fnpVal;
@@ -1310,6 +1508,7 @@
     let abilityStrengthMod = 0;
     let abilityApMod = 0;
     let abilityAttacksMod = 0;
+    let abilitySetAttacks = null;
     let abilityDamageMod = 0;
     let abilityBsImprove = 0;
     let abilityWsImprove = 0;
@@ -1351,6 +1550,7 @@
       if (e.apMod) abilityApMod += Number(e.apMod);
       if (e.attacksMod) abilityAttacksMod += Number(e.attacksMod);
       if (e.addA) abilityAttacksMod += Number(e.addA);
+      if (e.setAttacks) abilitySetAttacks = Math.max(abilitySetAttacks || 0, Number(e.setAttacks));
       if (e.damageMod) abilityDamageMod += Number(e.damageMod);
       if (e.addD) abilityDamageMod += Number(e.addD);
       if (e.bsImprove && phase === 'shooting') abilityBsImprove += Number(e.bsImprove);
@@ -1496,6 +1696,7 @@
     const hasAny = (id) => abilityStatus.find((a) => a.id === id);
 
     const isTorrent = Boolean(hasAny('TORRENT'));
+    const isPsychic = Boolean(hasAny('PSYCHIC'));
     const isExtraAttacks = Boolean(hasAny('EXTRA ATTACKS'));
     const isTwinLinked = Boolean(hasActive('TWIN-LINKED'));
     const isHazardous = Boolean(hasAny('HAZARDOUS'));
@@ -1503,10 +1704,15 @@
     const hasIgnoresCoverEffective = Boolean(hasActive('IGNORES COVER'));
 
     // --- 1. EFFECTIVE ATTACKS PER WEAPON ---
-    const baseA = parseDiceExpr(weapon.A);
+    const baseARaw = (!isExtraAttacks && abilitySetAttacks) ? String(abilitySetAttacks) : weapon.A;
+    const baseA = parseDiceExpr(baseARaw);
     let bonusFlatA = 0;
     let bonusDiceExprs = [];
     const aReasons = [];
+
+    if (!isExtraAttacks && abilitySetAttacks) {
+      aReasons.push(`Set A = ${abilitySetAttacks}`);
+    }
 
     if (!isExtraAttacks && abilityAttacksMod !== 0) {
       bonusFlatA += abilityAttacksMod;
@@ -1540,8 +1746,8 @@
     );
     const weaponCount = outOfRange ? 0 : Math.max(0, Number(weapon.count) || 0);
     const effectiveADisplay = bonusDiceExprs.length > 0
-      ? `${formatDiceExprWithFlatAdd(weapon.A, bonusFlatA)}+${bonusDiceExprs.map((d) => d.raw).join('+')}`
-      : formatDiceExprWithFlatAdd(weapon.A, bonusFlatA);
+      ? `${formatDiceExprWithFlatAdd(baseARaw, bonusFlatA)}+${bonusDiceExprs.map((d) => d.raw).join('+')}`
+      : formatDiceExprWithFlatAdd(baseARaw, bonusFlatA);
 
     // --- 2. EFFECTIVE SKILL (BS/WS), BENEFIT OF COVER (11th Ed: BS -1 or Errata Override), & HIT ROLL ---
     const coreRules = getActiveCoreRuleOverrides(opts && opts.ruleOverrides);
@@ -1720,8 +1926,16 @@
     }
 
     const avgDmgBeforeFnp = expectedSingleDamageBeforeFnp();
-    const fnpPassProb = effDef.fnp ? (7 - effDef.fnp) / 6 : 0;
+    // Official 11th Ed Scoped Feel No Pain:
+    //  - Normal wounds: universal FNP, plus Psychic FNP if weapon has [PSYCHIC]
+    //  - Devastating Wounds: universal FNP, Mortal Wound FNP, plus Psychic FNP if weapon has [PSYCHIC]
+    const effFnpNormal = isPsychic ? (effDef.fnpPsychic || effDef.fnp || null) : (effDef.fnp || null);
+    const effFnpDevList = [effDef.fnp, effDef.fnpMortal, isPsychic ? effDef.fnpPsychic : null].filter(Boolean);
+    const effFnpDev = effFnpDevList.length ? Math.min(...effFnpDevList) : null;
+    const fnpPassProb = effFnpNormal ? (7 - effFnpNormal) / 6 : 0;
+    const devFnpPassProb = effFnpDev ? (7 - effFnpDev) / 6 : 0;
     const avgDmgAfterFnp = avgDmgBeforeFnp * (1 - fnpPassProb);
+    const avgDevDmgAfterFnp = avgDmgBeforeFnp * (1 - devFnpPassProb);
 
     // --- 6. BUILD EXACT D6 DIE-FACE MAPS (1..6) FOR VISUAL PROBABILITY STRIPS ---
     // Wound faces first (needed to decide Optional Lethal Hits Auto-Optimal!)
@@ -1753,10 +1967,11 @@
       }
     }
 
-    // FNP faces (1..6)
+    // FNP faces (1..6) — reflects scoped Psychic / Mortal Wound FNP when applicable
+    const displayFnpVal = effFnpNormal || (hasDevastating ? effFnpDev : null);
     const fnpFaces = {};
     for (let f = 1; f <= 6; f++) {
-      if (effDef.fnp && f >= effDef.fnp) {
+      if (displayFnpVal && f >= displayFnpVal) {
         fnpFaces[f] = { result: 'saved', label: 'Ignored' };
       } else {
         fnpFaces[f] = { result: 'fail', label: 'Wound Lost' };
@@ -1865,7 +2080,7 @@
 
     const expUnsavedNormal = expNormalWoundsTotal * pSaveFail;
     const expTotalUnsaved = expUnsavedNormal + expDevWounds;
-    const expRawDamage = expTotalUnsaved * avgDmgAfterFnp;
+    const expRawDamage = expUnsavedNormal * avgDmgAfterFnp + expDevWounds * avgDevDmgAfterFnp;
 
     // 11th Ed Hazardous: fails on unmodified 1–2 (or 1 only if Errata Override set)
     const hazardousFailMax = Number(coreRules.hazardousFailMax) === 1 ? 1 : 2;
@@ -1880,7 +2095,11 @@
       activeAtkAbilities,
       // Effective characteristics
       baseA: weapon.A,
+      effectiveBaseA: baseARaw,
       effectiveA: effectiveADisplay,
+      isPsychic,
+      effFnpNormal,
+      effFnpDev,
       aReasons,
       bonusFlatA,
       bonusDiceExprs,
@@ -1981,7 +2200,7 @@
     return false;
   }
 
-  function applyDamageToSquad(dmgPool, state, effDef, rng, recordDice, isPrecision, devSpillover) {
+  function applyDamageToSquad(dmgPool, state, effDef, rng, recordDice, isPrecision, devSpillover, isPsychic) {
     // Applies an array of damage instances (each { amount, isDevastating })
     // enforcing 11th Ed no-spillover, Devastating Wounds 1-model cap (or optional Day-0 Errata spillover),
     // Feel No Pain, AND separate Bodyguard / Primary Leader / Support Character wound pools!
@@ -2047,7 +2266,11 @@
       const activeCharPool = (hitLeader && Array.isArray(state.attachedPools))
         ? (state.attachedPools.find((p) => p.survivingModels > 0) || null)
         : null;
-      const fnpVal = activeCharPool ? (activeCharPool.fnp || effDef.fnp) : effDef.fnp;
+      const poolFnp = activeCharPool ? activeCharPool.fnp : null;
+      const baseScopeFnp = hit.isDevastating
+        ? ([effDef.fnp, effDef.fnpMortal, isPsychic ? effDef.fnpPsychic : null].filter(Boolean).sort((a, b) => a - b)[0] || null)
+        : (isPsychic ? (effDef.fnpPsychic || effDef.fnp || null) : (effDef.fnp || null));
+      const fnpVal = (poolFnp && baseScopeFnp) ? Math.min(poolFnp, baseScopeFnp) : (poolFnp || baseScopeFnp);
       let finalDmg = hit.amount;
 
       if (fnpVal) {
@@ -2112,7 +2335,7 @@
   function resolveWeaponInstance(eff, state, rng, recordDice, cpState) {
     const w = eff.weapon;
     const effDef = eff.effDef;
-    const baseA = parseDiceExpr(w.A);
+    const baseA = parseDiceExpr(eff.effectiveBaseA || w.A);
     const baseD = parseDiceExpr(w.D);
 
     let attacks = 0;
@@ -2279,7 +2502,7 @@
     for (let i = 0; i < unsavedNormal; i++) rollOneDmg(false);
     for (let i = 0; i < devWounds; i++) rollOneDmg(true);
 
-    const applied = applyDamageToSquad(dmgPool, state, effDef, rng, recordDice, eff.isPrecision, Boolean(eff.devWoundsSpillover));
+    const applied = applyDamageToSquad(dmgPool, state, effDef, rng, recordDice, eff.isPrecision, Boolean(eff.devWoundsSpillover), Boolean(eff.isPsychic));
 
     // 11th Edition Hazardous roll: 1D6 per Hazardous weapon, fails on 1–2 (or 1 if Errata Override)
     let hazardFails = 0;
@@ -3575,8 +3798,14 @@
 
     // FNP step
     if (d.fnpLog.length > 0) {
+      const fnpStepVal = eff.effFnpNormal || eff.effFnpDev || eff.effDef.fnp;
+      const fnpTag = (!eff.effDef.fnp && eff.isPsychic && eff.effDef.fnpPsychic)
+        ? `FNP ${fnpStepVal}+ (PSYCHIC)`
+        : (!eff.effDef.fnp && eff.effDef.fnpMortal)
+          ? `FNP ${fnpStepVal}+ (MW)`
+          : `FNP ${fnpStepVal}+`;
       steps.push({
-        label: `FNP ${eff.effDef.fnp}+`,
+        label: fnpTag,
         kind: 'fnp',
         dice: d.fnpLog.slice(0, 24).map((f) => ({
           face: f.face,
