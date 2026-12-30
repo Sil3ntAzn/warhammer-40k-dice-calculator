@@ -8025,4 +8025,161 @@ test('101. v5.9.18 Standalone & D3 Model Revival, On-Death Battle-Shock/Choice G
   assert.ok(mSw101 && Number(mSw101[1]) >= 5918, 'sw.js CACHE_NAME must bump to v5918+');
 });
 
+test('102. v5.10.0 Duel Choice/Indirect Forwarding, 43 Stratagems + 13 Enhancements (incl. -1D & 18" Lone Op) & Fast-Roller 11th Ed Modifiers', () => {
+  const catalog102 = [...(DATA.OFFICIAL_DATASHEETS || []), ...(ROSTER.ROSTER_DATASHEETS || [])];
+  const findU = (fac, nm) => catalog102.find((u) => u.faction === fac && u.name === nm);
+  const findStrat = (detName, sName) => {
+    const d = (CODEX.DETACHMENTS || []).find((x) => x.name === detName);
+    return d && (d.stratagems || []).find((s) => s.name === sName);
+  };
+  const findEnh = (detName, eName) => (ENH_ROSTER.ROSTER_ENHANCEMENTS || []).find((e) => e.detachment === detName && e.name === eName);
+  const FR = require('../ui/fast-roller.js');
+
+  const intercessors = findU('Space Marines', 'Intercessor Squad');
+  const custodes = findU('Adeptus Custodes', 'Custodian Guard');
+  assert.ok(intercessors && custodes, 'Intercessor Squad & Custodian Guard must exist');
+
+  // 1. Defensive Choice Stratagem & Detachment Rule resolution in computeEffectiveDefender + Duel forwarding
+  const defChoiceStrat = {
+    id: 'test-def-choice', name: 'Adaptive Ward',
+    combatChoices: [
+      { id: 'inv3', label: '3++ Invuln', role: 'defender', phase: 'both', effect: { grantInv: 3 } },
+      { id: 'fnp5', label: '5+++ FNP', role: 'defender', phase: 'both', effect: { grantFnp: 5 } }
+    ]
+  };
+  const effInv3 = ENGINE.computeEffectiveDefender(intercessors, 'shooting', { stratagems: [defChoiceStrat], stratagemChoices: { 'test-def-choice': 'inv3' } });
+  const effFnp5 = ENGINE.computeEffectiveDefender(intercessors, 'shooting', { stratagems: [defChoiceStrat], stratagemChoices: { 'test-def-choice': 'fnp5' } });
+  assert.strictEqual(effInv3.effInv, 3, 'computeEffectiveDefender must resolve selected defensive Stratagem choice (3++ Inv)');
+  assert.strictEqual(effFnp5.fnp, 5, 'computeEffectiveDefender must resolve selected defensive Stratagem choice (5+++ FNP)');
+
+  // Unit B offensive choice Stratagem & Indirect Fire must forward inside computeEffectiveWeapon AND rollLiveTimeline Duels!
+  const offChoiceStrat = {
+    id: 'test-off-choice', name: 'Mercy Test',
+    combatChoices: [
+      { id: 'sus2', label: 'Sustained Hits 2', role: 'attacker', phase: 'both', effect: { grantAbilities: [{ id: 'SUSTAINED HITS', value: 2 }] } },
+      { id: 'leth', label: 'Lethal Hits', role: 'attacker', phase: 'both', effect: { grantAbilities: [{ id: 'LETHAL HITS' }] } }
+    ]
+  };
+  const boltRifleChoice = (intercessors.weapons || []).find((w) => w.phase === 'shooting');
+  const effSus2 = ENGINE.computeEffectiveWeapon(boltRifleChoice, intercessors, intercessors, 'shooting', 5, {
+    attacker: { stratagems: [offChoiceStrat], stratagemChoices: { 'test-off-choice': 'sus2' } }
+  });
+  const effLeth = ENGINE.computeEffectiveWeapon(boltRifleChoice, intercessors, intercessors, 'shooting', 5, {
+    attacker: { stratagems: [offChoiceStrat], stratagemChoices: { 'test-off-choice': 'leth' } }
+  });
+  assert.strictEqual(effSus2.sustainedExpr && effSus2.sustainedExpr.raw, '2', 'computeEffectiveWeapon must resolve selected choice Stratagem (Sustained Hits 2)');
+  assert.strictEqual(effLeth.hasLethalAbility, true, 'computeEffectiveWeapon must resolve selected choice Stratagem (Lethal Hits)');
+
+  const indirectUnit = catalog102.find((u) => (u.weapons || []).some((w) => w.active && (w.abilities || []).some((a) => a.id === 'INDIRECT FIRE')));
+  assert.ok(indirectUnit, 'At least one active [INDIRECT FIRE] datasheet must exist');
+  const tlDuelChoice = ENGINE.rollLiveTimeline({
+    attacker: intercessors, defender: indirectUnit, mode: 'shoot-duel', seed: 102,
+    options: {
+      firstSide: 'B',
+      attacker: { models: 5, stratagems: [defChoiceStrat], stratagemChoices: { 'test-def-choice': 'inv3' } },
+      defender: { models: 1, stratagems: [offChoiceStrat], stratagemChoices: { 'test-off-choice': 'sus2' }, indirectFire: true, indirectSpotted: false }
+    }
+  });
+  const evsBShoot = tlDuelChoice.events.filter((e) => e.side === 'B' && e.phase === 'shooting');
+  assert.ok(evsBShoot.length >= 1, 'Expected Unit B shooting events in shoot-duel');
+  assert.ok(evsBShoot.some((e) => e.modifiers.some((m) => /COVER|INDIRECT/i.test(m))), 'Unit B Indirect Fire must forward into Shoot Duel events');
+  assert.ok(evsBShoot.some((e) => e.steps.some((st) => st.kind === 'hit' && st.dice.some((d) => d.badges.includes('+SUST 2')))), 'Unit B offensive stratagem choice (Sustained Hits 2) must trigger +SUST 2 crit badges in Shoot Duel');
+
+  // 2. All 10 -1 Damage Stratagems must be wired & actually reduce incoming damage!
+  const minus1Strats = [
+    ['Virulent Vectorium', 'DISGUSTINGLY RESILIENT'],
+    ['Berzerker Warband', 'FRENZIED RESILIENCE'],
+    ['Spirit Conclave', 'WRAITHBONE ARMOUR'],
+    ['Hammer of the Emperor', 'ABLATIVE PLATING'],
+    ['Lords of Dread', 'RUNES OF DISDAIN'],
+    ['Warpstrike Champions', 'ARMOUR OF CORRUPTION'],
+    ['Realspace Raiders', 'INSENSIBLE TO PAIN'],
+    ['Obeisance Phalanx', 'NANOASSEMBLY PROTOCOLS'],
+    ["Mont'ka", 'COUNTERFIRE DEFENCE SYSTEMS'],
+    ['Rubricae Phalanx', 'IMPLACABLE GUARDIANS']
+  ];
+  for (const [det, sn] of minus1Strats) {
+    const st = findStrat(det, sn);
+    assert.ok(st && st.combatEffect && st.combatEffect.defDamageMod === 'minus1', `${det} :: ${sn} must have defDamageMod="minus1"`);
+  }
+  const drStrat = findStrat('Virulent Vectorium', 'DISGUSTINGLY RESILIENT');
+  const effDr = ENGINE.computeEffectiveDefender(intercessors, 'shooting', { stratagems: [drStrat] });
+  assert.strictEqual(effDr.damageMod, 'minus1', 'Disgustingly Resilient must activate -1 Damage on defender');
+
+  // 3. All 8 18" Untargetable Stratagems + Lone Op Enhancements must block shooting beyond range!
+  const lo18Strats = [
+    ['Skitarii Hunter Cohort', 'SHROUD PROTOCOLS'],
+    ['Seer Council', 'PSYCHIC SHIELD'],
+    ['Kabalite Cartel', 'DEADLY DECEIVERS'],
+    ['Veiled Blade Elimination Force', 'ORBITAL OVERSIGHT'],
+    ['Canoptek Court', 'COUNTERTEMPORAL SHIFT'],
+    ['Kroot Hunting Pack', 'HIDDEN HUNTERS'],
+    ['Changehost of Deceit', 'FRACTAL DISJUNCTION'],
+    ['Vanguard Onslaught', 'UNSEEN LURKERS']
+  ];
+  for (const [det, sn] of lo18Strats) {
+    const st = findStrat(det, sn);
+    assert.ok(st && st.combatEffect && st.combatEffect.loneOperativeRange === 18, `${det} :: ${sn} must set loneOperativeRange=18`);
+  }
+  const unseen = findStrat('Vanguard Onslaught', 'UNSEEN LURKERS');
+  const boltRifle = (intercessors.weapons || []).find((w) => w.phase === 'shooting');
+  const effBlocked24 = ENGINE.computeEffectiveWeapon(boltRifle, intercessors, custodes, 'shooting', 5, { combatDistance: 24, defender: { stratagems: [unseen] } });
+  const effAllowed12 = ENGINE.computeEffectiveWeapon(boltRifle, intercessors, custodes, 'shooting', 5, { combatDistance: 12, defender: { stratagems: [unseen] } });
+  assert.strictEqual(effBlocked24.blockedByLoneOp, true, 'Unseen Lurkers (18") must block ranged shooting at 24"');
+  assert.strictEqual(effAllowed12.blockedByLoneOp, false, 'Unseen Lurkers (18") must allow ranged shooting at 12"');
+
+  // 4. Key newly wired offensive Stratagems & iconic Enhancements
+  const rb = findStrat('Bringers of Flame', 'RIGHTEOUS BLOWS');
+  assert.ok(rb && rb.combatEffect.grantAbilities.some((a) => a.id === 'LETHAL HITS'), 'Righteous Blows must grant [LETHAL HITS]');
+  const fi = findStrat('Fires of Purgation', 'FOCUSED IMMOLATION');
+  assert.ok(fi && fi.combatEffect.grantAbilities.some((a) => a.id === 'DEVASTATING WOUNDS') && fi.combatEffect.grantAbilities.some((a) => a.id === 'SUSTAINED HITS'), 'Focused Immolation must grant Dev Wounds + Sustained 1');
+  const td = findStrat('Lords of Dread', 'TITANIC DUEL');
+  assert.ok(td && td.combatEffect.hitReroll === 'ones' && Array.isArray(td.combatEffect.condEffects) && td.combatEffect.condEffects[0].hitReroll === 'failed', 'Lords of Dread Titanic Duel must grant RR1 vs M/V + Full RR vs TITANIC');
+  const uf = findStrat('Starshatter Arsenal', 'UNYIELDING FORMS');
+  assert.strictEqual(uf && uf.combatEffect.woundModIfSGtT, -1, 'Unyielding Forms must grant -1 Wound if S>T');
+  const av = findStrat('Iconoclast Fiefdom', 'AVENGE THE MASTERS!');
+  assert.ok(av && av.combatEffect.grantAbilities.some((a) => a.id === 'LETHAL HITS'), 'Avenge the Masters! must grant [LETHAL HITS]');
+
+  const helm = findEnh('Berzerker Warband', 'Helm of Brazen Ire');
+  const synCtrl = findEnh('Synaptic Nexus', 'Synaptic Control');
+  const panoply = findEnh('Houndpack Lance', 'Panoply of the Cursed Knight');
+  const talisman = findEnh('Pactbound Zealots', 'Talisman of Burning Blood');
+  const cybercanids = findEnh('Cohort Acquisitus', 'Stealth-Screened Cybercanids');
+  const leech = findEnh('Kabalite Cartel', 'Leechbite Plate');
+  const putrid = findEnh('Lords of Dread', 'Putrid Carapace');
+  const blasph = findEnh('Infernal Lance', 'Blasphemous Engine');
+  assert.strictEqual(helm && helm.effect.defDamageMod, 'minus1', 'Helm of Brazen Ire must grant -1 Damage');
+  assert.strictEqual(synCtrl && synCtrl.effect.defDamageMod, 'minus1', 'Synaptic Control must grant -1 Damage');
+  assert.strictEqual(panoply && panoply.effect.armorOfContempt, true, 'Panoply of the Cursed Knight must worsen incoming AP by 1');
+  assert.ok(talisman && talisman.effect.attacksMod === 1 && talisman.effect.strengthMod === 1, 'Talisman of Burning Blood must grant +1 A, +1 S');
+  assert.strictEqual(cybercanids && cybercanids.effect.loneOperativeRange, 15, 'Stealth-Screened Cybercanids must grant Lone Operative 15"');
+  assert.strictEqual(leech && leech.effect.setSv, 3, 'Leechbite Plate must set Save 3+');
+  assert.strictEqual(putrid && putrid.effect.setSv, 2, 'Putrid Carapace must set Save 2+');
+  assert.strictEqual(blasph && blasph.effect.woundsMod, 2, 'Blasphemous Engine must grant +2 W');
+  const effCyber18 = ENGINE.computeEffectiveWeapon(boltRifle, intercessors, custodes, 'shooting', 5, { combatDistance: 18, defender: { enhancements: [cybercanids] } });
+  const effCyber12 = ENGINE.computeEffectiveWeapon(boltRifle, intercessors, custodes, 'shooting', 5, { combatDistance: 12, defender: { enhancements: [cybercanids] } });
+  assert.strictEqual(effCyber18.blockedByLoneOp, true, 'Stealth-Screened Cybercanids (15") must block shooting at 18"');
+  assert.strictEqual(effCyber12.blockedByLoneOp, false, 'Stealth-Screened Cybercanids (15") must allow shooting at 12"');
+
+  // 5. 120-D6 Live Fast-Roller 11th Ed Modifiers: Cover, Stealth, Ignores Cover, -1D/Half D + Melta Order, Rapid Fire, Blast!
+  assert.strictEqual(FR.computeEffectiveHitTarget({ skill: 3, inCover: true }).hitTarget, 4, 'Fast-Roller Cover must worsen BS 3+ -> 4+');
+  assert.strictEqual(FR.computeEffectiveHitTarget({ skill: 3, inCover: true, ignoresCover: true }).hitTarget, 3, 'Fast-Roller [IGNORES COVER] must cancel Cover');
+  assert.strictEqual(FR.computeEffectiveHitTarget({ skill: 3, inCover: true, stealth: true, ignoresCover: true }).hitTarget, 5, 'Fast-Roller Dec 2026 Errata: Stealth must block [IGNORES COVER] and stack (-1 BS + -1 Hit => 5+)');
+  assert.strictEqual(FR.applyEffectiveDamage(5, 'half', 2), 5, 'Fast-Roller Half Damage rounds up BEFORE adding Melta (ceil(5/2)+2 = 5)');
+  assert.strictEqual(FR.applyEffectiveDamage(4, 'minus1', 2), 5, 'Fast-Roller -1 Damage applies BEFORE Melta (4-1+2 = 5)');
+  assert.strictEqual(FR.applyEffectiveDamage(1, 'minus1', 0), 1, 'Fast-Roller -1 Damage must floor at 1');
+
+  const hitRfBlast = FR.rollHitStep({ attacks: '10', skill: 3, rapidFire: 6, rapidFireOn: true, blastBonus: 2, inCover: true }, () => 0.9);
+  assert.strictEqual(hitRfBlast.dice.length, 18, 'Fast-Roller Rapid Fire (+6) + Blast (+2) must roll 18 dice');
+  assert.strictEqual(hitRfBlast.target, 4, 'Fast-Roller Cover must set Hit target to 4+');
+
+  const saveMeltaHalf = FR.rollSaveStep(2, 0, { sv: 6, ap: 4, damage: '4', damageMod: 'half', melta: 2, targetW: 10 }, () => 0.01);
+  assert.strictEqual(saveMeltaHalf.totalDamage, 8, 'Fast-Roller 2 unsaved D4 hits w/ Half Dmg + Melta 2 must deal 2 * (ceil(4/2)+2) = 8 damage');
+
+  // 6. SW v51000+ parity
+  const swSrc102 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw102 = swSrc102.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw102 && Number(mSw102[1]) >= 51000, 'sw.js CACHE_NAME must bump to v51000+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

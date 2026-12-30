@@ -8934,7 +8934,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.9.18',
+      appVersion: '5.10.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -11446,6 +11446,9 @@
             if (!w || !w.active || !(Number(w.count) > 0)) continue;
             const abIds = (w.abilities || []).map((a) => String(a.id || a).toUpperCase());
             const susAb = (w.abilities || []).find((a) => String(a.id || a).toUpperCase() === 'SUSTAINED HITS');
+            const meltaAb = (w.abilities || []).find((a) => String(a.id || a).toUpperCase() === 'MELTA');
+            const rfAb = (w.abilities || []).find((a) => String(a.id || a).toUpperCase() === 'RAPID FIRE');
+            const antiAb = (w.abilities || []).find((a) => String(a.id || a).toUpperCase() === 'ANTI');
             const wCount = Math.max(1, Number(w.count) || 1);
             const rawA = String(w.A || '1').trim().toUpperCase();
             let atkExpr;
@@ -11458,6 +11461,8 @@
               const aPer = ENGINE.avgDiceExpr ? Math.round(ENGINE.avgDiceExpr(rawA)) : (parseInt(rawA, 10) || 1);
               atkExpr = String(Math.max(1, Math.min(120, Math.round(aPer * wCount))));
             }
+            const meltaNum = meltaAb ? (parseInt(meltaAb.value, 10) || 2) : 0;
+            const rfPer = rfAb ? (ENGINE.avgDiceExpr ? Math.round(ENGINE.avgDiceExpr(String(rfAb.value || '1'))) : (parseInt(rfAb.value, 10) || 1)) : 0;
             out.push({
               label: `${entry.models}× ${u.name} — ${w.name}`,
               attacks: atkExpr,
@@ -11469,9 +11474,18 @@
               lethal: abIds.includes('LETHAL HITS'),
               sustained: susAb ? (Number(susAb.value) || 1) : 0,
               devastating: abIds.includes('DEVASTATING WOUNDS'),
+              ignoresCover: abIds.includes('IGNORES COVER'),
               woundReroll: abIds.includes('TWIN-LINKED') ? 'all' : 'none',
               critHitOn: abIds.includes('CONVERSION') ? 4 : 6,
-              woundMod: abIds.includes('LANCE') ? 1 : 0
+              antiOn: antiAb ? Math.max(2, Math.min(6, parseInt(antiAb.value, 10) || 6)) : 6,
+              woundMod: abIds.includes('LANCE') ? 1 : 0,
+              meltaVal: meltaNum,
+              melta: 0,
+              meltaOn: false,
+              rapidFire: Math.min(60, rfPer * wCount),
+              rapidFireOn: false,
+              blastWeapons: abIds.includes('BLAST') ? wCount : 1,
+              blastBonus: 0
             });
           }
         }

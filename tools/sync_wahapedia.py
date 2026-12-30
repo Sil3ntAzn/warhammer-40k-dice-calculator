@@ -3935,6 +3935,8 @@ def _format_effect_summary(eff, phase):
         parts.append("Stealth")
     if eff.get("grantCover"):
         parts.append("Cover")
+    if eff.get("loneOperativeRange"):
+        parts.append(f'Lone Op {eff["loneOperativeRange"]}"')
     if eff.get("armorOfContempt"):
         parts.append("Worsen AP 1")
     if eff.get("defDamageMod") == "half":
@@ -3993,8 +3995,8 @@ OFF_KEYS = {
 DEF_KEYS = {
     "toughnessMod", "woundsMod", "setSv", "saveMod", "grantInv", "invRangedOnly",
     "grantFnp", "grantFnpMortal", "grantFnpPsychic", "grantStealth", "grantCover",
-    "armorOfContempt", "defDamageMod", "defHitPenalty", "defHitPenaltyMelee", "minusOneToWound",
-    "woundModIfSGtT", "saveReroll",
+    "loneOperativeRange", "armorOfContempt", "defDamageMod", "defHitPenalty",
+    "defHitPenaltyMelee", "minusOneToWound", "woundModIfSGtT", "saveReroll",
 }
 
 
@@ -4042,9 +4044,15 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
             "category": "reference", "defaultActive": False, "requiresCharge": False,
         }
     # Pure enemy debuff after shooting/fighting ("select one enemy unit hit... that enemy unit has -1 to hit")
-    if re.search(r"select one enemy unit.*?that (?:enemy )?unit (?:has|must|cannot|suffers)", blow) and not re.search(r"(?:this unit's|this model's|the bearer's|models in this unit)\s+(?:ranged |melee )?(?:attacks|weapons)", blow):
+    if re.search(r"select one enemy unit.*?that (?:enemy )?unit (?:has|must|cannot|suffers)", blow) and not re.search(
+        r"(?:this unit'?s|this model'?s|your unit'?s|that unit'?s|the bearer'?s|models in (?:this|that|your) unit'?s?)\s+(?:ranged |melee )?(?:attacks|weapons)"
+        r"|each time (?:a model in (?:this|that|your|either of your) units?|the bearer|this model|your model) makes a(?:n)? (?:ranged |melee )?attack"
+        r"|(?:ranged|melee) weapons equipped by (?:models in )?(?:this|that|your|the bearer'?s?)"
+        r"|add \d+ to the (?:attacks|strength|damage|hit|wound)|improve the armour penetration",
+        blow,
+    ):
         # Allow debuffs that specifically buff OUR attacks targeting that marked enemy unit!
-        if not re.search(r"(?:this unit's|friendly .*? units'?)\s+(?:ranged |melee )?attacks that target that", blow):
+        if not re.search(r"(?:this unit's|your unit's|friendly .*? units'?)\s+(?:ranged |melee )?attacks that target that", blow):
             return {
                 "effect": {}, "role": "both", "phase": "both", "summary": "",
                 "category": "reference", "defaultActive": False, "requiresCharge": False,
@@ -4060,6 +4068,16 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
         phase = "shooting"
 
     eff = {}
+
+    # Expand multi-sentence plain clauses into per-sentence sub-clauses so a trailing
+    # enemy Battle-shock / Leadership / debuff sentence never poisons an earlier combat buff!
+    expanded_clauses = []
+    for raw_c in clauses:
+        parts = re.split(r"(?<=[.!?])\s+(?=[A-Z•|])", raw_c.strip())
+        for p in parts:
+            if p.strip():
+                expanded_clauses.append(p.strip())
+    clauses = expanded_clauses
 
     # Track context across bullet lines ("This unit's melee attacks have:" -> "| +3 A." -> "| +2 S.")
     ctx_mode = "neutral"  # 'off' | 'def' | 'enemy_debuff' | 'neutral'
@@ -4083,13 +4101,28 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
         if ctx_once_clause and is_enhancement:
             continue
 
-        # Update subject context when a new full sentence introduces a subject
-        if re.search(r"(?:ranged |melee )?attacks? (?:that )?targets? (?:this|that|your|the bearer'?s?|friendly [^.]{1,40}) (?:unit|model|bearer|psyker)|when (?:a |an )?(?:ranged |melee )?attacks? (?:is|are) allocated to (?:this|that|your|the bearer'?s?) (?:unit|model|bearer|psyker)|each time (?:a |an )?(?:ranged |melee )?attacks? (?:targets?|is made against) (?:this|that|your|the bearer'?s?) (?:unit|model|bearer|psyker|monster|vehicle)", clow):
-            ctx_mode = "def"
-        elif re.search(r"that enemy unit (?:has|suffers|must|is)|enemy units within|enemy models within", clow) and not re.search(r"attacks that target that (?:enemy )?unit", clow):
-            ctx_mode = "enemy_debuff"
-        elif re.search(r"(?:this unit's|this model's|the bearer's|that unit's|that model's|your unit's|that weapon's|models in (?:this|that|your|the bearer's) unit'?s?)\s+(?:ranged |melee )?(?:attacks|weapons)|each time (?:a model in (?:this|that|your) unit|the bearer|this model|an? [^.]{1,40} model from your army) makes a(?:n)? (?:ranged |melee )?attack|(?:ranged|melee) weapons equipped by", clow):
+        # Update subject context when a new full sentence introduces a subject.
+        # Check OUR attacks targeting a marked enemy ("Your unit's ranged attacks that target that unit") BEFORE def!
+        is_our_attacks_on_marked = bool(re.search(
+            r"(?:this unit'?s|this model'?s|the bearer'?s|your unit'?s|friendly [^.]{1,40} units'?)\s+(?:ranged |melee )?(?:attacks|weapons)\s+that\s+target\s+(?:that(?:\s+enemy|\s+marked)?|a\s+marked)\s+unit",
+            clow,
+        ))
+        if is_our_attacks_on_marked or re.search(
+            r"(?:this unit's|this model's|the bearer's|that unit's|that model's|your unit's|that weapon's|models in (?:this|that|your|the bearer's) unit'?s?)\s+(?:ranged |melee )?(?:attacks|weapons)"
+            r"|each time (?:a model in (?:this|that|your|either of your) units?|the bearer|this model|your model|an? [^.]{1,40} model from your army) makes a(?:n)? (?:ranged |melee )?attack"
+            r"|(?:ranged|melee) weapons equipped by",
+            clow,
+        ):
             ctx_mode = "off"
+        elif re.search(
+            r"(?:ranged |melee )?attacks? (?:that )?targets? (?:a model in )?(?:this|that|your|one of those|the bearer'?s?|friendly [^.]{1,40}) (?:units?|models?|bearer|psyker)"
+            r"|(?:each time|when) (?:a |an )?(?:ranged |melee )?attacks? (?:is|are) allocated to (?:(?:a model in )?(?:this|that|your|the bearer'?s?) (?:unit|model|bearer|psyker)|the bearer\b)"
+            r"|each time (?:a |an )?(?:ranged |melee )?attacks? (?:targets?|is made against) (?:(?:a model in )?(?:this|that|your|one of those|the bearer'?s?) (?:units?|models?|bearer|psyker|monster|vehicle)|the bearer\b)",
+            clow,
+        ):
+            ctx_mode = "def"
+        elif re.search(r"that enemy unit (?:has|suffers|must|is)|(?<!no other )enemy units within|enemy models within", clow) and not re.search(r"attacks that target that (?:enemy )?unit", clow):
+            ctx_mode = "enemy_debuff"
         elif re.search(r"^(?:this unit|this model|the bearer|your unit|that unit|models in (?:this|that|your|the bearer's) unit)\s+(?:has|have|can|gains?)\b", clow):
             ctx_mode = "neutral"
 
@@ -4099,13 +4132,16 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
         # Skip pure roll-type clauses (advance, charge, battle-shock, leadership, desperate escape, hazard, CP)
         non_attack_roll = bool(
             re.search(r"\b(?:advance rolls?|charge rolls?|battle-shock|leadership|desperate escape|hazard rolls?|command points?|-1 cp|cp cost|heals?|regains?)\b", clow)
-            and not re.search(r"\b(?:hit rolls?|wound rolls?|saving throws?|damage rolls?|insv|invulnerable|feel no pain|stealth|\[)\b", clow)
+            and not re.search(r"\b(?:hit rolls?|wound rolls?|saving throws?|damage rolls?|insv|invulnerable|feel no pain|stealth|lone operative|improve the armour penetration|add \d+ to the (?:attacks|strength|damage)|\[)\b", clow)
         )
         if non_attack_roll:
             continue
 
         # --- A. DEFENSIVE PATTERNS (explicitly incoming attacks OR intrinsic defensive stats) ---
-        is_def_clause = ctx_mode == "def" or bool(re.search(r"(?:ranged |melee )?attacks? (?:that )?targets? (?:this|that|your|the bearer'?s?) (?:unit|model|bearer)", clow))
+        is_def_clause = ctx_mode == "def" or (
+            not is_our_attacks_on_marked
+            and bool(re.search(r"(?:ranged |melee )?attacks? (?:that )?targets? (?:(?:a model in )?(?:this|that|your|one of those|the bearer'?s?) (?:units?|models?|bearer)|the bearer\b)|attacks? (?:is|are) allocated to (?:(?:a model in )?(?:this|that|your|the bearer'?s?) (?:unit|model|bearer)|the bearer\b)", clow))
+        )
 
         if is_def_clause:
             if re.search(r"(?:s(?:trength)?\s+(?:characteristic\s+.*?is\s+)?greater than|higher than).*?(?:-1 to|subtract 1 from)\s+(?:the\s+)?wound rolls?", clow) or re.search(r"(?:-1 to|subtract 1 from)\s+(?:the\s+)?wound rolls?.*?strength.*?greater", clow):
@@ -4173,6 +4209,14 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
         if "benefit of cover" in clow and "ignores cover" not in clow and "not fully visible" not in clow and "cannot have" not in clow:
             eff["grantCover"] = True
 
+        m_ranged_lim = re.search(r"only be selected as the target of a ranged attack if the attacking model is within\s+(\d+)\s*[\"\u201d\u2033]?", clow)
+        if m_ranged_lim:
+            eff["loneOperativeRange"] = max(eff.get("loneOperativeRange", 0), int(m_ranged_lim.group(1)))
+        else:
+            m_lo = re.search(r"\b(?:has|have|gains?)\s+(?:the\s+)?lone\s+operative(?:\s+(\d+)\s*[\"\u201d\u2033]?)?", clow)
+            if m_lo and not re.search(r"\bif\s+(?:this|that|your|the)\s+(?:unit|model|bearer)\s+has\s+(?:the\s+)?lone\s+operative\b", clow) and not re.search(r"(?:loses?|cannot|ignores?|excluding)\s+(?:the\s+)?lone\s+operative", clow):
+                eff["loneOperativeRange"] = max(eff.get("loneOperativeRange", 0), int(m_lo.group(1) or 12))
+
         if re.search(r"\bfights?\s+first\b", clow) and "loses" not in clow and "cannot" not in clow:
             eff["fightsFirst"] = True
 
@@ -4227,9 +4271,9 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
                 elif tok == "d":
                     eff["damageMod"] = max(eff.get("damageMod", 0), val)
 
-        # 2. Classic prose stat boosts (single & multi-stat: "add N to the Attacks and Strength characteristics", "improve the Strength, Attacks, Armour Penetration and Damage characteristics ... by 1", "improve the bearer's Leadership and Wounds characteristics by 1")
+        # 2. Classic prose stat boosts (single & multi-stat: "add N to the Attacks and Strength characteristics", "improve the Strength, Attacks, Armour Penetration and Damage characteristics ... by 1", "improve the Armour Penetration of that attack by 1")
         for mp in re.finditer(
-            r"(?:add\s+(\d+)\s+to|improve)\s+(?:the\s+)?(?:bearer'?s\s+|this model'?s\s+)?((?:(?:attacks|strength|armour penetration|damage|ballistic skill|weapon skill|wounds|toughness|leadership|save)(?:\s*,\s*|\s+and\s+)?)+)\s+characteristics?(?:[^.]{0,80}?by\s+(\d+))?",
+            r"(?:add\s+(\d+)\s+to|improve)\s+(?:the\s+)?(?:bearer'?s\s+|this model'?s\s+)?((?:(?:attacks|strength|armour penetration|damage|ballistic skill|weapon skill|wounds|toughness|leadership|save)(?:\s*,\s*|\s+and\s+)?)+)(?:\s+characteristics?)?(?:[^.]{0,80}?by\s+(\d+))?",
             clow,
         ):
             val_s = mp.group(1) or mp.group(3)
@@ -4301,8 +4345,9 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
 
         # 6. Bracketed Weapon Abilities ([LETHAL HITS], [SUSTAINED HITS X], [DEVASTATING WOUNDS], [IGNORES COVER], [LANCE], [PRECISION], [TWIN-LINKED], [CLEAVE X], [ANTI-X Y+], etc.)
         # Guard against defensive FNP clauses mentioning incoming "[DEVASTATING WOUNDS]" attacks (e.g. Seer Council Runes of Warding)!
-        if "loses" not in clow and "excluding [" not in clow and not is_def_clause and "feel no pain" not in clow and "caused by attacks with" not in clow:
-            for mb in re.finditer(r"\[([^\]]+)\]", cl):
+        if "loses" not in clow and not is_def_clause and "feel no pain" not in clow and "caused by attacks with" not in clow:
+            cl_for_tags = re.sub(r"\(\s*excluding\s+\[[^\]]+\][^)]*\)", "", cl, flags=re.IGNORECASE)
+            for mb in re.finditer(r"\[([^\]]+)\]", cl_for_tags):
                 tag_raw = mb.group(1).strip()
                 tlow = tag_raw.lower()
                 cond = None

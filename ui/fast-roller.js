@@ -1,8 +1,9 @@
 /**
- * Warhammer 40,000 — 11th Edition Live Tabletop Fast-Roll Dice Tray (v3.5.0)
- * Phone-first physical game-day dice roller for rolling 20–80+ dice quickly:
- * Step-by-step Hits -> Wounds -> Saves -> Damage with clickable 1-CP Command Re-roll
- * on ANY failed die, plus 1-click Battle Forge Army weapon presets!
+ * Warhammer 40,000 — 11th Edition Live Tabletop Fast-Roll Dice Tray (v5.10.0)
+ * Phone-first physical game-day dice roller for rolling 20–120 D6 quickly:
+ * Step-by-step Hits -> Wounds -> Saves -> Damage (with 11th Ed Cover/Stealth,
+ * -1D/Half D + Melta order, Rapid Fire, Blast, and clickable 1-CP Command Re-roll
+ * on ANY failed die), plus 1-click Battle Forge Army weapon presets!
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -56,20 +57,51 @@
     return { count: fallback, isRandom: false, expr: String(fallback) };
   }
 
+  function computeEffectiveHitTarget(cfg) {
+    const c = cfg || {};
+    const baseSkill = Math.max(2, Math.min(6, Math.round(Number(c.skill) || 3)));
+    const stealthOn = Boolean(c.stealth);
+    // Dec 2026 Errata: Stealth blocks [IGNORES COVER]!
+    const coverBlockedByIgnores = Boolean(c.ignoresCover) && !stealthOn;
+    const effectiveCover = Boolean(c.inCover) && !coverBlockedByIgnores;
+    // 11th Ed Sec. 13.08: Cover worsens BS by 1 (characteristic mod, clamped [2,6]);
+    // Stealth applies -1 to Hit roll (roll mod, stacks with BS modification, clamped [2,6]).
+    const afterCoverBs = Math.max(2, Math.min(6, baseSkill + (effectiveCover ? 1 : 0)));
+    const hitTarget = Math.max(2, Math.min(6, afterCoverBs + (stealthOn ? 1 : 0)));
+    return { baseSkill, effectiveCover, stealthOn, coverBlockedByIgnores, hitTarget };
+  }
+
+  function applyEffectiveDamage(rawDmg, damageMod, meltaBonus) {
+    let d = Math.max(1, Number(rawDmg) || 1);
+    // Official 11th Ed Modifier Order: Halve (round up) or -1 (min 1) BEFORE adding [MELTA X]!
+    if (damageMod === 'half') d = Math.max(1, Math.ceil(d / 2));
+    else if (damageMod === 'minus1') d = Math.max(1, d - 1);
+    const melta = Math.max(0, Math.round(Number(meltaBonus) || 0));
+    if (melta > 0) d += melta;
+    return d;
+  }
+
   function rollHitStep(cfg, rng) {
     const c = cfg || {};
     const atkRolled = resolveAttackCount(c.attacks, rng);
-    const count = atkRolled.count;
-    const target = Math.max(2, Math.min(6, Math.round(Number(c.skill) || 3)));
+    const rfExtra = c.rapidFireOn ? Math.max(0, Math.round(Number(c.rapidFire) || 0)) : 0;
+    const blastExtra = Math.max(0, Math.round(Number(c.blastBonus) || 0));
+    const bonusAtk = rfExtra + blastExtra;
+    const count = Math.max(1, Math.min(120, atkRolled.count + bonusAtk));
+    const hitInfo = computeEffectiveHitTarget(c);
+    const target = hitInfo.hitTarget;
     const critOn = Math.max(2, Math.min(6, Math.round(Number(c.critHitOn) || 6)));
     const torrent = Boolean(c.torrent);
     const lethal = Boolean(c.lethal);
     const sustained = Math.max(0, Math.min(3, Math.round(Number(c.sustained) || 0)));
     const reroll = c.hitReroll || 'none'; // 'none' | 'ones' | 'all'
+    const rolledLabel = (atkRolled.isRandom || bonusAtk > 0)
+      ? `${atkRolled.expr}${rfExtra ? `+${rfExtra} RF` : ''}${blastExtra ? `+${blastExtra} Blast` : ''} = ${count}`
+      : null;
 
     if (torrent) {
       const dice = Array.from({ length: count }, () => ({ face: 6, status: 'auto', rerolled: false }));
-      return { dice, normalHits: count, autoWounds: 0, extraHits: 0, totalHits: count, misses: 0, target, critOn, rolledAttackExpr: atkRolled.isRandom ? `${atkRolled.expr} = ${count}` : null };
+      return { dice, normalHits: count, autoWounds: 0, extraHits: 0, totalHits: count, misses: 0, target, critOn, rolledAttackExpr: rolledLabel };
     }
 
     const dice = [];
@@ -86,7 +118,7 @@
       dice.push({ face, status: isCrit ? 'crit' : (isHit ? 'hit' : 'fail'), rerolled });
     }
     const res = summarizeHitDice(dice, { target, critOn, lethal, sustained });
-    res.rolledAttackExpr = atkRolled.isRandom ? `${atkRolled.expr} = ${count}` : null;
+    res.rolledAttackExpr = rolledLabel;
     return res;
   }
 
@@ -181,6 +213,8 @@
     const fnp = c.fnp ? Math.max(2, Math.min(6, Number(c.fnp))) : null;
     const targetW = Math.max(1, Number(c.targetW) || 2);
     const dmgExpr = c.damage || '1';
+    const damageMod = c.damageMod === 'half' ? 'half' : (c.damageMod === 'minus1' ? 'minus1' : 'none');
+    const melta = (c.meltaOn === false) ? 0 : Math.max(0, Math.round(Number(c.melta) || 0));
 
     const n = Math.max(0, Math.min(160, Math.round(Number(normalWounds) || 0)));
     const dice = [];
@@ -189,7 +223,7 @@
       const saved = target <= 6 && face >= target;
       dice.push({ face, status: saved ? 'saved' : 'fail', rerolled: false });
     }
-    return summarizeSaveDice(dice, devWounds, { target, fnp, targetW, dmgExpr }, rng);
+    return summarizeSaveDice(dice, devWounds, { target, fnp, targetW, dmgExpr, damageMod, melta }, rng);
   }
 
   function summarizeSaveDice(dice, devWounds, opts, rng) {
@@ -197,6 +231,8 @@
     const fnp = opts && opts.fnp ? Number(opts.fnp) : null;
     const targetW = Math.max(1, Number(opts && opts.targetW) || 2);
     const dmgExpr = (opts && opts.dmgExpr) || '1';
+    const damageMod = (opts && opts.damageMod) || 'none';
+    const melta = Math.max(0, Math.round(Number(opts && opts.melta) || 0));
     let savedCount = 0;
     let failedSaves = 0;
     for (const d of dice) {
@@ -208,7 +244,7 @@
     let curHp = targetW;
 
     for (let i = 0; i < unsavedHits; i++) {
-      let dmg = resolveDamageExpr(dmgExpr, rng);
+      let dmg = applyEffectiveDamage(resolveDamageExpr(dmgExpr, rng), damageMod, melta);
       if (fnp) {
         let afterFnp = 0;
         for (let k = 0; k < dmg; k++) if (rollD6(rng) < fnp) afterFnp++;
@@ -265,7 +301,9 @@
       const target = resultObj.target || 4;
       const saved = target <= 6 && nextFace >= target;
       dice[dieIdx] = { face: nextFace, status: saved ? 'saved' : 'fail', rerolled: true };
-      return summarizeSaveDice(dice, resultObj.devWounds, { target, fnp: cfg.fnp, targetW: cfg.targetW, dmgExpr: cfg.damage }, rng);
+      const damageMod = cfg.damageMod === 'half' ? 'half' : (cfg.damageMod === 'minus1' ? 'minus1' : 'none');
+      const melta = (cfg.meltaOn === false) ? 0 : Math.max(0, Math.round(Number(cfg.melta) || 0));
+      return summarizeSaveDice(dice, resultObj.devWounds, { target, fnp: cfg.fnp, targetW: cfg.targetW, dmgExpr: cfg.damage, damageMod, melta }, rng);
     }
     return resultObj;
   }
@@ -303,7 +341,18 @@
         torrent: false,
         lethal: false,
         sustained: 0,
-        devastating: false
+        devastating: false,
+        inCover: false,
+        stealth: false,
+        ignoresCover: false,
+        damageMod: 'none',
+        melta: 0,
+        meltaVal: 0,
+        meltaOn: false,
+        rapidFire: 0,
+        rapidFireOn: false,
+        blastWeapons: 1,
+        blastBonus: 0
       };
       this.hitRes = null;
       this.woundRes = null;
@@ -363,8 +412,11 @@
           this.cfg[k] = e.target.value;
           const btnHits = this.container.querySelector('#btnFrRollHits');
           if (btnHits && k === 'attacks') {
-            const needHit = this.cfg.torrent ? 'Auto' : `${this.cfg.skill}+`;
-            btnHits.textContent = `🎲 1. Roll ${this.cfg.attacks || '1'} Hits (${needHit})`;
+            const needHit = this.cfg.torrent ? 'Auto' : `${computeEffectiveHitTarget(this.cfg).hitTarget}+`;
+            const rfExtra = this.cfg.rapidFireOn ? Math.max(0, Number(this.cfg.rapidFire) || 0) : 0;
+            const blExtra = Math.max(0, Number(this.cfg.blastBonus) || 0);
+            const atkDisp = `${this.cfg.attacks || '1'}${rfExtra ? `+${rfExtra}RF` : ''}${blExtra ? `+${blExtra}B` : ''}`;
+            btnHits.textContent = `🎲 1. Roll ${atkDisp} Hits (${needHit})`;
           }
         }
       });
@@ -384,7 +436,15 @@
               torrent: false,
               lethal: false,
               sustained: 0,
-              devastating: false
+              devastating: false,
+              ignoresCover: false,
+              melta: 0,
+              meltaVal: 0,
+              meltaOn: false,
+              rapidFire: 0,
+              rapidFireOn: false,
+              blastWeapons: 1,
+              blastBonus: 0
             }, p);
             this.hitRes = null;
             this.woundRes = null;
@@ -396,7 +456,7 @@
         }
         const k = e.target.dataset && e.target.dataset.frField;
         if (k) {
-          if (k === 'attacks' || k === 'damage' || k === 'hitReroll' || k === 'woundReroll' || k === 'inv' || k === 'fnp') {
+          if (k === 'attacks' || k === 'damage' || k === 'hitReroll' || k === 'woundReroll' || k === 'inv' || k === 'fnp' || k === 'damageMod') {
             this.cfg[k] = e.target.value;
           } else if (k === 'S') {
             this.cfg.S = Math.max(1, Math.min(36, Math.round(Number(e.target.value) || 4)));
@@ -420,7 +480,31 @@
           else if (k === 'critHit') this.cfg.critHitOn = this.cfg.critHitOn === 6 ? 5 : (this.cfg.critHitOn === 5 ? 4 : 6);
           else if (k === 'anti') this.cfg.antiOn = this.cfg.antiOn === 6 ? 4 : (this.cfg.antiOn === 4 ? 3 : (this.cfg.antiOn === 3 ? 2 : (this.cfg.antiOn === 2 ? 5 : 6)));
           else if (k === 'lance') this.cfg.woundMod = this.cfg.woundMod > 0 ? 0 : 1;
-          else this.cfg[k] = !this.cfg[k];
+          else if (k === 'damageMod') this.cfg.damageMod = this.cfg.damageMod === 'none' ? 'minus1' : (this.cfg.damageMod === 'minus1' ? 'half' : 'none');
+          else if (k === 'melta') {
+            if (this.cfg.meltaVal > 0) {
+              this.cfg.meltaOn = !this.cfg.meltaOn;
+              this.cfg.melta = this.cfg.meltaOn ? this.cfg.meltaVal : 0;
+            } else {
+              const steps = [0, 2, 3, 4, 6];
+              const idx = steps.indexOf(Number(this.cfg.melta) || 0);
+              const next = steps[(idx + 1) % steps.length];
+              this.cfg.melta = next;
+              this.cfg.meltaOn = next > 0;
+            }
+          } else if (k === 'rapidFire') {
+            if (this.cfg.rapidFire > 0) {
+              this.cfg.rapidFireOn = !this.cfg.rapidFireOn;
+            } else {
+              this.cfg.rapidFire = 5;
+              this.cfg.rapidFireOn = true;
+            }
+          } else if (k === 'blast') {
+            const bw = Math.max(1, Number(this.cfg.blastWeapons) || 1);
+            const curSteps = Math.round((Number(this.cfg.blastBonus) || 0) / bw);
+            const nextSteps = (curSteps + 1) % 5; // 0, +1, +2, +3, +4 per weapon (5/10/15/20 target models)
+            this.cfg.blastBonus = nextSteps * bw;
+          } else this.cfg[k] = !this.cfg[k];
           this.render();
           return;
         }
@@ -594,11 +678,18 @@
             <button type="button" class="toggle-chip ${c.woundMod > 0 ? 'on' : ''}" data-fr-toggle="lance" title="[LANCE] / +1 to Wound rolls"><span class="dot"></span> ${c.woundMod > 0 ? '[LANCE] +1 W' : '+1 Wound / Lance'}</button>
             <button type="button" class="toggle-chip ${c.critHitOn < 6 ? 'on' : ''}" data-fr-toggle="critHit" title="Cycle Critical Hit threshold (6+ → 5+ → 4+ Conversion)"><span class="dot"></span> Crit Hit ${c.critHitOn}+</button>
             <button type="button" class="toggle-chip ${c.antiOn < 6 ? 'on' : ''}" data-fr-toggle="anti" title="Cycle [ANTI-X] Critical Wound threshold (Off → 4+ → 3+ → 2+ → 5+)"><span class="dot"></span> ${c.antiOn < 6 ? `[ANTI ${c.antiOn}+]` : '[ANTI-X: Off]'}</button>
+            <button type="button" class="toggle-chip ${c.inCover ? 'on' : ''}" data-fr-toggle="inCover" title="11th Ed Benefit of Cover (Sec. 13.08): Worsens BS by 1 (blocked by Ignores Cover unless target has Stealth)"><span class="dot"></span> 🧱 Cover (-1 BS)</button>
+            <button type="button" class="toggle-chip ${c.stealth ? 'on' : ''}" data-fr-toggle="stealth" title="11th Ed Stealth (Sec. 24.18 &amp; Dec 2026 Errata): -1 to Hit &amp; blocks [IGNORES COVER]"><span class="dot"></span> 🌫️ Stealth (-1 Hit)</button>
+            <button type="button" class="toggle-chip ${c.ignoresCover ? 'on' : ''}" data-fr-toggle="ignoresCover" title="[IGNORES COVER]: Cancels Cover (-1 BS) unless target has Stealth"><span class="dot"></span> [IGNORES COVER]</button>
+            <button type="button" class="toggle-chip ${c.damageMod && c.damageMod !== 'none' ? 'on' : ''}" data-fr-toggle="damageMod" title="Cycle Defender Damage Reduction: None → -1 Damage (min 1) → Half Damage (round up, applied BEFORE Melta)"><span class="dot"></span> ${c.damageMod === 'half' ? '🛡️ Half Dmg' : (c.damageMod === 'minus1' ? '🛡️ -1 Dmg' : '🛡️ Dmg Mod: Off')}</button>
+            <button type="button" class="toggle-chip ${c.melta > 0 && c.meltaOn !== false ? 'on' : ''}" data-fr-toggle="melta" title="[MELTA X] at Half Range: Added AFTER Halving / -1 Damage (Official 11th Ed order)"><span class="dot"></span> ${c.melta > 0 && c.meltaOn !== false ? `🔥 [MELTA +${c.melta}]` : (c.meltaVal > 0 ? `[MELTA +${c.meltaVal}: Off]` : '[MELTA: Off]')}</button>
+            <button type="button" class="toggle-chip ${c.rapidFireOn && c.rapidFire > 0 ? 'on' : ''}" data-fr-toggle="rapidFire" title="[RAPID FIRE X] at Half Range: Adds extra volley attacks"><span class="dot"></span> ${c.rapidFireOn && c.rapidFire > 0 ? `[RAPID FIRE +${c.rapidFire}]` : (c.rapidFire > 0 ? `[RAPID FIRE +${c.rapidFire}: Off]` : '[RAPID FIRE: Off]')}</button>
+            <button type="button" class="toggle-chip ${c.blastBonus > 0 ? 'on' : ''}" data-fr-toggle="blast" title="[BLAST]: Cycle +1/+2/+3/+4 shots per weapon (for 5/10/15/20 target models)"><span class="dot"></span> ${c.blastBonus > 0 ? `💥 [BLAST +${c.blastBonus}]` : '[BLAST: Off]'}</button>
             ${this.onSpendCp ? `<button type="button" class="toggle-chip ${this.syncCpWithScoreboard ? 'on' : ''}" data-fr-toggle="syncCp" title="Automatically deduct -1 CP from the Active Player on the Live Scoreboard when tapping a die to Command Re-roll"><span class="dot"></span> ⚡ Sync CP w/ Scoreboard</button>` : ''}
           </div>
 
           <div class="fr-action-row">
-            <button type="button" id="btnFrRollHits" class="btn btn-sm">🎲 1. Roll ${esc(c.attacks)} Hits (${c.torrent ? 'Auto' : `${c.skill}+`})</button>
+            <button type="button" id="btnFrRollHits" class="btn btn-sm">🎲 1. Roll ${esc(c.attacks)}${c.rapidFireOn && c.rapidFire > 0 ? `+${c.rapidFire}RF` : ''}${c.blastBonus > 0 ? `+${c.blastBonus}B` : ''} Hits (${c.torrent ? 'Auto' : `${computeEffectiveHitTarget(c).hitTarget}+`})</button>
             <button type="button" id="btnFrRollWounds" class="btn btn-sm ${this.hitRes && !this.woundRes ? 'btn-primary' : ''}">🩸 2. Roll ${this.hitRes ? `${this.hitRes.normalHits} ` : ''}Wounds (${(() => { const wn = Math.max(2, Math.min(6, woundNeeded(c.S, c.T) - (Number(c.woundMod) || 0))); return c.antiOn < wn ? `${c.antiOn}+ Anti` : `${wn}+`; })()})</button>
             <button type="button" id="btnFrRollSaves" class="btn btn-sm ${this.woundRes && !this.saveRes ? 'btn-primary' : ''}">🛡️ 3. Roll ${this.woundRes ? `${this.woundRes.normalWounds} ` : ''}Saves &amp; Damage</button>
             <button type="button" id="btnFrRollAll" class="btn btn-sm btn-primary">⚡ Fast-Roll Entire Volley</button>
@@ -642,6 +733,8 @@
 
   return {
     resolveAttackCount,
+    computeEffectiveHitTarget,
+    applyEffectiveDamage,
     rollHitStep,
     rollWoundStep,
     rollSaveStep,

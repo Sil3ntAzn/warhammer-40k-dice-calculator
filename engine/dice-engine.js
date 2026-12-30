@@ -585,7 +585,8 @@
     if (!strat) return null;
     const choices = getStratagemChoices(strat);
     if (!choices.length) return strat;
-    const picked = choices.find((c) => c.id === selectedChoiceId) || choices[0];
+    const effectiveId = selectedChoiceId || strat.selectedChoiceId;
+    const picked = choices.find((c) => c.id === effectiveId) || choices[0];
     return {
       ...strat,
       cp: (Number(strat.cp) || 1) + (Number(picked.extraCp) || 0),
@@ -611,7 +612,8 @@
     if (!enh) return null;
     const choices = getEnhancementChoices(enh);
     if (!choices.length) return enh;
-    const picked = choices.find((c) => c.id === selectedChoiceId) || choices[0];
+    const effectiveId = selectedChoiceId || enh.selectedChoiceId;
+    const picked = choices.find((c) => c.id === effectiveId) || choices[0];
     return {
       ...enh,
       effect: picked.effect,
@@ -840,7 +842,8 @@
     if (!rule) return null;
     const choices = getDetachmentRuleChoices(rule);
     if (!choices.length) return rule;
-    const picked = choices.find((c) => c.id === selectedChoiceId) || choices[0];
+    const effectiveId = selectedChoiceId || rule.selectedChoiceId;
+    const picked = choices.find((c) => c.id === effectiveId) || choices[0];
     return {
       ...rule,
       combatEffect: picked.effect,
@@ -1362,6 +1365,7 @@
     let dutyEternalActive = false;
     let defHitPenalty = 0;
     let minusOneToWound = false;
+    let modLoneOp = 0;
     const invNotes = [];
 
     const baseSv = Math.max(2, Math.min(7, Number(activeStats.Sv) || 4));
@@ -1412,6 +1416,8 @@
       if (e.defHitPenaltyMelee && phase === 'fighting') defHitPenalty = Math.min(defHitPenalty, Number(e.defHitPenaltyMelee));
       if (e.minusOneToWound) minusOneToWound = true;
       if (e.woundModIfSGtT || e.defMinus1WoundIfSGreaterT) dutyEternalActive = true;
+      if (e.loneOperativeRange) modLoneOp = Math.max(modLoneOp, Number(e.loneOperativeRange) || 0);
+      else if (e.grantLoneOperative) modLoneOp = Math.max(modLoneOp, 12);
     };
 
     const defEnhancements = (o.enhancements || []).map((en) => resolveEnhancementWithChoice(en, o.enhancementChoices && o.enhancementChoices[en && en.id])).filter((en) => {
@@ -1424,12 +1430,20 @@
       applyDefEffect(en.effect || {}, en.name || 'Enhancement');
     }
 
-    // Active Detachment Rules & Combat Stratagems (defensive or hybrid)
+    // Active Detachment Rules & Combat Stratagems (defensive or hybrid, with choice resolution)
     // Official 11th Ed Core Rules: Battle-shocked units CANNOT be targeted by Stratagems!
     const battleShocked = Boolean(o.battleShocked);
+    const detChoiceMap = o.detachmentRuleChoices || {};
+    const stratChoiceMap = o.stratagemChoices || {};
     const defExtras = [
-      ...((o.detachmentRules || []).map((r) => ({ ...r, _kind: 'Detachment' }))),
-      ...(battleShocked ? [] : (o.stratagems || []).map((s) => ({ ...s, _kind: 'Stratagem' })))
+      ...((o.detachmentRules || []).map((r) => {
+        const res = resolveDetachmentRuleWithChoice(r, r && detChoiceMap[r.id]);
+        return res ? { ...res, _kind: 'Detachment' } : null;
+      }).filter(Boolean)),
+      ...(battleShocked ? [] : (o.stratagems || []).map((s) => {
+        const res = resolveStratagemWithChoice(s, s && stratChoiceMap[s.id]);
+        return res ? { ...res, _kind: 'Stratagem' } : null;
+      }).filter(Boolean))
     ];
     for (const item of defExtras) {
       const eff = item && (item.combatEffect || item.effect);
@@ -1524,11 +1538,13 @@
 
     const baseOC = Number(defender.stats && defender.stats.OC) || 0;
     const effOC = battleShocked ? 0 : baseOC;
+    const baseLoneOp = getLoneOperativeRange(defender);
+    const effAutoLoneOp = Math.max(baseLoneOp, modLoneOp);
     const loneOperativeRange = o.loneOperative === false
       ? 0
       : (Number(o.loneOperativeRange) > 0
         ? Number(o.loneOperativeRange)
-        : (o.loneOperative === true ? 12 : getLoneOperativeRange(defender)));
+        : (o.loneOperative === true ? Math.max(12, effAutoLoneOp) : effAutoLoneOp));
 
     return {
       baseT,
@@ -2074,11 +2090,13 @@
       applyOffEffect(en.effect || {}, en.name);
     }
 
-    // Apply active Detachment Rules & Combat Stratagems (offensive or hybrid, gating charge, Battle-shock & target keywords!)
+    // Apply active Detachment Rules & Combat Stratagems (offensive or hybrid, gating charge, Battle-shock, choices & target keywords!)
     const atkBattleShocked = Boolean(atkOpts.battleShocked);
+    const atkDetChoices = atkOpts.detachmentRuleChoices || {};
+    const atkStratChoices = atkOpts.stratagemChoices || {};
     const atkExtras = [
-      ...(atkOpts.detachmentRules || []),
-      ...(atkBattleShocked ? [] : (atkOpts.stratagems || []))
+      ...(atkOpts.detachmentRules || []).map((r) => resolveDetachmentRuleWithChoice(r, r && atkDetChoices[r.id])).filter(Boolean),
+      ...(atkBattleShocked ? [] : (atkOpts.stratagems || []).map((s) => resolveStratagemWithChoice(s, s && atkStratChoices[s.id])).filter(Boolean))
     ];
     for (const item of atkExtras) {
       const eff = item && (item.combatEffect || item.effect);
@@ -4498,9 +4516,14 @@
       critHitOn: Number(baseOpts.critHitOn) || 6,
       critWoundOn: Number(baseOpts.critWoundOn) || 6,
       activeAbilities: baseOpts.activeAbilities || {},
+      abilityChoices: baseOpts.abilityChoices || {},
       enhancements: baseOpts.enhancements || [],
+      enhancementChoices: baseOpts.enhancementChoices || {},
       detachmentRules: baseOpts.detachmentRules || [],
+      detachmentRuleChoices: baseOpts.detachmentRuleChoices || {},
       stratagems: baseOpts.stratagems || [],
+      stratagemChoices: baseOpts.stratagemChoices || {},
+      combatDistance: baseOpts.combatDistance,
       battleShocked: Boolean(baseOpts.battleShocked),
       allowBlastInEngagement: Boolean(baseOpts.allowBlastInEngagement),
       ignoreEngagedHitPenalty: Boolean(baseOpts.ignoreEngagedHitPenalty)
@@ -4530,9 +4553,13 @@
       toughnessMod: Number(atkOptsA.toughnessMod) || 0,
       invOverride: atkOptsA.invOverride || null,
       activeAbilities: atkOptsA.activeAbilities || {},
+      abilityChoices: atkOptsA.abilityChoices || {},
       enhancements: atkOptsA.enhancements || [],
+      enhancementChoices: atkOptsA.enhancementChoices || {},
       detachmentRules: atkOptsA.detachmentRules || [],
-      stratagems: atkOptsA.stratagems || []
+      detachmentRuleChoices: atkOptsA.detachmentRuleChoices || {},
+      stratagems: atkOptsA.stratagems || [],
+      stratagemChoices: atkOptsA.stratagemChoices || {}
     });
     const effDefB = computeEffectiveDefender(unitB, statPhase, defOptsB);
 
@@ -4722,26 +4749,42 @@
       toughnessMod: Number(atkOptsA.toughnessMod) || 0,
       invOverride: atkOptsA.invOverride || null,
       activeAbilities: atkOptsA.activeAbilities || {},
+      abilityChoices: atkOptsA.abilityChoices || {},
       enhancements: atkOptsA.enhancements || [],
+      enhancementChoices: atkOptsA.enhancementChoices || {},
       detachmentRules: atkOptsA.detachmentRules || [],
+      detachmentRuleChoices: atkOptsA.detachmentRuleChoices || {},
       stratagems: atkOptsA.stratagems || [],
-      useCommandReroll: Boolean(atkOptsA.useCommandReroll)
+      stratagemChoices: atkOptsA.stratagemChoices || {},
+      useCommandReroll: hasStratFlag(atkOptsA, 'useCommandReroll', 'commandReroll', unitA)
     };
     const atkOptsForB = {
       withinHalfRange: defOptsB.withinHalfRange !== undefined ? defOptsB.withinHalfRange : true,
       movedLe3: Boolean(defOptsB.movedLe3),
       charged: defOptsB.charged !== undefined ? defOptsB.charged : true,
+      indirectFire: Boolean(defOptsB.indirectFire),
+      indirectSpotted: defOptsB.indirectSpotted !== undefined ? defOptsB.indirectSpotted : true,
+      combatDistance: defOptsB.combatDistance !== undefined ? defOptsB.combatDistance : options.combatDistance,
       battleShocked: Boolean(defOptsB.battleShocked),
       lethalMode: defOptsB.lethalMode || 'optimal',
       hitMod: Number(defOptsB.hitMod) || 0,
       woundMod: Number(defOptsB.woundMod) || 0,
+      strengthMod: Number(defOptsB.strengthMod) || 0,
+      apMod: Number(defOptsB.apMod) || 0,
       hitReroll: defOptsB.hitReroll || 'none',
       woundReroll: defOptsB.woundReroll || 'none',
       critHitOn: Number(defOptsB.critHitOn) || 6,
+      critWoundOn: Number(defOptsB.critWoundOn) || 6,
       activeAbilities: defOptsB.activeAbilities || {},
+      abilityChoices: defOptsB.abilityChoices || {},
       enhancements: defOptsB.enhancements || [],
+      enhancementChoices: defOptsB.enhancementChoices || {},
       detachmentRules: defOptsB.detachmentRules || [],
+      detachmentRuleChoices: defOptsB.detachmentRuleChoices || {},
       stratagems: defOptsB.stratagems || [],
+      stratagemChoices: defOptsB.stratagemChoices || {},
+      allowBlastInEngagement: Boolean(defOptsB.allowBlastInEngagement),
+      ignoreEngagedHitPenalty: Boolean(defOptsB.ignoreEngagedHitPenalty),
       useGrenades: hasStratFlag(defOptsB, 'useGrenades', 'useGrenades', unitB),
       useTankShock: hasStratFlag(defOptsB, 'useTankShock', 'useTankShock', unitB),
       useOverwatch: hasStratFlag(defOptsB, 'useOverwatch', 'useOverwatch', unitB),
@@ -5338,12 +5381,17 @@
       models: atkOpts.models !== undefined ? atkOpts.models : attacker.models,
       inCover: Boolean(atkOpts.inCover),
       stealth: Boolean(atkOpts.stealth),
+      battleShocked: Boolean(atkOpts.battleShocked),
       fnp: atkOpts.fnp || null,
       armorOfContempt: Boolean(atkOpts.armorOfContempt),
       activeAbilities: atkOpts.activeAbilities || {},
+      abilityChoices: atkOpts.abilityChoices || {},
       enhancements: atkOpts.enhancements || [],
+      enhancementChoices: atkOpts.enhancementChoices || {},
       detachmentRules: atkOpts.detachmentRules || [],
-      stratagems: atkOpts.stratagems || []
+      detachmentRuleChoices: atkOpts.detachmentRuleChoices || {},
+      stratagems: atkOpts.stratagems || [],
+      stratagemChoices: atkOpts.stratagemChoices || {}
     });
     const effDefB = computeEffectiveDefender(defender, 'shooting', defOpts);
 
