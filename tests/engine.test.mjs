@@ -6439,4 +6439,25 @@ test('73. v5.6.2 Critical Fixes: Homebrew Share getShareBaseUrl(), Offline Sprit
   assert.ok(cbIdx > 0 && evIdx > cbIdx, 'restoreFullProfileBackup must set data-cb before dispatching themechange so syncIcon updates both buttons cleanly');
 });
 
+test('74. v5.6.3 Canvas & Accessibility Polish: Meta Quadrant Matrix OLED/Light/Colorblind Parity, CSS-Var Goldilocks Tiers & OLED Map Mat', () => {
+  const META_UI = require('../ui/meta-stats.js');
+  const metaSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'meta-stats.js'), 'utf8');
+  const mapSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'tabletop-map.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
+
+  // 1. classifyWinTier uses live theme/colorblind CSS variables instead of hardcoded hex
+  assert.equal(META_UI.classifyWinTier(58, 120).color, 'var(--danger)');
+  assert.equal(META_UI.classifyWinTier(50, 120).color, 'var(--success)');
+  assert.equal(META_UI.classifyWinTier(41, 120).color, 'var(--shoot)');
+
+  // 2. Meta Quadrant Matrix supports OLED #000000, Light-mode dark selected outline, and Okabe-Ito Colorblind mode
+  assert.ok(metaSrc.includes("const isOled = theme === 'oled';") && metaSrc.includes("isOled ? '#000000'"), 'Meta Matrix canvas must use pure #000000 background in OLED mode');
+  assert.ok(metaSrc.includes("pt.isSel ? (isLight ? '#0f172a' : '#ffffff')"), 'Selected Meta Matrix bubble outline must stay high-contrast in Light mode');
+  assert.ok(metaSrc.includes("document.documentElement.dataset.cb === '1'"), 'Meta Matrix canvas must adapt Goldilocks band & quadrant labels in Colorblind mode');
+
+  // 3. Tabletop Map OLED matte + Meta Goldilocks Colorblind CSS overrides
+  assert.ok(mapSrc.includes("isOled ? '#000000' : '#090e1a'"), 'Tabletop Map outer matte must render pure #000000 in OLED mode');
+  assert.ok(cssSrc.includes('[data-cb="1"] .meta-wr-pill.tier-balanced') && cssSrc.includes('[data-cb="1"] .meta-g-band'), 'Meta Stats pills & Goldilocks band must include Okabe-Ito Colorblind overrides');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

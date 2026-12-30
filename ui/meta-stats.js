@@ -44,9 +44,9 @@
 
   function classifyWinTier(winRate, games) {
     if (!games || games < 1) return { id: 'nodata', label: 'No GT Data', color: 'var(--muted)' };
-    if (winRate > 55) return { id: 'hot', label: 'Overperforming (>55%)', short: 'Hot', color: '#f87171' };
-    if (winRate < 45) return { id: 'cold', label: 'Struggling (<45%)', short: 'Low', color: '#38bdf8' };
-    return { id: 'balanced', label: 'Goldilocks (45–55%)', short: 'Balanced', color: '#34d399' };
+    if (winRate > 55) return { id: 'hot', label: 'Overperforming (>55%)', short: 'Hot', color: 'var(--danger)' };
+    if (winRate < 45) return { id: 'cold', label: 'Struggling (<45%)', short: 'Low', color: 'var(--shoot)' };
+    return { id: 'balanced', label: 'Goldilocks (45–55%)', short: 'Balanced', color: 'var(--success)' };
   }
 
   function formatRankBadge(ranking) {
@@ -1092,9 +1092,12 @@
       const ctx = canvas.getContext('2d');
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-      const bg = isLight ? '#faf5ea' : '#0b101b';
-      const gridCol = isLight ? 'rgba(60,44,24,0.12)' : 'rgba(255,255,255,0.08)';
+      const theme = document.documentElement.getAttribute('data-theme') || 'dark';
+      const isLight = theme === 'light';
+      const isOled = theme === 'oled';
+      const cbMode = document.documentElement.dataset.cb === '1';
+      const bg = isLight ? '#faf5ea' : (isOled ? '#000000' : '#0b101b');
+      const gridCol = isLight ? 'rgba(60,44,24,0.12)' : (isOled ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.08)');
       const textCol = isLight ? '#2b2012' : '#e5edf8';
       const mutedCol = isLight ? '#6e5c45' : '#8ea0bc';
 
@@ -1118,7 +1121,9 @@
       // Shaded Goldilocks 45%-55% horizontal band
       const y55 = toY(55);
       const y45 = toY(45);
-      ctx.fillStyle = isLight ? 'rgba(16, 185, 129, 0.11)' : 'rgba(52, 211, 153, 0.09)';
+      ctx.fillStyle = cbMode
+        ? (isLight ? 'rgba(0, 114, 178, 0.12)' : 'rgba(86, 180, 233, 0.12)')
+        : (isLight ? 'rgba(16, 185, 129, 0.11)' : 'rgba(52, 211, 153, 0.09)');
       ctx.fillRect(pad.l, y55, plotW, y45 - y55);
 
       // Horizontal & vertical gridlines
@@ -1167,13 +1172,17 @@
 
       // Quadrant labels
       ctx.font = '700 10.5px system-ui, sans-serif';
-      ctx.fillStyle = isLight ? 'rgba(185, 28, 28, 0.55)' : 'rgba(248, 113, 113, 0.55)';
+      ctx.fillStyle = cbMode
+        ? (isLight ? 'rgba(213, 94, 0, 0.78)' : 'rgba(213, 94, 0, 0.85)')
+        : (isLight ? 'rgba(185, 28, 28, 0.55)' : 'rgba(248, 113, 113, 0.55)');
       ctx.textAlign = 'right';
       ctx.fillText('DOMINANT THREATS', pad.l + plotW - 8, pad.t + 16);
       ctx.fillStyle = isLight ? 'rgba(180, 120, 20, 0.65)' : 'rgba(251, 191, 36, 0.58)';
       ctx.textAlign = 'left';
       ctx.fillText('SLEEPER KILLERS', pad.l + 8, pad.t + 16);
-      ctx.fillStyle = isLight ? 'rgba(30, 90, 160, 0.55)' : 'rgba(56, 189, 248, 0.52)';
+      ctx.fillStyle = cbMode
+        ? (isLight ? 'rgba(0, 114, 178, 0.72)' : 'rgba(86, 180, 233, 0.75)')
+        : (isLight ? 'rgba(30, 90, 160, 0.55)' : 'rgba(56, 189, 248, 0.52)');
       ctx.textAlign = 'right';
       ctx.fillText('POPULAR STAPLES', pad.l + plotW - 8, pad.t + plotH - 8);
       ctx.textAlign = 'left';
@@ -1218,8 +1227,8 @@
         ctx.globalAlpha = pt.isSel ? 0.94 : 0.74;
         ctx.fill();
         ctx.globalAlpha = 1;
-        ctx.lineWidth = pt.isSel ? 2.5 : 1.25;
-        ctx.strokeStyle = pt.isSel ? '#ffffff' : (isLight ? '#1f160c' : '#0b101b');
+        ctx.lineWidth = pt.isSel ? 2.6 : 1.25;
+        ctx.strokeStyle = pt.isSel ? (isLight ? '#0f172a' : '#ffffff') : (isLight ? '#1f160c' : bg);
         ctx.stroke();
         this.matrixPoints.push(pt);
       }

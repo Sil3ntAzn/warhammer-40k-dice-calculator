@@ -1749,6 +1749,7 @@
 
       const dep = DEPLOYMENTS.find((d) => d.id === this.state.deploymentId) || DEPLOYMENTS[0];
       const terr = this._getActiveTerrain();
+      const isOled = typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'oled';
       const cbMode = typeof document !== 'undefined' && document.documentElement.dataset.cb === '1';
       const colSideA = cbMode ? '#0072B2' : '#0284c7';
       const colSideB = cbMode ? '#D55E00' : '#e11d48';
@@ -1756,10 +1757,10 @@
         ? this._replayTokensOverride
         : this.state.tokens.filter((t) => !t.inReserves);
 
-      // Dark tactical mat
-      ctx.fillStyle = '#090e1a';
+      // Dark / OLED True-Black tactical mat
+      ctx.fillStyle = isOled ? '#000000' : '#090e1a';
       ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = '#0f172a';
+      ctx.fillStyle = isOled ? '#05070c' : '#0f172a';
       ctx.fillRect(ox, oy, bw, bh);
 
       // 6" tactical grid lines

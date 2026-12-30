@@ -4379,6 +4379,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 [data-theme="light"] .meta-wr-pill.tier-hot { color: #b91c1c; background: rgba(220, 38, 38, 0.12); }
 [data-theme="light"] .meta-wr-pill.tier-balanced { color: #047857; background: rgba(16, 185, 129, 0.14); }
 [data-theme="light"] .meta-wr-pill.tier-cold { color: #0369a1; background: rgba(2, 132, 199, 0.12); }
+[data-cb="1"] .meta-wr-pill.tier-hot { background: rgba(213, 94, 0, 0.22); color: #fdba74; border-color: rgba(213, 94, 0, 0.55); }
+[data-cb="1"] .meta-wr-pill.tier-balanced { background: rgba(0, 114, 178, 0.22); color: #7dd3fc; border-color: rgba(86, 180, 233, 0.55); }
+[data-cb="1"] .meta-wr-pill.tier-cold { background: rgba(204, 121, 167, 0.22); color: #fbcfe8; border-color: rgba(204, 121, 167, 0.55); }
+[data-theme="light"][data-cb="1"] .meta-wr-pill.tier-hot { color: #9a3412; background: rgba(213, 94, 0, 0.16); }
+[data-theme="light"][data-cb="1"] .meta-wr-pill.tier-balanced { color: #075985; background: rgba(0, 114, 178, 0.15); }
+[data-theme="light"][data-cb="1"] .meta-wr-pill.tier-cold { color: #831843; background: rgba(204, 121, 167, 0.16); }
+[data-cb="1"] .meta-g-band { background: rgba(0, 114, 178, 0.14); border-color: rgba(86, 180, 233, 0.35); }
 
 .meta-delta {
   font-family: var(--font-mono);
