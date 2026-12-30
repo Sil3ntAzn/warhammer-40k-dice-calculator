@@ -4468,6 +4468,16 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False, unit_keywords
         if re.search(r"blast weapon[^.]*unmodified hit roll of 1[^.]*suffers 1 mortal wound", blow):
             eff["blastSelfMwOn1"] = True
 
+    # Cross-sentence Fight-on-Death / Shoot-on-Death check (e.g. Leman Russ Commander & Krieg Heavy Weapons Squad
+    # split "do not remove ... on a 2+/3+" and "can shoot" across two sentences!)
+    if not re.search(r"another\s+friendly", blow):
+        if "do not remove" in blow and ("has not fought" in blow or "fight after" in blow or "can fight" in blow or "shoot or fight" in blow) and "fightOnDeathOn" not in eff:
+            mf = re.search(r"on\s+a\s+(\d)\+", blow)
+            eff["fightOnDeathOn"] = int(mf.group(1)) if mf else 1
+        if "do not remove" in blow and ("shoot after" in blow or "can shoot" in blow or "shoot or fight" in blow or "shoot using normal shooting" in blow) and "shootOnDeathOn" not in eff:
+            ms = re.search(r"on\s+a\s+(\d)\+", blow)
+            eff["shootOnDeathOn"] = int(ms.group(1)) if ms else 1
+
     if not eff:
         return {
             "effect": {}, "role": "both", "phase": "both", "summary": "",
