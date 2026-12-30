@@ -8630,7 +8630,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.6.6',
+      appVersion: '5.6.7',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -9894,8 +9894,8 @@
       const saved = localStorage.getItem(THEME_KEY);
       const chosen = validThemes.has(urlTheme) ? urlTheme : (validThemes.has(saved) ? saved : 'dark');
       document.documentElement.setAttribute('data-theme', chosen);
-      const urlCb = qs ? qs.get('cb') : null;
-      const savedCb = urlCb === '1' || localStorage.getItem(CB_MODE_KEY) === '1';
+      const urlCb = qs ? qs.get('colorblind') : null;
+      const savedCb = urlCb === '1' || (urlCb !== '0' && localStorage.getItem(CB_MODE_KEY) === '1');
       document.documentElement.dataset.cb = savedCb ? '1' : '0';
     } catch { /* ignore */ }
     const syncIcon = () => {

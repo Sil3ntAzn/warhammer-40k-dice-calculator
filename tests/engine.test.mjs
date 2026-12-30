@@ -6492,4 +6492,19 @@ test('77. v5.6.6 Hands-Free Voice Scoreboard Natural-Phrase & Targeted-CP Fixes'
   assert.deepEqual(SCOREBOARD.parseVoiceCommand('gain cp'), { action: 'gain_both_cp' });
 });
 
+test('78. v5.6.7 Zero URL Query Collision (?cb=1 Defender Cover vs ?colorblind=1) & index.html Button/Image A11y Hygiene', () => {
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+
+  // 1. initTheme must read ?colorblind=1 (NOT ?cb=1 which belongs to Arena Unit B Benefit of Cover!)
+  assert.ok(appSrc.includes("qs.get('colorblind')"), 'initTheme must read ?colorblind=1 to avoid colliding with Arena Defender Cover ?cb=1');
+  assert.ok(!appSrc.includes("qs.get('cb')"), 'initTheme must never read ?cb=1 (collides with Arena Unit B Benefit of Cover)');
+
+  // 2. Every <button> in index.html must declare explicit type= and every <img> must declare alt=
+  const btnsNoType = [...htmlSrc.matchAll(/<button(?![^>]*\btype=)[^>]*>/g)];
+  const imgsNoAlt = [...htmlSrc.matchAll(/<img(?![^>]*\balt=)[^>]*>/g)];
+  assert.equal(btnsNoType.length, 0, `Expected 0 <button> tags without explicit type= in index.html, found ${btnsNoType.length}`);
+  assert.equal(imgsNoAlt.length, 0, `Expected 0 <img> tags without alt= in index.html, found ${imgsNoAlt.length}`);
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);
