@@ -8253,4 +8253,67 @@ test('103. v5.10.1 All 13 Missing Damage-Reduction Unit Abilities, 18" Untargeta
   assert.ok(mSw103 && Number(mSw103[1]) >= 51001, 'sw.js CACHE_NAME must bump to v51001+');
 });
 
+test('104. v5.10.2 Hazardous MW/Psychic FNP & Attached Pool Sync, 2 Detachment Rules, Monster Crushing Impact & 18" Map Lone Op', () => {
+  const MAP104 = require('../ui/tabletop-map.js');
+
+  // 1. applyHazardousSelfCasualties MUST honor fnpMortal AND fnpPsychic (when isPsychic=true) AND sync attachedPools!
+  const mockVeh = { keywords: ['VEHICLE'], stats: { W: 3 } };
+  const mkState = () => ({ survivingModels: 1, woundedModelHp: 3, maxW: 3, leaderModels: 0 });
+
+  // Roll of 4 (rng=0.6 -> floor(0.6*6)+1 = 4) passes 4+ FNP vs Mortal Wounds!
+  const stMwSave = mkState();
+  const slainMwSave = ENGINE.applyHazardousSelfCasualties(mockVeh, stMwSave, { W: 3, fnp: null, fnpMortal: 4, fnpPsychic: null }, 1, () => 0.6, false);
+  assert.strictEqual(slainMwSave, 0, 'Hazardous mortal wounds must respect fnpMortal (4+ FNP ignores 3 MW on rolls of 4)');
+  assert.strictEqual(stMwSave.woundedModelHp, 3, 'Unit HP must remain 3 when all 3 Hazardous MW are saved by fnpMortal');
+
+  // Psychic Hazardous weapon: fnpPsychic=4 saves when isPsychic=true, does NOT save when isPsychic=false!
+  const stPsySave = mkState();
+  const slainPsySave = ENGINE.applyHazardousSelfCasualties(mockVeh, stPsySave, { W: 3, fnp: null, fnpMortal: null, fnpPsychic: 4 }, 1, () => 0.6, true);
+  assert.strictEqual(slainPsySave, 0, 'Psychic Hazardous weapon must respect fnpPsychic (4+ FNP ignores 3 MW)');
+  const stNonPsy = mkState();
+  const slainNonPsy = ENGINE.applyHazardousSelfCasualties(mockVeh, stNonPsy, { W: 3, fnp: null, fnpMortal: null, fnpPsychic: 4 }, 1, () => 0.6, false);
+  assert.strictEqual(slainNonPsy, 1, 'Non-Psychic Hazardous weapon must NOT trigger Psychic-only fnpPsychic');
+
+  // Attached pool sync when Hazardous kills the last attached Leader
+  const stAttached = {
+    survivingModels: 0, woundedModelHp: 0, maxW: 1,
+    leaderModels: 1, leaderHp: 3, leaderMaxW: 3,
+    attachedPools: [{ id: 'ldr-0', survivingModels: 1, woundedModelHp: 3, maxW: 3, slain: 0, dmgTaken: 0, fnp: null }]
+  };
+  const slainAttached = ENGINE.applyHazardousSelfCasualties(mockVeh, stAttached, { W: 1, fnp: null, fnpMortal: null, fnpPsychic: null }, 1, () => 0.1, false);
+  assert.strictEqual(slainAttached, 1, 'Hazardous 3 MW must slay 3W attached Leader');
+  assert.strictEqual(stAttached.leaderModels, 0, 'attachedPools must sync leaderModels=0 after Hazardous kill');
+  assert.strictEqual(stAttached.attachedPools[0].survivingModels, 0, 'attachedPools[0].survivingModels must decrement to 0');
+
+  // 2. Newly wired Detachment Rules: Biosanctic Broodsurge (Hypermorphic Fury) & Designation Force (Designated Targets)
+  const bio = (CODEX.DETACHMENTS || []).find((d) => d.name === 'Biosanctic Broodsurge');
+  const hfRule = bio && (bio.rules || []).find((r) => r.name === 'Hypermorphic Fury');
+  assert.ok(hfRule && hfRule.requiresCharge === true && hfRule.combatPhase === 'fighting' && hfRule.combatEffect.grantAbilities.some((a) => a.id === 'SUSTAINED HITS' && a.value === 1), 'Biosanctic Broodsurge Hypermorphic Fury must grant Charge Melee [SUSTAINED HITS 1]');
+
+  const desig = (CODEX.DETACHMENTS || []).find((d) => d.name === 'Designation Force');
+  const dtRule = desig && (desig.rules || []).find((r) => r.name === 'Designated Targets');
+  assert.ok(dtRule && dtRule.combatPhase === 'shooting' && dtRule.combatEffect.grantAbilities.some((a) => a.id === 'IGNORES COVER'), 'Designation Force Designated Targets must grant Ranged [IGNORES COVER]');
+
+  // 3. 60x44 Tabletop Map LoS must honor token-specific loneOpIn (e.g. 18" Voidweaver / Shadowseer+Troupe)
+  const fromTk = { id: 'a1', side: 'A', x: 10, y: 22, radiusIn: 1.0, rangeIn: 24, loneOpIn: 0 };
+  const to15 = { id: 'b1', side: 'B', x: 27, y: 22, radiusIn: 1.0, rangeIn: 24, loneOpIn: 18 }; // edgeDist = 15" (<= 18"!)
+  const to21 = { id: 'b2', side: 'B', x: 33, y: 22, radiusIn: 1.0, rangeIn: 24, loneOpIn: 18 }; // edgeDist = 21" (> 18"!)
+  const los15 = MAP104.evaluateLineOfSight(fromTk, to15, []);
+  const los21 = MAP104.evaluateLineOfSight(fromTk, to21, []);
+  assert.strictEqual(los15.loneOpThreshold, 18, 'Map LoS must use target token loneOpIn=18" threshold');
+  assert.strictEqual(los15.loneOpSafe, false, '15" edge-to-edge must NOT be Lone Op 18" protected');
+  assert.strictEqual(los21.loneOpSafe, true, '21" edge-to-edge MUST be Lone Op 18" protected');
+
+  // 4. UI Arena Monster Crushing Impact, dynamic Lone Op Range hint, and Map token loneOpIn parity
+  const appSrc104 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(appSrc104.includes("const hasVehicleOrMonsterKw = kws.includes('VEHICLE') || kws.includes('MONSTER');"), 'Arena Core Tactics must show Crushing Impact for BOTH MONSTER and VEHICLE units');
+  assert.ok(appSrc104.includes('loneOperativeRange || 0') && appSrc104.includes('Inside 18" Untargetable'), 'Arena Range selector must inspect live effective loneOperativeRange (12"/15"/18")');
+  assert.ok(/hasOmni12:\s*has12ScreenText\(absText\),\s*loneOpIn/.test(appSrc104), 'Battle Forge -> Map token sync must forward loneOpIn');
+
+  // 5. SW v51002+ parity
+  const swSrc104 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw104 = swSrc104.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw104 && Number(mSw104[1]) >= 51002, 'sw.js CACHE_NAME must bump to v51002+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

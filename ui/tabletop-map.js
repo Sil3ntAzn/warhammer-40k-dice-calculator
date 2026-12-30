@@ -750,7 +750,9 @@
     const weaponRange = nonNegNum(fromTk.rangeIn, 24);
     const inRange = weaponRange > 0 && edgeDistIn <= weaponRange + 0.05;
     const halfRange = weaponRange > 0 && edgeDistIn <= (weaponRange / 2) + 0.05;
-    const loneOpSafe = edgeDistIn > 12.0;
+    const targetLoneOpIn = Math.max(0, Number(toTk.loneOpIn) || 0);
+    const loneOpThreshold = targetLoneOpIn > 0 ? targetLoneOpIn : 12;
+    const loneOpSafe = edgeDistIn > loneOpThreshold;
     const withinEngagement = edgeDistIn <= 1.05;
 
     let label = '🎯 CLEAR SHOT (No Cover)';
@@ -781,6 +783,8 @@
       inRange,
       halfRange,
       loneOpSafe,
+      targetLoneOpIn,
+      loneOpThreshold,
       withinEngagement,
       openRays,
       totalRays: rays.length,
@@ -1355,6 +1359,7 @@
               rangeIn: nonNegNum(u.rangeIn, 24),
               radiusIn: u.isVehicle ? 2.0 : 1.4,
               screenIn: u.hasOmni12 ? 12 : 9,
+              loneOpIn: Math.max(0, Number(u.loneOpIn) || 0),
               models: Math.max(1, Number(u.models) || 1),
               oc: u.oc != null ? Math.max(0, Number(u.oc) || 0) : 2,
               pts: Number(u.pts) || 100,
@@ -1633,7 +1638,7 @@
         ? '⚔️ Melee Only (No Ranged)'
         : (r.inRange ? (r.halfRange ? `In Half-Range (≤${Math.round(r.weaponRange / 2)}")` : `In ${r.weaponRange}" Range`) : `Out of ${r.weaponRange}" Range`));
       if (r.withinEngagement) flags.push('⚔️ Engagement Range (≤1")');
-      else if (r.loneOpSafe) flags.push('👻 >12" (Lone Op Protected)');
+      else if (r.loneOpSafe) flags.push(`👻 >${r.loneOpThreshold || 12}" (${r.targetLoneOpIn ? `Lone Op ${r.targetLoneOpIn}"` : 'Lone Op'} Protected)`);
       box.innerHTML = `<strong style="color:${r.color};">${esc(r.label)}</strong> · <span>${esc(flags.join(' · '))}</span>`;
     }
 
@@ -2362,7 +2367,7 @@
               <div id="mapLosVerdictText" class="tmap-los-verdict">
                 ${losInfo && losInfo.result ? `
                   <strong style="color:${losInfo.result.color};">${esc(losInfo.result.label)}</strong> ·
-                  <span>${losInfo.result.edgeDistIn}" edge-to-edge · ${losInfo.result.weaponRange <= 0 ? '⚔️ Melee Only (No Ranged)' : (losInfo.result.inRange ? (losInfo.result.halfRange ? `In Half-Range (≤${Math.round(losInfo.result.weaponRange / 2)}")` : `In ${losInfo.result.weaponRange}" Range`) : `Out of ${losInfo.result.weaponRange}" Range`)}${losInfo.result.withinEngagement ? ' · ⚔️ Engagement Range' : (losInfo.result.loneOpSafe ? ' · 👻 >12" (Lone Op Safe)' : '')}</span>
+                  <span>${losInfo.result.edgeDistIn}" edge-to-edge · ${losInfo.result.weaponRange <= 0 ? '⚔️ Melee Only (No Ranged)' : (losInfo.result.inRange ? (losInfo.result.halfRange ? `In Half-Range (≤${Math.round(losInfo.result.weaponRange / 2)}")` : `In ${losInfo.result.weaponRange}" Range`) : `Out of ${losInfo.result.weaponRange}" Range`)}${losInfo.result.withinEngagement ? ' · ⚔️ Engagement Range' : (losInfo.result.loneOpSafe ? ` · 👻 >${losInfo.result.loneOpThreshold || 12}" (${losInfo.result.targetLoneOpIn ? `Lone Op ${losInfo.result.targetLoneOpIn}"` : 'Lone Op'} Safe)` : '')}</span>
                 ` : 'Select two units to cast Line-of-Sight.'}
               </div>
               ${losInfo && losInfo.result ? `

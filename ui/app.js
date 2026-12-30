@@ -73,7 +73,7 @@
     const onCls = isAtk ? 'on' : 'def-on';
     const kws = (unit && unit.keywords || []).map((k) => String(k).toUpperCase());
     const hasGrenadesKw = kws.includes('GRENADES') || kws.includes('EXPLOSIVES');
-    const hasVehicleKw = kws.includes('VEHICLE');
+    const hasVehicleOrMonsterKw = kws.includes('VEHICLE') || kws.includes('MONSTER');
     const ddExpr = ENGINE && ENGINE.getDeadlyDemiseExpr ? ENGINE.getDeadlyDemiseExpr(unit) : null;
     const regenAuto = ENGINE && ENGINE.getBetweenRoundRegenInfo ? ENGINE.getBetweenRoundRegenInfo(unit, { regenMode: 'auto' }) : null;
     const isDuel = isDuelMode(state.mode);
@@ -89,11 +89,18 @@
 
     if (isAtk) {
       const distVal = state.options.combatDistance != null ? String(state.options.combatDistance) : '';
-      const defLo = ENGINE && ENGINE.getLoneOperativeRange ? ENGINE.getLoneOperativeRange(state.defender) : 0;
-      const atkLo = ENGINE && ENGINE.getLoneOperativeRange ? ENGINE.getLoneOperativeRange(state.attacker) : 0;
-      const loHint = defLo || atkLo ? ` · Lone Op (${defLo || atkLo}") active` : '';
+      const defLo = (ENGINE && ENGINE.computeEffectiveDefender && state.defender)
+        ? (ENGINE.computeEffectiveDefender(state.defender, 'shooting', state.options.defender || {}).loneOperativeRange || 0)
+        : (ENGINE && ENGINE.getLoneOperativeRange ? ENGINE.getLoneOperativeRange(state.defender) : 0);
+      const atkLo = (ENGINE && ENGINE.computeEffectiveDefender && state.attacker)
+        ? (ENGINE.computeEffectiveDefender(state.attacker, 'shooting', state.options.attacker || {}).loneOperativeRange || 0)
+        : (ENGINE && ENGINE.getLoneOperativeRange ? ENGINE.getLoneOperativeRange(state.attacker) : 0);
+      const loActive = Math.max(defLo, atkLo);
+      const loHint = loActive ? ` · Lone Op (${loActive}") active` : '';
+      const loBlocks18 = loActive > 0 ? (18 > loActive) : true;
+      const loBlocks24 = loActive > 0 ? (24 > loActive) : true;
       chips.push(`
-        <label class="field-inline fod-control ${distVal ? 'regen-active' : ''}" title="Optional Engagement Distance (inches): Auto-checks Engagement Range (≤1&quot; blocks [BLAST] unless special ability), weapon Max Range, Half-Range (Rapid Fire / Melta), and Lone Operative (12&quot;/15&quot;)!">
+        <label class="field-inline fod-control ${distVal ? 'regen-active' : ''}" title="Optional Engagement Distance (inches): Auto-checks Engagement Range (≤1&quot; blocks [BLAST] unless special ability), weapon Max Range, Half-Range (Rapid Fire / Melta), and Lone Operative (12&quot;/15&quot;/18&quot;)!">
           <span>📏 Range</span>
           <select data-global-select="combatDistance">
             <option value="" ${!distVal ? 'selected' : ''}>Auto (Classic${esc(loHint)})</option>
@@ -101,8 +108,8 @@
             <option value="6" ${distVal === '6' ? 'selected' : ''}>6" (Point-Blank / Melta)</option>
             <option value="9" ${distVal === '9' ? 'selected' : ''}>9" (Deep Strike / Close)</option>
             <option value="12" ${distVal === '12' ? 'selected' : ''}>12" (Rapid Fire / Lone Op)</option>
-            <option value="18" ${distVal === '18' ? 'selected' : ''}>18" (Mid Range — Lone Op Blocks!)</option>
-            <option value="24" ${distVal === '24' ? 'selected' : ''}>24" (Long — Lone Op Blocks!)</option>
+            <option value="18" ${distVal === '18' ? 'selected' : ''}>18" (${loBlocks18 ? 'Mid Range — Lone Op Blocks!' : 'Mid Range — Inside 18" Untargetable'})</option>
+            <option value="24" ${distVal === '24' ? 'selected' : ''}>24" (${loBlocks24 ? 'Long — Lone Op Blocks!' : 'Long Range'})</option>
             <option value="36" ${distVal === '36' ? 'selected' : ''}>36" (Heavy Weapons Only)</option>
             <option value="48" ${distVal === '48' ? 'selected' : ''}>48" (Extreme Range)</option>
           </select>
@@ -130,7 +137,7 @@
         </button>
       `);
     }
-    if (hasVehicleKw || tsOn || showAll) {
+    if (hasVehicleOrMonsterKw || tsOn || showAll) {
       const tVal = Number(unit && unit.stats && unit.stats.T) || 8;
       chips.push(`
         <button type="button" class="toggle-chip ${tsOn ? onCls : ''}" ${togAttr}="useTankShock" ${bsOn ? 'disabled' : ''} title="${bsOn ? 'Blocked while Battle-shocked!' : `11th Ed Core Stratagem — Crushing Impact / Tank Shock (1 CP): On Charge, roll ${tVal}D6 (Toughness); each 5+ deals 1 Mortal Wound (max 6)!`}">
@@ -8934,7 +8941,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.10.1',
+      appVersion: '5.10.2',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -11417,6 +11424,15 @@
           const isImmobile = rawM === '-' || rawM === '0' || rawM === '0"';
           const parsedM = parseInt(rawM, 10);
           const ldrSuffix = ldrEntries.length ? ` + ${ldrEntries.map((le) => (catMap.get(le.unitId) || {}).name).filter(Boolean).join(' + ')}` : '';
+          let unitForLo = u;
+          if (ldrEntries.length && ENGINE.buildAttachedUnit && ENGINE.findLeaderRule) {
+            const ldrObjs = allUnitObjs.slice(1);
+            const ldrRules = ldrObjs.map((lu) => ENGINE.findLeaderRule(CODEX, lu));
+            unitForLo = ENGINE.buildAttachedUnit(u, ldrObjs, ldrRules);
+          }
+          const loneOpIn = ENGINE.computeEffectiveDefender
+            ? (ENGINE.computeEffectiveDefender(unitForLo, 'shooting', {}).loneOperativeRange || 0)
+            : (ENGINE.getLoneOperativeRange ? ENGINE.getLoneOperativeRange(unitForLo) : 0);
           return {
             unitId: baseU.id,
             label: `${baseU.name}${ldrSuffix}`,
@@ -11426,7 +11442,8 @@
             oc: Math.max(0, Number(baseU.stats && baseU.stats.OC) || 0),
             pts: Math.max(0, Math.round(totalPts)),
             isVehicle: kws.includes('VEHICLE') || kws.includes('MONSTER'),
-            hasOmni12: has12ScreenText(absText)
+            hasOmni12: has12ScreenText(absText),
+            loneOpIn
           };
         }).filter(Boolean);
       },

@@ -1815,7 +1815,7 @@
     return null;
   }
 
-  function applyMortalWoundsToState(mwCount, state, effDef, rng, recordDice) {
+  function applyMortalWoundsToState(mwCount, state, effDef, rng, recordDice, isPsychic) {
     const fnpLog = [];
     let totalDamageApplied = 0;
     let bodyguardDamage = 0;
@@ -1823,6 +1823,7 @@
     let leaderDamage = 0;
     let leaderSlainNow = 0;
     let modelsSlainNow = 0;
+    const d = effDef || {};
 
     for (let i = 0; i < mwCount; i++) {
       const hasBody = state.survivingModels > 0;
@@ -1834,8 +1835,8 @@
         targetPool = state.attachedPools.find((p) => p.survivingModels > 0) || null;
       }
       const poolFnp = targetPool ? targetPool.fnp : null;
-      const defMwFnp = effDef.fnpMortal || effDef.fnp || null;
-      const fnpVal = (poolFnp && defMwFnp) ? Math.min(poolFnp, defMwFnp) : (poolFnp || defMwFnp);
+      const fnpCands = [poolFnp, d.fnp, d.fnpMortal, isPsychic ? d.fnpPsychic : null].filter(Boolean);
+      const fnpVal = fnpCands.length ? Math.min(...fnpCands) : null;
       if (fnpVal) {
         const fRoll = rollD(6, rng);
         const ignored = fRoll >= fnpVal;
@@ -1853,7 +1854,7 @@
           modelsSlainNow += 1;
           bodyguardSlain += 1;
           state.bodySlain = (state.bodySlain || 0) + 1;
-          state.woundedModelHp = state.survivingModels > 0 ? effDef.W : 0;
+          state.woundedModelHp = state.survivingModels > 0 ? (d.W || state.maxW || 1) : 0;
         }
       } else if (targetPool) {
         leaderDamage += 1;
@@ -1874,7 +1875,7 @@
           state.leaderModels -= 1;
           modelsSlainNow += 1;
           leaderSlainNow += 1;
-          state.leaderHp = state.leaderModels > 0 ? (state.leaderMaxW || effDef.leaderW || 4) : 0;
+          state.leaderHp = state.leaderModels > 0 ? (state.leaderMaxW || d.leaderW || 4) : 0;
         }
       }
     }
@@ -3720,7 +3721,7 @@
    *  - Allocated via Mortal Wounds rules (06.02: spills over across models; FNP applies).
    * Ensures any models killed by their own Hazardous weapons are immediately excluded from later rolls!
    */
-  function applyHazardousSelfCasualties(atkUnit, atkState, effAtkDef, hazardFails, rng) {
+  function applyHazardousSelfCasualties(atkUnit, atkState, effAtkDef, hazardFails, rng, isPsychic) {
     if (!hazardFails || hazardFails <= 0 || ((atkState.survivingModels || 0) + (atkState.leaderModels || 0)) <= 0) return 0;
     const kw = normalizeKeywords(atkUnit.keywords);
     const hasInfantry = kw.includes('INFANTRY') || Boolean(atkUnit.attachedLeader && normalizeKeywords(atkUnit.attachedLeader.keywords).includes('INFANTRY'));
@@ -3728,28 +3729,7 @@
     const coreRules = getActiveCoreRuleOverrides();
     const mwPerFail = (isMonsterOrVehicleOnly || Number(coreRules.hazardousNonVehMw) === 3) ? 3 : 1;
     const totalRawMw = hazardFails * mwPerFail;
-    let slain = 0;
-
-    for (let m = 0; m < totalRawMw; m++) {
-      if ((atkState.survivingModels || 0) <= 0 && (atkState.leaderModels || 0) <= 0) break;
-      if (effAtkDef && effAtkDef.fnp && rollD(6, rng) >= effAtkDef.fnp) continue;
-      if (atkState.survivingModels > 0) {
-        atkState.woundedModelHp -= 1;
-        if (atkState.woundedModelHp <= 0) {
-          atkState.survivingModels -= 1;
-          slain += 1;
-          atkState.woundedModelHp = atkState.survivingModels > 0 ? atkState.maxW : 0;
-        }
-      } else if ((atkState.leaderModels || 0) > 0) {
-        atkState.leaderHp -= 1;
-        if (atkState.leaderHp <= 0) {
-          atkState.leaderModels -= 1;
-          slain += 1;
-          atkState.leaderHp = atkState.leaderModels > 0 ? (atkState.leaderMaxW || 4) : 0;
-        }
-      }
-    }
-    return slain;
+    return applyMortalWoundsToState(totalRawMw, atkState, effAtkDef, rng, false, Boolean(isPsychic)).modelsSlainNow;
   }
 
   // =========================================================================
@@ -4671,12 +4651,12 @@
           attacker: {
             ...buildSideOptions(atkUnit, atkBaseOpts, isDamaged, round === 1, isEngaged),
             overwatchMode: Boolean(overwatchMode),
-            useCommandReroll: hasStratFlag(atkBaseOpts, 'useCommandReroll', 'commandReroll'),
+            useCommandReroll: hasStratFlag(atkBaseOpts, 'useCommandReroll', 'commandReroll', atkUnit),
             leaderAlive: (atkState.leaderModels || 0) > 0
           },
           defender: {
             ...defBaseOpts,
-            useCommandReroll: hasStratFlag(defBaseOpts, 'useCommandReroll', 'commandReroll'),
+            useCommandReroll: hasStratFlag(defBaseOpts, 'useCommandReroll', 'commandReroll', defUnit),
             leaderAlive: (defState.leaderModels || 0) > 0,
             bodyguardDead: defState.survivingModels <= 0
           }
@@ -4693,9 +4673,9 @@
         const res = resolveWeaponInstance(eff, defState, rng, recordTimeline, phaseCp);
         sideDmgDealt += Number(res.damageDealt) || 0;
         if (side === 'A') totalDmgToB += Number(res.damageDealt) || 0;
-        // Apply 11th Ed [HAZARDOUS] self-casualties immediately (06.03: 1 MW, or 3 MW Monster/Vehicle)
+        // Apply 11th Ed [HAZARDOUS] self-casualties immediately (06.03: 1 MW, or 3 MW Monster/Vehicle; respects MW & Psychic FNP)
         const hazardSlain = res.hazardFails > 0
-          ? applyHazardousSelfCasualties(atkUnit, atkState, effAtkDef, res.hazardFails, rng)
+          ? applyHazardousSelfCasualties(atkUnit, atkState, effAtkDef, res.hazardFails, rng, eff.isPsychic)
           : 0;
         // Apply Point-Blank Barrage self mortal wounds on unmodified Hit rolls of 1 with [BLAST] in Engagement Range
         const pbSelfDmg = (res.pointBlankSelfMw > 0 && totalAlive(atkState) > 0)
@@ -5448,7 +5428,7 @@
       oneWayFiredAny = true;
       const res = resolveWeaponInstance(eff, stateB, rng, true);
       const hazardSlain = res.hazardFails > 0
-        ? applyHazardousSelfCasualties(attacker, stateA, effDefA, res.hazardFails, rng)
+        ? applyHazardousSelfCasualties(attacker, stateA, effDefA, res.hazardFails, rng, eff.isPsychic)
         : 0;
       const pbSelfDmg = (res.pointBlankSelfMw > 0 && aliveA() > 0)
         ? applyMortalWoundsToState(res.pointBlankSelfMw, stateA, effDefA, rng, false).totalDamageApplied
@@ -5579,7 +5559,7 @@
         const eff = computeEffectiveWeapon(scaledW, attacker, defender, 'fighting', survivingAtFight, options);
         const res = resolveWeaponInstance(eff, stateB, rng, true);
         const hazardSlain = res.hazardFails > 0
-          ? applyHazardousSelfCasualties(attacker, stateA, effDefA, res.hazardFails, rng)
+          ? applyHazardousSelfCasualties(attacker, stateA, effDefA, res.hazardFails, rng, eff.isPsychic)
           : 0;
         const ev = makeLiveWeaponEvent(1, 'fighting', 'A', attacker, defender, eff, res, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB);
         if (hazardSlain > 0) ev.modifiers.push(`⚠ ${hazardSlain} HAZARD SLAIN`);
@@ -9140,6 +9120,8 @@
     getDeadlyDemiseExpr,
     getBetweenRoundRegenInfo,
     applyBetweenRoundRegen,
+    applyMortalWoundsToState,
+    applyHazardousSelfCasualties,
     getOnDeathThreshold,
     BENCHMARK_TARGETS,
     runTargetBenchmark,
