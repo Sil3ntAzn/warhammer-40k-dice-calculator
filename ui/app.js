@@ -8630,7 +8630,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.6.0',
+      appVersion: '5.6.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -9163,6 +9163,7 @@
       mk: String(unit.modelKey || 'space-marine'),
       st: unit.stats || { M: '6"', T: 4, Sv: 3, Inv: null, W: 2, Ld: '6+', OC: 1 },
       kw: (unit.keywords || []).slice(0, 12),
+      ca: Array.isArray(unit.coreAbilities) ? unit.coreAbilities.slice(0, 8) : [],
       w: (unit.weapons || []).slice(0, 8).map((w) => ({
         id: w.id, name: w.name, phase: w.phase, range: w.range, A: w.A, skill: w.skill, S: w.S, AP: w.AP, D: w.D,
         abilities: w.abilities || [], active: w.active !== false, perModel: w.perModel !== false, count: w.count || 1
@@ -9186,17 +9187,32 @@
     const obj = JSON.parse(new TextDecoder().decode(bytes));
     if (!obj || !obj.n) return null;
     const id = String(obj.id || `hb-${Date.now().toString(36)}`);
+    const rawSt = (obj.st && typeof obj.st === 'object') ? obj.st : {};
+    const clampNum = (v, lo, hi, fb) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fb;
+    };
+    const invRaw = rawSt.Inv != null && rawSt.Inv !== '' ? clampNum(rawSt.Inv, 2, 6, null) : null;
     return {
       id: id.startsWith('hb-') ? id : `hb-${id}`,
-      name: String(obj.n),
-      faction: String(obj.f || 'Space Marines'),
-      pts: Math.max(0, Number(obj.p) || 100),
-      models: Math.max(1, Math.min(30, Number(obj.m) || 1)),
+      name: String(obj.n).slice(0, 64),
+      faction: String(obj.f || 'Space Marines').slice(0, 40),
+      pts: clampNum(obj.p, 0, 5000, 100),
+      models: clampNum(obj.m, 1, 30, 1),
       modelKey: String(obj.mk || 'space-marine'),
-      stats: obj.st || { M: '6"', T: 4, Sv: 3, Inv: null, W: 2, Ld: '6+', OC: 1 },
-      keywords: Array.isArray(obj.kw) ? obj.kw : [],
-      weapons: Array.isArray(obj.w) ? obj.w : [],
-      abilities: Array.isArray(obj.ab) ? obj.ab : [],
+      stats: {
+        M: String(rawSt.M || '6"').slice(0, 10),
+        T: clampNum(rawSt.T, 1, 20, 4),
+        Sv: clampNum(rawSt.Sv, 2, 7, 3),
+        Inv: invRaw,
+        W: clampNum(rawSt.W, 1, 40, 2),
+        Ld: String(rawSt.Ld || '6+').slice(0, 6),
+        OC: clampNum(rawSt.OC, 0, 16, 1)
+      },
+      keywords: Array.isArray(obj.kw) ? obj.kw.map((k) => String(k).slice(0, 32)) : [],
+      coreAbilities: Array.isArray(obj.ca) ? obj.ca.map((c) => String(c).slice(0, 32)) : [],
+      weapons: Array.isArray(obj.w) ? obj.w.filter((w) => w && w.name) : [],
+      abilities: Array.isArray(obj.ab) ? obj.ab.filter((a) => a && a.name) : [],
       isCustomUpdated: true,
       editionTag: 'Shared Homebrew Profile',
       lastUpdated: new Date().toISOString().slice(0, 10)
@@ -9798,7 +9814,9 @@
       const cur = document.documentElement.getAttribute('data-theme') || 'dark';
       const btn = document.getElementById('btnThemeToggle');
       if (btn) {
-        btn.textContent = cur === 'dark' ? '🔋' : (cur === 'oled' ? '☀️' : '🌙');
+        const icon = cur === 'dark' ? '🔋' : (cur === 'oled' ? '☀️' : '🌙');
+        const nextLbl = cur === 'dark' ? 'OLED' : (cur === 'oled' ? 'Light' : 'Dark');
+        btn.innerHTML = `${icon}<span class="util-mob-lbl"> ${nextLbl}</span>`;
         btn.title = cur === 'dark'
           ? 'Current: Dark Obsidian · Tap for OLED True-Black (AMOLED Battery Saver)'
           : (cur === 'oled' ? 'Current: OLED True-Black · Tap for Light Parchment' : 'Current: Light Parchment · Tap for Dark Obsidian');
@@ -9808,6 +9826,7 @@
       const cbBtn = document.getElementById('btnColorblindToggle');
       const cbOn = document.documentElement.dataset.cb === '1';
       if (cbBtn) {
+        cbBtn.innerHTML = `👁️<span class="util-mob-lbl"> ${cbOn ? 'CB On' : 'CB'}</span>`;
         cbBtn.classList.toggle('cb-on', cbOn);
         cbBtn.setAttribute('aria-pressed', String(cbOn));
         cbBtn.title = cbOn ? 'Colorblind-Safe Palette (Okabe-Ito): ON — Tap to disable' : 'Toggle Colorblind-Safe High-Contrast Palette (Okabe-Ito)';

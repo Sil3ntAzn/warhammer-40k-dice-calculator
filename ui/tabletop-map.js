@@ -934,6 +934,7 @@
     applyRemoteState(remoteState) {
       if (!remoteState || typeof remoteState !== 'object' || !Array.isArray(remoteState.tokens)) return;
       if (this._draggingId || this._measuring || this._draggingRuinIdx >= 0) return; // never break an active pointer drag
+      this._stopReplayAnimation();
       this._suppressEmit = true;
       this.state = {
         ...this.state,
@@ -963,12 +964,14 @@
       if (!this.container) return;
       this.container.addEventListener('change', (e) => {
         if (e.target.id === 'selMapDeployment') {
+          this._stopReplayAnimation();
           this.state.deploymentId = e.target.value;
           this.state.stickyObjectives = {};
           this._save();
           if (typeof this.onDeploymentChange === 'function') this.onDeploymentChange(this.state.deploymentId);
           this.render();
         } else if (e.target.id === 'selMapTerrain') {
+          this._stopReplayAnimation();
           this.state.terrainId = e.target.value;
           this.state.customRuins = null;
           this.selectedRuinIdx = -1;
@@ -1101,13 +1104,21 @@
           const tid = deployResBtn.dataset.mapDeployRes;
           const tk = this.state.tokens.find((t) => t.id === tid);
           if (tk) {
-            const pk = computeDeepStrikePockets(this.state.tokens, { dropSide: tk.side, dropDistIn: this.state.dsDropDistIn || 9 });
+            const dropDist = this.state.dsDropDistIn || 9;
+            const pk = computeDeepStrikePockets(this.state.tokens, { dropSide: tk.side, dropDistIn: dropDist });
             tk.inReserves = false;
-            if (pk.bestSpot) { tk.x = pk.bestSpot.x; tk.y = pk.bestSpot.y; }
+            if (pk.bestSpot) {
+              tk.x = pk.bestSpot.x;
+              tk.y = pk.bestSpot.y;
+            }
             this.selectedId = tk.id;
             this._save();
             this.render();
-            this.onToast(`⚡ Deep Struck ${tk.label} into open pocket @ (${tk.x.toFixed(0)}", ${tk.y.toFixed(0)}")!`);
+            if (pk.bestSpot) {
+              this.onToast(`⚡ Deep Struck ${tk.label} into open ${dropDist}" pocket @ (${tk.x.toFixed(0)}", ${tk.y.toFixed(0)}")!`);
+            } else {
+              this.onToast(`⚠️ Board fully screened out at ${dropDist}"! Placed ${tk.label} @ (${tk.x.toFixed(0)}", ${tk.y.toFixed(0)}") — drag manually or try 6"/3" drop.`);
+            }
           }
           return;
         }
@@ -1167,8 +1178,26 @@
         if (e.target.closest('#btnMapCopyBattleRep')) {
           const dep = DEPLOYMENTS.find((d) => d.id === this.state.deploymentId) || DEPLOYMENTS[0];
           const txt = formatBattleReportTimelineText(this.state.roundSnapshots || {}, dep.name);
+          const fallbackCopy = () => {
+            try {
+              const ta = document.createElement('textarea');
+              ta.value = txt;
+              ta.style.cssText = 'position:fixed;opacity:0;left:-9999px;';
+              document.body.appendChild(ta);
+              ta.select();
+              const ok = document.execCommand && document.execCommand('copy');
+              document.body.removeChild(ta);
+              this.onToast(ok ? '📋 Copied 5-Round Tabletop Battle Report to clipboard!' : 'Could not access clipboard on this device.');
+            } catch {
+              this.onToast('Could not access clipboard on this device.');
+            }
+          };
           if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            navigator.clipboard.writeText(txt).then(() => this.onToast('📋 Copied 5-Round Tabletop Battle Report to clipboard!')).catch(() => {});
+            navigator.clipboard.writeText(txt)
+              .then(() => this.onToast('📋 Copied 5-Round Tabletop Battle Report to clipboard!'))
+              .catch(fallbackCopy);
+          } else {
+            fallbackCopy();
           }
           return;
         }
@@ -1297,6 +1326,7 @@
           return;
         }
         if (e.target.closest('#btnMapImportArmy')) {
+          this._stopReplayAnimation();
           const imported = this.getArmyTokens() || [];
           if (!imported.length) {
             this.onToast('Add units in 🛡️ Army Builder first to deploy them on the map!');
@@ -1431,6 +1461,14 @@
       };
 
       canvas.addEventListener('pointerdown', (e) => {
+        if (this._replayTokensOverride) {
+          this._stopReplayAnimation();
+          this.draw();
+          const exitBtn = this.container && this.container.querySelector('#btnMapExitReplayView');
+          if (exitBtn) exitBtn.remove();
+          this.onToast('↩ Exited Replay preview — back on Live Board.');
+          return;
+        }
         const { rect, pad, scale } = getMetrics();
         const [cx, cy] = eventToCanvas(e, rect);
         if (this.terrainEditMode && !this.rulerMode && !e.shiftKey) {
@@ -1537,7 +1575,7 @@
     }
 
     _ensureLosPair() {
-      const tks = this.state.tokens || [];
+      const tks = (this.state.tokens || []).filter((t) => !t.inReserves);
       if (tks.length < 2) {
         this.losFromId = tks[0] ? tks[0].id : null;
         this.losToId = null;
@@ -1623,13 +1661,14 @@
 
     _formatSelectedReadout(tk) {
       if (!tk) return 'Click or drag any unit token on the 60"×44" board.';
+      if (tk.inReserves) return `${tk.label} is currently in Reserves / Deep Strike off-board — tap ⚡ Deploy in the Reserves Tray to land it.`;
       const dep = DEPLOYMENTS.find((d) => d.id === this.state.deploymentId) || DEPLOYMENTS[0];
       let nearestObj = Infinity;
       for (const [ox, oy] of dep.objectives) {
         const d = Math.hypot(tk.x - ox, tk.y - oy);
         if (d < nearestObj) nearestObj = d;
       }
-      const enemies = this.state.tokens.filter((t) => t.side !== tk.side);
+      const enemies = this.state.tokens.filter((t) => t.side !== tk.side && !t.inReserves);
       let nearestEn = null;
       let nearestEnD = Infinity;
       for (const en of enemies) {
@@ -1744,9 +1783,13 @@
           if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
         });
         ctx.closePath();
-        ctx.fillStyle = z.side === 'A' ? 'rgba(56, 189, 248, 0.14)' : 'rgba(244, 63, 94, 0.14)';
+        ctx.fillStyle = z.side === 'A'
+          ? (cbMode ? 'rgba(0, 114, 178, 0.16)' : 'rgba(56, 189, 248, 0.14)')
+          : (cbMode ? 'rgba(213, 94, 0, 0.16)' : 'rgba(244, 63, 94, 0.14)');
         ctx.fill();
-        ctx.strokeStyle = z.side === 'A' ? 'rgba(56, 189, 248, 0.65)' : 'rgba(244, 63, 94, 0.65)';
+        ctx.strokeStyle = z.side === 'A'
+          ? (cbMode ? 'rgba(86, 180, 233, 0.72)' : 'rgba(56, 189, 248, 0.65)')
+          : (cbMode ? 'rgba(230, 159, 0, 0.72)' : 'rgba(244, 63, 94, 0.65)');
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 4]);
         ctx.stroke();
@@ -1828,7 +1871,7 @@
         ctx.beginPath();
         ctx.rect(ox, oy, bw, bh);
         ctx.clip();
-        const foes = this.state.tokens.filter((t) => t.side === 'B');
+        const foes = activeTokens.filter((t) => t.side === 'B');
         for (const tk of foes) {
           const tz = computeThreatZones(tk);
           const [tx, ty] = this._boardToCanvas(tk.x, tk.y, pad, scale);
@@ -1932,16 +1975,16 @@
 
       // Objective Markers (3" control ring + 40mm center marker + Live OC Ownership Coloring & Sticky Badges!)
       if (this.state.showObjectives) {
-        const ocEval = evaluateObjectives(this.state.tokens, dep, this.state.stickyObjectives);
+        const ocEval = evaluateObjectives(activeTokens, dep, this.state.stickyObjectives);
         ocEval.objectives.forEach((ob, idx) => {
           const [px, py] = this._boardToCanvas(ob.x, ob.y, pad, scale);
           const colFill = !this.state.showOcControl ? 'rgba(234, 179, 8, 0.14)'
-            : (ob.controller === 'A' ? 'rgba(56, 189, 248, 0.22)'
-              : (ob.controller === 'B' ? 'rgba(244, 63, 94, 0.22)'
+            : (ob.controller === 'A' ? (cbMode ? 'rgba(0, 114, 178, 0.25)' : 'rgba(56, 189, 248, 0.22)')
+              : (ob.controller === 'B' ? (cbMode ? 'rgba(213, 94, 0, 0.25)' : 'rgba(244, 63, 94, 0.22)')
                 : (ob.controller === 'contested' ? 'rgba(245, 158, 11, 0.25)' : 'rgba(234, 179, 8, 0.14)')));
           const colStroke = !this.state.showOcControl ? 'rgba(234, 179, 8, 0.75)'
-            : (ob.controller === 'A' ? '#38bdf8'
-              : (ob.controller === 'B' ? '#f43f5e'
+            : (ob.controller === 'A' ? (cbMode ? '#56B4E9' : '#38bdf8')
+              : (ob.controller === 'B' ? (cbMode ? '#D55E00' : '#f43f5e')
                 : (ob.controller === 'contested' ? '#f59e0b' : 'rgba(234, 179, 8, 0.75)')));
           ctx.save();
           ctx.beginPath();
@@ -2003,7 +2046,9 @@
           ctx.beginPath();
           ctx.moveTo(fx, fy);
           ctx.lineTo(tx, ty);
-          ctx.strokeStyle = tk.side === 'A' ? 'rgba(56, 189, 248, 0.72)' : 'rgba(244, 63, 94, 0.72)';
+          ctx.strokeStyle = tk.side === 'A'
+            ? (cbMode ? 'rgba(86, 180, 233, 0.78)' : 'rgba(56, 189, 248, 0.72)')
+            : (cbMode ? 'rgba(213, 94, 0, 0.78)' : 'rgba(244, 63, 94, 0.72)');
           ctx.lineWidth = 2.2;
           ctx.setLineDash([5, 4]);
           ctx.stroke();
@@ -2185,6 +2230,9 @@
       const cov = computeDeepStrikeCoverage(this.state.tokens, 'A');
       const dsPockets = this.state.showDsPockets ? computeDeepStrikePockets(this.state.tokens, { dropSide: this.state.dsDropSide, dropDistIn: this.state.dsDropDistIn }) : null;
       const resBudget = computeReservesBudget(this.state.tokens, { side: 'A', armyPtsLimit: 2000 });
+      const resBudgetB = computeReservesBudget(this.state.tokens, { side: 'B', armyPtsLimit: 2000 });
+      const allReserves = [...resBudget.reservesList, ...resBudgetB.reservesList];
+      const onBoardTokens = this.state.tokens.filter((t) => !t.inReserves);
       const snaps = this.state.roundSnapshots || {};
       const snapCount = [1, 2, 3, 4, 5].filter((r) => Boolean(snaps[r])).length;
       const scNow = this.getScoreContext() || { round: 1 };
@@ -2257,11 +2305,11 @@
               </div>
             </div>
           ` : ''}
-          ${resBudget.reservesList.length ? `
+          ${allReserves.length ? `
             <div class="tmap-reserves-tray">
-              <span class="tmap-res-head">🛰️ <strong>Reserves Tray (${resBudget.reserveUnits} unit${resBudget.reserveUnits === 1 ? '' : 's'} · ${resBudget.reservePts} pts · ${resBudget.reservePct}%):</strong> ${resBudget.overHalfPts ? '<em style="color:var(--danger);">⚠️ Over 50% Cap!</em>' : (resBudget.overStratPts ? '<em style="color:var(--warning);">Over 25% Strat Cap (Deep Strike OK)</em>' : '✓ Legal Reserves')}</span>
+              <span class="tmap-res-head">🛰️ <strong>Reserves Tray (${allReserves.length} unit${allReserves.length === 1 ? '' : 's'}${resBudget.reserveUnits ? ` · P1 ${resBudget.reservePts} pts / ${resBudget.reservePct}%` : ''}${resBudgetB.reserveUnits ? ` · P2 ${resBudgetB.reservePts} pts` : ''}):</strong> ${resBudget.overHalfPts || resBudgetB.overHalfPts ? '<em style="color:var(--danger);">⚠️ Over 50% Cap!</em>' : (resBudget.overStratPts ? '<em style="color:var(--warning);">Over 25% Strat Cap (Deep Strike OK)</em>' : '✓ Legal Reserves')}</span>
               <div class="tmap-edit-btns">
-                ${resBudget.reservesList.map((rt) => `<button type="button" class="btn btn-xs" data-map-deploy-res="${esc(rt.id)}" title="Drop ${esc(rt.label)} directly into the best open Deep Strike pocket">⚡ Deploy ${esc(rt.label)} (${rt.pts || 100}pts)</button>`).join('')}
+                ${allReserves.map((rt) => `<button type="button" class="btn btn-xs" data-map-deploy-res="${esc(rt.id)}" title="Drop ${esc(rt.label)} directly into the best open Deep Strike pocket">${rt.side === 'B' ? '🔴' : '🔵'} ⚡ Deploy ${esc(rt.label)} (${rt.pts || 100}pts)</button>`).join('')}
               </div>
             </div>
           ` : ''}
@@ -2288,13 +2336,13 @@
               <div class="tmap-los-pickers">
                 <label style="font-size:11px;font-weight:750;color:var(--muted);">Shooter:
                   <select id="selMapLosFrom" class="ff-select" style="margin-left:4px;">
-                    ${this.state.tokens.map((t) => `<option value="${esc(t.id)}" ${t.id === this.losFromId ? 'selected' : ''}>${t.side === 'A' ? '🔵' : '🔴'} ${esc(t.label)}</option>`).join('')}
+                    ${onBoardTokens.map((t) => `<option value="${esc(t.id)}" ${t.id === this.losFromId ? 'selected' : ''}>${t.side === 'A' ? '🔵' : '🔴'} ${esc(t.label)}</option>`).join('')}
                   </select>
                 </label>
                 <button type="button" id="btnMapSwapLos" class="btn btn-xs" title="Swap Shooter &amp; Target">⇄</button>
                 <label style="font-size:11px;font-weight:750;color:var(--muted);">Target:
                   <select id="selMapLosTo" class="ff-select" style="margin-left:4px;">
-                    ${this.state.tokens.map((t) => `<option value="${esc(t.id)}" ${t.id === this.losToId ? 'selected' : ''}>${t.side === 'A' ? '🔵' : '🔴'} ${esc(t.label)}</option>`).join('')}
+                    ${onBoardTokens.map((t) => `<option value="${esc(t.id)}" ${t.id === this.losToId ? 'selected' : ''}>${t.side === 'A' ? '🔵' : '🔴'} ${esc(t.label)}</option>`).join('')}
                   </select>
                 </label>
               </div>

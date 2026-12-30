@@ -7907,16 +7907,19 @@
       entryMeta.push({ entry: e, unit: u, pts, role });
     }
 
-    const charPtsPct = Math.round((charPts / totalPts) * 100);
+    const summedPts = entryMeta.reduce((s, x) => s + x.pts, 0);
+    const denomPts = summedPts > 0 ? summedPts : totalPts;
+    const charPtsPct = denomPts > 0 ? Math.min(100, Math.round((charPts / denomPts) * 100)) : 0;
     const actionMonkeys = (audit && audit.actionMonkeyUnits) || 0;
     const totalOC = (audit && audit.totalOC) || 0;
     const antiTankUnits = (audit && audit.antiTankUnitCount) || 0;
+    const isKnightOrTitan = army.faction === 'Imperial Knights' || army.faction === 'Chaos Knights' || army.faction === 'Adeptus Titanicus';
 
     const diagnostics = [];
-    if (charPtsPct > 30) {
+    if (!isKnightOrTitan && charPtsPct > 30) {
       diagnostics.push({ severity: 'high', icon: '👑', label: 'Character Tax High', detail: `${charPtsPct}% in Characters (aim ≤25% for more board presence)` });
     } else {
-      diagnostics.push({ severity: 'ok', icon: '👑', label: 'Character Ratio', detail: `${charPtsPct}% in HQ Characters (healthy)` });
+      diagnostics.push({ severity: 'ok', icon: '👑', label: 'Character Ratio', detail: `${charPtsPct}% in ${isKnightOrTitan ? 'Character Knights (standard)' : 'HQ Characters (healthy)'}` });
     }
     if (screenCount === 0) {
       diagnostics.push({ severity: 'high', icon: '🛡️', label: 'No T1 Screen', detail: '0 Infiltrators/Scouts — vulnerable to Turn-1 Jail rush' });

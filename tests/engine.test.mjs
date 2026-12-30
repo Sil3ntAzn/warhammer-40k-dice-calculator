@@ -6378,4 +6378,44 @@ test('71. v5.6.0 Mega Release: Deep Strike Pocket Finder, Reserves Cap Tray, 5-R
   assert.ok(appSrc.includes('encodeHomebrewUnitToken') && appSrc.includes('decodeHomebrewUnitToken') && appSrc.includes("params.get('hb')"), 'ui/app.js must wire ?hb= custom homebrew datasheet share & import');
 });
 
+test('72. v5.6.1 Polish & Bug Fixes: Map Replay/Reserves/LoS Isolation, P2 Reserves Tray, Knights Character Cap, Homebrew Sanitization & OLED/CB/Mobile Parity', () => {
+  const MAP = require('../ui/tabletop-map.js');
+  const AB = require('../ui/army-builder.js');
+  const CODEX = require('../data/codex-11th.js');
+  const mapSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'tabletop-map.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+
+  // 1. Tabletop Map: activeTokens used for T1 Threat Zones & Objectives (no ghost Reserves / live Replay OC updates!)
+  assert.ok(mapSrc.includes('const foes = activeTokens.filter((t) => t.side === \'B\');'), 'T1 Threat Zones must read activeTokens (excluding Reserves & syncing Replay)');
+  assert.ok(mapSrc.includes('const ocEval = evaluateObjectives(activeTokens, dep, this.state.stickyObjectives);'), 'Canvas Objective Control must reflect activeTokens during 5-Round Replay');
+  assert.ok(mapSrc.includes('const allReserves = [...resBudget.reservesList, ...resBudgetB.reservesList];'), 'Reserves Tray must display both P1 and P2 off-board Reserve units');
+  assert.ok(mapSrc.includes('Board fully screened out at'), 'Reserves Deploy must warn clearly when board is fully screened out');
+  assert.ok(mapSrc.includes('Exited Replay preview — back on Live Board.'), 'Pointer drag during Replay preview must safely exit preview instead of moving hidden live tokens');
+  assert.ok(mapSrc.includes('const tks = (this.state.tokens || []).filter((t) => !t.inReserves);'), 'LoS Raycaster must exclude off-board Reserves units');
+  assert.ok(mapSrc.includes('document.execCommand(\'copy\')'), '5-Round Battle Report copy must include execCommand clipboard fallback');
+
+  // 2. Smart List-Tuning Advisor: Empty-army zero-NaN guard & Imperial/Chaos Knights Character Tax threshold
+  const catalog = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const emptyAdv = AB.computeSmartListTuningAdvisor({ id: 'e', name: 'Empty', faction: 'Space Marines', entries: [] }, { totalPts: 0, totalOC: 0 }, { totalPts: 0, limit: 2000 }, catalog, CODEX, null);
+  assert.equal(emptyAdv.charPtsPct, 0, 'Empty army must report 0% Character Tax (never NaN)');
+  const knightChar = catalog.find((u) => u.faction === 'Imperial Knights' && AB.classifyUnitRole(u) === 'character' && !u.isLegends);
+  const armiger = catalog.find((u) => u.faction === 'Imperial Knights' && AB.classifyUnitRole(u) !== 'character' && !u.isLegends);
+  assert.ok(knightChar && armiger, 'Imperial Knights Character & Armiger must exist');
+  const ikArmy = {
+    id: 'ik-test', name: 'IK', faction: 'Imperial Knights', battleSize: 'strike-force',
+    entries: [
+      { entryId: 'k1', unitId: knightChar.id, models: 1, isWarlord: true },
+      { entryId: 'k2', unitId: armiger.id, models: 1 }
+    ]
+  };
+  const ikAdv = AB.computeSmartListTuningAdvisor(ikArmy, { totalPts: 550, totalOC: 18, actionMonkeyUnits: 0, antiTankUnitCount: 2 }, { totalPts: 550, limit: 2000 }, catalog, CODEX, null);
+  assert.ok(!ikAdv.diagnostics.some((d) => d.label === 'Character Tax High'), `Imperial Knights (~75% Character Knights) must NOT trigger false Character Tax High warning (got ${ikAdv.charPtsPct}%)`);
+
+  // 3. OLED True-Black zero gradient, Light+CB WTC contrast, Mobile utility labels & Homebrew coreAbilities + stat clamping
+  assert.ok(cssSrc.includes('html[data-theme="oled"]') && cssSrc.includes('background-image: none !important;'), 'OLED True-Black must disable html radial gradient for true #000000 AMOLED pixels');
+  assert.ok(cssSrc.includes('[data-theme="light"][data-cb="1"] .tp-even') && cssSrc.includes('[data-theme="light"] .tmap-ds-bar'), 'Light + Colorblind-Safe contrast overrides must cover WTC matrix and v5.6.0 Map/Advisor bars');
+  assert.ok(appSrc.includes('ca: Array.isArray(unit.coreAbilities)') && appSrc.includes('const clampNum ='), 'Homebrew share encoder/decoder must preserve coreAbilities and clamp numeric stats');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);
