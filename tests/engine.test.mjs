@@ -6618,7 +6618,8 @@ test('79. v5.7.0 Either/Or Choice Stratagems (Mercy is Weakness), Brutalis Charg
   assert.ok(appSrc.includes('data-arena-strat-choice') && appSrc.includes('data-arena-ab-choice'), 'app.js must wire inline choice radio pills for both stratagems and unit abilities');
   assert.ok(appSrc.includes('exclusiveGroup') && appSrc.includes('resolveStratagemWithChoice'), 'app.js must enforce exclusiveGroup mutual exclusion and resolveStratagemWithChoice');
   assert.ok(cssSrc.includes('.choice-pill-bar') && cssSrc.includes('[data-cb="1"] .choice-pill-btn.active'), 'styles.css must style choice pills including Okabe-Ito Colorblind mode');
-  assert.ok(swSrc.includes('v580-') || swSrc.includes('v570-'), 'sw.js CACHE_NAME must bump to v570+');
+  const mSw79 = swSrc.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw79 && Number(mSw79[1]) >= 570, 'sw.js CACHE_NAME must bump to v570+');
 });
 
 test('80. v5.8.0 Lion El\'Jonson (Scoped MW/Psychic FNP + Once-Per-Battle 3++ Inv Split), 80 Primarch Sub-Abilities & Named Multi-Stance Choices', () => {
@@ -6714,9 +6715,76 @@ test('80. v5.8.0 Lion El\'Jonson (Scoped MW/Psychic FNP + Once-Per-Battle 3++ In
   assert.ok(azWatcher && azWatcher.category === 'optional' && azWatcher.effect.grantFnpMortal === 4 && !azWatcher.effect.grantFnp,
     'Azrael Watcher in the Dark must be optional 4+ FNP vs Mortal Wounds ONLY');
 
-  // 5. Cache parity v5.8.0
+  // 5. Cache parity v5.8.0+
   const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes('v580-'), 'sw.js CACHE_NAME must bump to v580');
+  const mSw80 = swSrc.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw80 && Number(mSw80[1]) >= 580, 'sw.js CACHE_NAME must bump to v580+');
+});
+
+test('81. v5.8.1 Deep Bug-Hunt Polish: Friendly Aura Exclusion Fix, Datasmith 3-Protocol Choices, Psychic-Only Gate, Optional Guards, Dedup & Share URL Choices', () => {
+  const ALL_UNITS = [
+    ...(DATA.OFFICIAL_DATASHEETS || []),
+    ...(Array.isArray(ROSTER) ? ROSTER : (ROSTER.OFFICIAL_DATASHEETS || ROSTER.ROSTER_DATASHEETS || ROSTER.UNITS || []))
+  ];
+
+  // 1. Friendly-aura "(excluding MONSTER/VEHICLE/TITANIC)" must NEVER block attacking enemy Monsters/Vehicles/Titanic!
+  const trajann = ALL_UNITS.find((u) => /trajann valoris/i.test(u.name));
+  const capGen = ENGINE.getEnrichedUnitAbilities(trajann).find((a) => /captain-general/i.test(a.name));
+  assert.ok(capGen && !capGen.effect.excludeTargetKeyword,
+    `Trajann Captain-General must NOT exclude enemy MONSTER/VEHICLE targets (got ${JSON.stringify(capGen && capGen.effect)})`);
+  const tsk = ALL_UNITS.find((u) => /the silent king/i.test(u.name));
+  const phaeron = ENGINE.getEnrichedUnitAbilities(tsk).find((a) => /phaeron of the stars/i.test(a.name));
+  assert.ok(phaeron && !phaeron.effect.excludeTargetKeyword,
+    'The Silent King Phaeron of the Stars must NOT exclude enemy MONSTER targets');
+  const spiritseer = ALL_UNITS.find((u) => /^spiritseer$/i.test(u.name));
+  const smark = ENGINE.getEnrichedUnitAbilities(spiritseer).find((a) => /spirit mark/i.test(a.name));
+  assert.ok(smark && !smark.effect.excludeTargetKeyword, 'Spiritseer Spirit Mark must NOT exclude enemy TITANIC targets');
+
+  // 2. Cybernetica Datasmith: Battle Protocols splits into 3 Pick-1 protocols (never stacks +2 A + +1 T at once!)
+  const datasmith = ALL_UNITS.find((u) => /cybernetica datasmith/i.test(u.name));
+  const protos = ENGINE.getEnrichedUnitAbilities(datasmith).find((a) => /battle protocols/i.test(a.name));
+  assert.ok(protos && protos.category === 'optional' && Array.isArray(protos.choices) && protos.choices.length === 3,
+    `Cybernetica Datasmith Battle Protocols must expose 3 Pick-1 choices (got ${protos && protos.choices ? protos.choices.length : 0})`);
+  assert.ok(protos.choices.some((c) => c.phase === 'shooting' && c.effect.attacksMod === 2), 'Protector Protocol must be +2 A Ranged');
+  assert.ok(protos.choices.some((c) => c.phase === 'fighting' && c.effect.attacksMod === 2), 'Conqueror Protocol must be +2 A Melee');
+  assert.ok(protos.choices.some((c) => c.role === 'defender' && c.effect.toughnessMod === 1), 'Aegis Protocol must be +1 T Defender');
+
+  // 3. Psychic-Attack-Only offensive gate: Magnus & Master of Possession buffs apply ONLY to [PSYCHIC] weapons!
+  const magnus = ALL_UNITS.find((u) => /^magnus the red$/i.test(u.name));
+  const lordPs = ENGINE.getEnrichedUnitAbilities(magnus).find((a) => /lord of the planet/i.test(a.name));
+  assert.ok(lordPs && lordPs.effect.psychicOnly === true, 'Magnus Lord of the Planet of the Sorcerers must carry psychicOnly=true');
+  const intercessors = ALL_UNITS.find((u) => /intercessor squad/i.test(u.name));
+  const psyWep = magnus.weapons.find((w) => w.abilities && w.abilities.some((a) => a.id === 'PSYCHIC'));
+  const nonPsyWep = { ...psyWep, id: 'test-nonpsy', name: 'Non-Psychic Club', abilities: [] };
+  const effPsy = ENGINE.computeEffectiveWeapon(psyWep, magnus, intercessors, psyWep.phase, 5, {});
+  const effNonPsy = ENGINE.computeEffectiveWeapon(nonPsyWep, magnus, intercessors, psyWep.phase, 5, {});
+  assert.equal(effPsy.netHitMod, 1, 'Magnus [PSYCHIC] weapon must receive +1 Hit');
+  assert.equal(effNonPsy.netHitMod, 0, 'Non-[PSYCHIC] weapon must NOT receive Magnus Psychic-only +1 Hit');
+
+  // 4. Optional activation & phase guards (Morvenn Vahl Miracle Dice, Infernus/Hailstrike/Thunderstrike marked target, Ynnari Succubus, Tyranid Warriors Fight-only +1 T)
+  const vahl = ALL_UNITS.find((u) => /morvenn vahl/i.test(u.name));
+  const rep = ENGINE.getEnrichedUnitAbilities(vahl).find((a) => /righteous repugnance/i.test(a.name));
+  assert.ok(rep && rep.category === 'optional' && rep.defaultActive === false, 'Morvenn Vahl Righteous Repugnance (Miracle dice) must be optional');
+  const hailstrike = ALL_UNITS.find((u) => /storm speeder hailstrike/i.test(u.name));
+  const hailAb = ENGINE.getEnrichedUnitAbilities(hailstrike).find((a) => /^hailstrike$/i.test(a.name));
+  assert.ok(hailAb && hailAb.category === 'optional' && hailAb.defaultActive === false, 'Storm Speeder Hailstrike post-shooting marker must be optional');
+  const warriors = ALL_UNITS.find((u) => /tyranid warriors with melee/i.test(u.name));
+  const adaptT = ENGINE.getEnrichedUnitAbilities(warriors).find((a) => /adaptive instincts.*\+1 t/i.test(a.name));
+  assert.ok(adaptT && adaptT.phase === 'fighting', 'Tyranid Warriors Adaptive Instincts (+1 T) must be Fight-phase-only');
+
+  // 5. Built-in duplicate deduplication (Venomthropes Stealth, Urien Rakarth FNP 4+)
+  const venom = ALL_UNITS.find((u) => /^venomthropes$/i.test(u.name));
+  const venomStealthCnt = ENGINE.getEnrichedUnitAbilities(venom).filter((a) => a.effect && a.effect.grantStealth && (a.category === 'required' || a.defaultActive === true)).length;
+  assert.equal(venomStealthCnt, 1, 'Venomthropes must deduplicate identical Built-In Stealth abilities');
+
+  // 6. Share URL preserves stratagemChoices (stca/stcb), abilityChoices (abca/abcb) & optional ability overrides (aba/abb)
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  assert.ok(appSrc.includes("params.set('stca'") && appSrc.includes("params.get('stca')"), 'Share URL must serialize & restore stratagemChoices (stca/stcb)');
+  assert.ok(appSrc.includes("params.set('aba'") && appSrc.includes("params.get('aba')"), 'Share URL must serialize & restore optional ability overrides (aba/abb)');
+  assert.ok(appSrc.includes("params.set('abca'") && appSrc.includes("params.get('abca')"), 'Share URL must serialize & restore abilityChoices (abca/abcb)');
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw81 = swSrc.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw81 && Number(mSw81[1]) >= 581, 'sw.js CACHE_NAME must bump to v581+');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

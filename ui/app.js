@@ -4090,6 +4090,9 @@
     if (e.useGrenades) parts.push('Explosives (0 CP · 6D6 4+ MW)');
     if (e.useOverwatch) parts.push(`Fire Overwatch (${e.overwatchOn || 6}+)`);
     if (e.chargeMortals) parts.push(e.chargeMortals.summary || 'Charge Mortal Wounds');
+    if (e.psychicOnly && parts.length && !parts.some((p) => /psychic/i.test(p))) {
+      return `${parts.join(', ')} (Psychic)`;
+    }
     return parts.join(', ');
   }
 
@@ -8810,7 +8813,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.8.0',
+      appVersion: '5.8.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -9285,6 +9288,32 @@
     if (ob.detachmentId) params.set('db', ob.detachmentId);
     if (oa.activeStratagemIds && oa.activeStratagemIds.length) params.set('sta', oa.activeStratagemIds.join(','));
     if (ob.activeStratagemIds && ob.activeStratagemIds.length) params.set('stb', ob.activeStratagemIds.join(','));
+    const encodeChoiceMap = (m, allowedIds) => Object.entries(m || {})
+      .filter(([k, v]) => k && v && (!allowedIds || allowedIds.includes(k)))
+      .map(([k, v]) => `${k}:${v}`).join(',');
+    const stca = encodeChoiceMap(oa.stratagemChoices, oa.activeStratagemIds || []);
+    const stcb = encodeChoiceMap(ob.stratagemChoices, ob.activeStratagemIds || []);
+    if (stca) params.set('stca', stca);
+    if (stcb) params.set('stcb', stcb);
+    const encodeAbOverrides = (unit, o) => {
+      const list = (ENGINE && ENGINE.getEnrichedUnitAbilities) ? ENGINE.getEnrichedUnitAbilities(unit) : ((unit && unit.abilities) || []);
+      const am = (o && o.activeAbilities) || {};
+      const diffs = [];
+      for (const ab of list) {
+        if (!ab || !ab.id) continue;
+        const cur = ab.id in am ? Boolean(am[ab.id]) : Boolean(ab.defaultActive);
+        if (cur !== Boolean(ab.defaultActive)) diffs.push(`${cur ? '+' : '-'}${ab.id}`);
+      }
+      return diffs.join(',');
+    };
+    const aba = encodeAbOverrides(state.attacker, oa);
+    const abb = encodeAbOverrides(state.defender, ob);
+    if (aba) params.set('aba', aba);
+    if (abb) params.set('abb', abb);
+    const abca = encodeChoiceMap(oa.abilityChoices);
+    const abcb = encodeChoiceMap(ob.abilityChoices);
+    if (abca) params.set('abca', abca);
+    if (abcb) params.set('abcb', abcb);
     if (oa.fightOnDeathOn) params.set('foda', String(oa.fightOnDeathOn));
     if (ob.fightOnDeathOn) params.set('fodb', String(ob.fightOnDeathOn));
     const encodeTactics = (o) => [o.useGrenades ? 'g' : '', o.useTankShock ? 't' : '', o.useOverwatch ? 'o' : '', o.useCommandReroll ? 'c' : ''].join('');
@@ -9592,6 +9621,28 @@
       if (params.get('db')) { ob.detachmentId = params.get('db'); ob.detachmentRuleOn = true; }
       if (params.get('sta')) oa.activeStratagemIds = params.get('sta').split(',').filter(Boolean);
       if (params.get('stb')) ob.activeStratagemIds = params.get('stb').split(',').filter(Boolean);
+      const parseChoiceMap = (raw) => {
+        const out = {};
+        for (const pair of (raw || '').split(',').filter(Boolean)) {
+          const ci = pair.lastIndexOf(':');
+          if (ci > 0) out[pair.slice(0, ci)] = pair.slice(ci + 1);
+        }
+        return out;
+      };
+      if (params.get('stca')) oa.stratagemChoices = parseChoiceMap(params.get('stca'));
+      if (params.get('stcb')) ob.stratagemChoices = parseChoiceMap(params.get('stcb'));
+      const applyAbOverrides = (o, raw) => {
+        if (!raw) return;
+        o.activeAbilities = o.activeAbilities || {};
+        for (const tok of raw.split(',').filter(Boolean)) {
+          if (tok.startsWith('+')) o.activeAbilities[tok.slice(1)] = true;
+          else if (tok.startsWith('-')) o.activeAbilities[tok.slice(1)] = false;
+        }
+      };
+      applyAbOverrides(oa, params.get('aba'));
+      applyAbOverrides(ob, params.get('abb'));
+      if (params.get('abca')) oa.abilityChoices = parseChoiceMap(params.get('abca'));
+      if (params.get('abcb')) ob.abilityChoices = parseChoiceMap(params.get('abcb'));
       const foda = parseInt(params.get('foda'), 10);
       const fodb = parseInt(params.get('fodb'), 10);
       if (foda >= 1 && foda <= 6) oa.fightOnDeathOn = foda;

@@ -282,10 +282,10 @@
       role = 'defender';
       effect.grantInv = Number(mInv[1]);
     }
-    const mAddT = txt.match(/\+\s*(\d+)\s*T\b/i);
+    const mAddT = txt.match(/(?:\+\s*(\d+)\s*T\b|add\s+(\d+)\s+to\s+the\s+toughness\s+characteristic)/i);
     if (mAddT) {
       role = 'defender';
-      effect.toughnessMod = Number(mAddT[1]);
+      effect.toughnessMod = Number(mAddT[1] || mAddT[2]);
     }
     const mFnp = txt.match(/\bfeel\s+no\s+pain\s+([2-6])\+/i);
     if (mFnp) {
@@ -380,7 +380,7 @@
     const seenSig = new Set();
     const addChoice = (parsed, customLabel) => {
       if (!parsed || !parsed.effect || !Object.keys(parsed.effect).length) return;
-      const sig = JSON.stringify(parsed.effect) + '|' + (parsed.extraCp || 0);
+      const sig = `${JSON.stringify(parsed.effect)}|${parsed.phase || 'both'}|${parsed.role || 'both'}|${parsed.extraCp || 0}`;
       if (seenSig.has(sig)) return;
       seenSig.add(sig);
       out.push({
@@ -436,8 +436,8 @@
       }
     }
 
-    // Pattern 3: "Select either the [A] or [B]" OR "select one of the following: [A], [B], [C]"
-    if (/(?:select\s+either|choose\s+(?:one|either)|select\s+one\s+of\s+the\s+following)/i.test(text)) {
+    // Pattern 3: "Select either the [A] or [B]" OR "select one of the following: ..." OR "select one protocol from those listed below"
+    if (/(?:select\s+either|choose\s+(?:one|either)|select\s+one\s+of\s+the\s+following|select\s+one\s+protocol\s+from\s+those\s+listed\s+below)/i.test(text)) {
       const brackets = [...text.matchAll(/\[([^\]]+)\]/g)].map((m) => `[${m[1].trim()}]`);
       const uniqueBrackets = [...new Set(brackets.map((b) => b.toUpperCase()))];
       if (uniqueBrackets.length >= 2) {
@@ -466,28 +466,32 @@
         seenSig.clear();
       }
 
-      // Sentence-split & Named-Stance choices after "select one of the following:"
-      // Handles Trajann Valoris Moment Shackle ("+3 A." / "3+ InSv."),
-      // Troupe Dance of Death ("Hero's Prowess: ... Villain's Doom: ... Trickster's Grace: ..."),
-      // and Wracks Experimental Enhancements ("...Attacks characteristic of 3.Melee weapons...of 4 and [HAZARDOUS].")
+      // Pattern 4A: Named stances ("Protector Protocol: ... Conqueror Protocol: ... Aegis Protocol: ..." or "Hero's Prowess: ... Villain's Doom: ...")
+      const namedAll = [...text.matchAll(/(?:(?<=^)|(?<=[.:]\s*))([A-Z][A-Za-z'\- ]{2,28}):\s*([^:]+?\.)(?=\s*(?:[A-Z][A-Za-z'\- ]{2,28}:|$))/g)];
+      const filteredNamed = namedAll.filter((m) => !/^(?:or|note|designer's note|when|target|effect|restrictions)$/i.test(m[1].trim()));
+      if (filteredNamed.length >= 2) {
+        for (const m of filteredNamed) {
+          const stanceTitle = m[1].trim();
+          const stanceBody = m[2].trim();
+          const bodyPhase = /\branged\s+(?:weapons?|attacks?)\b/i.test(stanceBody) && !/\bmelee\b/i.test(stanceBody)
+            ? 'shooting'
+            : (/\bmelee\s+(?:weapons?|attacks?)\b/i.test(stanceBody) && !/\branged\b/i.test(stanceBody) ? 'fighting' : basePhase);
+          const parsed = parseCombatEffectFragment(stanceBody, bodyPhase);
+          if (parsed) {
+            const phPrefix = (parsed.phase === 'shooting' && !/ranged/i.test(parsed.summary))
+              ? 'Ranged '
+              : ((parsed.phase === 'fighting' && !/melee/i.test(parsed.summary)) ? 'Melee ' : '');
+            addChoice(parsed, `${stanceTitle}: ${phPrefix}${parsed.summary}`);
+          }
+        }
+        if (out.length >= 2) return out;
+        out.length = 0;
+        seenSig.clear();
+      }
+
+      // Pattern 4B: Sentence-split choices after "select one of the following:" (tolerates missing space after period like "3.Melee")
       const afterColon = text.includes(':') ? text.slice(text.indexOf(':') + 1).trim() : '';
       if (afterColon) {
-        // Pattern 4A: Named stances ("Title: rule text.Title 2: rule text.")
-        const namedChunks = afterColon.split(/(?<=\.)\s*(?=[A-Z][A-Za-z'\- ]{2,28}:)/).map((s) => s.trim()).filter(Boolean);
-        if (namedChunks.length >= 2 && namedChunks.every((c) => /^[A-Z][A-Za-z'\- ]{2,28}:/.test(c))) {
-          for (const ch of namedChunks) {
-            const ci = ch.indexOf(':');
-            const stanceTitle = ch.slice(0, ci).trim();
-            const stanceBody = ch.slice(ci + 1).trim();
-            const parsed = parseCombatEffectFragment(stanceBody, basePhase);
-            if (parsed) addChoice(parsed, `${stanceTitle}: ${parsed.summary}`);
-          }
-          if (out.length >= 2) return out;
-          out.length = 0;
-          seenSig.clear();
-        }
-
-        // Pattern 4B: Sentence-split choices (tolerates missing space after period like "3.Melee")
         const sentences = afterColon.split(/\.\s*(?=[A-Z0-9+])|;\s*/).map((s) => s.trim()).filter((s) => s.length >= 4);
         if (sentences.length >= 2) {
           for (const sen of sentences) {
@@ -709,19 +713,53 @@
       };
     }
 
-    // E) Once/Twice-Per-Battle & Psychic-Roll Guard: never auto-enable optional activations as Always-On Built-In!
-    // (Fixes Cthonian Earthshakers Geomantic Hunters, Primaris/Rogue Psyker Psychic Barrier, Foul Blightspawn Blinding Spray)
-    if ((out.category === 'required' || out.defaultActive === true) && !out._compoundPassivePart) {
+    // E) Once/Twice-Per-Battle, Miracle Dice, Marked-Target, Quarry & Psychic-Roll Guard:
+    // Never auto-enable situational/limited activations as Always-On Built-In!
+    if ((out.category === 'required' || out.defaultActive === true) && !out._compoundPassivePart && !out.isArmyRule) {
       const fullTxt = `${out.name || ''} ${desc}`;
-      const isLimitedActivation = /\b(?:once\s+per\s+battle|twice\s+per\s+battle|can\s+only\s+be\s+selected\s+for\s+this\s+ability\s+once\s+per\s+battle|roll\s+one\s+d6:\s*on\s+a\s+1)\b/i.test(fullTxt);
-      if (isLimitedActivation) {
+      if (/\b(?:once\s+per\s+battle|twice\s+per\s+battle|can\s+only\s+be\s+selected\s+for\s+this\s+ability\s+once\s+per\s+battle|roll\s+one\s+d6:\s*on\s+a\s+1)\b/i.test(fullTxt)) {
         out = {
           ...out,
           category: 'optional',
           defaultActive: false,
           optionalReason: /roll\s+one\s+d6:\s*on\s+a\s+1/i.test(desc) ? 'Psychic Roll (2+)' : 'Once per battle'
         };
+      } else if (/\bdiscard\s+\d+\s+miracle\s+dice\b/i.test(desc)) {
+        out = { ...out, category: 'optional', defaultActive: false, optionalReason: 'Miracle Dice' };
+      } else if (/\bbelow\s+its\s+starting\s+strength\b/i.test(desc)) {
+        out = { ...out, category: 'optional', defaultActive: false, optionalReason: 'Below Strength' };
+      } else if (/\b(?:when|after)\s+this\s+unit\s+has\s+shot,\s*(?:you\s+can\s+)?select\s+one\s+enemy\s+unit\s+hit\b/i.test(desc)) {
+        out = { ...out, category: 'optional', defaultActive: false, optionalReason: 'Target Marked' };
+      } else if (/\bat\s+the\s+start\s+of\s+the\s+battle,\s*select\s+one\s+unit[^.]{0,50}(?:hated\s+foe|quarry)\b/i.test(desc)) {
+        out = { ...out, category: 'optional', defaultActive: false, optionalReason: 'vs Quarry' };
       }
+    }
+
+    // F1) Strip false excludeTargetKeyword when "(excluding ...)" restricted FRIENDLY aura recipients (Trajann, Silent King, Spiritseer, Mek)!
+    if (out.effect && out.effect.excludeTargetKeyword && /friendly[^.]{0,85}\(excluding\s+/i.test(desc) && !/target[^.]{0,40}(?:non-|excluding)/i.test(desc)) {
+      const cleanEff = { ...out.effect };
+      delete cleanEff.excludeTargetKeyword;
+      out = {
+        ...out,
+        effect: cleanEff,
+        summary: out.summary ? String(out.summary).replace(/,?\s*vs\s+non-[A-Z/]+/i, '').trim() : out.summary
+      };
+    }
+
+    // F2) Psychic-Attack-Only offensive buff gate (Magnus, Master of Possession, Sorcerer, Sorcerer on Bike, DG Sorcerer in Termi Armour)
+    if (out.effect && !out.effect.psychicOnly && (out.role === 'attacker' || out.role === 'both') && !out.effect.grantFnpPsychic && !out.effect.grantFnpMortal) {
+      if (/\b(?:for\s+psychic\s+attacks?|makes?\s+a\s+psychic\s+attack|psychic\s+weapons?\s+equipped\s+by)\b/i.test(desc)) {
+        out = {
+          ...out,
+          effect: { ...out.effect, psychicOnly: true },
+          summary: out.summary && !/psychic/i.test(out.summary) ? `${out.summary} (Psychic)` : out.summary
+        };
+      }
+    }
+
+    // F3) Defensive Fight-phase-only clamp (e.g. Tyranid Warriors Adaptive Instincts +1 T in Fight phase)
+    if (out.role === 'defender' && out.phase === 'both' && /\bin\s+the\s+fight\s+phase\b/i.test(desc) && !/\bshooting|ranged\b/i.test(desc)) {
+      out = { ...out, phase: 'fighting' };
     }
 
     try { Object.defineProperty(out, '_enrichedV570', { value: true, enumerable: false, configurable: true }); } catch { /* ignore */ }
@@ -820,7 +858,7 @@
       const base = String(ab.name).split(/\s*\(/)[0].trim().toLowerCase();
       if (base.length >= 4) groupCounts.set(base, (groupCounts.get(base) || 0) + 1);
     }
-    return enriched.map((ab) => {
+    const tagged = enriched.map((ab) => {
       if (!ab || !ab.name) return ab;
       const idLc = String(ab.id || '').toLowerCase();
       if (!ab.exclusiveGroup) {
@@ -840,6 +878,19 @@
         return { ...ab, exclusiveGroup: base };
       }
       return ab;
+    });
+
+    // Deduplicate identical Built-In / passive combat abilities (e.g. Mortarion duplicate 5+ FNP, Urien Rakarth duplicate 4+ FNP, Venomthropes duplicate Stealth)
+    const seenBuiltinEff = new Set();
+    return tagged.filter((ab) => {
+      if (!ab || ab.isArmyRule || ab.exclusiveGroup || (Array.isArray(ab.choices) && ab.choices.length >= 2)) return true;
+      const eff = ab.effect || {};
+      if (!Object.keys(eff).length) return true;
+      if (ab.category !== 'required' && ab.defaultActive !== true) return true;
+      const sig = `${ab.role || 'both'}|${ab.phase || 'both'}|${JSON.stringify(eff)}`;
+      if (seenBuiltinEff.has(sig)) return false;
+      seenBuiltinEff.add(sig);
+      return true;
     });
   }
 
@@ -1475,8 +1526,10 @@
     const defOpts = (opts && opts.defender) || {};
     const effDef = computeEffectiveDefender(defender, phase, defOpts);
 
+    const baseWeaponIsPsychic = Array.isArray(weapon.abilities) && weapon.abilities.some((a) => a && a.id === 'PSYCHIC');
     const passesTargetGate = (effObj) => {
       if (!effObj) return true;
+      if (effObj.psychicOnly && !baseWeaponIsPsychic) return false;
       if (effObj.targetKeyword && !checkTargetKeywordsAny(effObj.targetKeyword, effDef.keywords)) return false;
       if (effObj.excludeTargetKeyword && checkTargetKeywordsAny(effObj.excludeTargetKeyword, effDef.keywords)) return false;
       return true;

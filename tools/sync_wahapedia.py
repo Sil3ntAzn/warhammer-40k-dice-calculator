@@ -3797,8 +3797,13 @@ def _extract_target_keywords(text):
     # Excluded target keywords: "(excluding MONSTER/VEHICLE units)" or "excluding MONSTER and VEHICLE"
     for m in re.finditer(r"excluding\s+([^).;]+)", text, flags=re.I):
         seg = m.group(1)
-        # Skip non-target exclusions like "excluding [Psychic] attacks" or "excluding AIRCRAFT models"
+        # Skip non-target exclusions like "excluding [Psychic] attacks" or friendly-aura recipient exclusions
         if "attack" in seg.lower() or "weapon" in seg.lower():
+            continue
+        before = text[max(0, m.start() - 95):m.start()].lower()
+        last_friendly = before.rfind("friendly")
+        last_target = max(before.rfind("target"), before.rfind("enemy"))
+        if last_friendly >= 0 and last_friendly > last_target:
             continue
         for kw in TARGET_KW_VOCAB:
             if re.search(rf"\b{kw}S?\b", seg, flags=re.I) and kw not in excl:
