@@ -31,5 +31,26 @@ echo   Press CTRL+C in this window to stop the server.
 echo =======================================================================
 echo.
 
-python -m http.server 4040 --bind 0.0.0.0
+set "PYCMD="
+where py >nul 2>&1 && (
+  py -3 --version >nul 2>&1 && set "PYCMD=py -3"
+)
+if not defined PYCMD (
+  where python >nul 2>&1 && (
+    python --version >nul 2>&1 && set "PYCMD=python"
+  )
+)
+if not defined PYCMD (
+  where python3 >nul 2>&1 && (
+    python3 --version >nul 2>&1 && set "PYCMD=python3"
+  )
+)
+if not defined PYCMD (
+  echo   [ERROR] Python 3 was not found on PATH. Install Python 3 or open the live web app:
+  echo   https://sil3ntazn.github.io/warhammer-40k-dice-calculator/
+  pause
+  exit /b 1
+)
+
+%PYCMD% -m http.server 4040 --bind 0.0.0.0
 pause

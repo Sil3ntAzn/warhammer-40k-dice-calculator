@@ -22,5 +22,35 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Dice Arena",
+      "short_name": "Arena",
+      "description": "Open the HD-2D Visual Dice & Duel Arena",
+      "url": "./index.html?v=arena",
+      "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Battle Forge Army Builder",
+      "short_name": "Battle Forge",
+      "description": "Build & validate 11th Edition 3-DP armies across 29 Codexes",
+      "url": "./index.html?v=army",
+      "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Live Game-Day Scoreboard",
+      "short_name": "Scoreboard",
+      "description": "Track VP, CP, Secondaries, Chess Clock & 60\"x44\" Map",
+      "url": "./index.html?v=scoreboard",
+      "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "GT Meta Stats Hub",
+      "short_name": "Meta Stats",
+      "description": "Browse 11th Edition tournament win-rates & winning GT lists",
+      "url": "./index.html?v=meta",
+      "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
   ]
 }

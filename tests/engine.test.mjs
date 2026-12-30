@@ -7484,4 +7484,51 @@ test('94. v5.9.11 Mobile LAN Clipboard Fallbacks, Safe Blob Download Revocation 
   assert.ok(mSw94 && Number(mSw94[1]) >= 5911, 'sw.js CACHE_NAME must bump to v5911+');
 });
 
+test('95. v5.9.12 Fast-Roller [ANTI-X]+Twin-Linked & Crit-Hit Reroll Guard, Session Slain Parity, Launcher & PWA Shortcuts', () => {
+  // 1. [ANTI-X 4+] + [TWIN-LINKED] (S4 vs T8 -> normal need 6+) MUST NOT re-roll a natural 4 or 5 critical wound!
+  const seqRng = (faces) => {
+    let i = 0;
+    return () => ((faces[i++] || 1) - 0.5) / 6;
+  };
+  const antiW = FAST_ROLLER.rollWoundStep(2, 0, { S: 4, T: 8, antiOn: 4, devastating: true, woundReroll: 'all' }, seqRng([4, 2, 5]));
+  // Die 0 rolled 4 -> critical dev wound immediately (MUST NOT consume next die!); Die 1 rolled 2 -> fail -> rerolled to 5 -> dev wound!
+  assert.equal(antiW.dice[0].face, 4, 'Anti-X 4+ roll of 4 must NOT be re-rolled by Twin-Linked');
+  assert.equal(antiW.dice[0].rerolled, false, 'Anti-X 4+ roll of 4 must stay rerolled=false');
+  assert.equal(antiW.dice[0].status, 'dev', 'Anti-X 4+ with Devastating Wounds must register as dev wound');
+  assert.equal(antiW.dice[1].face, 5, 'Failed roll of 2 must re-roll to 5');
+  assert.equal(antiW.dice[1].rerolled, true, 'Failed roll of 2 must mark rerolled=true');
+  assert.equal(antiW.devWounds, 2, 'Both dice must finish as Devastating Wounds');
+
+  // 2. Crit Hit 5+ on BS 6+ with Hit Re-rolls MUST NOT re-roll a natural 5 critical hit!
+  const critH = FAST_ROLLER.rollHitStep({ attacks: '2', skill: 6, critHitOn: 5, hitReroll: 'all' }, seqRng([5, 3, 6]));
+  assert.equal(critH.dice[0].face, 5, 'Crit Hit 5+ roll of 5 must NOT be re-rolled when BS is 6+');
+  assert.equal(critH.dice[0].rerolled, false, 'Crit Hit 5+ roll of 5 must stay rerolled=false');
+  assert.equal(critH.dice[0].status, 'crit', 'Crit Hit 5+ roll of 5 must register as crit');
+  assert.equal(critH.dice[1].face, 6, 'Failed roll of 3 must re-roll to 6');
+  assert.equal(critH.totalHits, 2, 'Both dice must register as hits');
+
+  // 3. Fast-Roller UI includes [ANTI-X] toggle chip, Titan S36/T20/W120/AP-6 bounds & sessionSlain rollback on wound re-roll
+  const frSrc95 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'fast-roller.js'), 'utf8');
+  assert.ok(frSrc95.includes('data-fr-toggle="anti"'), 'Fast-Roller must expose [ANTI-X] toggle chip');
+  assert.ok(frSrc95.includes('max="36"') && frSrc95.includes('max="120"'), 'Fast-Roller inputs must support Titan S36 & W120');
+  assert.ok(frSrc95.includes("if (this.saveRes) this.sessionSlain = Math.max(0, this.sessionSlain - (Number(this.saveRes.modelsSlain) || 0));"),
+    'Re-rolling wounds on same volley must roll back prior saveRes.modelsSlain from sessionSlain');
+
+  // 4. Start-40K-Phone-Server.bat checks py -3 before bare python (Windows Store stub safety)
+  const bat95 = fs.readFileSync(path.join(PROJECT_ROOT, 'Start-40K-Phone-Server.bat'), 'utf8');
+  assert.ok(bat95.includes('py -3') && bat95.includes('%PYCMD% -m http.server'), 'Start-40K-Phone-Server.bat must detect py -3 cleanly');
+
+  // 5. manifest.webmanifest valid JSON with 4 PWA home-screen shortcuts
+  const man95 = JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, 'manifest.webmanifest'), 'utf8'));
+  assert.ok(Array.isArray(man95.shortcuts) && man95.shortcuts.length >= 4, 'manifest.webmanifest must define 4 PWA shortcuts');
+  for (const sc of man95.shortcuts) {
+    assert.ok(sc.name && sc.url && sc.url.includes('?v='), `Invalid PWA shortcut: ${JSON.stringify(sc)}`);
+  }
+
+  // 6. SW v5912+ parity
+  const swSrc95 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw95 = swSrc95.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw95 && Number(mSw95[1]) >= 5912, 'sw.js CACHE_NAME must bump to v5912+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

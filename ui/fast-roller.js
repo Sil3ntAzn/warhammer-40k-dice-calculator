@@ -76,7 +76,7 @@
     for (let i = 0; i < count; i++) {
       let face = rollD6(rng);
       let rerolled = false;
-      const failFirst = face === 1 || face < target;
+      const failFirst = face === 1 || (face < target && face < critOn);
       if (failFirst && ((reroll === 'ones' && face === 1) || reroll === 'all')) {
         face = rollD6(rng);
         rerolled = true;
@@ -137,7 +137,7 @@
     for (let i = 0; i < n; i++) {
       let face = rollD6(rng);
       let rerolled = false;
-      const failFirst = face === 1 || face < target;
+      const failFirst = face === 1 || (face < target && face < critOn);
       if (failFirst && ((reroll === 'ones' && face === 1) || reroll === 'all')) {
         face = rollD6(rng);
         rerolled = true;
@@ -399,11 +399,11 @@
           if (k === 'attacks' || k === 'damage' || k === 'hitReroll' || k === 'woundReroll' || k === 'inv' || k === 'fnp') {
             this.cfg[k] = e.target.value;
           } else if (k === 'S') {
-            this.cfg.S = Math.max(1, Math.min(24, Math.round(Number(e.target.value) || 4)));
+            this.cfg.S = Math.max(1, Math.min(36, Math.round(Number(e.target.value) || 4)));
           } else if (k === 'T') {
-            this.cfg.T = Math.max(1, Math.min(16, Math.round(Number(e.target.value) || 4)));
+            this.cfg.T = Math.max(1, Math.min(20, Math.round(Number(e.target.value) || 4)));
           } else if (k === 'targetW') {
-            this.cfg.targetW = Math.max(1, Math.min(30, Math.round(Number(e.target.value) || 1)));
+            this.cfg.targetW = Math.max(1, Math.min(120, Math.round(Number(e.target.value) || 1)));
           } else {
             this.cfg[k] = Number(e.target.value);
           }
@@ -418,6 +418,7 @@
           if (k === 'syncCp') this.syncCpWithScoreboard = !this.syncCpWithScoreboard;
           else if (k === 'sustained') this.cfg.sustained = (this.cfg.sustained + 1) % 4;
           else if (k === 'critHit') this.cfg.critHitOn = this.cfg.critHitOn === 6 ? 5 : (this.cfg.critHitOn === 5 ? 4 : 6);
+          else if (k === 'anti') this.cfg.antiOn = this.cfg.antiOn === 6 ? 4 : (this.cfg.antiOn === 4 ? 3 : (this.cfg.antiOn === 3 ? 2 : (this.cfg.antiOn === 2 ? 5 : 6)));
           else if (k === 'lance') this.cfg.woundMod = this.cfg.woundMod > 0 ? 0 : 1;
           else this.cfg[k] = !this.cfg[k];
           this.render();
@@ -434,6 +435,7 @@
         }
         if (e.target.closest('#btnFrRollWounds')) {
           if (!this.hitRes) this.hitRes = rollHitStep(this.cfg);
+          if (this.saveRes) this.sessionSlain = Math.max(0, this.sessionSlain - (Number(this.saveRes.modelsSlain) || 0));
           this.woundRes = rollWoundStep(this.hitRes.normalHits, this.hitRes.autoWounds, this.cfg);
           this.saveRes = null;
           this._playSfx(this.hitRes.normalHits);
@@ -567,9 +569,9 @@
           <div class="fr-inputs-grid">
             <label title="Enter a flat number (20) or dice formula (2D6+3, D6+2, 3D3)"><span>Attacks / 2D6</span><input type="text" value="${esc(c.attacks)}" placeholder="20 or 2D6+3" data-fr-field="attacks" /></label>
             <label><span>BS / WS</span><select data-fr-field="skill">${[2,3,4,5,6].map((v) => `<option value="${v}" ${c.skill===v?'selected':''}>${v}+</option>`).join('')}</select></label>
-            <label><span>Strength (S)</span><input type="number" min="1" max="24" value="${c.S}" data-fr-field="S" /></label>
-            <label><span>Target T</span><input type="number" min="1" max="16" value="${c.T}" data-fr-field="T" /></label>
-            <label><span>AP</span><select data-fr-field="ap">${[0,1,2,3,4,5].map((v) => `<option value="${v}" ${c.ap===v?'selected':''}>-${v}</option>`).join('')}</select></label>
+            <label><span>Strength (S)</span><input type="number" min="1" max="36" value="${c.S}" data-fr-field="S" /></label>
+            <label><span>Target T</span><input type="number" min="1" max="20" value="${c.T}" data-fr-field="T" /></label>
+            <label><span>AP</span><select data-fr-field="ap">${[0,1,2,3,4,5,6].map((v) => `<option value="${v}" ${c.ap===v?'selected':''}>-${v}</option>`).join('')}</select></label>
             <label><span>Damage</span><select data-fr-field="damage">${(() => {
               const baseDmgOpts = ['1','2','3','4','5','6','D3','D3+1','D3+2','D3+3','D6','D6+1','D6+2','D6+3','D6+4','2D6'];
               const curD = String(c.damage || '1').trim().toUpperCase();
@@ -578,7 +580,7 @@
             })()}</select></label>
             <label><span>Target Sv</span><select data-fr-field="sv">${[2,3,4,5,6,7].map((v) => `<option value="${v}" ${c.sv===v?'selected':''}>${v===7?'None':`${v}+`}</option>`).join('')}</select></label>
             <label><span>Invuln</span><select data-fr-field="inv"><option value="" ${!c.inv?'selected':''}>None</option>${[2,3,4,5,6].map((v) => `<option value="${v}" ${String(c.inv)===String(v)?'selected':''}>${v}++</option>`).join('')}</select></label>
-            <label><span>Target W</span><input type="number" min="1" max="30" value="${c.targetW}" data-fr-field="targetW" /></label>
+            <label><span>Target W</span><input type="number" min="1" max="120" value="${c.targetW}" data-fr-field="targetW" /></label>
             <label><span>FNP</span><select data-fr-field="fnp"><option value="" ${!c.fnp?'selected':''}>None</option>${[3,4,5,6].map((v) => `<option value="${v}" ${String(c.fnp)===String(v)?'selected':''}>${v}+++</option>`).join('')}</select></label>
             <label><span>Hit RR</span><select data-fr-field="hitReroll"><option value="none" ${c.hitReroll==='none'?'selected':''}>None</option><option value="ones" ${c.hitReroll==='ones'?'selected':''}>RR 1s</option><option value="all" ${c.hitReroll==='all'?'selected':''}>RR All</option></select></label>
             <label><span>Wound RR</span><select data-fr-field="woundReroll"><option value="none" ${c.woundReroll==='none'?'selected':''}>None</option><option value="ones" ${c.woundReroll==='ones'?'selected':''}>RR 1s</option><option value="all" ${c.woundReroll==='all'?'selected':''}>Twin-Linked</option></select></label>
@@ -591,12 +593,13 @@
             <button type="button" class="toggle-chip ${c.devastating ? 'on' : ''}" data-fr-toggle="devastating"><span class="dot"></span> [DEVASTATING WOUNDS]</button>
             <button type="button" class="toggle-chip ${c.woundMod > 0 ? 'on' : ''}" data-fr-toggle="lance" title="[LANCE] / +1 to Wound rolls"><span class="dot"></span> ${c.woundMod > 0 ? '[LANCE] +1 W' : '+1 Wound / Lance'}</button>
             <button type="button" class="toggle-chip ${c.critHitOn < 6 ? 'on' : ''}" data-fr-toggle="critHit" title="Cycle Critical Hit threshold (6+ → 5+ → 4+ Conversion)"><span class="dot"></span> Crit Hit ${c.critHitOn}+</button>
+            <button type="button" class="toggle-chip ${c.antiOn < 6 ? 'on' : ''}" data-fr-toggle="anti" title="Cycle [ANTI-X] Critical Wound threshold (Off → 4+ → 3+ → 2+ → 5+)"><span class="dot"></span> ${c.antiOn < 6 ? `[ANTI ${c.antiOn}+]` : '[ANTI-X: Off]'}</button>
             ${this.onSpendCp ? `<button type="button" class="toggle-chip ${this.syncCpWithScoreboard ? 'on' : ''}" data-fr-toggle="syncCp" title="Automatically deduct -1 CP from the Active Player on the Live Scoreboard when tapping a die to Command Re-roll"><span class="dot"></span> ⚡ Sync CP w/ Scoreboard</button>` : ''}
           </div>
 
           <div class="fr-action-row">
             <button type="button" id="btnFrRollHits" class="btn btn-sm">🎲 1. Roll ${esc(c.attacks)} Hits (${c.torrent ? 'Auto' : `${c.skill}+`})</button>
-            <button type="button" id="btnFrRollWounds" class="btn btn-sm ${this.hitRes && !this.woundRes ? 'btn-primary' : ''}">🩸 2. Roll ${this.hitRes ? `${this.hitRes.normalHits} ` : ''}Wounds (${Math.max(2, Math.min(6, woundNeeded(c.S, c.T) - (Number(c.woundMod) || 0)))}+)</button>
+            <button type="button" id="btnFrRollWounds" class="btn btn-sm ${this.hitRes && !this.woundRes ? 'btn-primary' : ''}">🩸 2. Roll ${this.hitRes ? `${this.hitRes.normalHits} ` : ''}Wounds (${(() => { const wn = Math.max(2, Math.min(6, woundNeeded(c.S, c.T) - (Number(c.woundMod) || 0))); return c.antiOn < wn ? `${c.antiOn}+ Anti` : `${wn}+`; })()})</button>
             <button type="button" id="btnFrRollSaves" class="btn btn-sm ${this.woundRes && !this.saveRes ? 'btn-primary' : ''}">🛡️ 3. Roll ${this.woundRes ? `${this.woundRes.normalWounds} ` : ''}Saves &amp; Damage</button>
             <button type="button" id="btnFrRollAll" class="btn btn-sm btn-primary">⚡ Fast-Roll Entire Volley</button>
           </div>
@@ -604,7 +607,7 @@
           ${this.hitRes ? `
             <div class="fr-stage-card">
               <div class="fr-stage-head">
-                <strong>Step 1 · Hit Roll (${this.hitRes.rolledAttackExpr ? `Rolled ${esc(this.hitRes.rolledAttackExpr)} D6` : `${this.hitRes.dice.length} D6`} · Need ${c.torrent ? 'Auto' : `${this.hitRes.target}+`})</strong>
+                <strong>Step 1 · Hit Roll (${this.hitRes.rolledAttackExpr ? `Rolled ${esc(this.hitRes.rolledAttackExpr)} D6` : `${this.hitRes.dice.length} D6`} · Need ${c.torrent ? 'Auto' : (this.hitRes.critOn < this.hitRes.target ? `${this.hitRes.critOn}+ Crit` : `${this.hitRes.target}+`)})</strong>
                 <span class="mono"><strong>${this.hitRes.totalHits} Hits</strong>${this.hitRes.autoWounds ? ` (${this.hitRes.autoWounds} Auto-Wounds)` : ''}${this.hitRes.extraHits ? ` (+${this.hitRes.extraHits} Sustained)` : ''} · ${this.hitRes.misses} Miss</span>
               </div>
               <div class="fr-dice-tray">${renderDiceChips('hit', this.hitRes.dice)}</div>
@@ -615,7 +618,7 @@
           ${this.woundRes ? `
             <div class="fr-stage-card">
               <div class="fr-stage-head">
-                <strong>Step 2 · Wound Roll (${this.woundRes.dice.length} D6 · Need ${this.woundRes.target}+)</strong>
+                <strong>Step 2 · Wound Roll (${this.woundRes.dice.length} D6 · Need ${this.woundRes.critOn < this.woundRes.target ? `${this.woundRes.critOn}+ Anti` : `${this.woundRes.target}+`})</strong>
                 <span class="mono"><strong>${this.woundRes.totalWounds} Wounds</strong>${this.woundRes.devWounds ? ` (${this.woundRes.devWounds} Devastating!)` : ''}${this.woundRes.autoWounds ? ` (+${this.woundRes.autoWounds} Lethal)` : ''} · ${this.woundRes.fails} Fail</span>
               </div>
               <div class="fr-dice-tray">${renderDiceChips('wound', this.woundRes.dice)}</div>
