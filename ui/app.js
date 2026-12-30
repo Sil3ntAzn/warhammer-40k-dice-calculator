@@ -4686,7 +4686,7 @@
     const s = String(name || '').trim();
     if (!s) return 'Stratagem';
     if (s === s.toUpperCase() && s.length > 4) {
-      return s.toLowerCase().replace(/(^|[\s\-/'])([a-z])/g, (_, sep, ch) => sep + ch.toUpperCase());
+      return s.toLowerCase().replace(/(^|[\s\-/])([a-z])/g, (_, sep, ch) => sep + ch.toUpperCase());
     }
     return s;
   }
@@ -5079,6 +5079,12 @@
                   const chk = ENGINE.canUnitTakeEnhancement(unit, fullEn, CODEX);
                   const eq = (opts.enhancements || []).some((x) => x.id === fullEn.id);
                   const hasFx = hasCombatEffect(fullEn);
+                  const cleanRestr = chk.restriction
+                    ? chk.restriction.replace(/\s+models?\s+only$/i, '').replace(/\s+only$/i, '').trim()
+                    : '';
+                  const restrLabel = cleanRestr
+                    ? (cleanRestr.length > 34 ? `${cleanRestr.slice(0, 33).trimEnd()}…` : cleanRestr)
+                    : 'Ineligible';
                   const tip = `${fullEn.name} (${fullEn.pts || 0} pts)${chk.restriction ? ` · ${chk.restriction}` : ''}${hasFx ? ` · Live Dice: ${fullEn.summary}` : ''} · ${fullEn.description || ''}${!chk.eligible ? ` [Ineligible: ${chk.reason}]` : ''}`;
                   return `
                     <button type="button" class="toggle-chip ab-chip-rich enh-det-chip ${eq ? 'on' : ''} ${!chk.eligible && !eq ? 'enh-det-locked' : ''}" data-arena-det-enh="${esc(fullEn.id)}" data-arena-side="${side}" ${!chk.eligible && !eq ? 'disabled' : ''} title="${esc(tip)}">
@@ -5086,7 +5092,7 @@
                       <span class="ab-chip-name">${chk.eligible || eq ? '★' : '🚫'} ${esc(fullEn.name)}</span>
                       ${fullEn.pts ? `<span class="strat-cp-badge">${fullEn.pts}pts</span>` : ''}
                       ${hasFx ? `<span class="ab-eff-pill">${esc(fullEn.summary)}</span>` : ''}
-                      ${!chk.eligible && !eq ? `<span class="ab-trig-pill" style="opacity:0.75;">${esc(chk.restriction ? chk.restriction.slice(0, 26) : 'Ineligible')}</span>` : ''}
+                      ${!chk.eligible && !eq ? `<span class="ab-trig-pill" style="opacity:0.75;">${esc(restrLabel)}</span>` : ''}
                     </button>
                   `;
                 }).join('')}
@@ -8896,7 +8902,7 @@
     const photosObj = (() => { try { return JSON.parse(stores.w40k_11th_custom_photos_v1 || '{}'); } catch { return {}; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '5.9.0',
+      appVersion: '5.9.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

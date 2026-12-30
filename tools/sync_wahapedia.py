@@ -3811,7 +3811,11 @@ def _extract_target_keywords(text):
     # Required target keywords: "target(s/ing) a(n) (enemy) CHARACTER/MONSTER/VEHICLE unit"
     for m in re.finditer(r"target(?:s|ing)?\s+(?:an?\s+)?(?:enemy\s+)?([A-Za-z0-9/,\-\s]{3,65}?)\s+(?:units?|models?)\b", text, flags=re.I):
         seg = m.group(1)
-        if "this " in seg.lower() or "friendly " in seg.lower() or "excluding" in seg.lower():
+        seg_low = seg.lower()
+        if "this " in seg_low or "friendly " in seg_low or "excluding" in seg_low:
+            continue
+        # Guard against "The target unit has FLY, ..., until your unit" spanning two "unit" tokens!
+        if re.search(r"\b(?:unit|units|model|models|has|have|your)\b", seg_low):
             continue
         for kw in TARGET_KW_VOCAB:
             if re.search(rf"\b{kw}S?\b", seg, flags=re.I) and kw not in req and kw not in excl:
@@ -4122,7 +4126,7 @@ def parse_11th_combat_effect(name, raw_html, is_enhancement=False):
                     eff["grantFnp"] = min(eff.get("grantFnp", 7), v)
 
         m_inv = re.search(r"\b(\d)\+\s*(?:insv|invulnerable\s+save)", clow)
-        if m_inv and "cannot use" not in clow and "ignore" not in clow:
+        if m_inv and "cannot use" not in clow and "ignore" not in clow and "the target unit has" not in clow:
             v = int(m_inv.group(1))
             if 2 <= v <= 6:
                 if "against ranged" in clow:

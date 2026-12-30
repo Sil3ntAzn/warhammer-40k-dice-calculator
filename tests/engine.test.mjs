@@ -6890,4 +6890,98 @@ test('83. v5.9.0 Either/Or Multi-Option Detachment Rules (Invasion Fleet, Creati
   assert.ok(mSw83 && Number(mSw83[1]) >= 590, 'sw.js CACHE_NAME must bump to v590+');
 });
 
+test('84. v5.9.1 Detachment Rule Deep Fixes: Pactbound Zealots, Templar Vows, Cryptek Conclave, Madcap Meks, Synaptic Nexus & Kabalite Cartel', () => {
+  // 1. Pactbound Zealots (Marks of Chaos): 5 clean Marks, no CHAOS UNDIVIDED duplicate or stolen [SUSTAINED HITS 1]
+  const pact = CODEX.DETACHMENTS.find((d) => d.name === 'Pactbound Zealots');
+  const pactRule = pact.rules[0];
+  const pactCh = ENGINE.getDetachmentRuleChoices(pactRule);
+  assert.equal(pactCh.length, 5, `Pactbound Zealots must expose 5 Marks of Chaos (got ${pactCh.length})`);
+  const undiv = pactCh.find((c) => /CHAOS UNDIVIDED/i.test(c.label));
+  assert.ok(undiv && undiv.effect.hitReroll === 'ones' && !undiv.effect.grantAbilities,
+    `CHAOS UNDIVIDED must grant ONLY hitReroll='ones' with zero stolen [SUSTAINED HITS 1] (got ${JSON.stringify(undiv)})`);
+  const khorne = pactCh.find((c) => /^KHORNE/i.test(c.label));
+  const nurgle = pactCh.find((c) => /^NURGLE/i.test(c.label));
+  assert.equal(khorne && khorne.phase, 'fighting', 'KHORNE Mark must be Melee-only (fighting)');
+  assert.equal(nurgle && nurgle.phase, 'shooting', 'NURGLE Mark must be Ranged-only (shooting)');
+
+  // 2. Vow-sworn Crusaders (Templar Vows): 2 clean Vows (Abhor keeps BOTH [PRECISION]+[LANCE] vs PSYKER; Accept gets ONLY +1 Wound!)
+  const vowDet = CODEX.DETACHMENTS.find((d) => d.name === 'Vow-sworn Crusaders');
+  const vowRule = vowDet.rules[0];
+  const vowCh = ENGINE.getDetachmentRuleChoices(vowRule);
+  assert.equal(vowCh.length, 2, `Vow-sworn Crusaders must expose 2 combat Vows (got ${vowCh.length})`);
+  const abhor = ENGINE.resolveDetachmentRuleWithChoice(vowRule, vowCh[0].id);
+  const accept = ENGINE.resolveDetachmentRuleWithChoice(vowRule, vowCh[1].id);
+  assert.deepEqual(abhor.combatEffect.grantAbilities.map((g) => g.id).sort(), ['LANCE', 'PRECISION'],
+    'Abhor the Witch must carry BOTH [PRECISION] and [LANCE]');
+  assert.deepEqual(abhor.combatEffect.targetKeyword, ['PSYKER'], 'Abhor the Witch must gate on PSYKER targets');
+  assert.equal(accept.combatEffect.woundMod, 1, 'Accept Any Challenge must grant +1 Wound');
+  assert.ok(!accept.combatEffect.grantAbilities, 'Accept Any Challenge must NOT absorb [LANCE] from Abhor the Witch');
+  // Live engine check: Abhor grants [LANCE]+[PRECISION] vs PSYKER, not vs non-PSYKER
+  const dummyAtk = { id: 't-atk', name: 'BT', stats: { M: 6, T: 4, Sv: 3, W: 2, Ld: 6, OC: 2 }, keywords: ['INFANTRY'], abilities: [], weapons: [] };
+  const dummyWep = { id: 't-swd', name: 'Chainsword', type: 'melee', range: 'Melee', A: 4, WS: 3, S: 4, AP: -1, D: 1, abilities: [] };
+  const psyDef = { id: 't-psy', name: 'Psyker', stats: { M: 6, T: 4, Sv: 3, W: 4, Ld: 6, OC: 1 }, keywords: ['INFANTRY', 'PSYKER'], abilities: [] };
+  const nonPsyDef = { id: 't-non', name: 'Marine', stats: { M: 6, T: 4, Sv: 3, W: 2, Ld: 6, OC: 2 }, keywords: ['INFANTRY'], abilities: [] };
+  const effVsPsy = ENGINE.computeEffectiveWeapon(dummyWep, dummyAtk, psyDef, 'fighting', 1, { attacker: { detachmentRules: [abhor] }, defender: {} });
+  const effVsNon = ENGINE.computeEffectiveWeapon(dummyWep, dummyAtk, nonPsyDef, 'fighting', 1, { attacker: { detachmentRules: [abhor] }, defender: {} });
+  assert.ok(effVsPsy.abilityStatus.some((a) => a.id === 'LANCE') && effVsPsy.isPrecision, 'Abhor must apply [LANCE]+[PRECISION] vs PSYKER');
+  assert.ok(!effVsNon.abilityStatus.some((a) => a.id === 'LANCE') && !effVsNon.isPrecision, 'Abhor must NOT apply vs non-PSYKER');
+
+  // 3. Cryptek Conclave (Technosorcerous Augmentations): 5 Pick-1 Shooting abilities
+  const cryp = CODEX.DETACHMENTS.find((d) => d.name === 'Cryptek Conclave');
+  const crypCh = ENGINE.getDetachmentRuleChoices(cryp.rules[0]);
+  assert.equal(crypCh.length, 5, `Cryptek Conclave must expose 5 Pick-1 abilities (got ${crypCh.length})`);
+  assert.ok(crypCh.some((c) => c.effect.grantAbilities && c.effect.grantAbilities[0].id === 'ANTI' && c.effect.grantAbilities[0].keyword === 'INFANTRY' && c.effect.grantAbilities[0].value === 3),
+    'Cryptek Conclave must include [ANTI-INFANTRY 3+]');
+  assert.ok(crypCh.every((c) => c.phase === 'shooting'), 'All Cryptek Conclave choices must be Shooting-phase');
+
+  // 4. Madcap Meks (Unpredictable Genius): 3 D6 Pick-1 Shooting outcomes, ZERO false 4++ Inv & ZERO false targetKeyword FLY!
+  const madcap = CODEX.DETACHMENTS.find((d) => d.name === 'Madcap Meks');
+  const madRule = madcap.rules[0];
+  assert.ok(!madRule.combatEffect.grantInv, `Madcap Meks raw combatEffect must NOT have false grantInv (got ${JSON.stringify(madRule.combatEffect)})`);
+  assert.ok(!madRule.combatEffect.targetKeyword, `Madcap Meks raw combatEffect must NOT have false targetKeyword FLY (got ${JSON.stringify(madRule.combatEffect)})`);
+  const madCh = ENGINE.getDetachmentRuleChoices(madRule);
+  assert.equal(madCh.length, 3, `Madcap Meks must expose 3 D6 combat choices (got ${madCh.length})`);
+  assert.equal(madCh[0].effect.hitMod, 1, '4 · Seekerz must grant +1 Hit');
+  assert.equal(madCh[1].effect.grantAbilities[0].id, 'IGNORES COVER', '5 · Lifted must grant [IGNORES COVER]');
+  assert.equal(madCh[2].effect.targetToughnessMod, -1, '6 · Runtified must apply -1 Target Toughness');
+  // Live engine check: 6 · Runtified lowers T5 target to T4 so S4 wounds on 4+ (not 5+)
+  const runtResolved = ENGINE.resolveDetachmentRuleWithChoice(madRule, madCh[2].id);
+  const shootWep = { id: 't-gun', name: 'Kustom Shoota', type: 'ranged', range: 24, A: 4, BS: 4, S: 4, AP: 0, D: 1, abilities: [] };
+  const t5Def = { id: 't-t5', name: 'Gravis', stats: { M: 5, T: 5, Sv: 3, W: 3, Ld: 6, OC: 1 }, keywords: ['INFANTRY'], abilities: [] };
+  const effBase = ENGINE.computeEffectiveWeapon(shootWep, dummyAtk, t5Def, 'shooting', 3, { attacker: {}, defender: {} });
+  const effRunt = ENGINE.computeEffectiveWeapon(shootWep, dummyAtk, t5Def, 'shooting', 3, { attacker: { detachmentRules: [runtResolved] }, defender: {} });
+  assert.equal(effBase.baseWoundNeeded, 5, 'Baseline S4 vs T5 must need 5+ to wound');
+  assert.equal(effRunt.baseWoundNeeded, 4, 'Madcap Meks 6 · Runtified (-1 Target T) must reduce T5 -> T4 so S4 wounds on 4+');
+
+  // 5. Synaptic Nexus (Synaptic Imperatives): Synaptic Augmentation is universal 5++ Inv (BOTH Shooting & Fighting!), NOT Melee-only!
+  const syn = CODEX.DETACHMENTS.find((d) => d.name === 'Synaptic Nexus');
+  const synCh = ENGINE.getDetachmentRuleChoices(syn.rules[0]);
+  const synAug = ENGINE.resolveDetachmentRuleWithChoice(syn.rules[0], synCh[0].id);
+  assert.equal(synAug.combatPhase, 'both', 'Synaptic Augmentation 5++ Inv must apply in BOTH phases (not fighting-only!)');
+  const defShootInv = ENGINE.computeEffectiveDefender(nonPsyDef, 'shooting', { detachmentRules: [synAug] });
+  const defFightInv = ENGINE.computeEffectiveDefender(nonPsyDef, 'fighting', { detachmentRules: [synAug] });
+  assert.equal(defShootInv.effInv, 5, 'Synaptic Augmentation must grant 5++ Inv in Shooting phase');
+  assert.equal(defFightInv.effInv, 5, 'Synaptic Augmentation must grant 5++ Inv in Fight phase');
+
+  // 6. Kabalite Cartel (Murderous Agenda): exact Contract targetKeyword gates on all 3 options
+  const kab = CODEX.DETACHMENTS.find((d) => d.name === 'Kabalite Cartel');
+  const kabCh = ENGINE.getDetachmentRuleChoices(kab.rules[0]);
+  assert.equal(kabCh.length, 3, 'Kabalite Cartel must expose 3 Contract choices');
+  assert.deepEqual(kabCh[0].effect.targetKeyword, ['CHARACTER'], 'Trophy Hunters must gate on CHARACTER');
+  assert.deepEqual(kabCh[1].effect.targetKeyword, ['INFANTRY', 'MOUNTED'], 'Sow Fear and Terror must gate on INFANTRY/MOUNTED');
+  assert.deepEqual(kabCh[2].effect.targetKeyword, ['MONSTER', 'VEHICLE'], 'Show of Strength must gate on MONSTER/VEHICLE');
+
+  // 7. Full multi-choice detachment count >= 25 & v591 SW/appVersion parity
+  let detChoiceCount = 0;
+  for (const d of CODEX.DETACHMENTS) {
+    for (const r of (d.rules || [])) {
+      if (ENGINE.getDetachmentRuleChoices(r).length >= 2) detChoiceCount++;
+    }
+  }
+  assert.ok(detChoiceCount >= 25, `Expected >=25 multi-option detachment rules, got ${detChoiceCount}`);
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw84 = swSrc.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw84 && Number(mSw84[1]) >= 591, 'sw.js CACHE_NAME must bump to v591+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);
