@@ -229,8 +229,12 @@
     if (grantAbilities.length) effect.grantAbilities = grantAbilities;
 
     // Target keyword conditions on the clause itself
-    if (/\b(?:target|targeting)\s+(?:a|an)\s+monster\s*\/\s*vehicle\b|\bmonster\s*\/\s*vehicle\s+unit\b/i.test(txt)) {
+    if (/\b(?:target|targeting|targets)\s+(?:a|an)\s+(?:enemy\s+)?monster\s*(?:\/|\bor\b)\s*vehicle\b|\bmonster\s*\/\s*vehicle\s+unit\b/i.test(txt)) {
       if (!grantAbilities.some((g) => g.condition)) effect.targetKeyword = ['MONSTER', 'VEHICLE'];
+    } else if (/\b(?:target|targeting|targets)\s+(?:a|an)\s+(?:enemy\s+)?infantry\s*(?:\/|\bor\b)\s*swarm\b/i.test(txt)) {
+      if (!grantAbilities.some((g) => g.condition)) effect.targetKeyword = ['INFANTRY', 'SWARM'];
+    } else if (/\b(?:target|targeting|targets)\s+(?:a|an)\s+(?:enemy\s+)?character\s+unit\b/i.test(txt)) {
+      if (!grantAbilities.some((g) => g.condition)) effect.targetKeyword = ['CHARACTER'];
     } else if (/\bnon-monster\s*\/\s*vehicle\b/i.test(txt)) {
       if (!grantAbilities.some((g) => g.condition)) effect.excludeTargetKeyword = ['MONSTER', 'VEHICLE'];
     }
@@ -238,10 +242,15 @@
     // Attacks / Strength / AP / Damage / BS / WS modifiers
     const mSetA = txt.match(/attacks\s+characteristic\s+of\s+(\d+)\b/i);
     if (mSetA) effect.setAttacks = Number(mSetA[1]);
+    const mAddAS = txt.match(/add\s+(\d+)\s+to\s+the\s+(?:attacks\s+and\s+strength|strength\s+and\s+attacks)\s+characteristics?/i);
+    if (mAddAS) {
+      effect.attacksMod = Number(mAddAS[1]);
+      effect.strengthMod = Number(mAddAS[1]);
+    }
     const mAddA = txt.match(/(?:\+\s*(\d+)\s*A\b|improve\s+the\s+attacks\s+characteristic[^.]{0,60}\bby\s+(\d+)|add\s+(\d+)\s+to\s+the\s+attacks\s+characteristic)/i);
-    if (mAddA) effect.attacksMod = Number(mAddA[1] || mAddA[2] || mAddA[3]);
-    const mAddS = txt.match(/(?:\+\s*(\d+)\s*S\b|improve\s+the\s+strength\s+characteristic[^.]{0,50}\bby\s+(\d+)|add\s+(\d+)\s+to\s+the\s+strength)/i);
-    if (mAddS) effect.strengthMod = Number(mAddS[1] || mAddS[2] || mAddS[3]);
+    if (mAddA && !effect.attacksMod) effect.attacksMod = Number(mAddA[1] || mAddA[2] || mAddA[3]);
+    const mAddS = txt.match(/(?:\+\s*(\d+)\s*S\b|improve\s+the\s+strength\s+characteristic[^.]{0,50}\bby\s+(\d+)|add\s+(\d+)\s+to\s+the\s+strength\s+characteristic)/i);
+    if (mAddS && !effect.strengthMod) effect.strengthMod = Number(mAddS[1] || mAddS[2] || mAddS[3]);
     if (/(?:\+\s*1\s*AP\b|\+\s*1\s*S\s*,\s*AP\b|improve\s+the\s+(?:armour\s+penetration|ap)\s+characteristic[^.]{0,50}\bby\s+1)/i.test(txt)) {
       effect.apMod = -1;
     } else if (/(?:\+\s*2\s*AP\b|improve\s+the\s+(?:armour\s+penetration|ap)\s+characteristic[^.]{0,50}\bby\s+2)/i.test(txt)) {
@@ -250,11 +259,11 @@
     const mAddD = txt.match(/(?:\+\s*(\d+)\s*D\b|add\s+(\d+)\s+to\s+the\s+damage\s+characteristic)/i);
     if (mAddD) effect.damageMod = Number(mAddD[1] || mAddD[2]);
 
-    if (/improve\s+the\s+ballistic\s+skill\s+characteristic[^.]{0,60}\bby\s+1/i.test(txt)) {
+    if (/improve\s+the\s+ballistic\s+skill\s+characteristic[^.]{0,95}\bby\s+1/i.test(txt)) {
       effect.bsImprove = 1;
       phase = 'shooting';
     }
-    if (/improve\s+the\s+weapon\s+skill\s+characteristic[^.]{0,60}\bby\s+1/i.test(txt)) {
+    if (/improve\s+the\s+weapon\s+skill\s+characteristic[^.]{0,95}\bby\s+1/i.test(txt)) {
       effect.wsImprove = 1;
       phase = 'fighting';
     }
@@ -282,10 +291,10 @@
       role = 'defender';
       effect.grantInv = Number(mInv[1]);
     }
-    const mAddT = txt.match(/(?:\+\s*(\d+)\s*T\b|add\s+(\d+)\s+to\s+the\s+toughness\s+characteristic)/i);
+    const mAddT = txt.match(/(?:\+\s*(\d+)\s*T\b|(?:add|improve)\s+(?:(\d+)\s+to\s+the\s+toughness\s+characteristic|the\s+toughness\s+characteristic[^.]{0,60}\bby\s+(\d+)))/i);
     if (mAddT) {
       role = 'defender';
-      effect.toughnessMod = Number(mAddT[1] || mAddT[2]);
+      effect.toughnessMod = Number(mAddT[1] || mAddT[2] || mAddT[3]);
     }
     const mFnp = txt.match(/\bfeel\s+no\s+pain\s+([2-6])\+/i);
     if (mFnp) {
@@ -299,6 +308,19 @@
       } else {
         effect.grantFnp = fv;
       }
+    }
+    if (/\bstealth\b/i.test(txt) && !/\b(?:loses?|cannot|ignore|excluding)\s+(?:the\s+)?stealth\b/i.test(txt)) {
+      role = 'defender';
+      effect.grantStealth = true;
+    }
+    const mFod = txt.match(/destroyed\s+by\s+a\s+melee\s+attack[^.]*roll\s+one\s+d6\.?\s*on\s+a\s+([2-5])\+,[^.]*fight/i);
+    if (mFod) {
+      role = 'defender';
+      phase = 'fighting';
+      effect.fightOnDeathOn = Number(mFod[1]);
+    }
+    if (Object.keys(effect).length > 0 && role === 'attacker' && /\b(?:with\s+a\s+psychic\s+weapon|psychic\s+weapons?\s+equipped\s+by|for\s+psychic\s+attacks?)\b/i.test(txt) && !effect.grantFnpPsychic) {
+      effect.psychicOnly = true;
     }
 
     // Re-rolls (handles combined phrasing like "re-roll hit rolls of 1 and wound rolls of 1" AND "re-roll a Hit roll of 1")
@@ -354,9 +376,12 @@
       if (effect.grantFnpMortal) parts.push(`FNP ${effect.grantFnpMortal}+ vs MW`);
       if (effect.grantFnpPsychic) parts.push(`FNP ${effect.grantFnpPsychic}+ vs Psychic`);
     }
+    if (effect.grantStealth) parts.push('Stealth');
+    if (effect.fightOnDeathOn) parts.push(`Fight on Death ${effect.fightOnDeathOn}+`);
     if (effect.defMinus1WoundIfSGreaterT) parts.push('-1 Wound (S>T)');
     else if (effect.minusOneToWound) parts.push('-1 Wound (All)');
     if (effect.defHitPenalty) parts.push('-1 Hit');
+    if (effect.psychicOnly && parts.length && !parts.some((p) => /psychic/i.test(p))) parts.push('(Psychic)');
 
     let prefix = '';
     if (/\bif\s+(?:your\s+unit\s+is\s+)?entrenched\b/i.test(txt)) prefix = 'Entrenched: ';
@@ -552,6 +577,152 @@
       role: picked.role || enh.role || 'both',
       phase: picked.phase || enh.phase || 'both',
       summary: picked.summary,
+      selectedChoiceId: picked.id,
+      selectedChoiceLabel: picked.label
+    };
+  }
+
+  function extractDetachmentRuleChoices(rawText, defaultPhase) {
+    const text = String(rawText || '').trim();
+    if (!text) return [];
+    // Must contain a genuine stance/ability selection cue BEFORE the first option list (excludes always-on passives like Lords of the Forge War-Form Mantles!)
+    if (/^friendly\s+[A-Z\-\s]+\s+models\s+have:\s*\n+\s*•\s*\d\+\s*insv/i.test(text)) return [];
+    const preBullet = text.split('•')[0].slice(0, 480);
+    const hasTopCue = /(?:select\s+(?:one\s+(?!enemy)|either|which)|choose\s+(?:one\s+(?!enemy)|either)|one\s+of\s+the\s+following|abilities\s+below|listed\s+below|list\s+below|use\s+one\s+of\s+the|spend\s+\d+\s+blood\s+tithe)/i.test(preBullet)
+      || /(?:^|\n)\s*•\s*or:/i.test(text);
+    if (!hasTopCue) return [];
+
+    const out = [];
+    const seenSig = new Set();
+    const addDetChoice = (parsed, customLabel) => {
+      if (!parsed || !parsed.effect || !Object.keys(parsed.effect).length) return;
+      const sig = `${JSON.stringify(parsed.effect)}|${parsed.phase || 'both'}|${parsed.role || 'both'}`;
+      if (seenSig.has(sig)) return;
+      seenSig.add(sig);
+      out.push({
+        id: `opt-${out.length + 1}`,
+        label: customLabel || parsed.summary,
+        summary: parsed.summary,
+        effect: parsed.effect,
+        role: parsed.role,
+        phase: parsed.phase
+      });
+    };
+
+    // Pattern A: Double-newline titled blocks (also recovers block 1 attached to intro by single \n like Deathwatch Furor Tactics & Penitent Host!)
+    const rawBlocks = text.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);
+    const blocks = [];
+    rawBlocks.forEach((blk, idx) => {
+      if (idx === 0 && blk.includes('\n')) {
+        const bLines = blk.split(/\n/).map((l) => l.trim()).filter(Boolean);
+        if (bLines.length >= 3) {
+          blocks.push(bLines[0]);
+          blocks.push(bLines.slice(1).join('\n'));
+          return;
+        }
+      }
+      blocks.push(blk);
+    });
+    if (blocks.length >= 3) {
+      for (let i = 1; i < blocks.length; i++) {
+        const blk = blocks[i];
+        if (/^(?:KEYWORDS|DESIGNER'S NOTE|INCURSION|STRIKE FORCE|ONSLAUGHT)/i.test(blk)) continue;
+        const lines = blk.split(/\n/).map((l) => l.trim()).filter(Boolean);
+        if (lines.length < 2) continue;
+        const rawTitle = lines[0].replace(/^[•\-*\d.]+\s*/, '').replace(/\s*\(Aura\)\s*$/i, '').trim();
+        if (rawTitle.length < 3 || rawTitle.length > 48 || /[.!?]$/.test(rawTitle)) continue;
+        const body = lines.slice(1).join(' ');
+        const bodyPhase = /\branged\s+(?:weapons?|attacks?)\b/i.test(body) && !/\bmelee\b/i.test(body)
+          ? 'shooting'
+          : (/\bmelee\s+(?:weapons?|attacks?|attack)\b/i.test(body) && !/\branged\b/i.test(body) ? 'fighting' : 'both');
+        const parsed = parseCombatEffectFragment(body, bodyPhase);
+        if (parsed) {
+          const phPrefix = (parsed.phase === 'shooting' && !/ranged/i.test(parsed.summary))
+            ? 'Ranged '
+            : ((parsed.phase === 'fighting' && !/melee|fight/i.test(parsed.summary)) ? 'Melee ' : '');
+          addDetChoice(parsed, `${rawTitle}: ${phPrefix}${parsed.summary}`);
+        }
+      }
+      if (out.length >= 2) return out;
+      out.length = 0;
+      seenSig.clear();
+    }
+
+    // Pattern A2: Single-newline "Title: rule body" list inside a block (e.g. Creations of Bile Experimental Augmentations!)
+    const colonLines = text.split(/\n/).map((l) => l.trim()).filter((l) => /^[A-Z][A-Za-z'\- ]{2,36}:\s+.{10,}/.test(l));
+    if (colonLines.length >= 2) {
+      for (const ln of colonLines) {
+        const ci = ln.indexOf(':');
+        const rawTitle = ln.slice(0, ci).trim();
+        const body = ln.slice(ci + 1).trim();
+        if (/^(?:KEYWORDS|DESIGNER'S NOTE|INCURSION|STRIKE FORCE|ONSLAUGHT)/i.test(rawTitle)) continue;
+        const bodyPhase = /\branged\s+(?:weapons?|attacks?)\b/i.test(body) && !/\bmelee\b/i.test(body)
+          ? 'shooting'
+          : (/\bmelee\s+(?:weapons?|attacks?|attack)\b/i.test(body) && !/\branged\b/i.test(body) ? 'fighting' : 'both');
+        const parsed = parseCombatEffectFragment(body, bodyPhase);
+        if (parsed) {
+          const phPrefix = (parsed.phase === 'shooting' && !/ranged/i.test(parsed.summary))
+            ? 'Ranged '
+            : ((parsed.phase === 'fighting' && !/melee|fight/i.test(parsed.summary)) ? 'Melee ' : '');
+          addDetChoice(parsed, `${rawTitle}: ${phPrefix}${parsed.summary}`);
+        }
+      }
+      if (out.length >= 2) return out;
+      out.length = 0;
+      seenSig.clear();
+    }
+
+    // Pattern B: Bulleted sub-abilities where a bullet itself may hold an either/or (e.g. Infernal Lance Malefic Surge!)
+    if (text.includes('•')) {
+      const segs = text.split('•').slice(1).map((s) => s.trim()).filter(Boolean);
+      if (segs.length >= 2) {
+        for (const seg of segs) {
+          const subChoices = extractChoicesFromProse(seg, defaultPhase || 'both');
+          if (subChoices.length >= 2) {
+            const titleM = seg.match(/^([A-Z][A-Za-z'\- ]{2,26}):/);
+            const pref = titleM ? `${titleM[1].trim()}: ` : '';
+            for (const sc of subChoices) addDetChoice(sc, `${pref}${sc.label}`);
+          } else {
+            const titleM = seg.match(/^([A-Z][A-Za-z'\- ]{2,26}):\s*([\s\S]+)$/);
+            const body = titleM ? titleM[2] : seg;
+            const pref = titleM ? `${titleM[1].trim()}: ` : '';
+            const bodyPhase = /\branged\s+(?:weapons?|attacks?)\b/i.test(body) && !/\bmelee\b/i.test(body)
+              ? 'shooting'
+              : (/\bmelee\s+(?:weapons?|attacks?)\b/i.test(body) && !/\branged\b/i.test(body) ? 'fighting' : (defaultPhase || 'both'));
+            const parsed = parseCombatEffectFragment(body, bodyPhase);
+            if (parsed) addDetChoice(parsed, `${pref}${parsed.summary}`);
+          }
+        }
+        if (out.length >= 2) return out;
+        out.length = 0;
+        seenSig.clear();
+      }
+    }
+
+    // Pattern C: General prose choice fallback
+    return extractChoicesFromProse(text, defaultPhase || 'both');
+  }
+
+  function getDetachmentRuleChoices(rule) {
+    if (!rule) return [];
+    if (Array.isArray(rule.combatChoices) && rule.combatChoices.length >= 2) return rule.combatChoices;
+    if (Array.isArray(rule._parsedChoices)) return rule._parsedChoices;
+    const choices = extractDetachmentRuleChoices(rule.text || rule.description || '', rule.combatPhase || 'both');
+    try { Object.defineProperty(rule, '_parsedChoices', { value: choices, enumerable: false, configurable: true }); } catch { /* ignore */ }
+    return choices;
+  }
+
+  function resolveDetachmentRuleWithChoice(rule, selectedChoiceId) {
+    if (!rule) return null;
+    const choices = getDetachmentRuleChoices(rule);
+    if (!choices.length) return rule;
+    const picked = choices.find((c) => c.id === selectedChoiceId) || choices[0];
+    return {
+      ...rule,
+      combatEffect: picked.effect,
+      combatRole: picked.role || rule.combatRole || 'both',
+      combatPhase: picked.phase || rule.combatPhase || 'both',
+      combatSummary: picked.summary,
       selectedChoiceId: picked.id,
       selectedChoiceLabel: picked.label
     };
@@ -8543,6 +8714,8 @@
     resolveStratagemWithChoice,
     getEnhancementChoices,
     resolveEnhancementWithChoice,
+    getDetachmentRuleChoices,
+    resolveDetachmentRuleWithChoice,
     enrichUnitAbility,
     getEnrichedUnitAbilities,
     resolveUnitAbilityForOpts,

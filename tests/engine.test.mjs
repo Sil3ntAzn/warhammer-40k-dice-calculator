@@ -6842,4 +6842,52 @@ test('82. v5.8.2 Deep Polish: Runes of Warding Fix, Dual Universal+MW FNP Strata
   assert.ok(mSw82 && Number(mSw82[1]) >= 582, 'sw.js CACHE_NAME must bump to v582+');
 });
 
+test('83. v5.9.0 Either/Or Multi-Option Detachment Rules (Invasion Fleet, Creations of Bile, Spectacle of Spite, Deathwatch, Grand Coven, Infernal Lance, Khorne Daemonkin) & Zero False Passive Splits', () => {
+  // 1. Invasion Fleet (Hyper-adaptations): 3 distinct Pick-1 choices (never stacks all 3 at once!)
+  const invFleet = CODEX.DETACHMENTS.find((d) => d.name === 'Invasion Fleet');
+  const hyper = invFleet.rules[0];
+  const hyperCh = ENGINE.getDetachmentRuleChoices(hyper);
+  assert.equal(hyperCh.length, 3, 'Invasion Fleet Hyper-adaptations must expose 3 Pick-1 choices');
+  const resSwarm = ENGINE.resolveDetachmentRuleWithChoice(hyper, hyperCh[0].id);
+  const resHyper = ENGINE.resolveDetachmentRuleWithChoice(hyper, hyperCh[1].id);
+  assert.deepEqual(resSwarm.combatEffect.grantAbilities.map((g) => g.id), ['SUSTAINED HITS']);
+  assert.deepEqual(resHyper.combatEffect.grantAbilities.map((g) => g.id), ['LETHAL HITS']);
+
+  // 2. Creations of Bile (Experimental Augmentations): 5 distinct Pick-1 augmentations (never stacks +1 A/+1 S/+1 WS/+1 BS/+1 T!)
+  const bile = CODEX.DETACHMENTS.find((d) => d.name === 'Creations of Bile');
+  const bileCh = ENGINE.getDetachmentRuleChoices(bile.rules[0]);
+  assert.equal(bileCh.length, 5, 'Creations of Bile must expose 5 Pick-1 augmentations');
+  assert.ok(bileCh.some((c) => c.effect.attacksMod === 1 && !c.effect.toughnessMod), 'Cholinergic Accelerants must grant ONLY +1 A (not +1 T)');
+  assert.ok(bileCh.some((c) => c.effect.toughnessMod === 1 && !c.effect.attacksMod), 'Supracutaneous Chitination must grant ONLY +1 T');
+
+  // 3. Spectacle of Spite (5 Combat Drugs), Ordo Xenos (3 Mission Tactics), Grand Coven (2 Psychic-only Kindred Sorcery), Infernal Lance (4 Malefic Surge), Khorne Daemonkin (3 Blood Tithe)
+  assert.equal(ENGINE.getDetachmentRuleChoices(CODEX.DETACHMENTS.find((d) => d.name === 'Spectacle of Spite').rules[0]).length, 5);
+  assert.equal(ENGINE.getDetachmentRuleChoices(CODEX.DETACHMENTS.find((d) => d.name === 'Ordo Xenos Alien Hunters').rules[0]).length, 3);
+  const grandCh = ENGINE.getDetachmentRuleChoices(CODEX.DETACHMENTS.find((d) => d.name === 'Grand Coven').rules[0]);
+  assert.equal(grandCh.length, 2, 'Grand Coven Kindred Sorcery must expose 2 combat choices (skipping range-only Imbued Manifestation)');
+  assert.ok(grandCh.every((c) => c.effect.psychicOnly === true), 'Grand Coven combat choices must be psychicOnly=true');
+  assert.equal(ENGINE.getDetachmentRuleChoices(CODEX.DETACHMENTS.find((d) => d.name === 'Infernal Lance').rules[0]).length, 4);
+  assert.equal(ENGINE.getDetachmentRuleChoices(CODEX.DETACHMENTS.find((d) => d.name === 'Khorne Daemonkin').rules[0]).length, 3);
+
+  // 4. Zero false splits on always-on multi-bullet passives (Lords of the Forge War-Form Mantles keeps BOTH 4++ Inv AND 5+ FNP!)
+  const lotf = CODEX.DETACHMENTS.find((d) => d.name === 'Lords of the Forge');
+  assert.equal(ENGINE.getDetachmentRuleChoices(lotf.rules[0]).length, 0, 'Lords of the Forge War-Form Mantles must NOT split always-on 4++ Inv & 5+ FNP');
+
+  // 5. Across all 256 detachments: >= 20 multi-option detachment rules parsed cleanly
+  let detChoiceCount = 0;
+  for (const d of CODEX.DETACHMENTS) {
+    for (const r of (d.rules || [])) {
+      if (ENGINE.getDetachmentRuleChoices(r).length >= 2) detChoiceCount++;
+    }
+  }
+  assert.ok(detChoiceCount >= 20, `Expected >=20 multi-option detachment rules, got ${detChoiceCount}`);
+
+  // 6. UI wiring, Share URL drca/drcb & v590 SW parity
+  const appSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  assert.ok(appSrc.includes('data-arena-det-rule-choice') && appSrc.includes("params.set('drca'"), 'app.js must wire Detachment Rule Pick-1 radio pills and Share URL drca/drcb');
+  const mSw83 = swSrc.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw83 && Number(mSw83[1]) >= 590, 'sw.js CACHE_NAME must bump to v590+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);
