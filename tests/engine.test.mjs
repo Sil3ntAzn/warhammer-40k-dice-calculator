@@ -7437,4 +7437,28 @@ test('92. v5.9.9 Scoreboard Multi-Detachment QR Snapshot Limit, Full-Fidelity Ar
   assert.ok(mSw92 && Number(mSw92[1]) >= 599, 'sw.js CACHE_NAME must bump to v599+');
 });
 
+test('93. v5.9.10 Mobile 360px Grid Clipping Guards (Alpha Strike 5v5, WTC Team Pairings, Crusade) & Hidden-Canvas rAF Battery Guard', () => {
+  const css93 = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
+
+  // 1. Alpha Strike .as-col must clamp min-width: 0, .as-col-head must wrap, and mobile .as-roster-grid must use minmax(0, 1fr)
+  assert.ok(/\.as-col\s*\{[^}]*min-width:\s*0/s.test(css93), '.as-col must enforce min-width: 0 to prevent 360px right-edge clipping');
+  assert.ok(/\.as-col-head\s*\{[^}]*flex-wrap:\s*wrap/s.test(css93), '.as-col-head must wrap on narrow mobile viewports');
+  assert.ok(/\.as-roster-grid\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(css93), 'Mobile .as-roster-grid must use minmax(0, 1fr)');
+
+  // 2. WTC Team Pairings .tp-lineup-grid mobile rule must use minmax(0, 1fr) & constrain children to min-width: 0
+  assert.ok(/\.tp-lineup-grid\s*>\s*\*\s*\{[^}]*min-width:\s*0/s.test(css93), '.tp-lineup-grid > * must enforce min-width: 0');
+  assert.ok(/\.tp-lineup-grid\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(css93), 'Mobile .tp-lineup-grid must use minmax(0, 1fr) so <select> never blows past 360px');
+  assert.ok(/\.crus-add-selects\s*\{[^}]*minmax\(0,\s*1fr\)/.test(css93), '.crus-add-selects must use minmax(0, 1fr)');
+
+  // 3. ui/arena.js startRenderLoop must skip drawArena/updateVFX when tab is hidden or Arena canvas is off-screen (offsetParent === null)
+  const arenaSrc93 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'arena.js'), 'utf8');
+  assert.ok(arenaSrc93.includes('document.hidden') && arenaSrc93.includes('offsetParent === null'),
+    'Arena startRenderLoop must guard against hidden-tab / off-screen 60 FPS battery drain');
+
+  // 4. SW v5910+ parity
+  const swSrc93 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const mSw93 = swSrc93.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw93 && Number(mSw93[1]) >= 5910, 'sw.js CACHE_NAME must bump to v5910+');
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

@@ -1397,6 +1397,14 @@
     // ---------- 60 FPS HD-2D DAWN OF WAR RENDER LOOP ----------
     startRenderLoop() {
       const tick = (ts) => {
+        // Save phone battery & CPU when tab is backgrounded or Arena workspace is hidden (Scoreboard / Map / Battle Forge / Meta)
+        const isHidden = (typeof document !== 'undefined' && document.hidden)
+          || (this.canvas && this.canvas.offsetParent === null);
+        if (isHidden) {
+          this._lastTs = ts;
+          this._raf = requestAnimationFrame(tick);
+          return;
+        }
         const dt = Math.min(0.05, (ts - (this._lastTs || ts)) / 1000);
         this._lastTs = ts;
         this.updateVFX(dt);

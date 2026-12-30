@@ -10700,7 +10700,7 @@ html, body {
 @media (max-width: 640px) {
   .sf-picker-bar select,
   .sf-picker-bar .ff-select-wide { flex: 1 1 100%; width: 100%; max-width: 100%; }
-  .crus-add-selects { width: 100%; display: grid; grid-template-columns: 1fr; gap: 6px; }
+  .crus-add-selects { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .crus-sel { width: 100%; max-width: 100%; }
   .bf-rc-controls .bf-inline-lbl,
   .bf-roster-card .bf-inline-lbl {
@@ -12256,7 +12256,7 @@ html, body {
 }
 .as-roster-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
   gap: 12px;
 }
 .as-col {
@@ -12267,28 +12267,36 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 .as-col-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   font-size: 12.2px;
+  min-width: 0;
 }
 .as-slots {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 .as-slot-row {
   display: flex;
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 .as-unit-sel {
   flex: 1 1 160px;
   min-width: 0;
+  max-width: 100%;
 }
 .as-tgt-sel {
   flex: 0 1 140px;
@@ -12436,9 +12444,9 @@ html, body {
 }
 
 @media (max-width: 640px) {
-  .as-roster-grid { grid-template-columns: 1fr; }
-  .as-slot-row .as-unit-sel { flex: 1 1 100%; }
-  .as-slot-row .as-tgt-sel { flex: 1 1 auto; }
+  .as-roster-grid { grid-template-columns: minmax(0, 1fr); }
+  .as-slot-row .as-unit-sel { flex: 1 1 100%; width: 100%; max-width: 100%; }
+  .as-slot-row .as-tgt-sel { flex: 1 1 auto; min-width: 0; max-width: 100%; }
   .tmap-los-pickers { width: 100%; }
   .tmap-los-pickers select { max-width: 100%; }
   #sbRecapPngModal .modal-footer .btn { flex: 1 1 auto; justify-content: center; min-height: 38px; }
@@ -12839,6 +12847,10 @@ html, body {
   gap: 10px;
   padding: 8px 10px;
 }
+.tp-lineup-grid > * {
+  min-width: 0;
+  max-width: 100%;
+}
 .tp-slot-row {
   display: flex;
   align-items: center;
@@ -12846,9 +12858,11 @@ html, body {
   margin-bottom: 5px;
   font-size: 11px;
   font-weight: 800;
+  min-width: 0;
+  max-width: 100%;
 }
 .tp-slot-row span { width: 22px; flex-shrink: 0; color: var(--muted); }
-.tp-slot-row select { flex: 1; min-width: 0; font-size: 11px; padding: 3px 6px; }
+.tp-slot-row select { flex: 1 1 0; min-width: 0; width: 0; max-width: 100%; font-size: 11px; padding: 3px 6px; }
 .tp-matrix-table th, .tp-matrix-table td { text-align: center; padding: 5px 6px; }
 .tp-matrix-table td:first-child, .tp-matrix-table th:first-child { text-align: left; min-width: 120px; }
 .tp-cell {
@@ -12896,7 +12910,7 @@ html, body {
   border: 1px solid var(--border);
 }
 @media (max-width: 720px) {
-  .tp-lineup-grid { grid-template-columns: 1fr; }
+  .tp-lineup-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ==================== v5.6.0: DS POCKETS, RESERVES TRAY, 5-RD REPLAY, SWAP ADVISOR, OLED & COLORBLIND ==================== */
@@ -12964,5 +12978,5 @@ html, body {
   .util-mob-lbl { display: inline; font-size: 11px; font-weight: 700; }
 }
 @media (max-width: 600px) {
-  .bf-rec-grid { grid-template-columns: 1fr !important; }
+  .bf-rec-grid { grid-template-columns: minmax(0, 1fr) !important; }
 }
