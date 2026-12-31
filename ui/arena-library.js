@@ -5,6 +5,11 @@
   const NAME = 'w40k-arena-library';
   let dbPromise;
 
+  function resetConnection(db) {
+    db.close();
+    dbPromise = null;
+  }
+
   function open() {
     if (!dbPromise) {
       dbPromise = new Promise((resolve, reject) => {
@@ -14,7 +19,12 @@
           request.result.createObjectStore('contents');
         };
         request.onerror = () => reject(request.error);
-        request.onsuccess = () => resolve(request.result);
+        request.onsuccess = () => {
+          const db = request.result;
+          db.onversionchange = () => resetConnection(db);
+          db.onclose = () => { dbPromise = null; };
+          resolve(db);
+        };
       }).catch((error) => {
         dbPromise = null;
         throw error;
@@ -27,9 +37,16 @@
     const db = await open();
     return new Promise((resolve, reject) => {
       const transaction = db.transaction(stores, mode);
-      const result = run(transaction);
+      let result;
+      let failure;
       transaction.oncomplete = () => resolve(result?.result);
-      transaction.onabort = () => reject(transaction.error || new Error('The save was interrupted.'));
+      transaction.onabort = () => reject(failure || transaction.error || new Error('The save was interrupted.'));
+      try {
+        result = run(transaction);
+      } catch (error) {
+        failure = error;
+        transaction.abort();
+      }
     });
   }
 
@@ -44,7 +61,7 @@
   }
 
   function save(kind, name, details, value) {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), (value) => value.toString(36)).join('-');
     return transact(['entries', 'contents'], 'readwrite', (tx) => {
       tx.objectStore('entries').add({ kind, id, name, ...details, savedAt: new Date().toISOString() });
       tx.objectStore('contents').add(value, [kind, id]);

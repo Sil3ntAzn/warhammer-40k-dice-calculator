@@ -244,7 +244,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.5.0');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.5.1');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
@@ -261,8 +261,11 @@ test('opens the same replay on a small phone from a link, browser history, or fi
     await expect(viewer.getByRole('meter', { name: 'Unit B wounds' })).toHaveAttribute('aria-valuenow', String(expected));
     await viewer.getByLabel('Highlights').selectOption('charges');
     await expect(events).toBeDisabled();
+    const scrubber = viewer.getByLabel('Scrub all events');
+    await expect(scrubber).toBeEnabled();
+    await expect(scrubber).toHaveValue(String(Number(casualty) + 1));
     await viewer.getByLabel('Highlights').selectOption('all');
-    await viewer.getByLabel('Scrub events').evaluate((input) => { input.value = '0'; input.dispatchEvent(new Event('change')); });
+    await scrubber.evaluate((input) => { input.value = '0'; input.dispatchEvent(new Event('change')); });
     await expect(viewer.locator('#arenaTimelinePosition')).toContainText(/^0 \/ /);
     await viewer.locator('#btnArenaSkip').click();
     await expect(viewer.getByRole('meter', { name: 'Unit B wounds' })).toHaveAttribute('aria-valuenow', wounds);
@@ -334,6 +337,56 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   } finally {
     await viewer.close();
   }
+});
+
+test('range previews model engagement and charge distance while preserving live odds', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/?a=we-angron&b=ork-boyz&m=both', { waitUntil: 'domcontentloaded' });
+  const live = page.locator('#targetOddsResult');
+  await expect(live).toContainText('simulated trials');
+  await page.getByLabel('Amount').fill('1');
+  const liveOdds = await live.innerText();
+  expect(parseFloat(liveOdds)).toBeGreaterThan(90);
+  await page.locator('#quickCompare > summary').click();
+  await page.getByRole('button', { name: 'Pin Unit A' }).click();
+  const range = page.getByLabel('Range preview');
+  const previewOdds = page.locator('#quickCompareResult tbody tr').first().getByRole('cell').nth(1);
+  await range.selectOption('48');
+  await expect(page.locator('#quickCompareRangeNote')).toContainText('Too far to charge');
+  await expect(previewOdds).toHaveText('0%');
+  await range.selectOption('9');
+  await expect(page.locator('#quickCompareRangeNote')).toContainText('8+ charge');
+  await expect.poll(async () => parseFloat(await previewOdds.innerText())).toBeGreaterThan(25);
+  expect(parseFloat(await previewOdds.innerText())).toBeLessThan(55);
+  await range.selectOption('1');
+  await expect(page.locator('#quickCompareRangeNote')).toContainText('Starts engaged');
+  await expect.poll(async () => parseFloat(await previewOdds.innerText())).toBeGreaterThan(90);
+  await expect(live).toHaveText(liveOdds);
+  await page.getByRole('button', { name: 'Reset range' }).click();
+  await expect(range).toHaveValue('');
+  await expect(range).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('failed offline saves leave no entry without contents', async ({ page, context }) => {
+  await page.goto('/?m=shooting', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await context.setOffline(true);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const result = await page.evaluate(async () => {
+    const library = window.W40K_ARENA_LIBRARY;
+    const saved = { summary: 'Stored while offline' };
+    let errorName;
+    try {
+      await library.save('replay', 'Failed save', saved, () => {});
+    } catch (error) {
+      errorName = error.name;
+    }
+    await library.save('replay', 'Complete save', saved, 'offline data');
+    const entries = await library.list('replay');
+    return { errorName, names: entries.map((entry) => entry.name), data: await library.read('replay', entries[0].id) };
+  });
+  expect(result).toEqual({ errorName: 'DataCloneError', names: ['Complete save'], data: 'offline data' });
 });
 
 test('redraws Wraithguard weapons on a wargear swap and fires from the fitted muzzles', async ({ page }) => {

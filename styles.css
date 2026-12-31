@@ -14295,7 +14295,20 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
   overflow-wrap: anywhere;
 }
 .arena-library-entries small { color: var(--muted); }
-.target-compare-range { margin-top: 8px; }
+.target-compare-range {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: end;
+  margin-top: 8px;
+}
+.target-compare-range label { display: grid; gap: 4px; min-width: 0; }
+#arenaTimelineCurrent {
+  min-height: 1.3em;
+  color: var(--muted);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
 .target-compare :is(.target-compare-method, #quickCompareRangeNote) { font-size: 0.73rem; }
 .target-compare td small { display: block; color: var(--muted); font-family: system-ui, sans-serif; font-size: 0.7rem; white-space: normal; }
 .target-compare-changes { margin-top: 8px; overflow-wrap: anywhere; }
@@ -14315,7 +14328,7 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
     border-top: 1px solid var(--border-strong);
   }
   #arenaSection:has(.arena-playback-dock:not([hidden])) { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
-  .arena-playback-dock .btn, .arena-library-dialog .btn { min-height: 44px; padding-inline: 5px; }
+  .arena-playback-dock .btn, .arena-library-dialog .btn, #btnQuickCompareRangeReset { min-height: 44px; padding-inline: 5px; }
   .arena-timeline-fields select, .target-compare-range select { font-size: 16px; min-height: 40px; }
   .target-compare td { font-size: 0.73rem; }
 }
