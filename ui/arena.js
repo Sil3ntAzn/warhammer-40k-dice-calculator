@@ -918,6 +918,7 @@
 
       if (this.eventIndex >= events.length) {
         this.eventIndex = events.length - 1;
+        this.stepIndex = events[this.eventIndex].steps.length;
         this.finished = true;
         this.playing = false;
         this.renderWoundsHUD();
@@ -948,6 +949,10 @@
       // When reaching final step (damage callout / event completion), apply live wound bar update + impact burst!
       if (this.stepIndex >= ev.steps.length) {
         this.applyEventImpact(ev);
+        if (this.eventIndex === events.length - 1) {
+          this.finished = true;
+          this.playing = false;
+        }
       }
 
       this.renderWoundsHUD();

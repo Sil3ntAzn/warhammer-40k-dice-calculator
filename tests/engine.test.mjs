@@ -4772,6 +4772,14 @@ test('55. v4.6.0 Live GW Errata Feed, Flagship Statline Sync, Auto-Diff Changelo
     const covLegacy = ENGINE.computeEffectiveWeapon(shooter.weapons[0], shooter, target, 'shooting', 10, { attacker: {}, defender: { inCover: true } });
     assert.equal(covLegacy.effSkill, 3, 'Errata save+1 Cover must keep BS at 3+');
     assert.equal(covLegacy.armorSaveNeeded, 3, 'Errata save+1 Cover must improve Sv 3+ vs AP-1 from 4+ -> 3+');
+    const scopedVolley = ENGINE.simulateCombatWithRules({
+      attacker: shooter, defender: target, mode: 'shooting', trials: 20, seed: 4726,
+      options: { attacker: {}, defender: { inCover: true } }
+    }, { coverMode: 'bs-1' });
+    assert.equal(scopedVolley.shootEffList.find((profile) => profile.weapon.id === 'w-rifle').effSkill, 4);
+    assert.equal(ENGINE.getActiveCoreRuleOverrides().coverMode, 'save+1');
+    assert.throws(() => ENGINE.simulateCombatWithRules({}, { coverMode: 'bs-1' }));
+    assert.equal(ENGINE.getActiveCoreRuleOverrides().coverMode, 'save+1');
 
     // 3b. Stealth vs [IGNORES COVER]
     ENGINE.setCoreRuleOverrides({});

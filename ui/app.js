@@ -10,7 +10,7 @@
   const ENH = window.W40K_ENHANCEMENTS;
   const PRICES = window.W40K_PRICES || null;
   const appScriptUrl = new URL(document.currentScript.src);
-  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.8.0';
+  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.8.1';
   const ARENA_REPLAY = window.W40K_ARENA_REPLAY;
   const arenaReplayVersions = new WeakMap();
   const importedArenaTimelines = new WeakSet();
@@ -1343,6 +1343,10 @@
     return { goal, amount, validGoal: amount !== '' && Number.isSafeInteger(Number(amount)) && Number(amount) >= 0 };
   }
 
+  function comparisonRuleOverrides() {
+    return state.compareSetup?.ruleOverrides ?? ENGINE.getActiveCoreRuleOverrides();
+  }
+
   function comparisonModelCount(unit, options) {
     const models = options?.models ?? unit.models;
     const count = typeof models === 'string' ? Number(models) : models;
@@ -1456,8 +1460,8 @@
       }
       try {
         const { volley, comparisonVolley } = requests[index];
-        const pinned = ENGINE.simulateCombat(volley);
-        receive({ index, pinned, current: comparisonVolley ? ENGINE.simulateCombat(comparisonVolley) : pinned });
+        const pinned = ENGINE.simulateCombatWithRules(volley, ruleOverrides);
+        receive({ index, pinned, current: comparisonVolley ? ENGINE.simulateCombatWithRules(comparisonVolley, ruleOverrides) : pinned });
         setTimeout(() => simulateNext(index + 1), 0);
       } catch {
         finish(true);
@@ -1573,7 +1577,7 @@
     const choice = document.getElementById('quickCompareChartSelection');
     const point = samples[selected];
     const text = point ? `${selectedRange}″ · Pinned ${targetPercent.format(point.pinned)} · ${job.secondLabel} ${targetPercent.format(point.current)}`
-      : 'Tap a sample to preview its distance.';
+      : selected >= 0 && !job.done ? `${selectedRange}″ · Calculating range odds…` : 'Tap a sample to preview its distance.';
     if (choice.textContent !== text) choice.textContent = text;
   }
 
@@ -1636,7 +1640,7 @@
     const select = document.getElementById('quickCompareRange');
     const options = [...select.options].filter((option) => option.value);
     const ranges = options.map((option) => Number(option.value));
-    const ruleOverrides = ENGINE.getActiveCoreRuleOverrides();
+    const ruleOverrides = comparisonRuleOverrides();
     const second = state.compareChallenger;
     const secondLabel = second ? 'Second' : 'Current';
     const key = JSON.stringify([pin.unit, pin.options.attacker, secondLabel, second?.unit ?? state.attacker,
@@ -1679,21 +1683,23 @@
     const count = job.rows.filter(Boolean).length;
     const message = job.failed ? 'Some defenders could not be calculated. Reopen the shortlist to retry.'
       : !validGoal ? 'Enter a goal amount to compare these defenders.'
-        : job.done ? `${SWEEP_TRIALS.toLocaleString()} trials per build and defender.`
+        : job.done ? `${job.rangeLabel} · ${SWEEP_TRIALS.toLocaleString()} trials per build and defender.`
           : `Checking defenders · ${count} / ${job.cells.length}`;
     if (job.status.textContent !== message) job.status.textContent = message;
     for (const [index, cell] of job.cells.entries()) {
       const odds = validGoal ? comparisonRowOdds(job.rows[index], goal, amount) : null;
       const active = String(index === state.compareTargetIndex);
       if (cell.button.getAttribute('aria-pressed') !== active) cell.button.setAttribute('aria-pressed', active);
-      cell.pinned.textContent = odds ? targetPercent.format(odds.pinned) : '—';
-      cell.current.textContent = odds ? targetPercent.format(odds.current) : '—';
+      const pinnedText = odds ? targetPercent.format(odds.pinned) : '—';
+      const currentText = odds ? targetPercent.format(odds.current) : '—';
+      if (cell.pinned.textContent !== pinnedText) cell.pinned.textContent = pinnedText;
+      if (cell.current.textContent !== currentText) cell.current.textContent = currentText;
       let lead = '';
       if (odds) {
         const { difference, withinNoise } = ENGINE.compareSimulationOdds(odds.pinned, odds.current, SWEEP_TRIALS, SWEEP_TRIALS);
         lead = difference === 0 ? 'Tied' : withinNoise ? 'Within noise' : difference > 0 ? `${job.secondLabel} leads` : 'Pinned leads';
       }
-      cell.lead.textContent = lead;
+      if (cell.lead.textContent !== lead) cell.lead.textContent = lead;
     }
   }
 
@@ -1720,15 +1726,16 @@
       return;
     }
     const secondLabel = state.compareChallenger ? 'Second' : 'Current';
-    const ruleOverrides = ENGINE.getActiveCoreRuleOverrides();
+    const ruleOverrides = comparisonRuleOverrides();
     const requests = targets.map((target) => buildComparisonRequest(pin, liveMode, range, SWEEP_TRIALS, comparisonMatchup(target)));
-    const key = JSON.stringify([secondLabel, requests, ruleOverrides]);
+    const key = JSON.stringify([secondLabel, targets.map((target) => target.source), requests, ruleOverrides]);
     if (targetsJob?.key !== key) {
       stopComparisonTargets();
       output.innerHTML = `<table aria-label="Defender shortlist odds">
         <thead><tr><th scope="col">Defender</th><th scope="col">Pinned</th><th scope="col">${secondLabel}</th></tr></thead>
-        <tbody>${targets.map(({ unit, options }, index) => `<tr><th scope="row">
+        <tbody>${targets.map(({ unit, options, source }, index) => `<tr><th scope="row">
           <button type="button" class="btn btn-sm" data-comparison-target="${index}">${comparisonModelCount(unit, options)}× ${esc(unit.name)}</button>
+          <small>${source === 'catalog' ? 'Catalog' : source === 'unit-b' ? 'Unit B snapshot' : 'Saved defender'}${options.inCover ? ' · In cover' : ''}</small>
           <small data-target-lead></small>
           <button type="button" class="btn btn-sm" data-remove-comparison-target="${index}" aria-label="Remove ${esc(unit.name)} from shortlist">Remove</button>
         </th><td>—</td><td>—</td></tr>`).join('')}</tbody>
@@ -1737,7 +1744,9 @@
         button: row.querySelector('[data-comparison-target]'), lead: row.querySelector('[data-target-lead]'),
         pinned: row.cells[1], current: row.cells[2]
       }));
-      targetsJob = { key, status, cells, secondLabel, rows: [], worker: null, done: false, failed: false };
+      const distance = range ?? comparisonBase().options.combatDistance;
+      const rangeLabel = liveMode === 'fighting' ? 'Fighting' : distance > 0 ? `${distance}″` : 'Matchup range';
+      targetsJob = { key, status, cells, secondLabel, rangeLabel, rows: [], worker: null, done: false, failed: false };
       runComparisonRows(targetsJob, requests, ruleOverrides, paintComparisonTargets);
     }
     paintComparisonTargets(targetsJob);
@@ -1809,6 +1818,9 @@
     const matchup = comparisonMatchup();
     document.getElementById('quickCompareSetup').hidden = !setup;
     document.getElementById('quickCompareSetupName').textContent = setup?.name || '';
+    const liveRules = ENGINE.getActiveCoreRuleOverrides();
+    document.getElementById('quickCompareSavedRules').hidden = !setup?.ruleOverrides ||
+      !Object.entries(setup.ruleOverrides).some(([rule, value]) => liveRules[rule] !== value);
     const targetName = document.getElementById('quickCompareTargetName');
     targetName.hidden = !pin;
     targetName.textContent = pin ? `Defender · ${comparisonModelCount(matchup.defender, matchup.options.defender)}× ${matchup.defender.name}` : '';
@@ -1842,7 +1854,7 @@
       return;
     }
     const scenario = buildComparisonRequest(pin, liveMode, previewRange, COMPARE_TRIALS, matchup);
-    const ruleOverrides = ENGINE.getActiveCoreRuleOverrides();
+    const ruleOverrides = comparisonRuleOverrides();
     const useLiveMatchup = !setup && state.compareTargetIndex < 0;
     const context = JSON.stringify([Boolean(second), useLiveMatchup, scenario.volley, scenario.comparisonVolley, previewRange, ruleOverrides]);
     if (quickCompareContext !== context) preciseCompareContext = '';
@@ -1878,8 +1890,8 @@
         if (job !== quickCompareJob) return;
         try {
           finish({
-            volley: ENGINE.simulateCombat(request.volley),
-            comparison: request.comparisonVolley ? ENGINE.simulateCombat(request.comparisonVolley) : null
+            volley: ENGINE.simulateCombatWithRules(request.volley, ruleOverrides),
+            comparison: request.comparisonVolley ? ENGINE.simulateCombatWithRules(request.comparisonVolley, ruleOverrides) : null
           });
         } catch {
           finish(null);
@@ -2752,12 +2764,15 @@
 
   function captureComparisonSetup() {
     const matchup = comparisonBase();
+    const ruleOverrides = comparisonRuleOverrides();
     const range = document.getElementById('quickCompareRange').value;
     const { goal, amount } = comparisonGoal();
     return deepClone({
       first: state.compareSnapshot,
       second: state.compareChallenger ?? makeBuildSnapshotFromUnitA(),
       matchup,
+      ruleOverrides: Object.fromEntries(Object.keys(ENGINE.DEFAULT_CORE_RULE_OVERRIDES)
+        .map((key) => [key, ruleOverrides[key]])),
       range: range === '' || getVolleyMode(matchup.mode) === 'fighting' ? null : Number(range),
       goal, amount,
       targets: state.compareTargets,
@@ -2768,7 +2783,7 @@
   function openComparisonSetup(saved, name) {
     state.compareSnapshot = saved.first;
     state.compareChallenger = saved.second;
-    state.compareSetup = { name, matchup: saved.matchup };
+    state.compareSetup = { name, matchup: saved.matchup, ruleOverrides: saved.ruleOverrides };
     state.compareTargets = saved.targets;
     state.compareTargetIndex = saved.targetIndex;
     document.getElementById('quickCompareGoal').value = saved.goal;
@@ -11126,9 +11141,8 @@
     try { localStorage.removeItem(replayProgressKey(id)); } catch { /* Storage may be unavailable. */ }
   }
 
-  function rememberReplayProgress(arena) {
+  function rememberReplayProgress(arena, id = arenaReplayLibraryIds.get(arena.timeline)) {
     const { timeline, eventIndex, stepIndex } = arena;
-    const id = arenaReplayLibraryIds.get(timeline);
     if (!id) return;
     const event = timeline?.events[eventIndex];
     if (!event || stepIndex < 0) {
@@ -11159,6 +11173,7 @@
     const recapBody = document.getElementById('arenaReplayRecapBody');
     const previousMatch = document.getElementById('btnPrevReplayMatch');
     const nextMatch = document.getElementById('btnNextReplayMatch');
+    const resetFilters = document.getElementById('btnResetReplayFilters');
     let timeline;
     let recapTimeline;
     let matchingEvents = [];
@@ -11167,6 +11182,7 @@
 
     function rebuildWeapons() {
       const selected = weapon.value;
+      const selectedLabel = weapon.selectedOptions[0]?.text.replace(/ · Other side$/, '');
       const weapons = new Map();
       for (const event of timeline?.events || []) {
         if (side.value && event.side !== side.value) continue;
@@ -11175,8 +11191,9 @@
       }
       weapon.replaceChildren(new Option('All weapons', ''));
       for (const [key, name] of weapons) weapon.add(new Option(name, key));
-      if (weapons.has(selected)) weapon.value = selected;
-      weapon.disabled = !weapons.size;
+      if (selected && !weapons.has(selected)) weapon.add(new Option(`${selectedLabel} · Other side`, selected));
+      weapon.value = selected;
+      weapon.disabled = weapon.options.length <= 1;
     }
 
     function matchAfter(index, arena) {
@@ -11236,6 +11253,7 @@
       const hasMatches = choices.childNodes.length > 0;
       eventSelect.replaceChildren(new Option(hasMatches ? 'Select an event' : 'No matching events', ''), choices);
       eventSelect.disabled = !hasMatches;
+      resetFilters.hidden = !round.value && !side.value && !weapon.value && filter.value === 'all';
     }
 
     function render(arena) {
@@ -11282,23 +11300,36 @@
     }
 
     round.addEventListener('change', () => {
+      state.arena.stopPlayback();
       rebuildEvents();
       const firstMatch = eventSelect.options[1];
       if (round.value && firstMatch) jumpToMatch(Number(firstMatch.value));
       else render(state.arena);
     });
     filter.addEventListener('change', () => {
+      state.arena.stopPlayback();
       rebuildEvents();
       render(state.arena);
     });
     side.addEventListener('change', () => {
+      state.arena.stopPlayback();
       rebuildWeapons();
       rebuildEvents();
       render(state.arena);
     });
     weapon.addEventListener('change', () => {
+      state.arena.stopPlayback();
       rebuildEvents();
       render(state.arena);
+    });
+    resetFilters.addEventListener('click', () => {
+      state.arena.stopPlayback();
+      round.value = side.value = weapon.value = '';
+      filter.value = 'all';
+      rebuildWeapons();
+      rebuildEvents();
+      render(state.arena);
+      filter.focus({ preventScroll: true });
     });
     eventSelect.addEventListener('change', () => {
       if (eventSelect.value !== '') jumpToMatch(Number(eventSelect.value));
@@ -11403,7 +11434,13 @@
     }
 
     function sameBookmark(a, b) {
-      return a.eventIndex === b.eventIndex && a.stepIndex === b.stepIndex && a.name === b.name && a.note === b.note;
+      return a.id === b.id && a.eventIndex === b.eventIndex && a.stepIndex === b.stepIndex && a.name === b.name && a.note === b.note;
+    }
+
+    function focusBookmark(id) {
+      const index = shownBookmarks.findIndex((item) => item.id === id);
+      const action = list.querySelector(`[data-edit-bookmark="${index}"]`);
+      (action ?? panel.querySelector('summary')).focus({ preventScroll: true });
     }
 
     function render(arena) {
@@ -11443,14 +11480,15 @@
       }).join('');
     }
 
-    async function saveChange(change, feedback, resetDraft = false) {
+    async function saveChange(change, feedback, { resetDraft = false, focusId } = {}) {
       if (busy) return;
-      const { timeline } = state.arena;
+      const { timeline, eventIndex, stepIndex } = state.arena;
       const version = arenaReplayVersions.get(timeline);
       const store = window.W40K_ARENA_LIBRARY;
       const id = arenaReplayLibraryIds.get(timeline);
       busy = true;
       render(state.arena);
+      let saved = false;
       try {
         let bookmarks;
         if (id) {
@@ -11464,9 +11502,12 @@
           bookmarks = change(version.bookmarks ?? empty);
           const replay = captureDisplayedReplay(version.startAt, bookmarks);
           const name = `${replay.unitA.name} vs ${replay.unitB.name}`.slice(0, 80);
-          arenaReplayLibraryIds.set(timeline, await saveArenaReplay(replay, name));
+          const libraryId = await saveArenaReplay(replay, name);
+          arenaReplayLibraryIds.set(timeline, libraryId);
+          rememberReplayProgress(state.arena.timeline === timeline ? state.arena : { timeline, eventIndex, stepIndex }, libraryId);
         }
         version.bookmarks = bookmarks;
+        saved = true;
         if (shownTimeline === timeline) {
           if (resetDraft) resetForm();
           status.textContent = feedback;
@@ -11476,6 +11517,7 @@
       } finally {
         busy = false;
         render(state.arena);
+        if (saved && focusId !== undefined && shownTimeline === timeline && panel.open) focusBookmark(focusId);
       }
     }
 
@@ -11485,10 +11527,11 @@
     form.addEventListener('focusin', () => state.arena.stopPlayback());
     order.addEventListener('change', () => render(state.arena));
     cancel.addEventListener('click', () => {
+      const focusId = editing?.id;
       resetForm();
       status.textContent = '';
       render(state.arena);
-      panel.querySelector('summary').focus({ preventScroll: true });
+      focusBookmark(focusId);
     });
     form.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -11503,13 +11546,14 @@
         status.textContent = 'Enter a bookmark name.';
         return;
       }
-      const bookmark = { eventIndex, stepIndex, name, note };
+      const id = target?.id || Array.from(crypto.getRandomValues(new Uint32Array(4)), (value) => value.toString(36)).join('-');
+      const bookmark = { eventIndex, stepIndex, name, note, id };
       saveChange((bookmarks) => {
         if (!target) return [...bookmarks, bookmark];
         const index = bookmarks.findIndex((item) => sameBookmark(item, target));
         if (index < 0) throw new Error('This bookmark changed in another tab. Reopen the replay to edit it.');
         return bookmarks.map((item, position) => position === index ? bookmark : item);
-      }, target ? 'Bookmark updated.' : 'Bookmark saved to the Replay library.', true);
+      }, target ? 'Bookmark updated.' : 'Bookmark saved to the Replay library.', { resetDraft: true, focusId: target?.id });
     });
     list.addEventListener('click', (event) => {
       const jump = event.target.closest('[data-jump-bookmark]');
@@ -11532,10 +11576,14 @@
       }
       if (remove) {
         const target = shownBookmarks[Number(remove.dataset.deleteBookmark)];
+        const row = remove.closest('li');
+        const adjacent = row.nextElementSibling ?? row.previousElementSibling;
+        const adjacentIndex = adjacent?.querySelector('[data-edit-bookmark]')?.dataset.editBookmark;
         saveChange((bookmarks) => {
           const index = bookmarks.findIndex((item) => sameBookmark(item, target));
-          return index < 0 ? bookmarks : bookmarks.filter((_, position) => index !== position);
-        }, 'Bookmark deleted.', editing === target);
+          if (index < 0) throw new Error('This bookmark changed in another tab. Reopen the replay to see the latest version.');
+          return bookmarks.filter((_, position) => index !== position);
+        }, 'Bookmark deleted.', { resetDraft: editing === target, focusId: shownBookmarks[adjacentIndex]?.id ?? '' });
       }
     });
     return render;
@@ -11692,6 +11740,7 @@
           dialog.close();
           showArenaReplay(replay, '', position);
           arenaReplayLibraryIds.set(replay.timeline, libraryId);
+          rememberReplayProgress(state.arena);
         } else if (active.kind === 'comparison') {
           if (!validComparisonSetup(value)) throw new Error('This comparison cannot be opened.');
           openComparisonSetup(value, button.closest('li').querySelector('strong').textContent);
@@ -11984,7 +12033,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.8.0',
+      appVersion: '7.8.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -12034,6 +12083,10 @@
       (value.range === null || (Number.isFinite(value.range) && value.range > 0 && value.range <= MAX_ARENA_DISTANCE)) &&
       ['damage', 'slain', 'remaining'].includes(value.goal) && typeof value.amount === 'string' &&
       Array.isArray(value.targets) && value.targets.every((target) => validComparisonUnit(target?.unit) && optionsObject(target.options)) &&
+      (value.ruleOverrides === undefined || (optionsObject(value.ruleOverrides) &&
+        Object.keys(value.ruleOverrides).length === Object.keys(ENGINE.DEFAULT_CORE_RULE_OVERRIDES).length &&
+        Object.entries(ENGINE.DEFAULT_CORE_RULE_OVERRIDES)
+          .every(([key, fallback]) => typeof value.ruleOverrides[key] === typeof fallback))) &&
       Number.isInteger(value.targetIndex) && value.targetIndex >= -1 && value.targetIndex < value.targets.length);
   }
 
@@ -14026,14 +14079,15 @@
       const x = (event.clientX - bounds.left) / bounds.width * chart.width;
       let nearest = null;
       let distance = Infinity;
-      sweepJob.rows.forEach((_, index) => {
-        const range = sweepJob.ranges[index];
+      const { left, right } = rangeChartFrame;
+      if (x < left - 8 || x > right + 8) return;
+      for (const range of sweepJob.ranges) {
         const gap = Math.abs(x - rangeChartX(range, sweepJob.ranges));
         if (gap < distance) {
           distance = gap;
           nearest = range;
         }
-      });
+      }
       if (nearest === null) return;
       setComparisonRange(nearest);
       renderQuickComparison();
@@ -14064,10 +14118,10 @@
     });
     search.addEventListener('input', fillTargetPicker);
     picker.addEventListener('change', () => { addDefender.disabled = !picker.value; });
-    const addTarget = (unit, options) => {
-      const snapshot = deepClone({ unit, options });
-      const serialized = JSON.stringify(snapshot);
-      if (state.compareTargets.some((target) => JSON.stringify(target) === serialized)) {
+    const addTarget = (unit, options, source) => {
+      const snapshot = deepClone({ unit, options, source });
+      const serialized = JSON.stringify([unit, options]);
+      if (state.compareTargets.some((target) => JSON.stringify([target.unit, target.options]) === serialized)) {
         showToast('That defender is already on the shortlist.');
         return;
       }
@@ -14079,11 +14133,11 @@
       if (!unit) return;
       const { inCover, engaged } = comparisonBase().options.defender;
       addTarget(unit, { inCover, engaged, models: unit.models, woundedFirstModelHp: unit.stats.W,
-        activeAbilities: initAbilityMap(unit, 'defender') });
+        activeAbilities: initAbilityMap(unit, 'defender') }, 'catalog');
       picker.value = '';
       addDefender.disabled = true;
     });
-    document.getElementById('btnAddComparisonUnitB').addEventListener('click', () => addTarget(state.defender, state.options.defender));
+    document.getElementById('btnAddComparisonUnitB').addEventListener('click', () => addTarget(state.defender, state.options.defender, 'unit-b'));
     document.getElementById('btnResetComparisonTarget').addEventListener('click', () => {
       state.compareTargetIndex = -1;
       renderQuickComparison();
