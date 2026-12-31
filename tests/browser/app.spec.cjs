@@ -45,7 +45,7 @@ test.describe('phone', () => {
     await expect(quickSetup.getByLabel('Unit A')).toBeVisible();
     await expect(quickSetup.getByLabel('Unit B')).toBeVisible();
     const tools = page.locator('#commandTools');
-    await tools.locator('summary').click();
+    await tools.locator('summary').press('Space');
     await expect(tools.getByRole('button', { name: 'Cycle Theme' })).toBeVisible();
     await tools.locator('summary').press('Escape');
     await expect(tools).toHaveJSProperty('open', false);
@@ -103,7 +103,8 @@ test.describe('phone', () => {
     await expect(page.getByText(/1 Unsaved → 2 Damage/)).toBeVisible();
     await page.goto('/?v=arena&m=shooting', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
-    await page.locator('#arenaPresets summary').click();
+    await expect(page.locator('#arenaPresets')).toHaveJSProperty('open', false);
+    await expect(page.getByRole('combobox', { name: 'Battlefield biome' })).toBeVisible();
     await page.locator('#selArenaBiome').selectOption('ice');
     await page.waitForFunction(() => performance.getEntriesByType('resource').some((entry) =>
       entry.name.endsWith('/assets/battlefields/ice.webp') && entry.decodedBodySize > 0
@@ -171,6 +172,7 @@ test('redraws Wraithguard weapons on a wargear swap and fires from the fitted mu
           .filter((muzzle) => muzzle.weaponId === event.weaponId);
         window.swappedVolley = this.projectiles.map(({ startX, startY }) =>
           muzzles.some(({ x, y }) => startX === x && startY === y));
+        window.firstVolleyTargetAlive = this.lastSlotsB.filter((slot) => slot.alive).length;
       }
     };
   });
@@ -186,9 +188,62 @@ test('redraws Wraithguard weapons on a wargear swap and fires from the fitted mu
   const shots = await page.evaluate(() => window.swappedVolley);
   expect(shots.length).toBeGreaterThan(0);
   expect(shots.every(Boolean)).toBe(true);
+  await page.locator('#btnArenaSkip').click();
+  await page.locator('#arenaPresets summary').click();
+  await page.locator('#btnArenaReplay').click();
+  expect(await page.evaluate(() => window.firstVolleyTargetAlive)).toBe(10);
+  expect(await page.evaluate(() => window.swappedVolley.every(Boolean))).toBe(true);
 
   await gear.selectOption('default');
   await expect.poll(() => page.evaluate(() => window.weaponArt)).toEqual({ style: 'lance', replaced: false });
+});
+
+test('retains wargear across a resize, side swap, saved matchup, and copied share link', async ({ page, context }) => {
+  await page.goto('/?a=ork-boyz&b=ael-wraithguard&m=shoot-duel&fs=B&mb=10', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
+  const defender = page.locator('#defenderPanel');
+  await defender.locator('[data-arena-wg-toggle]').click();
+  const gearB = defender.locator('[data-arena-wg-select]');
+  await gearB.selectOption('0');
+  await page.locator('#btnRollDice').click();
+  await expect(page.locator('[data-field-weapon]')).toHaveText('10× D-Scythe');
+  await defender.locator('#btnDefModInc').click();
+  await expect(gearB).toHaveValue('0');
+  await page.locator('#btnRollDice').click();
+  await expect(page.locator('[data-field-weapon]')).toHaveText('11× D-Scythe');
+
+  const bookmark = await page.evaluate(() => window.W40K_APP_SHARE.captureCurrentMatchupSnapshot('Fitted loadout'));
+  await page.locator('#btnSwapUnits').click();
+  const attacker = page.locator('#attackerPanel');
+  await expect(attacker.getByRole('checkbox', { name: 'Toggle D-Scythe' })).toBeChecked();
+  await attacker.locator('[data-arena-wg-toggle]').click();
+  await expect(attacker.locator('[data-arena-wg-select]')).toHaveValue('0');
+  await page.evaluate((id) => window.W40K_APP_SHARE.applySavedMatchupBookmark(id), bookmark.id);
+  await expect(gearB).toHaveValue('0');
+  await expect(defender.getByRole('checkbox', { name: 'Toggle D-Scythe' })).toBeChecked();
+
+  await page.locator('#btnShareApp').click();
+  const shared = new URL(await page.locator('#inpQrShareUrl').inputValue());
+  const recipient = await context.newPage();
+  await recipient.goto('/' + shared.search, { waitUntil: 'domcontentloaded' });
+  await expect(recipient.locator('[data-field-weapon]')).toHaveText('11× D-Scythe');
+  await recipient.locator('#defenderPanel [data-arena-wg-toggle]').click();
+  await expect(recipient.locator('#defenderPanel [data-arena-wg-select]')).toHaveValue('0');
+  await recipient.close();
+  await page.keyboard.press('Escape');
+
+  await page.evaluate((saved) => {
+    const share = window.W40K_APP_SHARE;
+    const { defenderLoadout, ...legacy } = saved;
+    legacy.id = 'legacy-loadout';
+    legacy.defenderModels = 5;
+    legacy.defenderWeapons = defenderLoadout.weapons.map((weapon) => ({
+      ...weapon, count: weapon.id === 'ael-d-scythe' ? 5 : weapon.count
+    }));
+    share.getSavedMatchups().push(legacy);
+    share.applySavedMatchupBookmark(legacy.id);
+  }, bookmark);
+  await expect(defender.getByRole('checkbox', { name: 'Toggle D-Scythe' })).toBeChecked();
 });
 
 test('uses the Arena volley for roll history and keeps goal amounts when switching metrics', async ({ page }) => {

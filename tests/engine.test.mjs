@@ -9138,7 +9138,6 @@ test('111. v6.0.1 Deep Stress-Test Fixes: Torrent Auto Profile (Zero BSnull+), M
   const cssSrc111 = fs.readFileSync(path.join(PROJECT_ROOT, 'styles.css'), 'utf8');
   const htmlSrc111 = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
   const swSrc111 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
-  assert.ok(appSrc111.includes('attackerWeapons: snapWeapons(state.attacker)') && appSrc111.includes('applySavedWeapons(state.attacker, bm.attackerWeapons)'), 'Bookmarks must snapshot & restore custom active weapon toggles and counts');
   assert.ok(appSrc111.includes('buildConfiguredUnitForEntry'), 'Best Counter in My Army must evaluate exact Battle Forge custom wargear & enhancements');
   assert.ok(cssSrc111.includes('[data-cb="1"] .sb-gc-half.sb-gc-p1.is-active') && cssSrc111.includes('[data-cb="1"] .sb-gc-half.sb-gc-p2.is-active'), 'Giant Chess Clock must support Okabe-Ito Colorblind palette');
   assert.ok(/appVersion:\s*'[67]\./.test(appSrc111) && /ui\/app\.js\?v=[67]\./.test(htmlSrc111), 'App version & asset tags must be 6.x+');

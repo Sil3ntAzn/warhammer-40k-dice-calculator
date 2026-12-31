@@ -645,6 +645,7 @@
 
   function attachAttackerLeader(leaderId, supportId) {
     const curModels = state.attacker ? state.attacker.models : 1;
+    const loadout = captureArenaLoadout('attacker', true);
     const base = deepClone(getCatalogUnit(state.attackerId));
     base._baseModels = Math.max(1, Number(base.models) || 1);
     (base.weapons || []).forEach((w) => {
@@ -660,6 +661,8 @@
     if (!chosenIds.length) {
       state.attacker = base;
       setAttackerModelCount(curModels);
+      if (state.attackerEmbarked.length) rebuildSideWithFiringDeck('attacker');
+      restoreArenaLoadout('attacker', loadout);
       state.options.attacker.activeAbilities = initAbilityMap(state.attacker, 'attacker');
       pruneIllegalArenaEnhancements('attacker');
       return;
@@ -673,6 +676,8 @@
     });
     state.attacker = merged;
     setAttackerModelCount(curModels);
+    if (state.attackerEmbarked.length) rebuildSideWithFiringDeck('attacker');
+    restoreArenaLoadout('attacker', loadout);
     const mergedMap = initAbilityMap(merged, 'attacker');
     state.options.attacker.activeAbilities = Object.assign(mergedMap, state.options.attacker.activeAbilities || {});
     const mergedEnrichedA = (ENGINE && ENGINE.getEnrichedUnitAbilities) ? ENGINE.getEnrichedUnitAbilities(merged) : (merged.abilities || []);
@@ -686,6 +691,11 @@
     const u = state.attacker;
     if (!u) return;
     const clamped = Math.max(1, Math.min(30, Math.round(newCount || 1)));
+    if (Array.isArray(u.unprofiledWargear) && ENGINE.getUnitWargearRules(CODEX, u)) {
+      state.options.attacker.models = clamped;
+      if (u.models !== clamped) applyArenaWargear('attacker', state.atkWargearChoices);
+      return;
+    }
     const baseM = Math.max(1, Number(u._baseModels || u.models) || 1);
     u.models = clamped;
     state.options.attacker.models = clamped;
@@ -721,6 +731,7 @@
   function loadDefender(id, preserveOptions) {
     const prevFaction = state.defender ? state.defender.faction : null;
     const unit = deepClone(getCatalogUnit(id));
+    unit._baseModels = Math.max(1, Number(unit.models) || 1);
     state.defenderId = unit.id;
     state.defenderLeaderId = null;
     state.defenderSupportId = null;
@@ -751,7 +762,9 @@
 
   function attachDefenderLeader(leaderId, supportId) {
     const curModels = state.options.defender.models || 1;
+    const loadout = captureArenaLoadout('defender', true);
     const base = deepClone(getCatalogUnit(state.defenderId));
+    base._baseModels = Math.max(1, Number(base.models) || 1);
     const nextLdrId = leaderId === undefined ? state.defenderLeaderId : (leaderId || null);
     let nextSupId = supportId === undefined ? state.defenderSupportId : (supportId || null);
     if (nextLdrId && nextSupId && nextLdrId === nextSupId) nextSupId = null;
@@ -762,6 +775,8 @@
     if (!chosenIds.length) {
       state.defender = base;
       state.options.defender.models = curModels;
+      if (state.defenderEmbarked.length) rebuildSideWithFiringDeck('defender');
+      restoreArenaLoadout('defender', loadout);
       state.options.defender.activeAbilities = initAbilityMap(base, 'defender');
       pruneIllegalArenaEnhancements('defender');
       return;
@@ -771,6 +786,8 @@
     const merged = ENGINE.buildAttachedUnit(base, leaders, rules);
     state.defender = merged;
     state.options.defender.models = curModels;
+    if (state.defenderEmbarked.length) rebuildSideWithFiringDeck('defender');
+    restoreArenaLoadout('defender', loadout);
     const mergedMap = initAbilityMap(merged, 'defender');
     state.options.defender.activeAbilities = Object.assign(mergedMap, state.options.defender.activeAbilities || {});
     const mergedEnrichedD = (ENGINE && ENGINE.getEnrichedUnitAbilities) ? ENGINE.getEnrichedUnitAbilities(merged) : (merged.abilities || []);
@@ -3821,6 +3838,7 @@
 
   function snapshotFullSideOptsForBookmark(o) {
     return {
+      woundedFirstModelHp: o.woundedFirstModelHp ?? null,
       inCover: Boolean(o.inCover),
       stealth: Boolean(o.stealth),
       battleShocked: Boolean(o.battleShocked),
@@ -3863,15 +3881,82 @@
     };
   }
 
+  function captureArenaLoadout(side, omitLeaders = false) {
+    const isAttacker = side === 'attacker';
+    const unit = isAttacker ? state.attacker : state.defender;
+    return {
+      models: unit.models,
+      choices: deepClone(isAttacker ? state.atkWargearChoices : state.defWargearChoices),
+      configured: Array.isArray(unit.unprofiledWargear),
+      weapons: (unit.weapons || []).filter((weapon) => !omitLeaders || !weapon.isLeaderWeapon).map((weapon) => ({
+        id: weapon.id,
+        active: Boolean(weapon.active),
+        count: Number(weapon.count) || 0,
+        baseCount: weapon._baseCount
+      }))
+    };
+  }
+
+  function applyArenaWargear(side, choices) {
+    const unit = side === 'attacker' ? state.attacker : state.defender;
+    const models = state.options[side].models || unit.models;
+    const rule = ENGINE.getUnitWargearRules(CODEX, unit);
+    if (!rule) return;
+    for (const [index, selected] of Object.entries(choices || {})) {
+      if (rule.o?.[index]?.s?.t === 'all') {
+        for (const choice of Object.keys(selected)) selected[choice] = models;
+      }
+    }
+    if (ENGINE.applyWargearChoicesToUnit(unit, models, CODEX, choices).weaponsUpdated) unit.models = models;
+  }
+
+  function setDefenderModelCount(count) {
+    const models = Math.max(1, Math.min(30, Math.round(count || 1)));
+    if (models === state.options.defender.models) return;
+    state.options.defender.models = models;
+    if (Array.isArray(state.defender.unprofiledWargear)) applyArenaWargear('defender', state.defWargearChoices);
+  }
+
+  function restoreArenaLoadout(side, saved) {
+    if (!saved) return;
+    const isAttacker = side === 'attacker';
+    const unit = isAttacker ? state.attacker : state.defender;
+    const options = state.options[side];
+    const models = Number.isInteger(saved.models) && saved.models >= 1 && saved.models <= 30
+      ? saved.models
+      : unit.models;
+    const choices = Object.fromEntries(Object.entries(saved.choices || {})
+      .filter(([index, picks]) => /^\d+$/.test(index) && picks && typeof picks === 'object' && !Array.isArray(picks))
+      .map(([index, picks]) => [index, Object.fromEntries(Object.entries(picks).filter(([choice, count]) =>
+        /^\d+$/.test(choice) && Number.isInteger(count) && count > 0 && count <= 30
+      ))]));
+    if (isAttacker) state.atkWargearChoices = choices;
+    else state.defWargearChoices = choices;
+    if (saved.configured || Object.keys(choices).length) {
+      ENGINE.applyWargearChoicesToUnit(unit, models, CODEX, choices);
+    }
+    if (!isAttacker) unit.models = models;
+    if (!Array.isArray(saved.weapons)) return;
+    const byId = new Map(saved.weapons.filter((weapon) => weapon && typeof weapon.id === 'string')
+      .map((weapon) => [weapon.id, weapon]));
+    for (const weapon of unit.weapons || []) {
+      const prior = byId.get(weapon.id);
+      if (!prior || !Number.isInteger(prior.count) || prior.count < 0 || prior.count > 300) continue;
+      const fixedModelCount = weapon.isLeaderWeapon || weapon.isFiringDeckWeapon;
+      weapon.count = isAttacker && models !== options.models && !fixedModelCount
+        ? ENGINE.scaleWeaponCountForSurvivors({ ...weapon, count: prior.count }, models, options.models)
+        : prior.count;
+      weapon.active = Boolean(prior.active);
+      if (Number.isInteger(prior.baseCount) && prior.baseCount >= 0 && prior.baseCount <= 300) {
+        weapon._baseCount = prior.baseCount;
+      }
+    }
+  }
+
   function captureCurrentMatchupSnapshot(customName) {
     const aName = state.attacker ? (state.attacker.baseName || state.attacker.name) : 'Unit A';
     const bName = state.defender ? (state.defender.baseName || state.defender.name) : 'Unit B';
     const cleanName = String(customName || '').trim() || `${aName} vs ${bName}`;
-    const snapWeapons = (u) => ((u && u.weapons) || []).map((w) => ({
-      id: w.id,
-      active: Boolean(w.active),
-      count: Number(w.count) || 0
-    }));
     const bm = {
       id: `bm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       name: cleanName.slice(0, 80),
@@ -3885,7 +3970,7 @@
       attackerLeaderId: state.attackerLeaderId || null,
       attackerSupportId: state.attackerSupportId || null,
       attackerEmbarked: deepClone(state.attackerEmbarked || []),
-      attackerWeapons: snapWeapons(state.attacker),
+      attackerLoadout: captureArenaLoadout('attacker'),
       attackerOpts: snapshotFullSideOptsForBookmark(state.options.attacker),
       defenderId: state.defenderId,
       defenderName: bName,
@@ -3893,7 +3978,7 @@
       defenderLeaderId: state.defenderLeaderId || null,
       defenderSupportId: state.defenderSupportId || null,
       defenderEmbarked: deepClone(state.defenderEmbarked || []),
-      defenderWeapons: snapWeapons(state.defender),
+      defenderLoadout: captureArenaLoadout('defender'),
       defenderOpts: snapshotFullSideOptsForBookmark(state.options.defender)
     };
     state.savedMatchups = [bm, ...(state.savedMatchups || [])].slice(0, 40);
@@ -3904,17 +3989,6 @@
   function applySavedMatchupBookmark(id) {
     const bm = (state.savedMatchups || []).find((x) => x.id === id);
     if (!bm) return false;
-    const applySavedWeapons = (u, savedList) => {
-      if (!u || !Array.isArray(u.weapons) || !Array.isArray(savedList) || !savedList.length) return;
-      const byId = new Map(savedList.map((w) => [w.id, w]));
-      for (const w of u.weapons) {
-        if (byId.has(w.id)) {
-          const sw = byId.get(w.id);
-          w.active = Boolean(sw.active);
-          w.count = Math.max(0, Number(sw.count) || 0);
-        }
-      }
-    };
     state.mode = bm.mode || 'duel';
     state.options.firstSide = bm.firstSide === 'B' ? 'B' : 'A';
     state.options.combatDistance = bm.combatDistance != null ? Number(bm.combatDistance) : null;
@@ -3927,7 +4001,7 @@
       }
       state.attackerEmbarked = deepClone(bm.attackerEmbarked || []);
       if (state.attackerEmbarked.length) rebuildSideWithFiringDeck('attacker');
-      applySavedWeapons(state.attacker, bm.attackerWeapons);
+      restoreArenaLoadout('attacker', bm.attackerLoadout || { weapons: bm.attackerWeapons });
       if (bm.attackerOpts) Object.assign(state.options.attacker, deepClone(bm.attackerOpts));
     }
     if (bm.defenderId && state.catalog.some((u) => u.id === bm.defenderId)) {
@@ -3939,7 +4013,7 @@
       }
       state.defenderEmbarked = deepClone(bm.defenderEmbarked || []);
       if (state.defenderEmbarked.length) rebuildSideWithFiringDeck('defender');
-      applySavedWeapons(state.defender, bm.defenderWeapons);
+      restoreArenaLoadout('defender', bm.defenderLoadout || { weapons: bm.defenderWeapons });
       if (bm.defenderOpts) Object.assign(state.options.defender, deepClone(bm.defenderOpts));
     }
     recomputeAndRender(true);
@@ -5082,6 +5156,7 @@
     const rule = ENGINE.getUnitWargearRules ? ENGINE.getUnitWargearRules(CODEX, unit) : null;
     const opts = (rule && rule.o) || [];
     const actionOptCount = opts.filter((o) => o && o.k !== 'note').length;
+    const visualOnly = window.W40K_WEAPON_SPRITES?.getUnprofiledMountedWargear?.(unit) || [];
 
     const costTagForChoice = (ch) => {
       if (!rule || !rule.p) return '';
@@ -5116,6 +5191,10 @@
             ${rule ? `<button type="button" class="btn btn-xs" data-arena-wg-reset="${side}" title="Restore official default loadout">↺ Default</button>` : ''}
           </div>
         </div>
+
+        ${visualOnly.length ? `
+          <p class="arena-wg-profile-note">Artwork only for ${esc(visualOnly.map(({ name }) => name).join(', '))}. The catalog has no attack profile for this gear.</p>
+        ` : ''}
 
         ${!val.valid ? `
           <div class="bf-wg-issues" style="margin-top:6px;">
@@ -5227,7 +5306,7 @@
     if (resetBtn) {
       resetBtn.addEventListener('click', () => {
         setChoices({});
-        ENGINE.applyWargearChoicesToUnit(unit, modelCount, CODEX, {});
+        applyArenaWargear(side, {});
         showToast(`↺ Reset ${unit.name} to official default loadout.`);
         recomputeAndRender(false);
       });
@@ -5244,7 +5323,7 @@
           const qty = parseInt(selEl.dataset.arenaWgQty || '1', 10) || 1;
           choices[oi] = { [ci]: qty };
         }
-        ENGINE.applyWargearChoicesToUnit(unit, modelCount, CODEX, choices);
+        applyArenaWargear(side, choices);
         recomputeAndRender(false);
       });
     });
@@ -5270,7 +5349,7 @@
         if (next === 0) delete sel[ci];
         else sel[ci] = next;
         if (!Object.keys(sel).length) delete choices[oi];
-        ENGINE.applyWargearChoicesToUnit(unit, modelCount, CODEX, choices);
+        applyArenaWargear(side, choices);
         recomputeAndRender(false);
       });
     });
@@ -7221,8 +7300,8 @@
         </span>
         ${u.models > 1 ? `
           <span style="display:inline-flex;gap:4px;">
-            <button type="button" class="size-quick-btn ${o.models === u.models ? 'active' : ''}" data-def-size="${u.models}">${u.models}</button>
-            <button type="button" class="size-quick-btn ${o.models === Math.min(30, u.models * 2) ? 'active' : ''}" data-def-size="${Math.min(30, u.models * 2)}">${Math.min(30, u.models * 2)}</button>
+            <button type="button" class="size-quick-btn ${o.models === (u._baseModels || u.models) ? 'active' : ''}" data-def-size="${u._baseModels || u.models}">${u._baseModels || u.models}</button>
+            <button type="button" class="size-quick-btn ${o.models === Math.min(30, (u._baseModels || u.models) * 2) ? 'active' : ''}" data-def-size="${Math.min(30, (u._baseModels || u.models) * 2)}">${Math.min(30, (u._baseModels || u.models) * 2)}</button>
           </span>
         ` : ''}
         <span style="font-size:12px;color:var(--muted);font-family:var(--font-mono);">
@@ -7577,16 +7656,16 @@
     }
 
     panel.querySelector('#btnDefModDec').addEventListener('click', () => {
-      o.models = Math.max(1, o.models - 1);
+      setDefenderModelCount(o.models - 1);
       recomputeAndRender(false);
     });
     panel.querySelector('#btnDefModInc').addEventListener('click', () => {
-      o.models = Math.min(30, o.models + 1);
+      setDefenderModelCount(o.models + 1);
       recomputeAndRender(false);
     });
     panel.querySelectorAll('[data-def-size]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        o.models = Math.max(1, Math.min(30, parseInt(btn.dataset.defSize, 10) || 1));
+        setDefenderModelCount(parseInt(btn.dataset.defSize, 10));
         recomputeAndRender(false);
       });
     });
@@ -10268,7 +10347,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.3.0',
+      appVersion: '7.3.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -10731,6 +10810,38 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function encodeArenaLoadout(side) {
+    const loadout = captureArenaLoadout(side);
+    const unitId = side === 'attacker' ? state.attackerId : state.defenderId;
+    const stock = new Map((getCatalogUnit(unitId).weapons || []).map((weapon) => [weapon.id, weapon]));
+    const edited = loadout.weapons.some(({ id, count, active }) => {
+      const base = stock.get(id);
+      return !base || base.count !== count || Boolean(base.active) !== active;
+    });
+    if (!loadout.configured && !edited && !Object.keys(loadout.choices).length) return '';
+    return JSON.stringify([
+      loadout.models, Number(loadout.configured), loadout.choices,
+      loadout.weapons.map(({ id, count, active, baseCount }) => [id, count, Number(active), baseCount])
+    ]);
+  }
+
+  function decodeArenaLoadout(raw) {
+    if (!raw || raw.length > 16000) return null;
+    try {
+      const data = JSON.parse(raw);
+      if (!Array.isArray(data) || data.length !== 4 || !Array.isArray(data[3])) return null;
+      const [models, configured, choices, weapons] = data;
+      return {
+        models, configured: configured === 1, choices,
+        weapons: weapons.filter(Array.isArray).map(([id, count, active, baseCount]) => ({
+          id, count, active: active === 1, baseCount
+        }))
+      };
+    } catch {
+      return null;
+    }
+  }
+
   function buildArenaShareUrl() {
     const params = new URLSearchParams();
     params.set('v', 'arena');
@@ -10739,6 +10850,10 @@
     params.set('ma', String(state.attacker ? state.attacker.models : 1));
     params.set('mb', String(state.options.defender.models || 1));
     params.set('m', state.mode || 'duel');
+    const loadoutA = encodeArenaLoadout('attacker');
+    const loadoutB = encodeArenaLoadout('defender');
+    if (loadoutA) params.set('wa', loadoutA);
+    if (loadoutB) params.set('wb', loadoutB);
     if (state.options.firstSide === 'B') params.set('fs', 'B');
     if (state.attackerLeaderId) params.set('la', state.attackerLeaderId);
     if (state.attackerSupportId) params.set('spa', state.attackerSupportId);
@@ -11190,6 +11305,8 @@
         state.defenderEmbarked = parseFd(params.get('fdb'));
         rebuildSideWithFiringDeck('defender');
       }
+      if (unitAId === state.attackerId) restoreArenaLoadout('attacker', decodeArenaLoadout(params.get('wa')));
+      if (unitBId === state.defenderId) restoreArenaLoadout('defender', decodeArenaLoadout(params.get('wb')));
 
       const deckParam = params.get('deck');
       if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark', 'durability', 'focusfire', 'alphastrike', 'counters', 'poptransport', 'overwatch', 'killmap', 'compare', 'attrition', 'roi', 'splitfire']).has(deckParam)) {
@@ -12056,47 +12173,6 @@
     // Shared full-fidelity side swap helper: preserves ALL combat options, unit ability toggles,
     // choices, Core Tactics, Regen, Firing Deck passengers, Leaders, Enhancements & model counts!
     function swapArenaSides() {
-      const snapshotSideOpts = (o) => ({
-        inCover: Boolean(o.inCover),
-        stealth: Boolean(o.stealth),
-        battleShocked: Boolean(o.battleShocked),
-        fnp: o.fnp || null,
-        armorOfContempt: Boolean(o.armorOfContempt),
-        damageMod: o.damageMod || 'none',
-        saveReroll: o.saveReroll || 'none',
-        toughnessMod: Number(o.toughnessMod) || 0,
-        invOverride: o.invOverride || null,
-        fightOnDeathOn: o.fightOnDeathOn || null,
-        withinHalfRange: Boolean(o.withinHalfRange),
-        movedLe3: Boolean(o.movedLe3),
-        engaged: Boolean(o.engaged),
-        charged: Boolean(o.charged),
-        indirectFire: Boolean(o.indirectFire),
-        indirectSpotted: o.indirectSpotted !== false,
-        lethalMode: o.lethalMode || 'optimal',
-        hitMod: Number(o.hitMod) || 0,
-        woundMod: Number(o.woundMod) || 0,
-        strengthMod: Number(o.strengthMod) || 0,
-        apMod: Number(o.apMod) || 0,
-        hitReroll: o.hitReroll || 'none',
-        woundReroll: o.woundReroll || 'none',
-        critHitOn: Number(o.critHitOn) || 6,
-        critWoundOn: Number(o.critWoundOn) || 6,
-        useGrenades: Boolean(o.useGrenades),
-        useTankShock: Boolean(o.useTankShock),
-        useOverwatch: Boolean(o.useOverwatch),
-        useCommandReroll: Boolean(o.useCommandReroll),
-        regenMode: o.regenMode || 'auto',
-        activeAbilities: { ...(o.activeAbilities || {}) },
-        abilityChoices: { ...(o.abilityChoices || {}) },
-        enhancements: deepClone(o.enhancements || []),
-        enhancementChoices: { ...(o.enhancementChoices || {}) },
-        detachmentId: o.detachmentId || null,
-        detachmentRuleOn: o.detachmentRuleOn !== false,
-        detachmentRuleChoices: { ...(o.detachmentRuleChoices || {}) },
-        activeStratagemIds: [...(o.activeStratagemIds || [])],
-        stratagemChoices: { ...(o.stratagemChoices || {}) }
-      });
       const prevA = state.attackerId;
       const prevD = state.defenderId;
       const prevLdrA = state.attackerLeaderId;
@@ -12107,14 +12183,20 @@
       const prevDModels = state.options.defender.models;
       const prevEmbA = deepClone(state.attackerEmbarked || []);
       const prevEmbB = deepClone(state.defenderEmbarked || []);
-      const prevOptA = snapshotSideOpts(state.options.attacker);
-      const prevOptB = snapshotSideOpts(state.options.defender);
+      const prevOptA = snapshotFullSideOptsForBookmark(state.options.attacker);
+      const prevOptB = snapshotFullSideOptsForBookmark(state.options.defender);
+      const prevLoadoutA = captureArenaLoadout('attacker');
+      const prevLoadoutB = captureArenaLoadout('defender');
+      const prevFilterA = state.attackerFilter;
+      state.attackerFilter = state.defenderFilter;
+      state.defenderFilter = prevFilterA;
 
       loadAttacker(prevD, false);
       setAttackerModelCount(prevDModels);
       if (prevLdrD || prevSupD) attachAttackerLeader(prevLdrD, prevSupD);
       state.attackerEmbarked = prevEmbB;
       if (state.attackerEmbarked.length) rebuildSideWithFiringDeck('attacker');
+      restoreArenaLoadout('attacker', prevLoadoutB);
       Object.assign(state.options.attacker, prevOptB);
 
       loadDefender(prevA, false);
@@ -12122,6 +12204,7 @@
       if (prevLdrA || prevSupA) attachDefenderLeader(prevLdrA, prevSupA);
       state.defenderEmbarked = prevEmbA;
       if (state.defenderEmbarked.length) rebuildSideWithFiringDeck('defender');
+      restoreArenaLoadout('defender', prevLoadoutA);
       Object.assign(state.options.defender, prevOptA);
 
       recomputeAndRender(true);
@@ -12362,9 +12445,8 @@
         return;
       }
       // Guard keyboard shortcuts while typing, inside a modal, or while on the Army Builder tab
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const tag = e.target && e.target.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target?.closest?.('button, summary, a[href], input, textarea, select') || e.target?.isContentEditable) return;
       if (document.querySelector('.modal-backdrop.open')) return;
       if (state.appView !== 'arena') return;
 
@@ -12534,7 +12616,7 @@
           state.options.defender.models = Math.max(1, Math.min(30, Number(models) || unit.models || 1));
           if (unit.wargearChoices && ENGINE.applyWargearChoicesToUnit) {
             state.defWargearChoices = deepClone(unit.wargearChoices);
-            ENGINE.applyWargearChoicesToUnit(state.defender, state.options.defender.models, CODEX, state.defWargearChoices);
+            applyArenaWargear('defender', state.defWargearChoices);
           }
           if (primaryLdr || supLdr) attachDefenderLeader(primaryLdr ? primaryLdr.id : null, supLdr ? supLdr.id : null);
           if (embList.length) {
@@ -12556,7 +12638,7 @@
           setAttackerModelCount(Math.max(1, Math.min(30, Number(models) || unit.models || 1)));
           if (unit.wargearChoices && ENGINE.applyWargearChoicesToUnit) {
             state.atkWargearChoices = deepClone(unit.wargearChoices);
-            ENGINE.applyWargearChoicesToUnit(state.attacker, state.attacker.models, CODEX, state.atkWargearChoices);
+            applyArenaWargear('attacker', state.atkWargearChoices);
           }
           if (primaryLdr || supLdr) attachAttackerLeader(primaryLdr ? primaryLdr.id : null, supLdr ? supLdr.id : null);
           if (embList.length) {
@@ -12786,7 +12868,7 @@
         if (bfEntry) {
           if (bfEntry.wargearChoices && ENGINE.applyWargearChoicesToUnit) {
             state.atkWargearChoices = deepClone(bfEntry.wargearChoices);
-            ENGINE.applyWargearChoicesToUnit(state.attacker, modelsNow, CODEX, state.atkWargearChoices);
+            applyArenaWargear('attacker', state.atkWargearChoices);
           }
           if (bfEntry.enhancementId) {
             const enhObj = (state.enhancementCatalog || []).find((x) => x && x.id === bfEntry.enhancementId);

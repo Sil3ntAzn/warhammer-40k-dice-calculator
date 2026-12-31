@@ -646,7 +646,6 @@
 
       this.resetToStart();
       if (autoPlay && timeline && timeline.events.length > 0) {
-        if (this.WEAPON_SPRITES) this.drawArena(performance.now() / 1000);
         this.play();
       }
     }
@@ -667,13 +666,7 @@
         || (Number.isFinite(d) && d > 0 && d <= 1);
     }
 
-    resetToStart() {
-      this.stopPlayback();
-      this.eventIndex = -1;
-      this.stepIndex = -1;
-      this.finished = false;
-      this.engageTarget = this._startsEngaged() ? 1 : 0;
-      this.engageLerp = this.engageTarget;
+    clearCombatEffects() {
       this.chargeAnim = null;
       this.meleeAnim = null;
       this.pendingMeleeStrike = null;
@@ -689,6 +682,23 @@
       this.casings = [];
       this.hitStopTimer = 0;
       this.screenFlash = 0;
+      this.shakeTime = 0;
+      this.recoilA = 0;
+      this.recoilB = 0;
+      this.knockbackA = 0;
+      this.knockbackB = 0;
+      this.hitFlashA = 0;
+      this.hitFlashB = 0;
+    }
+
+    resetToStart() {
+      this.stopPlayback();
+      this.eventIndex = -1;
+      this.stepIndex = -1;
+      this.finished = false;
+      this.engageTarget = this._startsEngaged() ? 1 : 0;
+      this.engageLerp = this.engageTarget;
+      this.clearCombatEffects();
 
       if (this.timeline) {
         const buildInitialChars = (unit, snapChars) => {
@@ -796,16 +806,7 @@
       const lastEv = this.timeline.events[this.eventIndex];
       this.stepIndex = lastEv ? lastEv.steps.length : 0;
       this.finished = true;
-      this.projectiles = [];
-      this.muzzleFlashes = [];
-      this.slashes = [];
-      this.shockwaves = [];
-      this.casings = [];
-      this.hitStopTimer = 0;
-      this.screenFlash = 0;
-      this.chargeAnim = null;
-      this.meleeAnim = null;
-      this.pendingMeleeStrike = null;
+      this.clearCombatEffects();
       if (this.timeline.events.some((e) => e.phase === 'fighting')) {
         this.engageTarget = 1;
         this.engageLerp = 1;
@@ -884,6 +885,8 @@
 
       // Trigger Dawn of War HD-2D Weapon / Charge / Melee Animations & SFX at exact dice steps!
       if (this.stepIndex === 0) {
+        // Replays and rapid steps can change the formation before the next canvas frame.
+        if (this.WEAPON_SPRITES) this.drawArena(performance.now() / 1000);
         this.triggerAttackVFX(ev);
       }
       if (this.stepIndex >= 0 && this.stepIndex < ev.steps.length) {

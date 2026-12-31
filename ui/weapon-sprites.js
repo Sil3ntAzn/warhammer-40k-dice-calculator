@@ -85,6 +85,13 @@
     ]
   };
 
+  function getUnprofiledMountedWargear(unit) {
+    const mounts = MOUNTS[unit.modelKey];
+    if (!mounts || !Array.isArray(unit.unprofiledWargear)) return [];
+    return unit.unprofiledWargear.filter((item) => item.count > 0 &&
+      mounts.some((mount) => mount.choices.some(([pattern]) => pattern.test(item.name))));
+  }
+
   function planWeaponMounts(unit, startModels, aliveModels, allocate) {
     const mounts = MOUNTS[unit.modelKey];
     if (!mounts) return null;
@@ -94,13 +101,14 @@
       !weapon.isLeaderWeapon && !weapon.isFiringDeckWeapon
     );
     const allocations = allocate(weapons, unit.models, startModels, aliveModels, 0);
+    const unprofiled = getUnprofiledMountedWargear(unit);
     for (const mount of mounts) {
       const entries = allocations.flatMap(({ weapon, count }) => {
         const choice = mount.choices.find(([pattern]) => pattern.test(weapon.name));
         return choice ? [{ weapon, count, style: choice[1] }] : [];
       });
       let openMounts = aliveModels - entries.reduce((sum, entry) => sum + entry.count, 0);
-      for (const item of Array.isArray(unit.unprofiledWargear) ? unit.unprofiledWargear : []) {
+      for (const item of unprofiled) {
         if (openMounts <= 0) break;
         const choice = mount.choices.find(([pattern]) => pattern.test(item.name));
         if (choice) {
@@ -270,5 +278,5 @@
     return canvas;
   }
 
-  return { planWeaponMounts, getArmedSprite };
+  return { planWeaponMounts, getArmedSprite, getUnprofiledMountedWargear };
 }));
