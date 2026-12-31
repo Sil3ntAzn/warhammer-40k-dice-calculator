@@ -3522,6 +3522,9 @@
               : (sim.hasTorrent
                 ? `🔥 [TORRENT] Auto-Hit + ${sim.overwatchHitOn}+ Other Guns at ${sim.combatDistance}"`
                 : `🎯 Unmodified ${sim.overwatchHitOn}+ to Hit at ${sim.combatDistance}"`)))));
+    const fdNote = sim.owSkippedFiringDeckCount > 0
+      ? ` · 🚫 ${sim.owSkippedFiringDeckCount} Firing Deck gun${sim.owSkippedFiringDeckCount === 1 ? '' : 's'} excluded (Shooting phase only)`
+      : '';
 
     root.innerHTML = `
       <div class="pop-wrap">
@@ -3529,7 +3532,7 @@
           <div>
             <strong style="font-size:14px;">🎯 Fire Overwatch Trap &amp; Post-Overwatch Charge Simulator</strong>
             <div style="font-size:12px;color:var(--muted);margin-top:2px;">
-              <strong>${esc(sim.overwatcherName)}</strong> fires Overwatch (${esc(owBadge)}) into charging <strong>${esc(sim.chargerName)}</strong>, then surviving chargers roll 2D6 &amp; strike in melee!
+              <strong>${esc(sim.overwatcherName)}</strong> fires Overwatch (${esc(owBadge)}${esc(fdNote)}) into charging <strong>${esc(sim.chargerName)}</strong>, then surviving chargers roll 2D6 &amp; strike in melee!
             </div>
           </div>
           <div class="co-controls">
@@ -10121,7 +10124,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.0.2',
+      appVersion: '7.0.3',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -12155,6 +12158,11 @@
       if (e.key === 'Escape') {
         if (tourActive) {
           stopNewcomerTour(false);
+          return;
+        }
+        if (state.bookmarksOpen) {
+          state.bookmarksOpen = false;
+          renderSavedMatchupsDrawer();
           return;
         }
         document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));

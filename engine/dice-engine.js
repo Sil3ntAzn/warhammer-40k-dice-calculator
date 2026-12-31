@@ -2176,16 +2176,19 @@
     const engPerm = isEngagedShooting
       ? getEngagedShootingPermission(attacker, weapon, atkOpts, defender, allAbilities)
       : { allowed: true, blockedByEngaged: false, blockedByBlast: false, blockedReason: '', blastOverrideSource: '', ignoreHitPenalty: false, ignoreHitPenaltySource: '', blastSelfMwOn1: false };
+    const blockedByFiringDeckOw = Boolean(phase === 'shooting' && isOverwatchOpt && weapon.isFiringDeckWeapon);
     const blockedByEngaged = Boolean(isEngagedShooting && !engPerm.allowed);
     const blockedByBlast = Boolean(isEngagedShooting && engPerm.blockedByBlast);
     const blockedByLoneOp = phase === 'shooting' && combatDistance !== null && effDef.loneOperativeRange > 0 && combatDistance > effDef.loneOperativeRange;
     const outOfWeaponRange = phase === 'shooting' && combatDistance !== null && weaponRange > 0 && combatDistance > weaponRange;
-    const outOfRange = blockedByEngaged || blockedByLoneOp || outOfWeaponRange;
-    const outOfRangeReason = blockedByEngaged
-      ? engPerm.blockedReason
-      : (blockedByLoneOp
-        ? `Blocked by Lone Operative (${combatDistance}" > ${effDef.loneOperativeRange}")`
-        : (outOfWeaponRange ? `Out of range (${combatDistance}" > ${weaponRange}")` : ''));
+    const outOfRange = blockedByFiringDeckOw || blockedByEngaged || blockedByLoneOp || outOfWeaponRange;
+    const outOfRangeReason = blockedByFiringDeckOw
+      ? 'Firing Deck cannot fire in Overwatch (Shooting phase only)'
+      : (blockedByEngaged
+        ? engPerm.blockedReason
+        : (blockedByLoneOp
+          ? `Blocked by Lone Operative (${combatDistance}" > ${effDef.loneOperativeRange}")`
+          : (outOfWeaponRange ? `Out of range (${combatDistance}" > ${weaponRange}")` : '')));
 
     // Evaluate each weapon ability against target keywords & tactical state
     const abilityStatus = allAbilities.map((ab) => {
@@ -10006,7 +10009,10 @@
     const owBlockedByBattleShock = Boolean(owOpts.battleShocked);
     // Official 11th Ed + GW Rules Commentary (Out-of-Phase Rules): Big Guns Never Tire applies only in your Shooting phase, and engaged Pistols can only target units already in Engagement Range — so an engaged unit cannot Fire Overwatch at a charging unit!
     const owBlockedByEngaged = Boolean(owOpts.engaged);
-    const owShootWeapons = (owOutOfRange24 || owBlockedByTitanic || owBlockedByBattleShock || owBlockedByEngaged) ? [] : getActiveWeaponsForPhase(overwatcher, 'shooting');
+    // Official GW Rules Commentary (Out-of-Phase Rules): Firing Deck X only applies in your Shooting phase — embarked weapons CANNOT fire Fire Overwatch!
+    const rawOwShootWeapons = (owOutOfRange24 || owBlockedByTitanic || owBlockedByBattleShock || owBlockedByEngaged) ? [] : getActiveWeaponsForPhase(overwatcher, 'shooting');
+    const owSkippedFiringDeckCount = rawOwShootWeapons.filter((w) => Boolean(w && w.isFiringDeckWeapon)).length;
+    const owShootWeapons = rawOwShootWeapons.filter((w) => !(w && w.isFiringDeckWeapon));
     const hasTorrent = owShootWeapons.some((w) => (w.abilities || []).some((a) => a && a.id === 'TORRENT'));
 
     const owOptionsWrap = {
@@ -10204,6 +10210,7 @@
       owBlockedByTitanic,
       owBlockedByBattleShock,
       owBlockedByEngaged,
+      owSkippedFiringDeckCount,
       owOutOfRange24,
       owActiveWeaponCount,
       combatDistance,

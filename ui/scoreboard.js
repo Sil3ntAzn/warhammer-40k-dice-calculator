@@ -2508,12 +2508,14 @@
 
       const pm1 = resolvePrimaryMission(nextPlayers[0].forceDisposition, nextPlayers[1].forceDisposition);
       const preservedLiveUnits = Array.isArray(this.game && this.game.liveUnits) ? this.game.liveUnits : [];
+      const preservedLiveUnitsArmy = (this.game && this.game.liveUnitsArmyName) || '';
       this.game = {
         ...createDefaultGameState(),
         ...incoming,
         primaryMissionId: pm1.id,
         players: nextPlayers,
         liveUnits: preservedLiveUnits,
+        liveUnitsArmyName: preservedLiveUnitsArmy,
         log: Array.isArray(incoming.log) ? incoming.log.slice(0, 50) : (this.game.log || [])
       };
 
@@ -3888,6 +3890,7 @@
             const activeArmy = this.getActiveBattleForgeArmy();
             if (activeArmy && Array.isArray(activeArmy.configuredUnits) && activeArmy.configuredUnits.length) {
               g.liveUnits = buildGameDayUnitsFromArmy(activeArmy.configuredUnits);
+              g.liveUnitsArmyName = activeArmy.name || '';
               this._save();
             }
           }
@@ -3902,9 +3905,22 @@
           }
           this._pushUndo();
           g.liveUnits = buildGameDayUnitsFromArmy(activeArmy.configuredUnits);
+          g.liveUnitsArmyName = activeArmy.name || '';
           this._save();
           this.render();
           this.onToast(`📋 Synced ${g.liveUnits.length} units from "${activeArmy.name}" into Live Tracker!`);
+          return;
+        }
+        if (e.target.closest('#btnSbClearAllShock')) {
+          if (!Array.isArray(g.liveUnits) || !g.liveUnits.some((u) => u && u.battleShocked)) return;
+          this._pushUndo();
+          let cleared = 0;
+          g.liveUnits.forEach((u) => {
+            if (u && u.battleShocked) { u.battleShocked = false; cleared++; }
+          });
+          this._save();
+          this.render();
+          this.onToast(`✨ Cleared Battle-shock on ${cleared} unit${cleared === 1 ? '' : 's'} (Start of Command Phase)!`);
           return;
         }
         if (e.target.closest('#btnSbResetUnits')) {
@@ -5290,10 +5306,11 @@
             <div class="co-header">
               <div>
                 <strong style="font-size:14px;">📋 Live Game-Day Army Command Sheet (Wounds, Half-Strength &amp; OC)</strong>
-                <div style="font-size:12px;color:var(--muted);margin-top:2px;">Track surviving models, wounds, Battle-shock, Reserves &amp; One-Shot weapons live during your match.</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px;">${g.liveUnitsArmyName ? `Synced: <strong>${esc(g.liveUnitsArmyName)}</strong> · ` : ''}Track surviving models, wounds, Battle-shock, Reserves &amp; One-Shot weapons live during your match.</div>
               </div>
               <div class="co-controls">
                 <button type="button" id="btnSbSyncUnits" class="btn btn-sm btn-primary">🛡️ Sync Active Battle Forge Army</button>
+                ${status.battleShockedCount > 0 ? `<button type="button" id="btnSbClearAllShock" class="btn btn-sm" title="Official 11th Ed: Clear all Battle-shock at the start of your Command Phase">✨ Clear Battle-shock (${status.battleShockedCount})</button>` : ''}
                 <button type="button" id="btnSbResetUnits" class="btn btn-sm" ${status.totalUnits ? '' : 'disabled'}>↺ Reset Full HP</button>
               </div>
             </div>

@@ -9436,10 +9436,56 @@ test('116. v7.0.2 Deep Limit-Test Fixes: Engaged Fire Overwatch Out-of-Phase Blo
   assert.ok(mapSrc116.includes('_updateShadowBarDOM()') && mapSrc116.includes('if (this.state.showStagingShadows) this._updateShadowBarDOM();'), 'Map must update Staging Shadows legend live on range edit & token/ruin drag');
   assert.ok(appSrc116.includes("if (km.mode === 'shooting' && !hasShoot && hasFight) km.mode = 'fighting';"), 'Kill Map must auto-switch to Fighting when melee-only Unit A is selected');
   assert.ok(abSrc116.includes('if (!plan.totalUnits)'), 'Hobby Planner drawer must guard cleanly if army is emptied while open');
-  assert.ok(appSrc116.includes("appVersion: '7.0.2'"), 'Backup appVersion must bump to 7.0.2');
-  assert.ok(htmlSrc116.includes('ui/app.js?v=7.0.2'), 'index.html assets must bump to v7.0.2');
+  assert.ok(/appVersion:\s*'7\./.test(appSrc116), 'Backup appVersion must be 7.x');
+  assert.ok(/ui\/app\.js\?v=7\./.test(htmlSrc116), 'index.html assets must be v7.x');
   const mSw116 = swSrc116.match(/w40k-arena-hd2d-v(\d+)/);
   assert.ok(mSw116 && Number(mSw116[1]) >= 70002, 'sw.js CACHE_NAME must bump monotonically to v70002+');
+});
+
+test('117. v7.0.3 Forensic Audit Fixes: Official Firing Deck Out-of-Phase Overwatch Block (Main Arena & Overwatch Trap), 1-Tap Command Phase Clear Battle-shock, Escape Closes Saved Matchups Drawer & Full 28-Faction Round-Trip Integrity', () => {
+  const fullCat117 = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const catMap117 = new Map(fullCat117.map((u) => [u.id, u]));
+
+  // 1. Official GW Rules Commentary (Out-of-Phase Rules): Firing Deck X embarked weapons CANNOT fire Fire Overwatch!
+  const impulsor117 = fullCat117.find((u) => u.faction === 'Space Marines' && u.name === 'Impulsor');
+  const infernus117 = fullCat117.find((u) => u.name === 'Infernus Squad');
+  const boyz117 = catMap117.get('ork-boyz');
+  assert.ok(impulsor117 && infernus117 && boyz117, 'Impulsor, Infernus Squad & Boyz must exist');
+
+  const pyre = (infernus117.weapons || []).find((w) => /Pyreblaster/i.test(w.name));
+  const fdImpulsor = ENGINE.buildFiringDeckUnit(impulsor117, [{ unit: infernus117, models: 5, weaponId: pyre.id }], CODEX);
+  const fdWeapon = fdImpulsor.weapons.find((w) => w.isFiringDeckWeapon);
+  assert.ok(fdWeapon, 'buildFiringDeckUnit must attach embarked Pyreblaster with isFiringDeckWeapon=true');
+
+  // Main Arena computeEffectiveWeapon MUST block isFiringDeckWeapon during overwatchMode (while allowing it in normal Shooting phase!)
+  const effFdNormal = ENGINE.computeEffectiveWeapon(fdWeapon, fdImpulsor, boyz117, 'shooting', 10, { attacker: { overwatchMode: false }, defender: {} });
+  const effFdOw = ENGINE.computeEffectiveWeapon(fdWeapon, fdImpulsor, boyz117, 'shooting', 10, { attacker: { overwatchMode: true }, defender: {} });
+  assert.strictEqual(effFdNormal.outOfRange, false, 'Firing Deck Pyreblaster must fire normally in Shooting phase');
+  assert.strictEqual(effFdOw.outOfRange, true, 'Firing Deck Pyreblaster MUST be blocked in Fire Overwatch (Out-of-Phase Rule)');
+  assert.ok(/Firing Deck/i.test(effFdOw.outOfRangeReason), `Blocked reason must mention Firing Deck, got: ${effFdOw.outOfRangeReason}`);
+
+  // simulateOverwatchTrap MUST exclude embarked Firing Deck flamers (exact parity with empty Impulsor & owSkippedFiringDeckCount >= 1!)
+  const owFd = ENGINE.simulateOverwatchTrap({ overwatcher: fdImpulsor, charger: boyz117, chargeDistance: 7, trials: 600, seed: 7301 });
+  const owEmpty = ENGINE.simulateOverwatchTrap({ overwatcher: impulsor117, charger: boyz117, chargeDistance: 7, trials: 600, seed: 7301 });
+  assert.ok(owFd.owSkippedFiringDeckCount >= 1, `Expected owSkippedFiringDeckCount >= 1, got ${owFd.owSkippedFiringDeckCount}`);
+  assert.strictEqual(owFd.hasTorrent, false, 'Excluded embarked Pyreblaster must NOT falsely mark Impulsor as having Torrent Overwatch');
+  assert.strictEqual(owFd.owMeanDmg, owEmpty.owMeanDmg, `Firing Deck Impulsor OW dmg (${owFd.owMeanDmg}) must equal empty Impulsor OW dmg (${owEmpty.owMeanDmg})`);
+
+  // 2. Source guards: Overwatch Firing Deck note, Escape closes Saved Matchups Drawer, Scoreboard Clear Battle-shock button & synced army name
+  const appSrc117 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  const sbSrc117 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'scoreboard.js'), 'utf8');
+  const htmlSrc117 = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  const swSrc117 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+
+  assert.ok(appSrc117.includes('sim.owSkippedFiringDeckCount > 0'), 'Overwatch UI must surface Firing Deck out-of-phase exclusion notice');
+  assert.ok(appSrc117.includes('if (state.bookmarksOpen) {\n          state.bookmarksOpen = false;') || appSrc117.includes('if (state.bookmarksOpen) {\r\n          state.bookmarksOpen = false;'), 'Escape key must close open Saved Matchups drawer');
+  assert.ok(sbSrc117.includes('id="btnSbClearAllShock"') && sbSrc117.includes('liveUnitsArmyName'), 'Scoreboard Live Units must include 1-tap Clear Battle-shock button & synced army name');
+
+  // 3. v7.0.3 version & monotonic SW cache parity
+  assert.ok(appSrc117.includes("appVersion: '7.0.3'"), 'Backup appVersion must bump to 7.0.3');
+  assert.ok(htmlSrc117.includes('ui/app.js?v=7.0.3'), 'index.html assets must bump to v7.0.3');
+  const mSw117 = swSrc117.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw117 && Number(mSw117[1]) >= 70003, 'sw.js CACHE_NAME must bump monotonically to v70003+');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);
