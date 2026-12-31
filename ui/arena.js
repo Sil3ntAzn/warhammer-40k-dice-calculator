@@ -566,10 +566,10 @@
       const ev = this.timeline.events[clamped];
       this.stepIndex = ev.steps.length;
       this.finished = clamped === this.timeline.events.length - 1;
-      const hadFight = this.timeline.events.slice(0, clamped + 1).some((x) => x.phase === 'fighting');
       this.clearCombatEffects();
-      this.engageTarget = (this._startsEngaged() || hadFight) ? 1 : 0;
+      this.engageTarget = this.engagedAfterEvent(clamped) ? 1 : 0;
       this.engageLerp = this.engageTarget;
+      this.revealedEventCount = Math.max(this.revealedEventCount || 0, clamped + 1);
       if (ev.snapshotA) this.dispA = { ...ev.snapshotA };
       if (ev.snapshotB) this.dispB = { ...ev.snapshotB };
       this.renderWoundsHUD();
@@ -642,6 +642,7 @@
       this.mode = mode || 'duel';
       this.timeline = timeline;
       this.timelineInspected = false;
+      this.revealedEventCount = 0;
       this.duelSim = duelSim || null;
       this.weaponPlans = { A: new Map(), B: new Map() };
       this.lastSlotsA = [];
@@ -676,6 +677,11 @@
         || Boolean(opt.attacker && opt.attacker.engaged)
         || Boolean(opt.defender && opt.defender.engaged)
         || (Number.isFinite(d) && d > 0 && d <= 1);
+    }
+
+    engagedAfterEvent(index) {
+      return this._startsEngaged() || this.timeline.events.slice(0, index + 1).some((event) =>
+        event.phase === 'fighting' || (event.phase === 'charge' && event.chargeSucceeded));
     }
 
     clearCombatEffects() {
@@ -819,11 +825,10 @@
       const lastEv = this.timeline.events[this.eventIndex];
       this.stepIndex = lastEv ? lastEv.steps.length : 0;
       this.finished = true;
+      this.revealedEventCount = this.timeline.events.length;
       this.clearCombatEffects();
-      if (this.timeline.events.some((e) => e.phase === 'fighting')) {
-        this.engageTarget = 1;
-        this.engageLerp = 1;
-      }
+      this.engageTarget = this.engagedAfterEvent(this.eventIndex) ? 1 : 0;
+      this.engageLerp = this.engageTarget;
       const lastSnapA = lastEv && lastEv.snapshotA;
       const lastSnapB = lastEv && lastEv.snapshotB;
       this.dispA = lastSnapA ? { ...lastSnapA } : {
@@ -895,6 +900,7 @@
       }
 
       const ev = events[this.eventIndex];
+      this.revealedEventCount = Math.max(this.revealedEventCount || 0, this.eventIndex + 1);
 
       // Trigger Dawn of War HD-2D Weapon / Charge / Melee Animations & SFX at exact dice steps!
       if (this.stepIndex === 0) {
@@ -3257,24 +3263,24 @@
       }
 
       // Chronological Battle Dice Log + Persistent Session Roll History
-      const resolvedCount = this.finished
-        ? this.timeline.events.length
-        : Math.max(0, this.eventIndex + 1);
-      const battleLogEvents = this.timeline.events.slice(0, resolvedCount);
+      const resolvedCount = Math.max(this.revealedEventCount || 0, this.eventIndex + 1);
+      const oldBattleLog = this.consoleEl.querySelector?.('[data-battle-log]');
+      const logPosition = oldBattleLog?.scrollTop || 0;
 
       let historyBodyHtml = '';
-      if (this.historyTab === 'battle') {
+      if (this.historyExpanded && this.historyTab === 'battle') {
+        const battleLogEvents = this.timeline.events.slice(0, resolvedCount);
         if (!battleLogEvents.length) {
           historyBodyHtml = `<div style="font-size:12px;color:var(--dim);padding:6px 2px;">Dice roll history for this battle will log here step-by-step as weapons fire and clash.</div>`;
         } else {
           // Show newest resolved roll at the top for immediate visibility, with original index clickable!
-          historyBodyHtml = `<div class="hm-log-list">${battleLogEvents
+          historyBodyHtml = `<div class="hm-log-list" data-battle-log>${battleLogEvents
             .map((eObj, idx) => ({ eObj, idx }))
             .reverse()
             .map(({ eObj, idx }) => this._renderCompactEventRow(eObj, idx, idx === this.eventIndex, true))
             .join('')}</div>`;
         }
-      } else {
+      } else if (this.historyExpanded) {
         if (!this.history.length) {
           historyBodyHtml = `<div style="font-size:12px;color:var(--dim);padding:6px 2px;">No past battles recorded yet.</div>`;
         } else {
@@ -3310,7 +3316,7 @@
         <div class="hm-history-panel ${this.historyExpanded ? 'is-expanded' : 'is-collapsed'}">
           <div class="hm-history-head">
             <div class="tab-strip">
-              <button type="button" class="tab-btn ${this.historyTab === 'battle' && this.historyExpanded ? 'active' : ''}" data-hist-tab="battle">📜 Battle Dice Log (${battleLogEvents.length}/${this.timeline.events.length})</button>
+              <button type="button" class="tab-btn ${this.historyTab === 'battle' && this.historyExpanded ? 'active' : ''}" data-hist-tab="battle">📜 Battle Dice Log (${resolvedCount}/${this.timeline.events.length})</button>
               <button type="button" class="tab-btn ${this.historyTab === 'sessions' && this.historyExpanded ? 'active' : ''}" data-hist-tab="sessions">🗂️ Past Battles (${this.history.length})</button>
             </div>
             <div class="hm-history-head-right">
@@ -3323,6 +3329,8 @@
       `;
 
       this.consoleEl.innerHTML = consoleHtml;
+      const battleLog = this.consoleEl.querySelector?.('[data-battle-log]');
+      if (battleLog && logPosition) battleLog.scrollTop = logPosition;
     }
 
     renderFieldStatus() {

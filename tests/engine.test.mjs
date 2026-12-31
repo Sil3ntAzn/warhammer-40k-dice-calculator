@@ -700,6 +700,10 @@ test('Reverse First Shooter (firstSide A vs B) & Battle Dice Roll History / Repl
 
     arena.jumpToEvent(0);
     assert.ok(consoleEl.innerHTML.includes('Battle Dice Log (1/'), 'Battle Dice Log should list resolved dice rolls');
+    arena.skipToEnd();
+    arena.jumpToEvent(0);
+    assert.ok(consoleEl.innerHTML.includes(`Battle Dice Log (${tlBFirst.events.length}/${tlBFirst.events.length})`),
+      'Previously revealed events should remain available when jumping back');
 
     // Replaying an earlier history entry restores its timeline without duplicating history count
     const firstId = arena.history[1].id;
@@ -707,6 +711,18 @@ test('Reverse First Shooter (firstSide A vs B) & Battle Dice Roll History / Repl
     assert.equal(arena.history.length, 2, 'Replaying a past battle must not create a duplicate history entry');
     assert.equal(arena.timeline.firstSide, 'A', 'Replayed battle must restore original firstSide=A');
     arena.stopPlayback();
+
+    const charge = { ...tlAFirst.events[0], phase: 'charge', chargeSucceeded: true, steps: [] };
+    arena.setMatchup({
+      unitA: wraithlord, unitB: warglaive, options: { combatDistance: 9 }, mode: 'both',
+      timeline: { ...tlAFirst, events: [charge] }, autoPlay: false
+    });
+    assert.equal(arena.engageLerp, 0, 'The battle starts outside Engagement Range');
+    arena.jumpToEvent(0);
+    assert.equal(arena.engageLerp, 1, 'A successful charge moves the formations together without waiting for a Fight event');
+    arena.resetToStart();
+    arena.skipToEnd();
+    assert.equal(arena.engageLerp, 1, 'Result restores the successful charge position');
   } finally {
     MODELS.getModelSprite = origGetSprite;
     delete global.window;
