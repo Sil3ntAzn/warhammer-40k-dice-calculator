@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#080b12" id="metaThemeColor" />
+  <meta name="theme-color" content="#11120f" id="metaThemeColor" />
   <meta name="description" content="Warhammer 40,000 11th Edition HD-2D Visual Dice Arena, 16,000-Trial Mathhammer Calculator, Battle Forge Army Builder, 1,272 Units (1,019 Matched Play + 253 Legends), Official GW MFM v1.7 Progressive Pricing, 256 Detachments &amp; 1,213 Stratagems." />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&display=swap" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="styles.css?v=7.1.1" />
+  <link rel="stylesheet" href="styles.css?v=7.2.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -44,54 +44,57 @@
           </div>
           <div>
             <h1 class="brand-title">
-              <span class="brand-name-display">40K Visual Dice Arena</span>
+              <span class="brand-name-display">40K Dice Arena</span>
               <span class="edition-pill">11th Ed</span>
             </h1>
-            <div class="brand-sub"><span id="catalogCountPill" class="brand-count-inline">1,272 Units · 29 Armies</span> · HD-2D Battlefield</div>
+            <div class="brand-sub"><span id="catalogCountPill" class="brand-count-inline">1,272 Units · 29 Armies</span></div>
           </div>
         </div>
 
         <!-- Primary App View Tabs (Visual Dice Arena · Battle Forge & Codex · Competitive Meta Stats) -->
         <nav class="app-view-tabs" role="tablist" aria-label="Main Workspace">
           <button id="navBtnArena" type="button" class="app-view-tab active" data-app-view="arena" role="tab" aria-selected="true" aria-controls="arenaWorkspace">
-            ⚔️ Dice Arena
+            <span>Dice Arena</span>
           </button>
           <button id="navBtnArmy" type="button" class="app-view-tab" data-app-view="army" role="tab" aria-selected="false" aria-controls="armyWorkspace" tabindex="-1">
-            <span>🛡️ Army Builder<span class="tab-long-suffix"> &amp; Codex</span></span>
+            <span>Army Builder</span>
             <span id="armyTabPtsBadge" class="view-tab-pts">0 / 2,000 pts</span>
           </button>
           <button id="navBtnMeta" type="button" class="app-view-tab" data-app-view="meta" role="tab" aria-selected="false" aria-controls="metaWorkspace" tabindex="-1">
-            <span>📊 Meta Stats</span>
+            <span>Meta Stats</span>
             <span id="metaTabBadge" class="view-tab-pts">GT Live</span>
           </button>
           <button id="navBtnScore" type="button" class="app-view-tab" data-app-view="scoreboard" role="tab" aria-selected="false" aria-controls="scoreboardWorkspace" tabindex="-1">
-            <span>🏆 Scoreboard</span>
+            <span>Scoreboard</span>
             <span id="scoreTabBadge" class="view-tab-pts">Rd 1 · 10–10</span>
           </button>
         </nav>
 
         <div class="top-utility-actions">
-          <button type="button" id="btnNewcomerTour" class="btn btn-newcomer" title="Brand new to Warhammer 40,000? Learn how the game works &amp; take a 60-second live guided tour of this website!">
-            🧭 New to 40K?
-          </button>
-          <button type="button" id="btnBeginnerGuide" class="btn btn-guide" title="Plain-English Beginner's Guide to 11th Edition 40K Dice, Leaders &amp; Armies">
-            🎓 Guide
-          </button>
-          <button type="button" id="btnRulesGlossary" class="btn" title="View all 23 official 11th Edition weapon abilities, Live GW Errata feed &amp; Day-0 rules overrides">
-            📖 Rules
-          </button>
-          <button type="button" id="btnShareApp" class="btn" title="Share a live phone-ready link to this battle or army roster">
-            🔗 Share
-          </button>
-          <button type="button" id="btnInstallPwa" class="btn" style="display:none;" title="Install 40K Dice Arena onto your phone or PC home screen">
-            📲 Install
-          </button>
-          <button type="button" id="btnColorblindToggle" class="btn btn-icon" title="Toggle Colorblind-Safe High-Contrast Palette (Okabe-Ito)" aria-label="Toggle Colorblind-Safe Palette" aria-pressed="false">
-            👁️
-          </button>
-          <button type="button" id="btnThemeToggle" class="btn btn-icon" title="Cycle Theme: Dark Obsidian → OLED True-Black (Battery Saver) → Light Parchment" aria-label="Cycle Theme">
-            ☀️
-          </button>
+          <button type="button" id="btnShareApp" class="btn" title="Share a live phone-ready link to this battle or army roster">Share</button>
+          <details id="commandTools" class="command-tools">
+            <summary>Tools</summary>
+            <div class="command-tool-list">
+              <button type="button" id="btnNewcomerTour" class="btn btn-newcomer" title="Brand new to Warhammer 40,000? Learn how the game works &amp; take a 60-second live guided tour of this website!">
+                🧭 New to 40K?
+              </button>
+              <button type="button" id="btnBeginnerGuide" class="btn btn-guide" title="Plain-English Beginner's Guide to 11th Edition 40K Dice, Leaders &amp; Armies">
+                🎓 Guide
+              </button>
+              <button type="button" id="btnRulesGlossary" class="btn" title="View all 23 official 11th Edition weapon abilities, Live GW Errata feed &amp; Day-0 rules overrides">
+                📖 Rules
+              </button>
+              <button type="button" id="btnInstallPwa" class="btn" style="display:none;" title="Install 40K Dice Arena onto your phone or PC home screen">
+                📲 Install
+              </button>
+              <button type="button" id="btnColorblindToggle" class="btn btn-icon" title="Toggle Colorblind-Safe High-Contrast Palette (Okabe-Ito)" aria-label="Toggle Colorblind-Safe Palette" aria-pressed="false">
+                👁️
+              </button>
+              <button type="button" id="btnThemeToggle" class="btn btn-icon" title="Cycle Theme: Dark Obsidian → OLED True-Black (Battery Saver) → Light Parchment" aria-label="Cycle Theme">
+                ☀️
+              </button>
+            </div>
+          </details>
         </div>
       </div>
 
@@ -126,9 +129,6 @@
             <button type="button" class="vm-btn active" data-ui-mode="beginner">✨ Beginner</button>
             <button type="button" class="vm-btn" data-ui-mode="full">⚙️ Full</button>
           </div>
-          <button type="button" id="btnRollDice" class="btn btn-primary btn-cta-glow" title="Roll fresh dice and watch the HD-2D battle play out live">
-            ▶ Watch Battle
-          </button>
           <button type="button" id="btnSwapUnits" class="btn" title="Swap Unit A and Unit B">
             ⇄ Swap
           </button>
@@ -141,11 +141,17 @@
 
     <!-- ==================== WORKSPACE 1: HD-2D VISUAL DICE ARENA ==================== -->
     <div id="arenaWorkspace" class="workspace-pane active" role="tabpanel" aria-labelledby="navBtnArena" tabindex="0">
+    <div class="arena-live-layout">
     <section id="mobileArenaSetup" class="card mobile-arena-setup" aria-label="Quick matchup">
+      <h2 class="card-title matchup-title">Matchup</h2>
       <div class="mobile-matchup-fields">
-        <label>Unit A <select id="mobileArenaAttacker"></select></label>
-        <label>Unit B <select id="mobileArenaDefender"></select></label>
-        <label>Combat mode
+        <label class="matchup-unit matchup-unit-a">Unit A
+          <span class="matchup-unit-field"><span id="arenaQuickUnitA" aria-hidden="true"></span><select id="mobileArenaAttacker" aria-label="Unit A"></select></span>
+        </label>
+        <label class="matchup-unit matchup-unit-b">Unit B
+          <span class="matchup-unit-field"><span id="arenaQuickUnitB" aria-hidden="true"></span><select id="mobileArenaDefender" aria-label="Unit B"></select></span>
+        </label>
+        <label class="matchup-mode">Combat mode
           <select id="mobileArenaMode">
             <option value="duel">Full Duel</option>
             <option value="shoot-duel">Shoot Duel</option>
@@ -158,32 +164,36 @@
         </label>
       </div>
       <div class="mobile-matchup-actions">
-        <button type="button" id="btnMobileArenaRoll" class="btn btn-primary">▶ Watch Battle</button>
-        <a href="#targetOddsCard" class="btn">Target Odds</a>
+        <button type="button" id="btnRollDice" class="btn btn-primary" title="Roll fresh dice and watch the battle">▶ Watch Battle</button>
       </div>
-      <p id="mobileArenaSummary" class="mobile-matchup-result">Calculating matchup…</p>
-    </section>
-    <section id="targetOddsCard" class="card target-odds-card" aria-labelledby="targetOddsTitle">
-      <div class="target-odds-heading">
-        <h2 id="targetOddsTitle" class="card-title">Target Odds</h2>
-        <p id="targetOddsContext" class="target-odds-context">Unit A attacking Unit B</p>
+      <div class="matchup-readout">
+        <p id="mobileArenaSummary" class="mobile-matchup-result">Calculating matchup…</p>
+        <a href="#targetOddsCard" class="matchup-odds-link">Target Odds</a>
       </div>
-      <div class="target-odds-fields">
-        <label>Goal
-          <select id="targetOddsMetric">
-            <option value="damage">Damage dealt at least</option>
-            <option value="slain">Models slain at least</option>
-            <option value="remaining">Wounds left at most</option>
-          </select>
-        </label>
-        <label>Amount <input id="targetOddsAmount" type="number" min="0" step="1" value="8" inputmode="numeric" /></label>
-      </div>
-      <output id="targetOddsResult" aria-live="polite" for="targetOddsMetric targetOddsAmount">Calculating odds…</output>
+      <details id="mobileArenaOptions" class="matchup-options">
+        <summary>Matchup options</summary>
+        <div id="mobileArenaExtras"></div>
+      </details>
     </section>
     <!-- ==================== HERO: HD-2D DAWN OF WAR BATTLEFIELD ARENA + HIVEMIND DICE CONSOLE ==================== -->
     <section id="arenaSection" class="card arena-card imperial-slate">
-      <div class="arena-topbar">
-        <div class="preset-strip-wrap">
+      <div class="arena-frame">
+        <div class="arena-frame-heading">
+          <h2 class="card-title">Battlefield</h2>
+          <div class="arena-controls">
+            <button type="button" id="btnArenaPlay" class="btn btn-primary btn-sm" title="Play / Pause live battle (Shortcut: Space)">▶ Play</button>
+            <button type="button" id="btnArenaStep" class="btn btn-sm" title="Advance one dice roll step at a time (Shortcut: →)">⏭ Step</button>
+            <button type="button" id="btnArenaSkip" class="btn btn-sm" title="Jump straight to final result">Result</button>
+          </div>
+        </div>
+        <div id="arenaFieldStatus" class="arena-field-status" aria-label="Battlefield status">
+          <span data-field-phase>Ready</span><strong data-field-weapon></strong><span data-field-effect></span>
+        </div>
+      </div>
+      <details id="arenaPresets" class="arena-presets">
+        <summary>Quick duels and playback</summary>
+        <div class="arena-topbar">
+          <div class="preset-strip-wrap">
           <div class="preset-strip" aria-label="Quick Showcase Duels">
             <span class="preset-lbl">Quick Duels:</span>
             <button type="button" class="preset-pill" data-preset="ael-wraithlord|ik-armiger-warglaive|duel">⚔️ Wraithlord vs Warglaive</button>
@@ -197,10 +207,7 @@
         </div>
 
         <div class="arena-controls">
-          <button type="button" id="btnArenaPlay" class="btn btn-primary btn-sm" title="Play / Pause live battle (Shortcut: Space)">▶ Play</button>
-          <button type="button" id="btnArenaStep" class="btn btn-sm" title="Advance one dice roll step at a time (Shortcut: →)">⏭ Step</button>
           <button type="button" id="btnArenaReplay" class="btn btn-sm" title="Replay current battle from Round 1">↺ Replay</button>
-          <button type="button" id="btnArenaSkip" class="btn btn-sm" title="Jump straight to final result">⏩ Result</button>
           <button type="button" id="btnReverseFirst" class="btn btn-sm first-strike-btn" title="Reverse who shoots &amp; charges first (Shortcut: S)">⚡ First: Unit A</button>
           <button type="button" id="btnCopySummary" class="btn btn-sm" title="Copy formatted Warhammer 40K matchup &amp; odds summary to clipboard">📋 Copy</button>
           <div class="tab-strip" id="arenaSpeedTabs" title="Playback Speed">
@@ -219,7 +226,8 @@
             <option value="tomb">💚 Tomb World</option>
           </select>
         </div>
-      </div>
+        </div>
+      </details>
 
       <!-- Collapsible Saved Custom Matchups Library (v6.0.0) -->
       <div id="savedMatchupsDrawer" class="saved-matchups-drawer" hidden></div>
@@ -235,6 +243,24 @@
       <!-- Hivemind-Style Synchronized Live Dice Roll Console & Simulated Duels Bar -->
       <div id="arenaDiceConsole" class="arena-dice-console"></div>
     </section>
+    <section id="targetOddsCard" class="card target-odds-card" aria-labelledby="targetOddsTitle">
+      <div class="target-odds-heading">
+        <h2 id="targetOddsTitle" class="card-title">Target Odds</h2>
+        <p id="targetOddsContext" class="target-odds-context">Unit A attacking Unit B</p>
+      </div>
+      <div class="target-odds-fields">
+        <label>Goal
+          <select id="targetOddsMetric">
+            <option value="damage">Damage dealt at least</option>
+            <option value="slain">Models slain at least</option>
+            <option value="remaining">Wounds left at most</option>
+          </select>
+        </label>
+        <label>Amount <input id="targetOddsAmount" type="number" min="0" step="1" value="8" inputmode="numeric" /></label>
+      </div>
+      <output id="targetOddsResult" aria-live="polite" for="targetOddsMetric targetOddsAmount">Calculating odds…</output>
+    </section>
+    </div>
 
     <!-- ==================== BEGINNER-FRIENDLY LIVE TACTICAL TAKEAWAY & QUICK-LEARN BAR ==================== -->
     <section id="beginnerMatchupBanner" class="beginner-insight-bar" aria-label="Plain-English Matchup Summary"></section>
@@ -579,29 +605,29 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Scripts (Classic script loading — works directly on file://, .exe launcher, and GitHub Pages!) -->
-  <script src="data/rules-11th.js?v=7.1.1"></script>
-  <script src="data/errata-live-11th.js?v=7.1.1"></script>
-  <script src="data/gw-faction-faqs-11th.js?v=7.1.1"></script>
-  <script src="data/datasheets-11th.js?v=7.1.1"></script>
-  <script src="data/datasheets-roster-11th.js?v=7.1.1"></script>
-  <script src="data/datasheets-legends-11th.js?v=7.1.1"></script>
-  <script src="data/enhancements-11th.js?v=7.1.1"></script>
-  <script src="data/enhancements-roster-11th.js?v=7.1.1"></script>
-  <script src="data/codex-11th.js?v=7.1.1"></script>
-  <script src="data/meta-stats-11th.js?v=7.1.1"></script>
-  <script src="data/meta-lists-11th.js?v=7.1.1"></script>
-  <script src="data/unit-prices-thrifthammer.js?v=7.1.1"></script>
-  <script src="data/unit-models.js?v=7.1.1"></script>
-  <script src="engine/dice-engine.js?v=7.1.1"></script>
-  <script src="ui/sfx.js?v=7.1.1"></script>
-  <script src="ui/arena.js?v=7.1.1"></script>
-  <script src="ui/army-builder.js?v=7.1.1"></script>
-  <script src="ui/meta-stats.js?v=7.1.1"></script>
-  <script src="ui/tabletop-map.js?v=7.1.1"></script>
-  <script src="ui/fast-roller.js?v=7.1.1"></script>
-  <script src="ui/live-sync.js?v=7.1.1"></script>
-  <script src="ui/scoreboard.js?v=7.1.1"></script>
-  <script src="ui/qr.js?v=7.1.1"></script>
-  <script src="ui/app.js?v=7.1.1"></script>
+  <script src="data/rules-11th.js?v=7.2.0"></script>
+  <script src="data/errata-live-11th.js?v=7.2.0"></script>
+  <script src="data/gw-faction-faqs-11th.js?v=7.2.0"></script>
+  <script src="data/datasheets-11th.js?v=7.2.0"></script>
+  <script src="data/datasheets-roster-11th.js?v=7.2.0"></script>
+  <script src="data/datasheets-legends-11th.js?v=7.2.0"></script>
+  <script src="data/enhancements-11th.js?v=7.2.0"></script>
+  <script src="data/enhancements-roster-11th.js?v=7.2.0"></script>
+  <script src="data/codex-11th.js?v=7.2.0"></script>
+  <script src="data/meta-stats-11th.js?v=7.2.0"></script>
+  <script src="data/meta-lists-11th.js?v=7.2.0"></script>
+  <script src="data/unit-prices-thrifthammer.js?v=7.2.0"></script>
+  <script src="data/unit-models.js?v=7.2.0"></script>
+  <script src="engine/dice-engine.js?v=7.2.0"></script>
+  <script src="ui/sfx.js?v=7.2.0"></script>
+  <script src="ui/arena.js?v=7.2.0"></script>
+  <script src="ui/army-builder.js?v=7.2.0"></script>
+  <script src="ui/meta-stats.js?v=7.2.0"></script>
+  <script src="ui/tabletop-map.js?v=7.2.0"></script>
+  <script src="ui/fast-roller.js?v=7.2.0"></script>
+  <script src="ui/live-sync.js?v=7.2.0"></script>
+  <script src="ui/scoreboard.js?v=7.2.0"></script>
+  <script src="ui/qr.js?v=7.2.0"></script>
+  <script src="ui/app.js?v=7.2.0"></script>
 </body>
 </html>

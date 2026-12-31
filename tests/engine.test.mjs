@@ -418,7 +418,7 @@ test('Exact Unit Model Counts (1..30), Squad Weapon Scaling, and 183 Weapon Anim
   assert.equal(ARENA.classifyRangedWeapon('Heavy Arc Rifle', false), 'arc');
   assert.equal(ARENA.classifyRangedWeapon('Gauss Flayer', false), 'gauss');
   assert.equal(ARENA.classifyRangedWeapon('Heavy Rail Rifle', false), 'railgun');
-  assert.equal(ARENA.classifyRangedWeapon('Leman Russ Battle Cannon', false), 'missile');
+  assert.equal(ARENA.classifyRangedWeapon('Leman Russ Battle Cannon', false), 'shell');
   assert.equal(ARENA.classifyRangedWeapon('Shuriken Catapult', false), 'shuriken');
   assert.equal(ARENA.classifyRangedWeapon('Fleshborer', false), 'bio');
   assert.equal(ARENA.classifyRangedWeapon('Onslaught Gatling Cannon', false), 'gatling');
@@ -444,6 +444,39 @@ test('Exact Unit Model Counts (1..30), Squad Weapon Scaling, and 183 Weapon Anim
       }
     }
   }
+});
+
+test('Battlefield volleys use the actual weapon family and underlying hit rolls', () => {
+  const styles = [
+    ['Plasma Incinerator — Supercharge', false, ['HAZARDOUS'], 'plasma'],
+    ['Sunfury plasma annihilator', false, ['BLAST'], 'plasma'],
+    ['Heavy Rail Cannon', false, ['DEVASTATING WOUNDS'], 'railgun'],
+    ['Precision Bolt Rifle', false, ['PRECISION'], 'bolter'],
+    ['Warp Surge', true, ['TORRENT', 'PSYCHIC'], 'psychic'],
+    ['Unknown Spray', true, ['TORRENT'], 'spray'],
+    ['Hunter-killer missile', false, ['ONE SHOT'], 'missile'],
+    ['Pulse Blastcannon', false, ['BLAST'], 'pulse']
+  ];
+  for (const [name, torrent, abilities, expected] of styles) {
+    assert.equal(ARENA.classifyRangedWeapon(name, torrent, 'bolter', abilities), expected, name);
+  }
+
+  const timeline = ENGINE.rollLiveTimeline({
+    attacker: byId('sm-hellblasters'),
+    defender: byId('ork-boyz'),
+    mode: 'shooting'
+  });
+  const event = timeline.events.find((entry) => entry.rawWeaponName.startsWith('Plasma Incinerator'));
+  assert.ok(event?.attacks > 0);
+  assert.equal(event.hitTrace.length, event.attacks);
+  assert.equal(event.hitTrace.filter(Boolean).length, event.attackHits);
+  assert.deepEqual(ARENA.planRangedShots(event, 12), event.hitTrace);
+  assert.deepEqual(ARENA.planRangedShots({ attacks: 1, attackHits: 0, totalHits: 0 }, 12), [false]);
+  assert.deepEqual(ARENA.planRangedShots({ attacks: 1, attackHits: 1, totalHits: 4 }, 12), [true]);
+  assert.deepEqual(ARENA.planRangedShots({ attacks: 0 }, 12), []);
+  const sampled = ARENA.planRangedShots({ attacks: 180, attackHits: 179 }, 6);
+  assert.equal(sampled.length, 6);
+  assert.ok(sampled.includes(false) && sampled.includes(true));
 });
 
 test('Web Audio SFX Engine synthesizes all shooting, charge, melee, dice, deflect & unit death sounds cleanly', () => {
@@ -475,7 +508,7 @@ test('Web Audio SFX Engine synthesizes all shooting, charge, melee, dice, deflec
   assert.equal(SFX.getVolume(), 0.7);
   SFX.unlock();
 
-  const rangedStyles = ['bolter', 'gatling', 'dakka', 'lasgun', 'lascannon', 'titanicbeam', 'railgun', 'brightlance', 'plasma', 'violetplasma', 'acidplasma', 'melta', 'arc', 'flamer', 'warpflamer', 'acidflamer', 'gauss', 'psychic', 'acidpsychic', 'missile', 'artillery', 'sonic', 'sniper', 'shuriken', 'bio'];
+  const rangedStyles = ['bolter', 'gatling', 'dakka', 'lasgun', 'lascannon', 'titanicbeam', 'railgun', 'brightlance', 'plasma', 'pulse', 'violetplasma', 'acidplasma', 'melta', 'arc', 'flamer', 'warpflamer', 'acidflamer', 'spray', 'gauss', 'psychic', 'acidpsychic', 'missile', 'shell', 'artillery', 'sonic', 'sniper', 'shuriken', 'bio'];
   for (const st of rangedStyles) SFX.playRanged(st, 3);
 
   const meleeStyles = ['chainsaw', 'hammer', 'fist', 'scythe', 'bite', 'thrust', 'claws', 'whip', 'ram', 'powerblade'];
