@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -4924,12 +4925,10 @@ test('57. v4.7.4 Engagement Range [BLAST] Lockout & Special-Ability Exceptions (
   const mirMatches = mirRep.match(/Gather Intel \(Mirrored\)/g) || [];
   assert.equal(mirMatches.length, 2, 'Mirrored World twist must sync BOTH players to the shared Primary Mission in match reports');
 
-  // 10. v4.7.7 Regression Guards: Tabletop Map preserves canvas on pointerdown drag + sw.js avoids ?t= cache bloat
+  // 10. v4.7.7 Regression Guard: Tabletop Map preserves canvas on pointerdown drag.
   const mapSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'tabletop-map.js'), 'utf8');
   const pdBlock = mapSrc.slice(mapSrc.indexOf("canvas.addEventListener('pointerdown'"), mapSrc.indexOf("canvas.addEventListener('pointermove'"));
   assert.ok(pdBlock.includes('this.draw()') && !pdBlock.includes('this.render()'), 'Tabletop Map pointerdown must call this.draw() instead of this.render() so pointer capture is not destroyed mid-drag');
-  const swSrc2 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc2.includes("url.searchParams.has('t')") && swSrc2.includes('canonicalKey'), 'sw.js must bypass cache writes on ?t= live polls and normalize asset cache keys to prevent phone cache bloat');
 
   // 11. v4.7.8 Regression Guards: Full Backup live-reloads Arena Biome & UI Mode + Meta Matrix phone tap radius
   const appSrc2 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
@@ -9481,11 +9480,110 @@ test('117. v7.0.3 Forensic Audit Fixes: Official Firing Deck Out-of-Phase Overwa
   assert.ok(appSrc117.includes('if (state.bookmarksOpen) {\n          state.bookmarksOpen = false;') || appSrc117.includes('if (state.bookmarksOpen) {\r\n          state.bookmarksOpen = false;'), 'Escape key must close open Saved Matchups drawer');
   assert.ok(sbSrc117.includes('id="btnSbClearAllShock"') && sbSrc117.includes('liveUnitsArmyName'), 'Scoreboard Live Units must include 1-tap Clear Battle-shock button & synced army name');
 
-  // 3. v7.0.3 version & monotonic SW cache parity
-  assert.ok(appSrc117.includes("appVersion: '7.0.3'"), 'Backup appVersion must bump to 7.0.3');
-  assert.ok(htmlSrc117.includes('ui/app.js?v=7.0.3'), 'index.html assets must bump to v7.0.3');
+  // 3. Asset and backup versions must agree after future app releases.
+  const appVersion = appSrc117.match(/appVersion:\s*'([^']+)'/)?.[1];
+  assert.ok(appVersion);
+  assert.ok(htmlSrc117.includes(`ui/app.js?v=${appVersion}"`));
   const mSw117 = swSrc117.match(/w40k-arena-hd2d-v(\d+)/);
   assert.ok(mSw117 && Number(mSw117[1]) >= 70003, 'sw.js CACHE_NAME must bump monotonically to v70003+');
+});
+
+test('118. Fast-Roller save re-roll preserves unrelated Damage and Feel No Pain results', () => {
+  const cfg = { sv: 4, damage: 'D3', fnp: 5, targetW: 4 };
+  const rolls = [0, 0, 0.4, 0, 0, 0.99, 0, 0.99, 0.99, 0, 0];
+  const initial = FAST_ROLLER.rollSaveStep(2, 1, cfg, () => {
+    assert.ok(rolls.length, 'Unexpected roll during initial resolution');
+    return rolls.shift();
+  });
+  assert.equal(rolls.length, 0);
+  assert.deepEqual(initial.dice.map((die) => die.damage), [2, 1]);
+  assert.deepEqual(initial.devDamage, [1]);
+  assert.equal(initial.modelsSlain, 1);
+
+  const reroll = (face) => {
+    let rolled = false;
+    return FAST_ROLLER.commandRerollDie('save', initial, 0, { ...cfg, damage: '6', targetW: 1 }, () => {
+      assert.equal(rolled, false, 'Only the selected save should roll again');
+      rolled = true;
+      return face;
+    });
+  };
+  const stillFailed = reroll(0);
+  assert.equal(stillFailed.totalDamage, 4);
+  assert.equal(stillFailed.modelsSlain, 1);
+
+  const saved = reroll(0.99);
+  assert.equal(saved.dice[0].status, 'saved');
+  assert.equal(saved.dice[1].damage, 1);
+  assert.deepEqual(saved.devDamage, [1]);
+  assert.equal(saved.totalDamage, 2);
+  assert.equal(saved.modelsSlain, 0);
+  assert.equal(initial.dice[0].status, 'fail');
+});
+
+await testAsync('119. Service worker keeps offline assets through upgrades and HTTP failures', async () => {
+  const scope = 'https://example.test/warhammer-40k-dice-calculator/';
+  const handlers = {};
+  const entries = new Map();
+  const removed = [];
+  let activated = false;
+  let installError = new Error('Missing shell asset');
+  const previousCache = 'w40k-arena-hd2d-v70003-20261230';
+  const spriteCache = 'w40k-arena-sprites-v350';
+  const worker = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+  const currentCache = worker.match(/const CACHE_NAME = '([^']+)'/)[1];
+  const index = scope + 'index.html';
+  entries.set(index, new Response('offline app'));
+  entries.set(scope + 'styles.css', new Response('offline styles'));
+
+  vm.runInNewContext(worker, {
+    URL,
+    Request,
+    Response,
+    fetch: async () => new Response('unavailable', { status: 503 }),
+    self: {
+      registration: { scope },
+      addEventListener: (name, callback) => { handlers[name] = callback; },
+      skipWaiting: () => { activated = true; },
+      clients: { claim: () => {} }
+    },
+    caches: {
+      open: async () => ({
+        addAll: async (requests) => {
+          assert.ok(requests.some((request) => request.url === index));
+          assert.ok(requests.every((request) => request.cache === 'reload'));
+          if (installError) throw installError;
+        }
+      }),
+      keys: async () => [previousCache, spriteCache, currentCache, 'another-app'],
+      delete: async (key) => { removed.push(key); },
+      match: async (key, options) => options.cacheName === currentCache ? entries.get(key) : undefined
+    }
+  });
+
+  const dispatch = (name, request) => {
+    let result;
+    handlers[name]({
+      request,
+      waitUntil: (promise) => { result = promise; },
+      respondWith: (promise) => { result = promise; }
+    });
+    return result;
+  };
+  await assert.rejects(dispatch('install'), installError);
+  assert.equal(activated, false);
+  installError = null;
+  await dispatch('install');
+  assert.equal(activated, true);
+  await dispatch('activate');
+  assert.deepEqual(removed, [previousCache]);
+  const response = await dispatch('fetch', { method: 'GET', url: scope + '?v=scoreboard', mode: 'navigate' });
+  assert.equal(await response.text(), 'offline app');
+  const styles = await dispatch('fetch', { method: 'GET', url: scope + 'styles.css?v=7.0.4' });
+  assert.equal(await styles.text(), 'offline styles');
+  assert.equal(dispatch('fetch', { method: 'GET', url: scope + 'data/sync-meta.json?t=1' }), undefined);
+  assert.equal(dispatch('fetch', { method: 'GET', url: scope + 'data/meta-sync.json?t=1' }), undefined);
+  assert.equal(dispatch('fetch', { method: 'GET', url: scope + 'missing.html', mode: 'navigate' }), undefined);
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);
