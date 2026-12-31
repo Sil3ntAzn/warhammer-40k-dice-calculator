@@ -553,6 +553,9 @@ await testAsync('Arena recordings retain every roll, results, and source version
   assert.deepEqual(replay.timeline.events[0].steps[0].dice.map((die) => die.face), timeline.events[0].steps[0].dice.map((die) => die.face));
   await assert.rejects(ARENA_REPLAY.decode('invalid!'), /replay/);
   await assert.rejects(ARENA_REPLAY.readFile(new Blob(['{"format":"w40k-arena-replay","schema":99}'])), /replay/);
+  const incomplete = structuredClone(replay);
+  delete incomplete.timeline.remHpB;
+  await assert.rejects(ARENA_REPLAY.readFile(new Blob([JSON.stringify(incomplete)])), /replay/);
 });
 
 test('Web Audio SFX Engine synthesizes all shooting, charge, melee, dice, deflect & unit death sounds cleanly', () => {

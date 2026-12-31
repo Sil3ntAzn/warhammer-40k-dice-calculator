@@ -503,6 +503,10 @@
     _bindConsoleEvents() {
       if (!this.consoleEl || typeof this.consoleEl.addEventListener !== 'function') return;
       this.consoleEl.addEventListener('click', (e) => {
+        if (e.target.closest('.hm-more-dice > summary')) {
+          this.stopPlayback();
+          return;
+        }
         const panelToggle = e.target.closest('[data-toggle-history-panel]');
         if (panelToggle) {
           this.historyExpanded = !this.historyExpanded;
@@ -561,6 +565,7 @@
       this.stepIndex = ev.steps.length;
       this.finished = clamped === this.timeline.events.length - 1;
       const hadFight = this.timeline.events.slice(0, clamped + 1).some((x) => x.phase === 'fighting');
+      this.clearCombatEffects();
       this.engageTarget = (this._startsEngaged() || hadFight) ? 1 : 0;
       this.engageLerp = this.engageTarget;
       if (ev.snapshotA) this.dispA = { ...ev.snapshotA };

@@ -39,6 +39,11 @@
     return value;
   }
 
+  function health(value) {
+    if (number(value) < 0) invalid();
+    return value;
+  }
+
   function allow(value, values) {
     if (!values.includes(value)) invalid();
     return value;
@@ -70,6 +75,7 @@
     const chars = attached ? [] : (u.attachedLeaders?.length ? u.attachedLeaders : (u.attachedLeader ? [u.attachedLeader] : []));
     return {
       ...fields(u, 'id name baseName faction modelKey role', text),
+      name: text(u.name),
       ...fields(u, 'heightMm', number),
       isSupport: Boolean(u.isSupport),
       models: checkedModels(u.models ?? 1),
@@ -100,7 +106,9 @@
     return {
       ...fields(s, SNAPSHOT_FIELDS, number),
       ...fields(s, 'models maxModels bodyguardModels maxBodyguardModels leaderModels maxLeaderModels', checkedModels),
-      hp: number(s.hp),
+      hp: health(s.hp),
+      maxHp: health(s.maxHp),
+      models: checkedModels(s.models),
       maxModels: checkedModels(s.maxModels),
       attachedChars: list(s.attachedChars ?? [], readChar, 8)
     };
@@ -156,9 +164,13 @@
       ...fields(t, 'eliminatedB meleeOnly shootOnly oneWayShoot', Boolean),
       events: list(t.events, readEvent, 2000)
     };
+    if (!timeline.events.length) invalid();
     for (const side of SIDES) {
       Object.assign(timeline, fields(t, POOL_FIELDS.split(' ').map((key) => key + side).join(' '), number));
       timeline['startModels' + side] = checkedModels(t['startModels' + side]);
+      timeline['maxHp' + side] = health(t['maxHp' + side]);
+      timeline['remHp' + side] = health(t['remHp' + side]);
+      timeline['remModels' + side] = checkedModels(t['remModels' + side]);
       timeline['attachedChars' + side] = list(t['attachedChars' + side] ?? [], readChar, 8);
       Object.assign(timeline, fields(t, ['startBody', 'startLeader', 'remModels', 'remBody', 'remLeader'].map((key) => key + side).join(' '), checkedModels));
     }
@@ -195,6 +207,14 @@
 
   function capture(matchup) {
     return open({ ...matchup, format: FORMAT, schema: SCHEMA });
+  }
+
+  function parse(json) {
+    try {
+      return open(JSON.parse(json));
+    } catch {
+      invalid();
+    }
   }
 
   async function streamBytes(stream, cap) {
@@ -235,16 +255,21 @@
   }
 
   async function decode(token) {
-    if (typeof DecompressionStream !== 'function' || !token || token.length > MAX_TOKEN || !/^[A-Za-z0-9_-]+$/.test(token)) invalid();
-    const bytes = Uint8Array.from(atob(token.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-    const data = await streamBytes(stream, MAX_BYTES);
-    return open(JSON.parse(new TextDecoder().decode(data)));
+    if (typeof DecompressionStream !== 'function') throw new Error('This browser needs a replay file. Open it with Open replay.');
+    if (!token || token.length > MAX_TOKEN || !/^[A-Za-z0-9_-]+$/.test(token)) invalid();
+    try {
+      const bytes = Uint8Array.from(atob(token.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      const data = await streamBytes(stream, MAX_BYTES);
+      return parse(new TextDecoder().decode(data));
+    } catch {
+      invalid();
+    }
   }
 
   async function readFile(file) {
     if (file.size > MAX_BYTES) throw new Error('This replay file is too large.');
-    return open(JSON.parse(await file.text()));
+    return parse(await file.text());
   }
 
   return { capture, serialize, encode, decode, readFile };
