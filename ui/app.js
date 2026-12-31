@@ -3903,8 +3903,9 @@
     const rule = ENGINE.getUnitWargearRules(CODEX, unit);
     if (!rule) return;
     for (const [index, selected] of Object.entries(choices || {})) {
-      if (rule.o?.[index]?.s?.t === 'all') {
-        for (const choice of Object.keys(selected)) selected[choice] = models;
+      if (rule.o?.[index]?.s?.t !== 'all' || !selected || typeof selected !== 'object') continue;
+      for (const choice of Object.keys(selected)) {
+        if (Number(selected[choice]) > 0) selected[choice] = models;
       }
     }
     if (ENGINE.applyWargearChoicesToUnit(unit, models, CODEX, choices).weaponsUpdated) unit.models = models;
