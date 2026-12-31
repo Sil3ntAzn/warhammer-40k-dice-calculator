@@ -73,16 +73,21 @@
   }
 
   function updateReplay(id, change) {
-    return transact('contents', 'readwrite', (tx, abort) => {
+    return transact(['entries', 'contents'], 'readwrite', (tx, abort) => {
+      const entries = tx.objectStore('entries');
       const contents = tx.objectStore('contents');
       const key = ['replay', id];
+      const metadata = entries.get(key);
       const request = contents.get(key);
       let result;
       request.onsuccess = () => {
-        if (typeof request.result !== 'string') return;
+        const entry = metadata.result;
+        if (!entry || typeof request.result !== 'string') return;
         try {
           result = change(request.result);
+          if (result === request.result) return;
           contents.put(result, key);
+          entries.put({ ...entry, bookmarksUpdatedAt: Math.max(Date.now(), (entry.bookmarksUpdatedAt || 0) + 1) });
         } catch (error) {
           abort(error);
         }
@@ -117,33 +122,70 @@
     });
   }
 
+  function withBackupBookmarks(currentValue, backupValue) {
+    const replay = window.W40K_ARENA_REPLAY;
+    const current = replay.parse(currentValue);
+    const incoming = replay.parse(backupValue);
+    if (JSON.stringify(current.timeline) !== JSON.stringify(incoming.timeline)) return null;
+    delete current.bookmarks;
+    if (incoming.bookmarks) current.bookmarks = incoming.bookmarks;
+    return replay.serialize(current);
+  }
+
   async function merge(records) {
     let added = 0;
     let repaired = 0;
+    let updatedBookmarks = 0;
     const counts = { replay: 0, build: 0 };
-    await transact(['entries', 'contents'], 'readwrite', (tx) => {
+    await transact(['entries', 'contents'], 'readwrite', (tx, abort) => {
       const entries = tx.objectStore('entries');
       const contents = tx.objectStore('contents');
-      const entryKeys = entries.getAllKeys();
+      const metadata = entries.getAll();
       const contentKeys = contents.getAllKeys();
       contentKeys.onsuccess = () => {
-        const existingEntries = new Set(entryKeys.result.map((key) => JSON.stringify(key)));
+        const existingEntries = new Map(metadata.result.map((entry) => [JSON.stringify([entry.kind, entry.id]), entry]));
         const existingContents = new Set(contentKeys.result.map((key) => JSON.stringify(key)));
         for (const { value, ...entry } of records) {
           const key = [entry.kind, entry.id];
           const encoded = JSON.stringify(key);
-          const hasEntry = existingEntries.has(encoded);
+          const existing = existingEntries.get(encoded);
           const hasContent = existingContents.has(encoded);
-          if (hasEntry && hasContent) continue;
-          if (!hasEntry) {
-            entries.add(entry);
-            existingEntries.add(encoded);
+          if (existing && hasContent) {
+            if (entry.kind === 'replay' && entry.bookmarksUpdatedAt > (existing.bookmarksUpdatedAt || 0)) {
+              const request = contents.get(key);
+              request.onsuccess = () => {
+                let updated;
+                try {
+                  updated = withBackupBookmarks(request.result, value);
+                } catch {
+                  // A duplicate with unreadable contents stays available for manual recovery.
+                  return;
+                }
+                if (!updated) return;
+                try {
+                  contents.put(updated, key);
+                  entries.put({ ...existing, bookmarksUpdatedAt: entry.bookmarksUpdatedAt });
+                  updatedBookmarks++;
+                } catch (error) {
+                  abort(error);
+                }
+              };
+            }
+            continue;
+          }
+          if (!existing) {
+            const restoredEntry = hasContent ? { ...entry, bookmarksUpdatedAt: undefined } : entry;
+            entries.add(restoredEntry);
+            existingEntries.set(encoded, restoredEntry);
           }
           if (!hasContent) {
             contents.add(value, key);
             existingContents.add(encoded);
+            if (existing?.kind === 'replay' && existing.bookmarksUpdatedAt !== entry.bookmarksUpdatedAt) {
+              entries.put({ ...existing, bookmarksUpdatedAt: entry.bookmarksUpdatedAt });
+            }
           }
-          if (hasEntry || hasContent) repaired++;
+          if (existing || hasContent) repaired++;
           else {
             added++;
             counts[entry.kind]++;
@@ -151,7 +193,7 @@
         }
       };
     });
-    return { added, repaired, skipped: records.length - added - repaired, counts };
+    return { added, repaired, updatedBookmarks, skipped: records.length - added - repaired - updatedBookmarks, counts };
   }
 
   window.W40K_ARENA_LIBRARY = { list, read, save, updateReplay, remove, snapshot, merge };

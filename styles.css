@@ -14296,6 +14296,14 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
   overflow-wrap: anywhere;
 }
 .arena-library-entries small { color: var(--muted); }
+.arena-library-entry-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.arena-library-entry-title small { color: var(--brass); font-weight: 650; }
+.arena-library-entries [aria-pressed="true"] { border-color: var(--brass); }
 .target-compare-range {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -14356,6 +14364,7 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 #arenaBookmarkForm :is(input, textarea) { display: block; width: 100%; font-size: 16px; }
 #arenaBookmarkForm button { justify-self: start; }
 #arenaBookmarkList p { margin: 0; white-space: pre-wrap; }
+#arenaBookmarkPosition { margin: 0 0 8px; color: var(--muted); font-size: 0.8rem; }
 #arenaBookmarkList .arena-controls { justify-content: flex-start; flex-wrap: wrap; }
 #arenaBookmarkStatus:empty, #arenaBookmarkList:empty, #quickCompareLeadChanges:empty { display: none; }
 .hm-step-dice { flex: 1 1 auto; min-width: 0; font-size: 0.8rem; }

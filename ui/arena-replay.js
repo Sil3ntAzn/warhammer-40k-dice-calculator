@@ -323,19 +323,28 @@
     return { rounds: [...rounds.values()], firstCasualty, biggestHit, firstCharge };
   }
 
-  function matchesHighlight(timeline, index, filter) {
+  function highlightStep(timeline, index, filter) {
     const event = timeline.events[index];
-    if (filter === 'casualties') return eventCasualties(timeline, index) > 0;
-    if (filter === 'charges') return event.phase === 'charge' && event.chargeSucceeded;
-    if (filter === 'failed-charges') return event.phase === 'charge' && event.chargeSucceeded === false;
-    if (filter === 'hazardous') return event.hazardFails > 0 || event.steps.some((step) => step.kind === 'hazard');
-    if (filter === 'result') return index === timeline.events.length - 1;
-    if (filter === 'criticals') {
-      return event.devWounds > 0 || event.steps.some((step) =>
-        /^(?:hit|wound)(?:-|$)/.test(step.kind) && step.dice.some((die) => die.outcome === 'crit' || die.outcome === 'dev'));
+    const result = event.steps.length;
+    if (filter === 'casualties') return eventCasualties(timeline, index) > 0 ? result : null;
+    if (filter === 'charges') return event.phase === 'charge' && event.chargeSucceeded ? result : null;
+    if (filter === 'failed-charges') return event.phase === 'charge' && event.chargeSucceeded === false ? result : null;
+    if (filter === 'hazardous') {
+      const roll = event.steps.findIndex((step) => step.kind === 'hazard');
+      return roll >= 0 ? roll : event.hazardFails > 0 ? result : null;
     }
-    return true;
+    if (filter === 'result') return index === timeline.events.length - 1 ? result : null;
+    if (filter === 'criticals') {
+      const roll = event.steps.findIndex((step) =>
+        /^(?:hit|wound)(?:-|$)/.test(step.kind) && step.dice.some((die) => die.outcome === 'crit' || die.outcome === 'dev'));
+      return roll >= 0 ? roll : event.devWounds > 0 ? result : null;
+    }
+    return result;
   }
 
-  return { capture, parse, serialize, encode, decode, readFile, eventCasualties, matchesHighlight, battleRecap };
+  function matchesHighlight(timeline, index, filter) {
+    return highlightStep(timeline, index, filter) !== null;
+  }
+
+  return { capture, parse, serialize, encode, decode, readFile, eventCasualties, highlightStep, matchesHighlight, battleRecap };
 }));

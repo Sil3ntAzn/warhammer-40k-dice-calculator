@@ -244,7 +244,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.7.0');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.7.1');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
@@ -483,12 +483,18 @@ test('filters key replay moments and keeps private bookmarks through profile bac
     await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
     const charge = page.locator('#btnToggleCharge');
     if (!(await charge.getAttribute('class')).split(' ').includes('on')) await charge.tap();
-    await page.evaluate(() => { Math.random = () => 0; });
+    const filter = page.getByLabel('Highlights');
+    const console = page.locator('#arenaDiceConsole');
+    await page.evaluate(() => { Math.random = () => 0.99; });
     await page.locator('#btnRollDice').tap();
     await page.locator('#btnArenaSkip').tap();
     await page.locator('#arenaTimeline > summary').tap();
-    const filter = page.getByLabel('Highlights');
-    const console = page.locator('#arenaDiceConsole');
+    await filter.selectOption('criticals');
+    await page.getByLabel('Jump to event').selectOption({ index: 1 });
+    await expect(console.locator('.hm-row-new')).toContainText('critical');
+    await page.evaluate(() => { Math.random = () => 0; });
+    await page.locator('#btnRollDice').tap();
+    await page.locator('#btnArenaSkip').tap();
     await filter.selectOption('hazardous');
     await page.getByRole('button', { name: 'Previous match' }).tap();
     await expect(console.locator('.hm-row-new')).toContainText('HAZARD');
@@ -507,6 +513,8 @@ test('filters key replay moments and keeps private bookmarks through profile bac
       await expect(bookmarkList.getByText(name, { exact: true })).toBeVisible();
     };
     await saveBookmark('Plasma overheats', 'Keep this tournament note private.');
+    const firstBackup = await page.evaluate(() => window.W40K_APP_SHARE.exportFullProfileBackup());
+    delete firstBackup.arenaLibrary[0].bookmarksUpdatedAt;
     await page.locator('#btnArenaStep').tap();
     await page.getByRole('button', { name: 'Previous match' }).tap();
     await expect(console.locator('.hm-row-new')).toContainText('HAZARD');
@@ -529,7 +537,14 @@ test('filters key replay moments and keeps private bookmarks through profile bac
     expect(backup.summary.replays).toBe(1);
 
     await restored.goto(baseURL, { waitUntil: 'domcontentloaded' });
-    await restored.evaluate((value) => window.W40K_APP_SHARE.restoreFullProfileBackup(value), backup);
+    await restored.evaluate((value) => window.W40K_APP_SHARE.restoreFullProfileBackup(value), firstBackup);
+    await restored.locator('#btnShareApp').tap();
+    await restored.locator('#inpRestoreFullBackup').setInputFiles({
+      name: 'new-bookmarks.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup))
+    });
+    await restored.getByRole('button', { name: 'Apply backup' }).tap();
+    await expect(restored.locator('#qrBackupStatus')).toContainText('Updated bookmarks in 1 saved replay');
+    await restored.locator('#qrShareModal').getByRole('button', { name: 'Done', exact: true }).tap();
     await restored.context().setOffline(true);
     await restored.locator('#arenaPresets > summary').tap();
     await restored.getByRole('button', { name: 'Replay library' }).tap();
@@ -541,8 +556,16 @@ test('filters key replay moments and keeps private bookmarks through profile bac
     await expect(restoredBookmarks).toContainText('Charge falls short');
     await restoredBookmarks.getByRole('listitem').filter({ hasText: 'Plasma overheats' }).getByRole('button', { name: 'Jump', exact: true }).tap();
     await expect(restored.locator('#arenaDiceConsole .hm-row-new')).toContainText('HAZARD');
+    await restored.getByLabel('Bookmark name').fill('Unfinished draft');
     await restoredBookmarks.getByRole('button', { name: 'Delete bookmark Charge falls short' }).tap();
     await expect(restoredBookmarks.getByText('Charge falls short')).toHaveCount(0);
+    await expect(restored.getByLabel('Bookmark name')).toHaveValue('Unfinished draft');
+    const result = await restored.evaluate(async (value) => {
+      const { arena } = await window.W40K_APP_SHARE.restoreFullProfileBackup(value);
+      const { records } = await window.W40K_ARENA_LIBRARY.snapshot();
+      return { updated: arena.updatedBookmarks, replays: records.map((entry) => JSON.parse(entry.value).bookmarks.map((item) => item.name)) };
+    }, backup);
+    expect(result).toEqual({ updated: 0, replays: [['Plasma overheats']] });
     expect(await restored.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   } finally {
     await page.close();
@@ -556,11 +579,11 @@ test('compares two saved builds without changing Unit A and previews rule and od
     const library = page.getByRole('dialog', { name: 'Saved builds' });
     const openLibrary = () => page.getByRole('button', { name: 'Saved builds' }).tap();
     const openComparison = async (unit) => {
-      await page.goto(`${baseURL}/?a=${unit}&b=ork-boyz&m=both`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${baseURL}/?a=${unit}&b=ork-boyz&m=both&dist=10.5`, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
       await page.locator('#quickCompare > summary').tap();
     };
-    for (const [unit, name] of [['we-angron', 'Melee pressure'], ['sm-eradicator-squad', 'Melta team']]) {
+    for (const [unit, name] of [['we-angron', 'Melee pressure'], ['sm-eradicator-squad', 'Melta team'], ['sm-intercessor-squad', 'Intercessor mirror']]) {
       await openComparison(unit);
       await page.getByRole('button', { name: 'Pin Unit A' }).tap();
       await openLibrary();
@@ -587,6 +610,8 @@ test('compares two saved builds without changing Unit A and previews rule and od
     await expect(distribution.getByRole('row', { name: 'Zero damage' })).toBeVisible();
 
     await page.locator('#quickCompareSweep > summary').tap();
+    const matchupRange = page.getByRole('button', { name: 'Preview 10.5 inches', exact: true });
+    await expect(matchupRange.locator('..')).toContainText('Matchup distance');
     const lead = page.locator('#quickCompareLeadChanges').getByRole('button', { name: /Second leads/ }).first();
     await expect(lead).toBeVisible();
     const leadRange = await lead.getAttribute('data-sweep-range');
@@ -604,6 +629,16 @@ test('compares two saved builds without changing Unit A and previews rule and od
     await page.getByRole('button', { name: 'Use live Unit A' }).tap();
     await expect(output).toContainText('Intercessor Squad');
     await expect(breakpoints).toContainText('Rapid Fire past 12″');
+    await page.getByRole('button', { name: 'Reset range' }).tap();
+    await expect(page.getByLabel('Range preview').locator('option[value="19"]')).toHaveCount(0);
+    const oddsTable = output.getByRole('table', { name: 'Builds against current Unit B' });
+    await expect(oddsTable.getByRole('columnheader', { name: 'Current' })).toBeVisible();
+    await openLibrary();
+    await expect(library.getByRole('listitem').filter({ hasText: 'Melee pressure' }).getByRole('button', { name: 'Use as pin' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    await library.getByRole('listitem').filter({ hasText: 'Intercessor mirror' }).getByRole('button', { name: 'Use as second build' }).tap();
+    await expect(oddsTable.getByRole('columnheader', { name: 'Second' })).toBeVisible();
+    await expect(output).toContainText('Intercessor mirror');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   } finally {
     await page.close();
