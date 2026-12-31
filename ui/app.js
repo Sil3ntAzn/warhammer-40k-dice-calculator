@@ -10124,7 +10124,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.0.3',
+      appVersion: '7.0.4',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -10271,7 +10271,7 @@
     const armyUrls = getAllSpriteUrlsForOfflinePack('armies');
     const isFileProto = typeof location !== 'undefined' && location.protocol === 'file:';
     if (isFileProto || typeof caches === 'undefined') {
-      lastOfflineCacheStats = { supported: !isFileProto, isLocalFile: isFileProto, cachedCount: isFileProto ? allUrls.length : 0, totalCount: allUrls.length, armyCount: armyUrls.length };
+      lastOfflineCacheStats = { supported: false, isLocalFile: isFileProto, cachedCount: isFileProto ? allUrls.length : 0, totalCount: allUrls.length, armyCount: armyUrls.length };
       lastOfflineCacheCheckedAt = now;
       return lastOfflineCacheStats;
     }
@@ -10292,50 +10292,49 @@
   async function runOfflineSpritePreCache(scope, onProgress) {
     if (offlinePackRunning) return { cancelled: false, alreadyRunning: true };
     const urls = getAllSpriteUrlsForOfflinePack(scope);
-    if (typeof caches === 'undefined' || (typeof location !== 'undefined' && location.protocol === 'file:')) {
+    if (typeof location !== 'undefined' && location.protocol === 'file:') {
       return { total: urls.length, done: urls.length, newlyCached: 0, skipped: urls.length, isLocalFile: true };
     }
+    if (typeof caches === 'undefined') throw new Error('Cache Storage is unavailable');
     offlinePackRunning = true;
     offlinePackAbort = false;
-    const cache = await caches.open(OFFLINE_SPRITE_CACHE);
-    const existingKeys = new Set((await cache.keys()).map((k) => new URL(k.url).pathname));
-    let done = 0;
-    let newlyCached = 0;
-    let failed = 0;
-    const concurrency = 8;
-    let cursor = 0;
+    try {
+      const cache = await caches.open(OFFLINE_SPRITE_CACHE);
+      const existingKeys = new Set((await cache.keys()).map((k) => new URL(k.url).pathname));
+      let done = 0;
+      let newlyCached = 0;
+      let failed = 0;
+      const concurrency = 8;
+      let cursor = 0;
 
-    const worker = async () => {
-      while (cursor < urls.length && !offlinePackAbort) {
-        const idx = cursor++;
-        const rel = urls[idx];
-        const absUrl = new URL(rel, location.href).href;
-        const pathKey = new URL(absUrl).pathname;
-        if (!existingKeys.has(pathKey)) {
-          try {
-            const resp = await fetch(absUrl, { cache: 'force-cache' });
-            if (resp && resp.ok) {
-              await cache.put(new URL(absUrl).origin + pathKey, resp.clone());
-              existingKeys.add(pathKey);
-              newlyCached++;
-            } else {
+      const worker = async () => {
+        while (cursor < urls.length && !offlinePackAbort) {
+          const absUrl = new URL(urls[cursor++], location.href);
+          const pathKey = absUrl.pathname;
+          if (!existingKeys.has(pathKey)) {
+            try {
+              const resp = await fetch(absUrl.href, { cache: 'force-cache' });
+              if (resp && resp.ok) {
+                await cache.put(absUrl.origin + pathKey, resp.clone());
+                existingKeys.add(pathKey);
+                newlyCached++;
+              } else {
+                failed++;
+              }
+            } catch {
               failed++;
             }
-          } catch {
-            failed++;
           }
+          done++;
+          if (typeof onProgress === 'function') onProgress({ done, total: urls.length, newlyCached, failed });
         }
-        done++;
-        if (typeof onProgress === 'function') onProgress({ done, total: urls.length, newlyCached, failed });
-      }
-    };
+      };
 
-    try {
       await Promise.all(Array.from({ length: Math.min(concurrency, urls.length || 1) }, () => worker()));
+      return { total: urls.length, done, newlyCached, failed, cancelled: offlinePackAbort };
     } finally {
       offlinePackRunning = false;
     }
-    return { total: urls.length, done, newlyCached, failed, cancelled: offlinePackAbort };
   }
 
   function renderOfflineTournamentPackCardHTML(prefix) {
@@ -10407,17 +10406,27 @@
       if (btnArmies) btnArmies.disabled = true;
       if (btnAll) btnAll.disabled = true;
       if (btnClear) btnClear.disabled = true;
+      if (progFill) progFill.style.width = '0%';
       if (progTxt) progTxt.textContent = scope === 'armies' ? 'Caching your Battle Forge army sprites…' : 'Downloading full HD-2D sprite library for offline play…';
-      const res = await runOfflineSpritePreCache(scope, ({ done, total, failed }) => {
-        const pct = Math.round((done / Math.max(1, total)) * 100);
-        if (progFill) progFill.style.width = `${pct}%`;
-        if (progTxt) progTxt.textContent = `Cached ${done - failed} / ${total} HD-2D sprites (${pct}%)${failed ? ` · ${failed} failed` : ''}…`;
-      });
-      if (btnCancel) btnCancel.hidden = true;
-      if (btnArmies) btnArmies.disabled = false;
-      if (btnAll) btnAll.disabled = false;
-      if (btnClear) btnClear.disabled = false;
-      await refreshBadge(true);
+      let res;
+      try {
+        res = await runOfflineSpritePreCache(scope, ({ done, total, failed }) => {
+          const pct = Math.round((done / Math.max(1, total)) * 100);
+          if (progFill) progFill.style.width = `${pct}%`;
+          if (progTxt) progTxt.textContent = `Cached ${done - failed} / ${total} HD-2D sprites (${pct}%)${failed ? ` · ${failed} failed` : ''}…`;
+        });
+      } catch {
+        const message = 'Offline storage is unavailable. Try downloading the sprites again.';
+        if (progTxt) progTxt.textContent = message;
+        showToast(message);
+        return;
+      } finally {
+        if (btnCancel) btnCancel.hidden = true;
+        if (btnArmies) btnArmies.disabled = false;
+        if (btnAll) btnAll.disabled = false;
+        if (btnClear) btnClear.disabled = false;
+        await refreshBadge(true);
+      }
       const cachedOk = Math.max(0, (res.done || 0) - (res.failed || 0));
       if (res.cancelled) {
         if (progTxt) progTxt.textContent = `Paused at ${cachedOk}/${res.total} sprites (progress kept in offline cache).`;
@@ -11293,13 +11302,7 @@
     const btnDismiss = document.getElementById('btnPwaDismiss');
     if (btnReload && !btnReload._bound) {
       btnReload._bound = true;
-      btnReload.addEventListener('click', () => {
-        if ('caches' in window) {
-          caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))).finally(() => window.location.reload());
-        } else {
-          window.location.reload();
-        }
-      });
+      btnReload.addEventListener('click', () => window.location.reload());
     }
     if (btnDismiss && !btnDismiss._bound) {
       btnDismiss._bound = true;
@@ -11315,26 +11318,13 @@
       (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
     ) {
       const hadController = Boolean(navigator.serviceWorker.controller);
-      let swReloadPending = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (hadController && !swReloadPending) {
-          swReloadPending = true;
+        if (hadController) {
           showPwaUpdateBanner('✨ App & 11th Edition data updated — tap to reload!');
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').then((reg) => {
-          if (!reg) return;
-          reg.addEventListener('updatefound', () => {
-            const installing = reg.installing;
-            if (!installing) return;
-            installing.addEventListener('statechange', () => {
-              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
-                showPwaUpdateBanner('✨ New 11th Ed Warhammer 40K update ready — tap to refresh!');
-              }
-            });
-          });
-        }).catch(() => { /* ignore */ });
+        navigator.serviceWorker.register('./sw.js').catch(() => { /* ignore */ });
       });
     }
 
@@ -11440,13 +11430,7 @@
           if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistration) {
             navigator.serviceWorker.getRegistration().then((reg) => { if (reg && reg.update) reg.update().catch(() => {}); }).catch(() => {});
           }
-          if ('caches' in window) {
-            caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))).finally(() => {
-              if (interactive) window.location.reload();
-            });
-          } else if (interactive) {
-            window.location.reload();
-          }
+          if (interactive) window.location.reload();
         } else {
           const gwTxt = meta.officialDocsCount ? ` · ${meta.officialDocsCount} GW PDFs` : '';
           const okMsg = `✓ Live & up to date (Wahapedia ${meta.wahapediaDate}${gwTxt} · ${meta.totalUnits.toLocaleString()} units)`;
@@ -12207,6 +12191,7 @@
   }
 
   // Primary Workspace View Switcher (Dice Arena · Battle Forge & Codex · Live Scoreboard · Competitive Meta Stats)
+  const workspaceTabs = Array.from(document.querySelectorAll('.app-view-tab'));
   state.appView = 'arena';
   function switchAppView(view) {
     const nextView = (view === 'army' || view === 'meta' || view === 'scoreboard') ? view : 'arena';
@@ -12215,10 +12200,11 @@
     const isArmy = nextView === 'army';
     const isMeta = nextView === 'meta';
     const isScore = nextView === 'scoreboard';
-    document.querySelectorAll('.app-view-tab').forEach((btn) => {
+    workspaceTabs.forEach((btn) => {
       const on = btn.dataset.appView === nextView;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-selected', String(on));
+      btn.tabIndex = on ? 0 : -1;
     });
     const arenaWs = document.getElementById('arenaWorkspace');
     const armyWs = document.getElementById('armyWorkspace');
@@ -12255,10 +12241,25 @@
     }
   }
 
-  document.querySelectorAll('.app-view-tab').forEach((btn) => {
+  workspaceTabs.forEach((btn, index) => {
     btn.addEventListener('click', () => {
       if (tourActive) stopNewcomerTour(false);
       switchAppView(btn.dataset.appView);
+    });
+    btn.addEventListener('keydown', (event) => {
+      const last = workspaceTabs.length - 1;
+      let nextIndex;
+      switch (event.key) {
+        case 'ArrowLeft': nextIndex = index === 0 ? last : index - 1; break;
+        case 'ArrowRight': nextIndex = index === last ? 0 : index + 1; break;
+        case 'Home': nextIndex = 0; break;
+        case 'End': nextIndex = last; break;
+        default: return;
+      }
+      event.preventDefault();
+      const nextTab = workspaceTabs[nextIndex];
+      nextTab.click();
+      nextTab.focus();
     });
   });
 

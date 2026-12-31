@@ -4,8 +4,10 @@
  * - Core app shell (HTML/CSS/JS/data): Network-First with cache fallback so updates apply immediately when online AND run 100% offline on phones!
  * - HD-2D PNG sprites & icons: Cache-First so 1,162 sprites load instantaneously on mobile after first view.
  */
-const CACHE_NAME = 'w40k-arena-hd2d-v70003-20261230';
+const CACHE_NAME = 'w40k-arena-hd2d-v70004-20261230';
 const SPRITE_CACHE_NAME = 'w40k-arena-sprites-v350';
+const APP_SCOPE = self.registration.scope;
+const INDEX_URL = new URL('./index.html', APP_SCOPE).href;
 
 const CORE_ASSETS = [
   './',
@@ -41,12 +43,14 @@ const CORE_ASSETS = [
   './ui/app.js'
 ];
 
+const CORE_URLS = new Set(CORE_ASSETS.map((asset) => new URL(asset, APP_SCOPE).href));
+
 self.addEventListener('install', (event) => {
+  const requests = Array.from(CORE_URLS, (url) => new Request(url, { cache: 'reload' }));
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(CORE_ASSETS))
+      .then((cache) => cache.addAll(requests))
       .then(() => self.skipWaiting())
-      .catch(() => self.skipWaiting())
   );
 });
 
@@ -54,79 +58,54 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.filter((k) => k !== CACHE_NAME && k !== SPRITE_CACHE_NAME).map((k) => caches.delete(k))
+        keys.filter((key) => key.startsWith('w40k-arena-hd2d-') && key !== CACHE_NAME)
+          .map((key) => caches.delete(key))
       ))
       .then(() => self.clients.claim())
   );
 });
 
+function cacheResponse(event, cacheName, key, response) {
+  const copy = response.clone();
+  event.waitUntil(
+    caches.open(cacheName).then((cache) => cache.put(key, copy)).catch(() => {})
+  );
+}
+
+async function fetchWithFallback(event, key) {
+  const response = await fetch(event.request, { cache: 'no-cache' }).catch(() => null);
+  if (response && response.ok) {
+    cacheResponse(event, CACHE_NAME, key, response);
+    return response;
+  }
+  const cached = await caches.match(key, { cacheName: CACHE_NAME }).catch(() => null);
+  return cached || response || Response.error();
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
-  let url;
-  try {
-    url = new URL(req.url);
-  } catch {
-    return;
-  }
-
-  // Only handle same-origin HTTP(S) requests
-  if (url.origin !== self.location.origin) return;
-
-  // Cache-first for sprites & icon images (stored in dedicated persistent SPRITE_CACHE_NAME so 6-hr data syncs never wipe offline tournament packs!)
-  if (url.pathname.includes('/assets/sprites/') || url.pathname.includes('/assets/icons/')) {
-    event.respondWith(
-      caches.match(req, { ignoreSearch: true }).then((cached) => {
-        if (cached) return cached;
-        return fetch(req).then((resp) => {
-          if (resp && resp.ok) {
-            const copy = resp.clone();
-            caches.open(SPRITE_CACHE_NAME).then((cache) => cache.put(url.origin + url.pathname, copy)).catch(() => {});
-          }
-          return resp;
-        });
-      })
-    );
-    return;
-  }
-
-  // Navigation requests (including shared query URLs like ?v=arena&... or ?v=army&...):
-  // Network-first (revalidating HTTP cache), falling back to cached ./index.html when offline!
-  if (req.mode === 'navigate') {
-    event.respondWith(
-      fetch(req, { cache: 'no-cache' })
-        .then((resp) => {
-          if (resp && resp.ok) {
-            const copy = resp.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy)).catch(() => {});
-          }
-          return resp;
-        })
-        .catch(() => caches.match('./index.html', { ignoreSearch: true }).then((r) => r || caches.match('./')))
-    );
-    return;
-  }
-
-  // Background live-update checks (?t=timestamp) bypass Cache Storage writes so repeated phone re-opens never bloat storage!
-  if (url.searchParams.has('t') || url.searchParams.has('_cb')) {
-    event.respondWith(
-      fetch(req, { cache: 'no-store' }).catch(() => caches.match(url.origin + url.pathname))
-    );
-    return;
-  }
-
-  // Core scripts & CSS: Network-first (revalidating HTTP cache) stored under canonical path key (no duplicate ?v= bloat)
+  if (!req.url.startsWith(APP_SCOPE)) return;
+  const url = new URL(req.url);
   const canonicalKey = url.origin + url.pathname;
-  event.respondWith(
-    fetch(req, { cache: 'no-cache' })
-      .then((resp) => {
-        if (resp && resp.ok) {
-          const copy = resp.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(canonicalKey, copy)).catch(() => {});
-        }
-        return resp;
-      })
-      .catch(() => caches.match(canonicalKey).then((r) => r || caches.match(req, { ignoreSearch: true })))
-  );
+  const assetPath = canonicalKey.slice(APP_SCOPE.length);
+
+  if (req.mode === 'navigate') {
+    if (canonicalKey === APP_SCOPE || canonicalKey === INDEX_URL) {
+      event.respondWith(fetchWithFallback(event, INDEX_URL));
+    }
+  } else if (assetPath.startsWith('assets/sprites/') || assetPath.startsWith('assets/icons/')) {
+    event.respondWith((async () => {
+      const cached = await caches.match(canonicalKey, { cacheName: SPRITE_CACHE_NAME }).catch(() => null)
+        || await caches.match(canonicalKey, { cacheName: CACHE_NAME }).catch(() => null);
+      if (cached) return cached;
+      const response = await fetch(req);
+      if (response.ok) cacheResponse(event, SPRITE_CACHE_NAME, canonicalKey, response);
+      return response;
+    })());
+  } else if (CORE_URLS.has(canonicalKey)) {
+    // Store one copy per asset, regardless of the version query string.
+    event.respondWith(fetchWithFallback(event, canonicalKey));
+  }
 });

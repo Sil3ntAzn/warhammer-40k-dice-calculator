@@ -210,11 +210,6 @@
     const inv = c.inv ? Math.max(2, Math.min(6, Number(c.inv))) : null;
     const armorNeed = sv + ap;
     const target = inv ? Math.min(armorNeed, inv) : armorNeed;
-    const fnp = c.fnp ? Math.max(2, Math.min(6, Number(c.fnp))) : null;
-    const targetW = Math.max(1, Number(c.targetW) || 2);
-    const dmgExpr = c.damage || '1';
-    const damageMod = c.damageMod === 'half' ? 'half' : (c.damageMod === 'minus1' ? 'minus1' : 'none');
-    const melta = (c.meltaOn === false) ? 0 : Math.max(0, Math.round(Number(c.melta) || 0));
 
     const n = Math.max(0, Math.min(480, Math.round(Number(normalWounds) || 0)));
     const dice = [];
@@ -223,34 +218,45 @@
       const saved = target <= 6 && face >= target;
       dice.push({ face, status: saved ? 'saved' : 'fail', rerolled: false });
     }
-    return summarizeSaveDice(dice, devWounds, { target, fnp, targetW, dmgExpr, damageMod, melta }, rng);
+    return summarizeSaveDice(dice, devWounds, target, getDamageOptions(c), rng);
   }
 
-  function summarizeSaveDice(dice, devWounds, opts, rng) {
-    const devW = Math.max(0, Number(devWounds) || 0);
-    const fnp = opts && opts.fnp ? Number(opts.fnp) : null;
-    const targetW = Math.max(1, Number(opts && opts.targetW) || 2);
-    const dmgExpr = (opts && opts.dmgExpr) || '1';
-    const damageMod = (opts && opts.damageMod) || 'none';
-    const melta = Math.max(0, Math.round(Number(opts && opts.melta) || 0));
-    let savedCount = 0;
-    let failedSaves = 0;
-    for (const d of dice) {
-      if (d.status === 'saved') savedCount++; else failedSaves++;
+  function getDamageOptions(cfg) {
+    return {
+      fnp: cfg.fnp ? Math.max(2, Math.min(6, Number(cfg.fnp))) : null,
+      targetW: Math.max(1, Number(cfg.targetW) || 2),
+      dmgExpr: cfg.damage || '1',
+      damageMod: cfg.damageMod,
+      melta: cfg.meltaOn === false ? 0 : cfg.melta
+    };
+  }
+
+  function rollUnsavedDamage(options, rng) {
+    const damage = applyEffectiveDamage(resolveDamageExpr(options.dmgExpr, rng), options.damageMod, options.melta);
+    if (!options.fnp) return damage;
+    let afterFnp = 0;
+    for (let i = 0; i < damage; i++) {
+      if (rollD6(rng) < options.fnp) afterFnp++;
     }
+    return afterFnp;
+  }
+
+  function summarizeSaveDice(dice, devWounds, target, damageOptions, rng, previousDevDamage = []) {
+    const devW = Math.max(0, Math.min(480, Math.round(Number(devWounds) || 0)));
+    // Keep each attack's damage and Feel No Pain rolls when a single save is re-rolled.
+    const resolvedDice = dice.map((die) => die.status === 'saved' || die.damage !== undefined
+      ? die
+      : { ...die, damage: rollUnsavedDamage(damageOptions, rng) });
+    const failedDamage = resolvedDice.filter((die) => die.status !== 'saved').map((die) => die.damage);
+    const devDamage = Array.from({ length: devW }, (_, i) => previousDevDamage[i] ?? rollUnsavedDamage(damageOptions, rng));
+    const failedSaves = failedDamage.length;
+    const targetW = damageOptions.targetW;
     const unsavedHits = failedSaves + devW;
     let totalDamage = 0;
     let modelsSlain = 0;
     let curHp = targetW;
 
-    for (let i = 0; i < unsavedHits; i++) {
-      let dmg = applyEffectiveDamage(resolveDamageExpr(dmgExpr, rng), damageMod, melta);
-      if (fnp) {
-        let afterFnp = 0;
-        for (let k = 0; k < dmg; k++) if (rollD6(rng) < fnp) afterFnp++;
-        dmg = afterFnp;
-      }
-      if (dmg <= 0) continue;
+    for (const dmg of [...failedDamage, ...devDamage]) {
       // 11th Ed rule: excess damage from a single attack (including Devastating Wounds!) does NOT spill over
       const applied = Math.min(curHp, dmg);
       totalDamage += applied;
@@ -261,14 +267,16 @@
       }
     }
     return {
-      dice,
-      savedCount,
+      dice: resolvedDice,
+      savedCount: dice.length - failedSaves,
       failedSaves,
       devWounds: devW,
       unsavedHits,
       totalDamage,
       modelsSlain,
-      target: (opts && opts.target) || 4
+      target,
+      damageOptions,
+      devDamage
     };
   }
 
@@ -301,9 +309,9 @@
       const target = resultObj.target || 4;
       const saved = target <= 6 && nextFace >= target;
       dice[dieIdx] = { face: nextFace, status: saved ? 'saved' : 'fail', rerolled: true };
-      const damageMod = cfg.damageMod === 'half' ? 'half' : (cfg.damageMod === 'minus1' ? 'minus1' : 'none');
-      const melta = (cfg.meltaOn === false) ? 0 : Math.max(0, Math.round(Number(cfg.melta) || 0));
-      return summarizeSaveDice(dice, resultObj.devWounds, { target, fnp: cfg.fnp, targetW: cfg.targetW, dmgExpr: cfg.damage, damageMod, melta }, rng);
+      if (!saved && origDie.status === 'fail') dice[dieIdx].damage = origDie.damage;
+      const damageOptions = resultObj.damageOptions || getDamageOptions(cfg);
+      return summarizeSaveDice(dice, resultObj.devWounds, target, damageOptions, rng, resultObj.devDamage);
     }
     return resultObj;
   }

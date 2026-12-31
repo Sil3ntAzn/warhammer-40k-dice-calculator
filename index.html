@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&display=swap" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="styles.css?v=7.0.3" />
+  <link rel="stylesheet" href="styles.css?v=7.0.4" />
 </head>
 <body>
   <div class="app-shell">
@@ -53,18 +53,18 @@
 
         <!-- Primary App View Tabs (Visual Dice Arena · Battle Forge & Codex · Competitive Meta Stats) -->
         <nav class="app-view-tabs" role="tablist" aria-label="Main Workspace">
-          <button id="navBtnArena" type="button" class="app-view-tab active" data-app-view="arena" role="tab" aria-selected="true">
+          <button id="navBtnArena" type="button" class="app-view-tab active" data-app-view="arena" role="tab" aria-selected="true" aria-controls="arenaWorkspace">
             ⚔️ Dice Arena
           </button>
-          <button id="navBtnArmy" type="button" class="app-view-tab" data-app-view="army" role="tab" aria-selected="false">
+          <button id="navBtnArmy" type="button" class="app-view-tab" data-app-view="army" role="tab" aria-selected="false" aria-controls="armyWorkspace" tabindex="-1">
             <span>🛡️ Army Builder<span class="tab-long-suffix"> &amp; Codex</span></span>
             <span id="armyTabPtsBadge" class="view-tab-pts">0 / 2,000 pts</span>
           </button>
-          <button id="navBtnMeta" type="button" class="app-view-tab" data-app-view="meta" role="tab" aria-selected="false">
+          <button id="navBtnMeta" type="button" class="app-view-tab" data-app-view="meta" role="tab" aria-selected="false" aria-controls="metaWorkspace" tabindex="-1">
             <span>📊 Meta Stats</span>
             <span id="metaTabBadge" class="view-tab-pts">GT Live</span>
           </button>
-          <button id="navBtnScore" type="button" class="app-view-tab" data-app-view="scoreboard" role="tab" aria-selected="false">
+          <button id="navBtnScore" type="button" class="app-view-tab" data-app-view="scoreboard" role="tab" aria-selected="false" aria-controls="scoreboardWorkspace" tabindex="-1">
             <span>🏆 Scoreboard</span>
             <span id="scoreTabBadge" class="view-tab-pts">Rd 1 · 10–10</span>
           </button>
@@ -140,7 +140,7 @@
     </header>
 
     <!-- ==================== WORKSPACE 1: HD-2D VISUAL DICE ARENA ==================== -->
-    <div id="arenaWorkspace" class="workspace-pane active">
+    <div id="arenaWorkspace" class="workspace-pane active" role="tabpanel" aria-labelledby="navBtnArena" tabindex="0">
     <!-- ==================== HERO: HD-2D DAWN OF WAR BATTLEFIELD ARENA + HIVEMIND DICE CONSOLE ==================== -->
     <section id="arenaSection" class="card arena-card imperial-slate">
       <div class="arena-topbar">
@@ -381,17 +381,17 @@
     </div><!-- /#arenaWorkspace -->
 
     <!-- ==================== WORKSPACE 2: BATTLE FORGE ARMY BUILDER, DETACHMENTS & STRATAGEMS ==================== -->
-    <div id="armyWorkspace" class="workspace-pane">
+    <div id="armyWorkspace" class="workspace-pane" role="tabpanel" aria-labelledby="navBtnArmy" tabindex="0">
       <div id="armyBuilderRoot"></div>
     </div>
 
     <!-- ==================== WORKSPACE 3: 40K COMPETITIVE META STATS & TOP FINISH LISTS ==================== -->
-    <div id="metaWorkspace" class="workspace-pane">
+    <div id="metaWorkspace" class="workspace-pane" role="tabpanel" aria-labelledby="navBtnMeta" tabindex="0">
       <div id="metaStatsRoot"></div>
     </div>
 
     <!-- ==================== WORKSPACE 4: LIVE GAME-DAY TABLETOP SCOREBOARD ==================== -->
-    <div id="scoreboardWorkspace" class="workspace-pane">
+    <div id="scoreboardWorkspace" class="workspace-pane" role="tabpanel" aria-labelledby="navBtnScore" tabindex="0">
       <div id="scoreboardRoot"></div>
     </div>
   </div>
@@ -539,29 +539,29 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Scripts (Classic script loading — works directly on file://, .exe launcher, and GitHub Pages!) -->
-  <script src="data/rules-11th.js?v=7.0.3"></script>
-  <script src="data/errata-live-11th.js?v=7.0.3"></script>
-  <script src="data/gw-faction-faqs-11th.js?v=7.0.3"></script>
-  <script src="data/datasheets-11th.js?v=7.0.3"></script>
-  <script src="data/datasheets-roster-11th.js?v=7.0.3"></script>
-  <script src="data/datasheets-legends-11th.js?v=7.0.3"></script>
-  <script src="data/enhancements-11th.js?v=7.0.3"></script>
-  <script src="data/enhancements-roster-11th.js?v=7.0.3"></script>
-  <script src="data/codex-11th.js?v=7.0.3"></script>
-  <script src="data/meta-stats-11th.js?v=7.0.3"></script>
-  <script src="data/meta-lists-11th.js?v=7.0.3"></script>
-  <script src="data/unit-prices-thrifthammer.js?v=7.0.3"></script>
-  <script src="data/unit-models.js?v=7.0.3"></script>
-  <script src="engine/dice-engine.js?v=7.0.3"></script>
-  <script src="ui/sfx.js?v=7.0.3"></script>
-  <script src="ui/arena.js?v=7.0.3"></script>
-  <script src="ui/army-builder.js?v=7.0.3"></script>
-  <script src="ui/meta-stats.js?v=7.0.3"></script>
-  <script src="ui/tabletop-map.js?v=7.0.3"></script>
-  <script src="ui/fast-roller.js?v=7.0.3"></script>
-  <script src="ui/live-sync.js?v=7.0.3"></script>
-  <script src="ui/scoreboard.js?v=7.0.3"></script>
-  <script src="ui/qr.js?v=7.0.3"></script>
-  <script src="ui/app.js?v=7.0.3"></script>
+  <script src="data/rules-11th.js?v=7.0.4"></script>
+  <script src="data/errata-live-11th.js?v=7.0.4"></script>
+  <script src="data/gw-faction-faqs-11th.js?v=7.0.4"></script>
+  <script src="data/datasheets-11th.js?v=7.0.4"></script>
+  <script src="data/datasheets-roster-11th.js?v=7.0.4"></script>
+  <script src="data/datasheets-legends-11th.js?v=7.0.4"></script>
+  <script src="data/enhancements-11th.js?v=7.0.4"></script>
+  <script src="data/enhancements-roster-11th.js?v=7.0.4"></script>
+  <script src="data/codex-11th.js?v=7.0.4"></script>
+  <script src="data/meta-stats-11th.js?v=7.0.4"></script>
+  <script src="data/meta-lists-11th.js?v=7.0.4"></script>
+  <script src="data/unit-prices-thrifthammer.js?v=7.0.4"></script>
+  <script src="data/unit-models.js?v=7.0.4"></script>
+  <script src="engine/dice-engine.js?v=7.0.4"></script>
+  <script src="ui/sfx.js?v=7.0.4"></script>
+  <script src="ui/arena.js?v=7.0.4"></script>
+  <script src="ui/army-builder.js?v=7.0.4"></script>
+  <script src="ui/meta-stats.js?v=7.0.4"></script>
+  <script src="ui/tabletop-map.js?v=7.0.4"></script>
+  <script src="ui/fast-roller.js?v=7.0.4"></script>
+  <script src="ui/live-sync.js?v=7.0.4"></script>
+  <script src="ui/scoreboard.js?v=7.0.4"></script>
+  <script src="ui/qr.js?v=7.0.4"></script>
+  <script src="ui/app.js?v=7.0.4"></script>
 </body>
 </html>
