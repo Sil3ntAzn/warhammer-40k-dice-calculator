@@ -4451,7 +4451,7 @@
       steps.push({
         label: 'TORRENT AUTO-HIT',
         kind: 'hit',
-        dice: d.hitDice.slice(0, 24).map(() => ({ face: null, torrent: true, outcome: 'success', badges: ['AUTO'] })),
+        dice: d.hitDice.map(() => ({ face: null, torrent: true, outcome: 'success', badges: ['AUTO'] })),
         totalDice: res.attacks,
         passed: res.totalHits
       });
@@ -4460,7 +4460,7 @@
       steps.push({
         label: `HIT ${hitThreshold}`,
         kind: 'hit',
-        dice: d.hitDice.slice(0, 24).map((x) => ({
+        dice: d.hitDice.map((x) => ({
           face: x.orig !== null ? x.orig : x.face,
           outcome: x.orig !== null ? 'fail' : x.outcome,
           badges: x.orig !== null ? [] : x.badges
@@ -4473,7 +4473,7 @@
         steps.push({
           label: `HIT RR ${hitThreshold}`,
           kind: 'hit-rr',
-          dice: rerolledHits.slice(0, 24).map((x) => ({ face: x.face, outcome: x.outcome, badges: x.badges.filter((b) => b !== 'REROLL') })),
+          dice: rerolledHits.map((x) => ({ face: x.face, outcome: x.outcome, badges: x.badges.filter((b) => b !== 'REROLL') })),
           totalDice: rerolledHits.length
         });
       }
@@ -4485,7 +4485,7 @@
       steps.push({
         label: `WOUND ${wThresh}`,
         kind: 'wound',
-        dice: d.woundDice.slice(0, 24).map((x) => ({
+        dice: d.woundDice.map((x) => ({
           face: x.orig !== null ? x.orig : x.face,
           outcome: x.orig !== null ? 'fail' : x.outcome,
           badges: x.orig !== null ? [] : x.badges
@@ -4498,7 +4498,7 @@
         steps.push({
           label: `WND RR ${wThresh}`,
           kind: 'wound-rr',
-          dice: rerolledWounds.slice(0, 24).map((x) => ({ face: x.face, outcome: x.outcome, badges: x.badges.filter((b) => b !== 'REROLL') })),
+          dice: rerolledWounds.map((x) => ({ face: x.face, outcome: x.outcome, badges: x.badges.filter((b) => b !== 'REROLL') })),
           totalDice: rerolledWounds.length
         });
       }
@@ -4510,7 +4510,7 @@
       steps.push({
         label: svLbl,
         kind: 'save',
-        dice: d.saveDice.slice(0, 24).map((x) => ({
+        dice: d.saveDice.map((x) => ({
           face: x.face,
           noSave: x.noSave,
           outcome: x.outcome,
@@ -4527,7 +4527,7 @@
       steps.push({
         label: `DAMAGE ${eff.effectiveD}`,
         kind: 'damage',
-        dice: d.damageDice.slice(0, 24).map((dm) => ({
+        dice: d.damageDice.map((dm) => ({
           face: baseDParsed.isRandom ? Math.min(6, Math.max(1, dm.raw)) : null,
           displayVal: dm.resolved,
           outcome: dm.isDev ? 'dev' : 'unsaved',
@@ -4548,7 +4548,7 @@
       steps.push({
         label: fnpTag,
         kind: 'fnp',
-        dice: d.fnpLog.slice(0, 24).map((f) => ({
+        dice: d.fnpLog.map((f) => ({
           face: f.face,
           outcome: f.ignored ? 'saved' : 'fail',
           badges: []
@@ -5042,7 +5042,7 @@
             round, 'fighting', actor.side, actor.unit, target.unit,
             tsTitle,
             ['🚜 CRUSHING IMPACT (5+)', `${res.totalDamageApplied} MW`],
-            [{ label: `CRUSHING IMPACT ${nDice}D6 (5+ · MAX 6)`, kind: 'wound', dice: tDice.slice(0, 24), totalDamage: res.totalDamageApplied }],
+            [{ label: `CRUSHING IMPACT ${nDice}D6 (5+ · MAX 6)`, kind: 'wound', dice: tDice, totalDamage: res.totalDamageApplied }],
             res.totalDamageApplied, res.modelsSlainNow,
             stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
           ));
@@ -5059,7 +5059,7 @@
             round, 'fighting', actor.side, actor.unit, target.unit,
             `⚡ ${item.ab.name}`,
             ['⚡ CHARGE MW', `${res.totalDamageApplied} MW`],
-            [{ label: `${item.ab.name.toUpperCase()} (${r.dice.length}D6)`, kind: 'wound', dice: r.dice.slice(0, 24), totalDamage: res.totalDamageApplied }],
+            [{ label: `${item.ab.name.toUpperCase()} (${r.dice.length}D6)`, kind: 'wound', dice: r.dice, totalDamage: res.totalDamageApplied }],
             res.totalDamageApplied, res.modelsSlainNow,
             stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
           ));
@@ -5740,7 +5740,7 @@
         1, 'fighting', 'A', attacker, defender,
         tlTsSrc.free ? `🚜 ${tlTsSrc.source}: Crushing Impact (0 CP · ${nDice}D6)` : `🚜 Core Stratagem: Crushing Impact (1 CP · ${nDice}D6)`,
         ['🚜 CRUSHING IMPACT (5+)', `${tsr.totalDamageApplied} MW`],
-        [{ label: `CRUSHING IMPACT ${nDice}D6 (5+ · MAX 6)`, kind: 'wound', dice: tDice.slice(0, 24), totalDamage: tsr.totalDamageApplied }],
+        [{ label: `CRUSHING IMPACT ${nDice}D6 (5+ · MAX 6)`, kind: 'wound', dice: tDice, totalDamage: tsr.totalDamageApplied }],
         tsr.totalDamageApplied, tsr.modelsSlainNow,
         stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
       ));
@@ -5754,7 +5754,7 @@
           1, 'fighting', 'A', attacker, defender,
           `⚡ ${item.ab.name}`,
           ['⚡ CHARGE MW', `${cmr.totalDamageApplied} MW`],
-          [{ label: `${item.ab.name.toUpperCase()} (${r.dice.length}D6)`, kind: 'wound', dice: r.dice.slice(0, 24), totalDamage: cmr.totalDamageApplied }],
+          [{ label: `${item.ab.name.toUpperCase()} (${r.dice.length}D6)`, kind: 'wound', dice: r.dice, totalDamage: cmr.totalDamageApplied }],
           cmr.totalDamageApplied, cmr.modelsSlainNow,
           stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB
         ));
@@ -6551,19 +6551,22 @@
 
     // Apply computed legal itemCounts onto unit.weapons (leaving attached Leader & Firing Deck weapons untouched!)
     const bodyWeapons = (unit.weapons || []).filter((w) => !w.isLeaderWeapon && !w.isFiringDeckWeapon);
+    const weaponNames = new Set(bodyWeapons.map((w) => normWargearName(w.name)));
     const weaponGroups = new Map();
     const matchedItemKeys = new Set();
 
     for (const w of bodyWeapons) {
+      const weaponName = normWargearName(w.name);
       let qty = 0;
       for (const [ik, cnt] of itemCounts.entries()) {
-        if (wargearNamesMatch(w.name, ik)) {
+        // Match a named item to its own profile before trying aliases like Shoota vs Big Shoota.
+        if (weaponName === ik || (!weaponNames.has(ik) && wargearNamesMatch(w.name, ik))) {
           qty += cnt;
           matchedItemKeys.add(ik);
         }
       }
       const ph = w.phase === 'fighting' ? 'fighting' : 'shooting';
-      const gKey = w.profileGroup ? `${ph}|pg:${w.profileGroup}` : `${ph}|nm:${normWargearName(w.name)}`;
+      const gKey = w.profileGroup ? `${ph}|pg:${w.profileGroup}` : `${ph}|nm:${weaponName}`;
       if (!weaponGroups.has(gKey)) weaponGroups.set(gKey, []);
       weaponGroups.get(gKey).push({ weapon: w, count: Math.min(30, qty) });
     }

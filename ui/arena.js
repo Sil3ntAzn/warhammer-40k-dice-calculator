@@ -85,6 +85,8 @@
     const n = String(weaponName || '').toLowerCase();
     const abs = Array.isArray(abilities) ? abilities : [];
 
+    if (/^kombi[- ](?:rokkit|skorcha)\s+[—–-]\s+shoota$/.test(n)) return 'gatling';
+
     // 1. Sonic / Noise / Screaming Shockwave Weapons (Emperor's Children, Daemons, Tyranids)
     if (!n.includes("mork's roar") && (
       n.includes('blastmaster') || n.includes('sonic') || n.includes('doom siren') ||
@@ -98,7 +100,7 @@
         n.includes('plaguesprayer') || n.includes('liquefier') || n.includes('chem cannon') ||
         n.includes('plague belcher') || n.includes('foul blight') || n.includes('bile')) return 'acidflamer';
     if (/\bd[ -]scythe/.test(n)) return 'warpjet';
-    if (n.includes('flamer') || n.includes('skorcha') || (n.includes('incinerator') && !n.includes('plasma')) ||
+    if (n.includes('flamer') || n.includes('skorcha') || n === 'burna' || (n.includes('incinerator') && !n.includes('plasma')) ||
         n.includes('pyreblaster') || n.includes('pyrecannon') || n.includes('pyre pistol') ||
         n.includes('inferno cannon') || n.includes('immolation') || n.includes('flame')) return 'flamer';
 
@@ -182,8 +184,8 @@
         n.includes('storm bolter') || n.includes('shoota') || n.includes('slugga') || n.includes('stubber') ||
         n.includes('defensive array') || n.includes('punisher') || n.includes('exterminator') || n.includes('hurricane') ||
         n.includes('rotary') || n.includes('dakka') || n.includes('deffgun') || n.includes('mega-bolter') ||
-        n.includes('heavy bolter') || n.includes('supa-gatler') || n.includes('hydra') || n.includes('icarus') ||
-        n.includes('fragstorm') || n.includes('grot blasta') || n.includes('autogun') || n.includes('shotgun')) return 'gatling';
+        n.includes('heavy bolter') || n.includes('supa-gatler') || n.includes('hydra') ||
+        n.includes('grot blasta') || n.includes('autogun') || n.includes('shotgun')) return 'gatling';
 
     // 15. Classic Bolter / Gyrojet shells
     if (n.includes('bolt') || n.includes('combi') || n.includes('kombi') || n.includes('guardian spear') ||
@@ -400,6 +402,7 @@
       this.hudEl = opts.hudEl;
       this.consoleEl = opts.consoleEl;
       this.fieldEl = opts.fieldEl;
+      this.onTimelineChange = opts.onTimelineChange;
       this.motionPreference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
       this.ctx = this.canvas.getContext('2d');
       this.MODELS = window.W40K_MODELS;
@@ -645,6 +648,7 @@
       this.MODELS.getModelSprite(unitB.modelKey, unitB.customPhotoUrl, null, unitB.id);
 
       this.resetToStart();
+      this.onTimelineChange?.(timeline);
       if (autoPlay && timeline && timeline.events.length > 0) {
         this.play();
       }
@@ -689,6 +693,7 @@
       this.knockbackB = 0;
       this.hitFlashA = 0;
       this.hitFlashB = 0;
+      this.modelMarks = { A: new Map(), B: new Map() };
     }
 
     resetToStart() {
@@ -885,6 +890,11 @@
 
       // Trigger Dawn of War HD-2D Weapon / Charge / Melee Animations & SFX at exact dice steps!
       if (this.stepIndex === 0) {
+        for (const marks of Object.values(this.modelMarks)) {
+          for (const [index, mark] of marks) {
+            if (mark.kind === 'firing') marks.delete(index);
+          }
+        }
         // Replays and rapid steps can change the formation before the next canvas frame.
         if (this.WEAPON_SPRITES) this.drawArena(performance.now() / 1000);
         this.triggerAttackVFX(ev);
@@ -1212,6 +1222,9 @@
 
       const activeGuns = Math.min(shooters.length, shotPlan.length, ev.weaponCount || 1);
       if (this.SFX) this.SFX.playRanged(style, activeGuns);
+      for (const slot of shooters.slice(0, ev.weaponCount || 1)) {
+        if (slot.modelIndex != null) this.markModel(ev.side, slot.modelIndex, 'firing');
+      }
 
       const ejectsBrass = style === 'bolter' || style === 'gatling' || style === 'dakka' || style === 'sniper';
 
@@ -1323,8 +1336,31 @@
       return classifyRangedWeapon(event.rawWeaponName, event.isTorrent, modelStyle, event.abilities, event.weaponS);
     }
 
+    markModel(side, index, kind) {
+      this.modelMarks[side].set(index, { kind, until: performance.now() + 1250 });
+    }
+
+    markModelDamage(side, before, after) {
+      const bodyBefore = before.bodyguardModels ?? before.models;
+      const bodyAfter = after.bodyguardModels ?? after.models;
+      for (let index = bodyAfter; index < bodyBefore; index++) this.markModel(side, index, 'slain');
+      if (bodyAfter > 0 && after.woundedHp > 0 && after.woundedHp < after.unitW &&
+          (bodyAfter < bodyBefore || after.woundedHp < (before.woundedHp ?? after.unitW))) {
+        this.markModel(side, bodyAfter - 1, 'wounded');
+      }
+      const bodySlots = Math.max(1, after.maxBodyguardModels ?? after.maxModels);
+      (after.attachedChars || []).forEach((pool, index) => {
+        const previous = before.attachedChars?.[index];
+        if (previous && pool.hp < previous.hp) {
+          this.markModel(side, bodySlots + index, pool.hp > 0 ? 'wounded' : 'slain');
+        }
+      });
+    }
+
     applyEventImpact(ev) {
       const prevHpTarget = ev.side === 'A' ? this.dispB.hp : this.dispA.hp;
+      this.markModelDamage('A', this.dispA, ev.snapshotA);
+      this.markModelDamage('B', this.dispB, ev.snapshotB);
       this.dispA = { ...ev.snapshotA };
       this.dispB = { ...ev.snapshotB };
       const newHpTarget = ev.side === 'A' ? this.dispB.hp : this.dispA.hp;
@@ -1362,8 +1398,6 @@
           }
         }
 
-        // Hivemind-style targeting reticle + impact shockwave ring!
-        this.reticles.push({ x: targetX, y: targetY, life: 0, maxLife: 0.65, color: ev.devWounds > 0 ? '#c084fc' : '#ef4444' });
         if (ev.damageDealt >= 4 || ev.devWounds > 0) {
           this.shockwaves.push({
             x: targetX, y: targetY, life: 0, maxLife: 0.42,
@@ -2659,6 +2693,7 @@
       ctx.imageSmoothingQuality = 'high';
 
       const recordedSlots = [];
+      const now = performance.now();
       for (const sl of slots) {
         const isLdr = Boolean(sl.isLeaderSlot);
         const cr = sl.charRender || null;
@@ -2689,6 +2724,7 @@
         });
 
         recordedSlots.push({
+          modelIndex: sl.idx,
           nx: sl.x / W,
           ny: (sl.groundY - curH * 0.50) / H,
           nGroundY: sl.groundY / H,
@@ -2743,7 +2779,7 @@
           if (!alive) {
             ctx.filter = 'grayscale(100%) brightness(0.55)';
             ctx.globalAlpha = 0.36;
-          } else if (hitFlash > 0.1) {
+          } else if (hitFlash > 0.1 && this.modelMarks[side].get(sl.idx)?.kind === 'wounded') {
             ctx.filter = `brightness(${1 + hitFlash * 0.95}) drop-shadow(0 0 10px #ef4444)`;
           } else if (isLdr) {
             const glowRgba = isSupChar ? 'rgba(16, 185, 129, 0.52)' : 'rgba(234, 179, 8, 0.52)';
@@ -2752,6 +2788,29 @@
             ctx.filter = 'drop-shadow(0 4px 5px rgba(0, 0, 0, 0.55))';
           }
           ctx.drawImage(curSpr, -curW / 2, -curH * 0.965, curW, curH);
+          ctx.restore();
+        }
+
+        const mark = this.modelMarks[side].get(sl.idx);
+        if (mark && mark.until > now) {
+          const color = { firing: '#82edff', wounded: '#ffd477', slain: '#ff8c89' }[mark.kind];
+          const glyph = { firing: isA ? '›' : '‹', wounded: '!', slain: '×' }[mark.kind];
+          const x = sl.x;
+          const y = sl.groundY + ringRy * 0.4;
+          ctx.save();
+          ctx.globalAlpha = this.motionPreference?.matches ? 1 : Math.min(1, (mark.until - now) / 300);
+          ctx.beginPath();
+          ctx.ellipse(x, sl.groundY, ringRx, ringRy, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.fillStyle = '#131a20';
+          ctx.fillRect(x - 7, y - 7, 14, 14);
+          ctx.fillStyle = color;
+          ctx.font = 'bold 13px monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(glyph, x, y);
           ctx.restore();
         }
 
@@ -3018,8 +3077,8 @@
           const txt = d.displayVal !== undefined && d.displayVal !== null ? String(d.displayVal) : String(d.face || '?');
           return `<span class="hm-mini-die ${cls}">${esc(txt)}</span>`;
         }).join('');
-        const extra = st.totalDice && st.totalDice > 14 ? `<span>+${st.totalDice - 14}</span>` : '';
-        return `<span class="hm-mini-step"><span>${esc(st.label)}:</span>${diceChips}${extra}</span>`;
+        const extra = (st.totalDice || st.dice?.length || 0) - 14;
+        return `<span class="hm-mini-step"><span>${esc(st.label)}:</span>${diceChips}${extra > 0 ? `<span>+${extra}</span>` : ''}</span>`;
       }).join('');
 
       return `
@@ -3030,9 +3089,10 @@
               <strong>${esc(ev.attackerName)}</strong>
               <span style="color:var(--muted);">— ${esc(ev.weaponName)}</span>
             </div>
-            <span class="hm-log-outcome ${outcomeCls}">${outcomeTxt}</span>
+            <span class="hm-log-outcome ${outcomeCls}">${esc(outcomeTxt)}</span>
           </div>
           <div class="hm-log-steps">${stepsHtml}</div>
+          ${ev.modifiers?.length ? `<div class="hm-log-steps hm-log-modifiers">${ev.modifiers.map((m) => `<span class="hm-mod-pill">${esc(m)}</span>`).join('')}</div>` : ''}
         </div>
       `;
     }
@@ -3067,41 +3127,42 @@
                 <strong class="hm-weapon-title">${esc(ev.attackerName)} — ${esc(ev.weaponName)}</strong>
               </div>
               <div class="hm-mods">
-                ${ev.modifiers.map((m) => `<span class="hm-mod-pill">${esc(m)}</span>`).join('')}
                 <span class="hm-step-counter">Event ${this.eventIndex + 1}/${this.timeline.events.length}</span>
+                ${ev.modifiers.length ? `<details class="hm-event-modifiers"><summary>${ev.modifiers.length} modifier${ev.modifiers.length === 1 ? '' : 's'}</summary><div class="hm-mods">${ev.modifiers.map((m) => `<span class="hm-mod-pill">${esc(m)}</span>`).join('')}</div></details>` : ''}
               </div>
             </div>
 
             <div class="hm-rows">
               ${visibleSteps.map((st, sIdx) => {
                 const isLatest = sIdx === this.stepIndex && !showDamageFooter;
+                const renderDie = (d) => {
+                  if (d.torrent) return `<span class="hm-die hm-success">AUTO</span>`;
+                  if (d.noSave) return `<span class="hm-die hm-fail">NO SV</span>`;
+                  let cls = 'hm-neutral';
+                  if (st.kind === 'save' || st.kind === 'fnp') {
+                    cls = d.outcome === 'saved' ? 'hm-success' : 'hm-fail';
+                  } else if (st.kind === 'damage') {
+                    cls = d.outcome === 'dev' ? 'hm-dev' : 'hm-damage';
+                  } else if (st.kind !== 'attacks') {
+                    if (d.outcome === 'dev') cls = 'hm-dev';
+                    else if (d.outcome === 'crit') cls = 'hm-crit';
+                    else if (d.outcome === 'success') cls = 'hm-success';
+                    else cls = 'hm-fail';
+                  }
+                  const badge = d.badges?.length ? `<span class="hm-die-tag">${esc(d.badges[0])}</span>` : '';
+                  const inner = d.face ? dieSvg(d.face) : `<span>${esc(d.displayVal)}</span>`;
+                  const title = d.displayVal != null ? d.displayVal + 'W' : 'Rolled ' + d.face;
+                  return `<span class="hm-die ${cls} ${isLatest ? 'hm-spin' : ''}" title="${esc(title)}">
+                    ${inner}${badge}
+                  </span>`;
+                };
                 return `
                   <div class="hm-row ${isLatest ? 'hm-row-new' : ''}">
                     <div class="hm-row-label">${esc(st.label)}</div>
                     <div class="hm-dice-line">
-                      ${st.dice.map((d) => {
-                        if (d.torrent) return `<span class="hm-die hm-success">AUTO</span>`;
-                        if (d.noSave) return `<span class="hm-die hm-fail">NO SV</span>`;
-                        let cls = 'hm-neutral';
-                        if (st.kind === 'save' || st.kind === 'fnp') {
-                          cls = d.outcome === 'saved' ? 'hm-success' : 'hm-fail';
-                        } else if (st.kind === 'damage') {
-                          cls = d.outcome === 'dev' ? 'hm-dev' : 'hm-damage';
-                        } else if (st.kind === 'attacks') {
-                          cls = 'hm-neutral';
-                        } else {
-                          if (d.outcome === 'dev') cls = 'hm-dev';
-                          else if (d.outcome === 'crit') cls = 'hm-crit';
-                          else if (d.outcome === 'success') cls = 'hm-success';
-                          else cls = 'hm-fail';
-                        }
-                        const badge = d.badges && d.badges.length ? `<span class="hm-die-tag">${esc(d.badges[0])}</span>` : '';
-                        const inner = d.face ? dieSvg(d.face) : `<span>${esc(d.displayVal)}</span>`;
-                        return `<span class="hm-die ${cls} ${isLatest ? 'hm-spin' : ''}" title="${d.displayVal ? d.displayVal + 'W' : 'Rolled ' + d.face}">
-                          ${inner}${badge}
-                        </span>`;
-                      }).join('')}
-                      ${st.totalDice && st.totalDice > st.dice.length ? `<span class="hm-more">+${st.totalDice - st.dice.length} more</span>` : ''}
+                      ${st.dice.slice(0, 24).map(renderDie).join('')}
+                      ${st.dice.length > 24 ? `<details class="hm-more-dice"><summary>+${st.dice.length - 24} dice</summary><div class="hm-dice-line">${st.dice.slice(24).map(renderDie).join('')}</div></details>` : ''}
+                      ${st.totalDice > st.dice.length ? `<span class="hm-more">+${st.totalDice - st.dice.length} more</span>` : ''}
                     </div>
                   </div>
                 `;
@@ -3116,7 +3177,7 @@
                     ? (ev.chargeSucceeded ? '⚡ CHARGE SUCCEEDED — ENGAGED IN MELEE!' : '✕ CHARGE FAILED')
                     : ev.damageDealt > 0
                       ? `💥 ${ev.damageDealt} DAMAGE${ev.modelsSlain > 0 ? ` · ${ev.modelsSlain} MODEL${ev.modelsSlain > 1 ? 'S' : ''} SLAIN` : ''}`
-                      : '🛡️ 0 DAMAGE (ALL SAVED OR MISSED)')}
+                      : '🛡️ 0 DAMAGE')}
               </div>
             ` : ''}
           </div>

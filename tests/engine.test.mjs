@@ -19,6 +19,7 @@ const CODEX = require('../data/codex-11th.js');
 const ENGINE = require('../engine/dice-engine.js');
 const SFX = require('../ui/sfx.js');
 const ARENA = require('../ui/arena.js');
+const ARENA_REPLAY = require('../ui/arena-replay.js');
 const WEAPON_SPRITES = require('../ui/weapon-sprites.js');
 const ARMY_BUILDER = require('../ui/army-builder.js');
 const SCOREBOARD = require('../ui/scoreboard.js');
@@ -494,18 +495,64 @@ test('Arena sprite mounts follow legal swaps and mixed-squad weapon quantities',
   assert.deepEqual(styles(plan(eradicators, 3, 2)), ['melta', 'twin-melta']);
 
   const broadside = structuredClone(byId('tau-broadside'));
-  assert.deepEqual(styles(plan(broadside)), ['rail']);
+  assert.deepEqual(styles(plan(broadside)), ['plasma', 'rail']);
   ENGINE.applyWargearChoicesToUnit(broadside, 1, CODEX, { 0: { 0: 1 } });
-  assert.deepEqual(styles(plan(broadside)), ['pod']);
-  assert.equal(broadside.weapons.some((weapon) => weapon.active && weapon.phase === 'shooting'), false);
+  const pods = broadside.weapons.find((weapon) => /High-yield missile pods/i.test(weapon.name));
+  assert.deepEqual([pods.active, pods.range, pods.A, pods.S, pods.AP, pods.D], [true, '30"', '6', 7, -1, '2']);
+  assert.ok(plan(broadside)[0].some((mount) => mount.weaponId === pods.id && mount.style === 'pod'));
+  const timeline = ENGINE.rollLiveTimeline({ attacker: broadside, defender: byId('ork-boyz'), mode: 'shooting' });
+  assert.equal(timeline.events.find((event) => event.weaponId === pods.id)?.attacks, 6);
   ENGINE.applyWargearChoicesToUnit(broadside, 1, CODEX, {});
-  assert.deepEqual(styles(plan(broadside)), ['rail']);
+  assert.ok(styles(plan(broadside)).includes('rail'));
+
+  const boyz = structuredClone(byId('ork-boyz'));
+  ENGINE.applyWargearChoicesToUnit(boyz, 10, CODEX, { 2: { 1: 1 }, 3: { 0: 1 } });
+  const count = (unit, name) => unit.weapons.find((weapon) => weapon.name === name && weapon.active)?.count;
+  assert.deepEqual(['Shoota', 'Big Shoota', 'Kustom Shoota', 'Slugga'].map((name) => count(boyz, name)), [8, 1, 1, 9]);
+  assert.equal(styles(plan(boyz)).filter((style) => style === 'heavy-bolt').length, 2);
+  assert.equal(ARENA.classifyRangedWeapon('Kombi-skorcha — Shoota'), 'gatling');
+  assert.equal(ARENA.classifyRangedWeapon('Kombi-rokkit — Busta Rokkit'), 'missile');
+
+  const plagueMarines = structuredClone(byId('dg-plague-marines'));
+  ENGINE.applyWargearChoicesToUnit(plagueMarines, 5, CODEX, { 0: { 2: 1 }, 1: { 1: 1 } });
+  assert.equal(count(plagueMarines, 'Plasma pistol — standard'), 1);
+  assert.equal(count(plagueMarines, 'Power fist'), 1);
+  assert.ok(styles(plan(plagueMarines, 5)).includes('plasma-pistol'));
 
   const wraithguard = structuredClone(byId('ael-wraithguard'));
   ENGINE.applyWargearChoicesToUnit(wraithguard, 5, CODEX, { 0: { 0: 5 } });
   assert.deepEqual(styles(plan(wraithguard)), Array(5).fill('warp'));
   ENGINE.applyWargearChoicesToUnit(wraithguard, 5, CODEX, {});
   assert.deepEqual(styles(plan(wraithguard)), Array(5).fill('lance'));
+});
+
+await testAsync('Arena recordings retain every roll, results, and source version', async () => {
+  const unitA = structuredClone(byId('ork-boyz'));
+  unitA.models = 20;
+  unitA.customPhotoUrl = 'data:image/png;base64,private';
+  const shoota = unitA.weapons.find((weapon) => /^Shoota$/i.test(weapon.name));
+  shoota.count = 20;
+  shoota.active = true;
+  const unitB = byId('sm-intercessor-squad');
+  const mode = 'shooting';
+  const options = { combatDistance: 18, attacker: { inCover: true } };
+  const timeline = ENGINE.rollLiveTimeline({ attacker: unitA, defender: unitB, mode, options });
+  const originalHits = timeline.events.find((event) => event.weaponId === shoota.id).steps.find((step) => step.kind === 'hit');
+  assert.ok(originalHits.dice.length > 24);
+  assert.equal(originalHits.dice.length, originalHits.totalDice);
+  const replay = ARENA_REPLAY.capture({
+    unitA, unitB, mode, options, timeline,
+    appVersion: '7.4.0', rulesVersion: '11th Edition', dataVersion: '2026-12-30', customRules: true
+  });
+  assert.ok(!ARENA_REPLAY.serialize(replay).includes(unitA.customPhotoUrl));
+  const token = await ARENA_REPLAY.encode(replay);
+  assert.ok(token);
+  assert.deepEqual(await ARENA_REPLAY.decode(token), replay);
+  assert.deepEqual(await ARENA_REPLAY.readFile(new Blob([ARENA_REPLAY.serialize(replay)])), replay);
+  assert.equal(replay.timeline.remHpB, timeline.remHpB);
+  assert.deepEqual(replay.timeline.events[0].steps[0].dice.map((die) => die.face), timeline.events[0].steps[0].dice.map((die) => die.face));
+  await assert.rejects(ARENA_REPLAY.decode('invalid!'), /replay/);
+  await assert.rejects(ARENA_REPLAY.readFile(new Blob(['{"format":"w40k-arena-replay","schema":99}'])), /replay/);
 });
 
 test('Web Audio SFX Engine synthesizes all shooting, charge, melee, dice, deflect & unit death sounds cleanly', () => {

@@ -2332,6 +2332,64 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
 .mobile-matchup-fields select { width: 100%; min-width: 0; }
 #targetOddsResult { display: grid; color: var(--muted); font-size: 0.8rem; }
 #targetOddsResult strong { font-family: var(--font-mono); color: var(--fg); font-size: 1.6rem; }
+.target-compare {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  font-size: 0.8rem;
+}
+.target-compare > summary,
+.hm-event-modifiers > summary,
+.hm-more-dice > summary {
+  cursor: pointer;
+  color: var(--fg);
+  font-weight: 700;
+}
+.target-compare[open] > summary { margin-bottom: 8px; }
+.target-compare-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.target-compare p { margin: 8px 0 0; color: var(--muted); }
+.target-compare table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+.target-compare :is(th, td) {
+  border-bottom: 1px solid var(--border);
+  padding: 5px 4px;
+  text-align: right;
+}
+.target-compare tr > :first-child { text-align: left; }
+.target-compare td { font-family: var(--font-mono); white-space: nowrap; }
+.arena-replay-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 1px solid var(--border);
+  padding: 7px 10px;
+  margin-top: 8px;
+  font-size: 0.8rem;
+}
+.arena-replay-banner[hidden],
+.arena-replay-dialog [hidden],
+.target-compare [hidden] { display: none; }
+.arena-replay-banner span { display: block; color: var(--muted); overflow-wrap: anywhere; }
+.arena-replay-dialog {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  background: var(--surface, var(--card, Canvas));
+  color: var(--fg);
+  width: min(480px, calc(100% - 24px));
+}
+.arena-replay-dialog::backdrop { background: #090b10b8; }
+.arena-replay-dialog h3 { margin: 0; }
+.arena-replay-dialog input { display: block; width: 100%; margin-bottom: 10px; }
+.arena-replay-dialog .arena-controls { justify-content: flex-start; flex-wrap: wrap; }
+.hm-event-modifiers { min-width: 0; }
+.hm-event-modifiers[open] { flex-basis: 100%; }
+.hm-event-modifiers[open] > .hm-mods { padding-top: 4px; }
+.hm-log-modifiers { padding-top: 4px; }
+.hm-more-dice { flex: 0 0 100%; font-size: 0.75rem; }
+.hm-more-dice[open] > .hm-dice-line { margin-top: 4px; }
 #arenaWorkspace[data-sim-pending] :is(#deck-d6, #deck-chart, #deck-squad) { visibility: hidden; }
 #beginnerMatchupBanner[hidden] { display: none; }
 @media (max-width: 680px) {
