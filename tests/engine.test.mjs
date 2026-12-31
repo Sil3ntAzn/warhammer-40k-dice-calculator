@@ -9606,4 +9606,33 @@ test('120. Target Odds uses the inclusive simulation tails for damage, slain mod
   assert.equal(ENGINE.calculateTargetOdds(sim, 'slain', 1.5), null);
 });
 
+test('121. Arena volley breakdown keeps phase-specific casualties and remaining wounds from playback', () => {
+  const leader = { id: 'leader', name: 'Leader', models: 0, maxModels: 1, hp: 0, maxW: 3 };
+  const timeline = {
+    events: [{ phase: 'shooting', snapshotB: { models: 2, bodyguardModels: 2, attachedChars: [leader] } }],
+    startModelsB: 3,
+    remModelsB: 1,
+    startBodyB: 2,
+    remBodyB: 1,
+    remBodyHpB: 1,
+    unitWB: 2,
+    maxHpB: 7,
+    remHpB: 1,
+    attachedCharsB: [leader]
+  };
+  const sim = {
+    distributions: { slain: { pmf: [0.2, 0.2, 0.45, 0.15], cdfAtLeast: [1, 0.8, 0.6, 0.15] } },
+    summary: { meanSlain: 1.55 }
+  };
+  const roll = ENGINE.summarizeTimelineVolley(timeline, sim);
+  assert.equal(roll.totalDmg, 6);
+  assert.equal(roll.totalSlain, 2);
+  assert.equal(roll.shootSlain, 1);
+  assert.equal(roll.fightSlain, 1);
+  assert.deepEqual(roll.modelStatuses.map((model) => model.status), ['slain-fighting', 'wounded', 'slain-shooting']);
+  assert.deepEqual(roll.modelStatuses.map((model) => model.hp), [0, 1, 0]);
+  assert.equal(roll.luck.rolledVal, 2);
+  assert.equal(roll.luck.probAtLeast, 0.6);
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

@@ -3628,7 +3628,28 @@
       });
     }
 
-    // Compute exact Roll Luck Percentile from simResults!
+    return {
+      mode,
+      shootingLogs,
+      fightingLogs,
+      chargeRoll,
+      survivingAfterShoot,
+      survivingModels: state.survivingModels + state.leaderModels,
+      bodyguardModels: state.survivingModels,
+      leaderModels: state.leaderModels,
+      woundedModelHp: state.woundedModelHp,
+      shootSlain,
+      fightSlain,
+      totalSlain,
+      shootDmg,
+      fightDmg,
+      totalDmg,
+      modelStatuses,
+      luck: getLiveRollLuck(simResults, startModels, totalDmg, totalSlain)
+    };
+  }
+
+  function getLiveRollLuck(simResults, startModels, totalDmg, totalSlain) {
     const metricDist = startModels === 1 ? simResults.distributions.damage : simResults.distributions.slain;
     const rolledVal = startModels === 1 ? totalDmg : totalSlain;
     const expectedVal = startModels === 1 ? simResults.summary.meanDmg : simResults.summary.meanSlain;
@@ -3653,31 +3674,71 @@
     }
 
     return {
-      mode,
-      shootingLogs,
-      fightingLogs,
-      chargeRoll,
+      metric: startModels === 1 ? 'damage' : 'models',
+      rolledVal,
+      expectedVal,
+      exactProb,
+      probAtLeast,
+      luckTier,
+      luckColor
+    };
+  }
+
+  function summarizeTimelineVolley(timeline, simResults) {
+    const afterShooting = timeline.events.findLast((event) => event.phase === 'shooting')?.snapshotB;
+    const survivingAfterShoot = afterShooting?.models ?? timeline.startModelsB;
+    const modelStatuses = [];
+    const addPool = ({ models, maxModels, hp, maxW }, aliveAfterShoot, details = {}) => {
+      const casualties = maxModels - models;
+      const shootingCasualties = maxModels - aliveAfterShoot;
+      const firstModelHp = hp - (models - 1) * maxW;
+      for (let index = 0; index < maxModels; index++) {
+        const slain = index < casualties;
+        const wounded = index === casualties && models > 0 && firstModelHp < maxW;
+        modelStatuses.push({
+          ...details,
+          index: modelStatuses.length + 1,
+          status: slain ? (index < shootingCasualties ? 'slain-shooting' : 'slain-fighting') : (wounded ? 'wounded' : 'intact'),
+          hp: slain ? 0 : (wounded ? firstModelHp : maxW),
+          maxHp: maxW
+        });
+      }
+    };
+    addPool({
+      models: timeline.remBodyB,
+      maxModels: timeline.startBodyB,
+      hp: timeline.remBodyHpB,
+      maxW: timeline.unitWB
+    }, afterShooting?.bodyguardModels ?? timeline.startBodyB);
+    const leaders = timeline.attachedCharsB || [];
+    leaders.forEach((leader, index) => {
+      addPool(leader, afterShooting?.attachedChars?.[index]?.models ?? leader.maxModels, {
+        isLeader: true,
+        isSupport: leader.isSupport,
+        role: leader.role,
+        leaderName: leader.name
+      });
+    });
+    if (!leaders.length && timeline.startLeaderB > 0) {
+      addPool({
+        models: timeline.remLeaderB,
+        maxModels: timeline.startLeaderB,
+        hp: timeline.remLeaderHpB,
+        maxW: timeline.leaderMaxHpB / timeline.startLeaderB
+      }, afterShooting?.leaderModels ?? timeline.startLeaderB, { isLeader: true, leaderName: 'Leader' });
+    }
+    const totalSlain = timeline.startModelsB - timeline.remModelsB;
+    const totalDmg = timeline.maxHpB - timeline.remHpB;
+    return {
+      events: timeline.events,
       survivingAfterShoot,
-      survivingModels: state.survivingModels + state.leaderModels,
-      bodyguardModels: state.survivingModels,
-      leaderModels: state.leaderModels,
-      woundedModelHp: state.woundedModelHp,
-      shootSlain,
-      fightSlain,
+      survivingModels: timeline.remModelsB,
+      shootSlain: timeline.startModelsB - survivingAfterShoot,
+      fightSlain: survivingAfterShoot - timeline.remModelsB,
       totalSlain,
-      shootDmg,
-      fightDmg,
       totalDmg,
       modelStatuses,
-      luck: {
-        metric: startModels === 1 ? 'damage' : 'models',
-        rolledVal,
-        expectedVal,
-        exactProb,
-        probAtLeast,
-        luckTier,
-        luckColor
-      }
+      luck: getLiveRollLuck(simResults, timeline.startModelsB, totalDmg, totalSlain)
     };
   }
 
@@ -10409,6 +10470,7 @@
     computeEffectiveWeapon,
     simulateCombat,
     rollLiveCombat,
+    summarizeTimelineVolley,
     calculateTargetOdds,
     simulateDuel,
     simulateMultiRoundAttrition,

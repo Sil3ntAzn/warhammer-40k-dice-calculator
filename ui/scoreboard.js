@@ -19,6 +19,7 @@
   const LEGACY_STORAGE_KEY = 'w40k_11th_scoreboard_v1';
   const HISTORY_STORAGE_KEY = 'w40k_11th_match_history_v1';
   const TOURNAMENTS_STORAGE_KEY = 'w40k_11th_tournaments_v1';
+  const MATCH_NOTE_DRAFT_STATUS = 'Unsaved changes. Save Notes to include these edits in Match History.';
 
   const TOURNAMENT_FORMATS = [
     { id: 'rtt3', label: '3-Round RTT', rounds: 3 },
@@ -2117,6 +2118,7 @@
       this.subView = 'score'; // 'score' | 'map' | 'roller' | 'history'
       this.historyFilter = { faction: '', mission: '', query: '' };
       this.openHistoryNotesId = null;
+      this.gameDayDraft = null;
       this.mobileFocus = 'both'; // 'both' | '0' | '1' (1-tap phone player focus switcher)
       this.mapCtrl = null;
       this.rollerCtrl = null;
@@ -2339,7 +2341,12 @@
       this.game = this._undoStack.pop();
       if (this.game.gameDay?.id === beforeUndo.gameDay?.id) {
         if (beforeUndo.matchNotes !== undefined) this.game.matchNotes = beforeUndo.matchNotes;
-        if (this.game.gameDay) this.game.gameDay.mapState = beforeUndo.gameDay.mapState;
+        if (beforeUndo.noteDraft !== undefined || beforeUndo.matchNotes !== undefined) {
+          this.game.noteDraft = beforeUndo.noteDraft;
+        }
+        if (this.game.gameDay && this.game.deploymentId === beforeUndo.deploymentId) {
+          this.game.gameDay.mapState = beforeUndo.gameDay.mapState;
+        }
       }
       if (this.timerRunning && Array.isArray(this.game.players) && this.game.players.length === 2) {
         this.game.players[0].elapsedSec = liveElapsed[0];
@@ -2400,7 +2407,7 @@
       const previous = this.game;
       const hasProgress = previous.gameDay || previous.round > 1 || (previous.log || []).length
         || previous.players.some((p) => p.rounds.some((r) => r.primary || r.secondary) || p.elapsedSec)
-        || normalizeMatchNotes(previous.matchNotes).some(Boolean);
+        || normalizeMatchNotes(previous.matchNotes).some(Boolean) || normalizeMatchNotes(previous.noteDraft).some(Boolean);
       if (hasProgress && !window.confirm('Start a fresh match and replace the active Scoreboard? Saved Match History stays available.')) return;
       if (this.timerRunning) this._commitClockElapsed();
 
@@ -2439,6 +2446,7 @@
       this.giantClockOpen = false;
       this._latestRemoteMapState = null;
       this._latestRemoteDiceRolls = [];
+      this.gameDayDraft = null;
       this.subView = 'score';
       this.render();
       this.onToast('Game Day match started. Both rosters are ready in Map and Live Units.');
@@ -2511,18 +2519,26 @@
     _renderMatchNotes() {
       const notes = normalizeMatchNotes(this.game.matchNotes);
       const count = notes.filter(Boolean).length;
+      const hasDraft = Array.isArray(this.game.noteDraft);
+      const draft = hasDraft ? notes.map((note, index) => this.game.noteDraft[index] ?? note) : notes;
       return `
         <section class="sb-match-notes" aria-labelledby="sbMatchNotesTitle">
           <h2 id="sbMatchNotesTitle" class="card-title" tabindex="-1">Match Notes</h2>
           <form id="sbMatchNotesForm">
-            <p>${count}/5 rounds saved. Notes stay on this device and are included when you save the match to history.</p>
+            <p id="sbMatchNotesStatus" role="status">${hasDraft ? MATCH_NOTE_DRAFT_STATUS : `${count}/5 rounds saved. Notes stay on this device and are included when you save the match to history.`}</p>
             <div class="sb-game-day-fields">
-              ${notes.map((note, index) => `<label>Round ${index + 1}
+              ${draft.map((note, index) => `<label>Round ${index + 1}
                 <textarea name="round${index}" rows="2" maxlength="500">${esc(note)}</textarea></label>`).join('')}
             </div>
             <button type="submit" class="btn btn-sm btn-primary">Save Notes</button>
           </form>
         </section>`;
+    }
+
+    _setDeployment(deploymentId) {
+      const gameDay = this.game.gameDay;
+      if (gameDay) window.W40K_TABLETOP_MAP.updateGameDayDeployment(gameDay, gameDay.mapState, deploymentId);
+      this.game.deploymentId = deploymentId;
     }
 
     // ==================== LIVE PHONE-TO-PHONE SYNC & OFFLINE QR SNAPSHOT ====================
@@ -2725,6 +2741,7 @@
         liveUnitsArmyName: preservedLiveUnitsArmy,
         gameDay: this.game.gameDay,
         matchNotes: this.game.matchNotes,
+        noteDraft: this.game.noteDraft,
         matchArmies: this.game.matchArmies,
         log: Array.isArray(incoming.log) ? incoming.log.slice(0, 50) : (this.game.log || [])
       };
@@ -2906,9 +2923,11 @@
         onSyncRequest: () => {
           if (this.liveSync && this.liveSync.role === 'host') {
             this._broadcastLiveState();
-            if (this.mapCtrl && this.mapCtrl.state) {
-              this.liveSync.broadcastMapState(this.mapCtrl.state);
-            }
+            const day = this.game.gameDay;
+            const mapState = day
+              ? (day.mapState || { deploymentId: this.game.deploymentId, terrainId: 'gw-1', tokens: day.mapTokens })
+              : this.mapCtrl?.state;
+            if (mapState) this.liveSync.broadcastMapState(mapState);
           }
         },
         onRemoteState: (payload) => {
@@ -4022,9 +4041,12 @@
           e.preventDefault();
           const fields = new FormData(e.target);
           const previous = this.game.matchNotes;
+          const previousDraft = this.game.noteDraft;
           this.game.matchNotes = normalizeMatchNotes(Array.from({ length: 5 }, (_, i) => fields.get(`round${i}`)));
+          delete this.game.noteDraft;
           if (!this._save({ localOnly: true })) {
             this.game.matchNotes = previous;
+            this.game.noteDraft = previousDraft;
             this.onToast('Could not save these notes. Check available browser storage and try again.');
             return;
           }
@@ -4043,6 +4065,13 @@
           this.render();
           this.container.querySelector('#sbHistoryFilter button[type="submit"]').focus();
         }
+      });
+
+      this.container.addEventListener('input', (e) => {
+        if (e.target.form?.id !== 'sbMatchNotesForm') return;
+        const fields = new FormData(e.target.form);
+        if (!this.game.noteDraft) this.container.querySelector('#sbMatchNotesStatus').textContent = MATCH_NOTE_DRAFT_STATUS;
+        this.game.noteDraft = Array.from({ length: 5 }, (_, index) => String(fields.get(`round${index}`) || ''));
       });
 
       this.container.addEventListener('click', (e) => {
@@ -4270,7 +4299,7 @@
           if (!this._canEditGlobal(false)) return;
           this._pushUndo();
           const dep = DEPLOYMENTS[Math.floor(Math.random() * DEPLOYMENTS.length)];
-          g.deploymentId = dep.id;
+          this._setDeployment(dep.id);
           const activeTwists = TWIST_DECK.filter((t) => t.id !== 'none');
           if (g.twistId && g.twistId !== 'none') {
             const tw = activeTwists[Math.floor(Math.random() * activeTwists.length)];
@@ -4746,6 +4775,7 @@
       this.container.addEventListener('change', (e) => {
         const g = this.game;
         if (e.target.form?.id === 'sbGameDayForm') {
+          this.gameDayDraft = Object.fromEntries(new FormData(e.target.form));
           this._previewGameDayMissions(e.target.form);
           return;
         }
@@ -4784,7 +4814,7 @@
         if (e.target.id === 'selSbDeployment') {
           if (!this._canEditGlobal(false)) { this.render(); return; }
           this._pushUndo();
-          g.deploymentId = e.target.value;
+          this._setDeployment(e.target.value);
           this._save();
           this.render();
           return;
@@ -5953,6 +5983,12 @@
           `))) }
         </section>
       `;
+
+      const gameDayForm = this.container.querySelector('#sbGameDayForm');
+      if (gameDayForm && this.gameDayDraft) {
+        for (const [name, value] of Object.entries(this.gameDayDraft)) gameDayForm.elements[name].value = value;
+        this._previewGameDayMissions(gameDayForm);
+      }
 
       if (this.subView === 'map' && typeof window !== 'undefined' && window.W40K_TABLETOP_MAP) {
         const mapRoot = this.container.querySelector('#sbTabletopMapRoot');
