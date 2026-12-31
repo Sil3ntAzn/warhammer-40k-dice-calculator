@@ -136,7 +136,7 @@
     let added = 0;
     let repaired = 0;
     let updatedBookmarks = 0;
-    const counts = { replay: 0, build: 0 };
+    const counts = { replay: 0, build: 0, comparison: 0 };
     await transact(['entries', 'contents'], 'readwrite', (tx, abort) => {
       const entries = tx.objectStore('entries');
       const contents = tx.objectStore('contents');
