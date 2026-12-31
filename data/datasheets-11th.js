@@ -187,6 +187,11 @@
         ...OATH_ABILITIES
       ],
       weapons: [
+        {id: "fragstorm-grenade-launchers-shooting", name: "Fragstorm Grenade Launchers", phase: "shooting", range: "18\"", A: "6", skill: 3, S: 4, AP: -1, D: "1", count: 0, active: false, abilities: [{id: "BLAST", value: 2}]},
+        {id: "heavy-flamer-shooting", name: "Heavy Flamer", phase: "shooting", range: "12\"", A: "3", skill: null, S: 5, AP: -1, D: "1", count: 0, active: false, abilities: [{id: "BLAST", value: 2}, {id: "TORRENT"}]},
+        {id: "heavy-onslaught-gatling-cannon-shooting", name: "Heavy Onslaught Gatling Cannon", phase: "shooting", range: "24\"", A: "12", skill: 3, S: 6, AP: -1, D: "1", count: 0, active: false, abilities: [{id: "DEVASTATING WOUNDS", condition: "non-MONSTER/VEHICLE"}, {id: "SUSTAINED HITS", value: 2, condition: "non-MONSTER/VEHICLE"}]},
+        {id: "icarus-rocket-pod-shooting", name: "Icarus Rocket Pod", phase: "shooting", range: "24\"", A: "3", skill: 3, S: 6, AP: -1, D: "2", count: 0, active: false, abilities: [{id: "ANTI", keyword: "FLY", value: 2}]},
+        {id: "storm-bolters-shooting", name: "Storm Bolters", phase: "shooting", range: "24\"", A: "4", skill: 3, S: 5, AP: -1, D: "1", count: 0, active: false, abilities: [{id: "RAPID FIRE", value: 4}]},
         { id: 'macro-plasma-super', name: 'Macro Plasma — Supercharge', phase: 'shooting', range: '36"', A: 'D3+3', skill: 3, S: 10, AP: -4, D: '3', count: 1, active: true, profileGroup: 'macro-plasma', abilities: [{ id: 'BLAST', value: 1 }, { id: 'HAZARDOUS' }] },
         { id: 'macro-plasma-std', name: 'Macro Plasma — Standard', phase: 'shooting', range: '36"', A: 'D3+3', skill: 3, S: 9, AP: -3, D: '2', count: 1, active: false, profileGroup: 'macro-plasma', abilities: [{ id: 'BLAST', value: 1 }] },
         { id: 'onslaught-gatling', name: 'Onslaught Gatling Cannon', phase: 'shooting', range: '24"', A: '8', skill: 3, S: 5, AP: -1, D: '1', count: 1, active: true, abilities: [{ id: 'DEVASTATING WOUNDS', condition: 'non-MONSTER/VEHICLE' }] },
@@ -240,6 +245,16 @@
         WAAAGH_DEF_ABILITY
       ],
       weapons: [
+        {id: "big-shoota-shooting", name: "Big Shoota", phase: "shooting", range: "36\"", A: "3", skill: 5, S: 4, AP: 0, D: "1", count: 0, active: false, abilities: [{id: "LETHAL HITS", condition: "non-MONSTER/VEHICLE"}, {id: "RAPID FIRE", value: 2}]},
+        {id: "burna-shooting", name: "Burna", phase: "shooting", range: "12\"", A: "3", skill: null, S: 4, AP: 0, D: "1", count: 0, active: false, abilities: [{id: "BLAST", value: 1}, {id: "TORRENT"}]},
+        {id: "big-choppa-fighting", name: "Big Choppa", phase: "fighting", range: "Melee", A: "4", skill: 3, S: 7, AP: -1, D: "2", count: 0, active: false, abilities: [{id: "CLEAVE", value: 2}]},
+        {id: "kombi-rokkit-busta-rokkit-shooting", name: "Kombi-rokkit — Busta Rokkit", phase: "shooting", range: '24"', A: "1", skill: 5, S: 10, AP: -2, D: "3", count: 0, active: false, abilities: [], profileGroup: "kombi-rokkit-shooting"},
+        {id: "kombi-rokkit-shoota-shooting", name: "Kombi-rokkit — Shoota", phase: "shooting", range: '18"', A: "2", skill: 5, S: 4, AP: 0, D: "1", count: 0, active: false, abilities: [{id: "LETHAL HITS", condition: "non-MONSTER/VEHICLE"}, {id: "RAPID FIRE", value: 1}], profileGroup: "kombi-rokkit-shooting"},
+        {id: "kombi-skorcha-shoota-shooting", name: "Kombi-skorcha — Shoota", phase: "shooting", range: '18"', A: "2", skill: 5, S: 4, AP: 0, D: "1", count: 0, active: false, abilities: [{id: "LETHAL HITS", condition: "non-MONSTER/VEHICLE"}, {id: "RAPID FIRE", value: 1}], profileGroup: "kombi-skorcha-shooting"},
+        {id: "kombi-skorcha-skorcha-shooting", name: "Kombi-skorcha — Skorcha", phase: "shooting", range: '12"', A: "3", skill: null, S: 5, AP: 0, D: "1", count: 0, active: false, abilities: [{id: "BLAST", value: 1}, {id: "TORRENT"}], profileGroup: "kombi-skorcha-shooting"},
+        {id: "kustom-shoota-shooting", name: "Kustom Shoota", phase: "shooting", range: '18"', A: "4", skill: 5, S: 4, AP: 0, D: "1", count: 0, active: false, abilities: [{id: "LETHAL HITS", condition: "non-MONSTER/VEHICLE"}, {id: "RAPID FIRE", value: 2}]},
+        {id: "slugga-shooting", name: "Slugga", phase: "shooting", range: '12"', A: "1", skill: 5, S: 4, AP: 0, D: "1", count: 0, active: false, abilities: [{id: "CLOSE-QUARTERS"}, {id: "LETHAL HITS", condition: "non-MONSTER/VEHICLE"}]},
+        {id: "kustom-choppa-fighting", name: "Kustom Choppa", phase: "fighting", range: "Melee", A: "4", skill: 3, S: 5, AP: -2, D: "2", count: 0, active: false, abilities: []},
         { id: 'ork-shoota', name: 'Shoota', phase: 'shooting', range: '18"', A: '2', skill: 5, S: 4, AP: 0, D: '1', count: 8, active: true, abilities: [{ id: 'LETHAL HITS', condition: 'non-MONSTER/VEHICLE' }, { id: 'RAPID FIRE', value: 1 }] },
         { id: 'ork-rokkit-blasta', name: 'Rokkit Launcha — Blasta', phase: 'shooting', range: '24"', A: '2', skill: 5, S: 4, AP: 0, D: '1', count: 1, active: true, profileGroup: 'rokkit-launcha', abilities: [{ id: 'BLAST', value: 2 }] },
         { id: 'ork-rokkit-busta', name: 'Rokkit Launcha — Busta', phase: 'shooting', range: '24"', A: '2', skill: 5, S: 10, AP: -2, D: '3', count: 1, active: false, profileGroup: 'rokkit-launcha', abilities: [] },
@@ -437,6 +452,15 @@
       keywords: ['INFANTRY', 'BATTLELINE', 'CHAOS', 'NURGLE', 'GRENADES'],
       abilities: [],
       weapons: [
+        {id: "meltagun-shooting", name: "Meltagun", phase: "shooting", range: "12\"", A: "1", skill: 3, S: 9, AP: -4, D: "D6", count: 0, active: false, abilities: [{id: "MELTA", value: 2}]},
+        {id: "plague-belcher-shooting", name: "Plague belcher", phase: "shooting", range: "12\"", A: "D6", skill: null, S: 4, AP: 0, D: "1", count: 0, active: false, abilities: [{id: "ANTI", keyword: "INFANTRY", value: 4}, {id: "IGNORES COVER"}, {id: "TORRENT"}]},
+        {id: "plasma-gun-standard-shooting", name: "Plasma gun — standard", phase: "shooting", range: "24\"", A: "1", skill: 3, S: 7, AP: -2, D: "1", count: 0, active: false, abilities: [{id: "RAPID FIRE", value: 1}], profileGroup: "plasma-gun-shooting"},
+        {id: "plasma-gun-supercharge-shooting", name: "Plasma gun — supercharge", phase: "shooting", range: "24\"", A: "1", skill: 3, S: 8, AP: -3, D: "2", count: 0, active: false, abilities: [{id: "HAZARDOUS"}, {id: "RAPID FIRE", value: 1}], profileGroup: "plasma-gun-shooting"},
+        {id: "bolt-pistol-shooting", name: "Bolt pistol", phase: "shooting", range: '12"', A: "1", skill: 3, S: 5, AP: -1, D: "1", count: 0, active: false, abilities: [{id: "LETHAL HITS"}, {id: "CLOSE-QUARTERS"}]},
+        {id: "plasma-pistol-standard-shooting", name: "Plasma pistol — standard", phase: "shooting", range: '12"', A: "1", skill: 3, S: 7, AP: -2, D: "1", count: 0, active: false, abilities: [{id: "CLOSE-QUARTERS"}], profileGroup: "plasma-pistol-shooting"},
+        {id: "plasma-pistol-supercharge-shooting", name: "Plasma pistol — supercharge", phase: "shooting", range: '12"', A: "1", skill: 3, S: 8, AP: -3, D: "2", count: 0, active: false, abilities: [{id: "HAZARDOUS"}, {id: "CLOSE-QUARTERS"}], profileGroup: "plasma-pistol-shooting"},
+        {id: "plague-knives-fighting", name: "Plague knives", phase: "fighting", range: "Melee", A: "3", skill: 3, S: 5, AP: -1, D: "1", count: 0, active: false, abilities: [{id: "LETHAL HITS"}]},
+        {id: "power-fist-fighting", name: "Power fist", phase: "fighting", range: "Melee", A: "3", skill: 3, S: 8, AP: -2, D: "2", count: 0, active: false, abilities: [{id: "LETHAL HITS"}]},
         { id: 'dg-boltgun', name: 'Boltgun', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 5, AP: -1, D: '1', count: 1, active: true, abilities: [{ id: 'LETHAL HITS' }] },
         { id: 'dg-blight', name: 'Blight Launcher', phase: 'shooting', range: '24"', A: '2', skill: 3, S: 6, AP: -1, D: '2', count: 1, active: true, abilities: [{ id: 'LETHAL HITS' }] },
         { id: 'dg-spewer', name: 'Plague Spewer', phase: 'shooting', range: '12"', A: 'D6', skill: null, S: 5, AP: -1, D: '1', count: 1, active: true, abilities: [{ id: 'ANTI', keyword: 'INFANTRY', value: 2 }, { id: 'IGNORES COVER' }, { id: 'TORRENT' }] },
@@ -959,6 +983,9 @@
         { id: 'bs-guided', name: 'For the Greater Good (Guided: +1 BS)', role: 'attacker', phase: 'shooting', defaultActive: true, description: 'Improve BS by 1 while Guided.', effect: { bsImprove: 1 } }
       ],
       weapons: [
+        {id: "high-yield-missile-pods-shooting", name: "High-yield missile pods", phase: "shooting", range: "30\"", A: "6", skill: 4, S: 7, AP: -1, D: "2", count: 0, active: false, abilities: [{id: "TWIN-LINKED"}]},
+        {id: "seeker-missile-shooting", name: "Seeker missile", phase: "shooting", range: "48\"", A: "1", skill: 4, S: 14, AP: -3, D: "D6+1", count: 0, active: false, abilities: [{id: "ONE SHOT"}]},
+        {id: "twin-smart-missile-system-shooting", name: "Twin smart missile system", phase: "shooting", range: "30\"", A: "4", skill: 4, S: 5, AP: 0, D: "1", count: 0, active: false, abilities: [{id: "INDIRECT FIRE"}, {id: "TWIN-LINKED"}]},
         { id: 'bs-rail', name: 'Heavy Rail Rifle', phase: 'shooting', range: '60"', A: '2', skill: 4, S: 12, AP: -4, D: 'D6+1', count: 1, active: true, abilities: [{ id: 'DEVASTATING WOUNDS' }, { id: 'HEAVY' }] },
         { id: 'bs-plasma', name: 'Twin Plasma Rifle', phase: 'shooting', range: '18"', A: '1', skill: 4, S: 8, AP: -3, D: '3', count: 1, active: true, abilities: [{ id: 'TWIN-LINKED' }] },
         { id: 'bs-bulk', name: 'Crushing Bulk', phase: 'fighting', range: 'Melee', A: '3', skill: 5, S: 6, AP: 0, D: '1', count: 1, active: true, abilities: [] }

@@ -10,6 +10,10 @@
   const ENH = window.W40K_ENHANCEMENTS;
   const PRICES = window.W40K_PRICES || null;
   const appScriptUrl = new URL(document.currentScript.src);
+  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.4.0';
+  const ARENA_REPLAY = window.W40K_ARENA_REPLAY;
+  const arenaReplayVersions = new WeakMap();
+  const importedArenaTimelines = new WeakSet();
   const simulationWorkerUrl = new URL('../engine/simulation-worker.js', appScriptUrl);
   simulationWorkerUrl.search = appScriptUrl.search;
   const mobileArenaMedia = window.matchMedia('(max-width: 680px)');
@@ -1079,6 +1083,12 @@
       options: state.options
     };
     state.timeline = ENGINE.rollLiveTimeline(matchup);
+    arenaReplayVersions.set(state.timeline, {
+      appVersion: APP_VERSION,
+      rulesVersion: `${RULES.RULES_VERSION.edition} · ${RULES.RULES_VERSION.dataslate}`,
+      dataVersion: (LIVE_ERRATA && LIVE_ERRATA.WAHAPEDIA_TIMESTAMP) || (DATA && DATA.ROSTER_LAST_UPDATED) || '',
+      customRules: ENGINE.countActiveRuleOverrides() > 0
+    });
     state.lastRoll = state.simResults
       ? arenaRollBreakdown({ ...matchup, mode: getVolleyMode(state.mode) })
       : null;
@@ -1252,6 +1262,97 @@
   }
 
   const targetOddsAmounts = { damage: '8', slain: '3', remaining: '1' };
+  let quickCompareJob = null;
+
+  function renderQuickComparison() {
+    const panel = document.getElementById('quickCompare');
+    const pin = state.compareSnapshot;
+    if (!panel.open || !pin) {
+      if (quickCompareJob && !quickCompareJob.result) {
+        quickCompareJob.worker?.terminate();
+        quickCompareJob = null;
+      }
+      if (!panel.open) return;
+    }
+    document.getElementById('btnQuickComparePin').textContent = pin ? 'Replace pin' : 'Pin Unit A';
+    document.getElementById('btnQuickCompareClear').hidden = !pin;
+    document.getElementById('quickCompareHelp').hidden = Boolean(pin);
+    const output = document.getElementById('quickCompareResult');
+    if (!pin) {
+      output.textContent = '';
+      return;
+    }
+    const request = {
+      volley: {
+        attacker: pin.unit, defender: state.defender, mode: getVolleyMode(state.mode), trials: 16000,
+        options: { ...state.options, attacker: pin.options.attacker }
+      },
+      ruleOverrides: ENGINE.getActiveCoreRuleOverrides()
+    };
+    const key = JSON.stringify(request);
+    if (quickCompareJob?.key !== key) {
+      quickCompareJob?.worker?.terminate();
+      const job = { key, worker: null, result: null };
+      quickCompareJob = job;
+      const finish = (result) => {
+        if (job !== quickCompareJob) return;
+        job.result = result;
+        renderQuickComparison();
+      };
+      const simulate = () => setTimeout(() => {
+        if (job === quickCompareJob) finish(ENGINE.simulateCombat(request.volley));
+      }, 0);
+      if (simulationWorkerUnavailable) simulate();
+      else {
+        try {
+          const worker = new Worker(simulationWorkerUrl);
+          job.worker = worker;
+          worker.onmessage = ({ data }) => {
+            worker.terminate();
+            job.worker = null;
+            finish(data.volley);
+          };
+          worker.onerror = (event) => {
+            event.preventDefault();
+            worker.terminate();
+            job.worker = null;
+            simulate();
+          };
+          worker.postMessage(request);
+        } catch {
+          job.worker?.terminate();
+          simulate();
+        }
+      }
+    }
+    const baseline = quickCompareJob.result;
+    const current = state.simResults;
+    if (!baseline || !current) {
+      output.textContent = 'Comparing against Unit B…';
+      return;
+    }
+    const goal = document.getElementById('targetOddsMetric').value;
+    const amount = document.getElementById('targetOddsAmount').value;
+    const goalLabel = {
+      damage: `At least ${amount} damage`,
+      slain: `At least ${amount} models slain`,
+      remaining: `At most ${amount} wounds left`
+    }[goal];
+    const p1 = ENGINE.calculateTargetOdds(baseline, goal, amount);
+    const p2 = ENGINE.calculateTargetOdds(current, goal, amount);
+    const row = (label, a, b) => `<tr><th scope="row">${esc(label)}</th><td>${a}</td><td>${b}</td></tr>`;
+    output.innerHTML = `
+      <table aria-label="Builds against current Unit B">
+        <thead><tr><th scope="col">Against Unit B</th><th scope="col">Pinned</th><th scope="col">Current</th></tr></thead>
+        <tbody>
+          ${p1 !== null && p2 !== null ? row(goalLabel, pct(p1), pct(p2)) : ''}
+          ${row('Wipe', pct(baseline.summary.wipeProb), pct(current.summary.wipeProb))}
+          ${row('Survives', pct(1 - baseline.summary.wipeProb), pct(1 - current.summary.wipeProb))}
+        </tbody>
+      </table>
+      <p class="target-compare-label">Pinned · ${esc(pin.unit.name)} · ${esc(pin.weaponsBrief)}</p>`;
+  }
+
   function renderTargetOdds() {
     const goal = document.getElementById('targetOddsMetric').value;
     const amount = document.getElementById('targetOddsAmount').value;
@@ -1259,6 +1360,7 @@
     const context = document.getElementById('targetOddsContext');
     const phase = { shooting: 'one shooting volley', fighting: 'one Fight phase', both: 'one shooting and fighting sequence' }[getVolleyMode(state.mode)];
     context.textContent = `${state.attacker.name} → ${state.defender.name} · ${phase}`;
+    renderQuickComparison();
     if (!state.simResults) {
       result.textContent = 'Calculating odds…';
       return;
@@ -2013,6 +2115,7 @@
       if (pinBtn) {
         pinBtn.addEventListener('click', () => {
           state.compareSnapshot = liveBuild;
+          renderQuickComparison();
           renderBuildComparePanel();
           showToast(`📌 Pinned "${liveBuild.summary}" as Build 1 — now tweak Unit A above to compare!`);
         });
@@ -2103,9 +2206,9 @@
     `;
 
     const repin = root.querySelector('#btnCmpRepin');
-    if (repin) repin.addEventListener('click', () => { state.compareSnapshot = makeBuildSnapshotFromUnitA(); renderBuildComparePanel(); showToast('📌 Updated Build 1 snapshot!'); });
+    if (repin) repin.addEventListener('click', () => { state.compareSnapshot = makeBuildSnapshotFromUnitA(); renderBuildComparePanel(); renderQuickComparison(); showToast('📌 Updated Build 1 snapshot!'); });
     const clr = root.querySelector('#btnCmpClear');
-    if (clr) clr.addEventListener('click', () => { state.compareSnapshot = null; renderBuildComparePanel(); });
+    if (clr) clr.addEventListener('click', () => { state.compareSnapshot = null; renderBuildComparePanel(); renderQuickComparison(); });
   }
 
   function renderAttritionPanel() {
@@ -10299,6 +10402,115 @@
     }
   }
 
+  function updateArenaReplayBanner(timeline) {
+    const recorded = importedArenaTimelines.has(timeline);
+    const banner = document.getElementById('arenaReplayBanner');
+    const wasRecorded = !banner.hidden;
+    banner.hidden = !recorded;
+    const stamp = recorded ? arenaReplayVersions.get(timeline) : null;
+    document.getElementById('arenaReplayVersion').textContent = stamp
+      ? [stamp.rulesVersion, stamp.dataVersion && `Data ${stamp.dataVersion}`, `App ${stamp.appVersion}`, stamp.customRules && 'Core rules overrides'].filter(Boolean).join(' · ')
+      : '';
+    if (wasRecorded && !recorded && location.hash.startsWith('#replay=')) {
+      history.replaceState(history.state, '', location.pathname + location.search);
+    }
+  }
+
+  function showArenaReplay(replay) {
+    const { appVersion, rulesVersion, dataVersion, customRules, timeline } = replay;
+    arenaReplayVersions.set(timeline, { appVersion, rulesVersion, dataVersion, customRules });
+    importedArenaTimelines.add(timeline);
+    switchAppView('arena');
+    state.arena.setMatchup({ ...replay, autoPlay: false });
+    document.getElementById('arenaSection').scrollIntoView({ block: 'start' });
+  }
+
+  async function openIncomingArenaReplay() {
+    const hash = location.hash;
+    try {
+      const replay = await ARENA_REPLAY.decode(hash.slice('#replay='.length));
+      if (location.hash === hash) showArenaReplay(replay);
+    } catch {
+      showToast('Could not open this Arena replay link.');
+    }
+  }
+
+  function bindArenaReplay() {
+    const dialog = document.getElementById('arenaReplayDialog');
+    const note = document.getElementById('arenaReplayShareNote');
+    const link = document.getElementById('arenaReplayLink');
+    const copy = document.getElementById('btnCopyArenaReplay');
+    const download = document.getElementById('btnDownloadArenaReplay');
+    let prepared = null;
+
+    document.getElementById('btnShareArenaReplay').addEventListener('click', async () => {
+      const { mode, unitA, unitB, options, timeline } = state.arena;
+      if (!timeline?.events.length) {
+        showToast('Roll a battle before sharing a replay.');
+        return;
+      }
+      try {
+        const replay = ARENA_REPLAY.capture({ ...arenaReplayVersions.get(timeline), mode, unitA, unitB, options, timeline });
+        const json = ARENA_REPLAY.serialize(replay);
+        prepared = json;
+        download.disabled = false;
+        link.hidden = copy.hidden = true;
+        link.value = '';
+        note.textContent = 'Preparing the replay link…';
+        dialog.showModal();
+        const token = await ARENA_REPLAY.encode(replay).catch(() => null);
+        if (!dialog.open || prepared !== json) return;
+        if (token) {
+          link.value = `${getShareBaseUrl()}#replay=${token}`;
+          link.hidden = copy.hidden = false;
+          note.textContent = 'The link opens this battle with its recorded dice and casualties.';
+        } else {
+          note.textContent = 'Send the replay file. It can be loaded with Open replay in the Battlefield controls.';
+        }
+      } catch (err) {
+        showToast(err.message || 'Could not export this Arena battle.');
+      }
+    });
+    dialog.addEventListener('close', () => { prepared = null; });
+    copy.addEventListener('click', async () => {
+      link.select();
+      try {
+        await navigator.clipboard.writeText(link.value);
+        note.textContent = 'Replay link copied.';
+      } catch {
+        note.textContent = 'Replay link selected. Use your browser’s Copy command.';
+      }
+    });
+    download.addEventListener('click', () => {
+      if (!prepared) return;
+      const file = new Blob([prepared], { type: 'application/json' });
+      const url = URL.createObjectURL(file);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'warhammer-40k-arena-replay.json';
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    const input = document.getElementById('inpArenaReplayFile');
+    document.getElementById('btnOpenArenaReplay').addEventListener('click', () => input.click());
+    input.addEventListener('change', async () => {
+      const file = input.files[0];
+      input.value = '';
+      if (!file) return;
+      try {
+        showArenaReplay(await ARENA_REPLAY.readFile(file));
+      } catch {
+        showToast('Could not open this Arena replay file.');
+      }
+    });
+    document.getElementById('btnLeaveArenaReplay').addEventListener('click', () => {
+      state.arena.setMatchup({
+        unitA: state.attacker, unitB: state.defender, options: state.options, mode: state.mode,
+        timeline: state.timeline, duelSim: state.duelSim, autoPlay: false, recordHistory: false
+      });
+    });
+  }
+
   const FULL_BACKUP_KEYS = [
     'w40k_11th_battle_forge_armies_v1',
     'w40k_11th_team_pairing_v1',
@@ -10348,7 +10560,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.3.1',
+      appVersion: '7.4.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -11941,7 +12153,7 @@
       if (state.arena.playing) {
         state.arena.stopPlayback();
         btnArenaPlay.textContent = '▶ Play';
-      } else if (state.arena.finished) {
+      } else if (state.arena.finished && !importedArenaTimelines.has(state.arena.timeline)) {
         triggerLiveRoll(true);
         btnArenaPlay.textContent = '⏸ Pause';
       } else {
@@ -11950,6 +12162,7 @@
       }
     };
     btnArenaPlay.addEventListener('click', toggleArenaPlayPause);
+    bindArenaReplay();
     setInterval(() => {
       if (!state.arena || !btnArenaPlay) return;
       const want = state.arena.playing ? '⏸ Pause' : '▶ Play';
@@ -12161,6 +12374,17 @@
       if (advancedAnalysis.open && state.activeDeck === 'chart') renderChart();
     });
     const targetGoal = document.getElementById('targetOddsMetric');
+    document.getElementById('quickCompare').addEventListener('toggle', renderQuickComparison);
+    document.getElementById('btnQuickComparePin').addEventListener('click', () => {
+      state.compareSnapshot = makeBuildSnapshotFromUnitA();
+      renderQuickComparison();
+      if (state.activeDeck === 'compare') renderBuildComparePanel();
+    });
+    document.getElementById('btnQuickCompareClear').addEventListener('click', () => {
+      state.compareSnapshot = null;
+      renderQuickComparison();
+      if (state.activeDeck === 'compare') renderBuildComparePanel();
+    });
     const targetAmount = document.getElementById('targetOddsAmount');
     targetGoal.addEventListener('change', () => {
       targetAmount.value = targetOddsAmounts[targetGoal.value];
@@ -12565,7 +12789,8 @@
     canvas: document.getElementById('arenaCanvas'),
     hudEl: document.getElementById('arenaWoundsHud'),
     fieldEl: document.getElementById('arenaFieldStatus'),
-    consoleEl: document.getElementById('arenaDiceConsole')
+    consoleEl: document.getElementById('arenaDiceConsole'),
+    onTimelineChange: updateArenaReplayBanner
   });
   loadAttacker(state.attackerId, false);
   loadDefender(state.defenderId, false);
@@ -13105,7 +13330,8 @@
     renderAttackerPanel();
     renderDefenderPanel();
   }
-  applyIncomingShareUrl();
+  if (location.hash.startsWith('#replay=')) openIncomingArenaReplay();
+  else applyIncomingShareUrl();
   window.W40K_APP_SHARE = {
     buildArenaShareUrl,
     applyIncomingShareUrl,

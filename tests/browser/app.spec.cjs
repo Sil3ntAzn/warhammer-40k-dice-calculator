@@ -81,6 +81,9 @@ test.describe('phone', () => {
     await expect(odds).toContainText('includes a wipe');
     await quickSetup.getByRole('button', { name: /Watch Battle/ }).click();
     expect(await page.evaluate(() => window.arenaWorkerLog.filter((entry) => entry.startsWith('start:')))).toHaveLength(2);
+    await page.locator('#quickCompare > summary').click();
+    await page.getByRole('button', { name: 'Pin Unit A' }).click();
+    await expect(page.locator('#quickCompareResult table')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   });
 
@@ -131,7 +134,8 @@ test('shows and fires the Hellblaster plasma profile, with misses passing above 
           styles: [...new Set(shots.map((shot) => shot.style))],
           hit: shots.some((shot) => shot.hit),
           aboveTarget: shots.every((shot) => shot.endY < targetTop),
-          shots: shots.length
+          shots: shots.length,
+          firing: [...this.modelMarks.A.values()].filter((mark) => mark.kind === 'firing').length
         };
       }
     };
@@ -144,10 +148,75 @@ test('shows and fires the Hellblaster plasma profile, with misses passing above 
   expect(volley).toMatchObject({
     styles: ['plasma'], hit: false, aboveTarget: true, shots: Math.min(volley.attacks, 12)
   });
+  expect(volley.firing).toBeGreaterThan(0);
   await page.locator('#btnArenaSkip').click();
   await expect(page.locator('[data-field-phase]')).toHaveText('Result');
   await expect(page.locator('[data-field-weapon]')).toHaveText('0 damage dealt');
   await expect(targetWounds).toHaveAttribute('aria-valuenow', maxTargetWounds);
+});
+
+test('compares a pinned Broadside rail rifle against the current missile loadout', async ({ page }) => {
+  await page.goto('/?a=tau-broadside&b=ork-boyz&m=shooting', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
+  await page.locator('#quickCompare > summary').click();
+  await page.getByRole('button', { name: 'Pin Unit A' }).click();
+  const compare = page.locator('#quickCompareResult');
+  await expect(compare).toContainText(/Heavy rail rifle/i);
+  const attacker = page.locator('#attackerPanel');
+  await attacker.locator('[data-arena-wg-toggle]').click();
+  const gear = attacker.locator('[data-arena-wg-select]').filter({ has: page.locator('option', { hasText: /High-yield missile pods/i }) });
+  const choice = gear.locator('option', { hasText: /High-yield missile pods/i });
+  await gear.selectOption(await choice.getAttribute('value'));
+  await expect(attacker.getByRole('checkbox', { name: /Toggle High-yield missile pods/i })).toBeChecked();
+  await page.getByLabel('Goal').selectOption('slain');
+  await page.getByLabel('Amount').fill('2');
+  const goal = compare.getByRole('row', { name: /At least 2 models slain/ });
+  await expect(goal.getByRole('cell')).toHaveCount(2);
+  const [pinned, current] = (await goal.getByRole('cell').allTextContents()).map(parseFloat);
+  expect(current).toBeGreaterThan(pinned);
+  await expect(compare.getByRole('row', { name: 'Survives', exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear pin' }).click();
+  await expect(compare.getByRole('table')).toHaveCount(0);
+});
+
+test('shares the same recorded dice and exact final wounds in a fresh tab', async ({ page, browser, baseURL }) => {
+  await page.goto('/?a=sm-hellblasters&b=ork-boyz&m=shooting', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
+  await page.evaluate(() => { Math.random = () => 0.99; });
+  await page.locator('#btnRollDice').click();
+  await page.locator('#btnArenaSkip').click();
+  const wounds = await page.getByRole('meter', { name: 'Unit B wounds' }).getAttribute('aria-valuenow');
+  const originalDice = await page.locator('#arenaDiceConsole .hm-rows').innerHTML();
+  await page.locator('#arenaPresets > summary').click();
+  await page.getByRole('button', { name: 'Share replay' }).click();
+  const link = page.getByRole('textbox', { name: 'Replay link' });
+  await expect(link).toBeVisible();
+  const target = new URL(baseURL);
+  target.hash = new URL(await link.inputValue()).hash;
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download replay' }).click();
+  const file = await (await downloaded).path();
+
+  const viewer = await browser.newPage();
+  try {
+    await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.4.0');
+    await viewer.locator('#btnArenaSkip').click();
+    await expect(viewer.getByRole('meter', { name: 'Unit B wounds' })).toHaveAttribute('aria-valuenow', wounds);
+    expect(await viewer.locator('#arenaDiceConsole .hm-rows').innerHTML()).toEqual(originalDice);
+    await viewer.locator('#btnArenaPlay').click();
+    await expect(viewer.locator('[data-field-weapon]')).toContainText('Plasma Incinerator');
+    await viewer.getByRole('button', { name: 'Back to matchup' }).click();
+    await expect(viewer.locator('#arenaReplayBanner')).toBeHidden();
+    expect(new URL(viewer.url()).hash).toBe('');
+    await viewer.locator('#inpArenaReplayFile').setInputFiles(file);
+    await expect(viewer.locator('#arenaReplayBanner')).toBeVisible();
+    await viewer.locator('#btnArenaSkip').click();
+    await expect(viewer.getByRole('meter', { name: 'Unit B wounds' })).toHaveAttribute('aria-valuenow', wounds);
+  } finally {
+    await viewer.close();
+  }
 });
 
 test('redraws Wraithguard weapons on a wargear swap and fires from the fitted muzzles', async ({ page }) => {

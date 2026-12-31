@@ -14,12 +14,17 @@
         choices: [[/macro plasma/i, 'plasma'], [/heavy onslaught/i, 'rotary']] },
       { stock: 'rotary', bounds: [0.743, 0.64, 0.21, 0.087], tip: [0.85,0.656],
         choices: [[/^onslaught gatling/i, 'rotary'], [/heavy flamer/i, 'flame']] },
-      { stock: null, bounds: [0.43,0.102,0.197,0.115], choices: [[/icarus rocket pod/i, 'pod']] }
+      { stock: null, bounds: [0.43,0.102,0.197,0.115], choices: [[/icarus rocket pod/i, 'pod']] },
+      { stock: null, bounds: [0.508,0.478,0.14,0.074], choices: [[/fragstorm grenade/i, 'rocket'], [/storm bolter/i, 'bolt']] }
     ],
     'broadside-battlesuit': [
       { stock: 'rail', bounds: [0.46,0.548,0.51,0.16], tip: [0.965,0.565], trim: '#dd965b',
         cut: [[0.465,0.469],[0.958,0.481],[0.982,0.62],[0.848,0.658],[0.46,0.584]],
-        choices: [[/heavy rail rifle/i,'rail'], [/high.yield missile/i,'pod']] }
+        choices: [[/heavy rail rifle/i,'rail'], [/high.yield missile/i,'pod']] },
+      { stock: null, bounds: [0.36,0.30,0.19,0.085], trim: '#dd965b',
+        choices: [[/twin smart missile/i,'pod'], [/twin plasma rifle/i,'plasma']] },
+      { stock: null, bounds: [0.53,0.22,0.21,0.072], trim: '#dd965b',
+        choices: [[/seeker missile/i,'rocket']] }
     ],
     'riptide-battlesuit': [
       { stock: 'plasma', bounds: [0.43,0.65,0.37,0.16], tip: [0.71,0.67], trim: '#d49362',
@@ -44,7 +49,8 @@
     'ork-boyz': [
       { stock: 'bolt', bounds: [0.716,0.499,0.281,0.18], tip: [0.967,0.548], trim: '#ae744f',
         cut: [[0.737,0.321],[0.925,0.377],[0.973,0.474],[0.98,0.597],[0.854,0.61],[0.857,0.713],[0.761,0.723],[0.749,0.56],[0.786,0.526]],
-        choices: [[/big shoota/i,'heavy-bolt'], [/rokkit|kombi.rokkit/i,'rocket'], [/burna|skorcha/i,'flame'], [/shoota/i,'bolt']] }
+        choices: [[/(?:big|kustom) shoota/i,'heavy-bolt'], [/rokkit/i,'rocket'], [/burna|skorcha/i,'flame'], [/shoota/i,'bolt']] },
+      { stock: null, bounds: [0.65,0.66,0.16,0.075], trim: '#ae744f', choices: [[/^slugga/i,'bolt']] }
     ],
     'ork-nob': [
       { stock: 'bolt', bounds: [0.726,0.505,0.268,0.166], tip: [0.966,0.548], trim: '#ae744f',
@@ -70,7 +76,7 @@
     'plague-marine': [
       { stock: 'bolt', bounds: [0.565,0.526,0.391,0.151], tip: [0.836,0.534], trim: '#a28a5a',
         cut: [[0.59,0.428],[0.814,0.456],[0.852,0.491],[0.99,0.596],[0.967,0.639],[0.832,0.622],[0.73,0.627],[0.593,0.587]],
-        choices: [[/boltgun/i,'bolt'], [/blight launcher/i,'rocket'], [/plague spewer|plague belcher/i,'acid'], [/plasma gun/i,'plasma'], [/meltagun/i,'melta']] }
+        choices: [[/bolt pistol/i,'bolt-pistol'], [/plasma pistol/i,'plasma-pistol'], [/boltgun/i,'bolt'], [/blight launcher/i,'rocket'], [/plague spewer|plague belcher/i,'acid'], [/plasma gun/i,'plasma'], [/meltagun/i,'melta']] }
     ],
     'csm-helbrute': [
       { stock: 'twin-melta', bounds: [0.755,0.442,0.23,0.15], tip: [0.96,0.444], trim: '#a98956',
@@ -86,14 +92,18 @@
   };
 
   function getUnprofiledMountedWargear(unit) {
-    const mounts = MOUNTS[unit.modelKey];
+    const mounts = Object.hasOwn(MOUNTS, unit.modelKey) ? MOUNTS[unit.modelKey] : null;
     if (!mounts || !Array.isArray(unit.unprofiledWargear)) return [];
     return unit.unprofiledWargear.filter((item) => item.count > 0 &&
       mounts.some((mount) => mount.choices.some(([pattern]) => pattern.test(item.name))));
   }
 
+  function mountedWidth(mount, style) {
+    return mount.bounds[2] * (style.endsWith('-pistol') ? 0.62 : 1);
+  }
+
   function planWeaponMounts(unit, startModels, aliveModels, allocate) {
-    const mounts = MOUNTS[unit.modelKey];
+    const mounts = Object.hasOwn(MOUNTS, unit.modelKey) ? MOUNTS[unit.modelKey] : null;
     if (!mounts) return null;
     const models = Array.from({ length: aliveModels }, () => []);
     const weapons = (unit.weapons || []).filter((weapon) =>
@@ -124,7 +134,7 @@
         : Number(a.style === mount.stock) - Number(b.style === mount.stock));
       let index = 0;
       for (const { weapon, count, style } of entries) {
-        const x = mount.bounds ? mount.bounds[0] + mount.bounds[2] * 0.955 : 0.95;
+        const x = mount.bounds ? mount.bounds[0] + mountedWidth(mount, style) * 0.955 : 0.95;
         const y = mount.bounds ? mount.bounds[1] : 0.44;
         const muzzle = style === mount.stock && mount.tip ? mount.tip : [x, y];
         for (let i = 0; i < count && index < models.length; i++, index++) {
@@ -135,7 +145,8 @@
     return models;
   }
 
-  function paintGun(ctx, style, trim) {
+  function paintGun(ctx, mountStyle, trim) {
+    const style = mountStyle.replace(/-pistol$/, '');
     const palette = {
       bolt: ['#dbb17b', '#615343'], 'heavy-bolt': ['#e4c99d', '#68584c'],
       plasma: ['#8beaff', '#1581ae'], rail: ['#b1eafc', '#527999'], sniper: ['#e4ebb5', '#8a9760'],
@@ -266,10 +277,10 @@
         ctx.fill();
         ctx.restore();
       }
-      const [x, y, w, h] = mount.bounds;
+      const [x, y, , h] = mount.bounds;
       ctx.save();
       ctx.translate(x*W, y*H);
-      ctx.scale(w*W/100, h*H/42);
+      ctx.scale(mountedWidth(mount, style)*W/100, h*H/42);
       paintGun(ctx, style, mount.trim || '#a48b60');
       ctx.restore();
     }

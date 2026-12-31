@@ -1098,6 +1098,18 @@ def norm_weapon_match_key(name):
     return re.sub(r"[^a-z0-9]+", "", s)
 
 
+def find_unmatched_flagship_weapons(flagship_weapons, source_rows):
+    """Report source profiles that have no named match in the curated sheet."""
+    known = {(w.get("phase"), norm_weapon_match_key(w.get("name"))) for w in flagship_weapons}
+    missing = set()
+    for row in source_rows:
+        name = strip_html(row.get("name") or "").strip()
+        phase = "fighting" if strip_html(row.get("range") or "").lower() == "melee" else "shooting"
+        if name and (phase, norm_weapon_match_key(name)) not in known:
+            missing.add(name)
+    return sorted(missing)
+
+
 def build_flagship_weapon_patches(flagship_weapons, waha_wargear_rows):
     """Match flagship hand-crafted weapons to live Wahapedia Datasheets_wargear.csv rows and emit compact stat/ability patches."""
     if not flagship_weapons or not waha_wargear_rows:
@@ -7090,6 +7102,7 @@ def main():
                 catalog_heights[_mk] = int(_hm)
 
     compiled = []
+    unmatched_flagship_weapons = {}
     seen_ids = set(flagship_ids)
     seen_fn = set(flagship_fn_map.keys())
 
@@ -7171,6 +7184,9 @@ def main():
             wp_patches, wp_notes = build_flagship_weapon_patches(base_fw, wg_by_ds.get(ds_id, []))
             if fid_match not in flagship_sync:
                 fs_obj = {"editionTag": f"11th Ed ({last_updated})"}
+                missing_weapons = find_unmatched_flagship_weapons(base_fw, wg_by_ds.get(ds_id, []))
+                if missing_weapons:
+                    unmatched_flagship_weapons[fid_match] = missing_weapons
                 if live_pts > 0:
                     fs_obj["pts"] = live_pts
                 if live_stats:
@@ -7844,6 +7860,7 @@ def main():
         "totalWargearRules": len(codex_data["WARGEAR_RULES"]),
         "totalFiringDeckUnits": sum(1 for k, v in (codex_data.get("TRANSPORTS") or {}).items() if not k.startswith("_") and (v.get("fd") or 0) > 0),
         "flagshipPointsSynced": len(flagship_sync),
+        "unmatchedFlagshipWeaponProfiles": unmatched_flagship_weapons,
         "gwPointsOverrides": gw_pts_overrides,
         "missionDeck": mission_deck_meta,
         "sourceUrl": WAHA_BASE_URL,
@@ -7862,6 +7879,11 @@ def main():
     for u in compiled:
         by_f[u["faction"]] += 1
     print(f"Compiled {len(compiled)} additional datasheets (+ {len(flagship_ids)} flagship = {len(compiled) + len(flagship_ids)} TOTAL; synced pts+stats on {len(flagship_sync)} flagships) -> {OUT_ROSTER_JS} ({os.path.getsize(OUT_ROSTER_JS)/1024:.1f} KB)")
+    if unmatched_flagship_weapons:
+        total_unmatched = sum(len(weapons) for weapons in unmatched_flagship_weapons.values())
+        print(f"::warning title=Weapon coverage::{total_unmatched} source profiles need a catalog match across "
+              f"{len(unmatched_flagship_weapons)} flagship datasheets. "
+              "See unmatchedFlagshipWeaponProfiles in data/sync-meta.json for names and possible aliases.")
     print(f"Compiled {len(enh_compiled)} official enhancements -> {OUT_ENH_JS} ({os.path.getsize(OUT_ENH_JS)/1024:.1f} KB)")
     print(f"Compiled {len(codex_data['DETACHMENTS'])} detachments, {codex_data['TOTAL_STRATAGEMS']} stratagems, {len(codex_data['LEADERS'])} leaders, {len(codex_data['COST_TIERS'])} cost-tier tables -> {OUT_CODEX_JS} ({os.path.getsize(OUT_CODEX_JS)/1024:.1f} KB)")
     print(f"Compiled live errata & GW downloads ({len(gw_docs)} GW PDFs, {len(errata_sources)} Source.csv entries, diff: {diff_entry['summary']}) -> {OUT_ERRATA_JS} ({os.path.getsize(OUT_ERRATA_JS)/1024:.1f} KB)")
