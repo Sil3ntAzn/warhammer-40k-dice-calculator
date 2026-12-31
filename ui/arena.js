@@ -504,6 +504,14 @@
     _bindConsoleEvents() {
       if (!this.consoleEl || typeof this.consoleEl.addEventListener !== 'function') return;
       this.consoleEl.addEventListener('click', (e) => {
+        const dice = e.target.closest('.hm-step-dice > summary')?.parentElement;
+        if (dice) {
+          this.stopPlayback();
+          const step = Number(dice.dataset.diceStep);
+          if (dice.open) this.expandedDiceSteps.delete(step);
+          else this.expandedDiceSteps.add(step);
+          return;
+        }
         if (e.target.closest('.hm-more-dice > summary')) {
           this.stopPlayback();
           return;
@@ -3144,6 +3152,10 @@
       }
 
       const ev = this.eventIndex >= 0 ? this.timeline.events[this.eventIndex] : null;
+      if (this.diceDetailEvent !== ev) {
+        this.diceDetailEvent = ev;
+        this.expandedDiceSteps = new Set();
+      }
       const showSummaryBar = (this.mode === 'duel' || this.mode === 'melee-duel' || this.mode === 'shoot-duel' || this.mode === 'shoot-wipe') && this.duelSim;
 
       let consoleHtml = '';
@@ -3168,6 +3180,19 @@
             <div class="hm-rows">
               ${visibleSteps.map((st, sIdx) => {
                 const isLatest = sIdx === this.stepIndex && !showDamageFooter;
+                const total = Math.max(st.totalDice || 0, st.dice.length);
+                const outcomes = {};
+                for (const die of st.dice) outcomes[die.outcome] = (outcomes[die.outcome] || 0) + 1;
+                const counts = (ev.phase === 'charge' || st.kind === 'attacks' || st.kind === 'damage')
+                  ? [st.summary || `${total} ${total === 1 ? 'roll' : 'rolls'}`]
+                  : [
+                    outcomes.success && `${outcomes.success} passed`,
+                    outcomes.crit && `${outcomes.crit} critical`,
+                    outcomes.dev && `${outcomes.dev} devastating`,
+                    outcomes.saved && `${outcomes.saved} ${st.kind === 'fnp' ? 'ignored' : 'saved'}`,
+                    outcomes.fail && `${outcomes.fail} ${st.kind === 'save' ? 'unsaved' : 'failed'}`,
+                    total > st.dice.length && `${total - st.dice.length} unlisted`
+                  ].filter(Boolean);
                 const renderDie = (d) => {
                   if (d.torrent) return `<span class="hm-die hm-success">AUTO</span>`;
                   if (d.noSave) return `<span class="hm-die hm-fail">NO SV</span>`;
@@ -3192,11 +3217,14 @@
                 return `
                   <div class="hm-row ${isLatest ? 'hm-row-new' : ''}">
                     <div class="hm-row-label">${esc(st.label)}</div>
-                    <div class="hm-dice-line">
+                    ${st.dice.length ? `<details class="hm-step-dice" data-dice-step="${sIdx}" ${this.expandedDiceSteps.has(sIdx) ? 'open' : ''}>
+                      <summary>${esc(counts.join(' · ') || `${total} dice`)}</summary>
+                      <div class="hm-dice-line">
                       ${st.dice.slice(0, 24).map(renderDie).join('')}
                       ${st.dice.length > 24 ? `<details class="hm-more-dice"><summary>+${st.dice.length - 24} dice</summary><div class="hm-dice-line">${st.dice.slice(24).map(renderDie).join('')}</div></details>` : ''}
                       ${st.totalDice > st.dice.length ? `<span class="hm-more">+${st.totalDice - st.dice.length} more</span>` : ''}
-                    </div>
+                      </div>
+                    </details>` : `<span>${esc(st.summary || 'No dice')}</span>`}
                   </div>
                 `;
               }).join('')}

@@ -2408,7 +2408,7 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
 .arena-replay-dialog input { display: block; width: 100%; min-width: 0; margin-bottom: 10px; font-size: 16px; }
 .arena-replay-dialog .arena-controls { justify-content: flex-start; flex-wrap: wrap; }
 .arena-replay-actions { flex-wrap: wrap; min-width: 0; }
-#arenaSection, #arenaWoundsHud, #targetOddsCard { scroll-margin-top: 98px; }
+#arenaSection, #arenaWoundsHud, #arenaDiceConsole, #targetOddsCard { scroll-margin-top: 98px; }
 @media (max-width: 680px) {
   .arena-replay-dialog .arena-controls {
     display: grid;
@@ -14342,6 +14342,46 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
   border-color: var(--brass);
   box-shadow: inset 0 0 0 1px var(--brass);
 }
+.arena-moment-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 8px; }
+.arena-replay-bookmarks, .target-compare-breakpoints { margin-top: 8px; border-top: 1px solid var(--border); }
+.arena-replay-bookmarks > summary, .target-compare-breakpoints > summary { cursor: pointer; padding-block: 7px; }
+#arenaBookmarkForm fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#arenaBookmarkForm :is(input, textarea) { display: block; width: 100%; font-size: 16px; }
+#arenaBookmarkForm button { justify-self: start; }
+#arenaBookmarkList p { margin: 0; white-space: pre-wrap; }
+#arenaBookmarkList .arena-controls { justify-content: flex-start; flex-wrap: wrap; }
+#arenaBookmarkStatus:empty, #arenaBookmarkList:empty, #quickCompareLeadChanges:empty { display: none; }
+.hm-step-dice { flex: 1 1 auto; min-width: 0; font-size: 0.8rem; }
+.hm-step-dice > summary { cursor: pointer; padding-block: 5px; }
+.hm-step-dice[open] > .hm-dice-line { margin: 4px 0; }
+#quickCompareBreakpointList, #quickCompareLeadChanges ul { list-style: none; margin: 0; padding: 0; }
+#quickCompareBreakpointList > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  padding-block: 5px;
+}
+#quickCompareBreakpointList ul { margin: 0; padding-inline-start: 16px; overflow-wrap: anywhere; }
+#quickCompareLeadChanges ul { display: flex; flex-wrap: wrap; gap: 5px; }
+.target-compare-probability {
+  display: block;
+  position: relative;
+  min-width: 55px;
+  padding: 4px;
+  isolation: isolate;
+  background: var(--surface);
+  border-radius: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.target-compare-probability > span { position: absolute; inset: 0 auto 0 0; z-index: -1; background: var(--primary-soft); }
 .qr-backup-box [hidden] { display: none; }
 #qrBackupFileName { overflow-wrap: anywhere; margin: 8px 0 2px; font-weight: 650; }
 #qrBackupStatus { margin: 6px 0; }
@@ -14363,6 +14403,8 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
   .arena-playback-dock .btn, .arena-library-dialog .btn, #btnQuickCompareRangeReset { min-height: 44px; padding-inline: 5px; }
   .arena-playback-dock .btn { padding-inline: 2px; font-size: 0.7rem; }
   .arena-replay-recap .btn, #btnShareReplayMoment, .target-compare-sweep .btn { min-height: 44px; }
+  .arena-moment-actions .btn, .arena-replay-bookmarks .btn, .hm-step-dice > summary { min-height: 44px; }
+  .hm-step-dice > summary { align-content: center; }
   .qr-backup-box .army-io-actions .btn { min-height: 44px; white-space: normal; text-align: center; }
   .arena-timeline-fields select, .target-compare-range select { font-size: 16px; min-height: 40px; }
   .target-compare td { font-size: 0.73rem; }

@@ -188,17 +188,25 @@
     };
   }
 
+  function readPosition(value, timeline) {
+    const { eventIndex, stepIndex } = object(value);
+    if (!Number.isInteger(eventIndex) || !Number.isInteger(stepIndex) ||
+        !timeline.events[eventIndex] || stepIndex < 0 || stepIndex > timeline.events[eventIndex].steps.length) invalid();
+    return { eventIndex, stepIndex };
+  }
+
   function open(value) {
     const r = object(value);
     if (r.format !== FORMAT || r.schema !== SCHEMA) invalid();
     const timeline = readTimeline(r.timeline);
-    let startAt;
-    if (r.startAt != null) {
-      const { eventIndex, stepIndex } = object(r.startAt);
-      if (!Number.isInteger(eventIndex) || !Number.isInteger(stepIndex) ||
-          !timeline.events[eventIndex] || stepIndex < 0 || stepIndex > timeline.events[eventIndex].steps.length) invalid();
-      startAt = { eventIndex, stepIndex };
-    }
+    const startAt = r.startAt == null ? null : readPosition(r.startAt, timeline);
+    const bookmarks = list(r.bookmarks ?? [], (item) => {
+      const position = readPosition(item, timeline);
+      const name = text(item.name).trim();
+      const note = text(item.note ?? '').trim();
+      if (!name || name.length > 60 || note.length > 240) invalid();
+      return { ...position, name, note };
+    });
     return {
       format: FORMAT, schema: SCHEMA,
       ...fields(r, 'recordedAt', text),
@@ -211,7 +219,8 @@
       unitB: readUnit(r.unitB),
       options: readOptions(r.options),
       timeline,
-      ...(startAt ? { startAt } : {})
+      ...(startAt ? { startAt } : {}),
+      ...(bookmarks.length ? { bookmarks } : {})
     };
   }
 
@@ -318,6 +327,9 @@
     const event = timeline.events[index];
     if (filter === 'casualties') return eventCasualties(timeline, index) > 0;
     if (filter === 'charges') return event.phase === 'charge' && event.chargeSucceeded;
+    if (filter === 'failed-charges') return event.phase === 'charge' && event.chargeSucceeded === false;
+    if (filter === 'hazardous') return event.hazardFails > 0 || event.steps.some((step) => step.kind === 'hazard');
+    if (filter === 'result') return index === timeline.events.length - 1;
     if (filter === 'criticals') {
       return event.devWounds > 0 || event.steps.some((step) =>
         /^(?:hit|wound)(?:-|$)/.test(step.kind) && step.dice.some((die) => die.outcome === 'crit' || die.outcome === 'dev'));
@@ -325,5 +337,5 @@
     return true;
   }
 
-  return { capture, serialize, encode, decode, readFile, eventCasualties, matchesHighlight, battleRecap };
+  return { capture, parse, serialize, encode, decode, readFile, eventCasualties, matchesHighlight, battleRecap };
 }));
