@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { readFile } = require('node:fs/promises');
 
 const rosterBundle = {
   format: 'w40k-11th-armies-bundle',
@@ -244,7 +245,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.8.1');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.9.0');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
@@ -873,6 +874,186 @@ test('saves the first bookmarked position, edits the right duplicate, and resume
     await expect(page.locator('#arenaTimelineCurrent')).toContainText('Resolved');
   } finally {
     await page.close();
+  }
+});
+
+test('uses dice-only view, inspects event results, and shares a replay segment on a phone', async ({ browser, baseURL }) => {
+  const touch = { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true };
+  const page = await browser.newPage(touch);
+  const viewer = await browser.newPage(touch);
+  try {
+    await page.goto(`${baseURL}/?a=sm-hellblasters&b=ik-knight-paladin&m=both`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
+    await page.evaluate(() => {
+      let seed = 20261231;
+      Math.random = () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      const arena = window.W40K_ARENA.BattlefieldArena.prototype;
+      const setMatchup = arena.setMatchup;
+      arena.setMatchup = function (matchup) {
+        window.rolledTimeline = matchup.timeline;
+        return setMatchup.call(this, matchup);
+      };
+    });
+    await page.locator('#btnDiceOnly').tap();
+    await expect(page.locator('#btnDiceOnly')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#arenaCanvas')).toBeHidden();
+    await expect(page.getByRole('meter', { name: 'Unit B wounds' })).toBeVisible();
+    await page.locator('#btnRollDice').tap();
+    await page.locator('#btnArenaSkip').tap();
+    const { before, after } = await page.evaluate(() => ({
+      before: window.rolledTimeline.events[0].snapshotB,
+      after: window.rolledTimeline.events[1].snapshotB
+    }));
+    await page.locator('#arenaTimeline > summary').tap();
+    await page.locator('#arenaEventResults > summary').tap();
+    const inspect = page.getByRole('button', { name: 'Inspect dice for event 2', exact: true });
+    await expect(inspect.locator('..')).toContainText(
+      `B · ${before.hp} → ${after.hp} wounds · ${before.models} → ${after.models} models`
+    );
+    await inspect.tap();
+    await expect(page.locator('#arenaTimelineCurrent')).toContainText('Event 2');
+    await expect(page.locator('#arenaDiceConsole .hm-row-new')).toBeVisible();
+
+    await page.locator('#arenaReplayClip > summary').tap();
+    await page.getByLabel('First event').selectOption('1');
+    await page.getByLabel('Last event').selectOption('0');
+    const prepare = page.getByRole('button', { name: 'Prepare segment' });
+    await prepare.tap();
+    await expect(page.locator('#arenaReplayClipStatus')).toContainText('at or after the first event');
+    await page.getByLabel('Last event').selectOption('1');
+    await prepare.tap();
+    await expect(page.locator('#arenaReplayShareNote')).toContainText('events 2–2');
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download replay' }).tap()
+    ]);
+    const file = await download.path();
+    const payload = JSON.parse(await readFile(file, 'utf8'));
+    expect(payload.timeline.events).toHaveLength(1);
+    expect(payload.timeline.clipStart).toBe(2);
+    expect(payload.timeline.initialB.hp).toBe(before.hp);
+    expect(payload.timeline.remHpB).toBe(after.hp);
+    expect(payload.bookmarks ?? []).toEqual([]);
+
+    const link = page.getByRole('textbox', { name: 'Replay link' });
+    if (await link.isVisible()) {
+      const target = new URL(`${baseURL}/`);
+      target.hash = new URL(await link.inputValue()).hash;
+      await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
+      await expect(viewer.locator('#arenaReplayVersion')).toContainText('Segment · Events 2–2');
+    } else {
+      await viewer.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' });
+    }
+    await viewer.locator('#inpArenaReplayFile').setInputFiles(file);
+    await expect(viewer.locator('#arenaReplayVersion')).toContainText('Segment · Events 2–2');
+    const meter = viewer.getByRole('meter', { name: 'Unit B wounds' });
+    await expect(meter).toHaveAttribute('aria-valuenow', String(before.hp));
+    await viewer.locator('#btnArenaSkip').tap();
+    await expect(meter).toHaveAttribute('aria-valuenow', String(after.hp));
+    await expect(viewer.locator('[data-field-weapon]')).toHaveText('End of segment');
+    expect(await viewer.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#btnDiceOnly')).toHaveAttribute('aria-pressed', 'true');
+  } finally {
+    await page.close();
+    await viewer.close();
+  }
+});
+
+test('previews what-if conditions, marks threshold ranges, and exchanges one comparison', async ({ browser, baseURL }) => {
+  const touch = { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true };
+  const page = await browser.newPage(touch);
+  const restored = await browser.newPage(touch);
+  try {
+    await page.goto(`${baseURL}/?a=sm-eradicator-squad&b=ik-knight-paladin&m=both&dist=9`, { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => {
+      const post = Worker.prototype.postMessage;
+      window.whatIfRequests = [];
+      Worker.prototype.postMessage = function (data, ...args) {
+        const options = data?.comparisonVolley?.options;
+        if (options) window.whatIfRequests.push([
+          options.defender.inCover, options.charge.reroll, options.charge.enabled, options.defender.woundedFirstModelHp
+        ]);
+        return post.call(this, data, ...args);
+      };
+    });
+    const liveOdds = page.locator('#targetOddsResult');
+    await expect(liveOdds).toContainText('simulated trials');
+    await page.locator('#quickCompare > summary').tap();
+    await page.getByRole('button', { name: 'Pin Unit A' }).tap();
+    await page.locator('#mobileArenaAttacker').selectOption('sm-hellblasters');
+    await page.getByLabel('Amount', { exact: true }).fill('2');
+    await expect(liveOdds).toContainText('simulated trials');
+    const liveText = await liveOdds.innerText();
+    await page.locator('#quickCompareWhatIf > summary').tap();
+    await page.locator('#quickCompareCover').selectOption('on');
+    await page.locator('#quickCompareReroll').selectOption('on');
+    await page.locator('#quickCompareWounds').fill('5');
+    await expect(page.locator('#quickCompareWhatIfStatus')).toContainText('Select a range with a charge roll');
+    await page.getByLabel('Range preview').selectOption('9');
+    await page.waitForFunction(() => window.whatIfRequests.some(
+      ([cover, reroll, charge, wounds]) => cover && reroll && charge && wounds === 5
+    ));
+    await expect(page.locator('#quickCompareWhatIfStatus')).toContainText('Charge reroll on');
+    await expect(liveOdds).toHaveText(liveText, { useInnerText: true });
+
+    await page.locator('#quickCompareSweep > summary').tap();
+    await expect(page.locator('#quickCompareSweepStatus')).toContainText('trials per build');
+    const threshold = page.locator('#quickCompareThreshold');
+    await threshold.fill('0');
+    const sweep = page.locator('#quickCompareSweepResult');
+    const rows = await sweep.locator('tbody tr').count();
+    expect(rows).toBeGreaterThan(1);
+    await expect(sweep.locator('.range-threshold-met')).toHaveCount(rows * 2);
+    await threshold.fill('75');
+    await expect(page.locator('#quickCompareThresholdSummary')).toContainText('75% threshold');
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('#btnDownloadComparison').tap()
+    ]);
+    const file = await download.path();
+    const payload = JSON.parse(await readFile(file, 'utf8'));
+    expect(payload).toMatchObject({
+      format: 'w40k-arena-comparison', schema: 1,
+      setup: { whatIf: { cover: 'on', reroll: 'on', wounds: 5 }, range: 9, threshold: 75 }
+    });
+    const [card] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('#btnDownloadComparisonCard').tap()
+    ]);
+    const png = await readFile(await card.path());
+    expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([880, 540]);
+
+    await restored.goto(`${baseURL}/?a=we-angron&b=tau-broadside&m=shooting`, { waitUntil: 'domcontentloaded' });
+    await restored.locator('#quickCompare > summary').tap();
+    const comparisonFile = restored.locator('#inpComparisonFile');
+    await comparisonFile.setInputFiles({
+      name: 'malformed.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...payload, schema: 2 }))
+    });
+    await expect(restored.locator('#comparisonFileStatus')).toContainText('Choose a valid');
+    await comparisonFile.setInputFiles(file);
+    await expect(restored.locator('#comparisonFileStatus')).toContainText('added to Saved comparisons');
+    await expect(restored.locator('#quickCompareSetupName')).toHaveText(payload.name);
+    await expect(restored.locator('#mobileArenaDefender')).toHaveValue('tau-broadside');
+    await expect(restored.locator('#quickCompareThreshold')).toHaveValue('75');
+    await restored.locator('#quickCompareWhatIf > summary').tap();
+    await expect(restored.locator('#quickCompareCover')).toHaveValue('on');
+    await expect(restored.locator('#quickCompareReroll')).toHaveValue('on');
+    await expect(restored.locator('#quickCompareWounds')).toHaveValue('5');
+    await restored.locator('#quickCompareCover').selectOption('off');
+    await restored.locator('#btnResetComparisonWhatIf').tap();
+    await expect(restored.locator('#quickCompareCover')).toHaveValue('on');
+    const backup = await restored.evaluate(() => window.W40K_APP_SHARE.exportFullProfileBackup());
+    expect(backup.summary.comparisons).toBe(1);
+    expect(await restored.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    await page.close();
+    await restored.close();
   }
 });
 
