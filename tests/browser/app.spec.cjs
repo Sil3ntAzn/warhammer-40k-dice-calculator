@@ -96,6 +96,35 @@ test.describe('phone', () => {
   });
 });
 
+test('uses the Arena volley for roll history and keeps goal amounts when switching metrics', async ({ page }) => {
+  await page.goto('/?v=arena&m=shooting&deck=chart', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
+  await page.evaluate(() => {
+    const engine = window.W40K_ENGINE;
+    const originalTimeline = engine.rollLiveTimeline;
+    const originalRoll = engine.rollLiveCombat;
+    engine.rollLiveTimeline = (...args) => {
+      const timeline = originalTimeline(...args);
+      window.observedArenaDamage = timeline.maxHpB - timeline.remHpB;
+      window.observedArenaSlain = timeline.startModelsB - timeline.remModelsB;
+      return timeline;
+    };
+    engine.rollLiveCombat = (...args) => ({ ...originalRoll(...args), totalDmg: 999 });
+  });
+  await page.locator('#btnRollDice').click();
+  const actual = await page.evaluate(() => `${window.observedArenaSlain} Slain · ${window.observedArenaDamage} Wounds`);
+  await expect(page.locator('#liveDiceTray .luck-banner')).toContainText(actual);
+
+  const amount = page.getByLabel('Amount');
+  await amount.fill('11');
+  await page.getByLabel('Goal').selectOption('slain');
+  await amount.fill('4');
+  await page.getByLabel('Goal').selectOption('damage');
+  await expect(amount).toHaveValue('11');
+  await page.getByLabel('Goal').selectOption('slain');
+  await expect(amount).toHaveValue('4');
+});
+
 test('uses keyboard tabs, imports rosters, and restores a complete Game Day backup', async ({ page, browser, baseURL }) => {
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.locator('#navBtnArena').focus();
@@ -115,7 +144,17 @@ test('uses keyboard tabs, imports rosters, and restores a complete Game Day back
   await setup.getByLabel('Twist').selectOption('mirrored-world');
   await setup.getByLabel('Shared Primary Mission').selectOption('meatgrinder');
   await expect(setup.locator('output')).toContainText('Shared Primary: Meatgrinder');
+  await page.locator('[data-sb-subview="score"]').click();
+  await page.locator('[data-sb-subview="setup"]').click();
+  await expect(setup.getByLabel('Player 1 army')).toHaveValue(/.+/);
+  await expect(setup.locator('output')).toContainText('Shared Primary: Meatgrinder');
   await setup.getByRole('button', { name: 'Start New Match' }).click();
+  await expect(page.locator('#selSbDeployment')).toHaveValue('dawn-of-war');
+  const gameKey = 'w40k_11th_scoreboard_v2';
+  await page.locator('#selSbDeployment').selectOption('hammer-and-anvil');
+  const restaged = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)).gameDay.mapTokens, gameKey);
+  expect(restaged.find((token) => token.side === 'B').x).toBeGreaterThan(42);
+  await page.locator('#btnSbUndo').click();
   await expect(page.locator('#selSbDeployment')).toHaveValue('dawn-of-war');
 
   await page.locator('[data-sb-subview="units"]').click();
@@ -126,14 +165,22 @@ test('uses keyboard tabs, imports rosters, and restores a complete Game Day back
   await expect(page.locator('#selMapDeployment')).toHaveValue('dawn-of-war');
   await page.locator('#inpMapNewToken').fill('Staging Marker');
   await page.locator('[data-map-add-side="B"]').click();
-  const gameKey = 'w40k_11th_scoreboard_v2';
   const tokens = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)).gameDay.mapState.tokens, gameKey);
   expect(tokens.map((token) => token.side)).toEqual(['A', 'B', 'B']);
   expect(tokens[2].label).toBe('Staging Marker');
+  await page.locator('#selMapDeployment').selectOption('hammer-and-anvil');
+  await expect(page.locator('#selMapDeployment')).toHaveValue('hammer-and-anvil');
+  expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)).gameDay.mapState.tokens, gameKey)).toEqual(tokens);
+  await page.locator('#selMapDeployment').selectOption('dawn-of-war');
 
   await page.locator('[data-sb-subview="notes"]').click();
   await page.locator('#sbMatchNotesForm').getByLabel('Round 2').fill('Held the middle objective.');
+  await page.locator('[data-sb-subview="score"]').click();
+  await page.locator('[data-sb-subview="notes"]').click();
+  await expect(page.locator('#sbMatchNotesForm').getByLabel('Round 2')).toHaveValue('Held the middle objective.');
+  await expect(page.locator('#sbMatchNotesStatus')).toContainText('Unsaved changes');
   await page.getByRole('button', { name: 'Save Notes' }).click();
+  await expect(page.locator('#sbMatchNotesStatus')).toContainText('1/5 rounds saved');
   await page.locator('[data-sb-subview="score"]').click();
   await page.locator('#btnSbSaveMatch').click();
   await page.locator('[data-sb-subview="history"]').click();

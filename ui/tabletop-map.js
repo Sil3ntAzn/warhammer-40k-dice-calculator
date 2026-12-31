@@ -1014,19 +1014,28 @@
     return inside;
   }
 
-  function buildGameDayMapTokens(armies, deploymentId) {
+  function stageGameDayMapTokens(tokens, deploymentId) {
     const deployment = DEPLOYMENTS.find((item) => item.id === deploymentId) || DEPLOYMENTS[0];
-    return armies.flatMap((units, seat) => {
-      const side = seat === 0 ? 'A' : 'B';
-      const polygon = deployment.zones.find((zone) => zone.side === side).poly;
+    const slotsBySide = Object.fromEntries(deployment.zones.map(({ side, poly }) => {
       const slots = [];
       for (let y = 3; y <= BOARD_H - 3; y += 4) {
         for (let x = 3; x <= BOARD_W - 3; x += 4) {
-          if (pointInZone(x, y, polygon)) slots.push({ x, y });
+          if (pointInZone(x, y, poly)) slots.push({ x, y });
         }
       }
+      return [side, slots];
+    }));
+    const placed = { A: 0, B: 0 };
+    return tokens.map((token) => {
+      const slots = slotsBySide[token.side];
+      return { ...token, ...slots[placed[token.side]++ % slots.length] };
+    });
+  }
+
+  function buildGameDayMapTokens(armies, deploymentId) {
+    const tokens = armies.flatMap((units, seat) => {
+      const side = seat === 0 ? 'A' : 'B';
       return units.map((unit, index) => ({
-        ...slots[index % slots.length],
         id: `game-day-${side}-${index}`,
         unitId: unit.unitId || null,
         label: String(unit.label || 'Unit').slice(0, 18),
@@ -1043,6 +1052,28 @@
         battleShocked: false
       }));
     });
+    return stageGameDayMapTokens(tokens, deploymentId);
+  }
+
+  function updateGameDayDeployment(gameDay, mapState, deploymentId) {
+    const oldStaging = new Map(gameDay.mapTokens.map((token) => [token.id, token]));
+    const nextStaging = stageGameDayMapTokens(gameDay.mapTokens, deploymentId);
+    if (mapState) {
+      const untouched = mapState.tokens.length === oldStaging.size && mapState.tokens.every((token) => {
+        const original = oldStaging.get(token.id);
+        return token.x === original?.x && token.y === original?.y;
+      });
+      if (untouched) {
+        const newStaging = new Map(nextStaging.map((token) => [token.id, token]));
+        mapState.tokens = mapState.tokens.map((token) => {
+          const { x, y } = newStaging.get(token.id);
+          return { ...token, x, y };
+        });
+      }
+      mapState.deploymentId = deploymentId;
+      mapState.stickyObjectives = {};
+    }
+    gameDay.mapTokens = nextStaging;
   }
 
   class TabletopMapController {
@@ -1055,13 +1086,14 @@
       this.onStateChange = opts.onStateChange || null;
       this.onToast = opts.onToast || (() => {});
       this.persistGameDayMap = opts.persistGameDayMap || null;
+      this.gameDay = opts.gameDay || null;
       this._suppressEmit = false;
       this.state = this._load();
       if (opts.gameDay) {
         const saved = opts.gameDay.mapState;
-        this.state = saved ? { ...saved } : {
+        this.state = saved ? { ...this.state, ...JSON.parse(JSON.stringify(saved)) } : {
           ...this.state,
-          tokens: opts.gameDay.mapTokens,
+          tokens: opts.gameDay.mapTokens.map((token) => ({ ...token })),
           terrainId: 'gw-1',
           stickyObjectives: {},
           customRuins: null,
@@ -1209,8 +1241,12 @@
       this.container.addEventListener('change', (e) => {
         if (e.target.id === 'selMapDeployment') {
           this._stopReplayAnimation();
-          this.state.deploymentId = e.target.value;
-          this.state.stickyObjectives = {};
+          if (this.gameDay) {
+            updateGameDayDeployment(this.gameDay, this.state, e.target.value);
+          } else {
+            this.state.deploymentId = e.target.value;
+            this.state.stickyObjectives = {};
+          }
           this._save();
           if (typeof this.onDeploymentChange === 'function') this.onDeploymentChange(this.state.deploymentId);
           this.render();
@@ -2971,6 +3007,7 @@
     TERRAIN_LAYOUTS,
     createDefaultTokens,
     buildGameDayMapTokens,
+    updateGameDayDeployment,
     computeDistanceInches,
     measureRulerCallout,
     computeThreatZones,

@@ -1063,7 +1063,7 @@
     };
     state.timeline = ENGINE.rollLiveTimeline(matchup);
     state.lastRoll = state.simResults
-      ? ENGINE.rollLiveCombat({ ...matchup, mode: getVolleyMode(state.mode) }, state.simResults)
+      ? arenaRollBreakdown({ ...matchup, mode: getVolleyMode(state.mode) })
       : null;
     if (state.arena) {
       state.arena.setMatchup({
@@ -1078,12 +1078,18 @@
     }
   }
 
+  function arenaRollBreakdown(volley) {
+    return isMultiRoundMode(state.mode)
+      ? ENGINE.rollLiveCombat(volley, state.simResults)
+      : ENGINE.summarizeTimelineVolley(state.timeline, state.simResults);
+  }
+
   function applyArenaSimulation(request, { volley, duel }) {
     if (pendingSimulation !== request) return;
     pendingSimulation = null;
     state.simResults = volley;
     state.duelSim = duel;
-    state.lastRoll = ENGINE.rollLiveCombat(request.volley, volley);
+    state.lastRoll = arenaRollBreakdown(request.volley);
     if (state.arena && state.arena.timeline === state.timeline) {
       state.arena.updateDuelOdds(duel);
     }
@@ -1228,7 +1234,7 @@
     renderLiveDiceTray();
   }
 
-  const targetOddsDefaults = { damage: 8, slain: 3, remaining: 1 };
+  const targetOddsAmounts = { damage: '8', slain: '3', remaining: '1' };
   function renderTargetOdds() {
     const goal = document.getElementById('targetOddsMetric').value;
     const amount = document.getElementById('targetOddsAmount').value;
@@ -8059,6 +8065,7 @@
     // Sync view tabs
     document.querySelectorAll('#squadViewToggle .tab-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.view === state.squadView);
+      if (btn.dataset.view === 'rolled') btn.textContent = isMultiRoundMode(state.mode) ? 'Sample Volley' : 'Last Arena Roll';
     });
 
     // Build model status tokens (either Expected Average OR Last Live Roll)
@@ -8437,7 +8444,7 @@
       if (d.outcome === 'saved' || d.ignored) { cls = 'die-saved'; pipCol = 'var(--info)'; }
       else { cls = 'die-unsaved'; pipCol = 'var(--danger)'; }
     } else if (kind === 'hazard') {
-      if (d.fail) { cls = 'die-unsaved'; pipCol = 'var(--danger)'; }
+      if (d.fail || d.outcome === 'fail') { cls = 'die-unsaved'; pipCol = 'var(--danger)'; }
       else { cls = 'die-success'; pipCol = 'var(--success)'; }
     } else {
       if (d.outcome === 'dev') { cls = 'die-dev'; pipCol = 'var(--dev)'; }
@@ -8554,9 +8561,39 @@
     `;
   }
 
+  function renderTimelineRollEvents(events) {
+    return events.map((event) => {
+      const phaseLabel = { shooting: 'SHOOT', fighting: 'FIGHT', charge: 'CHARGE' }[event.phase] || event.phase;
+      return `<div class="dice-tray-group">
+        <div class="dice-stage-label">
+          <strong>${esc(phaseLabel)} · ${esc(event.weaponName)}</strong>
+          <span>${event.modelsSlain} slain · ${event.damageDealt} W</span>
+        </div>
+        ${event.modifiers?.length ? `<div class="dice-stage-label">${esc(event.modifiers.join(' · '))}</div>` : ''}
+        ${event.steps.map((step) => {
+          const dice = step.dice || [];
+          const shown = step.totalDice > dice.length ? `${dice.length} of ${step.totalDice} shown` : '';
+          const outcome = step.summary || (step.failed != null ? `${step.failed} failed`
+            : (step.ignored != null ? `${step.ignored} ignored` : (step.passed != null ? `${step.passed} passed` : '')));
+          return `<div class="dice-stage-row">
+            <div class="dice-stage-label"><span>${esc(step.label)}</span>
+              <span>${esc([outcome, shown].filter(Boolean).join(' · '))}</span>
+            </div>
+            <div class="rolled-dice-flex">${dice.map((die) => typeof die.displayVal === 'number'
+              ? `<span class="die-chip ${die.outcome === 'dev' ? 'die-dev' : 'die-unsaved'}">${die.displayVal}${step.kind === 'damage' ? ' W' : ''}
+                  ${(die.badges || []).map((tag) => `<span class="die-tag">${esc(tag)}</span>`).join('')}</span>`
+              : renderRolledDieChip(die, step.kind)).join('')}</div>
+          </div>`;
+        }).join('')}
+      </div>`;
+    }).join('');
+  }
+
   function renderLiveDiceTray() {
     const r = state.lastRoll;
     const container = document.getElementById('liveDiceTray');
+    const sample = isMultiRoundMode(state.mode);
+    document.getElementById('liveDiceTrayTitle').textContent = sample ? 'Sample Volley (Unit A)' : 'Latest Arena Roll';
     if (!r) {
       container.innerHTML = `<div class="empty-note">Click <strong>🎲 Roll Live Dice</strong> to simulate physical D6 dice and see your roll luck probability.</div>`;
       return;
@@ -8573,7 +8610,7 @@
           </div>
           <div style="font-size:12px;color:var(--muted);">
             Expected: <strong>${fmt(lk.expectedVal)} ${unitWord}</strong> ·
-            Exact Odds P(= ${lk.rolledVal}): <strong>${pct(lk.exactProb)}</strong> ·
+            Estimated P(= ${lk.rolledVal}): <strong>${pct(lk.exactProb)}</strong> ·
             P(≥ ${lk.rolledVal}): <strong>${pct(lk.probAtLeast)}</strong>
           </div>
         </div>
@@ -8584,6 +8621,14 @@
         </div>
       </div>
     `;
+
+    if (r.events) {
+      container.innerHTML = html + (r.events.length
+        ? renderTimelineRollEvents(r.events)
+        : '<p class="empty-note">No attacks were rolled.</p>');
+      return;
+    }
+    if (sample) html = '<p class="empty-note">This volley is rolled separately from the multi-round Arena battle.</p>' + html;
 
     if (r.shootingLogs.length) {
       html += r.shootingLogs.map((e) => renderWeaponRollLog(e, 'SHOOT', 'shoot')).join('');
@@ -10222,7 +10267,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.1.0',
+      appVersion: '7.1.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -11969,11 +12014,16 @@
     advancedAnalysis.addEventListener('toggle', () => {
       if (advancedAnalysis.open && state.activeDeck === 'chart') renderChart();
     });
-    document.getElementById('targetOddsMetric').addEventListener('change', (event) => {
-      document.getElementById('targetOddsAmount').value = targetOddsDefaults[event.target.value];
+    const targetGoal = document.getElementById('targetOddsMetric');
+    const targetAmount = document.getElementById('targetOddsAmount');
+    targetGoal.addEventListener('change', () => {
+      targetAmount.value = targetOddsAmounts[targetGoal.value];
       renderTargetOdds();
     });
-    document.getElementById('targetOddsAmount').addEventListener('input', renderTargetOdds);
+    targetAmount.addEventListener('input', () => {
+      targetOddsAmounts[targetGoal.value] = targetAmount.value;
+      renderTargetOdds();
+    });
 
     // Shared full-fidelity side swap helper: preserves ALL combat options, unit ability toggles,
     // choices, Core Tactics, Regen, Firing Deck passengers, Leaders, Enhancements & model counts!
