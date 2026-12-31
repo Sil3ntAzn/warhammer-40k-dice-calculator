@@ -7962,7 +7962,8 @@ test('99. v5.9.16 [CONVERSION] >12" Range Gating, Marneus Calgar [EXTRA ATTACKS]
   assert.ok(appSrc99.includes("params.set('ifb', '1')") && appSrc99.includes("params.get('ifb') === '1'"), 'Arena Share URL must round-trip Unit B Indirect Fire (ifb/ifsb)');
   assert.ok(appSrc99.includes('encodeURIComponent(x.weaponId)') && appSrc99.includes('decodeURIComponent(parts.slice(3)'), 'Arena Share URL must round-trip Firing Deck embarked weaponId');
   assert.ok(appSrc99.includes("if (state.activeDeck && state.activeDeck !== 'd6')"), 'Arena Share URL must encode all non-default analytics decks');
-  assert.ok(appSrc99.includes('distP <= 240') && appSrc99.includes('fnpa >= 2 && fnpa <= 6'), 'Arena Share URL must allow up to 240" distance and 2+..6+ FNP');
+  assert.ok(appSrc99.includes('const MAX_ARENA_DISTANCE = 240;') && appSrc99.includes('distP <= MAX_ARENA_DISTANCE') &&
+    appSrc99.includes('fnpa >= 2 && fnpa <= 6'), 'Arena Share URL must allow up to 240" distance and 2+..6+ FNP');
 
   // 4. SW v5916+ parity
   const swSrc99 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
