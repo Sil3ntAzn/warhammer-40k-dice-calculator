@@ -3508,6 +3508,17 @@
   // =========================================================================
   // 7. LIVE PHYSICAL D6 ROLL SIMULATOR + LUCK PERCENTILE VERDICT
   // =========================================================================
+  function calculateTargetOdds(sim, metric, amount) {
+    if (amount === '' || !Number.isSafeInteger(Number(amount)) || Number(amount) < 0) return null;
+    let threshold = Number(amount);
+    if (metric === 'remaining') threshold = sim.maxTotalHp - threshold;
+    const { cdfAtLeast } = sim.distributions[metric === 'slain' ? 'slain' : 'damage'];
+    if (threshold <= 0) return 1;
+    if (threshold >= cdfAtLeast.length) return 0;
+    const probability = cdfAtLeast[threshold];
+    return probability < 1e-12 ? 0 : probability;
+  }
+
   function rollLiveCombat(config, simResults) {
     const { attacker, defender, mode = 'shooting', options = {} } = config;
     const rng = Math.random;
@@ -10398,6 +10409,7 @@
     computeEffectiveWeapon,
     simulateCombat,
     rollLiveCombat,
+    calculateTargetOdds,
     simulateDuel,
     simulateMultiRoundAttrition,
     computeBuffRoiSensitivity,

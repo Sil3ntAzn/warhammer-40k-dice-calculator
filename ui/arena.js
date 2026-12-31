@@ -643,6 +643,13 @@
       }
     }
 
+    updateDuelOdds(duelSim) {
+      this.duelSim = duelSim;
+      const entry = this.history.find((item) => item.timeline === this.timeline);
+      if (entry) entry.duelSim = duelSim;
+      this.renderDiceConsole();
+    }
+
     _startsEngaged() {
       const opt = this.options || {};
       const d = (opt.combatDistance != null && opt.combatDistance !== '') ? Number(opt.combatDistance) : null;

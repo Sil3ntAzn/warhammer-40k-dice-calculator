@@ -1004,6 +1004,47 @@
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  function pointInZone(x, y, polygon) {
+    let inside = false;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const [xi, yi] = polygon[i];
+      const [xj, yj] = polygon[j];
+      if ((yi > y) !== (yj > y) && x < xi + (xj - xi) * (y - yi) / (yj - yi)) inside = !inside;
+    }
+    return inside;
+  }
+
+  function buildGameDayMapTokens(armies, deploymentId) {
+    const deployment = DEPLOYMENTS.find((item) => item.id === deploymentId) || DEPLOYMENTS[0];
+    return armies.flatMap((units, seat) => {
+      const side = seat === 0 ? 'A' : 'B';
+      const polygon = deployment.zones.find((zone) => zone.side === side).poly;
+      const slots = [];
+      for (let y = 3; y <= BOARD_H - 3; y += 4) {
+        for (let x = 3; x <= BOARD_W - 3; x += 4) {
+          if (pointInZone(x, y, polygon)) slots.push({ x, y });
+        }
+      }
+      return units.map((unit, index) => ({
+        ...slots[index % slots.length],
+        id: `game-day-${side}-${index}`,
+        unitId: unit.unitId || null,
+        label: String(unit.label || 'Unit').slice(0, 18),
+        side,
+        moveIn: nonNegNum(unit.moveIn, 6),
+        rangeIn: nonNegNum(unit.rangeIn, 24),
+        radiusIn: unit.isVehicle ? 2 : 1.4,
+        screenIn: unit.hasOmni12 ? 12 : 9,
+        loneOpIn: nonNegNum(unit.loneOpIn, 0),
+        models: Math.max(1, Number(unit.models) || 1),
+        oc: nonNegNum(unit.oc, 2),
+        pts: nonNegNum(unit.pts, 0),
+        inReserves: false,
+        battleShocked: false
+      }));
+    });
+  }
+
   class TabletopMapController {
     constructor(opts) {
       this.container = opts.container;
@@ -1013,11 +1054,23 @@
       this.onSendLosToArena = opts.onSendLosToArena || null;
       this.onStateChange = opts.onStateChange || null;
       this.onToast = opts.onToast || (() => {});
+      this.persistGameDayMap = opts.persistGameDayMap || null;
       this._suppressEmit = false;
       this.state = this._load();
+      if (opts.gameDay) {
+        const saved = opts.gameDay.mapState;
+        this.state = saved ? { ...saved } : {
+          ...this.state,
+          tokens: opts.gameDay.mapTokens,
+          terrainId: 'gw-1',
+          stickyObjectives: {},
+          customRuins: null,
+          roundSnapshots: {}
+        };
+      }
       if (opts.initialDeploymentId && DEPLOYMENTS.some((d) => d.id === opts.initialDeploymentId)) {
         this.state.deploymentId = opts.initialDeploymentId;
-        this._save();
+        if (!opts.gameDay) this._save();
       }
       this.selectedId = this.state.tokens[0] ? this.state.tokens[0].id : null;
       this._draggingId = null;
@@ -1110,7 +1163,11 @@
     }
 
     _save(opts) {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state)); } catch { /* ignore */ }
+      if (this.persistGameDayMap) {
+        this.persistGameDayMap(this.state);
+      } else {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state)); } catch { /* ignore */ }
+      }
       if (!(opts && opts.localOnly) && !this._suppressEmit && typeof this.onStateChange === 'function') {
         try {
           this.onStateChange(JSON.parse(JSON.stringify(this.state)));
@@ -1129,7 +1186,7 @@
         terrainId: TERRAIN_LAYOUTS.some((t) => t.id === remoteState.terrainId) ? remoteState.terrainId : this.state.terrainId,
         stickyObjectives: (remoteState.stickyObjectives && typeof remoteState.stickyObjectives === 'object') ? remoteState.stickyObjectives : {},
         customRuins: Array.isArray(remoteState.customRuins) ? remoteState.customRuins.slice(0, 24) : null,
-        tokens: remoteState.tokens.slice(0, 32)
+        tokens: remoteState.tokens.slice(0, 100)
       };
       this._save({ localOnly: true });
       this._suppressEmit = false;
@@ -2729,7 +2786,7 @@
             </button>
             ${this.ruler ? `<button type="button" id="btnMapClearRuler" class="btn btn-xs">✕ Clear Ruler</button>` : ''}
             ${!this.pathMode && this.pathPoints && this.pathPoints.length ? `<button type="button" id="btnMapPathClear" class="btn btn-xs">✕ Clear Path</button>` : ''}
-            <button type="button" id="btnMapImportArmy" class="btn btn-xs btn-primary">🛡️ Deploy Active Army</button>
+            ${!this.persistGameDayMap ? '<button type="button" id="btnMapImportArmy" class="btn btn-xs btn-primary">🛡️ Deploy Active Army</button>' : ''}
             <button type="button" id="btnMapReset" class="btn btn-xs">↺ Reset</button>
           </div>
           ${this.pathMode ? `
@@ -2913,6 +2970,7 @@
     DEPLOYMENTS,
     TERRAIN_LAYOUTS,
     createDefaultTokens,
+    buildGameDayMapTokens,
     computeDistanceInches,
     measureRulerCallout,
     computeThreatZones,

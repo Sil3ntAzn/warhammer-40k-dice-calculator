@@ -1,0 +1,175 @@
+const { test, expect } = require('@playwright/test');
+
+const rosterBundle = {
+  format: 'w40k-11th-armies-bundle',
+  version: 2,
+  armies: [
+    { name: 'North Watch', faction: 'Space Marines', entries: [{ unitId: 'sm-intercessor-squad', models: 5 }] },
+    { name: 'Red Mob', faction: 'Orks', entries: [{ unitId: 'ork-boyz', models: 10 }] }
+  ]
+};
+
+test.beforeEach(async ({ page }) => {
+  page.on('pageerror', (error) => { throw error; });
+});
+
+test.describe('phone', () => {
+  test.use({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+
+  test('cancels obsolete simulations and reuses odds for a live roll', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.arenaWorkerLog = [];
+      const BrowserWorker = window.Worker;
+      window.Worker = class extends BrowserWorker {
+        constructor(url, options) {
+          super(url, options);
+          this.arenaWorker = String(url).includes('simulation-worker.js');
+          if (this.arenaWorker) this.addEventListener('message', (event) => {
+            if (event.data.volley) window.arenaWorkerLog.push('result:' + event.data.volley.mode);
+          });
+        }
+        postMessage(data) {
+          if (this.arenaWorker) window.arenaWorkerLog.push('start:' + data.volley.mode);
+          super.postMessage(data);
+        }
+        terminate() {
+          if (this.arenaWorker) window.arenaWorkerLog.push('terminate');
+          super.terminate();
+        }
+      };
+    });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const odds = page.locator('#targetOddsResult');
+    await expect(odds).toContainText('simulated trials');
+    const quickSetup = page.getByRole('region', { name: 'Quick matchup' });
+    await expect(quickSetup.getByLabel('Unit A')).toBeVisible();
+    await expect(quickSetup.getByLabel('Unit B')).toBeVisible();
+    const advanced = page.locator('#arenaAdvancedAnalysis');
+    await expect(advanced).toHaveJSProperty('open', false);
+    await advanced.locator('summary').click();
+    await expect(page.locator('#analyticsDeckTabs')).toBeVisible();
+    await advanced.locator('summary').click();
+
+    await page.evaluate(() => {
+      window.arenaWorkerLog.length = 0;
+      const modes = document.getElementById('mobileArenaMode');
+      for (const mode of ['fighting', 'shooting']) {
+        modes.value = mode;
+        modes.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    await expect(odds).toContainText('simulated trials');
+    expect(await page.evaluate(() => window.arenaWorkerLog)).toEqual([
+      'start:fighting', 'terminate', 'start:shooting', 'result:shooting', 'terminate'
+    ]);
+    await expect(page.locator('#targetOddsContext')).toContainText('one shooting volley');
+    await page.getByLabel('Amount').fill('999');
+    await expect(odds).toContainText('0%');
+    await page.getByLabel('Amount').fill('0');
+    await expect(odds).toContainText('100%');
+    await page.getByLabel('Goal').selectOption('remaining');
+    await expect(odds).toContainText('includes a wipe');
+    await quickSetup.getByRole('button', { name: /Watch Battle/ }).click();
+    expect(await page.evaluate(() => window.arenaWorkerLog.filter((entry) => entry.startsWith('start:')))).toHaveLength(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  });
+
+  test('opens a shared Scoreboard link offline and still rolls dice', async ({ page, context }) => {
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await context.setOffline(true);
+    await page.goto('/?v=scoreboard', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#scoreboardWorkspace')).toBeVisible();
+    await page.locator('[data-sb-subview="roller"]').click();
+    await page.locator('[data-fr-field="attacks"]').fill('2');
+    await page.locator('[data-fr-field="damage"]').selectOption('D3');
+    await page.locator('[data-fr-toggle="torrent"]').click();
+    await page.evaluate(() => {
+      const rolls = [0.99, 0.99, 0, 0, 0.4, 0.99];
+      Math.random = () => rolls.shift() ?? 0.99;
+    });
+    await page.locator('#btnFrRollAll').click();
+    await page.locator('[data-fr-rr-step="save"]').first().click();
+    await expect(page.getByText(/1 Unsaved → 2 Damage/)).toBeVisible();
+    await page.goto('/?v=arena&m=shooting', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
+  });
+});
+
+test('uses keyboard tabs, imports rosters, and restores a complete Game Day backup', async ({ page, browser, baseURL }) => {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.locator('#navBtnArena').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#navBtnArmy')).toHaveAttribute('aria-selected', 'true');
+  await page.locator('#btnBfImportExport').click();
+  await page.locator('#txtIoPaste').fill(JSON.stringify(rosterBundle));
+  await page.locator('#btnIoRunImport').click();
+  await expect(page.locator('#ioImportFeedback')).toContainText('Imported 2 armies');
+  await expect(page.locator('#armyIoModal')).toBeHidden();
+  await page.locator('#navBtnScore').click();
+  await page.locator('[data-sb-subview="setup"]').click();
+  const setup = page.locator('#sbGameDayForm');
+  await setup.getByLabel('Player 1 army').selectOption({ label: 'North Watch · Space Marines' });
+  await setup.getByLabel('Player 2 army').selectOption({ label: 'Red Mob · Orks' });
+  await setup.getByLabel('Deployment').selectOption('dawn-of-war');
+  await setup.getByLabel('Twist').selectOption('mirrored-world');
+  await setup.getByLabel('Shared Primary Mission').selectOption('meatgrinder');
+  await expect(setup.locator('output')).toContainText('Shared Primary: Meatgrinder');
+  await setup.getByRole('button', { name: 'Start New Match' }).click();
+  await expect(page.locator('#selSbDeployment')).toHaveValue('dawn-of-war');
+
+  await page.locator('[data-sb-subview="units"]').click();
+  await expect(page.locator('.sb-lu-card')).toHaveCount(2);
+  await expect(page.locator('.sb-lu-card').first()).toContainText('Player 1');
+  await expect(page.locator('.sb-lu-card').last()).toContainText('Player 2');
+  await page.locator('[data-sb-subview="map"]').click();
+  await expect(page.locator('#selMapDeployment')).toHaveValue('dawn-of-war');
+  await page.locator('#inpMapNewToken').fill('Staging Marker');
+  await page.locator('[data-map-add-side="B"]').click();
+  const gameKey = 'w40k_11th_scoreboard_v2';
+  const tokens = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)).gameDay.mapState.tokens, gameKey);
+  expect(tokens.map((token) => token.side)).toEqual(['A', 'B', 'B']);
+  expect(tokens[2].label).toBe('Staging Marker');
+
+  await page.locator('[data-sb-subview="notes"]').click();
+  await page.locator('#sbMatchNotesForm').getByLabel('Round 2').fill('Held the middle objective.');
+  await page.getByRole('button', { name: 'Save Notes' }).click();
+  await page.locator('[data-sb-subview="score"]').click();
+  await page.locator('#btnSbSaveMatch').click();
+  await page.locator('[data-sb-subview="history"]').click();
+  const filter = page.locator('#sbHistoryFilter');
+  await filter.getByLabel('Opponent faction').selectOption('Orks');
+  await filter.getByRole('combobox', { name: 'Mission', exact: true }).selectOption('Meatgrinder');
+  await filter.getByLabel('Search notes and matches').fill('middle objective');
+  await filter.getByRole('button', { name: 'Filter History' }).click();
+  await expect(page.locator('.sb-history-count')).toHaveText('1 of 1 matches');
+  await page.locator('[data-sb-hist-notes]').click();
+  await expect(page.locator('#sbArchiveNotes')).toContainText('Held the middle objective.');
+  await expect(page.locator('#sbArchiveNotes summary').first()).toContainText('North Watch');
+
+  await page.locator('#btnShareApp').click();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#btnDownloadFullBackup').click()
+  ]);
+  const restoredContext = await browser.newContext({ baseURL });
+  try {
+    const restored = await restoredContext.newPage();
+    await restored.goto('/?v=scoreboard', { waitUntil: 'domcontentloaded' });
+    await restored.locator('#btnShareApp').click();
+    await restored.locator('#inpRestoreFullBackup').setInputFiles(await download.path());
+    await expect(restored.locator('#qrBackupStatus')).toContainText(/Restored .*1 match/);
+    await restored.locator('#qrShareModal').getByRole('button', { name: 'Done', exact: true }).click();
+    await restored.reload({ waitUntil: 'domcontentloaded' });
+    await restored.locator('[data-sb-subview="setup"]').click();
+    await expect(restored.locator('.sb-game-day-current')).toContainText('North Watch vs Red Mob');
+    await restored.getByRole('button', { name: 'Resume Match' }).click();
+    await expect(restored.locator('#selSbDeployment')).toHaveValue('dawn-of-war');
+    await restored.locator('[data-sb-subview="notes"]').click();
+    await expect(restored.locator('#sbMatchNotesForm').getByLabel('Round 2')).toHaveValue('Held the middle objective.');
+    const mapAfterRestore = await restored.evaluate((key) => JSON.parse(localStorage.getItem(key)).gameDay.mapState.tokens, gameKey);
+    expect(mapAfterRestore).toEqual(tokens);
+  } finally {
+    await restoredContext.close();
+  }
+});

@@ -1,0 +1,11 @@
+{
+  "name": "warhammer-40k-dice-calculator",
+  "private": true,
+  "scripts": {
+    "test": "node tests/engine.test.mjs",
+    "test:browser": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

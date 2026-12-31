@@ -2251,6 +2251,107 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
 }
 
 .workspace-pane { display: none; }
+.sb-game-day,
+.sb-match-notes,
+.sb-archive-notes {
+  padding: 12px 16px;
+  min-width: 0;
+}
+.sb-game-day-current {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+}
+.sb-game-day form { display: grid; gap: 12px; margin-top: 12px; }
+.sb-game-day form > button,
+.sb-match-notes form > button { justify-self: start; }
+.sb-game-day-fields,
+.sb-history-filter {
+  display: grid;
+  align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 10px;
+}
+.sb-game-day-fields label,
+.sb-history-filter label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.sb-game-day-fields label[hidden] { display: none; }
+.sb-game-day-fields select,
+.sb-game-day-fields textarea,
+.sb-history-filter :is(select, input) { width: 100%; min-width: 0; }
+.sb-game-day output,
+.sb-history-count,
+.sb-match-notes form p { color: var(--muted); font-size: 0.85rem; }
+.sb-match-notes form { display: grid; gap: 10px; }
+.sb-history-filter > button { justify-self: start; }
+.sb-archive-notes {
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.sb-archive-notes h3 { margin-top: 0; font-size: 1rem; }
+.sb-archive-round p { white-space: pre-wrap; margin: 3px 0 10px; }
+.sb-archive-army { padding: 5px 0; }
+.sb-archive-army summary { cursor: pointer; }
+.sb-archive-army small { display: block; color: var(--muted); }
+.mobile-arena-setup,
+.arena-advanced-analysis > summary { display: none; }
+.target-odds-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+}
+.target-odds-context { margin: 3px 0 0; color: var(--muted); font-size: 0.8rem; }
+.target-odds-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px;
+  gap: 8px;
+}
+.target-odds-fields label,
+.mobile-matchup-fields label {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.target-odds-fields input,
+.target-odds-fields select,
+.mobile-matchup-fields select { width: 100%; min-width: 0; }
+#targetOddsResult { display: grid; color: var(--muted); font-size: 0.8rem; }
+#targetOddsResult strong { font-family: var(--font-mono); color: var(--fg); font-size: 1.6rem; }
+#arenaWorkspace[data-sim-pending] :is(#deck-d6, #deck-chart, #deck-squad) { visibility: hidden; }
+#beginnerMatchupBanner[hidden] { display: none; }
+@media (max-width: 680px) {
+  #arenaCommandRow .phase-switcher,
+  #arenaCommandRow #btnRollDice { display: none; }
+  #arenaCommandRow .top-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.75fr) minmax(0, 1fr);
+    gap: 5px;
+  }
+  #arenaCommandRow .top-actions > .btn { width: 100%; min-width: 0; }
+  .mobile-arena-setup { display: block; padding: 12px; margin-bottom: 10px; }
+  .mobile-matchup-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .mobile-matchup-fields > :last-child { grid-column: 1 / -1; }
+  .mobile-matchup-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .mobile-matchup-result { margin: 8px 0 0; font-size: 0.9rem; font-weight: 700; }
+  .target-odds-card { grid-template-columns: minmax(0, 1fr); padding: 12px; gap: 8px; }
+  #targetOddsResult { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .arena-advanced-analysis > summary { display: list-item; cursor: pointer; padding: 12px; font-weight: 700; }
+}
 .workspace-pane.active {
   display: flex;
   flex-direction: column;

@@ -847,6 +847,52 @@
     };
   }
 
+  function applyArmyToMatchPlayer(player, army, disposition) {
+    player.name = army.name || player.name;
+    player.faction = army.faction || player.faction;
+    player.detachment = army.detachment || '';
+    player.detachmentStratagems = army.detachmentStratagems || [];
+    player.unitReminders = army.unitReminders || [];
+    if (typeof army.allBattleReady === 'boolean') player.painted = army.allBattleReady;
+    if (disposition || army.forceDisposition) {
+      player.forceDisposition = normalizeDispositionId(disposition || army.forceDisposition);
+    }
+  }
+
+  function snapshotMatchArmy(army) {
+    return {
+      id: army.id,
+      name: army.name,
+      faction: army.faction,
+      detachment: army.detachment,
+      units: army.configuredUnits.map((unit) => ({
+        entryId: unit.entryId,
+        unitId: unit.unitId,
+        name: unit.name,
+        models: unit.models,
+        pts: unit.pts,
+        attachedToEntryId: unit.attachedToEntryId,
+        wargearChoices: unit.wargearChoices,
+        enhancementId: unit.enhancements?.[0]?.id,
+        weapons: (unit.weapons || []).filter((weapon) => weapon.active !== false && weapon.count !== 0)
+          .map((weapon) => weapon.name)
+      }))
+    };
+  }
+
+  function normalizeMatchNotes(notes) {
+    return Array.from({ length: 5 }, (_, index) =>
+      String(Array.isArray(notes) ? notes[index] ?? '' : '').trim().slice(0, 500)
+    );
+  }
+
+  function getRecordedPrimaryMission(match) {
+    const label = String(match.mission || '');
+    return match.primaryMission || PRIMARY_MISSIONS.find((mission) =>
+      label === mission.name || label.startsWith(`${mission.name} (`)
+    )?.name || label;
+  }
+
   function computePlayerScore(player) {
     const rounds = Array.isArray(player && player.rounds) ? player.rounds : [];
     const rawPrimary = rounds.reduce((s, r) => s + Math.min(ROUND_VP_CAP, Math.max(0, Number(r && r.primary) || 0)), 0);
@@ -2069,6 +2115,8 @@
       this.tournaments = this._loadTournaments();
       this.activeTournamentId = this.tournaments[0] ? this.tournaments[0].id : null;
       this.subView = 'score'; // 'score' | 'map' | 'roller' | 'history'
+      this.historyFilter = { faction: '', mission: '', query: '' };
+      this.openHistoryNotesId = null;
       this.mobileFocus = 'both'; // 'both' | '0' | '1' (1-tap phone player focus switcher)
       this.mapCtrl = null;
       this.rollerCtrl = null;
@@ -2145,8 +2193,13 @@
       }
     }
 
-    _saveHistory() {
-      try { localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(this.history)); } catch { /* ignore */ }
+    _saveHistory(history = this.history) {
+      try {
+        localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history));
+        return true;
+      } catch {
+        return false;
+      }
     }
 
     _loadTournaments() {
@@ -2220,9 +2273,10 @@
       const p2Fd = FORCE_DISPOSITIONS.find((f) => f.id === p2.forceDisposition);
       const tw = TWIST_DECK.find((t) => t.id === g.twistId);
       const rec = {
-        id: `m-${Date.now()}`,
+        id: g.gameDay?.id || `m-${Date.now()}`,
         date: new Date().toISOString().slice(0, 10),
         mission: `${pm1.name}${metaBits ? ` (${metaBits})` : ''}`,
+        primaryMission: pm1.name,
         deployment: dep ? dep.name : '',
         twist: (tw && tw.id !== 'none') ? tw.name : '',
         round: g.round,
@@ -2247,17 +2301,22 @@
         p2Total: s2.total,
         p2Cp: Number(p2.cp) || 0,
         p2ClockSec: Number(p2.elapsedSec != null ? p2.elapsedSec : p2.clockSec) || 0,
-        p2Rounds: (p2.rounds || []).map((r) => (Number(r.primary) || 0) + (Number(r.secondary) || 0))
+        p2Rounds: (p2.rounds || []).map((r) => (Number(r.primary) || 0) + (Number(r.secondary) || 0)),
+        notes: normalizeMatchNotes(g.matchNotes),
+        armySnapshots: g.gameDay?.armies || g.matchArmies || []
       };
-      this.history.unshift(rec);
-      if (this.history.length > 200) this.history.length = 200;
-      this._saveHistory();
+      const history = [rec, ...this.history.filter((entry) => entry.id !== rec.id)].slice(0, 200);
+      if (!this._saveHistory(history)) {
+        this.onToast('Could not save this match. Check available browser storage and try again.');
+        return;
+      }
+      this.history = history;
       this.render();
       this.onToast(`💾 Saved match to Career History: ${p1.faction} ${s1.total} – ${s2.total} ${p2.faction}!`);
     }
 
-    _pushUndo() {
-      this._undoStack.push(JSON.parse(JSON.stringify(this.game)));
+    _pushUndo(game = this.game) {
+      this._undoStack.push(JSON.parse(JSON.stringify(game)));
       if (this._undoStack.length > 15) this._undoStack.shift();
     }
 
@@ -2276,7 +2335,12 @@
         Math.max(0, Math.floor(Number(this.game.players[0] && this.game.players[0].elapsedSec) || 0)),
         Math.max(0, Math.floor(Number(this.game.players[1] && this.game.players[1].elapsedSec) || 0))
       ];
+      const beforeUndo = this.game;
       this.game = this._undoStack.pop();
+      if (this.game.gameDay?.id === beforeUndo.gameDay?.id) {
+        if (beforeUndo.matchNotes !== undefined) this.game.matchNotes = beforeUndo.matchNotes;
+        if (this.game.gameDay) this.game.gameDay.mapState = beforeUndo.gameDay.mapState;
+      }
       if (this.timerRunning && Array.isArray(this.game.players) && this.game.players.length === 2) {
         this.game.players[0].elapsedSec = liveElapsed[0];
         this.game.players[1].elapsedSec = liveElapsed[1];
@@ -2307,8 +2371,10 @@
     }
 
     _save(opts) {
+      let saved = false;
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(this.game));
+        saved = true;
       } catch {
         // ignore storage quota errors
       }
@@ -2316,6 +2382,147 @@
       if (!o.localOnly && !this._suppressSyncBroadcast && this.isLiveSyncActive() && this.liveSync.role !== 'spectator') {
         this._broadcastLiveState();
       }
+      return saved;
+    }
+
+    _startGameDay(form) {
+      if (this.isLiveSyncActive()) {
+        this.onToast('Leave the current Live Sync room before starting a new Game Day match.');
+        return;
+      }
+      const fields = new FormData(form);
+      const armyIds = [fields.get('army0'), fields.get('army1')];
+      const armies = armyIds.map((id) => id ? this.getActiveBattleForgeArmy(id) : null);
+      if (armies.some((army) => !army?.configuredUnits?.length)) {
+        this.onToast('Choose two saved Battle Forge armies with units.');
+        return;
+      }
+      const previous = this.game;
+      const hasProgress = previous.gameDay || previous.round > 1 || (previous.log || []).length
+        || previous.players.some((p) => p.rounds.some((r) => r.primary || r.secondary) || p.elapsedSec)
+        || normalizeMatchNotes(previous.matchNotes).some(Boolean);
+      if (hasProgress && !window.confirm('Start a fresh match and replace the active Scoreboard? Saved Match History stays available.')) return;
+      if (this.timerRunning) this._commitClockElapsed();
+
+      const game = createDefaultGameState();
+      const deploymentId = fields.get('deployment');
+      const twistId = fields.get('twist');
+      const mirroredId = fields.get('mirrored');
+      if (DEPLOYMENTS.some((item) => item.id === deploymentId)) game.deploymentId = deploymentId;
+      if (TWIST_DECK.some((item) => item.id === twistId)) game.twistId = twistId;
+      if (MIRRORED_PRIMARY_IDS.includes(mirroredId)) game.mirroredPrimaryId = mirroredId;
+      armies.forEach((army, seat) => applyArmyToMatchPlayer(game.players[seat], army, fields.get(`disposition${seat}`)));
+      game.primaryMissionId = resolvePrimaryMission(game.players[0].forceDisposition, game.players[1].forceDisposition).id;
+      game.clockBudgetSec = previous.clockBudgetSec;
+      game.liveUnits = armies.flatMap((army, seat) => buildGameDayUnitsFromArmy(army.configuredUnits).map((unit) => ({
+        ...unit,
+        seat,
+        entryId: unit.uid,
+        uid: `${seat}:${unit.uid}`
+      })));
+      game.liveUnitsArmyName = armies.map((army) => army.name).join(' vs ');
+      game.gameDay = {
+        id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        armies: armies.map(snapshotMatchArmy),
+        mapTokens: window.W40K_TABLETOP_MAP.buildGameDayMapTokens(armyIds.map((id) => this.getArmyTokens(id)), game.deploymentId)
+      };
+      this.game = game;
+      if (!this._save({ localOnly: true })) {
+        this.game = previous;
+        this.onToast('Could not save the new match. Check available browser storage and try again.');
+        return;
+      }
+      this._pushUndo(previous);
+      if (this.timerRunning) this._stopClockTicker();
+      this._clockBaseElapsed = [0, 0];
+      this._clockAnchorMs = 0;
+      this.giantClockOpen = false;
+      this._latestRemoteMapState = null;
+      this._latestRemoteDiceRolls = [];
+      this.subView = 'score';
+      this.render();
+      this.onToast('Game Day match started. Both rosters are ready in Map and Live Units.');
+    }
+
+    _previewGameDayMissions(form) {
+      const twist = TWIST_DECK.find((item) => item.id === form.elements.twist.value);
+      form.querySelector('[data-game-day-mirrored]').hidden = !twist?.mirrorsPrimary;
+      const result = form.querySelector('output');
+      if (!form.elements.army0.value || !form.elements.army1.value) {
+        result.textContent = 'Choose both armies to see the Primary Missions.';
+        return;
+      }
+      const dispositions = [0, 1].map((seat) =>
+        form.elements[`disposition${seat}`].value
+        || form.elements[`army${seat}`].selectedOptions[0].dataset.disposition
+        || (seat === 0 ? 'take-and-hold' : 'purge-the-foe')
+      );
+      if (twist?.mirrorsPrimary) {
+        result.textContent = `Shared Primary: ${form.elements.mirrored.selectedOptions[0].textContent}`;
+        return;
+      }
+      const missions = [resolvePrimaryMission(...dispositions), resolvePrimaryMission(dispositions[1], dispositions[0])];
+      if (twist?.swapsPrimary) missions.reverse();
+      result.textContent = `Player 1: ${missions[0].name} · Player 2: ${missions[1].name}`;
+    }
+
+    _renderGameDaySetup(savedArmies) {
+      const game = this.game;
+      const armies = savedArmies.filter((army) => army.unitCount > 0);
+      const armyOptions = armies.map((army) =>
+        `<option value="${esc(army.id)}" data-disposition="${esc(army.forceDisposition)}">${esc(army.name)} · ${esc(army.faction)}</option>`
+      ).join('');
+      return `
+        <section class="sb-game-day" aria-labelledby="sbGameDayTitle">
+          <h2 id="sbGameDayTitle" class="card-title">Game Day Setup</h2>
+          ${game.gameDay ? `
+            <div class="sb-game-day-current">
+              <span><strong>${esc(game.players[0].name)} vs ${esc(game.players[1].name)}</strong> · Round ${game.round}</span>
+              <button type="button" class="btn btn-sm" data-sb-subview="score">Resume Match</button>
+            </div>` : ''}
+          ${!armies.length
+            ? '<p>Save an army with units in Battle Forge to start a match.</p>'
+            : `<form id="sbGameDayForm">
+              <div class="sb-game-day-fields">
+                ${[0, 1].map((seat) => `
+                  <label>Player ${seat + 1} army <select name="army${seat}" required>
+                    <option value="">Choose saved army</option>${armyOptions}
+                  </select></label>
+                  <label>Player ${seat + 1} Force Disposition <select name="disposition${seat}">
+                    <option value="">Use army default</option>
+                    ${FORCE_DISPOSITIONS.map((item) => `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join('')}
+                  </select></label>`).join('')}
+                <label>Deployment <select name="deployment">
+                  ${DEPLOYMENTS.map((item) => `<option value="${esc(item.id)}" ${item.id === game.deploymentId ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}
+                </select></label>
+                <label>Twist <select name="twist">
+                  ${TWIST_DECK.map((item) => `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join('')}
+                </select></label>
+                <label data-game-day-mirrored hidden>Shared Primary Mission <select name="mirrored">
+                  ${MIRRORED_PRIMARY_IDS.map((id) => `<option value="${esc(id)}">${esc(PRIMARY_MISSIONS.find((item) => item.id === id).name)}</option>`).join('')}
+                </select></label>
+              </div>
+              <output aria-live="polite">Choose both armies to see the Primary Missions.</output>
+              <button type="submit" class="btn btn-primary">Start New Match</button>
+            </form>`}
+        </section>`;
+    }
+
+    _renderMatchNotes() {
+      const notes = normalizeMatchNotes(this.game.matchNotes);
+      const count = notes.filter(Boolean).length;
+      return `
+        <section class="sb-match-notes" aria-labelledby="sbMatchNotesTitle">
+          <h2 id="sbMatchNotesTitle" class="card-title" tabindex="-1">Match Notes</h2>
+          <form id="sbMatchNotesForm">
+            <p>${count}/5 rounds saved. Notes stay on this device and are included when you save the match to history.</p>
+            <div class="sb-game-day-fields">
+              ${notes.map((note, index) => `<label>Round ${index + 1}
+                <textarea name="round${index}" rows="2" maxlength="500">${esc(note)}</textarea></label>`).join('')}
+            </div>
+            <button type="submit" class="btn btn-sm btn-primary">Save Notes</button>
+          </form>
+        </section>`;
     }
 
     // ==================== LIVE PHONE-TO-PHONE SYNC & OFFLINE QR SNAPSHOT ====================
@@ -2516,6 +2723,9 @@
         players: nextPlayers,
         liveUnits: preservedLiveUnits,
         liveUnitsArmyName: preservedLiveUnitsArmy,
+        gameDay: this.game.gameDay,
+        matchNotes: this.game.matchNotes,
+        matchArmies: this.game.matchArmies,
         log: Array.isArray(incoming.log) ? incoming.log.slice(0, 50) : (this.game.log || [])
       };
 
@@ -2707,9 +2917,9 @@
         onRemoteMapState: (payload) => {
           if (!payload || !payload.map) return;
           this._latestRemoteMapState = payload.map;
-          if (this.mapCtrl && typeof this.mapCtrl.applyRemoteState === 'function') {
+          if (this.subView === 'map' && this.mapCtrl && typeof this.mapCtrl.applyRemoteState === 'function') {
             this.mapCtrl.applyRemoteState(payload.map);
-          } else {
+          } else if (!this.game.gameDay) {
             try { localStorage.setItem('w40k_11th_tabletop_map_v1', JSON.stringify(payload.map)); } catch { /* ignore */ }
           }
         },
@@ -3804,6 +4014,37 @@
         }
       });
 
+      this.container.addEventListener('submit', (e) => {
+        if (e.target.id === 'sbGameDayForm') {
+          e.preventDefault();
+          this._startGameDay(e.target);
+        } else if (e.target.id === 'sbMatchNotesForm') {
+          e.preventDefault();
+          const fields = new FormData(e.target);
+          const previous = this.game.matchNotes;
+          this.game.matchNotes = normalizeMatchNotes(Array.from({ length: 5 }, (_, i) => fields.get(`round${i}`)));
+          if (!this._save({ localOnly: true })) {
+            this.game.matchNotes = previous;
+            this.onToast('Could not save these notes. Check available browser storage and try again.');
+            return;
+          }
+          this.render();
+          this.container.querySelector('#sbMatchNotesTitle').focus();
+          this.onToast('Match notes saved on this device.');
+        } else if (e.target.id === 'sbHistoryFilter') {
+          e.preventDefault();
+          const fields = new FormData(e.target);
+          this.historyFilter = {
+            faction: String(fields.get('faction') || ''),
+            mission: String(fields.get('mission') || ''),
+            query: String(fields.get('query') || '').trim()
+          };
+          this.openHistoryNotesId = null;
+          this.render();
+          this.container.querySelector('#sbHistoryFilter button[type="submit"]').focus();
+        }
+      });
+
       this.container.addEventListener('click', (e) => {
         const g = this.game;
         hideHoverTip();
@@ -3886,7 +4127,7 @@
         const svBtn = e.target.closest('[data-sb-subview]');
         if (svBtn) {
           this.subView = svBtn.dataset.sbSubview;
-          if (this.subView === 'units' && (!Array.isArray(g.liveUnits) || !g.liveUnits.length)) {
+          if (this.subView === 'units' && !g.gameDay && (!Array.isArray(g.liveUnits) || !g.liveUnits.length)) {
             const activeArmy = this.getActiveBattleForgeArmy();
             if (activeArmy && Array.isArray(activeArmy.configuredUnits) && activeArmy.configuredUnits.length) {
               g.liveUnits = buildGameDayUnitsFromArmy(activeArmy.configuredUnits);
@@ -3898,6 +4139,7 @@
           return;
         }
         if (e.target.closest('#btnSbSyncUnits')) {
+          if (g.gameDay) return;
           const activeArmy = this.getActiveBattleForgeArmy();
           if (!activeArmy || !Array.isArray(activeArmy.configuredUnits) || !activeArmy.configuredUnits.length) {
             this.onToast('Build an army in Battle Forge first to sync your Live Game-Day Units!');
@@ -3912,21 +4154,21 @@
           return;
         }
         if (e.target.closest('#btnSbClearAllShock')) {
-          if (!Array.isArray(g.liveUnits) || !g.liveUnits.some((u) => u && u.battleShocked)) return;
+          const shockedUnits = (g.liveUnits || []).filter((u) => u?.battleShocked && (!g.gameDay || this._canEditSeat(u.seat, true)));
+          if (!shockedUnits.length) return;
           this._pushUndo();
-          let cleared = 0;
-          g.liveUnits.forEach((u) => {
-            if (u && u.battleShocked) { u.battleShocked = false; cleared++; }
-          });
+          for (const unit of shockedUnits) unit.battleShocked = false;
+          const cleared = shockedUnits.length;
           this._save();
           this.render();
           this.onToast(`✨ Cleared Battle-shock on ${cleared} unit${cleared === 1 ? '' : 's'} (Start of Command Phase)!`);
           return;
         }
         if (e.target.closest('#btnSbResetUnits')) {
-          if (!Array.isArray(g.liveUnits) || !g.liveUnits.length) return;
+          const units = (g.liveUnits || []).filter((u) => !g.gameDay || this._canEditSeat(u.seat, true));
+          if (!units.length) return;
           this._pushUndo();
-          g.liveUnits.forEach((u) => {
+          units.forEach((u) => {
             u.curModels = u.startModels;
             u.curWoundedHp = u.maxW;
             u.destroyed = false;
@@ -3948,10 +4190,11 @@
           triggerHaptic(10);
           if (act === 'arena') {
             if (typeof this.onSendLiveUnitToArena === 'function' && u.unitId) {
-              this.onSendLiveUnitToArena(u.unitId, Math.max(1, u.curModels || 1), u.battleShocked, u.uid);
+              this.onSendLiveUnitToArena(u.unitId, Math.max(1, u.curModels || 1), u.battleShocked, u.entryId || u.uid, g.gameDay?.armies[u.seat]);
             }
             return;
           }
+          if (g.gameDay && !this._canEditSeat(u.seat)) return;
           this._pushUndo();
           if (act === 'dmg' && !u.destroyed) {
             u.curWoundedHp = (Number(u.curWoundedHp) || u.maxW) - 1;
@@ -3996,6 +4239,13 @@
           const mid = histPngBtn.dataset.sbHistPng;
           const m = this.history.find((x) => x.id === mid);
           if (m) this._openRecapPngModal(buildRecapPayloadFromHistory(m, { getFactionColor: this.getFactionColor }));
+          return;
+        }
+        const histNotes = e.target.closest('[data-sb-hist-notes]');
+        if (histNotes) {
+          this.openHistoryNotesId = histNotes.dataset.sbHistNotes;
+          this.render();
+          this.container.querySelector('#sbArchiveNotes')?.focus();
           return;
         }
         if (e.target.closest('#btnSbSaveMatch')) {
@@ -4303,6 +4553,7 @@
         }
         const loadBfBtn = e.target.closest('[data-sb-load-bf]');
         if (loadBfBtn) {
+          if (g.gameDay) return;
           const pi = parseInt(loadBfBtn.dataset.sbLoadBf, 10);
           if (!this._canEditSeat(pi)) return;
           const pickSel = this.container.querySelector(`[data-sb-bf-pick="${pi}"]`);
@@ -4315,14 +4566,10 @@
           const p = g.players[pi];
           if (p) {
             this._pushUndo();
-            p.name = info.name || p.name;
-            p.faction = info.faction || p.faction;
-            p.detachment = info.detachment || '';
-            if (Array.isArray(info.detachmentStratagems)) p.detachmentStratagems = info.detachmentStratagems;
-            if (Array.isArray(info.unitReminders)) p.unitReminders = info.unitReminders;
-            if (typeof info.allBattleReady === 'boolean') p.painted = info.allBattleReady;
-            if (info.forceDisposition) {
-              p.forceDisposition = normalizeDispositionId(info.forceDisposition);
+            applyArmyToMatchPlayer(p, info);
+            if (Array.isArray(info.configuredUnits)) {
+              if (!Array.isArray(g.matchArmies)) g.matchArmies = [null, null];
+              g.matchArmies[pi] = snapshotMatchArmy(info);
             }
             const pm1 = resolvePrimaryMission(g.players[0].forceDisposition, g.players[1].forceDisposition);
             g.primaryMissionId = pm1.id;
@@ -4498,6 +4745,10 @@
 
       this.container.addEventListener('change', (e) => {
         const g = this.game;
+        if (e.target.form?.id === 'sbGameDayForm') {
+          this._previewGameDayMissions(e.target.form);
+          return;
+        }
         if (e.target.id === 'selSbActiveTournament') {
           this.activeTournamentId = e.target.value;
           this.render();
@@ -4683,6 +4934,7 @@
     render() {
       if (!this.container) return;
       const g = this.game;
+      const savedBfArmies = this.getBattleForgeArmies() || [];
       const s0 = computePlayerScore(g.players[0]);
       const s1 = computePlayerScore(g.players[1]);
       const curPhase = PHASES[g.phaseIdx] || PHASES[0];
@@ -4789,7 +5041,6 @@
         const inspectedRem = this._inspectedReminder[pi]
           ? unitReminders.find((rm) => rm.id === this._inspectedReminder[pi])
           : null;
-        const savedBfArmies = this.getBattleForgeArmies() || [];
         const phaseActions = getPhaseActionsForPlayer(p, curPhase.id, isActive, g.round, myPrim);
         const cardLocked = !this._canEditSeat(pi, true);
         return `
@@ -4817,12 +5068,12 @@
                     }
                     return `<input type="text" class="sb-det-inp" data-sb-det="${pi}" value="${esc(curDet)}" placeholder="Detachment…" aria-label="Player ${pi + 1} Detachment" />`;
                   })()}
-                  ${savedBfArmies.length > 1 ? `
+                  ${!g.gameDay && savedBfArmies.length > 1 ? `
                     <select class="sb-bf-pick-sel" data-sb-bf-pick="${pi}" aria-label="Pick Battle Forge Army for Player ${pi + 1}">
                       ${savedBfArmies.map((a) => `<option value="${esc(a.id)}">${esc(a.name)} (${esc(a.faction)})</option>`).join('')}
                     </select>
                   ` : ''}
-                  <button type="button" class="btn btn-xs" data-sb-load-bf="${pi}" title="Import faction, detachment, Force Disposition, Stratagems &amp; Per-Unit Phase/Once-Per-Battle Reminders from Battle Forge">🛡️ Load Army</button>
+                  ${!g.gameDay ? `<button type="button" class="btn btn-xs" data-sb-load-bf="${pi}" title="Import faction, detachment, Force Disposition, Stratagems &amp; Per-Unit Phase/Once-Per-Battle Reminders from Battle Forge">🛡️ Load Army</button>` : ''}
                 </div>
               </div>
               <div class="sb-total-box ${isLeading ? 'leading' : ''}">
@@ -5221,6 +5472,17 @@
             </div>
           `;
         }
+        const filter = this.historyFilter;
+        const factions = Array.from(new Set(this.history.map((match) => match.p2Faction).filter(Boolean))).sort();
+        const missions = Array.from(new Set(this.history.map(getRecordedPrimaryMission).filter(Boolean))).sort();
+        const shownMatches = this.history.filter((match) => {
+          if (filter.faction && match.p2Faction !== filter.faction) return false;
+          if (filter.mission && getRecordedPrimaryMission(match) !== filter.mission) return false;
+          const searchText = [match.p1Name, match.p2Name, match.p1Faction, match.p2Faction, match.mission, ...normalizeMatchNotes(match.notes)].join(' ').toLowerCase();
+          return searchText.includes(filter.query.toLowerCase());
+        });
+        const openMatch = shownMatches.find((match) => match.id === this.openHistoryNotesId);
+        const archivedNotes = normalizeMatchNotes(openMatch?.notes);
         return `
           <div class="sb-hist-wrap">
             ${tourHtml}
@@ -5268,13 +5530,38 @@
               </div>
             </div>
 
+            <form id="sbHistoryFilter" class="sb-history-filter">
+              <label>Opponent faction <select name="faction">
+                <option value="">All factions</option>
+                ${factions.map((value) => `<option value="${esc(value)}" ${filter.faction === value ? 'selected' : ''}>${esc(value)}</option>`).join('')}
+              </select></label>
+              <label>Mission <select name="mission">
+                <option value="">All missions</option>
+                ${missions.map((value) => `<option value="${esc(value)}" ${filter.mission === value ? 'selected' : ''}>${esc(value)}</option>`).join('')}
+              </select></label>
+              <label>Search notes and matches <input type="search" name="query" value="${esc(filter.query)}" maxlength="120" /></label>
+              <button type="submit" class="btn btn-sm">Filter History</button>
+            </form>
+            <p class="sb-history-count" role="status">${shownMatches.length} of ${st.total} matches</p>
+            ${openMatch ? `<section id="sbArchiveNotes" class="sb-archive-notes" tabindex="-1" aria-labelledby="sbArchiveNotesTitle">
+              <h3 id="sbArchiveNotesTitle">Match Notes · ${esc(openMatch.mission)} vs ${esc(openMatch.p2Faction)}</h3>
+              ${archivedNotes.some(Boolean) ? archivedNotes.map((note, i) => note
+                ? `<div class="sb-archive-round"><strong>Round ${i + 1}</strong><p>${esc(note)}</p></div>` : '').join('')
+                : '<p>No notes were saved for this match.</p>'}
+              ${(openMatch.armySnapshots || []).map((army, seat) => army ? `<details class="sb-archive-army">
+                <summary>Player ${seat + 1} · ${esc(army.name)} · ${esc(army.faction)}</summary>
+                <p>${esc(army.detachment || '')}</p>
+                <ul>${army.units.map((unit) => `<li>${esc(unit.models)}× ${esc(unit.name)} · ${esc(unit.pts)} pts
+                  ${(unit.weapons || []).length ? `<small>${esc(unit.weapons.join(', '))}</small>` : ''}</li>`).join('')}</ul>
+              </details>` : '').join('')}
+            </section>` : ''}
             <div class="bench-table-wrap">
               <table class="bench-table mob-hist-cards">
                 <thead>
                   <tr><th>Date</th><th>Mission</th><th>Your Army</th><th>Opponent</th><th>Score</th><th>Result</th><th></th></tr>
                 </thead>
                 <tbody>
-                  ${this.history.map((m) => {
+                  ${shownMatches.map((m) => {
                     const out = m.p1Total > m.p2Total ? 'WIN' : (m.p1Total < m.p2Total ? 'LOSS' : 'DRAW');
                     const cls = out === 'WIN' ? 'great' : (out === 'DRAW' ? 'ok' : 'low');
                     return `
@@ -5286,6 +5573,7 @@
                         <td data-mh-col="score" class="mono"><strong>${m.p1Total} – ${m.p2Total}</strong></td>
                         <td data-mh-col="res"><span class="bench-eff-pill ${cls}">${out}</span></td>
                         <td data-mh-col="del" style="white-space:nowrap;">
+                          ${(m.armySnapshots || []).some(Boolean) || normalizeMatchNotes(m.notes).some(Boolean) ? `<button type="button" class="btn btn-xs" data-sb-hist-notes="${esc(m.id)}">Match Notes</button>` : ''}
                           <button type="button" class="btn btn-xs" data-sb-hist-png="${esc(m.id)}" title="Generate Shareable PNG Recap Card for Discord/group chat">🖼️</button>
                           <button type="button" class="btn btn-xs bf-rm-btn" data-sb-del-hist="${esc(m.id)}" title="Delete match">✕</button>
                         </td>
@@ -5309,7 +5597,7 @@
                 <div style="font-size:12px;color:var(--muted);margin-top:2px;">${g.liveUnitsArmyName ? `Synced: <strong>${esc(g.liveUnitsArmyName)}</strong> · ` : ''}Track surviving models, wounds, Battle-shock, Reserves &amp; One-Shot weapons live during your match.</div>
               </div>
               <div class="co-controls">
-                <button type="button" id="btnSbSyncUnits" class="btn btn-sm btn-primary">🛡️ Sync Active Battle Forge Army</button>
+                ${!g.gameDay ? '<button type="button" id="btnSbSyncUnits" class="btn btn-sm btn-primary">🛡️ Sync Active Battle Forge Army</button>' : ''}
                 ${status.battleShockedCount > 0 ? `<button type="button" id="btnSbClearAllShock" class="btn btn-sm" title="Official 11th Ed: Clear all Battle-shock at the start of your Command Phase">✨ Clear Battle-shock (${status.battleShockedCount})</button>` : ''}
                 <button type="button" id="btnSbResetUnits" class="btn btn-sm" ${status.totalUnits ? '' : 'disabled'}>↺ Reset Full HP</button>
               </div>
@@ -5348,6 +5636,7 @@
                         <div>
                           <strong>${esc(u.name)}</strong>
                           <div class="co-note">
+                            ${Number.isInteger(u.seat) ? `Player ${u.seat + 1} · ` : ''}
                             ${u.destroyed ? '☠️ DESTROYED' : `${u.curModels}/${u.startModels} model${u.startModels === 1 ? '' : 's'} · ${u.curHp}/${u.maxHp}W`} · ${u.pts} pts
                           </div>
                         </div>
@@ -5383,13 +5672,15 @@
           <!-- Sub-View Switcher: Live Scoreboard · Live Units · 60x44 Map · Live Dice Roller · Match History -->
           <div class="sb-subtabs">
             <button type="button" class="tab-btn ${this.subView === 'score' ? 'active' : ''}" data-sb-subview="score">📊 Live Scoreboard</button>
+            <button type="button" class="tab-btn ${this.subView === 'setup' ? 'active' : ''}" data-sb-subview="setup">Game Day Setup</button>
             <button type="button" class="tab-btn ${this.subView === 'units' ? 'active' : ''}" data-sb-subview="units">📋 Live Units${Array.isArray(g.liveUnits) && g.liveUnits.length ? ` (${g.liveUnits.filter((u) => !u.destroyed).length}/${g.liveUnits.length})` : ''}</button>
             <button type="button" class="tab-btn ${this.subView === 'map' ? 'active' : ''}" data-sb-subview="map">🗺️ 60"×44" Deployment Map &amp; 9" Screener</button>
             <button type="button" class="tab-btn ${this.subView === 'roller' ? 'active' : ''}" data-sb-subview="roller">🎲 Live Dice Roller (120 D6)</button>
+            <button type="button" class="tab-btn ${this.subView === 'notes' ? 'active' : ''}" data-sb-subview="notes">Match Notes</button>
             <button type="button" class="tab-btn ${this.subView === 'history' ? 'active' : ''}" data-sb-subview="history">📈 Match History (${this.history.length})</button>
           </div>
 
-          ${this.subView === 'units' ? renderLiveUnitsHTML() : (this.subView === 'map' ? `<div id="sbTabletopMapRoot"></div>` : (this.subView === 'roller' ? `<div id="sbFastRollerRoot"></div>` : (this.subView === 'history' ? renderHistoryHTML() : `
+          ${this.subView === 'setup' ? this._renderGameDaySetup(savedBfArmies) : this.subView === 'notes' ? this._renderMatchNotes() : this.subView === 'units' ? renderLiveUnitsHTML() : (this.subView === 'map' ? `<div id="sbTabletopMapRoot"></div>` : (this.subView === 'roller' ? `<div id="sbFastRollerRoot"></div>` : (this.subView === 'history' ? renderHistoryHTML() : `
           <div class="sb-header">
             <div class="sb-head-left">
               <h2 class="card-title" style="margin:0;">🏆 Live Game-Day Tabletop Scoreboard <span class="edition-pill">CA 2026–27 · 11th Ed</span></h2>
@@ -5669,12 +5960,18 @@
           this.mapCtrl = new window.W40K_TABLETOP_MAP.TabletopMapController({
             container: mapRoot,
             initialDeploymentId: this.game.deploymentId,
+            gameDay: this.game.gameDay,
+            persistGameDayMap: this.game.gameDay ? (mapState) => {
+              this.game.gameDay.mapState = JSON.parse(JSON.stringify(mapState));
+              if (!this._save({ localOnly: true })) this.onToast('Could not save your map changes on this device.');
+            } : null,
             onDeploymentChange: (depId) => {
               if (!this._canEditGlobal(false, true)) return;
               this.game.deploymentId = depId;
               this._save();
             },
             onStateChange: (mapState) => {
+              this._latestRemoteMapState = null;
               if (this.isLiveSyncActive() && this.liveSync.role !== 'spectator') {
                 this.liveSync.broadcastMapState(mapState);
               }
@@ -5699,6 +5996,7 @@
           });
           if (this._latestRemoteMapState) {
             this.mapCtrl.applyRemoteState(this._latestRemoteMapState);
+            this._latestRemoteMapState = null;
           }
         }
       }
