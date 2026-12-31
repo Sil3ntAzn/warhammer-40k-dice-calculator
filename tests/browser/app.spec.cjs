@@ -83,7 +83,16 @@ test.describe('phone', () => {
     expect(await page.evaluate(() => window.arenaWorkerLog.filter((entry) => entry.startsWith('start:')))).toHaveLength(2);
     await page.locator('#quickCompare > summary').click();
     await page.getByRole('button', { name: 'Pin Unit A' }).click();
-    await expect(page.locator('#quickCompareResult table')).toBeVisible();
+    const comparison = page.locator('#quickCompareResult table');
+    await expect(comparison).toBeVisible();
+    for (const row of await comparison.locator('tbody tr').all()) {
+      const values = await row.getByRole('cell').allTextContents();
+      expect(values[0]).toBe(values[1]);
+    }
+    expect(await page.evaluate(() => window.arenaWorkerLog.filter((entry) => entry.startsWith('start:')))).toHaveLength(2);
+    await page.locator('#attackerPanel [data-atk-toggle="withinHalfRange"]').click();
+    await expect(page.locator('#quickCompareStatus')).toContainText('Both columns use the same build');
+    expect(await page.evaluate(() => window.arenaWorkerLog.filter((entry) => entry.startsWith('start:')))).toHaveLength(3);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   });
 
@@ -179,7 +188,7 @@ test('compares a pinned Broadside rail rifle against the current missile loadout
   await expect(compare.getByRole('table')).toHaveCount(0);
 });
 
-test('shares the same recorded dice and exact final wounds in a fresh tab', async ({ page, browser, baseURL }) => {
+test('opens the same replay on a small phone from a link, browser history, or file', async ({ page, browser, baseURL }) => {
   await page.goto('/?a=sm-hellblasters&b=ork-boyz&m=shooting', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
   await page.evaluate(() => { Math.random = () => 0.99; });
@@ -197,11 +206,16 @@ test('shares the same recorded dice and exact final wounds in a fresh tab', asyn
   await page.getByRole('button', { name: 'Download replay' }).click();
   const file = await (await downloaded).path();
 
-  const viewer = await browser.newPage();
+  const viewer = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  await viewer.addInitScript(() => {
+    navigator.clipboard.writeText = async () => { throw new Error('Clipboard unavailable'); };
+  });
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.4.0');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.4.1');
+    await expect(viewer.locator('#arenaTitle')).toBeFocused();
+    await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#btnArenaSkip').click();
     await expect(viewer.getByRole('meter', { name: 'Unit B wounds' })).toHaveAttribute('aria-valuenow', wounds);
     expect(await viewer.locator('#arenaDiceConsole .hm-rows').innerHTML()).toEqual(originalDice);
@@ -210,10 +224,43 @@ test('shares the same recorded dice and exact final wounds in a fresh tab', asyn
     await viewer.getByRole('button', { name: 'Back to matchup' }).click();
     await expect(viewer.locator('#arenaReplayBanner')).toBeHidden();
     expect(new URL(viewer.url()).hash).toBe('');
-    await viewer.locator('#inpArenaReplayFile').setInputFiles(file);
+
+    await viewer.goto('/?a=tau-broadside&b=ork-boyz&m=shooting', { waitUntil: 'domcontentloaded' });
+    await viewer.evaluate((hash) => { location.hash = hash; }, target.hash);
+    await expect(viewer.locator('#arenaReplayMatchup')).toContainText('Hellblaster Squad');
+    await viewer.getByRole('link', { name: 'Target Odds' }).tap();
+    await expect(viewer.locator('#targetOddsTitle')).toBeFocused();
+    expect(new URL(viewer.url()).hash).toBe(target.hash);
+    await viewer.goBack();
+    await expect(viewer.locator('#arenaReplayBanner')).toBeHidden();
+    await expect(viewer.locator('#mobileArenaAttacker')).toHaveValue('tau-broadside');
+    await viewer.goForward();
+    await expect(viewer.locator('#arenaReplayBanner')).toBeVisible();
+    await viewer.locator('#arenaPresets > summary').tap();
+    await viewer.getByRole('button', { name: 'Share replay' }).tap();
+    const mobileLink = viewer.getByRole('textbox', { name: 'Replay link' });
+    await expect(mobileLink).toBeVisible();
+    const copyButton = viewer.getByRole('button', { name: 'Copy link' });
+    expect((await copyButton.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await copyButton.tap();
+    await expect(mobileLink).toBeFocused();
+    expect(await mobileLink.evaluate((input) => input.selectionEnd - input.selectionStart)).toBe((await mobileLink.inputValue()).length);
+    expect(await viewer.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await viewer.getByRole('button', { name: 'Close', exact: true }).tap();
+
+    const replayInput = viewer.locator('#inpArenaReplayFile');
+    await replayInput.setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{"format":') });
+    await expect(viewer.locator('#toast')).toContainText('Invalid or unsupported Arena replay');
+    await expect(viewer.locator('#arenaReplayBanner')).toBeVisible();
+    await replayInput.setInputFiles(file);
+    await expect(viewer).toHaveURL(/m=shooting$/);
     await expect(viewer.locator('#arenaReplayBanner')).toBeVisible();
     await viewer.locator('#btnArenaSkip').click();
     await expect(viewer.getByRole('meter', { name: 'Unit B wounds' })).toHaveAttribute('aria-valuenow', wounds);
+    await viewer.goto('/?a=ael-wraithguard&b=ork-boyz&m=shooting' + target.hash, { waitUntil: 'domcontentloaded' });
+    await expect(viewer.locator('#arenaReplayBanner')).toBeVisible();
+    await viewer.getByRole('button', { name: 'Back to matchup' }).tap();
+    await expect(viewer.locator('#mobileArenaAttacker')).toHaveValue('ael-wraithguard');
   } finally {
     await viewer.close();
   }

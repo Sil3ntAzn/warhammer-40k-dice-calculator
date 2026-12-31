@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&display=swap" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="styles.css?v=7.4.0" />
+  <link rel="stylesheet" href="styles.css?v=7.4.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -179,7 +179,7 @@
     <section id="arenaSection" class="card arena-card imperial-slate">
       <div class="arena-frame">
         <div class="arena-frame-heading">
-          <h2 class="card-title">Battlefield</h2>
+          <h2 id="arenaTitle" class="card-title" tabindex="-1">Battlefield</h2>
           <div class="arena-controls">
             <button type="button" id="btnArenaPlay" class="btn btn-primary btn-sm" title="Play / Pause live battle (Shortcut: Space)">▶ Play</button>
             <button type="button" id="btnArenaStep" class="btn btn-sm" title="Advance one dice roll step at a time (Shortcut: →)">⏭ Step</button>
@@ -190,14 +190,20 @@
           <span data-field-phase>Ready</span><strong data-field-weapon></strong><span data-field-effect></span>
         </div>
         <div id="arenaReplayBanner" class="arena-replay-banner" hidden>
-          <div><strong>Recorded battle</strong><span id="arenaReplayVersion"></span></div>
+          <div><strong id="arenaReplayMatchup">Recorded battle</strong><span id="arenaReplayVersion"></span></div>
           <button type="button" id="btnLeaveArenaReplay" class="btn btn-sm">Back to matchup</button>
         </div>
       </div>
       <div class="arena-presets-row">
         <details id="arenaPresets" class="arena-presets">
-          <summary>Quick duels and playback</summary>
+          <summary>Replays and quick duels</summary>
           <div class="arena-topbar">
+            <div class="arena-controls arena-replay-actions" role="group" aria-label="Replay controls">
+              <button type="button" id="btnArenaReplay" class="btn btn-sm" title="Replay current battle from the start">↺ Restart</button>
+              <button type="button" id="btnShareArenaReplay" class="btn btn-sm">Share replay</button>
+              <button type="button" id="btnOpenArenaReplay" class="btn btn-sm">Open replay</button>
+              <input type="file" id="inpArenaReplayFile" accept=".json,application/json" hidden />
+            </div>
             <div class="preset-strip-wrap">
               <div class="preset-strip" aria-label="Quick Showcase Duels">
                 <span class="preset-lbl">Quick Duels:</span>
@@ -212,10 +218,6 @@
             </div>
 
             <div class="arena-controls">
-              <button type="button" id="btnArenaReplay" class="btn btn-sm" title="Replay current battle from Round 1">↺ Replay</button>
-              <button type="button" id="btnShareArenaReplay" class="btn btn-sm">Share replay</button>
-              <button type="button" id="btnOpenArenaReplay" class="btn btn-sm">Open replay</button>
-              <input type="file" id="inpArenaReplayFile" accept=".json,application/json" hidden />
               <button type="button" id="btnReverseFirst" class="btn btn-sm first-strike-btn" title="Reverse who shoots &amp; charges first (Shortcut: S)">⚡ First: Unit A</button>
               <button type="button" id="btnCopySummary" class="btn btn-sm" title="Copy formatted Warhammer 40K matchup &amp; odds summary to clipboard">📋 Copy</button>
               <div class="tab-strip" id="arenaSpeedTabs" title="Playback Speed">
@@ -237,15 +239,16 @@
           <option value="tomb">Tomb World</option>
         </select>
       </div>
-      <dialog id="arenaReplayDialog" class="arena-replay-dialog" aria-labelledby="arenaReplayTitle">
+      <dialog id="arenaReplayDialog" class="arena-replay-dialog" aria-labelledby="arenaReplayTitle" aria-describedby="arenaReplayShareNote">
         <form method="dialog">
           <h3 id="arenaReplayTitle">Share recorded battle</h3>
           <p id="arenaReplayShareNote" role="status"></p>
-          <input id="arenaReplayLink" type="text" aria-label="Replay link" readonly hidden />
+          <input id="arenaReplayLink" type="text" aria-label="Replay link" spellcheck="false" autocapitalize="off" readonly hidden />
           <div class="arena-controls">
+            <button type="button" id="btnNativeShareArenaReplay" class="btn btn-sm" hidden>Share link</button>
             <button type="button" id="btnCopyArenaReplay" class="btn btn-primary btn-sm" hidden>Copy link</button>
             <button type="button" id="btnDownloadArenaReplay" class="btn btn-sm">Download replay</button>
-            <button type="submit" class="btn btn-sm">Close</button>
+            <button type="submit" class="btn btn-sm" autofocus>Close</button>
           </div>
         </form>
       </dialog>
@@ -266,7 +269,7 @@
     </section>
     <section id="targetOddsCard" class="card target-odds-card" aria-labelledby="targetOddsTitle">
       <div class="target-odds-heading">
-        <h2 id="targetOddsTitle" class="card-title">Target Odds</h2>
+        <h2 id="targetOddsTitle" class="card-title" tabindex="-1">Target Odds</h2>
         <p id="targetOddsContext" class="target-odds-context">Unit A attacking Unit B</p>
       </div>
       <div class="target-odds-fields">
@@ -287,7 +290,8 @@
           <button type="button" class="btn btn-sm" id="btnQuickComparePin">Pin Unit A</button>
           <button type="button" class="btn btn-sm" id="btnQuickCompareClear" hidden>Clear pin</button>
         </div>
-        <div id="quickCompareResult" aria-live="polite"></div>
+        <p id="quickCompareStatus" role="status"></p>
+        <div id="quickCompareResult"></div>
       </details>
     </section>
     </div>
@@ -635,31 +639,31 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Scripts (Classic script loading — works directly on file://, .exe launcher, and GitHub Pages!) -->
-  <script src="data/rules-11th.js?v=7.4.0"></script>
-  <script src="data/errata-live-11th.js?v=7.4.0"></script>
-  <script src="data/gw-faction-faqs-11th.js?v=7.4.0"></script>
-  <script src="data/datasheets-11th.js?v=7.4.0"></script>
-  <script src="data/datasheets-roster-11th.js?v=7.4.0"></script>
-  <script src="data/datasheets-legends-11th.js?v=7.4.0"></script>
-  <script src="data/enhancements-11th.js?v=7.4.0"></script>
-  <script src="data/enhancements-roster-11th.js?v=7.4.0"></script>
-  <script src="data/codex-11th.js?v=7.4.0"></script>
-  <script src="data/meta-stats-11th.js?v=7.4.0"></script>
-  <script src="data/meta-lists-11th.js?v=7.4.0"></script>
-  <script src="data/unit-prices-thrifthammer.js?v=7.4.0"></script>
-  <script src="data/unit-models.js?v=7.4.0"></script>
-  <script src="engine/dice-engine.js?v=7.4.0"></script>
-  <script src="ui/sfx.js?v=7.4.0"></script>
-  <script src="ui/weapon-sprites.js?v=7.4.0"></script>
-  <script src="ui/arena.js?v=7.4.0"></script>
-  <script src="ui/army-builder.js?v=7.4.0"></script>
-  <script src="ui/meta-stats.js?v=7.4.0"></script>
-  <script src="ui/tabletop-map.js?v=7.4.0"></script>
-  <script src="ui/fast-roller.js?v=7.4.0"></script>
-  <script src="ui/live-sync.js?v=7.4.0"></script>
-  <script src="ui/scoreboard.js?v=7.4.0"></script>
-  <script src="ui/qr.js?v=7.4.0"></script>
-  <script src="ui/arena-replay.js?v=7.4.0"></script>
-  <script src="ui/app.js?v=7.4.0"></script>
+  <script src="data/rules-11th.js?v=7.4.1"></script>
+  <script src="data/errata-live-11th.js?v=7.4.1"></script>
+  <script src="data/gw-faction-faqs-11th.js?v=7.4.1"></script>
+  <script src="data/datasheets-11th.js?v=7.4.1"></script>
+  <script src="data/datasheets-roster-11th.js?v=7.4.1"></script>
+  <script src="data/datasheets-legends-11th.js?v=7.4.1"></script>
+  <script src="data/enhancements-11th.js?v=7.4.1"></script>
+  <script src="data/enhancements-roster-11th.js?v=7.4.1"></script>
+  <script src="data/codex-11th.js?v=7.4.1"></script>
+  <script src="data/meta-stats-11th.js?v=7.4.1"></script>
+  <script src="data/meta-lists-11th.js?v=7.4.1"></script>
+  <script src="data/unit-prices-thrifthammer.js?v=7.4.1"></script>
+  <script src="data/unit-models.js?v=7.4.1"></script>
+  <script src="engine/dice-engine.js?v=7.4.1"></script>
+  <script src="ui/sfx.js?v=7.4.1"></script>
+  <script src="ui/weapon-sprites.js?v=7.4.1"></script>
+  <script src="ui/arena.js?v=7.4.1"></script>
+  <script src="ui/army-builder.js?v=7.4.1"></script>
+  <script src="ui/meta-stats.js?v=7.4.1"></script>
+  <script src="ui/tabletop-map.js?v=7.4.1"></script>
+  <script src="ui/fast-roller.js?v=7.4.1"></script>
+  <script src="ui/live-sync.js?v=7.4.1"></script>
+  <script src="ui/scoreboard.js?v=7.4.1"></script>
+  <script src="ui/qr.js?v=7.4.1"></script>
+  <script src="ui/arena-replay.js?v=7.4.1"></script>
+  <script src="ui/app.js?v=7.4.1"></script>
 </body>
 </html>

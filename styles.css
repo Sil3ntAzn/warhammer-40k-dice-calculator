@@ -2355,8 +2355,27 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
   padding: 5px 4px;
   text-align: right;
 }
-.target-compare tr > :first-child { text-align: left; }
+.target-compare tr > :first-child { text-align: left; overflow-wrap: anywhere; }
 .target-compare td { font-family: var(--font-mono); white-space: nowrap; }
+.target-compare [role="status"]:empty { display: none; }
+.target-compare-loadouts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.target-compare-loadouts > div {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  padding: 7px;
+  background: var(--card-subtle);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+.target-compare-loadouts :is(strong, small) { color: var(--muted); }
+.target-compare-loadouts span { font-weight: 650; }
 .arena-replay-banner {
   display: flex;
   align-items: center;
@@ -2368,6 +2387,7 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
   margin-top: 8px;
   font-size: 0.8rem;
 }
+.arena-replay-banner > div { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
 .arena-replay-banner[hidden],
 .arena-replay-dialog [hidden],
 .target-compare [hidden] { display: none; }
@@ -2379,11 +2399,30 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
   background: var(--surface, var(--card, Canvas));
   color: var(--fg);
   width: min(480px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
 }
 .arena-replay-dialog::backdrop { background: #090b10b8; }
 .arena-replay-dialog h3 { margin: 0; }
-.arena-replay-dialog input { display: block; width: 100%; margin-bottom: 10px; }
+.arena-replay-dialog input { display: block; width: 100%; min-width: 0; margin-bottom: 10px; font-size: 16px; }
 .arena-replay-dialog .arena-controls { justify-content: flex-start; flex-wrap: wrap; }
+.arena-replay-actions { flex-wrap: wrap; min-width: 0; }
+#arenaSection, #targetOddsCard { scroll-margin-top: 98px; }
+@media (max-width: 680px) {
+  .arena-replay-dialog .arena-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .arena-replay-actions.arena-controls .btn,
+  .arena-replay-dialog .arena-controls .btn,
+  .arena-frame .arena-controls .btn,
+  .target-compare-actions .btn,
+  .arena-replay-banner #btnLeaveArenaReplay { min-height: 44px; }
+  .arena-frame .arena-controls .btn { min-width: 44px; }
+  .target-compare > summary { padding-block: 8px; }
+  .target-odds-fields :is(select, input) { font-size: 16px; }
+}
 .hm-event-modifiers { min-width: 0; }
 .hm-event-modifiers[open] { flex-basis: 100%; }
 .hm-event-modifiers[open] > .hm-mods { padding-top: 4px; }
