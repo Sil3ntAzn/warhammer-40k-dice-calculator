@@ -14351,6 +14351,7 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
   box-shadow: inset 0 0 0 1px var(--brass);
 }
 .arena-moment-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 8px; }
+#btnResetReplayFilters[hidden] { display: none; }
 .arena-replay-bookmarks, .target-compare-breakpoints { margin-top: 8px; border-top: 1px solid var(--border); }
 .arena-replay-bookmarks > summary, .target-compare-breakpoints > summary { cursor: pointer; padding-block: 7px; }
 #arenaBookmarkForm fieldset {
@@ -14371,7 +14372,7 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 #arenaBookmarkForm .arena-controls { justify-content: flex-start; flex-wrap: wrap; }
 #quickCompareSetup { margin-block: 8px; }
 #quickCompareSetupName { font-weight: 700; margin-bottom: 5px; }
-#quickCompareTargetName, #quickCompareTargetsStatus { margin-block: 6px; color: var(--muted); }
+#quickCompareTargetName, #quickCompareTargetsStatus, #quickCompareSavedRules { margin-block: 6px; color: var(--muted); }
 .target-compare-target-picker {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;

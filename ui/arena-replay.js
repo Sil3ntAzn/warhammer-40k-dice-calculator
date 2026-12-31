@@ -200,12 +200,16 @@
     if (r.format !== FORMAT || r.schema !== SCHEMA) invalid();
     const timeline = readTimeline(r.timeline);
     const startAt = r.startAt == null ? null : readPosition(r.startAt, timeline);
-    const bookmarks = list(r.bookmarks ?? [], (item) => {
+    const bookmarkIds = new Set();
+    const bookmarks = list(r.bookmarks ?? [], (item, index) => {
       const position = readPosition(item, timeline);
       const name = text(item.name).trim();
       const note = text(item.note ?? '').trim();
-      if (!name || name.length > 60 || note.length > 240) invalid();
-      return { ...position, name, note };
+      const id = item.id ?? `legacy-${index}`;
+      if (!name || name.length > 60 || note.length > 240 ||
+          typeof id !== 'string' || !/^[a-z0-9_-]{1,80}$/i.test(id) || bookmarkIds.has(id)) invalid();
+      bookmarkIds.add(id);
+      return { ...position, name, note, id };
     });
     return {
       format: FORMAT, schema: SCHEMA,

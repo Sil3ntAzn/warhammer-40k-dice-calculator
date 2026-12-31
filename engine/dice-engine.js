@@ -47,6 +47,16 @@
     return getActiveCoreRuleOverrides();
   }
 
+  function simulateCombatWithRules(config, ruleOverrides) {
+    const previous = _runtimeRuleOverrides;
+    try {
+      _runtimeRuleOverrides = ruleOverrides;
+      return simulateCombat(config);
+    } finally {
+      _runtimeRuleOverrides = previous;
+    }
+  }
+
   function countActiveRuleOverrides(optOverrides) {
     const cur = getActiveCoreRuleOverrides(optOverrides);
     let n = 0;
@@ -10440,6 +10450,7 @@
   return {
     DEFAULT_CORE_RULE_OVERRIDES,
     getActiveCoreRuleOverrides,
+    simulateCombatWithRules,
     setCoreRuleOverrides,
     countActiveRuleOverrides,
     parseCombatEffectFragment,
