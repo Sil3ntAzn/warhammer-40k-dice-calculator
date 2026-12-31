@@ -1,4 +1,4 @@
-# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v7.4.1`)
+# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v7.5.0`)
 
 An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** HD-2D combat simulator, 16,000-trial Mathhammer, 2–3v1 Focus Fire, Split-Fire Optimizer & CP/Buff ROI calculator, Battle Forge Army Builder across all 29 Codexes (with 5–0 GT Winner Diff & Crusade Narrative Tracker), Live Game-Day Tabletop Scoreboard, `60"×44"` Deployment Map (GW Layouts 1–8, Inch Ruler & Turn-1 Charge Threat Zones) & RTT/GT Tournament Pack, live ThriftHammer retail pricing tracker, Offline QR Share & Full Profile Backup, and Competitive GT Meta Stats Hub — running standalone on Windows, iPhone, Android, and desktop browsers (100% offline PWA capable).
 
@@ -8,8 +8,8 @@ An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** 
 
 - **Illustrated battlefields and equipped weapons.** Switch between Hive Ruins, Mars Forge, Fenris Ice, and Tomb World above the battlefield. Supported arena sprites change with equipped ranged weapons and fire from their drawn barrels. Bookmarks and shared matchup links carry your loadouts.
 - **Warhammer field console.** Watch the active weapon and attack type in the battlefield HUD. Projectiles and melee effects follow the profile and represent hits and misses from the live roll.
-- **Target Odds and quick matchups.** Estimate a damage, casualty, or remaining-wounds goal. Open **Compare loadouts** to pin Unit A and see both builds' odds against the current Unit B. Live re-rolls reuse the current odds.
-- **Recorded battlefield replays.** Under **Replays and quick duels**, share the dice, casualties, and rules version by link or download. Reopen a downloaded recording with **Open replay**. During playback, marks identify firing, wounded, and slain models, and modifiers are listed in the Battle Dice Log.
+- **Target Odds and quick matchups.** In **Compare loadouts**, pin Unit A and compare it against the current build at the same range. Preview half-range breakpoints, inspect blocked weapons and build changes, and save named loadouts for later use. Differences within simulation noise are marked in the results.
+- **Recorded battlefield replays.** Use the **Replay timeline** to jump to a round, scrub to a roll, or filter for casualties, critical rolls, or successful charges. Under **Replays and quick duels**, share a replay by link or file, or save a named battle to the offline replay library.
 - **Game Day Setup and Match Notes.** Pick two saved Battle Forge armies, their Force Dispositions, a deployment, and an optional Twist. The Scoreboard, Map, and Live Units share that match. Save round notes to Match History with snapshots of both rosters, then filter past games by opponent faction, mission, or note text.
 
 - **🧭 New to Warhammer 40K? Interactive Primer & Live 7-Step Website Tour**:

@@ -3508,6 +3508,24 @@
   // =========================================================================
   // 7. LIVE PHYSICAL D6 ROLL SIMULATOR + LUCK PERCENTILE VERDICT
   // =========================================================================
+  function compareSimulationOdds(pinned, current, pinnedTrials, currentTrials) {
+    // 95% confidence interval for the difference between two independent proportions.
+    // Wilson bounds keep finite-sample uncertainty visible even after zero observed successes.
+    const z = 1.96;
+    const interval = (p, trials) => {
+      const adjust = z * z / trials;
+      const center = (p + adjust / 2) / (1 + adjust);
+      const margin = z * Math.sqrt(p * (1 - p) / trials + adjust / (4 * trials)) / (1 + adjust);
+      return [Math.max(0, center - margin), Math.min(1, center + margin)];
+    };
+    const [pinLow, pinHigh] = interval(pinned, pinnedTrials);
+    const [nowLow, nowHigh] = interval(current, currentTrials);
+    const difference = current - pinned;
+    const low = difference - Math.hypot(current - nowLow, pinHigh - pinned);
+    const high = difference + Math.hypot(nowHigh - current, pinned - pinLow);
+    return { difference, withinNoise: low <= 0 && high >= 0 };
+  }
+
   function calculateTargetOdds(sim, metric, amount) {
     if (amount === '' || !Number.isSafeInteger(Number(amount)) || Number(amount) < 0) return null;
     let threshold = Number(amount);
@@ -10471,6 +10489,7 @@
     rollLiveCombat,
     summarizeTimelineVolley,
     calculateTargetOdds,
+    compareSimulationOdds,
     simulateDuel,
     simulateMultiRoundAttrition,
     computeBuffRoiSensitivity,

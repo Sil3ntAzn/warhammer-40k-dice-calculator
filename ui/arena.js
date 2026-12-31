@@ -403,6 +403,7 @@
       this.consoleEl = opts.consoleEl;
       this.fieldEl = opts.fieldEl;
       this.onTimelineChange = opts.onTimelineChange;
+      this.onPlaybackChange = opts.onPlaybackChange;
       this.motionPreference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
       this.ctx = this.canvas.getContext('2d');
       this.MODELS = window.W40K_MODELS;
@@ -559,6 +560,7 @@
     jumpToEvent(idx) {
       if (!this.timeline || !this.timeline.events.length) return;
       this.stopPlayback();
+      this.timelineInspected = true;
       const clamped = Math.max(0, Math.min(this.timeline.events.length - 1, idx));
       this.eventIndex = clamped;
       const ev = this.timeline.events[clamped];
@@ -639,6 +641,7 @@
       this.options = options || {};
       this.mode = mode || 'duel';
       this.timeline = timeline;
+      this.timelineInspected = false;
       this.duelSim = duelSim || null;
       this.weaponPlans = { A: new Map(), B: new Map() };
       this.lastSlotsA = [];
@@ -3105,6 +3108,7 @@
     // ---------- HIVEMIND-STYLE STEP-BY-STEP DICE CONSOLE + FULL ROLL HISTORY ----------
     renderDiceConsole() {
       this.renderFieldStatus();
+      this.onPlaybackChange?.(this);
       if (!this.consoleEl) return;
       if (!this.timeline || !this.timeline.events.length) {
         this.consoleEl.innerHTML = this.mode === 'shoot-wipe'
