@@ -14365,6 +14365,44 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 #arenaBookmarkForm button { justify-self: start; }
 #arenaBookmarkList p { margin: 0; white-space: pre-wrap; }
 #arenaBookmarkPosition { margin: 0 0 8px; color: var(--muted); font-size: 0.8rem; }
+#arenaBookmarkOrderField { display: block; margin-bottom: 8px; }
+#arenaBookmarkOrderField[hidden], #btnCancelBookmarkEdit[hidden] { display: none; }
+#arenaBookmarkOrder { min-height: 40px; font-size: 16px; }
+#arenaBookmarkForm .arena-controls { justify-content: flex-start; flex-wrap: wrap; }
+#quickCompareSetup { margin-block: 8px; }
+#quickCompareSetupName { font-weight: 700; margin-bottom: 5px; }
+#quickCompareTargetName, #quickCompareTargetsStatus { margin-block: 6px; color: var(--muted); }
+.target-compare-target-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px;
+  margin-block: 8px;
+}
+.target-compare-target-picker label { display: grid; min-width: 0; }
+.target-compare-target-picker :is(input, select) { width: 100%; min-width: 0; }
+#quickCompareTargetsResult th { overflow-wrap: anywhere; }
+#quickCompareTargetsResult th > button { white-space: normal; text-align: left; }
+#quickCompareTargetsResult [aria-pressed="true"] { border-color: var(--brass); }
+.target-range-figure { margin: 8px 0; }
+.target-range-figure canvas { display: block; width: 100%; height: auto; cursor: crosshair; }
+.target-range-figure figcaption { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.75rem; }
+.target-range-figure figcaption span::before {
+  content: "";
+  display: inline-block;
+  width: 1.1em;
+  margin-inline-end: 4px;
+  border-top: 2px solid var(--brass);
+  vertical-align: middle;
+}
+.target-range-figure figcaption .range-chart-second::before { border-top: 2px dashed var(--shoot); }
+.target-range-figure output { flex-basis: 100%; color: var(--muted); }
+@media (max-width: 680px), (max-height: 500px) and (pointer: coarse) {
+  .target-compare-target-picker { grid-template-columns: minmax(0, 1fr) auto; }
+  .target-compare-target-picker label:first-child { grid-column: 1 / -1; }
+  .target-compare-target-picker :is(input, select) { min-height: 44px; font-size: 16px; }
+  #quickCompareSetup .btn { min-height: 44px; }
+}
 #arenaBookmarkList .arena-controls { justify-content: flex-start; flex-wrap: wrap; }
 #arenaBookmarkStatus:empty, #arenaBookmarkList:empty, #quickCompareLeadChanges:empty { display: none; }
 .hm-step-dice { flex: 1 1 auto; min-width: 0; font-size: 0.8rem; }

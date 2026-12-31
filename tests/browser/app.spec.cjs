@@ -73,11 +73,11 @@ test.describe('phone', () => {
       'start:fighting', 'terminate', 'start:shooting', 'result:shooting', 'terminate'
     ]);
     await expect(page.locator('#targetOddsContext')).toContainText('one shooting volley');
-    await page.getByLabel('Amount').fill('999');
+    await page.getByLabel('Amount', { exact: true }).fill('999');
     await expect(odds).toContainText('0%');
-    await page.getByLabel('Amount').fill('0');
+    await page.getByLabel('Amount', { exact: true }).fill('0');
     await expect(odds).toContainText('100%');
-    await page.getByLabel('Goal').selectOption('remaining');
+    await page.getByLabel('Goal', { exact: true }).selectOption('remaining');
     await expect(odds).toContainText('includes a wipe');
     await quickSetup.getByRole('button', { name: /Watch Battle/ }).click();
     expect(await page.evaluate(() => window.arenaWorkerLog.filter((entry) => entry.startsWith('start:')))).toHaveLength(2);
@@ -178,8 +178,8 @@ test('compares range and restores a saved Broadside loadout offline', async ({ p
   const choice = gear.locator('option', { hasText: /High-yield missile pods/i });
   await gear.selectOption(await choice.getAttribute('value'));
   await expect(attacker.getByRole('checkbox', { name: /Toggle High-yield missile pods/i })).toBeChecked();
-  await page.getByLabel('Goal').selectOption('slain');
-  await page.getByLabel('Amount').fill('2');
+  await page.getByLabel('Goal', { exact: true }).selectOption('slain');
+  await page.getByLabel('Amount', { exact: true }).fill('2');
   const goal = compare.getByRole('row', { name: /At least 2 models slain/ });
   await expect(goal.getByRole('cell')).toHaveCount(3);
   const [pinned, current] = (await goal.getByRole('cell').allTextContents()).map(parseFloat);
@@ -244,7 +244,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.7.1');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.8.0');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
@@ -331,7 +331,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
     await viewer.reload({ waitUntil: 'domcontentloaded' });
     await viewer.locator('#arenaPresets > summary').tap();
     await viewer.getByRole('button', { name: 'Replay library' }).tap();
-    await saved.getByRole('button', { name: 'Open', exact: true }).tap();
+    await saved.getByRole('button', { name: 'Start over', exact: true }).tap();
     await viewer.locator('#btnArenaSkip').tap();
     await expect(viewer.getByRole('meter', { name: 'Unit B wounds' })).toHaveAttribute('aria-valuenow', wounds);
   } finally {
@@ -358,7 +358,7 @@ test('range previews model engagement and charge distance while preserving live 
   await page.goto('/?a=we-angron&b=ork-boyz&m=both', { waitUntil: 'domcontentloaded' });
   const live = page.locator('#targetOddsResult');
   await expect(live).toContainText('simulated trials');
-  await page.getByLabel('Amount').fill('1');
+  await page.getByLabel('Amount', { exact: true }).fill('1');
   const liveOdds = await live.innerText();
   expect(parseFloat(liveOdds)).toBeGreaterThan(90);
   await page.locator('#quickCompare > summary').click();
@@ -395,9 +395,9 @@ test('range previews model engagement and charge distance while preserving live 
   await expect(outsideCharge.getByRole('cell').last()).toHaveText('0%');
   await expect(preview).toBeFocused();
   expect(await originalButton.evaluate((button) => button.isConnected)).toBe(true);
-  await page.getByLabel('Amount').fill('0');
+  await page.getByLabel('Amount', { exact: true }).fill('0');
   await expect(outsideCharge.getByRole('cell').last()).toHaveText('100%');
-  await page.getByLabel('Amount').fill('1');
+  await page.getByLabel('Amount', { exact: true }).fill('1');
   await expect(outsideCharge.getByRole('cell').last()).toHaveText('0%');
   await preview.click();
   await expect(range).toHaveValue('9');
@@ -593,7 +593,7 @@ test('compares two saved builds without changing Unit A and previews rule and od
       await library.getByRole('button', { name: 'Close' }).tap();
     }
     await openComparison('sm-intercessor-squad');
-    await page.getByLabel('Amount').fill('2');
+    await page.getByLabel('Amount', { exact: true }).fill('2');
     const liveOdds = await page.locator('#targetOddsResult').innerText();
     await openLibrary();
     await library.getByRole('listitem').filter({ hasText: 'Melee pressure' }).getByRole('button', { name: 'Use as pin' }).tap();
@@ -642,6 +642,151 @@ test('compares two saved builds without changing Unit A and previews rule and od
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   } finally {
     await page.close();
+  }
+});
+
+test('resumes saved replays offline and edits sorted bookmarks with combined filters', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(`${baseURL}/?a=sm-hellblasters&b=ork-boyz&m=both`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
+    const charge = page.locator('#btnToggleCharge');
+    if (!(await charge.getAttribute('class')).split(' ').includes('on')) await charge.tap();
+    await page.evaluate(() => { Math.random = () => 0; });
+    await page.locator('#btnRollDice').tap();
+    await page.locator('#btnArenaSkip').tap();
+    await page.locator('#arenaTimeline > summary').tap();
+    await page.locator('#arenaReplayBookmarks > summary').tap();
+    const bookmarks = page.getByRole('list', { name: 'Replay bookmarks' });
+    const save = async (name) => {
+      await page.getByLabel('Bookmark name').fill(name);
+      await page.getByRole('button', { name: 'Save current moment' }).tap();
+      await expect(bookmarks.getByText(name, { exact: true })).toBeVisible();
+    };
+    await save('Later charge');
+    await page.getByLabel('Highlights').selectOption('hazardous');
+    const side = page.getByLabel('Replay side');
+    const weapon = page.getByLabel('Replay weapon');
+    const event = page.getByLabel('Jump to event');
+    await side.selectOption('B');
+    await expect(event).toBeDisabled();
+    await side.selectOption('A');
+    const plasma = weapon.locator('option').filter({ hasText: /Plasma Incinerator.*Supercharge/i });
+    await weapon.selectOption(await plasma.getAttribute('value'));
+    await event.selectOption({ index: 1 });
+    await expect(page.locator('#arenaDiceConsole .hm-row-new')).toContainText('HAZARD');
+    await save('Earlier plasma');
+    await expect(bookmarks.getByRole('listitem').first()).toContainText('Earlier plasma');
+    await page.getByLabel('Bookmark order').selectOption('added');
+    await expect(bookmarks.getByRole('listitem').first()).toContainText('Later charge');
+
+    await bookmarks.getByRole('button', { name: 'Edit bookmark Earlier plasma' }).tap();
+    await page.getByLabel('Bookmark name').fill('Edited plasma');
+    await page.getByLabel('Note', { exact: true }).fill('Track the Hazardous dice.');
+    await page.getByRole('button', { name: 'Save changes' }).tap();
+    await expect(bookmarks).toContainText('Track the Hazardous dice.');
+    const position = await page.locator('#arenaTimelineCurrent').innerText();
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.context().setOffline(true);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    const library = page.getByRole('dialog', { name: 'Replay library' });
+    const openLibrary = async () => {
+      const presets = page.locator('#arenaPresets');
+      if (!await presets.evaluate((details) => details.open)) await presets.locator('summary').tap();
+      await page.getByRole('button', { name: 'Replay library' }).tap();
+    };
+    await openLibrary();
+    await library.getByRole('button', { name: 'Resume', exact: true }).tap();
+    await expect(page.locator('#arenaTimelineCurrent')).toHaveText(position);
+    await expect(page.locator('#arenaDiceConsole .hm-row-new')).toContainText('HAZARD');
+    await page.locator('#arenaTimeline > summary').tap();
+    await page.locator('#arenaReplayBookmarks > summary').tap();
+    await expect(bookmarks).toContainText('Edited plasma');
+    await openLibrary();
+    await library.getByRole('button', { name: 'Start over', exact: true }).tap();
+    await expect(page.locator('#arenaTimelineCurrent')).toHaveText('Start of battle');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    await page.close();
+  }
+});
+
+test('saves a complete mobile comparison with chart range, goal, and defender shortlist', async ({ browser, baseURL }) => {
+  const touch = { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true };
+  const page = await browser.newPage(touch);
+  const restored = await browser.newPage(touch);
+  try {
+    await page.goto(`${baseURL}/?a=sm-eradicator-squad&b=ork-boyz&m=both&dist=9`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
+    await page.locator('#quickCompare > summary').tap();
+    await page.getByRole('button', { name: 'Pin Unit A' }).tap();
+    await page.locator('#mobileArenaAttacker').selectOption('sm-hellblasters');
+    await page.getByLabel('Goal', { exact: true }).selectOption('slain');
+    await page.getByLabel('Amount', { exact: true }).fill('2');
+    await page.locator('#quickCompareTargets > summary').tap();
+    await page.getByRole('button', { name: 'Add live Unit B' }).tap();
+    await page.getByLabel('Find a defender').fill('Redemptor');
+    await page.getByLabel('Catalog defender').selectOption('sm-redemptor-dreadnought');
+    await page.getByRole('button', { name: 'Add defender', exact: true }).tap();
+    const shortlist = page.getByRole('table', { name: 'Defender shortlist odds' });
+    await expect(shortlist.getByRole('row', { name: /Redemptor/ }).getByRole('cell').first()).toHaveText(/%/);
+    await shortlist.getByRole('button', { name: /Redemptor/, exact: false }).first().tap();
+    await expect(page.locator('#quickCompareTargetName')).toContainText('Redemptor Dreadnought');
+    await expect(page.locator('#mobileArenaDefender')).toHaveValue('ork-boyz');
+
+    await page.locator('#quickCompareSweep > summary').tap();
+    await expect(page.locator('#quickCompareSweepStatus')).toContainText('trials per build');
+    const chart = page.locator('#quickCompareRangeChart');
+    await expect(chart).toBeVisible();
+    const bounds = await chart.boundingBox();
+    await chart.tap({ position: { x: Math.floor(bounds.width * 0.45), y: 36 } });
+    const chosenRange = await page.getByLabel('Range preview').inputValue();
+    expect(Number(chosenRange)).toBeGreaterThan(0);
+    await expect(page.locator('#quickCompareChartSelection')).toContainText(`${chosenRange}″ · Pinned`);
+    await page.setViewportSize({ width: 568, height: 320 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(568);
+    await expect(page.locator('#quickCompareChartSelection')).toContainText(`${chosenRange}″ · Pinned`);
+    await page.setViewportSize(touch.viewport);
+    await page.getByRole('button', { name: 'Saved comparisons', exact: true }).tap();
+    const library = page.getByRole('dialog', { name: 'Saved comparisons' });
+    await library.getByLabel('Name').fill('Tournament rounds');
+    await library.getByRole('button', { name: 'Save comparison', exact: true }).tap();
+    await expect(library.getByText('Tournament rounds', { exact: true })).toBeVisible();
+    const backup = await page.evaluate(() => window.W40K_APP_SHARE.exportFullProfileBackup());
+    expect(backup.summary.comparisons).toBe(1);
+    expect(backup.arenaComparisons[0].value.targets).toHaveLength(2);
+    expect(backup.arenaLibrary.some((item) => item.kind === 'comparison')).toBe(false);
+
+    await restored.goto(`${baseURL}/?a=we-angron&b=tau-broadside&m=shooting`, { waitUntil: 'domcontentloaded' });
+    const invalidBackup = structuredClone(backup);
+    invalidBackup.arenaComparisons[0].value.targets[0].options = [];
+    await expect(restored.evaluate((data) => window.W40K_APP_SHARE.restoreFullProfileBackup(data), invalidBackup))
+      .rejects.toThrow('The backup has an invalid saved comparison.');
+    await restored.evaluate((data) => window.W40K_APP_SHARE.restoreFullProfileBackup(data), backup);
+    await restored.waitForFunction(() => navigator.serviceWorker.controller);
+    await restored.context().setOffline(true);
+    await restored.locator('#quickCompare > summary').tap();
+    await restored.getByRole('button', { name: 'Saved comparisons', exact: true }).tap();
+    await restored.getByRole('dialog', { name: 'Saved comparisons' }).getByRole('button', { name: 'Open', exact: true }).tap();
+    await expect(restored.locator('#quickCompareSetupName')).toHaveText('Tournament rounds');
+    await expect(restored.locator('#quickCompareTargetName')).toContainText('Redemptor Dreadnought');
+    await expect(restored.getByLabel('Comparison goal')).toHaveValue('slain');
+    await expect(restored.getByLabel('Comparison amount')).toHaveValue('2');
+    await expect(restored.getByLabel('Range preview')).toHaveValue(chosenRange);
+    await expect(restored.locator('#quickCompareResult')).toContainText('Eradicator Squad');
+    await expect(restored.locator('#quickCompareResult')).toContainText('Hellblaster Squad');
+    await expect(restored.locator('#mobileArenaDefender')).toHaveValue('tau-broadside');
+    const liveAmount = await restored.getByLabel('Amount', { exact: true }).inputValue();
+    await restored.getByLabel('Comparison amount').fill('3');
+    await expect(restored.getByRole('row', { name: /At least 3 models slain/ })).toBeVisible();
+    await expect(restored.getByLabel('Amount', { exact: true })).toHaveValue(liveAmount);
+    await restored.locator('#quickCompareTargets > summary').tap();
+    await restored.getByRole('button', { name: 'Use matchup defender' }).tap();
+    await expect(restored.locator('#quickCompareTargetName')).toContainText('Boyz');
+    expect(await restored.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    await page.close();
+    await restored.close();
   }
 });
 
@@ -781,13 +926,13 @@ test('uses the Arena volley for roll history and keeps goal amounts when switchi
   const actual = await page.evaluate(() => `${window.observedArenaSlain} Slain · ${window.observedArenaDamage} Wounds`);
   await expect(page.locator('#liveDiceTray .luck-banner')).toContainText(actual);
 
-  const amount = page.getByLabel('Amount');
+  const amount = page.getByLabel('Amount', { exact: true });
   await amount.fill('11');
-  await page.getByLabel('Goal').selectOption('slain');
+  await page.getByLabel('Goal', { exact: true }).selectOption('slain');
   await amount.fill('4');
-  await page.getByLabel('Goal').selectOption('damage');
+  await page.getByLabel('Goal', { exact: true }).selectOption('damage');
   await expect(amount).toHaveValue('11');
-  await page.getByLabel('Goal').selectOption('slain');
+  await page.getByLabel('Goal', { exact: true }).selectOption('slain');
   await expect(amount).toHaveValue('4');
 });
 

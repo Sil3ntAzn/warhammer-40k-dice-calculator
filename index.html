@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&display=swap" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="styles.css?v=7.7.1" />
+  <link rel="stylesheet" href="styles.css?v=7.8.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -292,6 +292,8 @@
             <option value="hazardous">Hazardous rolls</option>
             <option value="result">Final result</option>
           </select></label>
+          <label>Replay side <select id="arenaTimelineSide"></select></label>
+          <label>Replay weapon <select id="arenaTimelineWeapon"></select></label>
           <label class="arena-timeline-event">Jump to event <select id="arenaTimelineEvent"></select></label>
           <label class="arena-timeline-event">Scrub all events <input id="arenaTimelineSeek" type="range" min="0" step="1" /></label>
           <output id="arenaTimelineCurrent" class="arena-timeline-event" for="arenaTimelineSeek" aria-live="off"></output>
@@ -303,12 +305,18 @@
         </div>
         <details id="arenaReplayBookmarks" class="arena-replay-bookmarks">
           <summary>Bookmarks <span id="arenaBookmarkCount"></span></summary>
+          <label id="arenaBookmarkOrderField" hidden>Bookmark order
+            <select id="arenaBookmarkOrder"><option value="battle">Battle order</option><option value="added">Order added</option></select>
+          </label>
           <p id="arenaBookmarkPosition"></p>
           <form id="arenaBookmarkForm">
             <fieldset>
               <label>Bookmark name <input name="name" type="text" maxlength="60" required /></label>
               <label>Note <textarea name="note" maxlength="240" rows="2"></textarea></label>
-              <button type="submit" class="btn btn-sm">Save current moment</button>
+              <div class="arena-controls">
+                <button type="submit" class="btn btn-sm">Save current moment</button>
+                <button type="button" class="btn btn-sm" id="btnCancelBookmarkEdit" hidden>Cancel edit</button>
+              </div>
             </fieldset>
           </form>
           <p id="arenaBookmarkStatus" role="status"></p>
@@ -336,8 +344,8 @@
         <p id="targetOddsContext" class="target-odds-context">Unit A attacking Unit B</p>
       </div>
       <div class="target-odds-fields">
-        <label>Goal
-          <select id="targetOddsMetric">
+        <label><span id="targetOddsGoalLabel">Goal</span>
+          <select id="targetOddsMetric" aria-labelledby="targetOddsGoalLabel">
             <option value="damage">Damage dealt at least</option>
             <option value="slain">Models slain at least</option>
             <option value="remaining">Wounds left at most</option>
@@ -353,8 +361,24 @@
           <button type="button" class="btn btn-sm" id="btnQuickComparePin">Pin Unit A</button>
           <button type="button" class="btn btn-sm" id="btnQuickCompareClear" hidden>Clear pin</button>
           <button type="button" class="btn btn-sm" id="btnBuildLibrary">Saved builds</button>
+          <button type="button" class="btn btn-sm" id="btnComparisonLibrary">Saved comparisons</button>
           <button type="button" class="btn btn-sm" id="btnQuickCompareLive" hidden>Use live Unit A</button>
         </div>
+        <div id="quickCompareSetup" hidden>
+          <p id="quickCompareSetupName"></p>
+          <div class="target-odds-fields">
+            <label><span id="quickCompareGoalLabel">Comparison goal</span>
+              <select id="quickCompareGoal" aria-labelledby="quickCompareGoalLabel">
+                <option value="damage">Damage dealt at least</option>
+                <option value="slain">Models slain at least</option>
+                <option value="remaining">Wounds left at most</option>
+              </select>
+            </label>
+            <label>Comparison amount <input id="quickCompareAmount" type="number" min="0" step="1" inputmode="numeric" /></label>
+          </div>
+          <button type="button" class="btn btn-sm" id="btnQuickCompareLiveMatchup">Use live matchup</button>
+        </div>
+        <p id="quickCompareTargetName" hidden></p>
         <div id="quickCompareRangeField" class="target-compare-range" hidden>
           <label>Range preview <select id="quickCompareRange" aria-describedby="quickCompareRangeNote"></select></label>
           <button type="button" id="btnQuickCompareRangeReset" class="btn btn-sm" hidden>Reset range</button>
@@ -366,9 +390,29 @@
           <button type="button" class="btn btn-sm" id="btnQuickComparePrecision">Run more trials</button>
           <button type="button" class="btn btn-sm" id="btnQuickCompareStandard" hidden>Standard trials</button>
         </div>
+        <details id="quickCompareTargets" class="target-compare-sweep" hidden>
+          <summary>Defender shortlist</summary>
+          <div class="target-compare-actions">
+            <button type="button" id="btnAddComparisonUnitB" class="btn btn-sm">Add live Unit B</button>
+            <button type="button" id="btnResetComparisonTarget" class="btn btn-sm" hidden>Use matchup defender</button>
+          </div>
+          <div class="target-compare-target-picker">
+            <label>Find a defender <input id="quickCompareTargetSearch" type="search" /></label>
+            <label>Catalog defender <select id="quickCompareTargetPicker"></select></label>
+            <button type="button" id="btnAddComparisonTarget" class="btn btn-sm" disabled>Add defender</button>
+          </div>
+          <p id="quickCompareTargetsStatus" role="status"></p>
+          <div id="quickCompareTargetsResult"></div>
+        </details>
         <details id="quickCompareSweep" class="target-compare-sweep" hidden>
           <summary>Range sweep</summary>
           <p id="quickCompareSweepStatus" role="status"></p>
+          <figure id="quickCompareRangeFigure" class="target-range-figure" hidden>
+            <canvas id="quickCompareRangeChart" width="640" height="208" role="img" aria-label="Goal odds plotted against sampled distances"></canvas>
+            <figcaption><span class="range-chart-pinned">Pinned</span><span class="range-chart-second" id="quickCompareChartSecond"></span>
+              <output id="quickCompareChartSelection" aria-live="polite">Tap a sample to preview its distance.</output>
+            </figcaption>
+          </figure>
           <details id="quickCompareBreakpoints" class="target-compare-breakpoints" hidden>
             <summary>Range breakpoints</summary>
             <ul id="quickCompareBreakpointList"></ul>
@@ -723,32 +767,32 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Scripts (Classic script loading — works directly on file://, .exe launcher, and GitHub Pages!) -->
-  <script src="data/rules-11th.js?v=7.7.1"></script>
-  <script src="data/errata-live-11th.js?v=7.7.1"></script>
-  <script src="data/gw-faction-faqs-11th.js?v=7.7.1"></script>
-  <script src="data/datasheets-11th.js?v=7.7.1"></script>
-  <script src="data/datasheets-roster-11th.js?v=7.7.1"></script>
-  <script src="data/datasheets-legends-11th.js?v=7.7.1"></script>
-  <script src="data/enhancements-11th.js?v=7.7.1"></script>
-  <script src="data/enhancements-roster-11th.js?v=7.7.1"></script>
-  <script src="data/codex-11th.js?v=7.7.1"></script>
-  <script src="data/meta-stats-11th.js?v=7.7.1"></script>
-  <script src="data/meta-lists-11th.js?v=7.7.1"></script>
-  <script src="data/unit-prices-thrifthammer.js?v=7.7.1"></script>
-  <script src="data/unit-models.js?v=7.7.1"></script>
-  <script src="engine/dice-engine.js?v=7.7.1"></script>
-  <script src="ui/sfx.js?v=7.7.1"></script>
-  <script src="ui/weapon-sprites.js?v=7.7.1"></script>
-  <script src="ui/arena.js?v=7.7.1"></script>
-  <script src="ui/army-builder.js?v=7.7.1"></script>
-  <script src="ui/meta-stats.js?v=7.7.1"></script>
-  <script src="ui/tabletop-map.js?v=7.7.1"></script>
-  <script src="ui/fast-roller.js?v=7.7.1"></script>
-  <script src="ui/live-sync.js?v=7.7.1"></script>
-  <script src="ui/scoreboard.js?v=7.7.1"></script>
-  <script src="ui/qr.js?v=7.7.1"></script>
-  <script src="ui/arena-replay.js?v=7.7.1"></script>
-  <script src="ui/arena-library.js?v=7.7.1"></script>
-  <script src="ui/app.js?v=7.7.1"></script>
+  <script src="data/rules-11th.js?v=7.8.0"></script>
+  <script src="data/errata-live-11th.js?v=7.8.0"></script>
+  <script src="data/gw-faction-faqs-11th.js?v=7.8.0"></script>
+  <script src="data/datasheets-11th.js?v=7.8.0"></script>
+  <script src="data/datasheets-roster-11th.js?v=7.8.0"></script>
+  <script src="data/datasheets-legends-11th.js?v=7.8.0"></script>
+  <script src="data/enhancements-11th.js?v=7.8.0"></script>
+  <script src="data/enhancements-roster-11th.js?v=7.8.0"></script>
+  <script src="data/codex-11th.js?v=7.8.0"></script>
+  <script src="data/meta-stats-11th.js?v=7.8.0"></script>
+  <script src="data/meta-lists-11th.js?v=7.8.0"></script>
+  <script src="data/unit-prices-thrifthammer.js?v=7.8.0"></script>
+  <script src="data/unit-models.js?v=7.8.0"></script>
+  <script src="engine/dice-engine.js?v=7.8.0"></script>
+  <script src="ui/sfx.js?v=7.8.0"></script>
+  <script src="ui/weapon-sprites.js?v=7.8.0"></script>
+  <script src="ui/arena.js?v=7.8.0"></script>
+  <script src="ui/army-builder.js?v=7.8.0"></script>
+  <script src="ui/meta-stats.js?v=7.8.0"></script>
+  <script src="ui/tabletop-map.js?v=7.8.0"></script>
+  <script src="ui/fast-roller.js?v=7.8.0"></script>
+  <script src="ui/live-sync.js?v=7.8.0"></script>
+  <script src="ui/scoreboard.js?v=7.8.0"></script>
+  <script src="ui/qr.js?v=7.8.0"></script>
+  <script src="ui/arena-replay.js?v=7.8.0"></script>
+  <script src="ui/arena-library.js?v=7.8.0"></script>
+  <script src="ui/app.js?v=7.8.0"></script>
 </body>
 </html>
