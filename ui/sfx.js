@@ -31,7 +31,10 @@
       this.whiteNoiseBuf = null;
       this.pinkNoiseBuf = null;
       this.unlocked = false;
+      this.reloadPreferences();
+    }
 
+    reloadPreferences() {
       // Persisted user preferences (enabled by default, 65% comfortable volume)
       let savedEnabled = true;
       let savedVol = 0.65;
@@ -46,6 +49,9 @@
 
       this.enabled = savedEnabled;
       this.volume = savedVol;
+      if (this.master && this.ctx) {
+        this.master.gain.setTargetAtTime(this.enabled ? this.volume : 0, this.ctx.currentTime, 0.02);
+      }
     }
 
     isEnabled() { return this.enabled; }

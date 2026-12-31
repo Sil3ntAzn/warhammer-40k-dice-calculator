@@ -2389,6 +2389,7 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
 }
 .arena-replay-banner > div { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
 .arena-replay-banner[hidden],
+.arena-replay-banner [hidden],
 .arena-replay-dialog [hidden],
 .target-compare [hidden] { display: none; }
 .arena-replay-banner span { display: block; color: var(--muted); overflow-wrap: anywhere; }
@@ -2418,7 +2419,7 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
   .arena-replay-dialog .arena-controls .btn,
   .arena-frame .arena-controls .btn,
   .target-compare-actions .btn,
-  .arena-replay-banner #btnLeaveArenaReplay { min-height: 44px; }
+  .arena-replay-banner .btn { min-height: 44px; }
   .arena-frame .arena-controls .btn { min-width: 44px; }
   .target-compare > summary { padding-block: 8px; }
   .target-odds-fields :is(select, input) { font-size: 16px; }
@@ -14337,7 +14338,14 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 .arena-replay-recap table { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 0.8rem; }
 .arena-replay-recap :is(th, td) { border-bottom: 1px solid var(--border); padding: 4px; text-align: right; }
 .arena-replay-recap tr > :first-child { text-align: left; }
-#btnApplyFullBackup[hidden] { display: none; }
+.target-compare-sweep [aria-pressed="true"] {
+  border-color: var(--brass);
+  box-shadow: inset 0 0 0 1px var(--brass);
+}
+.qr-backup-box [hidden] { display: none; }
+#qrBackupFileName { overflow-wrap: anywhere; margin: 8px 0 2px; font-weight: 650; }
+#qrBackupStatus { margin: 6px 0; }
+#qrBackupStatus:empty { margin: 0; padding: 0; }
 
 @media (max-width: 680px), (max-height: 500px) and (pointer: coarse) {
   .arena-playback-dock:not([hidden]) {
@@ -14355,6 +14363,7 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
   .arena-playback-dock .btn, .arena-library-dialog .btn, #btnQuickCompareRangeReset { min-height: 44px; padding-inline: 5px; }
   .arena-playback-dock .btn { padding-inline: 2px; font-size: 0.7rem; }
   .arena-replay-recap .btn, #btnShareReplayMoment, .target-compare-sweep .btn { min-height: 44px; }
+  .qr-backup-box .army-io-actions .btn { min-height: 44px; white-space: normal; text-align: center; }
   .arena-timeline-fields select, .target-compare-range select { font-size: 16px; min-height: 40px; }
   .target-compare td { font-size: 0.73rem; }
 }

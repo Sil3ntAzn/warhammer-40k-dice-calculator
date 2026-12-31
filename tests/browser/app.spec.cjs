@@ -244,7 +244,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.6.0');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.6.1');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
@@ -341,6 +341,20 @@ test('opens the same replay on a small phone from a link, browser history, or fi
 
 test('range previews model engagement and charge distance while preserving live odds', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
+  await page.addInitScript(() => {
+    const postMessage = Worker.prototype.postMessage;
+    window.pendingSweepUpdates = [];
+    Worker.prototype.postMessage = function (data, ...args) {
+      if (data.sweep) {
+        const receive = this.onmessage;
+        this.onmessage = (event) => {
+          if (window.releaseSweepUpdates) receive(event);
+          else window.pendingSweepUpdates.push(() => receive(event));
+        };
+      }
+      return postMessage.call(this, data, ...args);
+    };
+  });
   await page.goto('/?a=we-angron&b=ork-boyz&m=both', { waitUntil: 'domcontentloaded' });
   const live = page.locator('#targetOddsResult');
   await expect(live).toContainText('simulated trials');
@@ -369,10 +383,26 @@ test('range previews model engagement and charge distance while preserving live 
 
   await page.locator('#quickCompareSweep > summary').click();
   const sweep = page.getByRole('table', { name: 'Range sweep target odds' });
+  const preview = sweep.getByRole('button', { name: 'Preview 9 inches' });
+  await preview.focus();
+  const originalButton = await preview.elementHandle();
+  await page.waitForFunction(() => window.pendingSweepUpdates.length > 0);
+  await page.evaluate(() => {
+    window.releaseSweepUpdates = true;
+    window.pendingSweepUpdates.splice(0).forEach((deliver) => deliver());
+  });
   const outsideCharge = sweep.getByRole('row').filter({ has: page.getByRole('button', { name: 'Preview 48 inches' }) });
   await expect(outsideCharge.getByRole('cell').last()).toHaveText('0%');
-  await page.getByRole('button', { name: 'Preview 9 inches' }).click();
+  await expect(preview).toBeFocused();
+  expect(await originalButton.evaluate((button) => button.isConnected)).toBe(true);
+  await page.getByLabel('Amount').fill('0');
+  await expect(outsideCharge.getByRole('cell').last()).toHaveText('100%');
+  await page.getByLabel('Amount').fill('1');
+  await expect(outsideCharge.getByRole('cell').last()).toHaveText('0%');
+  await preview.click();
   await expect(range).toHaveValue('9');
+  await expect(preview).toHaveAttribute('aria-pressed', 'true');
+  expect(await originalButton.evaluate((button) => button.isConnected)).toBe(true);
   await page.getByText('Damage and efficiency', { exact: true }).click();
   const metrics = page.locator('.target-compare-metrics');
   await expect(metrics).toContainText('Damage / 100 pts');
@@ -420,6 +450,24 @@ test('a replay moment link restores the selected dice step and can move backward
     await expect(target).toHaveAttribute('aria-valuenow', finalWounds);
     await viewer.locator('#btnArenaBackStep').tap();
     await expect(target).toHaveAttribute('aria-valuenow', initialWounds);
+    await viewer.locator('#btnArenaStep').tap();
+    const bookmark = viewer.getByRole('button', { name: 'Jump to bookmarked moment' });
+    await bookmark.tap();
+    await expect(target).toHaveAttribute('aria-valuenow', initialWounds);
+    expect(await viewer.locator('#arenaDiceConsole .hm-rows').innerHTML()).toEqual(diceRows);
+
+    await viewer.locator('#btnArenaStep').tap();
+    await viewer.context().setOffline(true);
+    await viewer.locator('#arenaPresets > summary').tap();
+    await viewer.getByRole('button', { name: 'Replay library' }).tap();
+    const library = viewer.getByRole('dialog', { name: 'Replay library' });
+    await expect(library).toContainText('This replay will open at its bookmarked moment.');
+    await library.getByLabel('Name').fill('Bookmarked impact');
+    await library.getByRole('button', { name: 'Save replay', exact: true }).tap();
+    await library.getByRole('listitem').filter({ hasText: 'Bookmarked impact' }).getByRole('button', { name: 'Open', exact: true }).tap();
+    await expect(bookmark).toBeVisible();
+    await expect(target).toHaveAttribute('aria-valuenow', initialWounds);
+    expect(await viewer.locator('#arenaDiceConsole .hm-rows').innerHTML()).toEqual(diceRows);
     expect(await viewer.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   } finally {
     await viewer.close();
@@ -572,6 +620,56 @@ test('uses the Arena volley for roll history and keeps goal amounts when switchi
   await expect(amount).toHaveValue('4');
 });
 
+test('reviews profile backups on a phone before writing and rejects malformed stores', async ({ browser, baseURL }) => {
+  const viewer = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  try {
+    await viewer.goto(baseURL, { waitUntil: 'domcontentloaded' });
+    const armiesKey = 'w40k_11th_battle_forge_armies_v1';
+    const themeKey = 'w40k_11th_theme';
+    const initial = { [armiesKey]: '[]', [themeKey]: 'dark' };
+    await viewer.evaluate((stores) => {
+      Object.entries(stores).forEach(([key, value]) => localStorage.setItem(key, value));
+    }, initial);
+    await viewer.locator('#btnShareApp').tap();
+    const modal = viewer.locator('#qrShareModal');
+    const choose = modal.getByRole('button', { name: 'Choose backup file' });
+    const apply = modal.getByRole('button', { name: 'Apply backup' });
+    const upload = modal.locator('#inpRestoreFullBackup');
+    const status = modal.locator('#qrBackupStatus');
+    const uploadBackup = (name, stores) => upload.setInputFiles({
+      name, mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ format: 'w40k-dice-arena-full-backup-v1', stores }))
+    });
+    const chooser = viewer.waitForEvent('filechooser');
+    await choose.tap();
+    expect((await chooser).isMultiple()).toBe(false);
+    await uploadBackup('broken-roster.json', { [armiesKey]: '{', [themeKey]: 'light' });
+    await expect(status).toContainText('invalid data for Battle Forge armies');
+    await expect(apply).toBeHidden();
+    expect(await viewer.evaluate((keys) => keys.map((key) => localStorage.getItem(key)), Object.keys(initial)))
+      .toEqual(Object.values(initial));
+
+    const legacy = { [themeKey]: 'light', w40k_sfx_enabled_v1: '0', w40k_sfx_volume_v1: '0.25' };
+    await uploadBackup('legacy-profile.json', legacy);
+    await expect(modal.locator('#qrBackupFileName')).toHaveText('legacy-profile.json');
+    await expect(status).toContainText('3 profile stores');
+    await expect(apply).toBeEnabled();
+    await modal.getByRole('button', { name: 'Discard selection' }).tap();
+    await expect(apply).toBeHidden();
+    await expect(choose).toBeFocused();
+    expect(await viewer.evaluate((key) => localStorage.getItem(key), themeKey)).toBe('dark');
+    await uploadBackup('legacy-profile.json', legacy);
+    await apply.tap();
+    await expect(status).toContainText('Restored 3 data stores');
+    await expect(viewer.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(viewer.locator('#btnArenaSfxToggle')).toContainText('Muted');
+    await expect(viewer.locator('#rngArenaSfxVol')).toHaveValue('25');
+    expect(await viewer.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    await viewer.close();
+  }
+});
+
 test('uses keyboard tabs, imports rosters, and restores a complete Game Day backup', async ({ page, browser, baseURL }) => {
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.locator('#navBtnArena').focus();
@@ -677,6 +775,25 @@ test('uses keyboard tabs, imports rosters, and restores a complete Game Day back
     await restored.locator('#inpRestoreFullBackup').setInputFiles(backupFile);
     await restored.getByRole('button', { name: 'Apply backup' }).click();
     await expect(restored.locator('#qrBackupStatus')).toContainText('2 existing Arena saves kept');
+    const missingReplayId = await restored.evaluate(async () => {
+      const [{ id }] = await window.W40K_ARENA_LIBRARY.list('replay');
+      await new Promise((resolve, reject) => {
+        const open = indexedDB.open('w40k-arena-library');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('contents', 'readwrite');
+          tx.objectStore('contents').delete(['replay', id]);
+          tx.oncomplete = () => { db.close(); resolve(); };
+          tx.onabort = () => { db.close(); reject(tx.error); };
+        };
+      });
+      return id;
+    });
+    await restored.locator('#inpRestoreFullBackup').setInputFiles(backupFile);
+    await restored.getByRole('button', { name: 'Apply backup' }).click();
+    await expect(restored.locator('#qrBackupStatus')).toContainText('1 incomplete Arena save repaired');
+    expect(await restored.evaluate((id) => window.W40K_ARENA_LIBRARY.read('replay', id), missingReplayId)).toContain('arena-replay');
     const legacyCounts = await restored.evaluate(async () => {
       const oldBackup = await window.W40K_APP_SHARE.exportFullProfileBackup();
       delete oldBackup.arenaLibrary;
