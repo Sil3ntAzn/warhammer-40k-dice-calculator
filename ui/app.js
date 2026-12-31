@@ -3513,13 +3513,15 @@
       ? '🚫 TITANIC Cannot Fire Overwatch'
       : (sim.owBlockedByBattleShock
         ? '😱 Battle-shocked — Cannot Fire Overwatch'
-        : (sim.owOutOfRange24
-          ? '📏 Beyond 24" Overwatch Limit'
-          : (sim.owActiveWeaponCount === 0
-            ? `⚔️ No Ranged Weapons in ${sim.combatDistance}" Range`
-            : (sim.hasTorrent
-              ? `🔥 [TORRENT] Auto-Hit + ${sim.overwatchHitOn}+ Other Guns at ${sim.combatDistance}"`
-              : `🎯 Unmodified ${sim.overwatchHitOn}+ to Hit at ${sim.combatDistance}"`))));
+        : (sim.owBlockedByEngaged
+          ? '⚔️ Engaged — Cannot Fire Overwatch (BGNT In-Phase Only)'
+          : (sim.owOutOfRange24
+            ? '📏 Beyond 24" Overwatch Limit'
+            : (sim.owActiveWeaponCount === 0
+              ? `⚔️ No Ranged Weapons in ${sim.combatDistance}" Range`
+              : (sim.hasTorrent
+                ? `🔥 [TORRENT] Auto-Hit + ${sim.overwatchHitOn}+ Other Guns at ${sim.combatDistance}"`
+                : `🎯 Unmodified ${sim.overwatchHitOn}+ to Hit at ${sim.combatDistance}"`)))));
 
     root.innerHTML = `
       <div class="pop-wrap">
@@ -3591,6 +3593,17 @@
     if (!root || !state.attacker || !ENGINE.computeKillProfileHeatmap) return;
     const km = state.killMap;
     syncSideDetachmentAndStratagems('attacker');
+
+    // Auto-select Fighting for melee-only units (and Shooting for ranged-only units) when Unit A changes so users never land on an all-0.0 matrix!
+    const atkUnitSig = `${state.attacker.id || ''}:${state.attackerLeaderId || ''}`;
+    if (km.autoUnitSig !== atkUnitSig) {
+      km.autoUnitSig = atkUnitSig;
+      const wpns = Array.isArray(state.attacker.weapons) ? state.attacker.weapons : [];
+      const hasShoot = wpns.some((w) => w && w.active && w.phase === 'shooting' && Number(w.count) > 0);
+      const hasFight = wpns.some((w) => w && w.active && w.phase === 'fighting' && Number(w.count) > 0);
+      if (km.mode === 'shooting' && !hasShoot && hasFight) km.mode = 'fighting';
+      else if (km.mode === 'fighting' && !hasFight && hasShoot) km.mode = 'shooting';
+    }
 
     const res = ENGINE.computeKillProfileHeatmap({
       attacker: state.attacker,
@@ -10108,7 +10121,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.0.1',
+      appVersion: '7.0.2',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

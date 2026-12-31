@@ -9374,10 +9374,72 @@ test('115. v7.0.1 Deep-Dive & Limit-Test Fixes: TITANIC Overwatch Block, Exact P
   // 5. v7.0.1 version & monotonic SW cache parity
   const htmlSrc115 = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
   const swSrc115 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
-  assert.ok(appSrc115.includes("appVersion: '7.0.1'"), 'Backup appVersion must bump to 7.0.1');
-  assert.ok(htmlSrc115.includes('ui/app.js?v=7.0.1'), 'index.html assets must bump to v7.0.1');
+  assert.ok(/appVersion:\s*'7\./.test(appSrc115), 'Backup appVersion must be 7.x');
+  assert.ok(/ui\/app\.js\?v=7\./.test(htmlSrc115), 'index.html assets must be v7.x');
   const mSw115 = swSrc115.match(/w40k-arena-hd2d-v(\d+)/);
   assert.ok(mSw115 && Number(mSw115[1]) >= 70001, 'sw.js CACHE_NAME must bump monotonically to v70001+');
+});
+
+test('116. v7.0.2 Deep Limit-Test Fixes: Engaged Fire Overwatch Out-of-Phase Block, Fast-Roller 480-Die Sustained Cap, Map Negative-Range Clamp & Live Shadow Bar Refresh, P2P Live Sync Local liveUnits Preservation, Melee-Only Kill Map Auto-Switch & Hobby Empty-State Polish', () => {
+  const PRICES116 = require('../data/unit-prices-thrifthammer.js');
+  const fullCat116 = [...DATA.OFFICIAL_DATASHEETS, ...ROSTER.ROSTER_DATASHEETS];
+  const catMap116 = new Map(fullCat116.map((u) => [u.id, u]));
+
+  // 1. Official 11th Ed Out-of-Phase Rule: Engaged Infantry AND Engaged Vehicles/Monsters (BGNT is in-phase only!) CANNOT fire Overwatch at a charging unit
+  const inf116 = fullCat116.find((u) => u.name === 'Infernus Squad');
+  const red116 = catMap116.get('sm-redemptor-dreadnought');
+  const boyz116 = catMap116.get('ork-boyz');
+  const owEngInf = ENGINE.simulateOverwatchTrap({ overwatcher: inf116, charger: boyz116, chargeDistance: 7, overwatcherOptions: { engaged: true }, trials: 300, seed: 7201 });
+  const owEngVeh = ENGINE.simulateOverwatchTrap({ overwatcher: red116, charger: boyz116, chargeDistance: 7, overwatcherOptions: { engaged: true }, trials: 300, seed: 7202 });
+  assert.strictEqual(owEngInf.owBlockedByEngaged, true);
+  assert.strictEqual(owEngInf.owMeanDmg, 0, 'Engaged Infantry must deal 0 Fire Overwatch damage');
+  assert.strictEqual(owEngVeh.owBlockedByEngaged, true);
+  assert.strictEqual(owEngVeh.owMeanDmg, 0, 'Engaged Vehicle (BGNT is Shooting-phase only!) must deal 0 Fire Overwatch damage');
+  assert.strictEqual(owEngVeh.meleeDmgLostPct, 0);
+
+  // 2. Fast-Roller 480-die cap: 120 attacks + Sustained Hits 3 + Crit 4+ + Full Rerolls must NEVER silently truncate wound/save dice at 160!
+  const extH116 = FAST_ROLLER.rollHitStep({ attacks: '120', skill: 2, critHitOn: 4, sustained: 3, lethal: false, hitReroll: 'all' }, () => 0.95);
+  assert.strictEqual(extH116.normalHits, 480, '120 crits with Sustained 3 must produce exactly 480 normal hits');
+  const extW116 = FAST_ROLLER.rollWoundStep(extH116.normalHits, 0, { S: 10, T: 4 }, () => 0.95);
+  assert.strictEqual(extW116.dice.length, 480, 'rollWoundStep must roll all 480 dice without truncating at 160');
+  const extS116 = FAST_ROLLER.rollSaveStep(extW116.normalWounds, 0, { sv: 6, ap: 0, targetW: 1, damage: '1' }, () => 0.05);
+  assert.strictEqual(extS116.dice.length, 480, 'rollSaveStep must roll all 480 save dice without truncating at 160');
+
+  // 3. Map negative rangeIn clamps cleanly to 0 (NOT default 24")
+  const visNeg = TABLETOP_MAP.computeFiringLaneVisibility({ x: 30, y: 22, rangeIn: -10, side: 'A' }, TABLETOP_MAP.TERRAIN_LAYOUTS[0]);
+  assert.strictEqual(visNeg.rangeIn, 0, 'Negative rangeIn must clamp to 0"');
+  assert.strictEqual(visNeg.exposedPct, 0, 'Negative rangeIn must yield 0% exposed firing lanes');
+
+  // 4. Hobby Planner clean empty sections in formatHobbyChecklistText
+  const allOwnedPlan = ARMY_BUILDER.computeArmyHobbyPlan({
+    name: 'All Owned Force', faction: 'Space Marines',
+    entries: [{ entryId: 'e1', unitId: 'sm-intercessor-squad', models: 5, paintStatus: 'battle-ready', owned: true }]
+  }, catMap116, CODEX, PRICES116);
+  const allOwnedTxt = ARMY_BUILDER.formatHobbyChecklistText({ name: 'All Owned Force' }, allOwnedPlan);
+  assert.ok(allOwnedTxt.includes('(None — all kits in this army are owned!'), 'All-owned checklist must show friendly none-to-buy message');
+  const noneOwnedPlan = ARMY_BUILDER.computeArmyHobbyPlan({
+    name: 'Fresh Box Force', faction: 'Space Marines',
+    entries: [{ entryId: 'e1', unitId: 'sm-intercessor-squad', models: 5, paintStatus: 'unbuilt', owned: false }]
+  }, catMap116, CODEX, PRICES116);
+  const noneOwnedTxt = ARMY_BUILDER.formatHobbyChecklistText({ name: 'Fresh Box Force' }, noneOwnedPlan);
+  assert.ok(noneOwnedTxt.includes('(None yet — mark kits as Owned'), 'Unowned checklist must show friendly none-owned message');
+
+  // 5. Source guards: Scoreboard P2P liveUnits preservation, Map live _updateShadowBarDOM, Kill Map auto-fighting for melee-only units, Hobby empty-army guard & v7.0.2 parity
+  const sbSrc116 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'scoreboard.js'), 'utf8');
+  const mapSrc116 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'tabletop-map.js'), 'utf8');
+  const appSrc116 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'app.js'), 'utf8');
+  const abSrc116 = fs.readFileSync(path.join(PROJECT_ROOT, 'ui', 'army-builder.js'), 'utf8');
+  const htmlSrc116 = fs.readFileSync(path.join(PROJECT_ROOT, 'index.html'), 'utf8');
+  const swSrc116 = fs.readFileSync(path.join(PROJECT_ROOT, 'sw.js'), 'utf8');
+
+  assert.ok(sbSrc116.includes('liveUnits: preservedLiveUnits'), 'P2P Live Sync must preserve local player liveUnits wound tracker');
+  assert.ok(mapSrc116.includes('_updateShadowBarDOM()') && mapSrc116.includes('if (this.state.showStagingShadows) this._updateShadowBarDOM();'), 'Map must update Staging Shadows legend live on range edit & token/ruin drag');
+  assert.ok(appSrc116.includes("if (km.mode === 'shooting' && !hasShoot && hasFight) km.mode = 'fighting';"), 'Kill Map must auto-switch to Fighting when melee-only Unit A is selected');
+  assert.ok(abSrc116.includes('if (!plan.totalUnits)'), 'Hobby Planner drawer must guard cleanly if army is emptied while open');
+  assert.ok(appSrc116.includes("appVersion: '7.0.2'"), 'Backup appVersion must bump to 7.0.2');
+  assert.ok(htmlSrc116.includes('ui/app.js?v=7.0.2'), 'index.html assets must bump to v7.0.2');
+  const mSw116 = swSrc116.match(/w40k-arena-hd2d-v(\d+)/);
+  assert.ok(mSw116 && Number(mSw116[1]) >= 70002, 'sw.js CACHE_NAME must bump monotonically to v70002+');
 });
 
 console.log(`\nSummary: ${passed} test suites passed.`);

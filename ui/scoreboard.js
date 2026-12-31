@@ -2507,11 +2507,13 @@
       this._hasInitialLiveSync = true;
 
       const pm1 = resolvePrimaryMission(nextPlayers[0].forceDisposition, nextPlayers[1].forceDisposition);
+      const preservedLiveUnits = Array.isArray(this.game && this.game.liveUnits) ? this.game.liveUnits : [];
       this.game = {
         ...createDefaultGameState(),
         ...incoming,
         primaryMissionId: pm1.id,
         players: nextPlayers,
+        liveUnits: preservedLiveUnits,
         log: Array.isArray(incoming.log) ? incoming.log.slice(0, 50) : (this.game.log || [])
       };
 

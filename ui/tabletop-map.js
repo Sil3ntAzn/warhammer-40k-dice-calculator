@@ -355,7 +355,8 @@
   function nonNegNum(val, fallback) {
     if (val === undefined || val === null || val === '') return fallback;
     const n = Number(val);
-    return Number.isFinite(n) && n >= 0 ? n : fallback;
+    if (!Number.isFinite(n)) return fallback;
+    return n < 0 ? 0 : n;
   }
 
   /**
@@ -1170,6 +1171,7 @@
             this._save();
             this.draw();
             if (this.losMode) this._updateLosStripDOM();
+            if (this.state.showStagingShadows) this._updateShadowBarDOM();
           }
         } else if (e.target.id === 'selMapTkMove') {
           const tk = this.state.tokens.find((t) => t.id === this.selectedId);
@@ -1785,6 +1787,7 @@
             r.y = Math.max(0, Math.min(BOARD_H - r.h, Math.round((by - this._ruinDragOffset.dy) * 2) / 2));
             this.draw();
             if (this.losMode) this._updateLosStripDOM();
+            if (this.state.showStagingShadows) this._updateShadowBarDOM();
           }
           return;
         }
@@ -1799,6 +1802,7 @@
         if (coordEl) coordEl.textContent = this._formatSelectedReadout(tk);
         if (this.losMode) this._updateLosStripDOM();
         if (this.state.showOcControl) this._updateOcBarDOM();
+        if (this.state.showStagingShadows) this._updateShadowBarDOM();
       });
 
       const stopDrag = () => {
@@ -2629,6 +2633,26 @@
         || list.find((t) => nonNegNum(t.rangeIn, 24) > 0)
         || sel
         || null;
+    }
+
+    _updateShadowBarDOM() {
+      const bar = this.container && this.container.querySelector('.tmap-shadow-bar');
+      if (!bar || !this.state.showStagingShadows) return;
+      const scNow = this.getScoreContext() || { round: 1 };
+      const shadowShooter = this._getShadowShooter(this.state.tokens.filter((t) => !t.inReserves));
+      if (!shadowShooter) return;
+      const shadowVis = computeFiringLaneVisibility(shadowShooter, this._getActiveTerrain(), {
+        stepIn: 2,
+        maxVisibilityIn: scNow.twistId === 'night-fighting' ? 18 : 0,
+        ignoreObscuring: scNow.twistId === 'nowhere-to-hide'
+      });
+      const isCbMap = (typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset && document.documentElement.dataset.cb === '1');
+      bar.innerHTML = `
+        <span>👁️ <strong>Staging Shadows for ${shadowVis.side === 'B' ? '🔴' : '🔵'} ${esc(shadowVis.shooterLabel)} (${shadowVis.rangeIn}" Gun${scNow.twistId === 'night-fighting' ? ' · Night Fighting 18" Cap' : ''}${scNow.twistId === 'nowhere-to-hide' ? ' · Nowhere to Hide' : ''}):</strong></span>
+        ${shadowVis.rangeIn <= 0
+          ? `<span>⚔️ Melee-only unit (0" ranged gun) — click a ranged shooter to inspect its firing lanes!</span>`
+          : `<span>${isCbMap ? '🟧' : '🟥'} <strong>${shadowVis.exposedPct}% Exposed Firing Lane</strong> · ${isCbMap ? '🟦' : '🟩'} <strong>${shadowVis.safePct}% Safe</strong> (${shadowVis.hiddenWithinRangePct}% hidden behind Obscuring ruins within ${shadowVis.rangeIn}") — click or drag any shooter to recalculate live!</span>`}
+      `;
     }
 
     render() {

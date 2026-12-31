@@ -260,16 +260,22 @@
   function formatHobbyChecklistText(army, plan) {
     const p = plan || { items: [], paint: { pctUnits: 0, readyModels: 0, totalModels: 0 } };
     const fmtUsd = (n) => `$${(Number(n) || 0).toFixed(2)}`;
+    const toBuyItems = p.items.filter((i) => !i.owned);
+    const ownedItems = p.items.filter((i) => i.owned);
     const lines = [
       `🛒 Warhammer 40K Hobby & Buy Checklist — ${(army && army.name) || 'My Army'}`,
       `🎨 Battle Ready (+10 VP): ${p.paint.pctUnits}% (${p.paint.readyModels}/${p.paint.totalModels} models)`,
       `📦 Owned: ${p.ownedCount}/${p.totalUnits} units · Remaining Buy Cost: ${fmtUsd(p.remainingBestUsd)} (MSRP ${fmtUsd(p.remainingMsrpUsd)} · Save ${fmtUsd(p.remainingSavingsUsd)})`,
       '',
       '--- STILL TO BUY ---',
-      ...p.items.filter((i) => !i.owned).map((i) => `[ ] ${i.models}× ${i.name} (${i.boxes} box${i.boxes === 1 ? '' : 'es'} · ${i.bestUsd > 0 ? fmtUsd(i.bestUsd) : 'Price N/A'})`),
+      ...(toBuyItems.length
+        ? toBuyItems.map((i) => `[ ] ${i.models}× ${i.name} (${i.boxes} box${i.boxes === 1 ? '' : 'es'} · ${i.bestUsd > 0 ? fmtUsd(i.bestUsd) : 'Price N/A'})`)
+        : ['(None — all kits in this army are owned! 🎉)']),
       '',
       '--- OWNED / PAINTING QUEUE ---',
-      ...p.items.filter((i) => i.owned).map((i) => `[${i.paintStage.id === 'battle-ready' ? 'x' : ' '}] ${i.models}× ${i.name} — ${i.paintStage.label}`)
+      ...(ownedItems.length
+        ? ownedItems.map((i) => `[${i.paintStage.id === 'battle-ready' ? 'x' : ' '}] ${i.models}× ${i.name} — ${i.paintStage.label}`)
+        : ['(None yet — mark kits as Owned to track your painting queue!)'])
     ];
     return lines.join('\n');
   }
@@ -7728,6 +7734,19 @@
     _renderHobbyPlannerHTML(army) {
       const catMap = this._getCatalogMap();
       const plan = computeArmyHobbyPlan(army, catMap, this.CODEX);
+      if (!plan.totalUnits) {
+        return `
+          <div class="bf-audit-panel bf-hobby-panel">
+            <div class="bf-audit-head">
+              <div>
+                <strong>🛒 Owned vs Buy-List &amp; Battle-Ready (+10 VP) Hobby Planner</strong>
+                <span class="bf-audit-sub">Add units to your army roster to track Owned Kits, remaining ThriftHammer Buy-List costs &amp; tournament paint readiness.</span>
+              </div>
+              <button type="button" class="btn btn-xs" data-bf-close-panel="hobby" aria-label="Close Hobby Planner">✕</button>
+            </div>
+          </div>
+        `;
+      }
       const P = (typeof window !== 'undefined' && window.W40K_PRICES) ? window.W40K_PRICES : null;
       const fmtUsd = (n) => (P && P.formatUsd ? P.formatUsd(n) : `$${(Number(n) || 0).toFixed(2)}`);
       const pct = plan.paint.pctUnits || 0;
@@ -8837,7 +8856,7 @@
     ctx.fillText(`${p.totalUnits || 0} Units  ·  ${p.totalModels || 0} Models  ·  ${p.generatedDate || ''}`, 52, footY + 46);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '600 15px system-ui, sans-serif';
-    ctx.fillText('Generated offline by Warhammer 40K Dice Arena v7.0.1 · Battle Forge', 52, footY + 78);
+    ctx.fillText('Generated offline by Warhammer 40K Dice Arena v7.0.2 · Battle Forge', 52, footY + 78);
     ctx.fillStyle = accent;
     ctx.font = '700 14px ui-monospace, SFMono-Regular, monospace';
     ctx.fillText('sil3ntazn.github.io/warhammer-40k-dice-calculator', 52, footY + 106);

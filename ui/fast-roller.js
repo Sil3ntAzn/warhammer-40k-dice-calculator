@@ -165,7 +165,7 @@
     const reroll = c.woundReroll || 'none';
 
     const dice = [];
-    const n = Math.max(0, Math.min(160, Math.round(Number(normalHits) || 0)));
+    const n = Math.max(0, Math.min(480, Math.round(Number(normalHits) || 0)));
     for (let i = 0; i < n; i++) {
       let face = rollD6(rng);
       let rerolled = false;
@@ -216,7 +216,7 @@
     const damageMod = c.damageMod === 'half' ? 'half' : (c.damageMod === 'minus1' ? 'minus1' : 'none');
     const melta = (c.meltaOn === false) ? 0 : Math.max(0, Math.round(Number(c.melta) || 0));
 
-    const n = Math.max(0, Math.min(160, Math.round(Number(normalWounds) || 0)));
+    const n = Math.max(0, Math.min(480, Math.round(Number(normalWounds) || 0)));
     const dice = [];
     for (let i = 0; i < n; i++) {
       const face = rollD6(rng);

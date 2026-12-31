@@ -10004,7 +10004,9 @@
     const overwatchHitOn = Math.min(coreOwMin, unitOwMin);
     const owBlockedByTitanic = normalizeKeywords(overwatcher.keywords).includes('TITANIC');
     const owBlockedByBattleShock = Boolean(owOpts.battleShocked);
-    const owShootWeapons = (owOutOfRange24 || owBlockedByTitanic || owBlockedByBattleShock) ? [] : getActiveWeaponsForPhase(overwatcher, 'shooting');
+    // Official 11th Ed + GW Rules Commentary (Out-of-Phase Rules): Big Guns Never Tire applies only in your Shooting phase, and engaged Pistols can only target units already in Engagement Range — so an engaged unit cannot Fire Overwatch at a charging unit!
+    const owBlockedByEngaged = Boolean(owOpts.engaged);
+    const owShootWeapons = (owOutOfRange24 || owBlockedByTitanic || owBlockedByBattleShock || owBlockedByEngaged) ? [] : getActiveWeaponsForPhase(overwatcher, 'shooting');
     const hasTorrent = owShootWeapons.some((w) => (w.abilities || []).some((a) => a && a.id === 'TORRENT'));
 
     const owOptionsWrap = {
@@ -10182,6 +10184,7 @@
     let verdict = '✅ Safe to Charge';
     if (owBlockedByTitanic) verdict = '✅ Overwatch Blocked (TITANIC Unit)';
     else if (owBlockedByBattleShock) verdict = '✅ Overwatch Blocked (Enemy Battle-shocked)';
+    else if (owBlockedByEngaged) verdict = '✅ Overwatch Blocked (Engaged in Melee)';
     else if (owOutOfRange24) verdict = '✅ Out of 24" Overwatch Range';
     else if (owActiveWeaponCount === 0) verdict = '✅ No Ranged Weapons in Range';
     else if (owWipeProb >= 0.45 || owMeanSlain >= chgTotalStartModels * 0.55) verdict = '☠️ Lethal Overwatch Trap';
@@ -10200,6 +10203,7 @@
       hasTorrent,
       owBlockedByTitanic,
       owBlockedByBattleShock,
+      owBlockedByEngaged,
       owOutOfRange24,
       owActiveWeaponCount,
       combatDistance,
