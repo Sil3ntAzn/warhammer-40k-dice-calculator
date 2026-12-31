@@ -9,6 +9,10 @@
   const DATA = window.W40K_DATASHEETS;
   const ENH = window.W40K_ENHANCEMENTS;
   const PRICES = window.W40K_PRICES || null;
+  const appScriptUrl = new URL(document.currentScript.src);
+  const simulationWorkerUrl = new URL('../engine/simulation-worker.js', appScriptUrl);
+  simulationWorkerUrl.search = appScriptUrl.search;
+  const mobileArenaMedia = window.matchMedia('(max-width: 680px)');
 
   function resolveSideFightOnDeathInfo(unit, opts) {
     let best = null;
@@ -1045,48 +1049,22 @@
     return mode;
   }
 
-  function recomputeAndRender(autoPlayArena) {
-    syncSideDetachmentAndStratagems('attacker');
-    syncSideDetachmentAndStratagems('defender');
-    const isMulti = isMultiRoundMode(state.mode);
-    const volleyMode = getVolleyMode(state.mode);
-    state.simResults = ENGINE.simulateCombat({
-      attacker: state.attacker,
-      defender: state.defender,
-      mode: volleyMode,
-      options: state.options,
-      trials: 16000
-    });
+  let pendingSimulation = null;
+  let simulationWorker = null;
+  let simulationFallbackTimer = null;
+  let simulationWorkerUnavailable = typeof Worker !== 'function' || location.protocol === 'file:';
 
-    state.duelSim = isMulti
-      ? ENGINE.simulateDuel({
-          attacker: state.attacker,
-          defender: state.defender,
-          mode: state.mode,
-          options: {
-            ...state.options,
-            oneWayShoot: state.mode === 'shoot-wipe',
-            meleeOnly: state.mode === 'melee-duel',
-            shootOnly: state.mode === 'shoot-duel' || state.mode === 'shoot-wipe'
-          },
-          trials: 10000
-        })
-      : null;
-
-    state.lastRoll = ENGINE.rollLiveCombat({
-      attacker: state.attacker,
-      defender: state.defender,
-      mode: volleyMode,
-      options: state.options
-    }, state.simResults);
-
-    state.timeline = ENGINE.rollLiveTimeline({
+  function makeArenaRoll(autoPlayArena) {
+    const matchup = {
       attacker: state.attacker,
       defender: state.defender,
       mode: state.mode,
       options: state.options
-    });
-
+    };
+    state.timeline = ENGINE.rollLiveTimeline(matchup);
+    state.lastRoll = state.simResults
+      ? ENGINE.rollLiveCombat({ ...matchup, mode: getVolleyMode(state.mode) }, state.simResults)
+      : null;
     if (state.arena) {
       state.arena.setMatchup({
         unitA: state.attacker,
@@ -1098,49 +1076,101 @@
         autoPlay: Boolean(autoPlayArena)
       });
     }
+  }
 
+  function applyArenaSimulation(request, { volley, duel }) {
+    if (pendingSimulation !== request) return;
+    pendingSimulation = null;
+    state.simResults = volley;
+    state.duelSim = duel;
+    state.lastRoll = ENGINE.rollLiveCombat(request.volley, volley);
+    if (state.arena && state.arena.timeline === state.timeline) {
+      state.arena.updateDuelOdds(duel);
+    }
+    document.getElementById('arenaWorkspace').removeAttribute('data-sim-pending');
+    renderArenaResults();
+    // Avoid replacing the focused input when results arrive during an edit.
+    if (!document.getElementById('attackerPanel').contains(document.activeElement)) renderAttackerPanel();
+    if (!document.getElementById('defenderPanel').contains(document.activeElement)) renderDefenderPanel();
+  }
+
+  function recomputeAndRender(autoPlayArena) {
+    syncSideDetachmentAndStratagems('attacker');
+    syncSideDetachmentAndStratagems('defender');
+    const matchup = {
+      attacker: state.attacker,
+      defender: state.defender,
+      options: state.options
+    };
+    const request = {
+      volley: { ...matchup, mode: getVolleyMode(state.mode), trials: 16000 },
+      duel: isMultiRoundMode(state.mode) ? { ...matchup, mode: state.mode, trials: 10000, options: {
+        ...state.options,
+        oneWayShoot: state.mode === 'shoot-wipe',
+        meleeOnly: state.mode === 'melee-duel',
+        shootOnly: state.mode === 'shoot-duel' || state.mode === 'shoot-wipe'
+      } } : null,
+      ruleOverrides: ENGINE.getActiveCoreRuleOverrides()
+    };
+    if (simulationWorker) simulationWorker.terminate();
+    clearTimeout(simulationFallbackTimer);
+    pendingSimulation = request;
+    state.simResults = null;
+    state.duelSim = null;
+    document.getElementById('arenaWorkspace').setAttribute('data-sim-pending', '');
+    makeArenaRoll(autoPlayArena);
     renderAll();
+
+    const simulateOnMainThread = () => {
+      simulationWorkerUnavailable = true;
+      simulationFallbackTimer = setTimeout(() => {
+        if (pendingSimulation !== request) return;
+        applyArenaSimulation(request, {
+          volley: ENGINE.simulateCombat(request.volley),
+          duel: request.duel ? ENGINE.simulateDuel(request.duel) : null
+        });
+      }, 0);
+    };
+    if (simulationWorkerUnavailable) {
+      simulateOnMainThread();
+      return;
+    }
+    let worker;
+    try {
+      worker = new Worker(simulationWorkerUrl);
+      simulationWorker = worker;
+      worker.onmessage = ({ data }) => {
+        worker.terminate();
+        if (simulationWorker !== worker) return;
+        simulationWorker = null;
+        applyArenaSimulation(request, data);
+      };
+      worker.onerror = (event) => {
+        event.preventDefault();
+        worker.terminate();
+        if (simulationWorker !== worker) return;
+        simulationWorker = null;
+        simulateOnMainThread();
+      };
+      worker.postMessage(request);
+    } catch {
+      if (worker) worker.terminate();
+      simulationWorker = null;
+      simulateOnMainThread();
+    }
   }
 
   function triggerLiveRoll(playArenaAnimation) {
-    if (!state.simResults) {
-      recomputeAndRender(true);
-      return;
-    }
+    const isDuel = isDuelMode(state.mode);
     syncSideDetachmentAndStratagems('attacker');
     syncSideDetachmentAndStratagems('defender');
-    const isDuel = isDuelMode(state.mode);
-    const volleyMode = getVolleyMode(state.mode);
-    state.lastRoll = ENGINE.rollLiveCombat({
-      attacker: state.attacker,
-      defender: state.defender,
-      mode: volleyMode,
-      options: state.options
-    }, state.simResults);
-
-    state.timeline = ENGINE.rollLiveTimeline({
-      attacker: state.attacker,
-      defender: state.defender,
-      mode: state.mode,
-      options: state.options
-    });
-
-    if (state.arena) {
-      state.arena.setMatchup({
-        unitA: state.attacker,
-        unitB: state.defender,
-        options: state.options,
-        mode: state.mode,
-        timeline: state.timeline,
-        duelSim: state.duelSim,
-        autoPlay: playArenaAnimation !== false
-      });
-    }
-
+    makeArenaRoll(playArenaAnimation !== false);
     state.squadView = 'rolled';
-    renderTargetSquadAndFunnel();
-    renderLiveDiceTray();
-    renderChart();
+    if (state.simResults) {
+      renderTargetSquadAndFunnel();
+      renderLiveDiceTray();
+      renderChart();
+    }
     const duelLabel = state.mode === 'melee-duel' ? 'melee duel' : (state.mode === 'shoot-duel' ? 'shoot duel' : 'duel');
     if (state.mode === 'shoot-wipe') {
       const tl = state.timeline;
@@ -1151,7 +1181,9 @@
     } else {
       showToast(isDuel
         ? `${state.mode === 'shoot-duel' ? '🎯' : '⚔️'} Rolling live ${duelLabel}: ${state.attacker.name} vs ${state.defender.name}!`
-        : `🎲 Rolled: ${state.lastRoll.totalSlain} slain (${state.lastRoll.totalDmg} W) — ${state.lastRoll.luck.luckTier}`);
+        : (state.lastRoll
+          ? `🎲 Rolled: ${state.lastRoll.totalSlain} slain (${state.lastRoll.totalDmg} W) — ${state.lastRoll.luck.luckTier}`
+          : '🎲 Rolling a fresh volley while odds calculate.'));
     }
   }
 
@@ -1172,17 +1204,76 @@
     btn.classList.toggle('reversed', isRev);
   }
 
-  function renderAll() {
-    syncPhaseButtons();
-    syncFirstStrikeButton();
+  function renderArenaResults() {
+    renderTargetOdds();
+    const kpiStrip = document.getElementById('kpiStrip');
+    const mobileResult = document.getElementById('mobileArenaSummary');
+    if (!state.simResults) {
+      mobileResult.textContent = 'Calculating matchup…';
+      document.getElementById('beginnerMatchupBanner').hidden = true;
+      kpiStrip.innerHTML = '';
+      return;
+    }
+    const duel = state.duelSim;
+    const summary = state.simResults.summary;
+    mobileResult.textContent = duel && isDuelMode(state.mode)
+      ? `Unit A wins ${pct(duel.winAProb)} · Unit B wins ${pct(duel.winBProb)}${duel.drawProb > 0 ? ` · Draw ${pct(duel.drawProb)}` : ''}`
+      : `Wipe chance ${pct(duel?.wipeProb ?? summary.wipeProb)} · Avg. ${fmt(duel?.avgTotalDmgToB ?? summary.meanDmg, 1)} damage`;
+    document.getElementById('beginnerMatchupBanner').hidden = false;
     renderBeginnerMatchupBanner();
     renderKPIStrip();
-    renderAttackerPanel();
-    renderDefenderPanel();
     renderD6ProbStrips();
     renderTargetSquadAndFunnel();
     renderChart();
     renderLiveDiceTray();
+  }
+
+  const targetOddsDefaults = { damage: 8, slain: 3, remaining: 1 };
+  function renderTargetOdds() {
+    const goal = document.getElementById('targetOddsMetric').value;
+    const amount = document.getElementById('targetOddsAmount').value;
+    const result = document.getElementById('targetOddsResult');
+    const context = document.getElementById('targetOddsContext');
+    const phase = { shooting: 'one shooting volley', fighting: 'one Fight phase', both: 'one shooting and fighting sequence' }[getVolleyMode(state.mode)];
+    context.textContent = `${state.attacker.name} → ${state.defender.name} · ${phase}`;
+    if (!state.simResults) {
+      result.textContent = 'Calculating odds…';
+      return;
+    }
+    const chance = ENGINE.calculateTargetOdds(state.simResults, goal, amount);
+    if (chance === null) {
+      result.textContent = 'Enter a whole number of 0 or more.';
+      return;
+    }
+    const detail = goal === 'remaining' ? ' · includes a wipe' : '';
+    const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 }).format(chance);
+    result.innerHTML = `<strong>${percent}</strong> <span>${state.simResults.trials.toLocaleString()} simulated trials${detail}</span>`;
+  }
+
+  let mobileCatalogLabels = '';
+  function syncMobileArenaControls() {
+    if (!mobileArenaMedia.matches) return;
+    const selectA = document.getElementById('mobileArenaAttacker');
+    const selectB = document.getElementById('mobileArenaDefender');
+    const labels = state.catalog.map(({ id, name, faction }) => `${id}:${name}:${faction}`).join('\n');
+    if (labels !== mobileCatalogLabels) {
+      const options = buildUnitOptionsHTML(null, { faction: 'ALL', query: '' }, true);
+      selectA.innerHTML = options;
+      selectB.innerHTML = options;
+      mobileCatalogLabels = labels;
+    }
+    selectA.value = state.attackerId;
+    selectB.value = state.defenderId;
+    document.getElementById('mobileArenaMode').value = state.mode;
+  }
+
+  function renderAll() {
+    syncPhaseButtons();
+    syncFirstStrikeButton();
+    syncMobileArenaControls();
+    renderAttackerPanel();
+    renderDefenderPanel();
+    renderArenaResults();
     if (state.activeDeck === 'benchmark') renderTargetBenchmarkMatrix();
     if (state.activeDeck === 'durability') renderDurabilityMatrix();
     if (state.activeDeck === 'focusfire') renderFocusFirePanel();
@@ -4942,7 +5033,7 @@
     return tokens.every((tok) => hayNorm.includes(tok) || hayRaw.includes(tok));
   }
 
-  function buildUnitOptionsHTML(selectedId, filterObj) {
+  function buildUnitOptionsHTML(selectedId, filterObj, compact = false) {
     const f = filterObj || { faction: 'ALL', query: '' };
     const q = (f.query || '').trim().toLowerCase();
     const filtered = state.catalog.filter((u) => {
@@ -4965,7 +5056,7 @@
         const mark = u.isCustomUpdated ? ' ★' : '';
         const legTag = u.isLegends ? ' [Legends]' : '';
         const fdTxt = u.firingDeck ? ` · FD ${u.firingDeck}` : '';
-        const ptsTxt = u.pts ? ` (${u.pts} pts${fdTxt})` : (fdTxt ? ` (FD ${u.firingDeck})` : '');
+        const ptsTxt = compact ? '' : (u.pts ? ` (${u.pts} pts${fdTxt})` : (fdTxt ? ` (FD ${u.firingDeck})` : ''));
         html += `<option value="${esc(u.id)}" ${u.id === selectedId ? 'selected' : ''}>${esc(u.name)}${ptsTxt}${legTag}${mark}</option>`;
       }
       html += `</optgroup>`;
@@ -6477,15 +6568,18 @@
 
     // Map active effective weapon snapshots by weapon id
     const effMap = new Map();
-    for (const e of [...sim.shootEffList, ...sim.fightEffList]) {
-      effMap.set(e.weapon.id, e);
+    if (sim) {
+      for (const e of [...sim.shootEffList, ...sim.fightEffList]) {
+        effMap.set(e.weapon.id, e);
+      }
     }
+    const previewTarget = sim ? null : ENGINE.computeEffectiveDefender(state.defender, 'shooting', state.options.defender);
     // Also compute effective snapshots for inactive weapons so toggling or inspecting shows accurate live diffs!
     for (const w of u.weapons) {
       if (!effMap.has(w.id)) {
-        const tCount = w.phase === 'fighting' && state.mode === 'both'
-          ? sim.expectedSurvivingAfterShoot
-          : sim.startModels;
+        const tCount = sim
+          ? (w.phase === 'fighting' && state.mode === 'both' ? sim.expectedSurvivingAfterShoot : sim.startModels)
+          : previewTarget.models + (previewTarget.leaderModels || 0);
         effMap.set(w.id, ENGINE.computeEffectiveWeapon(w, u, state.defender, w.phase, tCount, state.options));
       }
     }
@@ -7006,7 +7100,10 @@
     const u = state.defender;
     const o = state.options.defender;
     const sim = state.simResults;
-    const effDef = (state.mode === 'fighting' || state.mode === 'melee-duel') ? sim.effDefFight : sim.effDefShoot;
+    const fighting = state.mode === 'fighting' || state.mode === 'melee-duel';
+    const effDef = sim ? (fighting ? sim.effDefFight : sim.effDefShoot)
+      : ENGINE.computeEffectiveDefender(u, fighting ? 'fighting' : 'shooting', o);
+    const totalHp = sim ? sim.maxTotalHp : (effDef.models - 1) * effDef.W + effDef.woundedFirstModelHp + (effDef.leaderTotalHp || 0);
     const fCol = factionColor(u.faction);
 
     const tChanged = effDef.effT !== effDef.baseT;
@@ -7123,8 +7220,8 @@
         ` : ''}
         <span style="font-size:12px;color:var(--muted);font-family:var(--font-mono);">
           ${(effDef.attachedCharDefs && effDef.attachedCharDefs.length)
-            ? `Bodyguard: <strong>${effDef.models * effDef.W} W</strong> (${effDef.models}×${effDef.W}W)${effDef.attachedCharDefs.map((c) => ` · ${c.isSupport ? '✚' : '👑'} ${esc(c.name)}: <strong>${c.maxHp} W</strong>`).join('')} · Total <strong>${sim.maxTotalHp} W</strong> (Blast: +${Math.floor((effDef.models + (effDef.leaderModels || 0)) / 5)}×X)`
-            : `Total Pool: <strong>${sim.maxTotalHp} W</strong> (Blast/Cleave: +${Math.floor(o.models / 5)}×X)`}
+            ? `Bodyguard: <strong>${effDef.models * effDef.W} W</strong> (${effDef.models}×${effDef.W}W)${effDef.attachedCharDefs.map((c) => ` · ${c.isSupport ? '✚' : '👑'} ${esc(c.name)}: <strong>${c.maxHp} W</strong>`).join('')} · Total <strong>${totalHp} W</strong> (Blast: +${Math.floor((effDef.models + (effDef.leaderModels || 0)) / 5)}×X)`
+            : `Total Pool: <strong>${totalHp} W</strong> (Blast/Cleave: +${Math.floor(o.models / 5)}×X)`}
         </span>
         ${effDef.W > 1 ? `
           <label class="field-inline">Lead Model HP:
@@ -7921,6 +8018,7 @@
 
   function renderTargetSquadAndFunnel() {
     const sim = state.simResults;
+    if (!sim) return;
     const funnelEl = document.getElementById('attackFunnel');
     let funnelHtml = '';
 
@@ -10124,7 +10222,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.0.4',
+      appVersion: '7.1.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -11050,6 +11148,7 @@
       const deckParam = params.get('deck');
       if (deckParam && new Set(['d6', 'chart', 'squad', 'benchmark', 'durability', 'focusfire', 'alphastrike', 'counters', 'poptransport', 'overwatch', 'killmap', 'compare', 'attrition', 'roi', 'splitfire']).has(deckParam)) {
         state.activeDeck = deckParam;
+        document.getElementById('arenaAdvancedAnalysis').open = true;
         document.querySelectorAll('#analyticsDeckTabs .tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.deck === deckParam));
         document.querySelectorAll('.deck-pane').forEach((p) => p.classList.toggle('active', p.id === `deck-${deckParam}`));
       }
@@ -11843,6 +11942,38 @@
     };
     document.getElementById('btnRollDice').addEventListener('click', rollWithAudio);
     document.getElementById('btnRollDiceSecondary').addEventListener('click', rollWithAudio);
+    document.getElementById('btnMobileArenaRoll').addEventListener('click', () => {
+      rollWithAudio();
+      document.getElementById('arenaSection').scrollIntoView({ block: 'start' });
+    });
+    document.getElementById('mobileArenaMode').addEventListener('change', (event) => {
+      document.querySelector(`.phase-btn[data-mode="${event.target.value}"]`).click();
+    });
+    document.getElementById('mobileArenaAttacker').addEventListener('change', (event) => {
+      state.attackerFilter = { faction: 'ALL', query: '' };
+      loadAttacker(event.target.value, false);
+      recomputeAndRender(false);
+    });
+    document.getElementById('mobileArenaDefender').addEventListener('change', (event) => {
+      state.defenderFilter = { faction: 'ALL', query: '' };
+      loadDefender(event.target.value, false);
+      recomputeAndRender(false);
+    });
+    const advancedAnalysis = document.getElementById('arenaAdvancedAnalysis');
+    const updateArenaLayout = () => {
+      advancedAnalysis.open = !mobileArenaMedia.matches;
+      syncMobileArenaControls();
+    };
+    updateArenaLayout();
+    mobileArenaMedia.addEventListener('change', updateArenaLayout);
+    advancedAnalysis.addEventListener('toggle', () => {
+      if (advancedAnalysis.open && state.activeDeck === 'chart') renderChart();
+    });
+    document.getElementById('targetOddsMetric').addEventListener('change', (event) => {
+      document.getElementById('targetOddsAmount').value = targetOddsDefaults[event.target.value];
+      renderTargetOdds();
+    });
+    document.getElementById('targetOddsAmount').addEventListener('input', renderTargetOdds);
 
     // Shared full-fidelity side swap helper: preserves ALL combat options, unit ability toggles,
     // choices, Core Tactics, Regen, Firing Deck passengers, Leaders, Enhancements & model counts!
@@ -12472,12 +12603,21 @@
           .filter((a) => a && a.id)
           .slice()
           .sort((a, b) => (a.id === activeId ? -1 : (b.id === activeId ? 1 : 0)))
-          .map((a) => ({ id: a.id, name: a.name || 'My Army', faction: a.faction || 'Space Marines' }));
+          .map((a) => {
+            const detachments = window.W40K_ARMY_BUILDER.getSelectedDetachments(a, CODEX);
+            return {
+              id: a.id,
+              name: a.name || 'My Army',
+              faction: a.faction || 'Space Marines',
+              unitCount: (a.entries || []).length,
+              forceDisposition: detachments.find((d) => d.forceDisposition)?.forceDisposition || ''
+            };
+          });
       },
       getActiveBattleForgeArmy: (armyId) => {
         if (!state.armyBuilder || typeof state.armyBuilder.getActiveArmy !== 'function') return null;
         const army = (armyId && Array.isArray(state.armyBuilder.armies))
-          ? (state.armyBuilder.armies.find((a) => a && a.id === armyId) || state.armyBuilder.getActiveArmy())
+          ? state.armyBuilder.armies.find((a) => a && a.id === armyId)
           : state.armyBuilder.getActiveArmy();
         if (!army) return null;
         let detName = '';
@@ -12521,6 +12661,7 @@
             W: Math.max(1, Number(baseU.stats && baseU.stats.W) || 1),
             OC: Math.max(0, Number(baseU.stats && baseU.stats.OC) || 0),
             pts: entryPts,
+            wargearChoices: e.wargearChoices || null,
             attachedToEntryId: e.attachedToEntryId || null,
             abilities: cfg.abilities || [],
             weapons: cfg.weapons || [],
@@ -12539,6 +12680,7 @@
         const hasPaintTracking = entries.some((e) => e.paintStatus && e.paintStatus !== 'unbuilt');
         const allBattleReady = entries.length > 0 ? (hasPaintTracking ? paintedCount === entries.length : true) : true;
         return {
+          id: army.id,
           name: army.name,
           faction: army.faction,
           detachment: detName,
@@ -12550,14 +12692,15 @@
           allBattleReady
         };
       },
-      onSendLiveUnitToArena: (unitId, curModels, battleShocked, entryUid) => {
+      onSendLiveUnitToArena: (unitId, curModels, battleShocked, entryUid, armySnapshot) => {
         if (!unitId || !state.catalog.some((u) => u.id === unitId)) return;
         const modelsNow = Math.max(1, Math.min(30, Number(curModels) || 1));
         state.attackerFilter = { faction: 'ALL', query: '' };
         loadAttacker(unitId, false);
         // Preserve Battle Forge custom wargear & enhancements when unit matches an active Battle Forge roster entry!
         const bfArmy = (state.armyBuilder && typeof state.armyBuilder.getActiveArmy === 'function') ? state.armyBuilder.getActiveArmy() : null;
-        const bfEntry = (bfArmy && Array.isArray(bfArmy.entries) && entryUid)
+        const bfEntry = armySnapshot ? armySnapshot.units.find((entry) => entry.entryId === entryUid)
+          : (bfArmy && Array.isArray(bfArmy.entries) && entryUid)
           ? bfArmy.entries.find((e) => e && e.entryId === entryUid && e.unitId === unitId)
           : null;
         setAttackerModelCount(modelsNow);
@@ -12619,9 +12762,11 @@
         }
         return out;
       },
-      getArmyTokens: () => {
+      getArmyTokens: (armyId) => {
         if (!state.armyBuilder || typeof state.armyBuilder.getActiveArmy !== 'function') return [];
-        const army = state.armyBuilder.getActiveArmy();
+        const army = armyId
+          ? state.armyBuilder.armies.find((item) => item.id === armyId)
+          : state.armyBuilder.getActiveArmy();
         if (!army || !Array.isArray(army.entries)) return [];
         const catMap = new Map(state.catalog.map((u) => [u.id, u]));
         const AB = window.W40K_ARMY_BUILDER;

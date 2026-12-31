@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#080b12" id="metaThemeColor" />
-  <meta name="description" content="Warhammer 40,000 11th Edition HD-2D Visual Dice Arena, 20,000-Trial Mathhammer Calculator, Battle Forge Army Builder, 1,272 Units (1,019 Matched Play + 253 Legends), Official GW MFM v1.7 Progressive Pricing, 256 Detachments &amp; 1,213 Stratagems." />
+  <meta name="description" content="Warhammer 40,000 11th Edition HD-2D Visual Dice Arena, 16,000-Trial Mathhammer Calculator, Battle Forge Army Builder, 1,272 Units (1,019 Matched Play + 253 Legends), Official GW MFM v1.7 Progressive Pricing, 256 Detachments &amp; 1,213 Stratagems." />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -17,7 +17,7 @@
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Warhammer 40,000 — 11th Edition HD-2D Dice Arena &amp; Battle Forge" />
-  <meta name="twitter:description" content="Live HD-2D Warhammer 40K combat simulator, 20,000-trial dice odds, Battle Forge army builder &amp; shareable phone links." />
+  <meta name="twitter:description" content="Live HD-2D Warhammer 40K combat simulator, 16,000-trial dice odds, Battle Forge army builder &amp; shareable phone links." />
   <meta name="twitter:image" content="https://sil3ntazn.github.io/warhammer-40k-dice-calculator/assets/icons/share-preview.png" />
   <title>Warhammer 40,000 — 11th Edition HD-2D Visual Dice &amp; Duel Arena</title>
   <link rel="manifest" href="manifest.webmanifest" />
@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&display=swap" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="styles.css?v=7.0.4" />
+  <link rel="stylesheet" href="styles.css?v=7.1.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -141,6 +141,45 @@
 
     <!-- ==================== WORKSPACE 1: HD-2D VISUAL DICE ARENA ==================== -->
     <div id="arenaWorkspace" class="workspace-pane active" role="tabpanel" aria-labelledby="navBtnArena" tabindex="0">
+    <section id="mobileArenaSetup" class="card mobile-arena-setup" aria-label="Quick matchup">
+      <div class="mobile-matchup-fields">
+        <label>Unit A <select id="mobileArenaAttacker"></select></label>
+        <label>Unit B <select id="mobileArenaDefender"></select></label>
+        <label>Combat mode
+          <select id="mobileArenaMode">
+            <option value="duel">Full Duel</option>
+            <option value="shoot-duel">Shoot Duel</option>
+            <option value="melee-duel">Fight Duel</option>
+            <option value="both">Shoot → Fight</option>
+            <option value="shoot-wipe">Shoot to Wipe</option>
+            <option value="shooting">Shooting</option>
+            <option value="fighting">Fighting</option>
+          </select>
+        </label>
+      </div>
+      <div class="mobile-matchup-actions">
+        <button type="button" id="btnMobileArenaRoll" class="btn btn-primary">▶ Watch Battle</button>
+        <a href="#targetOddsCard" class="btn">Target Odds</a>
+      </div>
+      <p id="mobileArenaSummary" class="mobile-matchup-result">Calculating matchup…</p>
+    </section>
+    <section id="targetOddsCard" class="card target-odds-card" aria-labelledby="targetOddsTitle">
+      <div class="target-odds-heading">
+        <h2 id="targetOddsTitle" class="card-title">Target Odds</h2>
+        <p id="targetOddsContext" class="target-odds-context">Unit A attacking Unit B</p>
+      </div>
+      <div class="target-odds-fields">
+        <label>Goal
+          <select id="targetOddsMetric">
+            <option value="damage">Damage dealt at least</option>
+            <option value="slain">Models slain at least</option>
+            <option value="remaining">Wounds left at most</option>
+          </select>
+        </label>
+        <label>Amount <input id="targetOddsAmount" type="number" min="0" step="1" value="8" inputmode="numeric" /></label>
+      </div>
+      <output id="targetOddsResult" aria-live="polite" for="targetOddsMetric targetOddsAmount">Calculating odds…</output>
+    </section>
     <!-- ==================== HERO: HD-2D DAWN OF WAR BATTLEFIELD ARENA + HIVEMIND DICE CONSOLE ==================== -->
     <section id="arenaSection" class="card arena-card imperial-slate">
       <div class="arena-topbar">
@@ -229,7 +268,8 @@
     </section>
 
     <!-- ==================== CLEAN TABBED MATHHAMMER ANALYTICS DECK ==================== -->
-    <section class="card imperial-slate">
+    <details id="arenaAdvancedAnalysis" class="card imperial-slate arena-advanced-analysis" open>
+      <summary>Advanced Analysis</summary>
       <div class="card-head">
         <h2 class="card-title">
           <span>📊</span> Deep-Dive Dice Probabilities &amp; Mathhammer
@@ -262,12 +302,12 @@
           <div id="d6ProbStrips" class="d6-strips-container"></div>
         </div>
 
-        <!-- TAB 2: 20,000-Trial Probability Chart + Live Roll Breakdown -->
+        <!-- TAB 2: 16,000-Trial Probability Chart + Live Roll Breakdown -->
         <div id="deck-chart" class="deck-pane">
           <div class="analytics-grid">
             <div>
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-                <strong style="font-size:13px;">20,000-Trial Outcome Distribution</strong>
+                <strong style="font-size:13px;">16,000-Trial Outcome Distribution</strong>
                 <div class="tab-strip" id="chartMetricTabs">
                   <button type="button" class="tab-btn active" data-metric="slain">Models Slain</button>
                   <button type="button" class="tab-btn" data-metric="damage">Total Damage</button>
@@ -366,7 +406,7 @@
           <div id="roiRoot"></div>
         </div>
       </div>
-    </section>
+    </details>
 
     <footer class="cogitator-footer" aria-label="Keyboard Shortcuts and Rules Engine">
       <div class="kbd-hints">
@@ -539,29 +579,29 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Scripts (Classic script loading — works directly on file://, .exe launcher, and GitHub Pages!) -->
-  <script src="data/rules-11th.js?v=7.0.4"></script>
-  <script src="data/errata-live-11th.js?v=7.0.4"></script>
-  <script src="data/gw-faction-faqs-11th.js?v=7.0.4"></script>
-  <script src="data/datasheets-11th.js?v=7.0.4"></script>
-  <script src="data/datasheets-roster-11th.js?v=7.0.4"></script>
-  <script src="data/datasheets-legends-11th.js?v=7.0.4"></script>
-  <script src="data/enhancements-11th.js?v=7.0.4"></script>
-  <script src="data/enhancements-roster-11th.js?v=7.0.4"></script>
-  <script src="data/codex-11th.js?v=7.0.4"></script>
-  <script src="data/meta-stats-11th.js?v=7.0.4"></script>
-  <script src="data/meta-lists-11th.js?v=7.0.4"></script>
-  <script src="data/unit-prices-thrifthammer.js?v=7.0.4"></script>
-  <script src="data/unit-models.js?v=7.0.4"></script>
-  <script src="engine/dice-engine.js?v=7.0.4"></script>
-  <script src="ui/sfx.js?v=7.0.4"></script>
-  <script src="ui/arena.js?v=7.0.4"></script>
-  <script src="ui/army-builder.js?v=7.0.4"></script>
-  <script src="ui/meta-stats.js?v=7.0.4"></script>
-  <script src="ui/tabletop-map.js?v=7.0.4"></script>
-  <script src="ui/fast-roller.js?v=7.0.4"></script>
-  <script src="ui/live-sync.js?v=7.0.4"></script>
-  <script src="ui/scoreboard.js?v=7.0.4"></script>
-  <script src="ui/qr.js?v=7.0.4"></script>
-  <script src="ui/app.js?v=7.0.4"></script>
+  <script src="data/rules-11th.js?v=7.1.0"></script>
+  <script src="data/errata-live-11th.js?v=7.1.0"></script>
+  <script src="data/gw-faction-faqs-11th.js?v=7.1.0"></script>
+  <script src="data/datasheets-11th.js?v=7.1.0"></script>
+  <script src="data/datasheets-roster-11th.js?v=7.1.0"></script>
+  <script src="data/datasheets-legends-11th.js?v=7.1.0"></script>
+  <script src="data/enhancements-11th.js?v=7.1.0"></script>
+  <script src="data/enhancements-roster-11th.js?v=7.1.0"></script>
+  <script src="data/codex-11th.js?v=7.1.0"></script>
+  <script src="data/meta-stats-11th.js?v=7.1.0"></script>
+  <script src="data/meta-lists-11th.js?v=7.1.0"></script>
+  <script src="data/unit-prices-thrifthammer.js?v=7.1.0"></script>
+  <script src="data/unit-models.js?v=7.1.0"></script>
+  <script src="engine/dice-engine.js?v=7.1.0"></script>
+  <script src="ui/sfx.js?v=7.1.0"></script>
+  <script src="ui/arena.js?v=7.1.0"></script>
+  <script src="ui/army-builder.js?v=7.1.0"></script>
+  <script src="ui/meta-stats.js?v=7.1.0"></script>
+  <script src="ui/tabletop-map.js?v=7.1.0"></script>
+  <script src="ui/fast-roller.js?v=7.1.0"></script>
+  <script src="ui/live-sync.js?v=7.1.0"></script>
+  <script src="ui/scoreboard.js?v=7.1.0"></script>
+  <script src="ui/qr.js?v=7.1.0"></script>
+  <script src="ui/app.js?v=7.1.0"></script>
 </body>
 </html>

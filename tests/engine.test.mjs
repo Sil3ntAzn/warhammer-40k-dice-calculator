@@ -9586,4 +9586,24 @@ await testAsync('119. Service worker keeps offline assets through upgrades and H
   assert.equal(dispatch('fetch', { method: 'GET', url: scope + 'missing.html', mode: 'navigate' }), undefined);
 });
 
+test('120. Target Odds uses the inclusive simulation tails for damage, slain models, and remaining wounds', () => {
+  const sim = {
+    maxTotalHp: 3,
+    distributions: {
+      damage: { cdfAtLeast: [1, 0.75, 0.50, 0.25] },
+      slain: { cdfAtLeast: [1, 0.50, 0.25] }
+    }
+  };
+  assert.equal(ENGINE.calculateTargetOdds(sim, 'damage', 2), 0.5);
+  assert.equal(ENGINE.calculateTargetOdds(sim, 'damage', 4), 0);
+  assert.equal(ENGINE.calculateTargetOdds(sim, 'slain', 0), 1);
+  assert.equal(ENGINE.calculateTargetOdds(sim, 'slain', 2), 0.25);
+  assert.equal(ENGINE.calculateTargetOdds(sim, 'remaining', 1), 0.5);
+  assert.equal(ENGINE.calculateTargetOdds(sim, 'remaining', 0), 0.25);
+  assert.equal(ENGINE.calculateTargetOdds(sim, 'remaining', 4), 1);
+  assert.equal(ENGINE.calculateTargetOdds(sim, 'remaining', ''), null);
+  assert.equal(ENGINE.calculateTargetOdds(sim, 'remaining', -1), null);
+  assert.equal(ENGINE.calculateTargetOdds(sim, 'slain', 1.5), null);
+});
+
 console.log(`\nSummary: ${passed} test suites passed.`);

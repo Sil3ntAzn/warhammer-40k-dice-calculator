@@ -1,10 +1,13 @@
-# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v7.0.4`)
+# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v7.1.0`)
 
-An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** HD-2D combat simulator, 20,000-trial Mathhammer, 2–3v1 Focus Fire, Split-Fire Optimizer & CP/Buff ROI calculator, Battle Forge Army Builder across all 29 Codexes (with 5–0 GT Winner Diff & Crusade Narrative Tracker), Live Game-Day Tabletop Scoreboard, `60"×44"` Deployment Map (GW Layouts 1–8, Inch Ruler & Turn-1 Charge Threat Zones) & RTT/GT Tournament Pack, live ThriftHammer retail pricing tracker, Offline QR Share & Full Profile Backup, and Competitive GT Meta Stats Hub — running standalone on Windows, iPhone, Android, and desktop browsers (100% offline PWA capable).
+An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** HD-2D combat simulator, 16,000-trial Mathhammer, 2–3v1 Focus Fire, Split-Fire Optimizer & CP/Buff ROI calculator, Battle Forge Army Builder across all 29 Codexes (with 5–0 GT Winner Diff & Crusade Narrative Tracker), Live Game-Day Tabletop Scoreboard, `60"×44"` Deployment Map (GW Layouts 1–8, Inch Ruler & Turn-1 Charge Threat Zones) & RTT/GT Tournament Pack, live ThriftHammer retail pricing tracker, Offline QR Share & Full Profile Backup, and Competitive GT Meta Stats Hub — running standalone on Windows, iPhone, Android, and desktop browsers (100% offline PWA capable).
 
 **Live Phone & Web App:** [https://sil3ntazn.github.io/warhammer-40k-dice-calculator/](https://sil3ntazn.github.io/warhammer-40k-dice-calculator/)
 
 ## Key Features
+
+- **Target Odds and quick mobile matchups.** Pick both units and the combat mode, then estimate a specific damage, casualty, or remaining-wounds goal. Arena odds run in a Web Worker on the web, and live re-rolls reuse the current odds.
+- **Game Day Setup and Match Notes.** Pick two saved Battle Forge armies, their Force Dispositions, a deployment, and an optional Twist. The Scoreboard, Map, and Live Units share that match. Save round notes to Match History with snapshots of both rosters, then filter past games by opponent faction, mission, or note text.
 
 - **🧭 New to Warhammer 40K? Interactive Primer & Live 7-Step Website Tour**:
   - Click **`🧭 New to 40K?`** in the top bar for a zero-experience plain-English walkthrough of Warhammer 40,000 (what the game is, points budgets, the 5 Turn Phases, and dice/stat decoding), then launch the **60-Second Live Guided Spotlight Tour** that walks step-by-step across the Dice Arena, Combat Modes, Unit Cards, Battle Forge Army Builder, and Meta Stats!
@@ -68,6 +71,14 @@ node tests/engine.test.mjs
 ```
 Runs **automated verification test suites** covering Direct Official GW `40k-rules.warhammer-community.com` `v1.7` live sync, 431 Progressive Copy-Pricing brackets, 28 Assigned Agents Allied pricing tables, 4 Chaos Titan Legions God-Machines + `FRAME` keyword errata, GW `v1.7` Combined-Unit `[HAZARDOUS]` FAQ, all 30 Official GW Downloads PDFs, dedicated `Seraptek Heavy Construct with Synaptic Obliterators`, 8 restored Matched Play unarmed units, 253 Warhammer Legends datasheets (`1,272` total official units), 916 uniform 256px hand-inked HD-2D sprites (0 intra-faction duplicates across all 29 armies), 58/58 flagship live weapon & statline errata sync, Battle Forge saved-army errata drift detection, Mission Deck hash tracking, Live GW Official Downloads & Wahapedia 6-hourly errata sync, auto-diff changelog generation, all 7 Day-0 Core Rules Errata engine overrides, 11th Edition combat rules, Engagement Range `[BLAST]` lockout & special-ability exceptions, Live Phone-to-Phone Scoreboard Sync, One-Way Shoot to Wipe, Split-Fire Target Optimizer, Turn-1 Movement+Charge Threat Zones, Crusade Narrative Tracker (XP/Ranks/Honours/Scars/Supply/RP), exact Squads-Needed-to-Wipe breakpoints, GW Layouts 1–8 + Interactive Map Inch-Measure Ruler, Phone Screen Wake Lock & Haptic Feedback, CP & Buff ROI sensitivity, Battle Forge vs GT Winner Diff, Weekend RTT/GT Tournament Pack, Offline ISO QR Code Share & Full Profile Backup, Army-vs-Army Matchup Heatmap, Opponent Pre-Game Briefing/Gotcha Card, Live Tabletop Fast-Roll Dice Tray (120 D6 + clickable Command Re-roll), Smart ThriftHammer Roster Upgrade Recommender, Offline Painted Miniature Photo Store, Whole-Army Lethality & Reserves Auditor, Side-by-Side Build Comparator, 60"×44" Tabletop Deployment Map & 9" Deep Strike Screener, Personal Match History Win-Rate Tracker, 4 Arena Battlefield Biomes, separate Bodyguard/Leader/Support wound pools, Focus Fire (2–3v1) sequential damage & share links, exact 2D6/3D6 Charge & 9" Deep Strike odds, Live Game-Day Tabletop Scoreboard Primary/Secondary Mission Deck, VP caps, Undo & chess clocks, Combat Distance & Lone Operative, Battle-shock, Target Benchmark Matrix, unified Core Stratagems + `Command Re-roll`, `[ONE SHOT]`, `Deadly Demise`, `Fire Overwatch`, `Grenades`, `Tank Shock`, Regeneration, Universal Allies, complete Army & Arena Share links, printable Cheat Sheets, ThriftHammer pricing, Meta Stats & 226 GT lists, nightly auto-sync cache preservation, and the New-to-40K Guided Tour.
 
+Run the Chromium browser checks with Python 3 and Node.js installed.
+
+```bash
+npm ci
+npx playwright install chromium
+npm run test:browser
+```
+
 ## Project Structure
 
 ```text
@@ -100,7 +111,8 @@ warhammer-40k-dice-calculator/
 │   ├── meta-lists-11th.js          # 226 playable Top-Finish GT army lists
 │   └── unit-models.js              # 916 HD-2D sprite mappings, tabletop heights (mm) & SVG fallbacks
 ├── engine/
-│   └── dice-engine.js              # Pure 11th Ed combat, separate-wound-pool, Focus Fire & duel engine
+│   ├── dice-engine.js              # Pure 11th Ed combat, separate-wound-pool, Focus Fire & duel engine
+│   └── simulation-worker.js        # Runs Arena odds calculations off the browser UI thread
 ├── ui/
 │   ├── sfx.js                      # Zero-dependency Web Audio combat SFX
 │   ├── arena.js                    # 60 FPS HD-2D Battlefield Canvas, 4 Biomes, Separate Wounds HUD & Dice Console
@@ -112,5 +124,6 @@ warhammer-40k-dice-calculator/
 │   ├── qr.js                       # Zero-dependency Offline ISO/IEC 18004 QR Code Generator
 │   └── app.js                      # Interactive UI, Charts, CP ROI, Focus Fire, Build Compare, Backup & Guided Tour
 └── tests/
-    └── engine.test.mjs             # automated Node.js verification suites
+    ├── engine.test.mjs             # Automated Node.js verification suites
+    └── browser/                    # Chromium tests for Arena, offline and Game Day workflows
 ```
