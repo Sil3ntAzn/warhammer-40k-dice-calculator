@@ -806,6 +806,8 @@
           attachedChars: initCharsB,
           unitW: this.timeline.unitWB
         };
+        if (this.timeline.initialA) this.dispA = { ...this.timeline.initialA };
+        if (this.timeline.initialB) this.dispB = { ...this.timeline.initialB };
       }
     }
 
@@ -937,8 +939,10 @@
           }
         }
         // Replays and rapid steps can change the formation before the next canvas frame.
-        if (this.WEAPON_SPRITES) this.drawArena(performance.now() / 1000);
-        this.triggerAttackVFX(ev);
+        if (this.canvas?.offsetParent !== null) {
+          if (this.WEAPON_SPRITES) this.drawArena(performance.now() / 1000);
+          this.triggerAttackVFX(ev);
+        }
       }
       if (this.stepIndex >= 0 && this.stepIndex < ev.steps.length) {
         const curStep = ev.steps[this.stepIndex];
@@ -3397,11 +3401,11 @@
         const timeline = this.timeline;
         const victor = timeline.winner === 'A' ? this.unitA : (timeline.winner === 'B' ? this.unitB : null);
         phase.textContent = 'Result';
-        weapon.textContent = this.mode === 'shoot-wipe'
+        weapon.textContent = timeline.clipStart ? 'End of segment' : this.mode === 'shoot-wipe'
           ? (timeline.eliminatedB ? 'Target eliminated' : `${timeline.remHpB} target wounds left`)
           : (['duel', 'shoot-duel', 'melee-duel'].includes(this.mode) ? (victor ? `${victor.name} wins` : 'Draw')
             : `${timeline.maxHpB - timeline.remHpB} damage dealt`);
-        effect.textContent = timeline.rounds > 1 ? `${timeline.rounds} ${this.mode === 'shoot-wipe' ? 'volleys' : 'rounds'}` : '';
+        effect.textContent = timeline.clipStart ? '' : timeline.rounds > 1 ? `${timeline.rounds} ${this.mode === 'shoot-wipe' ? 'volleys' : 'rounds'}` : '';
       } else if (event) {
         phase.textContent = `R${event.round} · ${event.phase === 'fighting' ? 'Fight' : (event.phase === 'charge' ? 'Charge' : 'Shoot')}`;
         weapon.textContent = event.weaponName;

@@ -165,6 +165,10 @@
       events: list(t.events, readEvent, 2000)
     };
     if (!timeline.events.length) invalid();
+    if (t.clipStart != null) {
+      if (!Number.isSafeInteger(t.clipStart) || t.clipStart < 1) invalid();
+      timeline.clipStart = t.clipStart;
+    }
     for (const side of SIDES) {
       Object.assign(timeline, fields(t, POOL_FIELDS.split(' ').map((key) => key + side).join(' '), number));
       timeline['startModels' + side] = checkedModels(t['startModels' + side]);
@@ -172,6 +176,7 @@
       timeline['remHp' + side] = health(t['remHp' + side]);
       timeline['remModels' + side] = checkedModels(t['remModels' + side]);
       timeline['attachedChars' + side] = list(t['attachedChars' + side] ?? [], readChar, 8);
+      if (t['initial' + side]) timeline['initial' + side] = readSnapshot(t['initial' + side]);
       Object.assign(timeline, fields(t, ['startBody', 'startLeader', 'remModels', 'remBody', 'remLeader'].map((key) => key + side).join(' '), checkedModels));
     }
     return timeline;
@@ -230,6 +235,45 @@
 
   function capture(matchup) {
     return open({ ...matchup, format: FORMAT, schema: SCHEMA });
+  }
+
+  function snapshotBefore(timeline, index, side) {
+    return timeline.events[index - 1]?.['snapshot' + side] ?? timeline['initial' + side] ??
+      { hp: timeline['maxHp' + side], models: timeline['startModels' + side] };
+  }
+
+  function clip(replay, from, through) {
+    const source = replay.timeline;
+    if (!Number.isInteger(from) || !Number.isInteger(through) || from < 0 || through < from || through >= source.events.length) invalid();
+    const events = source.events.slice(from, through + 1);
+    const last = events.at(-1);
+    const timeline = { ...source, events, clipStart: (source.clipStart ?? 1) + from };
+    if (through < source.events.length - 1) timeline.winner = 'ongoing';
+    delete timeline.roundsToWipe;
+    for (const side of SIDES) {
+      const before = source.events[from - 1]?.['snapshot' + side] ?? source['initial' + side];
+      if (before) {
+        timeline['initial' + side] = before;
+        timeline['startModels' + side] = before.models;
+        timeline['startBody' + side] = before.bodyguardModels;
+        timeline['startLeader' + side] = before.leaderModels;
+      }
+      const after = last['snapshot' + side];
+      timeline['remHp' + side] = after.hp;
+      timeline['remBodyHp' + side] = after.bodyHp;
+      timeline['remLeaderHp' + side] = after.leaderHp;
+      timeline['remModels' + side] = after.models;
+      timeline['remBody' + side] = after.bodyguardModels;
+      timeline['remLeader' + side] = after.leaderModels;
+      timeline['attachedChars' + side] = after.attachedChars;
+    }
+    timeline.eliminatedB = last.snapshotB.models === 0;
+    timeline.totalDmgToB = Math.max(0, snapshotBefore(timeline, 0, 'B').hp - last.snapshotB.hp);
+    const engaged = source.events.slice(0, from).some((event) => event.phase === 'fighting' ||
+      (event.phase === 'charge' && event.chargeSucceeded));
+    const options = engaged ? { ...replay.options,
+      attacker: { ...replay.options.attacker, engaged }, defender: { ...replay.options.defender, engaged } } : replay.options;
+    return capture({ ...replay, timeline, options, startAt: { eventIndex: 0, stepIndex: 0 }, bookmarks: [] });
   }
 
   function parse(json) {
@@ -296,11 +340,10 @@
   }
 
   function casualtiesBySide(timeline, index) {
-    const previous = timeline.events[index - 1];
     const event = timeline.events[index];
     return [
-      Math.max(0, (previous?.snapshotA.models ?? timeline.startModelsA) - event.snapshotA.models),
-      Math.max(0, (previous?.snapshotB.models ?? timeline.startModelsB) - event.snapshotB.models)
+      Math.max(0, snapshotBefore(timeline, index, 'A').models - event.snapshotA.models),
+      Math.max(0, snapshotBefore(timeline, index, 'B').models - event.snapshotB.models)
     ];
   }
 
@@ -350,5 +393,5 @@
     return highlightStep(timeline, index, filter) !== null;
   }
 
-  return { capture, parse, serialize, encode, decode, readFile, eventCasualties, highlightStep, matchesHighlight, battleRecap };
+  return { capture, clip, parse, serialize, encode, decode, readFile, snapshotBefore, eventCasualties, highlightStep, matchesHighlight, battleRecap };
 }));
