@@ -13929,6 +13929,11 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 .arena-frame-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .arena-frame .arena-controls { justify-content: flex-end; gap: 4px; }
 .arena-frame .btn { min-height: 33px; }
+.arena-wg-profile-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
 .arena-field-status {
   display: flex;
   align-items: baseline;
@@ -13958,12 +13963,23 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 [data-field-effect] { margin-inline-start: auto; }
 [data-field-effect]:empty, [data-field-weapon]:empty { display: none; }
 .arena-presets { border-bottom: 1px solid var(--border); background: var(--card-subtle); }
+.arena-presets-row { position: relative; }
+.arena-presets-row > .arena-biome-sel {
+  position: absolute;
+  inset: 2px 8px auto auto;
+  height: 29px;
+  max-width: 124px;
+}
 .arena-presets > summary, .matchup-options > summary {
   padding: 6px 13px;
   cursor: pointer;
   font-size: 12px;
   font-weight: 650;
   color: var(--muted);
+}
+.arena-presets-row .arena-presets > summary {
+  min-height: 33px;
+  padding-inline-end: 138px;
 }
 .arena-presets .arena-topbar { padding-top: 0; border-bottom: 0; }
 .arena-presets .preset-lbl { display: none; }
@@ -14096,7 +14112,8 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
   .arena-frame { padding: 8px 8px 6px; }
   .arena-frame .arena-controls { flex-wrap: nowrap; }
   .arena-frame .btn { padding-inline: 6px; min-height: 34px; }
-  .arena-field-status { margin-top: 5px; }
+  .arena-field-status { margin-top: 5px; padding-block: 4px; }
+  .arena-presets-row > .arena-biome-sel { padding-inline: 5px; font-size: 16px; }
   .arena-presets > summary { padding: 5px 8px; }
   .arena-canvas-wrap { height: clamp(216px, 63vw, 300px); }
   .arena-wounds-hud { gap: 5px; padding: 6px; }
