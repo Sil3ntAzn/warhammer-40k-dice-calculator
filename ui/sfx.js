@@ -277,6 +277,11 @@
             this._tone(ctx, t + 0.09, { type: 'sine', f0: 760, f1: 260, dur: 0.24, gain: 0.09 });
             break;
 
+          case 'shell':
+            this._tone(ctx, t, { type: 'sine', f0: 135 * detune, f1: 37, dur: 0.23, gain: 0.37 });
+            this._noise(ctx, t, { pink: true, filterType: 'lowpass', f0: 1700, f1: 185, dur: 0.19, gain: 0.29 });
+            break;
+
           case 'railgun':
             // Electromagnetic charge ping -> hyper-velocity thunder crack!
             this._tone(ctx, t, { type: 'triangle', f0: 540, f1: 2600, dur: 0.065, gain: 0.18 });
@@ -309,6 +314,11 @@
             break;
           }
 
+          case 'pulse':
+            this._tone(ctx, t, { type: 'triangle', f0: 1720 * detune, f1: 410, dur: 0.15, gain: 0.24 });
+            this._noise(ctx, t, { filterType: 'bandpass', f0: 3350, f1: 1100, Q: 2.2, dur: 0.09, gain: 0.13 });
+            break;
+
           case 'arc':
             // Crackling high-voltage Tesla arc lightning snap!
             this._noise(ctx, t, { filterType: 'highpass', f0: 2600, dur: 0.055, gain: 0.26 });
@@ -334,6 +344,10 @@
             } else if (st === 'acidflamer') {
               this._noise(ctx, t + 0.04, { filterType: 'highpass', f0: 3600, dur: 0.42, gain: 0.16, atk: 0.05 });
             }
+            break;
+
+          case 'spray':
+            this._noise(ctx, t, { filterType: 'bandpass', f0: 920, f1: 2550, Q: 1.3, dur: 0.39, gain: 0.30, atk: 0.04 });
             break;
 
           case 'psychic':

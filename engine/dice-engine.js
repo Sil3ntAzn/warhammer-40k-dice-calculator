@@ -4595,12 +4595,18 @@
       weaponCount: eff.weaponCount,
       isTorrent: eff.isTorrent,
       isLeaderWeapon: Boolean(eff.weapon.isLeaderWeapon),
+      leaderIndex: eff.weapon.leaderIndex ?? null,
+      targetsLeader: Boolean(eff.isPrecision && eff.effDef.hasLeader),
       abilities: (eff.weapon.abilities || []).map((a) => a.id),
       weaponS: eff.effS,
       weaponAP: eff.effAP,
       modifiers,
       steps,
       attacks: res.attacks,
+      attackHits: res.totalHits - res.sustainedBonus,
+      hitTrace: phase === 'shooting' && d.hitDice.length <= 24
+        ? d.hitDice.map((die) => die.torrent || die.outcome === 'success' || die.outcome === 'crit')
+        : null,
       totalHits: res.totalHits,
       normalWounds: res.normalWounds,
       devWounds: res.devWounds,

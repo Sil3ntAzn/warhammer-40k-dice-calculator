@@ -1,4 +1,4 @@
-# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v7.1.1`)
+# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v7.2.0`)
 
 An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** HD-2D combat simulator, 16,000-trial Mathhammer, 2–3v1 Focus Fire, Split-Fire Optimizer & CP/Buff ROI calculator, Battle Forge Army Builder across all 29 Codexes (with 5–0 GT Winner Diff & Crusade Narrative Tracker), Live Game-Day Tabletop Scoreboard, `60"×44"` Deployment Map (GW Layouts 1–8, Inch Ruler & Turn-1 Charge Threat Zones) & RTT/GT Tournament Pack, live ThriftHammer retail pricing tracker, Offline QR Share & Full Profile Backup, and Competitive GT Meta Stats Hub — running standalone on Windows, iPhone, Android, and desktop browsers (100% offline PWA capable).
 
@@ -6,11 +6,12 @@ An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** 
 
 ## Key Features
 
-- **Target Odds and quick mobile matchups.** Pick both units and the combat mode, then estimate a specific damage, casualty, or remaining-wounds goal. Arena odds run in a Web Worker on the web, and live re-rolls reuse the current odds.
+- **Warhammer field console.** Watch the active weapon and attack type in the battlefield HUD. Projectiles and melee effects follow the profile and represent hits and misses from the live roll.
+- **Target Odds and quick matchups.** Pick both units and the combat mode, then estimate a specific damage, casualty, or remaining-wounds goal. Arena odds run in a Web Worker on the web, and live re-rolls reuse the current odds.
 - **Game Day Setup and Match Notes.** Pick two saved Battle Forge armies, their Force Dispositions, a deployment, and an optional Twist. The Scoreboard, Map, and Live Units share that match. Save round notes to Match History with snapshots of both rosters, then filter past games by opponent faction, mission, or note text.
 
 - **🧭 New to Warhammer 40K? Interactive Primer & Live 7-Step Website Tour**:
-  - Click **`🧭 New to 40K?`** in the top bar for a zero-experience plain-English walkthrough of Warhammer 40,000 (what the game is, points budgets, the 5 Turn Phases, and dice/stat decoding), then launch the **60-Second Live Guided Spotlight Tour** that walks step-by-step across the Dice Arena, Combat Modes, Unit Cards, Battle Forge Army Builder, and Meta Stats!
+  - Click **`🧭 New to 40K?`** in the **Tools** menu for a zero-experience plain-English walkthrough of Warhammer 40,000 (what the game is, points budgets, the 5 Turn Phases, and dice/stat decoding), then launch the **60-Second Live Guided Spotlight Tour** that walks step-by-step across the Dice Arena, Combat Modes, Unit Cards, Battle Forge Army Builder, and Meta Stats!
   - Switch anytime between **✨ Beginner View** (clean, streamlined cards) and **⚙️ Full Tabletop View** (expanded reference matrices & full rules prose), and hover or click any Core/Faction `[ABILITY]` pill for instant plain-English explanations.
 - **Official 11th Edition Combat Engine (June 2026 Core Rules + Dec 2026 Balance Dataslate / MFM)**:
   - **Separate Bodyguard, 👑 Primary Leader & ✚ Support Wound Pools**: Attach up to **1 Primary Leader (`24.22`) + 1 Support Character (`24.34`)** across **311 official Leaders & 56 Support/Co-Leaders**. Bodyguard, Primary Leader, and Support Character wounds are tracked in **completely separate wound pools & HUD bars** (exact per-character Wounds, never averaged!) in both live battles and 10,000-trial simulations — normal attacks hit Bodyguards first until wiped while `[PRECISION]` targets Characters directly!

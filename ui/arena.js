@@ -93,22 +93,20 @@
     )) return 'sonic';
 
     // 2. Torrent / Flamers / Warpflamers / Acid Sprays
-    if (n.includes('warpflamer') || n.includes('baleflamer') || n.includes('warpfire')) return 'warpflamer';
+    if (n.includes('warpflamer') || n.includes('baleflamer') || n.includes('warpfire') || n.includes('flames of tzeentch')) return 'warpflamer';
     if (n.includes('plague spewer') || n.includes('acid spray') || n.includes('plaguespurt') ||
         n.includes('plaguesprayer') || n.includes('liquefier') || n.includes('chem cannon') ||
-        n.includes('foul blight') || n.includes('bile')) return 'acidflamer';
+        n.includes('plague belcher') || n.includes('foul blight') || n.includes('bile')) return 'acidflamer';
     if (n.includes('d-scythe')) return 'brightlance';
-    if (isTorrent || n.includes('flamer') || n.includes('skorcha') || n.includes('incinerator') ||
+    if (n.includes('flamer') || n.includes('skorcha') || (n.includes('incinerator') && !n.includes('plasma')) ||
         n.includes('pyreblaster') || n.includes('pyrecannon') || n.includes('pyre pistol') ||
         n.includes('inferno cannon') || n.includes('immolation') || n.includes('flame')) return 'flamer';
 
     // 3. Titanic & Super-Heavy Hyper-Beams (Titans, Shadowsword, Ta'unar, Manta, Seraptek, Wraithknight)
-    if (n.includes('volcano') || n.includes('belicosa') || n.includes('sunfury') || n.includes('turbolaser') ||
-        n.includes('turbo-laser') || n.includes('plasma blastgun') || n.includes('plasma annihilator') ||
-        n.includes('heavy rail cannon') || n.includes('pulse blastcannon') || n.includes('pulse ordnance') ||
-        n.includes('heavy pulsar') || n.includes('suncannon') || n.includes('conversion beam') ||
+    if (n.includes('volcano') || n.includes('belicosa') || n.includes('turbolaser') ||
+        n.includes('turbo-laser') || n.includes('heavy pulsar') || n.includes('conversion beam') ||
         n.includes('neutron laser') || n.includes('eradication beamer') || n.includes('laser blaster') ||
-        n.includes('volkite destructor') || n.includes('heavy ion cannon') || n.includes('synaptic obliterator') ||
+        n.includes('volkite destructor') || n.includes('synaptic obliterator') ||
         n.includes('transdimensional projector')) return 'titanicbeam';
 
     // 4. Melta / Thermal / Fusion / Magma / Volkite superheated beams
@@ -127,62 +125,59 @@
         n.includes('tachyon')) return 'gauss';
 
     // 7. Precision Sniper Rifles (Vindicare Exitus, Eliminators, Rangers, Deathmarks)
-    if (n.includes('exitus') || n.includes('sniper') || n.includes('long-las') || n.includes('long las') ||
-        n.includes('synaptic disintegrator') || n.includes('ranger long') || n.includes('marksman') ||
-        (abs.includes('PRECISION') && !n.includes('plasma') && !n.includes('laser') && !n.includes('lascannon') &&
-         !n.includes('rail') && !n.includes('psychic') && !n.includes('arquebus'))) return 'sniper';
+    if (n.includes('exitus') || n.includes('sniper') || n.includes('arquebus')) return 'sniper';
 
     // 8. Hypersonic Railgun & High-Powered Beam Lances
     if (n.includes('rail rifle') || n.includes('railgun') || n.includes('rail cannon') || n.includes('magna-rail')) return 'railgun';
     if (n.includes('bright lance') || n.includes('wraithcannon') || n.includes('volkanite') ||
-        n.includes('dark lance') || n.includes('prism cannon') || n.includes('starcannon') ||
+        n.includes('dark lance') || n.includes('prism cannon') ||
         n.includes('pulse laser') || n.includes('disintegrator')) return 'brightlance';
     if (n.includes('lascannon') || n.includes('laser') || n.includes('las-talon') || n.includes('las fusil') ||
-        n.includes('rupture cannon') || n.includes('arquebus') || n.includes('the lantern') ||
-        n.includes('vanquisher')) return 'lascannon';
+        n.includes('the lantern')) return 'lascannon';
     if (n.includes('lasgun') || n.includes('laspistol') || n.includes('lascarbine') ||
-        n.includes('hot-shot') || n.includes('hellgun') || n.includes('galvanic') ||
-        n.includes('radium') || n.includes('phosphor')) return 'lasgun';
+        n.includes('hot-shot') || n.includes('hellgun') || n.includes('long-las') || n.includes('long las')) return 'lasgun';
 
     // 9. Psychic / Warp / Nurgle Miasma
     if (n.includes('rotwind') || n.includes('plague wind') || n.includes('pestilent')) return 'acidpsychic';
     if (n.includes('gaze of magnus') || n.includes('firestorm') || n.includes('malefic') ||
-        n.includes('psycannon') || n.includes('psilencer') || n.includes('inferno boltgun') ||
-        n.includes('witchfire') || n.includes('doombolt') || n.includes('eldritch') ||
-        abs.includes('PSYCHIC')) return 'psychic';
+        n.includes('witchfire') || n.includes('doombolt') || n.includes('eldritch')) return 'psychic';
 
     // 10. Heavy Siege Artillery & Indirect Ordnance (Supa-Kannon, Earthshaker, Demolisher, Whirlwind, Plagueburst, Mortars)
     if (n.includes('supa-kannon') || n.includes('earthshaker') || n.includes('medusa') || n.includes('mortar') ||
-        n.includes('tremor') || n.includes('demolisher') || n.includes('quake') || n.includes('killkannon') ||
+        n.includes('tremor') || n.includes('quake') ||
         n.includes('lobba') || n.includes('plagueburst') || n.includes('defiler cannon') || n.includes('whirlwind') ||
-        n.includes('stormshard') || n.includes('hellhammer cannon') || n.includes('stormsword') ||
-        n.includes('banesword') || n.includes('siege cannon') || n.includes('bombard') ||
+        n.includes('stormshard') || n.includes('siege cannon') || n.includes('bombard') ||
         n.includes('d-cannon') || n.includes('night spinner') || n.includes('shadow weaver') ||
-        n.includes('spore mine') || n.includes('bio-plasmic cannon') || n.includes('exocrine') ||
-        (abs.includes('INDIRECT FIRE') && !n.includes('missile') && !n.includes('grenade') && !n.includes('battle cannon'))) {
+        n.includes('spore mine')) {
       return 'artillery';
     }
 
     // 11. Plasma / Ion / Ectoplasma / Bio-Plasmic / Venom Cannon orbs
     if (n.includes('heavy venom') || n.includes('venom cannon') || n.includes('stranglethorn') || n.includes('barbed strangler')) return 'acidplasma';
     if (n.includes('ectoplasma') || n.includes('bio-plasmic') || n.includes('bio-plasma') || n.includes('graviton') || n.includes('grav-')) return 'violetplasma';
-    if (n.includes('plasma') || n.includes('ion') || n.includes('mega-blasta') || n.includes('kustom mega') ||
-        n.includes('pulse rifle') || n.includes('pulse carbine') || n.includes('pulse blaster') || n.includes('pulse pistol')) return 'plasma';
+    if (n.includes('plasma') || n.includes('sunfury') || n.includes('starcannon') || n.includes('suncannon') || /\bion\b/.test(n) ||
+        n.includes('mega-blasta') || n.includes('kustom mega')) return 'plasma';
+    if (n.includes('pulse rifle') || n.includes('pulse carbine') || n.includes('pulse blaster') ||
+        n.includes('pulse pistol') || n.includes('pulse blastcannon') || n.includes('pulse ordnance') ||
+        n.includes('burst cannon')) return 'pulse';
 
     // 12. Parabolic Arcing Ordnance: Missiles, Rokkits, Grenades, Battle Cannons, Blight Launchers
     if (n.includes('missile') || n.includes('rokkit') || n.includes('grenade') || n.includes('blight launcher') ||
-        n.includes('battle cannon') || n.includes('oppressor') || n.includes('pulveriser') ||
         n.includes('multi-launcher') || n.includes('havoc launcher') || n.includes('seeker') ||
-        n.includes('hunter-killer') || n.includes('frag') || n.includes('krak')) return 'missile';
+        n.includes('hunter-killer') || /\brocket/.test(n) || /\blauncher\b/.test(n) ||
+        /\b(?:frag|krak)\b/.test(n)) return 'missile';
+    if (n.includes('battle cannon') || n.includes('vanquisher') || n.includes('demolisher') ||
+        n.includes('hellhammer') || n.includes('stormsword') || n.includes('banesword') ||
+        n.includes('oppressor') || n.includes('pulveriser') || n.includes('killkannon')) return 'shell';
 
     // 13. Shuriken Discs / Splinters & Tyranid Organic Bio-Barbs
     if (n.includes('shuriken') || n.includes('splinter') || n.includes('shredder') || n.includes('death spinner')) return 'shuriken';
     if (n.includes('fleshborer') || n.includes('spinefist') || n.includes('strangleweb') ||
         n.includes('devourer') || n.includes('deathspitter') || n.includes('impaler') ||
-        n.includes('spike rifle') || n.includes('borer') || n.includes('stinger')) return 'bio';
+        n.includes('spike rifle') || n.includes('rupture cannon') || n.includes('borer') || n.includes('stinger')) return 'bio';
 
     // 14. Rapid-Fire Gatling / Autocannon / Dakka / Storm Bolter hails
-    if (n.includes('gatling') || n.includes('assault cannon') || n.includes('chaincannon') || n.includes('burst cannon') ||
+    if (n.includes('gatling') || n.includes('assault cannon') || n.includes('chaincannon') ||
         n.includes('soulreaper') || n.includes('autocannon') || n.includes('snazzgun') || n.includes("mork's roar") ||
         n.includes('storm bolter') || n.includes('shoota') || n.includes('slugga') || n.includes('stubber') ||
         n.includes('defensive array') || n.includes('punisher') || n.includes('exterminator') || n.includes('hurricane') ||
@@ -191,13 +186,32 @@
         n.includes('fragstorm') || n.includes('grot blasta') || n.includes('autogun') || n.includes('shotgun')) return 'gatling';
 
     // 15. Classic Bolter / Gyrojet shells
-    if (n.includes('bolt') || n.includes('combi') || n.includes('kombi') || n.includes('guardian spear') || n.includes('talon of horus')) return 'bolter';
+    if (n.includes('bolt') || n.includes('combi') || n.includes('kombi') || n.includes('guardian spear') ||
+        n.includes('psycannon') || n.includes('psilencer') || n.includes('talon of horus')) return 'bolter';
+    if (n.includes('synaptic disintegrator') || n.includes('ranger long') || n.includes('marksman')) return 'sniper';
 
-    // Profile-driven fallback using Blast / high-Strength caliber
-    if (abs.includes('BLAST')) return 'missile';
-    if (Number(weaponS) >= 12) return 'lascannon';
+    // Profile abilities inform ambiguous names after recognizable weapon families.
+    if (abs.includes('PSYCHIC')) return 'psychic';
+    if (isTorrent) return 'spray';
+    if (abs.includes('INDIRECT FIRE')) return 'artillery';
+    if (abs.includes('BLAST')) return 'shell';
+    if (abs.includes('PRECISION')) return 'sniper';
+    if (Number(weaponS) >= 12) return modelProj || 'shell';
 
     return modelProj || 'bolter';
+  }
+
+  function planRangedShots(event, limit) {
+    const attacks = Math.max(0, Number(event.attacks) || 0);
+    const count = Math.min(attacks, limit);
+    if (!count) return [];
+    if (count === attacks && event.hitTrace?.length === count) return event.hitTrace;
+    const hits = Math.max(0, Math.min(attacks, event.attackHits ?? event.totalHits ?? attacks));
+    let shownHits = Math.round(count * hits / attacks);
+    if (count > 1 && hits > 0 && hits < attacks) shownHits = Math.max(1, Math.min(count - 1, shownHits));
+    return Array.from({ length: count }, (_, index) =>
+      Math.floor((index + 1) * shownHits / count) > Math.floor(index * shownHits / count)
+    );
   }
 
   /**
@@ -322,11 +336,44 @@
     psychic:      { core: '#f5d0fe', glow: '#c084fc' },
     acidpsychic:  { core: '#ecfccb', glow: '#84cc16' },
     missile:      { core: '#fef08a', glow: '#f97316' },
+    shell:        { core: '#ffefcf', glow: '#d18b43' },
     artillery:    { core: '#fef08a', glow: '#ef4444' },
+    spray:        { core: '#f5f4ed', glow: '#9ebdbf' },
     sonic:        { core: '#fdf4ff', glow: '#ec4899' },
     sniper:       { core: '#fff1f2', glow: '#f43f5e' },
     shuriken:     { core: '#f8fafc', glow: '#38bdf8' },
     bio:          { core: '#fbcfe8', glow: '#a855f7' }
+  };
+  const RANGED_LABELS = {
+    bolter: 'Bolt rounds', dakka: 'Kinetic burst', gatling: 'Rapid kinetic fire',
+    lasgun: 'Las pulses', lascannon: 'Laser beam', titanicbeam: 'Heavy energy beam', railgun: 'Rail shot',
+    brightlance: 'Lance beam', plasma: 'Plasma bolts', pulse: 'Pulse fire', violetplasma: 'Energy bolts',
+    acidplasma: 'Corrosive projectiles', melta: 'Melta beam', arc: 'Electrical arc', gauss: 'Gauss beam',
+    flamer: 'Flame jet', warpflamer: 'Warpshaped flame', acidflamer: 'Corrosive spray', spray: 'Continuous spray',
+    psychic: 'Warp energy', acidpsychic: 'Corrosive warp energy', missile: 'Rockets / ordnance',
+    shell: 'Cannon shells', artillery: 'Artillery shells', sonic: 'Sonic shockwave',
+    sniper: 'Precision fire', shuriken: 'Shuriken discs', bio: 'Bio-projectiles'
+  };
+
+  const BIOME_SKYLINES = {
+    hive: [
+      [0, 0.43], [0.041, 0.43], [0.041, 0.30], [0.058, 0.31], [0.072, 0.28], [0.086, 0.31], [0.086, 0.44],
+      [0.15, 0.44], [0.15, 0.34], [0.177, 0.34], [0.177, 0.22], [0.196, 0.13], [0.215, 0.22],
+      [0.215, 0.35], [0.237, 0.35], [0.237, 0.45], [0.26, 0.45], [0.26, 0.39], [0.30, 0.42],
+      [0.31, 0.47], [0.40, 0.47], [0.40, 0.41], [0.45, 0.36], [0.49, 0.40],
+      [0.49, 0.47], [0.56, 0.47], [0.56, 0.39], [0.59, 0.37], [0.59, 0.43],
+      [0.65, 0.43], [0.65, 0.33], [0.69, 0.33], [0.69, 0.29], [0.73, 0.21],
+      [0.75, 0.28], [0.76, 0.28], [0.76, 0.17], [0.78, 0.08], [0.80, 0.17], [0.80, 0.34],
+      [0.83, 0.34], [0.83, 0.45], [0.91, 0.45], [0.91, 0.30], [0.93, 0.31], [0.95, 0.27],
+      [0.95, 0.40], [1, 0.42]
+    ],
+    ice: [[0.06, 0.34], [0.14, 0.16], [0.24, 0.40], [0.34, 0.24], [0.46, 0.44], [0.58, 0.28], [0.68, 0.42], [0.80, 0.14], [0.92, 0.36], [1, 0.42]],
+    tomb: [[0.05, 0.44], [0.12, 0.15], [0.18, 0.15], [0.24, 0.44], [0.40, 0.46], [0.46, 0.20], [0.54, 0.20], [0.60, 0.46], [0.76, 0.44], [0.82, 0.14], [0.88, 0.14], [0.94, 0.44], [1, 0.44]],
+    mars: [
+      [0.04, 0.24], [0.09, 0.24], [0.11, 0.36], [0.16, 0.36], [0.18, 0.16], [0.22, 0.26],
+      [0.27, 0.42], [0.38, 0.46], [0.45, 0.33], [0.48, 0.44], [0.56, 0.46], [0.64, 0.38],
+      [0.72, 0.22], [0.76, 0.14], [0.80, 0.28], [0.87, 0.36], [0.92, 0.25], [0.97, 0.34], [1, 0.42]
+    ]
   };
 
   const BIOME_STORAGE_KEY = 'w40k_11th_arena_biome_v1';
@@ -335,16 +382,16 @@
       id: 'hive',
       name: 'Hive City Ruins',
       icon: '🌆',
-      skyBg: '#070b14',
-      skyMid: '#0b101d',
-      glowA: 'rgba(245, 158, 11, 0.16)',
-      glowB: 'rgba(185, 28, 28, 0.06)',
-      beamCol: 'rgba(251, 191, 36, 0.10)',
-      skylineCol: '#0f172a',
-      winCol: 'rgba(245, 158, 11, 0.24)',
-      ground: ['#111827', '#172033', '#0a0f1c'],
-      gridCol: 'rgba(148, 163, 184, 0.08)',
-      ringCol: 'rgba(245, 158, 11, 0.24)'
+      skyBg: '#131412',
+      skyMid: '#28241e',
+      glowA: 'rgba(224, 150, 65, 0.32)',
+      glowB: 'rgba(104, 71, 46, 0.20)',
+      beamCol: 'rgba(236, 189, 115, 0.12)',
+      skylineCol: '#161716',
+      winCol: 'rgba(217, 165, 93, 0.33)',
+      ground: ['#32312b', '#252723', '#151715'],
+      gridCol: 'rgba(218, 195, 155, 0.10)',
+      ringCol: 'rgba(222, 179, 104, 0.22)'
     },
     mars: {
       id: 'mars',
@@ -398,6 +445,8 @@
       this.canvas = opts.canvas;
       this.hudEl = opts.hudEl;
       this.consoleEl = opts.consoleEl;
+      this.fieldEl = opts.fieldEl;
+      this.motionPreference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
       this.ctx = this.canvas.getContext('2d');
       this.MODELS = window.W40K_MODELS;
       this.DATA = window.W40K_DATASHEETS;
@@ -999,6 +1048,7 @@
 
     // ---------- WEAPON-ACCURATE MELEE STRIKE VFX ----------
     launchMeleeStrike(ev) {
+      if (!ev.attacks) return;
       const fromA = ev.side === 'A';
       const abs = Array.isArray(ev.abilities) ? ev.abilities : [];
       const S = Number(ev.weaponS) || 4;
@@ -1024,14 +1074,11 @@
 
       const targets = this.getAliveSlots(fromA ? 'B' : 'A');
       const targetCenter = this.getSideCentroid(fromA ? 'B' : 'A');
-      const strikeCount = Math.min(
-        Math.max(1, isSweep ? Math.max(2, ev.weaponCount || 2) : (ev.weaponCount || 1)),
-        style === 'scythe' || isSweep ? 3 : (style === 'bite' ? 2 : (style === 'claws' ? 4 : 5))
-      );
+      const strokes = planRangedShots(ev, style === 'scythe' || isSweep ? 3 : (style === 'bite' ? 2 : (style === 'claws' ? 4 : 5)));
 
-      for (let i = 0; i < strikeCount; i++) {
+      for (let i = 0; i < strokes.length; i++) {
         const tgt = targets[i % targets.length];
-        const tx = tgt.nx + (Math.random() - 0.5) * 0.04;
+        const tx = tgt.nx + (strokes[i] ? (Math.random() - 0.5) * 0.04 : (fromA ? -1 : 1) * tgt.nW * 0.67);
         const ty = tgt.ny + (Math.random() - 0.5) * 0.07;
         this.slashes.push({
           style,
@@ -1065,7 +1112,7 @@
       }
 
       // Weapon-specific secondary impact choreography (hammer crater, fist/bite/ram shockwave, chainsaw sparks, hit-stop!)
-      if (isHeavyStyle) {
+      if (isHeavyStyle && ev.totalHits > 0) {
         this.shockwaves.push({
           x: targetCenter.x,
           y: (style === 'fist' || style === 'bite') ? targetCenter.y : targetCenter.groundY,
@@ -1101,8 +1148,10 @@
 
       // Target flinches back proportionally to weapon Strength!
       const kb = Math.min(1.15, 0.65 + (S / 16) * 0.45);
-      if (fromA) this.knockbackB = Math.max(this.knockbackB, kb);
-      else this.knockbackA = Math.max(this.knockbackA, kb);
+      if (ev.totalHits > 0) {
+        if (fromA) this.knockbackB = Math.max(this.knockbackB, kb);
+        else this.knockbackA = Math.max(this.knockbackA, kb);
+      }
     }
 
     // ---------- DAWN OF WAR HD-2D COMBAT VFX TRIGGERS ----------
@@ -1133,8 +1182,8 @@
         this.spawnFloatText(sc.x, Math.max(0.18, sc.y - 0.18), '💥 DEADLY DEMISE!', '#fb923c');
         return;
       }
-      if (mods.some((m) => String(m).includes('GRENADES') || String(m).includes('TANK SHOCK'))) {
-        const isTs = mods.some((m) => String(m).includes('TANK SHOCK'));
+      if (mods.some((m) => /GRENADES|TANK SHOCK|CRUSHING IMPACT/.test(String(m)))) {
+        const isTs = mods.some((m) => /TANK SHOCK|CRUSHING IMPACT/.test(String(m)));
         const tc = this.getSideCentroid(fromA ? 'B' : 'A');
         this.shockwaves.push({ x: tc.x, y: tc.y, life: 0, maxLife: 0.45, maxRx: 0.13, color: isTs ? '#f59e0b' : '#ef4444', ground: false });
         this.shakeTime = Math.max(this.shakeTime, 0.22);
@@ -1169,47 +1218,36 @@
       const caliber = Math.max(0.76, Math.min(2.05, 0.72 + (S / 12) * 0.85));
       const isBlast = abs.includes('BLAST');
       const isIndirect = abs.includes('INDIRECT FIRE');
-      const isTwin = abs.includes('TWIN-LINKED') || /\btwin\b/i.test(ev.rawWeaponName || '');
       const isHazardous = abs.includes('HAZARDOUS');
-      const isPrecision = abs.includes('PRECISION');
+      const isPrecision = ev.targetsLeader ?? abs.includes('PRECISION');
+
+      const style = this.getRangedStyle(ev);
+      const colors = PROJ_COLORS[style] || PROJ_COLORS.bolter;
+      const isCone = ['flamer', 'warpflamer', 'acidflamer', 'spray'].includes(style);
+      const isBeam = ['lascannon', 'titanicbeam', 'brightlance', 'melta', 'gauss', 'arc'].includes(style);
+      const isOrdnance = ['missile', 'shell', 'artillery'].includes(style);
+      const isArcing = style === 'artillery' || isIndirect;
+      const cap = isCone ? 3 : (isBeam || isOrdnance ? 6 : (style === 'gatling' ? 18 : 12));
+      const shotPlan = planRangedShots(ev, this.motionPreference?.matches ? Math.min(4, cap) : cap);
+      if (!shotPlan.length) return;
 
       const recoilAmt = Math.min(1.45, 0.72 + (S / 14) * 0.65);
       if (fromA) this.recoilA = Math.max(this.recoilA, recoilAmt);
       else this.recoilB = Math.max(this.recoilB, recoilAmt);
 
-      const modelMeta = this.MODELS.MODEL_CATALOG[fromA ? this.unitA.modelKey : this.unitB.modelKey] || {};
-      const style = classifyRangedWeapon(ev.rawWeaponName, ev.isTorrent, modelMeta.proj, abs, S);
-      const colors = PROJ_COLORS[style] || PROJ_COLORS.bolter;
-
       const allShooters = this.getAliveSlots(ev.side);
-      const leaderShooters = ev.isLeaderWeapon ? allShooters.filter((s) => s.isLeaderSlot) : [];
-      const shooters = leaderShooters.length ? leaderShooters : allShooters;
+      const matchedShooters = allShooters.filter((slot) => ev.isLeaderWeapon
+        ? slot.isLeaderSlot && (ev.leaderIndex == null || slot.leaderIndex === ev.leaderIndex)
+        : !slot.isLeaderSlot);
+      const shooters = matchedShooters.length ? matchedShooters : allShooters;
       const allTargets = this.getAliveSlots(fromA ? 'B' : 'A');
       const leaderTargets = isPrecision ? allTargets.filter((s) => s.isLeaderSlot) : [];
       const targets = leaderTargets.length ? leaderTargets : allTargets;
 
-      const activeGuns = Math.max(1, Math.min(shooters.length, ev.weaponCount || 1));
+      const activeGuns = Math.min(shooters.length, shotPlan.length, ev.weaponCount || 1);
       if (this.SFX) this.SFX.playRanged(style, activeGuns);
 
-      const isCone = style === 'flamer' || style === 'warpflamer' || style === 'acidflamer';
-      const isBeam = style === 'lascannon' || style === 'titanicbeam' || style === 'railgun' ||
-        style === 'brightlance' || style === 'melta' || style === 'gauss' || style === 'arc' || style === 'sniper';
-      const isArcing = style === 'missile' || style === 'artillery' || isIndirect;
       const ejectsBrass = style === 'bolter' || style === 'gatling' || style === 'dakka' || style === 'sniper';
-
-      const shotCount = isCone
-        ? Math.min(3, activeGuns)
-        : style === 'titanicbeam'
-          ? Math.min(3, Math.max(1, ev.weaponCount || 1))
-          : isBeam
-            ? Math.min(6, Math.max(1, Math.min(ev.attacks || 1, activeGuns * 2)))
-            : style === 'gatling'
-              ? Math.min(20, Math.max(6, ev.attacks || 8))
-              : style === 'artillery' || style === 'missile'
-                ? Math.min(6, Math.max(1, Math.min(ev.attacks || 2, Math.max(activeGuns, 3))))
-                : style === 'sonic'
-                  ? Math.min(5, Math.max(2, activeGuns))
-                  : Math.min(14, Math.max(activeGuns, Math.min(12, ev.attacks || 2)));
 
       if (style === 'titanicbeam' || style === 'artillery' || S >= 14) {
         this.shakeTime = Math.max(this.shakeTime, 0.24);
@@ -1218,14 +1256,21 @@
         this.screenFlashColor = colors.glow;
       }
 
-      for (let i = 0; i < shotCount; i++) {
+      const direction = fromA ? 1 : -1;
+      const shoulderMounted = /\b(?:carapace|missile pod|ironstorm|shoulder)\b/i.test(ev.rawWeaponName || '') || isArcing;
+      const caster = style === 'psychic' || style === 'acidpsychic';
+      for (let i = 0; i < shotPlan.length; i++) {
         const sh = shooters[i % activeGuns];
         const tg = targets[i % targets.length];
-        const muzzleX = sh.nx + (fromA ? sh.nW * 0.34 : -sh.nW * 0.34);
-        const muzzleY = sh.ny - sh.nH * 0.06 + (Math.random() - 0.5) * 0.025;
-        const aimX = tg.nx + (Math.random() - 0.5) * Math.max(0.025, tg.nW * 0.45);
-        const aimY = tg.ny + (Math.random() - 0.5) * Math.max(0.035, tg.nH * 0.38);
-        const delay = i * (style === 'gatling' ? 0.024 : (isBeam ? 0.055 : (style === 'artillery' ? 0.075 : 0.038)));
+        const hit = shotPlan[i];
+        const muzzleX = sh.nx + direction * sh.nW * (shoulderMounted ? 0.23 : (caster ? 0.16 : 0.38));
+        const muzzleY = sh.ny - sh.nH * (shoulderMounted ? 0.29 : (caster ? 0.23 : 0.05));
+        const aimX = hit ? tg.nx + (Math.random() - 0.5) * tg.nW * 0.36
+          : clamp01(tg.nx + direction * (isOrdnance ? 0.08 : 0.10 + tg.nW * 0.45));
+        const aimY = hit ? tg.ny + (Math.random() - 0.5) * tg.nH * 0.36
+          : (isOrdnance ? Math.min(0.96, tg.nGroundY + 0.07) : Math.max(0.10, tg.ny - tg.nH * 0.58));
+        const spacing = Math.min(0.065, 0.24 / Math.max(1, shotPlan.length - 1));
+        const delay = i * spacing;
 
         // Muzzle flash directly on the firing model scaled to weapon Strength!
         if (i < Math.max(activeGuns, 6)) {
@@ -1269,54 +1314,46 @@
               vy: -0.09 - Math.random() * 0.10,
               life: -delay,
               maxLife: 0.35 + Math.random() * 0.15,
-              color: '#38bdf8'
+              color: colors.glow
             });
           }
         }
 
         // Precision sniper targeting reticle lock-on!
-        if ((isPrecision || style === 'sniper') && i === 0) {
+        if ((isPrecision || style === 'sniper') && hit && i === shotPlan.indexOf(true)) {
           this.reticles.push({ x: aimX, y: aimY, life: 0, maxLife: 0.52, color: '#f43f5e' });
         }
 
-        const arcH = style === 'artillery' || isIndirect
+        const arcH = isArcing
           ? (0.24 + Math.random() * 0.10)
-          : (style === 'missile' ? (0.14 + Math.random() * 0.08) : 0);
-
-        const pushShot = (yOff) => {
-          this.projectiles.push({
+          : (style === 'missile' ? 0.035 : 0);
+        this.projectiles.push({
             style,
             fromA,
             startX: muzzleX,
-            startY: muzzleY + yOff,
+            startY: muzzleY,
             endX: aimX,
-            endY: aimY + yOff * 0.6,
+            endY: aimY,
             arcHeight: arcH,
             delay,
             t: 0,
-            duration: isCone ? 0.56
-              : style === 'titanicbeam' ? 0.48
-                : isBeam ? 0.36
-                  : style === 'artillery' ? 0.54
-                    : style === 'missile' ? 0.46
-                      : style === 'sonic' ? 0.44
-                        : style === 'gatling' ? 0.26 : 0.36,
+            duration: isCone ? 0.50 : (isArcing ? 0.50 : (isOrdnance ? 0.36 : (isBeam ? 0.30 : 0.29))),
             core: colors.core,
             glow: colors.glow,
             caliber,
-            isBlast: isBlast || style === 'missile' || style === 'artillery',
+            hit,
+            isBlast: isBlast || isOrdnance,
             seed: Math.random() * 100,
             exploded: false
-          });
-        };
-
-        if (isTwin && !isCone) {
-          pushShot(-0.012);
-          pushShot(0.012);
-        } else {
-          pushShot(0);
-        }
+        });
       }
+    }
+
+    getRangedStyle(event) {
+      const unit = event.side === 'A' ? this.unitA : this.unitB;
+      const gunner = event.isLeaderWeapon && unit.attachedLeaders?.[event.leaderIndex] || unit;
+      const modelStyle = this.MODELS.MODEL_CATALOG[gunner.modelKey]?.proj;
+      return classifyRangedWeapon(event.rawWeaponName, event.isTorrent, modelStyle, event.abilities, event.weaponS);
     }
 
     applyEventImpact(ev) {
@@ -1388,12 +1425,14 @@
             color: ev.devWounds > 0 ? '#c084fc' : (i % 2 === 0 ? '#fbbf24' : '#ef4444')
           });
         }
-      } else if (ev.totalHits > 0) {
+      } else if (ev.totalHits > 0 && (ev.normalWounds || ev.devWounds)) {
         if (this.SFX) this.SFX.playDeflect();
         // Saved / deflected shield flash!
         this.reticles.push({ x: targetX, y: targetY, life: 0, maxLife: 0.45, color: '#38bdf8' });
         this.shockwaves.push({ x: targetX, y: targetY, life: 0, maxLife: 0.34, maxRx: 0.065, color: '#38bdf8', ground: false });
         this.spawnFloatText(targetX, Math.max(0.20, targetY - 0.14), 'DEFLECTED!', '#38bdf8');
+      } else if (ev.attacks > 0) {
+        this.spawnFloatText(targetX, Math.max(0.20, targetY - 0.14), ev.totalHits > 0 ? 'NO WOUNDS' : 'MISSED', '#c8c5b8');
       }
     }
 
@@ -1414,7 +1453,7 @@
         }
         const dt = Math.min(0.05, (ts - (this._lastTs || ts)) / 1000);
         this._lastTs = ts;
-        this.updateVFX(dt);
+        this.updateVFX(dt * (this.playing ? this.speed : 1));
         this.drawArena(ts / 1000);
         this._raf = requestAnimationFrame(tick);
       };
@@ -1510,6 +1549,10 @@
             });
           }
         }
+        if (p.t >= 1 && p.hit && !p.isBlast) {
+          this.sparks.push({ x: p.endX, y: p.endY, vx: p.fromA ? 0.10 : -0.10, vy: -0.08,
+            life: 0, maxLife: 0.24, color: p.core });
+        }
         return p.t < 1;
       });
 
@@ -1574,8 +1617,9 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
 
-      const shakeX = this.shakeTime > 0 ? (Math.random() - 0.5) * this.shakeIntensity : 0;
-      const shakeY = this.shakeTime > 0 ? (Math.random() - 0.5) * (this.shakeIntensity * 0.7) : 0;
+      const allowShake = this.shakeTime > 0 && !this.motionPreference?.matches;
+      const shakeX = allowShake ? (Math.random() - 0.5) * this.shakeIntensity : 0;
+      const shakeY = allowShake ? (Math.random() - 0.5) * (this.shakeIntensity * 0.7) : 0;
       ctx.save();
       ctx.translate(shakeX, shakeY);
 
@@ -1586,10 +1630,11 @@
 
       // 1. HD-2D Split-Faction Grimdark Battlefield Sky (Biome-Reactive!)
       const sky = ctx.createLinearGradient(0, 0, W, 0);
-      sky.addColorStop(0, fColA + '36');
+      const factionTint = bm.id === 'hive' ? '21' : '36';
+      sky.addColorStop(0, fColA + factionTint);
       sky.addColorStop(0.42, bm.skyMid);
       sky.addColorStop(0.58, bm.skyMid);
-      sky.addColorStop(1, fColB + '36');
+      sky.addColorStop(1, fColB + factionTint);
       ctx.fillStyle = bm.skyBg;
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = sky;
@@ -1630,18 +1675,32 @@
 
       // 2. Parallax Biome Skyline Silhouette (Hive Basilica / Mars Forge Stacks / Fenris Peaks / Necron Obelisks)
       const horizonY = H * 0.54;
+      if (bm.id === 'hive') {
+        // Layer a ruined hive skyline behind the near silhouette.
+        const spires = [[0.07, 0.06, 0.24], [0.20, 0.075, 0.11], [0.32, 0.05, 0.28],
+          [0.51, 0.09, 0.13], [0.67, 0.045, 0.31], [0.78, 0.075, 0.14], [0.91, 0.055, 0.23]];
+        ctx.fillStyle = '#303028';
+        for (const [at, width, peak] of spires) {
+          const x = W * at;
+          const w = W * width / 2;
+          const y = H * peak;
+          ctx.beginPath();
+          ctx.moveTo(x - w, horizonY);
+          ctx.lineTo(x - w, y + H * 0.12);
+          ctx.lineTo(x - w * 0.63, y + H * 0.12);
+          ctx.lineTo(x - w * 0.63, y + H * 0.06);
+          ctx.lineTo(x, y);
+          ctx.lineTo(x + w * 0.63, y + H * 0.06);
+          ctx.lineTo(x + w * 0.63, y + H * 0.12);
+          ctx.lineTo(x + w, y + H * 0.12);
+          ctx.lineTo(x + w, horizonY);
+          ctx.fill();
+        }
+      }
       ctx.fillStyle = bm.skylineCol;
       ctx.beginPath();
       ctx.moveTo(0, horizonY);
-      const skyline = bm.id === 'ice'
-        ? [[0.06, 0.34], [0.14, 0.16], [0.24, 0.40], [0.34, 0.24], [0.46, 0.44], [0.58, 0.28], [0.68, 0.42], [0.80, 0.14], [0.92, 0.36], [1, 0.42]]
-        : (bm.id === 'tomb'
-          ? [[0.05, 0.44], [0.12, 0.15], [0.18, 0.15], [0.24, 0.44], [0.40, 0.46], [0.46, 0.20], [0.54, 0.20], [0.60, 0.46], [0.76, 0.44], [0.82, 0.14], [0.88, 0.14], [0.94, 0.44], [1, 0.44]]
-          : [
-            [0.04, 0.24], [0.09, 0.24], [0.11, 0.36], [0.16, 0.36], [0.18, 0.16], [0.22, 0.26],
-            [0.27, 0.42], [0.38, 0.46], [0.45, 0.33], [0.48, 0.44], [0.56, 0.46], [0.64, 0.38],
-            [0.72, 0.22], [0.76, 0.14], [0.80, 0.28], [0.87, 0.36], [0.92, 0.25], [0.97, 0.34], [1, 0.42]
-          ]);
+      const skyline = BIOME_SKYLINES[bm.id];
       for (const [sx, sy] of skyline) ctx.lineTo(W * sx, H * sy);
       ctx.lineTo(W, horizonY);
       ctx.closePath();
@@ -1666,11 +1725,21 @@
           ctx.beginPath(); ctx.arc(sx, sy, 1.6, 0, Math.PI * 2); ctx.fill();
         }
       } else {
-        [0.195, 0.755].forEach((rx) => {
+        const windows = [[0.064, 0.36], [0.196, 0.27], [0.196, 0.36], [0.45, 0.44],
+          [0.718, 0.31], [0.743, 0.31], [0.781, 0.215], [0.781, 0.29], [0.928, 0.38]];
+        for (const [rx, ry] of windows) {
+          const x = W * rx;
+          const y = H * ry;
+          const half = clamp01(W / 1080) * 2.6 + 0.8;
+          const h = H * 0.032;
           ctx.beginPath();
-          ctx.ellipse(W * rx, H * 0.28, 4, 11, 0, 0, Math.PI * 2);
+          ctx.moveTo(x - half, y + h);
+          ctx.lineTo(x - half, y - h * 0.3);
+          ctx.lineTo(x, y - h);
+          ctx.lineTo(x + half, y - h * 0.3);
+          ctx.lineTo(x + half, y + h);
           ctx.fill();
-        });
+        }
       }
 
       // 3. 2.5D Perspective Biome Battlefield Ground Plane
@@ -1765,7 +1834,7 @@
       this.drawShockwaves(ctx, W, H, false);
 
       // 6b. Subtle HD-2D Impact Screen Lighting Flash (titanic beams, heavy slams, devastating wounds)
-      if (this.screenFlash > 0.01) {
+      if (this.screenFlash > 0.01 && !this.motionPreference?.matches) {
         ctx.save();
         ctx.globalAlpha = Math.min(0.22, this.screenFlash);
         ctx.fillStyle = this.screenFlashColor || '#fef08a';
@@ -1828,85 +1897,6 @@
         ctx.fillText(f.text, f.x * W, f.y * H);
         ctx.restore();
       }
-
-      // 10. Top-Center Phase / Weapon Banner + Bottom Corner Exact Model-Count Badges
-      const curEv = this.eventIndex >= 0 && this.timeline && this.timeline.events[this.eventIndex];
-      const bannerTxt = this.finished
-        ? (this.mode === 'shoot-wipe'
-          ? (this.timeline && this.timeline.eliminatedB
-            ? `🎯☠️ ${this.unitB.name.toUpperCase()} WIPED IN ${this.timeline.rounds} VOLLEY${this.timeline.rounds === 1 ? '' : 'S'} (${this.timeline.totalDmgToB != null ? this.timeline.totalDmgToB : this.dispB.maxHp} DMG)!`
-            : `🎯 ${this.timeline ? this.timeline.rounds : 1} VOLLEYS · ${this.timeline && this.timeline.totalDmgToB != null ? this.timeline.totalDmgToB : (this.dispB.maxHp - this.dispB.hp)} DMG (${this.dispB.hp}W LEFT)`)
-          : ((this.mode === 'duel' || this.mode === 'melee-duel' || this.mode === 'shoot-duel')
-            ? (this.timeline.winner === 'A' ? `🏆 ${this.unitA.name.toUpperCase()} WINS!`
-              : this.timeline.winner === 'B' ? `🏆 ${this.unitB.name.toUpperCase()} WINS!`
-                : '⚔️ DOUBLE KILL / DRAW!')
-            : `VOLLEY COMPLETE · ${this.dispB.maxHp - this.dispB.hp} DAMAGE DEALT`))
-        : curEv
-          ? `ROUND 0${curEv.round} · ${curEv.phase.toUpperCase()} — ${curEv.attackerName.toUpperCase()}`
-          : `${this.unitA.name.toUpperCase()}  vs  ${this.unitB.name.toUpperCase()}`;
-
-      ctx.save();
-      ctx.font = W < 460 ? '800 10.5px ui-monospace, SFMono-Regular, monospace' : '800 12px ui-monospace, SFMono-Regular, monospace';
-      const maxBannerW = Math.max(180, W - 16);
-      const tw = Math.min(maxBannerW, ctx.measureText(bannerTxt).width + 24);
-      ctx.fillStyle = 'rgba(11, 15, 23, 0.84)';
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.5)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.roundRect ? ctx.roundRect(W / 2 - tw / 2, 10, tw, 24, 999) : ctx.rect(W / 2 - tw / 2, 10, tw, 24);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#f8fafc';
-      ctx.textAlign = 'center';
-      ctx.fillText(bannerTxt, W / 2, 26, tw - 16);
-
-      // Corner Exact Model-Count Pills (instant confirmation of unit size!)
-      const drawCountPill = (xLeft, alignRight, disp, col) => {
-        const lbl = disp.maxModels === 1
-          ? (disp.models > 0 ? '1 MODEL' : '0 / 1 MODEL')
-          : `${disp.models} / ${disp.maxModels} MODELS`;
-        ctx.font = '800 10.5px ui-monospace, SFMono-Regular, monospace';
-        const pw = ctx.measureText(lbl).width + 16;
-        const px = alignRight ? (xLeft - pw) : xLeft;
-        const py = H - 24;
-        ctx.fillStyle = 'rgba(7, 11, 20, 0.80)';
-        ctx.strokeStyle = disp.models > 0 ? col + '99' : 'rgba(239, 68, 68, 0.7)';
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.roundRect ? ctx.roundRect(px, py, pw, 18, 999) : ctx.rect(px, py, pw, 18);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = disp.models > 0 ? '#e2e8f0' : '#fca5a5';
-        ctx.textAlign = 'center';
-        ctx.fillText(lbl, px + pw / 2, py + 12.5);
-      };
-      drawCountPill(10, false, this.dispA, fColA);
-      drawCountPill(W - 10, true, this.dispB, fColB);
-
-      // Foreground Cover / Stealth HUD Badges (drawn ABOVE squads in upper corners so never obscured by sprites on mobile or desktop!)
-      const drawCoverBadge = (isLeft, isStealth) => {
-        const lbl = isStealth ? 'STEALTH COVER' : 'COVER (BS -1)';
-        ctx.save();
-        ctx.globalAlpha = 1 - this.engageLerp * 0.40;
-        ctx.font = W < 460 ? '800 9px ui-monospace, SFMono-Regular, monospace' : '800 10px ui-monospace, SFMono-Regular, monospace';
-        const bw = ctx.measureText(lbl).width + 14;
-        const bx = isLeft ? 10 : (W - 10 - bw);
-        const by = 40;
-        ctx.fillStyle = 'rgba(7, 11, 20, 0.84)';
-        ctx.strokeStyle = isStealth ? 'rgba(167, 139, 250, 0.75)' : 'rgba(56, 189, 248, 0.75)';
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.roundRect ? ctx.roundRect(bx, by, bw, 17, 999) : ctx.rect(bx, by, bw, 17);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = isStealth ? '#c4b5fd' : '#38bdf8';
-        ctx.textAlign = 'center';
-        ctx.fillText(lbl, bx + bw / 2, by + 11.5);
-        ctx.restore();
-      };
-      if (atkHasCover) drawCoverBadge(true, Boolean(this.options.attacker.stealth));
-      if (defHasCover) drawCoverBadge(false, Boolean(this.options.defender.stealth));
-      ctx.restore();
 
       ctx.restore();
     }
@@ -2010,7 +2000,7 @@
         const cy = sy + (ey - sy) * easedT;
 
         ctx.save();
-        if (p.style === 'flamer' || p.style === 'warpflamer' || p.style === 'acidflamer') {
+        if (['flamer', 'warpflamer', 'acidflamer', 'spray'].includes(p.style)) {
           // Hand-inked billowing HD-2D flame / warpfire / acid spray stream!
           const grad = ctx.createLinearGradient(sx, sy, cx, cy);
           if (p.style === 'warpflamer') {
@@ -2022,17 +2012,25 @@
             grad.addColorStop(0, 'rgba(236, 252, 203, 0.96)');
             grad.addColorStop(0.5, 'rgba(132, 204, 22, 0.82)');
             grad.addColorStop(1, 'rgba(22, 163, 74, 0.08)');
+          } else if (p.style === 'spray') {
+            grad.addColorStop(0, '#f5f4ed');
+            grad.addColorStop(0.5, 'rgba(158, 189, 191, 0.55)');
+            grad.addColorStop(1, 'rgba(158, 189, 191, 0)');
           } else {
             grad.addColorStop(0, 'rgba(254, 240, 138, 0.96)');
             grad.addColorStop(0.5, 'rgba(249, 115, 22, 0.82)');
             grad.addColorStop(1, 'rgba(220, 38, 38, 0.08)');
           }
-          const spread = (26 + cal * 6) * Math.min(1, p.t * 1.35);
+          const spread = (18 + cal * 7) * Math.min(1, p.t * 1.4);
+          const heading = Math.atan2(ey - sy, ex - sx);
+          const nx = -Math.sin(heading) * spread;
+          const ny = Math.cos(heading) * spread;
           ctx.fillStyle = grad;
+          ctx.globalAlpha = Math.min(1, (1 - p.t) * 2.5);
           ctx.beginPath();
           ctx.moveTo(sx, sy);
-          ctx.lineTo(cx, cy - spread);
-          ctx.lineTo(cx, cy + spread);
+          ctx.quadraticCurveTo(sx + (cx - sx) * 0.60, sy + (cy - sy) * 0.60, cx - nx, cy - ny);
+          ctx.quadraticCurveTo(cx + (cx - sx) * 0.10, cy + (cy - sy) * 0.10, cx + nx, cy + ny);
           ctx.closePath();
           ctx.fill();
 
@@ -2154,10 +2152,29 @@
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1.4;
           ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(cx, cy); ctx.stroke();
-        } else if (p.style === 'lascannon' || p.style === 'railgun' || p.style === 'brightlance' || p.style === 'melta') {
+        } else if (p.style === 'railgun') {
+          const tail = Math.max(0, p.t - 0.42);
+          const tx = sx + (ex - sx) * tail;
+          const ty = sy + (ey - sy) * tail;
+          const trail = ctx.createLinearGradient(tx, ty, cx, cy);
+          trail.addColorStop(0, 'rgba(99, 190, 255, 0)');
+          trail.addColorStop(0.8, p.glow);
+          trail.addColorStop(1, p.core);
+          ctx.strokeStyle = trail;
+          ctx.lineWidth = 3.8 * Math.min(1.4, cal);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(cx, cy);
+          ctx.stroke();
+          ctx.fillStyle = p.core;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 2.6 * Math.min(1.4, cal), 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.style === 'lascannon' || p.style === 'brightlance' || p.style === 'melta') {
           // High-energy beam weapons with cel-shaded dark-ink halo!
           const alpha = 1 - p.t;
-          const bw = (p.style === 'melta' ? 14 : (p.style === 'railgun' ? 12 : 9)) * Math.min(1.4, cal);
+          const bw = (p.style === 'melta' ? 14 : 9) * Math.min(1.4, cal);
           ctx.lineCap = 'round';
           ctx.strokeStyle = '#090d16';
           ctx.globalAlpha = alpha * 0.55;
@@ -2174,8 +2191,8 @@
           ctx.lineWidth = Math.max(3, bw * 0.36);
           ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
 
-          if (p.style === 'railgun' || p.style === 'melta') {
-            ctx.strokeStyle = p.style === 'railgun' ? '#e0f2fe' : '#fed7aa';
+          if (p.style === 'melta') {
+            ctx.strokeStyle = '#fed7aa';
             ctx.lineWidth = 1.8;
             ctx.globalAlpha = alpha * 0.88;
             for (let k = 1; k <= 3; k++) {
@@ -2187,9 +2204,10 @@
               ctx.stroke();
             }
           }
-        } else if (p.style === 'missile' || p.style === 'artillery' || p.arcHeight > 0) {
+        } else if (p.style === 'missile' || p.style === 'artillery' || p.style === 'shell' || p.arcHeight > 0) {
           // Parabolic arcing siege shell / rocket / mortar with billowing dark-inked smoke trail!
           const isArt = p.style === 'artillery';
+          const rocket = p.style === 'missile';
           const arcY = (t) => (sy + (ey - sy) * t) - Math.sin(t * Math.PI) * (p.arcHeight * H);
           const curX = sx + (ex - sx) * p.t;
           const curY = arcY(p.t);
@@ -2201,7 +2219,7 @@
           ctx.lineWidth = isArt ? 5.2 : 3.8;
           ctx.lineCap = 'round';
           ctx.beginPath();
-          const trailStart = Math.max(0, p.t - 0.36);
+          const trailStart = Math.max(0, p.t - (rocket || isArt ? 0.36 : 0.24));
           for (let s = 0; s <= 7; s++) {
             const ft = trailStart + (p.t - trailStart) * (s / 7);
             const fx = sx + (ex - sx) * ft;
@@ -2215,11 +2233,28 @@
           ctx.rotate(heading);
           const rx = (isArt ? 9.5 : 7.5) * Math.min(1.35, cal);
           const ry = (isArt ? 5.2 : 4.0) * Math.min(1.35, cal);
+          if (rocket) {
+            ctx.fillStyle = '#ff9a40';
+            ctx.beginPath();
+            ctx.moveTo(-rx * 0.65, -ry * 0.65);
+            ctx.lineTo(-rx * (1.8 + p.t * 0.6), 0);
+            ctx.lineTo(-rx * 0.65, ry * 0.65);
+            ctx.fill();
+          }
           ctx.fillStyle = p.glow;
           ctx.strokeStyle = '#090d16';
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          if (rocket) {
+            ctx.moveTo(-rx, -ry);
+            ctx.lineTo(rx * 0.5, -ry);
+            ctx.lineTo(rx, 0);
+            ctx.lineTo(rx * 0.5, ry);
+            ctx.lineTo(-rx, ry);
+            ctx.closePath();
+          } else {
+            ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          }
           ctx.fill();
           ctx.stroke();
           ctx.fillStyle = p.core;
@@ -2227,27 +2262,32 @@
           ctx.ellipse(rx * 0.25, 0, rx * 0.45, ry * 0.5, 0, 0, Math.PI * 2);
           ctx.fill();
         } else if (p.style === 'plasma' || p.style === 'pulse' || p.style === 'violetplasma' || p.style === 'acidplasma') {
-          // Pulsing cel-shaded ionized plasma orb + energy wake
-          const tailT = Math.max(0, easedT - 0.22);
+          const pulse = p.style === 'pulse';
+          const tailT = Math.max(0, easedT - (pulse ? 0.17 : 0.10));
           const tx = sx + (ex - sx) * tailT;
           const ty = sy + (ey - sy) * tailT;
-          const rOrb = 7.2 * Math.min(1.45, cal);
-          ctx.lineCap = 'round';
-          ctx.strokeStyle = '#090d16';
-          ctx.globalAlpha = 0.55;
-          ctx.lineWidth = rOrb * 1.4;
-          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(cx, cy); ctx.stroke();
-          ctx.strokeStyle = p.glow;
-          ctx.globalAlpha = 0.78;
-          ctx.lineWidth = rOrb * 1.0;
-          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(cx, cy); ctx.stroke();
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = p.glow;
-          ctx.strokeStyle = '#090d16';
-          ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(cx, cy, rOrb, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = p.core;
-          ctx.beginPath(); ctx.arc(cx, cy, rOrb * 0.55, 0, Math.PI * 2); ctx.fill();
+          const rOrb = (pulse ? 3.0 : 6.6 + Math.sin(time * 31 + p.seed) * 0.9) * Math.min(1.4, cal);
+          const angle = Math.atan2(ey - sy, ex - sx);
+          const crossX = -Math.sin(angle) * rOrb * 0.63;
+          const crossY = Math.cos(angle) * rOrb * 0.63;
+          const trail = ctx.createLinearGradient(tx, ty, cx, cy);
+          trail.addColorStop(0, p.glow + '00');
+          trail.addColorStop(1, p.glow + 'd9');
+          ctx.fillStyle = trail;
+          ctx.beginPath();
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(cx + crossX, cy + crossY);
+          ctx.lineTo(cx - crossX, cy - crossY);
+          ctx.fill();
+          const bloom = ctx.createRadialGradient(cx, cy, 0, cx, cy, rOrb * 2.2);
+          bloom.addColorStop(0, p.core);
+          bloom.addColorStop(0.28, p.core);
+          bloom.addColorStop(0.48, p.glow);
+          bloom.addColorStop(1, p.glow + '00');
+          ctx.fillStyle = bloom;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rOrb * (pulse ? 3.1 : 2.2), rOrb * 2.2, angle, 0, Math.PI * 2);
+          ctx.fill();
         } else if (p.style === 'shuriken') {
           // Spinning razor-sharp Aeldari shuriken star discs with dark ink rim!
           ctx.translate(cx, cy);
@@ -2561,7 +2601,7 @@
       const hOther = otherUnit.heightMm || otherMeta.heightMm || 39;
       const hLdrMax = charRenderList.reduce((mx, x) => Math.max(mx, x.heightMm), 0);
       const maxPairMm = Math.max(hA, hOther, hLdrMax, 58);
-      const maxPixelHeight = Math.min(H * 0.72, 206);
+      const maxPixelHeight = Math.min(H * 0.72, W * 0.42, 206);
       const relRatio = Math.pow(hA / maxPairMm, 0.78);
       const squadCrowdFactor = totalModels === 1 ? 1.0
         : totalModels <= 3 ? 0.93
@@ -2778,7 +2818,8 @@
           nW: curW / W,
           nH: curH / H,
           alive,
-          isLeaderSlot: isLdr
+          isLeaderSlot: isLdr,
+          leaderIndex: sl.leaderIdx
         });
 
         // Tactical Dawn of War Ground Selection Ring (Gold for Leader, Emerald/Teal for Support!)
@@ -2885,22 +2926,24 @@
       const firstSide = (this.timeline && this.timeline.firstSide) || (this.options && this.options.firstSide) || 'A';
 
       const buildUnitHud = (unit, disp, side) => {
-        const fCol = (this.DATA.FACTION_META[unit.faction] && this.DATA.FACTION_META[unit.faction].accent) || '#38bdf8';
+        const colorblind = typeof document !== 'undefined' && document.documentElement.dataset.cb === '1';
+        const fCol = colorblind ? (side === 'A' ? '#56b4e9' : '#e69f00')
+          : (this.DATA.FACTION_META[unit.faction]?.accent || '#7bb6a7');
         const isDead = disp.hp <= 0;
         const ldrs = (Array.isArray(unit.attachedLeaders) && unit.attachedLeaders.length)
           ? unit.attachedLeaders
           : (unit.attachedLeader ? [unit.attachedLeader] : []);
         const ldr = ldrs[0] || null;
 
-        const renderSegBar = (curHp, maxHpVal, barCol, barGlow, capSegs) => {
+        const renderSegBar = (curHp, maxHpVal, barCol, capSegs) => {
           const safeMax = Math.max(1, Number(maxHpVal) || 1);
           const safeCur = Math.max(0, Math.min(safeMax, Number(curHp) || 0));
           const nSeg = Math.max(1, Math.min(safeMax, capSegs || 22));
-          const filled = safeMax <= nSeg ? safeCur : Math.round((safeCur / safeMax) * nSeg);
+          const filled = (safeCur / safeMax) * nSeg;
           let out = '';
           for (let i = 0; i < nSeg; i++) {
-            const on = i < filled;
-            out += `<span class="arena-wp-seg ${on ? 'on' : ''}" style="${on ? `background:${barCol};box-shadow:0 0 6px ${barGlow};` : ''}"></span>`;
+            const fill = Math.round(clamp01(filled - i) * 100);
+            out += `<span class="arena-wp-seg ${fill ? 'on' : ''}" style="--segment-color:${barCol};--segment-fill:${fill}%"></span>`;
           }
           return out;
         };
@@ -2991,12 +3034,11 @@
                   <span class="arena-wp-pool-tag body-tag">🛡️ BODYGUARD · ${esc(unit.baseName || unit.name)} (${bodyAliveCnt}/${bodyMaxCnt}m)</span>
                   <span class="arena-wp-pool-num ${bodyDead ? 'is-dead' : ''}">${bodyDead ? '☠️ WIPED' : `${bodyHp} / ${bodyMaxHp} W`}</span>
                 </div>
-                <div class="arena-wp-bar">${renderSegBar(bodyHp, bodyMaxHp, fCol, `${fCol}66`, 20)}</div>
+                <div class="arena-wp-bar">${renderSegBar(bodyHp, bodyMaxHp, fCol, 20)}</div>
               </div>
               ${charSnaps.map((ch) => {
                 const isSup = Boolean(ch.isSupport || ch.role === 'support');
                 const chCol = isSup ? '#10b981' : '#eab308';
-                const chGlow = isSup ? 'rgba(16,185,129,0.65)' : 'rgba(234,179,8,0.65)';
                 const chDead = (ch.hp || 0) <= 0;
                 return `
                   <div class="arena-wp-pool-row ${chDead ? 'pool-dead' : ''}">
@@ -3004,24 +3046,25 @@
                       <span class="arena-wp-pool-tag ${isSup ? 'sup-tag' : 'ldr-tag'}">${isSup ? '✚ SUPPORT' : '👑 LEADER'} · ${esc(ch.name)}</span>
                       <span class="arena-wp-pool-num ${chDead ? 'is-dead' : (isSup ? 'is-sup' : 'is-ldr')}">${chDead ? '☠️ SLAIN' : `${ch.hp} / ${ch.maxHp} W`}</span>
                     </div>
-                    <div class="arena-wp-bar arena-wp-bar-sm">${renderSegBar(ch.hp, ch.maxHp, chCol, chGlow, 14)}</div>
+                    <div class="arena-wp-bar arena-wp-bar-sm">${renderSegBar(ch.hp, ch.maxHp, chCol, 14)}</div>
                   </div>
                 `;
               }).join('')}
               <div class="arena-hud-bottom arena-hud-bottom-total">
-                <span class="arena-wp-lbl">SEPARATE POOLS · BODYGUARD SHIELD ACTIVE ([PRECISION] BYPASSES)</span>
-                <span class="arena-wp-num" style="color:${isDead ? 'var(--danger)' : 'var(--muted)'};font-size:11.5px;">Total ${disp.hp}/${disp.maxHp} W</span>
+                <span class="arena-wp-lbl">Total wounds</span>
+                <span class="arena-wp-num">${disp.hp}/${disp.maxHp} <small>W</small></span>
               </div>
             </div>
           `;
         } else {
-          const modelSummary = disp.maxModels > 1 ? `MODELS ${disp.models}/${disp.maxModels}` : `${disp.models > 0 ? '1' : '0'}/1 MODEL`;
+          const modelSummary = `${disp.models}/${disp.maxModels} ${disp.maxModels === 1 ? 'model' : 'models'}`;
           woundPoolsHtml = `
-            <div class="arena-wp-bar">${renderSegBar(disp.hp, disp.maxHp, fCol, `${fCol}66`, 22)}</div>
             <div class="arena-hud-bottom">
-              <span class="arena-wp-lbl">WOUNDS · ${modelSummary}</span>
-              <span class="arena-wp-num ${isDead ? 'is-dead' : ''}">${disp.hp} / ${disp.maxHp}</span>
+              <span class="arena-wp-lbl">${isDead ? 'Eliminated' : modelSummary}</span>
+              <span class="arena-wp-num ${isDead ? 'is-dead' : ''}">${disp.hp}/${disp.maxHp} <small>W</small></span>
             </div>
+            <div class="arena-wp-bar" role="meter" aria-label="Unit ${side} wounds" aria-valuemin="0"
+              aria-valuemax="${disp.maxHp}" aria-valuenow="${disp.hp}">${renderSegBar(disp.hp, disp.maxHp, fCol, 22)}</div>
           `;
         }
 
@@ -3045,15 +3088,19 @@
         })();
 
         return `
-          <div class="arena-unit-hud ${isDead ? 'dead' : ''} ${ldr ? 'has-separate-pools' : ''}" style="--fac-dark:${fCol};--fac-light:${fColLight};border-color:${isDead ? 'var(--danger)' : fCol + '55'}">
+          <div class="arena-unit-hud ${isDead ? 'dead' : ''} ${ldr ? 'has-separate-pools' : ''}" data-side="${side}" style="--fac-dark:${fCol};--fac-light:${fColLight}">
             <div class="arena-hud-top">
-              <div>
-                <div class="arena-hud-faction">${esc(unit.faction)} · ${unit.pts ? unit.pts + ' PTS' : '11TH ED'}</div>
-                <div class="arena-hud-name">${esc(unit.baseName || unit.name)}${leaderBadge}${firstBadge}${coverBadge}${fodBadge}${tacticsBadges}</div>
+              <span class="arena-hud-side" aria-label="Unit ${side}">${side}</span>
+              <div class="arena-hud-identity">
+                <div class="arena-hud-faction">${esc(unit.faction)}</div>
+                <div class="arena-hud-name">${esc(unit.baseName || unit.name)}</div>
               </div>
               <div class="arena-hud-def">${esc(defLine)}</div>
             </div>
             ${woundPoolsHtml}
+            ${leaderBadge || firstBadge || coverBadge || fodBadge || tacticsBadges
+              ? `<div class="arena-hud-tags">${leaderBadge}${firstBadge}${coverBadge}${fodBadge}${tacticsBadges}</div>`
+              : ''}
           </div>
         `;
       };
@@ -3113,6 +3160,7 @@
 
     // ---------- HIVEMIND-STYLE STEP-BY-STEP DICE CONSOLE + FULL ROLL HISTORY ----------
     renderDiceConsole() {
+      this.renderFieldStatus();
       if (!this.consoleEl) return;
       if (!this.timeline || !this.timeline.events.length) {
         this.consoleEl.innerHTML = this.mode === 'shoot-wipe'
@@ -3328,6 +3376,35 @@
       this.consoleEl.innerHTML = consoleHtml;
     }
 
+    renderFieldStatus() {
+      if (!this.fieldEl) return;
+      const phase = this.fieldEl.querySelector('[data-field-phase]');
+      const weapon = this.fieldEl.querySelector('[data-field-weapon]');
+      const effect = this.fieldEl.querySelector('[data-field-effect]');
+      const event = this.timeline?.events[this.eventIndex];
+      const side = event && !this.finished ? event.side : '';
+      this.fieldEl.dataset.side = side;
+      if (this.hudEl) this.hudEl.dataset.activeSide = side;
+      if (this.finished && this.timeline) {
+        const timeline = this.timeline;
+        const victor = timeline.winner === 'A' ? this.unitA : (timeline.winner === 'B' ? this.unitB : null);
+        phase.textContent = 'Result';
+        weapon.textContent = this.mode === 'shoot-wipe'
+          ? (timeline.eliminatedB ? 'Target eliminated' : `${timeline.remHpB} target wounds left`)
+          : (['duel', 'shoot-duel', 'melee-duel'].includes(this.mode) ? (victor ? `${victor.name} wins` : 'Draw')
+            : `${timeline.maxHpB - timeline.remHpB} damage dealt`);
+        effect.textContent = timeline.rounds > 1 ? `${timeline.rounds} ${this.mode === 'shoot-wipe' ? 'volleys' : 'rounds'}` : '';
+      } else if (event) {
+        phase.textContent = `R${event.round} · ${event.phase === 'fighting' ? 'Fight' : (event.phase === 'charge' ? 'Charge' : 'Shoot')}`;
+        weapon.textContent = event.weaponName;
+        effect.textContent = event.phase === 'shooting' && event.attacks > 0 ? RANGED_LABELS[this.getRangedStyle(event)] || '' : '';
+      } else {
+        phase.textContent = 'Ready';
+        weapon.textContent = this.timeline?.events.length ? 'Battle configured' : 'No active attacks';
+        effect.textContent = '';
+      }
+    }
+
     setBiome(biomeId) {
       if (!BIOMES[biomeId]) return;
       this.biome = biomeId;
@@ -3340,6 +3417,7 @@
     BattlefieldArena,
     BIOMES,
     buildFormationRows,
+    planRangedShots,
     classifyRangedWeapon,
     classifyMeleeWeapon
   };

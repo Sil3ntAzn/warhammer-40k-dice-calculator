@@ -44,6 +44,16 @@ test.describe('phone', () => {
     const quickSetup = page.getByRole('region', { name: 'Quick matchup' });
     await expect(quickSetup.getByLabel('Unit A')).toBeVisible();
     await expect(quickSetup.getByLabel('Unit B')).toBeVisible();
+    const tools = page.locator('#commandTools');
+    await tools.locator('summary').click();
+    await expect(tools.getByRole('button', { name: 'Cycle Theme' })).toBeVisible();
+    await tools.locator('summary').press('Escape');
+    await expect(tools).toHaveJSProperty('open', false);
+    const matchupOptions = quickSetup.locator('#mobileArenaOptions');
+    await matchupOptions.locator('summary').click();
+    await expect(matchupOptions.getByRole('button', { name: /Swap/ })).toBeVisible();
+    await matchupOptions.locator('summary').click();
+    expect(await page.locator('#arenaCanvas').evaluate((canvas) => canvas.getBoundingClientRect().top)).toBeLessThan(500);
     const advanced = page.locator('#arenaAdvancedAnalysis');
     await expect(advanced).toHaveJSProperty('open', false);
     await advanced.locator('summary').click();
@@ -94,6 +104,44 @@ test.describe('phone', () => {
     await page.goto('/?v=arena&m=shooting', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
   });
+});
+
+test('shows and fires the Hellblaster plasma profile, with misses passing above the target', async ({ page }) => {
+  await page.goto('/?v=arena&a=sm-hellblasters&b=ork-boyz&m=shooting', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
+  const targetWounds = page.getByRole('meter', { name: 'Unit B wounds' });
+  const maxTargetWounds = await targetWounds.getAttribute('aria-valuemax');
+  await page.evaluate(() => {
+    Math.random = () => 0;
+    const arena = window.W40K_ARENA.BattlefieldArena.prototype;
+    const trigger = arena.triggerAttackVFX;
+    arena.triggerAttackVFX = function (event) {
+      trigger.call(this, event);
+      if (event.rawWeaponName.includes('Plasma Incinerator')) {
+        const shots = this.projectiles;
+        const targetTop = Math.min(...this.getAliveSlots('B').map((slot) => slot.ny));
+        window.plasmaVolley = {
+          attacks: event.attacks,
+          styles: [...new Set(shots.map((shot) => shot.style))],
+          hit: shots.some((shot) => shot.hit),
+          aboveTarget: shots.every((shot) => shot.endY < targetTop),
+          shots: shots.length
+        };
+      }
+    };
+  });
+  await page.locator('#btnRollDice').click();
+  await expect(page.locator('[data-field-weapon]')).toContainText('Plasma Incinerator');
+  await expect(page.locator('[data-field-effect]')).toHaveText('Plasma bolts');
+  const volley = await page.evaluate(() => window.plasmaVolley);
+  expect(volley.attacks).toBeGreaterThan(0);
+  expect(volley).toMatchObject({
+    styles: ['plasma'], hit: false, aboveTarget: true, shots: Math.min(volley.attacks, 12)
+  });
+  await page.locator('#btnArenaSkip').click();
+  await expect(page.locator('[data-field-phase]')).toHaveText('Result');
+  await expect(page.locator('[data-field-weapon]')).toHaveText('0 damage dealt');
+  await expect(targetWounds).toHaveAttribute('aria-valuenow', maxTargetWounds);
 });
 
 test('uses the Arena volley for roll history and keeps goal amounts when switching metrics', async ({ page }) => {

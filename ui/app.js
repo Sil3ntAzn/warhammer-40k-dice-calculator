@@ -1258,7 +1258,6 @@
 
   let mobileCatalogLabels = '';
   function syncMobileArenaControls() {
-    if (!mobileArenaMedia.matches) return;
     const selectA = document.getElementById('mobileArenaAttacker');
     const selectB = document.getElementById('mobileArenaDefender');
     const labels = state.catalog.map(({ id, name, faction }) => `${id}:${name}:${faction}`).join('\n');
@@ -1270,6 +1269,8 @@
     }
     selectA.value = state.attackerId;
     selectB.value = state.defenderId;
+    document.getElementById('arenaQuickUnitA').textContent = selectA.selectedOptions[0]?.textContent || state.attacker.name;
+    document.getElementById('arenaQuickUnitB').textContent = selectB.selectedOptions[0]?.textContent || state.defender.name;
     document.getElementById('mobileArenaMode').value = state.mode;
   }
 
@@ -4385,11 +4386,11 @@
     },
     {
       view: 'arena',
-      selector: '#arenaCommandRow',
+      selector: '#mobileArenaSetup',
       badge: 'STEP 2 OF 7 · MODES & VIEW',
       title: '🎯 Pick a Combat Mode (Full Duel, Shoot Duel, Shoot to Wipe)',
       body: 'Choose how the two units fight: <strong>Full Duel</strong> (both shoot &amp; charge until elimination), <strong>Shoot Duel</strong> (pure gunfight), <strong>Fight Duel</strong> (pure melee), <strong>🎯☠️ Shoot to Wipe</strong> (one-way shooting to see how many volleys to eliminate Unit B), or 1-turn checks. Use <strong>✨ Beginner</strong> for a clean layout or <strong>⚙️ Full</strong> for every matrix.',
-      tryTip: 'Click ⇄ 1st / ⇄ Shooter on the Arena bar to flip who shoots first or swap shooter &amp; target!'
+      tryTip: 'On phones, open Matchup options for Beginner, Full, and Swap. Quick duels and playback contains the first-strike control.'
     },
     {
       view: 'arena',
@@ -10267,7 +10268,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.1.1',
+      appVersion: '7.2.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -11615,7 +11616,7 @@
           : (cur === 'oled' ? 'Current: OLED True-Black · Tap for Light Parchment' : 'Current: Light Parchment · Tap for Dark Obsidian');
       }
       const metaTheme = document.getElementById('metaThemeColor');
-      if (metaTheme) metaTheme.setAttribute('content', cur === 'light' ? '#f3ede0' : (cur === 'oled' ? '#000000' : '#080b12'));
+      if (metaTheme) metaTheme.setAttribute('content', cur === 'light' ? '#f3ede0' : (cur === 'oled' ? '#000000' : '#11120f'));
       const cbBtn = document.getElementById('btnColorblindToggle');
       const cbOn = document.documentElement.dataset.cb === '1';
       if (cbBtn) {
@@ -11985,12 +11986,11 @@
       }
       triggerLiveRoll(true);
     };
-    document.getElementById('btnRollDice').addEventListener('click', rollWithAudio);
-    document.getElementById('btnRollDiceSecondary').addEventListener('click', rollWithAudio);
-    document.getElementById('btnMobileArenaRoll').addEventListener('click', () => {
+    document.getElementById('btnRollDice').addEventListener('click', () => {
       rollWithAudio();
-      document.getElementById('arenaSection').scrollIntoView({ block: 'start' });
+      if (mobileArenaMedia.matches) document.getElementById('arenaSection').scrollIntoView({ block: 'start' });
     });
+    document.getElementById('btnRollDiceSecondary').addEventListener('click', rollWithAudio);
     document.getElementById('mobileArenaMode').addEventListener('change', (event) => {
       document.querySelector(`.phase-btn[data-mode="${event.target.value}"]`).click();
     });
@@ -12005,12 +12005,40 @@
       recomputeAndRender(false);
     });
     const advancedAnalysis = document.getElementById('arenaAdvancedAnalysis');
+    const desktopArenaActions = document.querySelector('#arenaCommandRow .top-actions');
+    const mobileArenaExtras = document.getElementById('mobileArenaExtras');
+    const viewModes = desktopArenaActions.querySelector('.view-mode-switcher');
+    const swapUnits = document.getElementById('btnSwapUnits');
+    const datasheets = document.getElementById('btnManageDatasheets');
     const updateArenaLayout = () => {
       advancedAnalysis.open = !mobileArenaMedia.matches;
+      if (mobileArenaMedia.matches) {
+        mobileArenaExtras.append(viewModes, swapUnits, datasheets);
+      } else {
+        desktopArenaActions.prepend(viewModes);
+        desktopArenaActions.append(swapUnits, datasheets);
+      }
       syncMobileArenaControls();
     };
     updateArenaLayout();
     mobileArenaMedia.addEventListener('change', updateArenaLayout);
+    const commandTools = document.getElementById('commandTools');
+    commandTools.querySelector('.command-tool-list').addEventListener('click', (event) => {
+      if (event.target.closest('button')) {
+        commandTools.open = false;
+        if (commandTools.contains(document.activeElement)) commandTools.querySelector('summary').focus();
+      }
+    });
+    document.addEventListener('click', (event) => {
+      if (commandTools.open && !commandTools.contains(event.target)) commandTools.open = false;
+    });
+    commandTools.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && commandTools.open) {
+        commandTools.open = false;
+        commandTools.querySelector('summary').focus();
+        event.stopPropagation();
+      }
+    });
     advancedAnalysis.addEventListener('toggle', () => {
       if (advancedAnalysis.open && state.activeDeck === 'chart') renderChart();
     });
@@ -12453,6 +12481,7 @@
   state.arena = new window.W40K_ARENA.BattlefieldArena({
     canvas: document.getElementById('arenaCanvas'),
     hudEl: document.getElementById('arenaWoundsHud'),
+    fieldEl: document.getElementById('arenaFieldStatus'),
     consoleEl: document.getElementById('arenaDiceConsole')
   });
   loadAttacker(state.attackerId, false);
