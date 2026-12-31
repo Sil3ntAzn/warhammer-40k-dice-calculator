@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&display=swap" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="styles.css?v=7.6.1" />
+  <link rel="stylesheet" href="styles.css?v=7.7.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -288,12 +288,31 @@
             <option value="casualties">Casualties</option>
             <option value="criticals">Critical rolls</option>
             <option value="charges">Successful charges</option>
+            <option value="failed-charges">Failed charges</option>
+            <option value="hazardous">Hazardous rolls</option>
+            <option value="result">Final result</option>
           </select></label>
           <label class="arena-timeline-event">Jump to event <select id="arenaTimelineEvent"></select></label>
           <label class="arena-timeline-event">Scrub all events <input id="arenaTimelineSeek" type="range" min="0" step="1" /></label>
           <output id="arenaTimelineCurrent" class="arena-timeline-event" for="arenaTimelineSeek" aria-live="off"></output>
         </div>
-        <button type="button" id="btnShareReplayMoment" class="btn btn-sm" disabled>Share this moment</button>
+        <div class="arena-controls arena-moment-actions" role="group" aria-label="Timeline jumps">
+          <button type="button" id="btnPrevReplayMatch" class="btn btn-sm">Previous match</button>
+          <button type="button" id="btnNextReplayMatch" class="btn btn-sm">Next match</button>
+          <button type="button" id="btnShareReplayMoment" class="btn btn-sm" disabled>Share this moment</button>
+        </div>
+        <details id="arenaReplayBookmarks" class="arena-replay-bookmarks">
+          <summary>Bookmarks <span id="arenaBookmarkCount"></span></summary>
+          <form id="arenaBookmarkForm">
+            <fieldset>
+              <label>Bookmark name <input name="name" type="text" maxlength="60" required /></label>
+              <label>Note <textarea name="note" maxlength="240" rows="2"></textarea></label>
+              <button type="submit" class="btn btn-sm">Save current moment</button>
+            </fieldset>
+          </form>
+          <p id="arenaBookmarkStatus" role="status"></p>
+          <ul id="arenaBookmarkList" class="arena-library-entries" aria-label="Replay bookmarks"></ul>
+        </details>
         <details id="arenaReplayRecap" class="arena-replay-recap">
           <summary>Battle recap</summary>
           <div id="arenaReplayRecapBody"></div>
@@ -301,7 +320,7 @@
       </details>
 
       <!-- Hivemind-Style Synchronized Live Dice Roll Console & Simulated Duels Bar -->
-      <div id="arenaDiceConsole" class="arena-dice-console"></div>
+      <div id="arenaDiceConsole" class="arena-dice-console" tabindex="-1" role="region" aria-label="Recorded dice"></div>
       <div id="arenaPlaybackDock" class="arena-playback-dock" aria-label="Replay playback" role="group" hidden>
         <button type="button" class="btn btn-primary btn-sm" data-playback="play">▶ Play</button>
         <button type="button" class="btn btn-sm" data-playback="back" aria-label="Previous dice step" disabled>‹ Back</button>
@@ -333,6 +352,7 @@
           <button type="button" class="btn btn-sm" id="btnQuickComparePin">Pin Unit A</button>
           <button type="button" class="btn btn-sm" id="btnQuickCompareClear" hidden>Clear pin</button>
           <button type="button" class="btn btn-sm" id="btnBuildLibrary">Saved builds</button>
+          <button type="button" class="btn btn-sm" id="btnQuickCompareLive" hidden>Use live Unit A</button>
         </div>
         <div id="quickCompareRangeField" class="target-compare-range" hidden>
           <label>Range preview <select id="quickCompareRange" aria-describedby="quickCompareRangeNote"></select></label>
@@ -340,14 +360,19 @@
         </div>
         <p id="quickCompareRangeNote" hidden>Applies to both builds in this comparison.</p>
         <p id="quickCompareStatus" role="status"></p>
+        <div id="quickCompareResult"></div>
         <div id="quickCompareTools" class="target-compare-actions" hidden>
           <button type="button" class="btn btn-sm" id="btnQuickComparePrecision">Run more trials</button>
           <button type="button" class="btn btn-sm" id="btnQuickCompareStandard" hidden>Standard trials</button>
         </div>
-        <div id="quickCompareResult"></div>
         <details id="quickCompareSweep" class="target-compare-sweep" hidden>
           <summary>Range sweep</summary>
           <p id="quickCompareSweepStatus" role="status"></p>
+          <details id="quickCompareBreakpoints" class="target-compare-breakpoints" hidden>
+            <summary>Range breakpoints</summary>
+            <ul id="quickCompareBreakpointList"></ul>
+          </details>
+          <div id="quickCompareLeadChanges"></div>
           <div id="quickCompareSweepResult"></div>
         </details>
       </details>
@@ -697,32 +722,32 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Scripts (Classic script loading — works directly on file://, .exe launcher, and GitHub Pages!) -->
-  <script src="data/rules-11th.js?v=7.6.1"></script>
-  <script src="data/errata-live-11th.js?v=7.6.1"></script>
-  <script src="data/gw-faction-faqs-11th.js?v=7.6.1"></script>
-  <script src="data/datasheets-11th.js?v=7.6.1"></script>
-  <script src="data/datasheets-roster-11th.js?v=7.6.1"></script>
-  <script src="data/datasheets-legends-11th.js?v=7.6.1"></script>
-  <script src="data/enhancements-11th.js?v=7.6.1"></script>
-  <script src="data/enhancements-roster-11th.js?v=7.6.1"></script>
-  <script src="data/codex-11th.js?v=7.6.1"></script>
-  <script src="data/meta-stats-11th.js?v=7.6.1"></script>
-  <script src="data/meta-lists-11th.js?v=7.6.1"></script>
-  <script src="data/unit-prices-thrifthammer.js?v=7.6.1"></script>
-  <script src="data/unit-models.js?v=7.6.1"></script>
-  <script src="engine/dice-engine.js?v=7.6.1"></script>
-  <script src="ui/sfx.js?v=7.6.1"></script>
-  <script src="ui/weapon-sprites.js?v=7.6.1"></script>
-  <script src="ui/arena.js?v=7.6.1"></script>
-  <script src="ui/army-builder.js?v=7.6.1"></script>
-  <script src="ui/meta-stats.js?v=7.6.1"></script>
-  <script src="ui/tabletop-map.js?v=7.6.1"></script>
-  <script src="ui/fast-roller.js?v=7.6.1"></script>
-  <script src="ui/live-sync.js?v=7.6.1"></script>
-  <script src="ui/scoreboard.js?v=7.6.1"></script>
-  <script src="ui/qr.js?v=7.6.1"></script>
-  <script src="ui/arena-replay.js?v=7.6.1"></script>
-  <script src="ui/arena-library.js?v=7.6.1"></script>
-  <script src="ui/app.js?v=7.6.1"></script>
+  <script src="data/rules-11th.js?v=7.7.0"></script>
+  <script src="data/errata-live-11th.js?v=7.7.0"></script>
+  <script src="data/gw-faction-faqs-11th.js?v=7.7.0"></script>
+  <script src="data/datasheets-11th.js?v=7.7.0"></script>
+  <script src="data/datasheets-roster-11th.js?v=7.7.0"></script>
+  <script src="data/datasheets-legends-11th.js?v=7.7.0"></script>
+  <script src="data/enhancements-11th.js?v=7.7.0"></script>
+  <script src="data/enhancements-roster-11th.js?v=7.7.0"></script>
+  <script src="data/codex-11th.js?v=7.7.0"></script>
+  <script src="data/meta-stats-11th.js?v=7.7.0"></script>
+  <script src="data/meta-lists-11th.js?v=7.7.0"></script>
+  <script src="data/unit-prices-thrifthammer.js?v=7.7.0"></script>
+  <script src="data/unit-models.js?v=7.7.0"></script>
+  <script src="engine/dice-engine.js?v=7.7.0"></script>
+  <script src="ui/sfx.js?v=7.7.0"></script>
+  <script src="ui/weapon-sprites.js?v=7.7.0"></script>
+  <script src="ui/arena.js?v=7.7.0"></script>
+  <script src="ui/army-builder.js?v=7.7.0"></script>
+  <script src="ui/meta-stats.js?v=7.7.0"></script>
+  <script src="ui/tabletop-map.js?v=7.7.0"></script>
+  <script src="ui/fast-roller.js?v=7.7.0"></script>
+  <script src="ui/live-sync.js?v=7.7.0"></script>
+  <script src="ui/scoreboard.js?v=7.7.0"></script>
+  <script src="ui/qr.js?v=7.7.0"></script>
+  <script src="ui/arena-replay.js?v=7.7.0"></script>
+  <script src="ui/arena-library.js?v=7.7.0"></script>
+  <script src="ui/app.js?v=7.7.0"></script>
 </body>
 </html>

@@ -41,11 +41,14 @@
       let failure;
       transaction.oncomplete = () => resolve(result?.result);
       transaction.onabort = () => reject(failure || transaction.error || new Error('The save was interrupted.'));
-      try {
-        result = run(transaction);
-      } catch (error) {
+      const abort = (error) => {
         failure = error;
         transaction.abort();
+      };
+      try {
+        result = run(transaction, abort);
+      } catch (error) {
+        abort(error);
       }
     });
   }
@@ -65,6 +68,26 @@
     return transact(['entries', 'contents'], 'readwrite', (tx) => {
       tx.objectStore('entries').add({ kind, id, name, ...details, savedAt: new Date().toISOString() });
       tx.objectStore('contents').add(value, [kind, id]);
+      return { result: id };
+    });
+  }
+
+  function updateReplay(id, change) {
+    return transact('contents', 'readwrite', (tx, abort) => {
+      const contents = tx.objectStore('contents');
+      const key = ['replay', id];
+      const request = contents.get(key);
+      let result;
+      request.onsuccess = () => {
+        if (typeof request.result !== 'string') return;
+        try {
+          result = change(request.result);
+          contents.put(result, key);
+        } catch (error) {
+          abort(error);
+        }
+      };
+      return { get result() { return result; } };
     });
   }
 
@@ -131,5 +154,5 @@
     return { added, repaired, skipped: records.length - added - repaired, counts };
   }
 
-  window.W40K_ARENA_LIBRARY = { list, read, save, remove, snapshot, merge };
+  window.W40K_ARENA_LIBRARY = { list, read, save, updateReplay, remove, snapshot, merge };
 }());
