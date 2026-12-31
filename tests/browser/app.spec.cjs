@@ -758,6 +758,10 @@ test('saves a complete mobile comparison with chart range, goal, and defender sh
     expect(backup.arenaLibrary.some((item) => item.kind === 'comparison')).toBe(false);
 
     await restored.goto(`${baseURL}/?a=we-angron&b=tau-broadside&m=shooting`, { waitUntil: 'domcontentloaded' });
+    const invalidBackup = structuredClone(backup);
+    invalidBackup.arenaComparisons[0].value.targets[0].options = [];
+    await expect(restored.evaluate((data) => window.W40K_APP_SHARE.restoreFullProfileBackup(data), invalidBackup))
+      .rejects.toThrow('The backup has an invalid saved comparison.');
     await restored.evaluate((data) => window.W40K_APP_SHARE.restoreFullProfileBackup(data), backup);
     await restored.waitForFunction(() => navigator.serviceWorker.controller);
     await restored.context().setOffline(true);
@@ -772,6 +776,10 @@ test('saves a complete mobile comparison with chart range, goal, and defender sh
     await expect(restored.locator('#quickCompareResult')).toContainText('Eradicator Squad');
     await expect(restored.locator('#quickCompareResult')).toContainText('Hellblaster Squad');
     await expect(restored.locator('#mobileArenaDefender')).toHaveValue('tau-broadside');
+    const liveAmount = await restored.getByLabel('Amount', { exact: true }).inputValue();
+    await restored.getByLabel('Comparison amount').fill('3');
+    await expect(restored.getByRole('row', { name: /At least 3 models slain/ })).toBeVisible();
+    await expect(restored.getByLabel('Amount', { exact: true })).toHaveValue(liveAmount);
     await restored.locator('#quickCompareTargets > summary').tap();
     await restored.getByRole('button', { name: 'Use matchup defender' }).tap();
     await expect(restored.locator('#quickCompareTargetName')).toContainText('Boyz');

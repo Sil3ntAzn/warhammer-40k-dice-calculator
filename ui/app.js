@@ -1343,6 +1343,12 @@
     return { goal, amount, validGoal: amount !== '' && Number.isSafeInteger(Number(amount)) && Number(amount) >= 0 };
   }
 
+  function comparisonModelCount(unit, options) {
+    const models = options?.models ?? unit.models;
+    const count = typeof models === 'string' ? Number(models) : models;
+    return Number.isSafeInteger(count) && count > 0 ? count : 1;
+  }
+
   function setComparisonRange(range) {
     const select = document.getElementById('quickCompareRange');
     const value = range === null ? '' : String(range);
@@ -1722,7 +1728,7 @@
       output.innerHTML = `<table aria-label="Defender shortlist odds">
         <thead><tr><th scope="col">Defender</th><th scope="col">Pinned</th><th scope="col">${secondLabel}</th></tr></thead>
         <tbody>${targets.map(({ unit, options }, index) => `<tr><th scope="row">
-          <button type="button" class="btn btn-sm" data-comparison-target="${index}">${Number(options.models) || unit.models}× ${esc(unit.name)}</button>
+          <button type="button" class="btn btn-sm" data-comparison-target="${index}">${comparisonModelCount(unit, options)}× ${esc(unit.name)}</button>
           <small data-target-lead></small>
           <button type="button" class="btn btn-sm" data-remove-comparison-target="${index}" aria-label="Remove ${esc(unit.name)} from shortlist">Remove</button>
         </th><td>—</td><td>—</td></tr>`).join('')}</tbody>
@@ -1805,7 +1811,7 @@
     document.getElementById('quickCompareSetupName').textContent = setup?.name || '';
     const targetName = document.getElementById('quickCompareTargetName');
     targetName.hidden = !pin;
-    targetName.textContent = pin ? `Defender · ${Number(matchup.options.defender.models) || matchup.defender.models}× ${matchup.defender.name}` : '';
+    targetName.textContent = pin ? `Defender · ${comparisonModelCount(matchup.defender, matchup.options.defender)}× ${matchup.defender.name}` : '';
     document.getElementById('btnQuickCompareLive').hidden = !second;
     const help = document.getElementById('quickCompareHelp');
     help.hidden = Boolean(pin);
@@ -1936,7 +1942,7 @@
       const halfRange = previewRange === null ? [] : sim.shootEffList.filter((profile) => !profile.outOfRange)
         .flatMap((profile) => profile.abilityStatus.filter((ability) => ['MELTA', 'RAPID FIRE'].includes(ability.id))
           .map((ability) => `${profile.weapon.name} · ${ability.id} · ${ability.reason || (ability.active ? 'Active' : 'Inactive')}`));
-      return `<div><strong>${label}</strong><span>${unit.models}× ${esc(unit.name)}</span>
+      return `<div><strong>${label}</strong><span>${comparisonModelCount(unit)}× ${esc(unit.name)}</span>
         ${savedName ? `<small>${esc(savedName)}</small>` : ''}
         <small>${esc(compareWeaponSummary(unit, mode))}</small>
         ${halfRange.length ? `<details ${detailAttrs(label + '-half')}><summary>Half-range bonuses</summary><ul>${halfRange.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></details>` : ''}
@@ -1944,9 +1950,9 @@
           `<li>${esc(profile.weapon.name)} · ${esc(profile.outOfRangeReason)}</li>`).join('')}</ul></details>` : ''}</div>`;
     };
     const changes = compareBuildChanges(pin, currentUnit, currentOptions);
-    const pinPoints = pin.arenaPoints ?? quickComparePoints(pin.unit, pin.loadout, pin.options.attacker);
-    const currentPoints = second ? second.arenaPoints ?? quickComparePoints(second.unit, second.loadout, currentOptions)
-      : quickComparePoints(currentUnit, {
+    const pinPoints = Number.isFinite(pin.arenaPoints) ? pin.arenaPoints : quickComparePoints(pin.unit, pin.loadout, pin.options.attacker);
+    const currentPoints = Number.isFinite(second?.arenaPoints) ? second.arenaPoints
+      : quickComparePoints(currentUnit, second?.loadout ?? {
       unitId: state.attackerId, leaderId: state.attackerLeaderId, supportId: state.attackerSupportId,
       embarked: state.attackerEmbarked, weapons: { choices: state.atkWargearChoices }
     }, currentOptions);
