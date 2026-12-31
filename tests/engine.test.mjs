@@ -19,6 +19,7 @@ const CODEX = require('../data/codex-11th.js');
 const ENGINE = require('../engine/dice-engine.js');
 const SFX = require('../ui/sfx.js');
 const ARENA = require('../ui/arena.js');
+const WEAPON_SPRITES = require('../ui/weapon-sprites.js');
 const ARMY_BUILDER = require('../ui/army-builder.js');
 const SCOREBOARD = require('../ui/scoreboard.js');
 const TABLETOP_MAP = require('../ui/tabletop-map.js');
@@ -455,7 +456,8 @@ test('Battlefield volleys use the actual weapon family and underlying hit rolls'
     ['Warp Surge', true, ['TORRENT', 'PSYCHIC'], 'psychic'],
     ['Unknown Spray', true, ['TORRENT'], 'spray'],
     ['Hunter-killer missile', false, ['ONE SHOT'], 'missile'],
-    ['Pulse Blastcannon', false, ['BLAST'], 'pulse']
+    ['Pulse Blastcannon', false, ['BLAST'], 'pulse'],
+    ['D-Scythe', true, ['TORRENT'], 'warpjet']
   ];
   for (const [name, torrent, abilities, expected] of styles) {
     assert.equal(ARENA.classifyRangedWeapon(name, torrent, 'bolter', abilities), expected, name);
@@ -477,6 +479,33 @@ test('Battlefield volleys use the actual weapon family and underlying hit rolls'
   const sampled = ARENA.planRangedShots({ attacks: 180, attackHits: 179 }, 6);
   assert.equal(sampled.length, 6);
   assert.ok(sampled.includes(false) && sampled.includes(true));
+});
+
+test('Arena sprite mounts follow legal swaps and mixed-squad weapon quantities', () => {
+  const eradicators = structuredClone(byId('sm-eradicator-squad'));
+  const plan = (unit, start = unit.models, alive = start) =>
+    WEAPON_SPRITES.planWeaponMounts(unit, start, alive, ENGINE.allocateWeaponsForSurvivors);
+  const styles = (models) => models.flatMap((mounts) => mounts.map((entry) => entry.style)).sort();
+
+  ENGINE.applyWargearChoicesToUnit(eradicators, 3, CODEX, {});
+  assert.deepEqual(styles(plan(eradicators)), ['melta', 'melta', 'melta']);
+  ENGINE.applyWargearChoicesToUnit(eradicators, 3, CODEX, { 0: { 0: 1 } });
+  assert.deepEqual(styles(plan(eradicators)), ['melta', 'melta', 'twin-melta']);
+  assert.deepEqual(styles(plan(eradicators, 3, 2)), ['melta', 'twin-melta']);
+
+  const broadside = structuredClone(byId('tau-broadside'));
+  assert.deepEqual(styles(plan(broadside)), ['rail']);
+  ENGINE.applyWargearChoicesToUnit(broadside, 1, CODEX, { 0: { 0: 1 } });
+  assert.deepEqual(styles(plan(broadside)), ['pod']);
+  assert.equal(broadside.weapons.some((weapon) => weapon.active && weapon.phase === 'shooting'), false);
+  ENGINE.applyWargearChoicesToUnit(broadside, 1, CODEX, {});
+  assert.deepEqual(styles(plan(broadside)), ['rail']);
+
+  const wraithguard = structuredClone(byId('ael-wraithguard'));
+  ENGINE.applyWargearChoicesToUnit(wraithguard, 5, CODEX, { 0: { 0: 5 } });
+  assert.deepEqual(styles(plan(wraithguard)), Array(5).fill('warp'));
+  ENGINE.applyWargearChoicesToUnit(wraithguard, 5, CODEX, {});
+  assert.deepEqual(styles(plan(wraithguard)), Array(5).fill('lance'));
 });
 
 test('Web Audio SFX Engine synthesizes all shooting, charge, melee, dice, deflect & unit death sounds cleanly', () => {
@@ -508,7 +537,7 @@ test('Web Audio SFX Engine synthesizes all shooting, charge, melee, dice, deflec
   assert.equal(SFX.getVolume(), 0.7);
   SFX.unlock();
 
-  const rangedStyles = ['bolter', 'gatling', 'dakka', 'lasgun', 'lascannon', 'titanicbeam', 'railgun', 'brightlance', 'plasma', 'pulse', 'violetplasma', 'acidplasma', 'melta', 'arc', 'flamer', 'warpflamer', 'acidflamer', 'spray', 'gauss', 'psychic', 'acidpsychic', 'missile', 'shell', 'artillery', 'sonic', 'sniper', 'shuriken', 'bio'];
+  const rangedStyles = ['bolter', 'gatling', 'dakka', 'lasgun', 'lascannon', 'titanicbeam', 'railgun', 'brightlance', 'plasma', 'pulse', 'violetplasma', 'acidplasma', 'melta', 'arc', 'flamer', 'warpflamer', 'acidflamer', 'spray', 'warpjet', 'gauss', 'psychic', 'acidpsychic', 'missile', 'shell', 'artillery', 'sonic', 'sniper', 'shuriken', 'bio'];
   for (const st of rangedStyles) SFX.playRanged(st, 3);
 
   const meleeStyles = ['chainsaw', 'hammer', 'fist', 'scythe', 'bite', 'thrust', 'claws', 'whip', 'ram', 'powerblade'];

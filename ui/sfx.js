@@ -211,7 +211,7 @@
       const qty = Math.max(1, Number(weaponCount) || 1);
 
       // Single continuous or heavy weapons play 1–2 layered blasts; squad guns play a crisp staggered volley!
-      const isCone = st === 'flamer' || st === 'warpflamer' || st === 'acidflamer';
+      const isCone = ['flamer', 'warpflamer', 'acidflamer', 'spray', 'warpjet'].includes(st);
       const isHeavyBeam = st === 'lascannon' || st === 'railgun' || st === 'brightlance' || st === 'melta' || st === 'titanicbeam';
       const bursts = isCone ? 1
         : isHeavyBeam ? Math.min(2, qty)
@@ -348,6 +348,11 @@
 
           case 'spray':
             this._noise(ctx, t, { filterType: 'bandpass', f0: 920, f1: 2550, Q: 1.3, dur: 0.39, gain: 0.30, atk: 0.04 });
+            break;
+
+          case 'warpjet':
+            this._tone(ctx, t, { type: 'triangle', f0: 950 * detune, f1: 330, dur: 0.34, gain: 0.23, atk: 0.04 });
+            this._noise(ctx, t, { filterType: 'bandpass', f0: 1900, f1: 950, Q: 1.9, dur: 0.38, gain: 0.20, atk: 0.05 });
             break;
 
           case 'psychic':
