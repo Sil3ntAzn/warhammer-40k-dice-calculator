@@ -96,26 +96,39 @@
 
   async function merge(records) {
     let added = 0;
+    let repaired = 0;
     const counts = { replay: 0, build: 0 };
     await transact(['entries', 'contents'], 'readwrite', (tx) => {
       const entries = tx.objectStore('entries');
       const contents = tx.objectStore('contents');
-      const keys = entries.getAllKeys();
-      keys.onsuccess = () => {
-        const present = new Set(keys.result.map((key) => JSON.stringify(key)));
+      const entryKeys = entries.getAllKeys();
+      const contentKeys = contents.getAllKeys();
+      contentKeys.onsuccess = () => {
+        const existingEntries = new Set(entryKeys.result.map((key) => JSON.stringify(key)));
+        const existingContents = new Set(contentKeys.result.map((key) => JSON.stringify(key)));
         for (const { value, ...entry } of records) {
           const key = [entry.kind, entry.id];
           const encoded = JSON.stringify(key);
-          if (present.has(encoded)) continue;
-          present.add(encoded);
-          entries.add(entry);
-          contents.put(value, key);
-          added++;
-          counts[entry.kind]++;
+          const hasEntry = existingEntries.has(encoded);
+          const hasContent = existingContents.has(encoded);
+          if (hasEntry && hasContent) continue;
+          if (!hasEntry) {
+            entries.add(entry);
+            existingEntries.add(encoded);
+          }
+          if (!hasContent) {
+            contents.add(value, key);
+            existingContents.add(encoded);
+          }
+          if (hasEntry || hasContent) repaired++;
+          else {
+            added++;
+            counts[entry.kind]++;
+          }
         }
       };
     });
-    return { added, skipped: records.length - added, counts };
+    return { added, repaired, skipped: records.length - added - repaired, counts };
   }
 
   window.W40K_ARENA_LIBRARY = { list, read, save, remove, snapshot, merge };

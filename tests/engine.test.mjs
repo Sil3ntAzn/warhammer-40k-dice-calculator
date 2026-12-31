@@ -6594,7 +6594,7 @@ test('73. v5.6.2 Critical Fixes: Homebrew Share getShareBaseUrl(), Offline Sprit
   assert.ok(appCache && swCache && appCache === swCache, `OFFLINE_SPRITE_CACHE (${appCache}) must strictly match sw.js SPRITE_CACHE_NAME (${swCache})`);
 
   // 3. Full Profile Backup Restore must sync teamPairState & fire themechange AFTER applying data-cb
-  assert.ok(appSrc.includes('state.armyBuilder.teamPairState = state.armyBuilder._loadTeamPairing()'), 'restoreFullProfileBackup must live-reload saved WTC Team Pairing state');
+  assert.ok(appSrc.includes('state.armyBuilder.teamPairState = state.armyBuilder._loadTeamPairState()'), 'restoreFullProfileBackup must live-reload saved WTC Team Pairing state');
   const cbIdx = appSrc.indexOf("document.documentElement.dataset.cb = savedCb ? '1' : '0';");
   const evIdx = appSrc.indexOf("window.dispatchEvent(new Event('themechange'));", cbIdx - 250);
   assert.ok(cbIdx > 0 && evIdx > cbIdx, 'restoreFullProfileBackup must set data-cb before dispatching themechange so syncIcon updates both buttons cleanly');
