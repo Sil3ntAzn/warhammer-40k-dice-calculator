@@ -1898,6 +1898,27 @@
         ctx.restore();
       }
 
+      const drawCoverBadge = (isLeft, isStealth) => {
+        const label = isStealth ? 'STEALTH COVER' : 'COVER (BS -1)';
+        const color = isStealth ? '#c4b5fd' : '#98d5bf';
+        ctx.save();
+        ctx.globalAlpha = 1 - this.engageLerp * 0.40;
+        ctx.font = '700 10px ui-monospace, SFMono-Regular, monospace';
+        const width = ctx.measureText(label).width + 14;
+        const x = isLeft ? 10 : W - width - 10;
+        ctx.fillStyle = 'rgba(17, 18, 15, 0.9)';
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.fillRect(x, 10, width, 18);
+        ctx.strokeRect(x, 10, width, 18);
+        ctx.fillStyle = color;
+        ctx.textAlign = 'center';
+        ctx.fillText(label, x + width / 2, 22);
+        ctx.restore();
+      };
+      if (atkHasCover) drawCoverBadge(true, Boolean(this.options.attacker.stealth));
+      if (defHasCover) drawCoverBadge(false, Boolean(this.options.defender.stealth));
+
       ctx.restore();
     }
 
