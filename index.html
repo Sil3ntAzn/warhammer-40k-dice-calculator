@@ -186,50 +186,50 @@
             <button type="button" id="btnArenaSkip" class="btn btn-sm" title="Jump straight to final result">Result</button>
           </div>
         </div>
-        <div class="arena-field-row">
-          <div id="arenaFieldStatus" class="arena-field-status" aria-label="Battlefield status">
-            <span data-field-phase>Ready</span><strong data-field-weapon></strong><span data-field-effect></span>
-          </div>
-          <select id="selArenaBiome" class="arena-biome-sel" aria-label="Battlefield biome" title="Change the battlefield scenery">
-            <option value="hive">Hive Ruins</option>
-            <option value="mars">Mars Forge</option>
-            <option value="ice">Fenris Ice</option>
-            <option value="tomb">Tomb World</option>
-          </select>
+        <div id="arenaFieldStatus" class="arena-field-status" aria-label="Battlefield status">
+          <span data-field-phase>Ready</span><strong data-field-weapon></strong><span data-field-effect></span>
         </div>
       </div>
-      <details id="arenaPresets" class="arena-presets">
-        <summary>Quick duels and playback</summary>
-        <div class="arena-topbar">
-          <div class="preset-strip-wrap">
-          <div class="preset-strip" aria-label="Quick Showcase Duels">
-            <span class="preset-lbl">Quick Duels:</span>
-            <button type="button" class="preset-pill" data-preset="ael-wraithlord|ik-armiger-warglaive|duel">⚔️ Wraithlord vs Warglaive</button>
-            <button type="button" class="preset-pill" data-preset="sm-intercessor-squad|ork-boyz|both">🛡️ Intercessors vs Boyz</button>
-            <button type="button" class="preset-pill" data-preset="ork-ghazghkull|sm-redemptor-dreadnought|duel">🔥 Ghazghkull vs Redemptor</button>
-            <button type="button" class="preset-pill" data-preset="we-angron|ik-knight-paladin|duel">💀 Angron vs Knight Paladin</button>
-            <button type="button" class="preset-pill" data-preset="ts-magnus|nec-nightbringer|duel">⚡ Magnus vs Nightbringer</button>
-            <button type="button" id="btnRandomDuel" class="preset-pill preset-random" title="Pit two random units from all 1,272 official datasheets against each other">🎲 Random Duel</button>
-            <button type="button" id="btnToggleBookmarks" class="preset-pill preset-bookmarks" aria-expanded="false" title="Save and load custom matchups with all Leaders, Detachments, Stratagems &amp; Buffs">🔖 Bookmarks <span id="bookmarksCountBadge" class="bm-count-pill">0</span></button>
-          </div>
-        </div>
+      <div class="arena-presets-row">
+        <details id="arenaPresets" class="arena-presets">
+          <summary>Quick duels and playback</summary>
+          <div class="arena-topbar">
+            <div class="preset-strip-wrap">
+              <div class="preset-strip" aria-label="Quick Showcase Duels">
+                <span class="preset-lbl">Quick Duels:</span>
+                <button type="button" class="preset-pill" data-preset="ael-wraithlord|ik-armiger-warglaive|duel">⚔️ Wraithlord vs Warglaive</button>
+                <button type="button" class="preset-pill" data-preset="sm-intercessor-squad|ork-boyz|both">🛡️ Intercessors vs Boyz</button>
+                <button type="button" class="preset-pill" data-preset="ork-ghazghkull|sm-redemptor-dreadnought|duel">🔥 Ghazghkull vs Redemptor</button>
+                <button type="button" class="preset-pill" data-preset="we-angron|ik-knight-paladin|duel">💀 Angron vs Knight Paladin</button>
+                <button type="button" class="preset-pill" data-preset="ts-magnus|nec-nightbringer|duel">⚡ Magnus vs Nightbringer</button>
+                <button type="button" id="btnRandomDuel" class="preset-pill preset-random" title="Pit two random units from all 1,272 official datasheets against each other">🎲 Random Duel</button>
+                <button type="button" id="btnToggleBookmarks" class="preset-pill preset-bookmarks" aria-expanded="false" title="Save and load custom matchups with all Leaders, Detachments, Stratagems &amp; Buffs">🔖 Bookmarks <span id="bookmarksCountBadge" class="bm-count-pill">0</span></button>
+              </div>
+            </div>
 
-        <div class="arena-controls">
-          <button type="button" id="btnArenaReplay" class="btn btn-sm" title="Replay current battle from Round 1">↺ Replay</button>
-          <button type="button" id="btnReverseFirst" class="btn btn-sm first-strike-btn" title="Reverse who shoots &amp; charges first (Shortcut: S)">⚡ First: Unit A</button>
-          <button type="button" id="btnCopySummary" class="btn btn-sm" title="Copy formatted Warhammer 40K matchup &amp; odds summary to clipboard">📋 Copy</button>
-          <div class="tab-strip" id="arenaSpeedTabs" title="Playback Speed">
-            <button type="button" class="tab-btn active" data-speed="1">1×</button>
-            <button type="button" class="tab-btn" data-speed="2">2×</button>
-            <button type="button" class="tab-btn" data-speed="4">4×</button>
+            <div class="arena-controls">
+              <button type="button" id="btnArenaReplay" class="btn btn-sm" title="Replay current battle from Round 1">↺ Replay</button>
+              <button type="button" id="btnReverseFirst" class="btn btn-sm first-strike-btn" title="Reverse who shoots &amp; charges first (Shortcut: S)">⚡ First: Unit A</button>
+              <button type="button" id="btnCopySummary" class="btn btn-sm" title="Copy formatted Warhammer 40K matchup &amp; odds summary to clipboard">📋 Copy</button>
+              <div class="tab-strip" id="arenaSpeedTabs" title="Playback Speed">
+                <button type="button" class="tab-btn active" data-speed="1">1×</button>
+                <button type="button" class="tab-btn" data-speed="2">2×</button>
+                <button type="button" class="tab-btn" data-speed="4">4×</button>
+              </div>
+              <div class="sfx-control" title="Battlefield Combat Sound Effects">
+                <button type="button" id="btnArenaSfxToggle" class="btn btn-sm" aria-label="Toggle Sound Effects">🔊 SFX</button>
+                <input type="range" id="rngArenaSfxVol" min="0" max="100" value="65" aria-label="Sound Effects Volume" />
+              </div>
+            </div>
           </div>
-          <div class="sfx-control" title="Battlefield Combat Sound Effects">
-            <button type="button" id="btnArenaSfxToggle" class="btn btn-sm" aria-label="Toggle Sound Effects">🔊 SFX</button>
-            <input type="range" id="rngArenaSfxVol" min="0" max="100" value="65" aria-label="Sound Effects Volume" />
-          </div>
-        </div>
-        </div>
-      </details>
+        </details>
+        <select id="selArenaBiome" class="arena-biome-sel" aria-label="Battlefield biome" title="Change the battlefield scenery">
+          <option value="hive">Hive Ruins</option>
+          <option value="mars">Mars Forge</option>
+          <option value="ice">Fenris Ice</option>
+          <option value="tomb">Tomb World</option>
+        </select>
+      </div>
 
       <!-- Collapsible Saved Custom Matchups Library (v6.0.0) -->
       <div id="savedMatchupsDrawer" class="saved-matchups-drawer" hidden></div>
