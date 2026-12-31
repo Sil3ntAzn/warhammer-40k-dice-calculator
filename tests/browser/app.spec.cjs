@@ -244,7 +244,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.5.1');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.6.0');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
@@ -366,6 +366,64 @@ test('range previews model engagement and charge distance while preserving live 
   await expect(range).toHaveValue('');
   await expect(range).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  await page.locator('#quickCompareSweep > summary').click();
+  const sweep = page.getByRole('table', { name: 'Range sweep target odds' });
+  const outsideCharge = sweep.getByRole('row').filter({ has: page.getByRole('button', { name: 'Preview 48 inches' }) });
+  await expect(outsideCharge.getByRole('cell').last()).toHaveText('0%');
+  await page.getByRole('button', { name: 'Preview 9 inches' }).click();
+  await expect(range).toHaveValue('9');
+  await page.getByText('Damage and efficiency', { exact: true }).click();
+  const metrics = page.locator('.target-compare-metrics');
+  await expect(metrics).toContainText('Damage / 100 pts');
+  await expect(metrics).toContainText('Models slain');
+  await page.getByRole('button', { name: 'Run more trials' }).click();
+  await expect(page.locator('#quickCompareStatus')).toContainText('Higher precision');
+  await expect(page.locator('#quickCompareStatus')).toContainText('64,000 trials per build');
+  await expect(live).toHaveText(liveOdds);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('a replay moment link restores the selected dice step and can move backward and forward', async ({ page, baseURL, browser }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/?a=sm-hellblasters&b=ork-boyz&m=shooting', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
+  await page.evaluate(() => { Math.random = () => 0.99; });
+  await page.locator('#btnRollDice').click();
+  await page.locator('#btnArenaSkip').click();
+  const meter = page.getByRole('meter', { name: 'Unit B wounds' });
+  const finalWounds = await meter.getAttribute('aria-valuenow');
+  const initialWounds = await meter.getAttribute('aria-valuemax');
+  expect(Number(finalWounds)).toBeLessThan(Number(initialWounds));
+  await page.locator('#btnArenaBackStep').click();
+  await expect(meter).toHaveAttribute('aria-valuenow', initialWounds);
+  const diceRows = await page.locator('#arenaDiceConsole .hm-rows').innerHTML();
+  await page.locator('#arenaTimeline > summary').click();
+  await page.locator('#arenaReplayRecap > summary').click();
+  await expect(page.getByRole('table', { name: 'Casualties by round' })).toBeVisible();
+  await expect(page.locator('#arenaReplayRecapBody')).toContainText(`${initialWounds} → ${finalWounds} wounds`);
+  await page.getByRole('button', { name: 'Share this moment' }).click();
+  await expect(page.locator('#arenaReplayShareNote')).toContainText('The link opens at event');
+  const link = page.getByRole('textbox', { name: 'Replay link' });
+  await expect(link).toBeVisible();
+  const destination = new URL(baseURL);
+  destination.hash = new URL(await link.inputValue()).hash;
+
+  const viewer = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  try {
+    await viewer.goto(destination.href, { waitUntil: 'domcontentloaded' });
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('Hellblaster Squad');
+    expect(await viewer.locator('#arenaDiceConsole .hm-rows').innerHTML()).toEqual(diceRows);
+    const target = viewer.getByRole('meter', { name: 'Unit B wounds' });
+    await expect(target).toHaveAttribute('aria-valuenow', initialWounds);
+    await viewer.locator('#btnArenaStep').tap();
+    await expect(target).toHaveAttribute('aria-valuenow', finalWounds);
+    await viewer.locator('#btnArenaBackStep').tap();
+    await expect(target).toHaveAttribute('aria-valuenow', initialWounds);
+    expect(await viewer.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    await viewer.close();
+  }
 });
 
 test('failed offline saves leave no entry without contents', async ({ page, context }) => {
@@ -583,6 +641,23 @@ test('uses keyboard tabs, imports rosters, and restores a complete Game Day back
   await expect(page.locator('#sbArchiveNotes')).toContainText('Held the middle objective.');
   await expect(page.locator('#sbArchiveNotes summary').first()).toContainText('North Watch');
 
+  await page.locator('#navBtnArena').click();
+  await page.locator('#arenaPresets > summary').click();
+  await page.getByRole('button', { name: 'Replay library' }).click();
+  const replays = page.getByRole('dialog', { name: 'Replay library' });
+  await replays.getByLabel('Name').fill('Portable replay');
+  await replays.getByRole('button', { name: 'Save replay', exact: true }).click();
+  await expect(replays.getByText('Portable replay', { exact: true })).toBeVisible();
+  await replays.getByRole('button', { name: 'Close' }).click();
+  await page.locator('#quickCompare > summary').click();
+  await page.locator('#btnQuickComparePin').click();
+  await page.getByRole('button', { name: 'Saved builds' }).click();
+  const builds = page.getByRole('dialog', { name: 'Saved builds' });
+  await builds.getByLabel('Name').fill('Portable build');
+  await builds.getByRole('button', { name: 'Save build', exact: true }).click();
+  await expect(builds.getByText('Portable build', { exact: true })).toBeVisible();
+  await builds.getByRole('button', { name: 'Close' }).click();
+
   await page.locator('#btnShareApp').click();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
@@ -593,8 +668,22 @@ test('uses keyboard tabs, imports rosters, and restores a complete Game Day back
     const restored = await restoredContext.newPage();
     await restored.goto('/?v=scoreboard', { waitUntil: 'domcontentloaded' });
     await restored.locator('#btnShareApp').click();
-    await restored.locator('#inpRestoreFullBackup').setInputFiles(await download.path());
+    const backupFile = await download.path();
+    await restored.locator('#inpRestoreFullBackup').setInputFiles(backupFile);
+    await expect(restored.locator('#qrBackupStatus')).toContainText('1 replay · 1 build');
+    await restored.getByRole('button', { name: 'Apply backup' }).click();
     await expect(restored.locator('#qrBackupStatus')).toContainText(/Restored .*1 match/);
+    await expect(restored.locator('#qrBackupStatus')).toContainText('1 replay and 1 build added');
+    await restored.locator('#inpRestoreFullBackup').setInputFiles(backupFile);
+    await restored.getByRole('button', { name: 'Apply backup' }).click();
+    await expect(restored.locator('#qrBackupStatus')).toContainText('2 existing Arena saves kept');
+    const legacyCounts = await restored.evaluate(async () => {
+      const oldBackup = await window.W40K_APP_SHARE.exportFullProfileBackup();
+      delete oldBackup.arenaLibrary;
+      await window.W40K_APP_SHARE.restoreFullProfileBackup(oldBackup);
+      return Promise.all(['replay', 'build'].map(async (kind) => (await window.W40K_ARENA_LIBRARY.list(kind)).length));
+    });
+    expect(legacyCounts).toEqual([1, 1]);
     await restored.locator('#qrShareModal').getByRole('button', { name: 'Done', exact: true }).click();
     await restored.reload({ waitUntil: 'domcontentloaded' });
     await restored.locator('[data-sb-subview="setup"]').click();
@@ -605,6 +694,19 @@ test('uses keyboard tabs, imports rosters, and restores a complete Game Day back
     await expect(restored.locator('#sbMatchNotesForm').getByLabel('Round 2')).toHaveValue('Held the middle objective.');
     const mapAfterRestore = await restored.evaluate((key) => JSON.parse(localStorage.getItem(key)).gameDay.mapState.tokens, gameKey);
     expect(mapAfterRestore).toEqual(tokens);
+    await restored.locator('#navBtnArena').click();
+    await restored.locator('#quickCompare > summary').click();
+    await restored.getByRole('button', { name: 'Saved builds' }).click();
+    const importedBuild = restored.getByRole('dialog', { name: 'Saved builds' }).getByRole('listitem')
+      .filter({ hasText: 'Portable build' });
+    await importedBuild.getByRole('button', { name: 'Use as pin' }).click();
+    await expect(restored.locator('#quickCompareResult')).toContainText('Portable build');
+    await restored.locator('#arenaPresets > summary').click();
+    await restored.getByRole('button', { name: 'Replay library' }).click();
+    const importedReplay = restored.getByRole('dialog', { name: 'Replay library' }).getByRole('listitem')
+      .filter({ hasText: 'Portable replay' });
+    await importedReplay.getByRole('button', { name: 'Open', exact: true }).click();
+    await expect(restored.locator('#arenaReplayBanner')).toBeVisible();
   } finally {
     await restoredContext.close();
   }

@@ -2407,7 +2407,7 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
 .arena-replay-dialog input { display: block; width: 100%; min-width: 0; margin-bottom: 10px; font-size: 16px; }
 .arena-replay-dialog .arena-controls { justify-content: flex-start; flex-wrap: wrap; }
 .arena-replay-actions { flex-wrap: wrap; min-width: 0; }
-#arenaSection, #targetOddsCard { scroll-margin-top: 98px; }
+#arenaSection, #arenaWoundsHud, #targetOddsCard { scroll-margin-top: 98px; }
 @media (max-width: 680px) {
   .arena-replay-dialog .arena-controls {
     display: grid;
@@ -14311,9 +14311,33 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 }
 .target-compare :is(.target-compare-method, #quickCompareRangeNote) { font-size: 0.73rem; }
 .target-compare td small { display: block; color: var(--muted); font-family: system-ui, sans-serif; font-size: 0.7rem; white-space: normal; }
+.target-compare th small { display: block; color: var(--muted); font-size: 0.7rem; font-weight: 400; }
 .target-compare-changes { margin-top: 8px; overflow-wrap: anywhere; }
-.target-compare :is(.target-compare-changes, .target-compare-loadouts) summary { cursor: pointer; }
+.target-compare :is(.target-compare-changes, .target-compare-loadouts, .target-compare-metrics, .target-compare-sweep) summary { cursor: pointer; }
 .target-compare :is(.target-compare-changes, .target-compare-loadouts) ul { margin: 6px 0; padding-inline-start: 16px; }
+.target-compare-metrics, .target-compare-sweep, .arena-replay-recap {
+  margin-top: 10px;
+  padding-block: 7px;
+  border-top: 1px solid var(--border);
+}
+.target-compare-metrics dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(48px, auto));
+  gap: 6px 10px;
+  margin-bottom: 0;
+}
+.target-compare-metrics dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.target-compare-metrics-heading, .target-compare-metrics-heading ~ dd:nth-child(-n+3) { color: var(--muted); }
+.arena-replay-recap > summary { cursor: pointer; font-size: 0.85rem; font-weight: 700; padding-block: 5px; }
+.arena-recap-units { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 7px 0; }
+.arena-recap-units > div { display: grid; align-content: start; border: 1px solid var(--border); padding: 6px; overflow-wrap: anywhere; font-size: 0.8rem; }
+.arena-recap-units span { color: var(--muted); }
+.arena-recap-jumps { justify-content: flex-start; flex-wrap: wrap; }
+.arena-recap-jumps .btn { text-align: left; white-space: normal; }
+.arena-replay-recap table { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 0.8rem; }
+.arena-replay-recap :is(th, td) { border-bottom: 1px solid var(--border); padding: 4px; text-align: right; }
+.arena-replay-recap tr > :first-child { text-align: left; }
+#btnApplyFullBackup[hidden] { display: none; }
 
 @media (max-width: 680px), (max-height: 500px) and (pointer: coarse) {
   .arena-playback-dock:not([hidden]) {
@@ -14321,14 +14345,16 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
     z-index: 30;
     inset: auto 0 0;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
     background: var(--card);
     border-top: 1px solid var(--border-strong);
   }
   #arenaSection:has(.arena-playback-dock:not([hidden])) { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
   .arena-playback-dock .btn, .arena-library-dialog .btn, #btnQuickCompareRangeReset { min-height: 44px; padding-inline: 5px; }
+  .arena-playback-dock .btn { padding-inline: 2px; font-size: 0.7rem; }
+  .arena-replay-recap .btn, #btnShareReplayMoment, .target-compare-sweep .btn { min-height: 44px; }
   .arena-timeline-fields select, .target-compare-range select { font-size: 16px; min-height: 40px; }
   .target-compare td { font-size: 0.73rem; }
 }

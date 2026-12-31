@@ -10,7 +10,7 @@
   const ENH = window.W40K_ENHANCEMENTS;
   const PRICES = window.W40K_PRICES || null;
   const appScriptUrl = new URL(document.currentScript.src);
-  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.5.1';
+  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.6.0';
   const ARENA_REPLAY = window.W40K_ARENA_REPLAY;
   const arenaReplayVersions = new WeakMap();
   const importedArenaTimelines = new WeakSet();
@@ -1266,7 +1266,13 @@
   const targetPercent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 });
   const targetDelta = new Intl.NumberFormat(undefined, { signDisplay: 'exceptZero', maximumFractionDigits: 2 });
   const sharedAttackConditions = ['withinHalfRange', 'movedLe3', 'engaged', 'charged', 'indirectFire', 'indirectSpotted'];
+  const COMPARE_TRIALS = 16000;
+  const PRECISE_COMPARE_TRIALS = 64000;
+  const SWEEP_TRIALS = 4000;
   let quickCompareJob = null;
+  let quickCompareContext = '';
+  let preciseCompareContext = '';
+  let sweepJob = null;
 
   function stopQuickComparison() {
     quickCompareJob?.worker?.terminate();
@@ -1303,12 +1309,21 @@
     for (const unit of [pin.unit, state.attacker]) {
       for (const weapon of unit.weapons || []) {
         if (weapon.phase !== 'shooting' || !weapon.active || weapon.count <= 0) continue;
+        const limit = ENGINE.parseWeaponRangeInches(weapon.range);
+        if (limit > 1 && limit <= 120) {
+          addBreakpoint(limit, 'Weapon limit');
+          addBreakpoint(limit + 1, `Past ${limit}″ weapon limit`);
+        }
         if (!weapon.abilities?.some((ability) => ['MELTA', 'RAPID FIRE'].includes(ability.id))) continue;
-        const half = ENGINE.parseWeaponRangeInches(weapon.range) / 2;
+        const half = limit / 2;
         if (!(half > 1 && half < 120)) continue;
         addBreakpoint(half, 'Half range');
         addBreakpoint(half + 1, `Past ${half}″ half range`);
       }
+    }
+    if (mode === 'both') {
+      addBreakpoint(12, 'Charge limit');
+      addBreakpoint(13, 'Past charge limit');
     }
     const currentRange = state.options.combatDistance;
     const config = JSON.stringify([currentRange, [...breaks]]);
@@ -1345,6 +1360,138 @@
     else if (canCharge) detail = `${distance}″ · ${chargeTarget}+ charge before fighting`;
     else if (mode === 'both') detail = `${distance}″ · Too far to charge. Shooting only.`;
     return { mode: previewMode, options, detail };
+  }
+
+  function buildComparisonRequest(pin, liveMode, range, trials, sampleCurrent) {
+    const { mode, options: scene, detail } = describeRangePreview(liveMode, range);
+    const pinnedOptions = { ...pin.options.attacker };
+    for (const condition of sharedAttackConditions) pinnedOptions[condition] = scene.attacker[condition];
+    const identical = JSON.stringify([pin.unit, pinnedOptions]) === JSON.stringify([state.attacker, scene.attacker]);
+    const volley = { attacker: pin.unit, defender: state.defender, mode, trials, options: { ...scene, attacker: pinnedOptions } };
+    const comparisonVolley = !identical && sampleCurrent ? { ...volley, attacker: state.attacker, options: scene } : null;
+    return { mode, detail, identical, volley, comparisonVolley };
+  }
+
+  function stopRangeSweep() {
+    sweepJob?.worker?.terminate();
+    sweepJob = null;
+  }
+
+  function renderRangeSweep(pin, liveMode) {
+    const panel = document.getElementById('quickCompareSweep');
+    const status = document.getElementById('quickCompareSweepStatus');
+    const output = document.getElementById('quickCompareSweepResult');
+    panel.hidden = !pin || liveMode === 'fighting';
+    if (panel.hidden || !panel.open) {
+      if (sweepJob && (!sweepJob.done || sweepJob.failed)) stopRangeSweep();
+      return;
+    }
+
+    const select = document.getElementById('quickCompareRange');
+    const options = [...select.options].filter((option) => option.value);
+    const ranges = options.map((option) => Number(option.value));
+    const ruleOverrides = ENGINE.getActiveCoreRuleOverrides();
+    const key = JSON.stringify([pin.unit, pin.options.attacker, state.attacker, state.defender, state.options, liveMode, ranges, ruleOverrides]);
+    if (sweepJob?.key !== key) {
+      stopRangeSweep();
+      const sweep = ranges.map((range) => buildComparisonRequest(pin, liveMode, range, SWEEP_TRIALS, true));
+      const job = { key, rows: [], worker: null, done: false, failed: false };
+      sweepJob = job;
+      const finish = (failed = false) => {
+        if (sweepJob !== job) return;
+        job.done = true;
+        job.failed = failed;
+        renderRangeSweep(pin, liveMode);
+      };
+      const receive = (row) => {
+        if (sweepJob !== job) return;
+        job.rows[row.index] = row;
+        renderRangeSweep(pin, liveMode);
+      };
+      const simulateNext = (index) => {
+        if (sweepJob !== job) return;
+        if (index === sweep.length) {
+          finish();
+          return;
+        }
+        try {
+          const { volley, comparisonVolley } = sweep[index];
+          const pinned = ENGINE.simulateCombat(volley);
+          receive({ index, pinned, current: comparisonVolley ? ENGINE.simulateCombat(comparisonVolley) : pinned });
+          setTimeout(() => simulateNext(index + 1), 0);
+        } catch {
+          finish(true);
+        }
+      };
+      const fallback = () => {
+        job.worker?.terminate();
+        job.worker = null;
+        job.rows = [];
+        setTimeout(() => simulateNext(0), 0);
+      };
+      if (simulationWorkerUnavailable) fallback();
+      else {
+        try {
+          const worker = new Worker(simulationWorkerUrl);
+          job.worker = worker;
+          worker.onmessage = ({ data }) => {
+            if (data.sweepRow) receive(data.sweepRow);
+            else if (data.sweepDone && job.rows.filter(Boolean).length === sweep.length) {
+              worker.terminate();
+              job.worker = null;
+              finish();
+            } else fallback();
+          };
+          worker.onerror = (event) => { event.preventDefault(); fallback(); };
+          worker.postMessage({ sweep, ruleOverrides });
+        } catch {
+          fallback();
+        }
+      }
+    }
+
+    const completed = sweepJob.rows.filter(Boolean).length;
+    const goal = document.getElementById('targetOddsMetric').value;
+    const amount = document.getElementById('targetOddsAmount').value;
+    const validGoal = amount !== '' && Number.isSafeInteger(Number(amount)) && Number(amount) >= 0;
+    status.textContent = sweepJob.failed ? 'Some ranges could not be calculated. Reopen the sweep to retry.'
+      : (sweepJob.done ? `${SWEEP_TRIALS.toLocaleString()} trials per build and distance. Uses the goal above.`
+        : `Checking ranges · ${completed} / ${ranges.length}`);
+    if (!validGoal) {
+      output.textContent = 'Enter a target amount above to see range odds.';
+      return;
+    }
+    const focusedRange = output.contains(document.activeElement) ? document.activeElement.dataset.sweepRange : undefined;
+    output.innerHTML = `<table aria-label="Range sweep target odds">
+      <thead><tr><th scope="col">Distance</th><th scope="col">Pinned</th><th scope="col">Current</th></tr></thead>
+      <tbody>${ranges.map((range, index) => {
+        const result = sweepJob.rows[index];
+        const label = options[index].text.split(' · ').slice(1).join(' · ');
+        return `<tr><th scope="row"><button type="button" class="btn btn-sm" data-sweep-range="${range}" aria-label="Preview ${range} inches">${range}″</button>
+          ${label ? `<small>${esc(label)}</small>` : ''}</th>
+          <td>${result ? targetPercent.format(ENGINE.calculateTargetOdds(result.pinned, goal, amount)) : '—'}</td>
+          <td>${result ? targetPercent.format(ENGINE.calculateTargetOdds(result.current, goal, amount)) : '—'}</td></tr>`;
+      }).join('')}</tbody>
+    </table>`;
+    if (focusedRange) output.querySelector(`[data-sweep-range="${Number(focusedRange)}"]`)?.focus({ preventScroll: true });
+  }
+
+  function quickComparePoints(unit, loadout, options) {
+    const price = window.W40K_ARMY_BUILDER?.computeEntryPoints;
+    if (!price || !loadout) return null;
+    const units = new Map(state.catalog.map((item) => [item.id, item]));
+    const entryPoints = (id, models, wargearChoices) => {
+      const entry = units.get(migrateUnitId(id));
+      return entry ? price({ models: models || entry.models, wargearChoices }, entry, CODEX) : null;
+    };
+    const costs = [
+      entryPoints(loadout.unitId, unit.models, loadout.weapons.choices),
+      ...[loadout.leaderId, loadout.supportId].filter(Boolean).map((id) => entryPoints(id)),
+      ...loadout.embarked.map((item) => entryPoints(item.unitId, item.models))
+    ];
+    if (costs.some((cost) => cost === null)) return null;
+    return costs.reduce((sum, cost) => sum + cost, 0)
+      + (options.enhancements || []).reduce((sum, item) => sum + (Number(item.pts) || 0), 0);
   }
 
   function compareBuildChanges(pin) {
@@ -1385,6 +1532,7 @@
     const pin = state.compareSnapshot;
     if (!panel.open || state.appView !== 'arena') {
       if (quickCompareJob && !quickCompareJob.result) stopQuickComparison();
+      if (sweepJob && !sweepJob.done) stopRangeSweep();
       return;
     }
     document.getElementById('btnQuickComparePin').textContent = pin ? 'Pin current' : 'Pin Unit A';
@@ -1394,31 +1542,36 @@
     const output = document.getElementById('quickCompareResult');
     const liveMode = getVolleyMode(state.mode);
     const previewRange = syncCompareRange(pin, liveMode);
+    const tools = document.getElementById('quickCompareTools');
+    tools.hidden = !pin;
+    renderRangeSweep(pin, liveMode);
     if (!pin) {
       stopQuickComparison();
+      stopRangeSweep();
+      quickCompareContext = preciseCompareContext = '';
       status.textContent = '';
       output.textContent = '';
       return;
     }
-    const { mode, options: scene, detail: previewDetail } = describeRangePreview(liveMode, previewRange);
+    const scenario = buildComparisonRequest(pin, liveMode, previewRange, COMPARE_TRIALS, true);
+    const ruleOverrides = ENGINE.getActiveCoreRuleOverrides();
+    const context = JSON.stringify([scenario.volley, scenario.comparisonVolley, previewRange, ruleOverrides]);
+    if (quickCompareContext !== context) preciseCompareContext = '';
+    quickCompareContext = context;
+    const precise = preciseCompareContext === context;
+    const trials = precise ? PRECISE_COMPARE_TRIALS : COMPARE_TRIALS;
+    const { mode, detail: previewDetail, identical } = scenario;
     document.getElementById('quickCompareRangeNote').textContent = previewDetail;
-    const pinnedOptions = { ...pin.options.attacker };
-    for (const condition of sharedAttackConditions) {
-      pinnedOptions[condition] = scene.attacker[condition];
-    }
-    const identical = JSON.stringify([pin.unit, pinnedOptions]) === JSON.stringify([state.attacker, scene.attacker]);
+    const reuseLive = previewRange === null && !precise;
     const request = {
-      volley: {
-        attacker: pin.unit, defender: state.defender, mode, trials: 16000,
-        options: { ...scene, attacker: pinnedOptions }
-      },
-      ruleOverrides: ENGINE.getActiveCoreRuleOverrides()
+      volley: { ...scenario.volley, trials },
+      ruleOverrides
     };
-    if (previewRange !== null && !identical) {
-      request.comparisonVolley = { ...request.volley, attacker: state.attacker, options: scene };
+    if (!reuseLive && scenario.comparisonVolley) {
+      request.comparisonVolley = { ...scenario.comparisonVolley, trials };
     }
-    const key = JSON.stringify(request);
-    if (identical && previewRange === null) {
+    const key = `${context}|${trials}`;
+    if (identical && reuseLive) {
       stopQuickComparison();
       if (state.simResults) quickCompareJob = { key, result: { volley: state.simResults } };
     } else if (quickCompareJob?.key !== key) {
@@ -1467,15 +1620,18 @@
       }
     }
     const baseline = quickCompareJob?.result?.volley;
-    const current = previewRange === null ? state.simResults : (identical ? baseline : quickCompareJob?.result?.comparison);
+    const current = reuseLive ? state.simResults : (identical ? baseline : quickCompareJob?.result?.comparison);
+    document.getElementById('btnQuickComparePrecision').hidden = precise;
+    document.getElementById('btnQuickCompareStandard').hidden = !precise;
     if (!baseline || !current) {
       status.textContent = quickCompareJob?.failed
         ? 'Could not calculate the pinned build. Reopen Compare loadouts to retry.'
-        : 'Calculating comparison…';
+        : (precise ? `Running ${trials.toLocaleString()} trials per build…` : 'Calculating comparison…');
       output.textContent = '';
       return;
     }
-    status.textContent = identical ? 'Both columns use the same build.' : '';
+    status.textContent = [identical ? 'Both columns use the same build.' : '',
+      precise ? `Higher precision · ${trials.toLocaleString()} trials per build.` : ''].filter(Boolean).join(' ');
     const goal = document.getElementById('targetOddsMetric').value;
     const amount = document.getElementById('targetOddsAmount').value;
     const goalLabel = {
@@ -1507,6 +1663,13 @@
           `<li>${esc(profile.weapon.name)} · ${esc(profile.outOfRangeReason)}</li>`).join('')}</ul></details>` : ''}</div>`;
     };
     const changes = compareBuildChanges(pin);
+    const pinPoints = pin.arenaPoints ?? quickComparePoints(pin.unit, pin.loadout, pin.options.attacker);
+    const currentPoints = quickComparePoints(state.attacker, {
+      unitId: state.attackerId, leaderId: state.attackerLeaderId, supportId: state.attackerSupportId,
+      embarked: state.attackerEmbarked, weapons: { choices: state.atkWargearChoices }
+    }, state.options.attacker);
+    const metric = (label, pinned, live) => `<dt>${label}</dt><dd>${pinned}</dd><dd>${live}</dd>`;
+    const efficiency = (sim, points) => points > 0 ? fmt(sim.summary.meanDmg * 100 / points) : '—';
     output.innerHTML = `
       ${changes.length ? `<details class="target-compare-changes" ${detailAttrs('changes')}>
         <summary>What changed (${changes.length})</summary><ul>${changes.map((change) => `<li>${esc(change)}</li>`).join('')}</ul></details>` : ''}
@@ -1519,6 +1682,15 @@
           ${row('Survives', 1 - baseline.summary.wipeProb, 1 - current.summary.wipeProb)}
         </tbody>
       </table>
+      <details class="target-compare-metrics" ${detailAttrs('metrics')}>
+        <summary>Damage and efficiency</summary>
+        <dl><dt class="target-compare-metrics-heading">Averages</dt><dd>Pinned</dd><dd>Current</dd>
+          ${metric('Damage dealt', fmt(baseline.summary.meanDmg), fmt(current.summary.meanDmg))}
+          ${metric('Models slain', fmt(baseline.summary.meanSlain), fmt(current.summary.meanSlain))}
+          ${metric('Build points', pinPoints ?? '—', currentPoints ?? '—')}
+          ${metric('Damage / 100 pts', efficiency(baseline, pinPoints), efficiency(current, currentPoints))}
+        </dl>
+      </details>
       ${!identical ? '<p class="target-compare-method">Change is in percentage points (pp). Within noise means the 95% interval includes zero.</p>' : ''}`;
   }
 
@@ -2252,16 +2424,18 @@
     const activeW = (u.weapons || []).filter((w) => w.active && w.count > 0).map((w) => `${w.count}× ${w.name}`);
     const ldrs = (u.attachedLeaders || []).map((l) => l.name);
     const enhs = (opts.attacker && opts.attacker.enhancements || []).map((e) => e.name);
+    const loadout = {
+      unitId: state.attackerId,
+      leaderId: state.attackerLeaderId,
+      supportId: state.attackerSupportId,
+      embarked: deepClone(state.attackerEmbarked),
+      weapons: captureArenaLoadout('attacker')
+    };
     return {
       unit: u,
       options: opts,
-      loadout: {
-        unitId: state.attackerId,
-        leaderId: state.attackerLeaderId,
-        supportId: state.attackerSupportId,
-        embarked: deepClone(state.attackerEmbarked),
-        weapons: captureArenaLoadout('attacker')
-      },
+      loadout,
+      arenaPoints: quickComparePoints(u, loadout, opts.attacker),
       pts: Math.max(1, Number(u.pts) || 100),
       summary: `${u.models}× ${u.name}${ldrs.length ? ` + ${ldrs.join(' + ')}` : ''}${enhs.length ? ` [★ ${enhs.join(', ')}]` : ''}`,
       weaponsBrief: activeW.slice(0, 3).join(', ') + (activeW.length > 3 ? ` +${activeW.length - 3}` : '')
@@ -10608,7 +10782,39 @@
     const eventSelect = document.getElementById('arenaTimelineEvent');
     const seek = document.getElementById('arenaTimelineSeek');
     const position = document.getElementById('arenaTimelinePosition');
+    const previous = document.getElementById('btnArenaBackStep');
+    const dockPrevious = document.querySelector('[data-playback="back"]');
+    const moment = document.getElementById('btnShareReplayMoment');
+    const recap = document.getElementById('arenaReplayRecap');
+    const recapBody = document.getElementById('arenaReplayRecapBody');
     let timeline;
+    let recapTimeline;
+
+    function renderRecap() {
+      if (!recap.open || !timeline?.events.length || recapTimeline === timeline) return;
+      recapTimeline = timeline;
+      const { unitA, unitB } = state.arena;
+      const { rounds, firstCasualty, biggestHit, firstCharge } = ARENA_REPLAY.battleRecap(timeline);
+      const jump = (label, index) => `<button type="button" class="btn btn-sm" data-recap-event="${index}">${esc(label)}</button>`;
+      const moments = new Map();
+      if (firstCasualty >= 0) moments.set(firstCasualty, 'First casualties');
+      if (biggestHit >= 0) moments.set(biggestHit, [moments.get(biggestHit), 'Biggest hit'].filter(Boolean).join(' · '));
+      if (firstCharge >= 0) moments.set(firstCharge, [moments.get(firstCharge), 'First successful charge'].filter(Boolean).join(' · '));
+      recapBody.innerHTML = `
+        <div class="arena-recap-units">
+          <div><strong>A · ${esc(unitA.name)}</strong><span>${timeline.maxHpA} → ${timeline.remHpA} wounds</span></div>
+          <div><strong>B · ${esc(unitB.name)}</strong><span>${timeline.maxHpB} → ${timeline.remHpB} wounds</span></div>
+        </div>
+        ${moments.size ? `<div class="arena-controls arena-recap-jumps">${[...moments].map(([index, label]) => {
+          const event = timeline.events[index];
+          return jump(`${label} · R${event.round} · ${event.weaponName}`, index);
+        }).join('')}</div>` : ''}
+        <table aria-label="Casualties by round">
+          <thead><tr><th scope="col">Round</th><th scope="col">A slain</th><th scope="col">B slain</th></tr></thead>
+          <tbody>${rounds.map((round) => `<tr><th scope="row">${jump(`Round ${round.round}`, round.first)}</th>
+            <td>${round.slainA}</td><td>${round.slainB}</td></tr>`).join('')}</tbody>
+        </table>`;
+    }
     function rebuildEvents() {
       const choices = document.createDocumentFragment();
       timeline?.events.forEach((event, index) => {
@@ -10626,6 +10832,8 @@
     function render(arena) {
       if (timeline !== arena.timeline) {
         timeline = arena.timeline;
+        recapTimeline = null;
+        recapBody.textContent = '';
         panel.hidden = !timeline?.events.length;
         const rounds = new Set(timeline?.events.map((event) => event.round));
         round.replaceChildren(new Option('All rounds', ''));
@@ -10635,19 +10843,25 @@
         seek.max = timeline?.events.length || 1;
         seek.disabled = panel.hidden;
         rebuildEvents();
+        renderRecap();
       }
+      const noEvent = arena.eventIndex < 0 || panel.hidden;
+      previous.disabled = dockPrevious.disabled = moment.disabled = noEvent;
       if (panel.hidden) return;
       const index = arena.eventIndex;
       position.textContent = `${index + 1} / ${timeline.events.length}`;
       eventSelect.value = String(index);
       if (eventSelect.selectedIndex < 0) eventSelect.value = '';
       seek.value = index + 1;
-      setSeekLabel(index);
+      setSeekLabel(index, arena.stepIndex);
     }
 
-    function setSeekLabel(index) {
+    function setSeekLabel(index, stepIndex) {
       const event = timeline?.events[index];
-      const label = event ? `Event ${index + 1}, round ${event.round}, ${event.weaponName}` : 'Start of battle';
+      const step = event && stepIndex >= 0
+        ? (event.steps[stepIndex]?.label || 'Resolved') : '';
+      const suffix = step ? ` · ${step}` : '';
+      const label = event ? `Event ${index + 1}, round ${event.round}, ${event.weaponName}${suffix}` : 'Start of battle';
       seek.setAttribute('aria-valuetext', label);
       document.getElementById('arenaTimelineCurrent').textContent = label;
     }
@@ -10673,6 +10887,11 @@
       const index = Number(seek.value) - 1;
       if (index < 0) state.arena.resetToStart();
       else state.arena.jumpToEvent(index);
+    });
+    recap.addEventListener('toggle', renderRecap);
+    recapBody.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-recap-event]');
+      if (button) state.arena.jumpToEvent(Number(button.dataset.recapEvent));
     });
     return render;
   }
@@ -10703,15 +10922,15 @@
         timeline.scrollIntoView({ block: 'start' });
         return;
       }
-      const id = { play: 'btnArenaPlay', step: 'btnArenaStep', result: 'btnArenaSkip' }[command];
+      const id = { play: 'btnArenaPlay', back: 'btnArenaBackStep', step: 'btnArenaStep', result: 'btnArenaSkip' }[command];
       if (id) document.getElementById(id).click();
     });
     return refresh;
   }
 
-  function captureDisplayedReplay() {
+  function captureDisplayedReplay(startAt) {
     const { mode, unitA, unitB, options, timeline } = state.arena;
-    return ARENA_REPLAY.capture({ ...arenaReplayVersions.get(timeline), mode, unitA, unitB, options, timeline });
+    return ARENA_REPLAY.capture({ ...arenaReplayVersions.get(timeline), mode, unitA, unitB, options, timeline, startAt });
   }
 
   function bindArenaLibrary() {
@@ -10896,7 +11115,15 @@
     if (!hash) clearReplayHash();
     if (state.appView !== 'arena') switchAppView('arena');
     state.arena.setMatchup({ ...replay, autoPlay: false });
-    focusArenaTitle();
+    if (replay.startAt) {
+      document.getElementById('arenaTimeline').open = false;
+      state.arena.jumpToEvent(replay.startAt.eventIndex, replay.startAt.stepIndex);
+      const hud = document.getElementById('arenaWoundsHud');
+      hud.focus({ preventScroll: true });
+      hud.scrollIntoView({ block: 'start' });
+    } else {
+      focusArenaTitle();
+    }
   }
 
   function restoreArenaMatchup() {
@@ -10933,14 +11160,15 @@
     const download = document.getElementById('btnDownloadArenaReplay');
     let prepared = null;
 
-    document.getElementById('btnShareArenaReplay').addEventListener('click', async () => {
-      const { timeline } = state.arena;
+    const shareReplay = async (includeMoment) => {
+      const { timeline, eventIndex, stepIndex } = state.arena;
       if (!timeline?.events.length) {
         showToast('Roll a battle before sharing a replay.');
         return;
       }
       try {
-        const replay = captureDisplayedReplay();
+        const startAt = includeMoment && eventIndex >= 0 ? { eventIndex, stepIndex } : undefined;
+        const replay = captureDisplayedReplay(startAt);
         const json = ARENA_REPLAY.serialize(replay);
         const shareSession = { json };
         prepared = shareSession;
@@ -10955,14 +11183,18 @@
           link.value = `${getShareBaseUrl()}#replay=${token}`;
           link.hidden = copy.hidden = false;
           share.hidden = typeof navigator.share !== 'function';
-          note.textContent = 'The link opens this battle with its recorded dice and casualties.';
+          note.textContent = startAt
+            ? `The link opens at event ${startAt.eventIndex + 1}, ${replay.timeline.events[eventIndex].steps[stepIndex]?.label || 'result'}.`
+            : 'The link opens this battle with its recorded dice and casualties.';
         } else {
           note.textContent = 'Send the replay file. It can be loaded with Open replay in the Battlefield controls.';
         }
       } catch (err) {
         showToast(err.message || 'Could not export this Arena battle.');
       }
-    });
+    };
+    document.getElementById('btnShareArenaReplay').addEventListener('click', () => shareReplay(false));
+    document.getElementById('btnShareReplayMoment').addEventListener('click', () => shareReplay(true));
     dialog.addEventListener('close', () => {
       if (!dialog.open) prepared = null;
     });
@@ -11052,10 +11284,16 @@
     const s = sum || {};
     const p = (n, sing, plur) => `${n} ${n === 1 ? sing : plur}`;
     const bmPart = s.bookmarks ? ` · ${p(s.bookmarks, 'Bookmark', 'Bookmarks')}` : '';
-    return `${p(s.armies || 0, 'Army', 'Armies')} · ${p(s.matches || 0, 'Match', 'Matches')} · ${p(s.tournaments || 0, 'Event', 'Events')} · ${p(s.customPhotos || 0, 'Photo', 'Photos')}${bmPart}`;
+    const replayPart = s.replays ? ` · ${p(s.replays, 'Replay', 'Replays')}` : '';
+    const buildPart = s.builds ? ` · ${p(s.builds, 'Build', 'Builds')}` : '';
+    return `${p(s.armies || 0, 'Army', 'Armies')} · ${p(s.matches || 0, 'Match', 'Matches')} · ${p(s.tournaments || 0, 'Event', 'Events')} · ${p(s.customPhotos || 0, 'Photo', 'Photos')}${bmPart}${replayPart}${buildPart}`;
   }
 
-  function exportFullProfileBackup() {
+  function formatArenaBackupCounts(replays, builds, separator) {
+    return `${replays} replay${replays === 1 ? '' : 's'}${separator}${builds} build${builds === 1 ? '' : 's'}`;
+  }
+
+  function captureLocalProfileBackup() {
     const stores = {};
     for (const k of FULL_BACKUP_KEYS) {
       try {
@@ -11075,7 +11313,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.5.1',
+      appVersion: '7.6.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -11088,18 +11326,78 @@
     };
   }
 
-  function restoreFullProfileBackup(payload) {
+  async function exportFullProfileBackup() {
+    const backup = captureLocalProfileBackup();
+    const { records, missing, unavailable } = await window.W40K_ARENA_LIBRARY.snapshot()
+      .catch(() => ({ records: [], missing: 0, unavailable: true }));
+    if (!unavailable) backup.arenaLibrary = records;
+    backup.summary.replays = records.filter((entry) => entry.kind === 'replay').length;
+    backup.summary.builds = records.length - backup.summary.replays;
+    if (missing) backup.summary.incompleteArenaSaves = missing;
+    if (unavailable) backup.summary.arenaLibraryUnavailable = true;
+    return backup;
+  }
+
+  async function prepareFullProfileBackup(payload) {
     const parsed = typeof payload === 'string' ? JSON.parse(payload) : payload;
-    if (!parsed || parsed.format !== 'w40k-dice-arena-full-backup-v1' || !parsed.stores || typeof parsed.stores !== 'object') {
+    if (!parsed || parsed.format !== 'w40k-dice-arena-full-backup-v1' || !parsed.stores ||
+        typeof parsed.stores !== 'object' || Array.isArray(parsed.stores)) {
       throw new Error('Not a valid 40K Dice Arena Full Profile Backup (.json) file.');
     }
+    const library = parsed.arenaLibrary ?? [];
+    if (!Array.isArray(library)) throw new Error('The backup has an invalid Arena library.');
+    const records = [];
+    const seen = new Set();
+    for (const item of library) {
+      if (!item || !['replay', 'build'].includes(item.kind) ||
+          typeof item.id !== 'string' || !/^[a-z0-9_-]{1,100}$/i.test(item.id) ||
+          typeof item.name !== 'string' || !item.name.trim() || item.name.length > 80 ||
+          !Number.isFinite(Date.parse(item.savedAt)) || typeof item.summary !== 'string') {
+        throw new Error('The backup has an invalid saved Arena item.');
+      }
+      const key = `${item.kind}:${item.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const value = item.value;
+      if (item.kind === 'replay') {
+        if (typeof value !== 'string') throw new Error('The backup has an invalid replay.');
+        await ARENA_REPLAY.readFile(new Blob([value]));
+      } else if (!value?.unit?.stats || typeof value.unit.name !== 'string' ||
+          !Array.isArray(value.unit.weapons) || !value.options?.attacker || !value.options?.defender ||
+          !Number.isFinite(value.pts) || typeof value.summary !== 'string' ||
+          typeof value.loadout?.unitId !== 'string' || !Array.isArray(value.loadout.embarked) ||
+          value.loadout.embarked.some((item) => typeof item?.unitId !== 'string') ||
+          !value.loadout.weapons || !Array.isArray(value.loadout.weapons.weapons)) {
+        throw new Error('The backup has an invalid saved build.');
+      }
+      records.push({
+        kind: item.kind, id: item.id, name: item.name, summary: item.summary,
+        savedAt: new Date(item.savedAt).toISOString(),
+        battleDate: Number.isFinite(Date.parse(item.battleDate)) ? new Date(item.battleDate).toISOString() : undefined,
+        value
+      });
+    }
+    const stores = Object.fromEntries(FULL_BACKUP_KEYS.filter((key) => typeof parsed.stores[key] === 'string')
+      .map((key) => [key, parsed.stores[key]]));
+    return { stores, records };
+  }
+
+  async function restoreFullProfileBackup(payload) {
+    return applyFullProfileBackup(await prepareFullProfileBackup(payload));
+  }
+
+  async function applyFullProfileBackup(prepared) {
+    const arena = prepared.records.length
+      ? await window.W40K_ARENA_LIBRARY.merge(prepared.records)
+      : { added: 0, skipped: 0, counts: { replay: 0, build: 0 } };
     let restoredKeys = 0;
-    for (const k of FULL_BACKUP_KEYS) {
-      if (k in parsed.stores && typeof parsed.stores[k] === 'string') {
-        try {
-          localStorage.setItem(k, parsed.stores[k]);
-          restoredKeys++;
-        } catch { /* ignore */ }
+    let failedKeys = 0;
+    for (const [key, value] of Object.entries(prepared.stores)) {
+      try {
+        localStorage.setItem(key, value);
+        restoredKeys++;
+      } catch {
+        failedKeys++;
       }
     }
     // Live-reload all controllers & preferences cleanly without needing a hard browser reload!
@@ -11157,8 +11455,7 @@
     }
     const badgeEl = document.getElementById('qrBackupSummaryBadge');
     if (badgeEl) {
-      const updated = exportFullProfileBackup();
-      badgeEl.textContent = formatBackupSummary(updated.summary);
+      refreshBackupSummary(badgeEl, captureLocalProfileBackup().summary);
     }
     loadAndApplySavedRuleOverrides();
     syncRulesOverrideButtonBadge();
@@ -11170,9 +11467,20 @@
     recomputeAndRender(false);
     return {
       restoredKeys,
+      failedKeys,
+      arena,
       armies: (state.armyBuilder && state.armyBuilder.armies.length) || 0,
       matches: (state.scoreboard && state.scoreboard.history.length) || 0
     };
+  }
+
+  async function refreshBackupSummary(badge, summary) {
+    try {
+      const [replays, builds] = await Promise.all(['replay', 'build'].map((kind) => window.W40K_ARENA_LIBRARY.list(kind)));
+      badge.textContent = formatBackupSummary({ ...summary, replays: replays.length, builds: builds.length });
+    } catch {
+      badge.textContent = formatBackupSummary(summary);
+    }
   }
 
   // =========================================================================
@@ -11427,7 +11735,7 @@
     const qrRes = (window.W40K_QR && typeof window.W40K_QR.renderQRSvg === 'function')
       ? window.W40K_QR.renderQRSvg(url, { size: 224 })
       : null;
-    const backupPreview = exportFullProfileBackup();
+    const backupPreview = captureLocalProfileBackup();
     const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
     body.innerHTML = `
@@ -11455,7 +11763,7 @@
             <span id="qrBackupSummaryBadge" class="bf-pts-badge">${formatBackupSummary(backupPreview.summary)}</span>
           </div>
           <p class="army-io-desc">
-            Save <strong>everything</strong> to one portable <code>.json</code> file — all Battle Forge armies (wargear, transports &amp; Hobby Painting progress), Career Match History, Scoreboard, 60"×44" Map, and Custom Painted Mini Photos — to move cleanly between phone and PC!
+            Move your Arena replays, saved builds, armies, match history, scoreboard, map, settings, and mini photos between devices in one <code>.json</code> file.
           </p>
           <div class="army-io-actions">
             <button type="button" id="btnDownloadFullBackup" class="btn btn-primary btn-sm">💾 Download Full Backup (.json)</button>
@@ -11463,8 +11771,9 @@
               📥 Restore Full Backup (.json)
               <input type="file" id="inpRestoreFullBackup" accept=".json,application/json" style="display:none;" />
             </label>
+            <button type="button" id="btnApplyFullBackup" class="btn btn-primary btn-sm" hidden>Apply backup</button>
           </div>
-          <div id="qrBackupStatus" class="army-io-feedback" style="display:none;margin-top:8px;"></div>
+          <div id="qrBackupStatus" class="army-io-feedback" role="status" style="display:none;margin-top:8px;"></div>
         </section>
 
         ${renderOfflineTournamentPackCardHTML('qr')}
@@ -11480,36 +11789,71 @@
       navigator.share({ title: label, text: o.text || desc, url }).catch(() => {});
     });
     const dlBtn = body.querySelector('#btnDownloadFullBackup');
-    if (dlBtn) dlBtn.addEventListener('click', () => {
-      const snap = exportFullProfileBackup();
-      const dt = new Date().toISOString().slice(0, 10);
-      downloadJsonFile(`warhammer-40k-full-profile-backup-${dt}.json`, snap);
-      showToast(`💾 Downloaded Full Profile Backup (${snap.summary.armies} armies, ${snap.summary.matches} matches, ${snap.summary.customPhotos} photos)!`);
-    });
     const restInp = body.querySelector('#inpRestoreFullBackup');
+    const applyBtn = body.querySelector('#btnApplyFullBackup');
     const statusEl = body.querySelector('#qrBackupStatus');
-    if (restInp) restInp.addEventListener('change', () => {
-      const f = restInp.files && restInp.files[0];
-      if (!f) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const res = restoreFullProfileBackup(String(reader.result || ''));
-          if (statusEl) {
-            statusEl.style.display = 'block';
-            statusEl.className = 'army-io-feedback ok';
-            statusEl.textContent = `✓ Restored ${res.restoredKeys} data stores (${res.armies} armies, ${res.matches} matches)!`;
-          }
-          showToast(`📦 Restored Full Profile Backup (${res.armies} armies · ${res.matches} matches)!`);
-        } catch (err) {
-          if (statusEl) {
-            statusEl.style.display = 'block';
-            statusEl.className = 'army-io-feedback err';
-            statusEl.textContent = `⚠️ ${err.message}`;
-          }
-        }
-      };
-      reader.readAsText(f);
+    let prepared = null;
+    let selection = 0;
+    const showStatus = (message, kind = '') => {
+      statusEl.style.display = 'block';
+      statusEl.className = `army-io-feedback ${kind}`;
+      statusEl.textContent = message;
+    };
+    refreshBackupSummary(body.querySelector('#qrBackupSummaryBadge'), backupPreview.summary);
+    dlBtn.addEventListener('click', async () => {
+      dlBtn.disabled = restInp.disabled = applyBtn.disabled = true;
+      showStatus('Preparing the profile backup…');
+      try {
+        const snap = await exportFullProfileBackup();
+        const dt = snap.exportedUtc.slice(0, 10);
+        downloadJsonFile(`warhammer-40k-full-profile-backup-${dt}.json`, snap, 0);
+        let message = `Backup downloaded. ${formatBackupSummary(snap.summary)}.`;
+        if (snap.summary.arenaLibraryUnavailable) message += ' The Arena library could not be read.';
+        else if (snap.summary.incompleteArenaSaves) message += ` Incomplete Arena saves excluded: ${snap.summary.incompleteArenaSaves}.`;
+        showStatus(message, snap.summary.arenaLibraryUnavailable || snap.summary.incompleteArenaSaves ? 'err' : 'ok');
+      } catch (error) {
+        showStatus(error.message || 'Could not download the backup.', 'err');
+      } finally {
+        dlBtn.disabled = restInp.disabled = applyBtn.disabled = false;
+      }
+    });
+    restInp.addEventListener('change', async () => {
+      const file = restInp.files[0];
+      restInp.value = '';
+      if (!file) return;
+      const request = ++selection;
+      prepared = null;
+      applyBtn.hidden = true;
+      showStatus('Checking the backup…');
+      try {
+        const preview = await prepareFullProfileBackup(await file.text());
+        if (request !== selection) return;
+        prepared = preview;
+        const replays = preview.records.filter((item) => item.kind === 'replay').length;
+        const counts = formatArenaBackupCounts(replays, preview.records.length - replays, ' · ');
+        showStatus(`${Object.keys(preview.stores).length} profile stores · ${counts}. Profile stores in the file will be restored. The Arena library will keep existing saves and add new ones.`);
+        applyBtn.hidden = false;
+      } catch (err) {
+        if (request === selection) showStatus(err.message || 'Could not read the backup.', 'err');
+      }
+    });
+    applyBtn.addEventListener('click', async () => {
+      if (!prepared) return;
+      dlBtn.disabled = restInp.disabled = applyBtn.disabled = true;
+      showStatus('Restoring the profile backup…');
+      try {
+        const res = await applyFullProfileBackup(prepared);
+        prepared = null;
+        applyBtn.hidden = true;
+        const library = formatArenaBackupCounts(res.arena.counts.replay, res.arena.counts.build, ' and ') + ' added';
+        const duplicates = res.arena.skipped ? ` · ${res.arena.skipped} existing Arena saves kept` : '';
+        const errors = res.failedKeys ? ` · ${res.failedKeys} profile stores could not be written` : '';
+        showStatus(`Restored ${res.restoredKeys} data stores (${res.armies} armies, ${res.matches} matches). ${library}${duplicates}${errors}.`, res.failedKeys ? 'err' : 'ok');
+      } catch (error) {
+        showStatus(error.message || 'Could not restore the backup.', 'err');
+      } finally {
+        dlBtn.disabled = restInp.disabled = applyBtn.disabled = false;
+      }
     });
 
     openModal('qrShareModal');
@@ -11526,8 +11870,8 @@
     });
   }
 
-  function downloadJsonFile(filename, dataObj) {
-    const blob = new Blob([JSON.stringify(dataObj, null, 2)], { type: 'application/json' });
+  function downloadJsonFile(filename, dataObj, indent = 2) {
+    const blob = new Blob([JSON.stringify(dataObj, null, indent)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -12694,6 +13038,7 @@
       if (window.W40K_SFX) window.W40K_SFX.unlock();
       if (state.arena) state.arena.stepOnce();
     });
+    document.getElementById('btnArenaBackStep').addEventListener('click', () => state.arena.stepBackward());
     document.getElementById('btnArenaReplay').addEventListener('click', () => {
       if (window.W40K_SFX) window.W40K_SFX.unlock();
       if (state.arena) { state.arena.resetToStart(); state.arena.play(); }
@@ -12898,6 +13243,26 @@
     const targetGoal = document.getElementById('targetOddsMetric');
     document.getElementById('quickCompare').addEventListener('toggle', renderQuickComparison);
     document.getElementById('quickCompareRange').addEventListener('change', renderQuickComparison);
+    document.getElementById('btnQuickComparePrecision').addEventListener('click', () => {
+      preciseCompareContext = quickCompareContext;
+      renderQuickComparison();
+      document.getElementById('btnQuickCompareStandard').focus();
+    });
+    document.getElementById('btnQuickCompareStandard').addEventListener('click', () => {
+      preciseCompareContext = '';
+      renderQuickComparison();
+      document.getElementById('btnQuickComparePrecision').focus();
+    });
+    document.getElementById('quickCompareSweep').addEventListener('toggle', renderQuickComparison);
+    document.getElementById('quickCompareSweepResult').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-sweep-range]');
+      if (!button) return;
+      const range = document.getElementById('quickCompareRange');
+      range.value = button.dataset.sweepRange;
+      range.focus({ preventScroll: true });
+      document.getElementById('quickCompareRangeField').scrollIntoView({ block: 'center' });
+      renderQuickComparison();
+    });
     document.getElementById('btnQuickCompareRangeReset').addEventListener('click', () => {
       const range = document.getElementById('quickCompareRange');
       range.value = '';
@@ -13210,6 +13575,9 @@
       if (e.code === 'Space') {
         e.preventDefault();
         toggleArenaPlayPause();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        if (state.arena) state.arena.stepBackward();
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         if (window.W40K_SFX) window.W40K_SFX.unlock();

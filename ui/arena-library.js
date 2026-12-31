@@ -75,5 +75,48 @@
     });
   }
 
-  window.W40K_ARENA_LIBRARY = { list, read, save, remove };
+  function snapshot() {
+    return transact(['entries', 'contents'], 'readonly', (tx) => {
+      const metadata = tx.objectStore('entries').getAll();
+      const contents = tx.objectStore('contents');
+      const keys = contents.getAllKeys();
+      const values = contents.getAll();
+      return {
+        get result() {
+          const byKey = new Map(keys.result.map((key, index) => [JSON.stringify(key), values.result[index]]));
+          const records = metadata.result.flatMap((entry) => {
+            const value = byKey.get(JSON.stringify([entry.kind, entry.id]));
+            return value === undefined ? [] : [{ ...entry, value }];
+          });
+          return { records, missing: metadata.result.length - records.length };
+        }
+      };
+    });
+  }
+
+  async function merge(records) {
+    let added = 0;
+    const counts = { replay: 0, build: 0 };
+    await transact(['entries', 'contents'], 'readwrite', (tx) => {
+      const entries = tx.objectStore('entries');
+      const contents = tx.objectStore('contents');
+      const keys = entries.getAllKeys();
+      keys.onsuccess = () => {
+        const present = new Set(keys.result.map((key) => JSON.stringify(key)));
+        for (const { value, ...entry } of records) {
+          const key = [entry.kind, entry.id];
+          const encoded = JSON.stringify(key);
+          if (present.has(encoded)) continue;
+          present.add(encoded);
+          entries.add(entry);
+          contents.put(value, key);
+          added++;
+          counts[entry.kind]++;
+        }
+      };
+    });
+    return { added, skipped: records.length - added, counts };
+  }
+
+  window.W40K_ARENA_LIBRARY = { list, read, save, remove, snapshot, merge };
 }());

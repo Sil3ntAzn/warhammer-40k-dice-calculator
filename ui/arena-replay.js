@@ -191,6 +191,14 @@
   function open(value) {
     const r = object(value);
     if (r.format !== FORMAT || r.schema !== SCHEMA) invalid();
+    const timeline = readTimeline(r.timeline);
+    let startAt;
+    if (r.startAt != null) {
+      const { eventIndex, stepIndex } = object(r.startAt);
+      if (!Number.isInteger(eventIndex) || !Number.isInteger(stepIndex) ||
+          !timeline.events[eventIndex] || stepIndex < 0 || stepIndex > timeline.events[eventIndex].steps.length) invalid();
+      startAt = { eventIndex, stepIndex };
+    }
     return {
       format: FORMAT, schema: SCHEMA,
       ...fields(r, 'recordedAt', text),
@@ -202,7 +210,8 @@
       unitA: readUnit(r.unitA),
       unitB: readUnit(r.unitB),
       options: readOptions(r.options),
-      timeline: readTimeline(r.timeline)
+      timeline,
+      ...(startAt ? { startAt } : {})
     };
   }
 
@@ -273,11 +282,36 @@
     return parse(await file.text());
   }
 
-  function eventCasualties(timeline, index) {
+  function casualtiesBySide(timeline, index) {
     const previous = timeline.events[index - 1];
     const event = timeline.events[index];
-    return Math.max(0, (previous?.snapshotA.models ?? timeline.startModelsA) - event.snapshotA.models)
-      + Math.max(0, (previous?.snapshotB.models ?? timeline.startModelsB) - event.snapshotB.models);
+    return [
+      Math.max(0, (previous?.snapshotA.models ?? timeline.startModelsA) - event.snapshotA.models),
+      Math.max(0, (previous?.snapshotB.models ?? timeline.startModelsB) - event.snapshotB.models)
+    ];
+  }
+
+  function eventCasualties(timeline, index) {
+    const [a, b] = casualtiesBySide(timeline, index);
+    return a + b;
+  }
+
+  function battleRecap(timeline) {
+    const rounds = new Map();
+    let firstCasualty = -1;
+    let biggestHit = -1;
+    let firstCharge = -1;
+    timeline.events.forEach((event, index) => {
+      const [slainA, slainB] = casualtiesBySide(timeline, index);
+      if (!rounds.has(event.round)) rounds.set(event.round, { round: event.round, first: index, slainA: 0, slainB: 0 });
+      const round = rounds.get(event.round);
+      round.slainA += slainA;
+      round.slainB += slainB;
+      if (firstCasualty < 0 && slainA + slainB > 0) firstCasualty = index;
+      if (event.damageDealt > 0 && (biggestHit < 0 || event.damageDealt > timeline.events[biggestHit].damageDealt)) biggestHit = index;
+      if (firstCharge < 0 && event.phase === 'charge' && event.chargeSucceeded) firstCharge = index;
+    });
+    return { rounds: [...rounds.values()], firstCasualty, biggestHit, firstCharge };
   }
 
   function matchesHighlight(timeline, index, filter) {
@@ -291,5 +325,5 @@
     return true;
   }
 
-  return { capture, serialize, encode, decode, readFile, eventCasualties, matchesHighlight };
+  return { capture, serialize, encode, decode, readFile, eventCasualties, matchesHighlight, battleRecap };
 }));
