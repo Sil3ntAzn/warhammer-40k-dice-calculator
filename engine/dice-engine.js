@@ -4592,6 +4592,7 @@
       defenderName: defenderUnit.name,
       weaponName: `${eff.weaponCount > 1 ? eff.weaponCount + '× ' : ''}${eff.weapon.name}`,
       rawWeaponName: eff.weapon.name,
+      weaponId: eff.weapon.id,
       weaponCount: eff.weaponCount,
       isTorrent: eff.isTorrent,
       isLeaderWeapon: Boolean(eff.weapon.isLeaderWeapon),
@@ -6550,7 +6551,7 @@
 
     // Apply computed legal itemCounts onto unit.weapons (leaving attached Leader & Firing Deck weapons untouched!)
     const bodyWeapons = (unit.weapons || []).filter((w) => !w.isLeaderWeapon && !w.isFiringDeckWeapon);
-    const seenGroups = new Set();
+    const weaponGroups = new Map();
     const matchedItemKeys = new Set();
 
     for (const w of bodyWeapons) {
@@ -6563,34 +6564,21 @@
       }
       const ph = w.phase === 'fighting' ? 'fighting' : 'shooting';
       const gKey = w.profileGroup ? `${ph}|pg:${w.profileGroup}` : `${ph}|nm:${normWargearName(w.name)}`;
+      if (!weaponGroups.has(gKey)) weaponGroups.set(gKey, []);
+      weaponGroups.get(gKey).push({ weapon: w, count: Math.min(30, qty) });
+    }
 
-      if (qty > 0) {
-        w.count = Math.min(30, qty);
-        w._baseCount = w.count;
-        if (!seenGroups.has(gKey)) {
-          // Keep currently active sibling if one was already active, else activate first!
-          const siblings = bodyWeapons.filter((x) => {
-            const xph = x.phase === 'fighting' ? 'fighting' : 'shooting';
-            const xgk = x.profileGroup ? `${xph}|pg:${x.profileGroup}` : `${xph}|nm:${normWargearName(x.name)}`;
-            return xgk === gKey;
-          });
-          const alreadyActive = siblings.find((x) => x.active);
-          if (alreadyActive) {
-            siblings.forEach((x) => { x.active = (x === alreadyActive); x.count = Math.min(30, qty); x._baseCount = x.count; });
-          } else {
-            w.active = true;
-            siblings.forEach((x) => { if (x !== w) { x.active = false; x.count = Math.min(30, qty); x._baseCount = x.count; } });
-          }
-          seenGroups.add(gKey);
-        }
-      } else {
-        w.active = false;
-        w.count = 0;
-        w._baseCount = 0;
+    for (const profiles of weaponGroups.values()) {
+      // Alternate profiles share a slot, but an unequipped profile can't keep it.
+      const equipped = profiles.filter((profile) => profile.count > 0);
+      const selected = equipped.find((profile) => profile.weapon.active) || equipped[0];
+      for (const profile of profiles) {
+        profile.weapon.count = profile.count;
+        profile.weapon._baseCount = profile.count;
+        profile.weapon.active = profile === selected;
       }
     }
 
-    // Guarantee at least 1 active weapon per phase if unit had weapons that didn't map cleanly by name (defensive fallback)
     const nonWeaponWargear = [];
     let wargearPts = 0;
     const summaryItems = [];
@@ -6604,6 +6592,8 @@
         nonWeaponWargear.push({ name: ik, count: cnt, ptsEach: costEach });
       }
     }
+    // A legal item can have art even if its datasheet has no attack profile in the catalog.
+    unit.unprofiledWargear = nonWeaponWargear;
 
     return { weaponsUpdated: true, nonWeaponWargear, wargearPts, summaryItems };
   }

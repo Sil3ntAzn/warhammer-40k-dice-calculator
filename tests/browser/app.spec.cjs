@@ -103,6 +103,11 @@ test.describe('phone', () => {
     await expect(page.getByText(/1 Unsaved → 2 Damage/)).toBeVisible();
     await page.goto('/?v=arena&m=shooting', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
+    await page.locator('#arenaPresets summary').click();
+    await page.locator('#selArenaBiome').selectOption('ice');
+    await page.waitForFunction(() => performance.getEntriesByType('resource').some((entry) =>
+      entry.name.endsWith('/assets/battlefields/ice.webp') && entry.decodedBodySize > 0
+    ));
   });
 });
 
@@ -142,6 +147,48 @@ test('shows and fires the Hellblaster plasma profile, with misses passing above 
   await expect(page.locator('[data-field-phase]')).toHaveText('Result');
   await expect(page.locator('[data-field-weapon]')).toHaveText('0 damage dealt');
   await expect(targetWounds).toHaveAttribute('aria-valuenow', maxTargetWounds);
+});
+
+test('redraws Wraithguard weapons on a wargear swap and fires from the fitted muzzles', async ({ page }) => {
+  await page.goto('/?a=ael-wraithguard&b=ork-boyz&m=shooting', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
+  await page.evaluate(() => {
+    const sprites = window.W40K_WEAPON_SPRITES;
+    const draw = sprites.getArmedSprite;
+    sprites.getArmedSprite = (base, kit) => {
+      const rendered = draw(base, kit);
+      if (base.src.includes('ael-wraithguard.png')) {
+        window.weaponArt = { style: kit[0]?.style, replaced: rendered instanceof HTMLCanvasElement };
+      }
+      return rendered;
+    };
+    const arena = window.W40K_ARENA.BattlefieldArena.prototype;
+    const trigger = arena.triggerAttackVFX;
+    arena.triggerAttackVFX = function (event) {
+      trigger.call(this, event);
+      if (event.weaponId === 'ael-d-scythe') {
+        const muzzles = this.lastSlotsA.flatMap((slot) => slot.muzzles || [])
+          .filter((muzzle) => muzzle.weaponId === event.weaponId);
+        window.swappedVolley = this.projectiles.map(({ startX, startY }) =>
+          muzzles.some(({ x, y }) => startX === x && startY === y));
+      }
+    };
+  });
+  await expect.poll(() => page.evaluate(() => window.weaponArt)).toEqual({ style: 'lance', replaced: false });
+  await page.locator('[data-arena-wg-toggle="attacker"]').click();
+  const gear = page.locator('[data-arena-wg-select][data-arena-wg-side="attacker"]');
+  await expect(gear.locator('option[value="0"]')).toContainText(/D-scythe/i);
+  await gear.selectOption('0');
+  await expect.poll(() => page.evaluate(() => window.weaponArt)).toEqual({ style: 'warp', replaced: true });
+  await page.locator('#btnRollDice').click();
+  await expect(page.locator('[data-field-weapon]')).toContainText('D-Scythe');
+  await expect(page.locator('[data-field-effect]')).toHaveText('Warp-energy torrent');
+  const shots = await page.evaluate(() => window.swappedVolley);
+  expect(shots.length).toBeGreaterThan(0);
+  expect(shots.every(Boolean)).toBe(true);
+
+  await gear.selectOption('default');
+  await expect.poll(() => page.evaluate(() => window.weaponArt)).toEqual({ style: 'lance', replaced: false });
 });
 
 test('uses the Arena volley for roll history and keeps goal amounts when switching metrics', async ({ page }) => {

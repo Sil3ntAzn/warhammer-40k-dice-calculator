@@ -97,7 +97,7 @@
     if (n.includes('plague spewer') || n.includes('acid spray') || n.includes('plaguespurt') ||
         n.includes('plaguesprayer') || n.includes('liquefier') || n.includes('chem cannon') ||
         n.includes('plague belcher') || n.includes('foul blight') || n.includes('bile')) return 'acidflamer';
-    if (n.includes('d-scythe')) return 'brightlance';
+    if (/\bd[ -]scythe/.test(n)) return 'warpjet';
     if (n.includes('flamer') || n.includes('skorcha') || (n.includes('incinerator') && !n.includes('plasma')) ||
         n.includes('pyreblaster') || n.includes('pyrecannon') || n.includes('pyre pistol') ||
         n.includes('inferno cannon') || n.includes('immolation') || n.includes('flame')) return 'flamer';
@@ -339,6 +339,7 @@
     shell:        { core: '#ffefcf', glow: '#d18b43' },
     artillery:    { core: '#fef08a', glow: '#ef4444' },
     spray:        { core: '#f5f4ed', glow: '#9ebdbf' },
+    warpjet:      { core: '#e1fff9', glow: '#77e2d8' },
     sonic:        { core: '#fdf4ff', glow: '#ec4899' },
     sniper:       { core: '#fff1f2', glow: '#f43f5e' },
     shuriken:     { core: '#f8fafc', glow: '#38bdf8' },
@@ -350,95 +351,48 @@
     brightlance: 'Lance beam', plasma: 'Plasma bolts', pulse: 'Pulse fire', violetplasma: 'Energy bolts',
     acidplasma: 'Corrosive projectiles', melta: 'Melta beam', arc: 'Electrical arc', gauss: 'Gauss beam',
     flamer: 'Flame jet', warpflamer: 'Warpshaped flame', acidflamer: 'Corrosive spray', spray: 'Continuous spray',
+    warpjet: 'Warp-energy torrent',
     psychic: 'Warp energy', acidpsychic: 'Corrosive warp energy', missile: 'Rockets / ordnance',
     shell: 'Cannon shells', artillery: 'Artillery shells', sonic: 'Sonic shockwave',
     sniper: 'Precision fire', shuriken: 'Shuriken discs', bio: 'Bio-projectiles'
   };
 
-  const BIOME_SKYLINES = {
-    hive: [
-      [0, 0.43], [0.041, 0.43], [0.041, 0.30], [0.058, 0.31], [0.072, 0.28], [0.086, 0.31], [0.086, 0.44],
-      [0.15, 0.44], [0.15, 0.34], [0.177, 0.34], [0.177, 0.22], [0.196, 0.13], [0.215, 0.22],
-      [0.215, 0.35], [0.237, 0.35], [0.237, 0.45], [0.26, 0.45], [0.26, 0.39], [0.30, 0.42],
-      [0.31, 0.47], [0.40, 0.47], [0.40, 0.41], [0.45, 0.36], [0.49, 0.40],
-      [0.49, 0.47], [0.56, 0.47], [0.56, 0.39], [0.59, 0.37], [0.59, 0.43],
-      [0.65, 0.43], [0.65, 0.33], [0.69, 0.33], [0.69, 0.29], [0.73, 0.21],
-      [0.75, 0.28], [0.76, 0.28], [0.76, 0.17], [0.78, 0.08], [0.80, 0.17], [0.80, 0.34],
-      [0.83, 0.34], [0.83, 0.45], [0.91, 0.45], [0.91, 0.30], [0.93, 0.31], [0.95, 0.27],
-      [0.95, 0.40], [1, 0.42]
-    ],
-    ice: [[0.06, 0.34], [0.14, 0.16], [0.24, 0.40], [0.34, 0.24], [0.46, 0.44], [0.58, 0.28], [0.68, 0.42], [0.80, 0.14], [0.92, 0.36], [1, 0.42]],
-    tomb: [[0.05, 0.44], [0.12, 0.15], [0.18, 0.15], [0.24, 0.44], [0.40, 0.46], [0.46, 0.20], [0.54, 0.20], [0.60, 0.46], [0.76, 0.44], [0.82, 0.14], [0.88, 0.14], [0.94, 0.44], [1, 0.44]],
-    mars: [
-      [0.04, 0.24], [0.09, 0.24], [0.11, 0.36], [0.16, 0.36], [0.18, 0.16], [0.22, 0.26],
-      [0.27, 0.42], [0.38, 0.46], [0.45, 0.33], [0.48, 0.44], [0.56, 0.46], [0.64, 0.38],
-      [0.72, 0.22], [0.76, 0.14], [0.80, 0.28], [0.87, 0.36], [0.92, 0.25], [0.97, 0.34], [1, 0.42]
-    ]
-  };
-
   const BIOME_STORAGE_KEY = 'w40k_11th_arena_biome_v1';
   const BIOMES = {
-    hive: {
-      id: 'hive',
-      name: 'Hive City Ruins',
-      icon: '🌆',
-      skyBg: '#131412',
-      skyMid: '#28241e',
-      glowA: 'rgba(224, 150, 65, 0.32)',
-      glowB: 'rgba(104, 71, 46, 0.20)',
-      beamCol: 'rgba(236, 189, 115, 0.12)',
-      skylineCol: '#161716',
-      winCol: 'rgba(217, 165, 93, 0.33)',
-      ground: ['#32312b', '#252723', '#151715'],
-      gridCol: 'rgba(218, 195, 155, 0.10)',
-      ringCol: 'rgba(222, 179, 104, 0.22)'
-    },
-    mars: {
-      id: 'mars',
-      name: 'Mars Forge World',
-      icon: '🔴',
-      skyBg: '#160908',
-      skyMid: '#240f0c',
-      glowA: 'rgba(234, 88, 12, 0.26)',
-      glowB: 'rgba(153, 27, 27, 0.12)',
-      beamCol: 'rgba(249, 115, 22, 0.12)',
-      skylineCol: '#1f100e',
-      winCol: 'rgba(251, 146, 60, 0.34)',
-      ground: ['#2b140e', '#3a1a12', '#170a07'],
-      gridCol: 'rgba(251, 146, 60, 0.10)',
-      ringCol: 'rgba(251, 146, 60, 0.28)'
-    },
-    ice: {
-      id: 'ice',
-      name: 'Fenris Ice World',
-      icon: '❄️',
-      skyBg: '#06121e',
-      skyMid: '#0c2236',
-      glowA: 'rgba(56, 189, 248, 0.18)',
-      glowB: 'rgba(14, 116, 144, 0.10)',
-      beamCol: 'rgba(186, 230, 253, 0.11)',
-      skylineCol: '#0e2940',
-      winCol: 'rgba(125, 211, 252, 0.28)',
-      ground: ['#16324a', '#1e4260', '#0b1b2b'],
-      gridCol: 'rgba(186, 230, 253, 0.11)',
-      ringCol: 'rgba(125, 211, 252, 0.28)'
-    },
-    tomb: {
-      id: 'tomb',
-      name: 'Necron Tomb World',
-      icon: '💚',
-      skyBg: '#040d0a',
-      skyMid: '#071a14',
-      glowA: 'rgba(16, 185, 129, 0.20)',
-      glowB: 'rgba(5, 150, 105, 0.08)',
-      beamCol: 'rgba(52, 211, 153, 0.11)',
-      skylineCol: '#081f17',
-      winCol: 'rgba(52, 211, 153, 0.38)',
-      ground: ['#0a1f18', '#0f2b22', '#05100d'],
-      gridCol: 'rgba(52, 211, 153, 0.10)',
-      ringCol: 'rgba(52, 211, 153, 0.28)'
-    }
+    hive: { id: 'hive', name: 'Hive City Ruins', icon: '🌆', ambient: '#e2b471', fallback: '#211e1a' },
+    mars: { id: 'mars', name: 'Mars Forge World', icon: '🔴', ambient: '#ff9f69', fallback: '#291712' },
+    ice: { id: 'ice', name: 'Fenris Ice World', icon: '❄️', ambient: '#eef7ff', fallback: '#1d262f' },
+    tomb: { id: 'tomb', name: 'Necron Tomb World', icon: '💚', ambient: '#a5dbae', fallback: '#19251d' }
   };
+  const battlefieldImages = new Map();
+
+  function drawBattlefield(ctx, biome, W, H) {
+    if (typeof Image === 'undefined') return;
+    if (!battlefieldImages.has(biome.id)) {
+      const image = new Image();
+      image.src = `assets/battlefields/${biome.id}.webp`;
+      battlefieldImages.set(biome.id, image);
+    }
+    const image = battlefieldImages.get(biome.id);
+    if (!image.naturalWidth) {
+      ctx.fillStyle = biome.fallback;
+      ctx.fillRect(0, 0, W, H);
+      return;
+    }
+
+    // Crop around the horizon so the painted floor stays under both formations.
+    const scale = Math.max((W + 24) / image.naturalWidth, (H + 24) / image.naturalHeight);
+    const width = image.naturalWidth * scale;
+    const height = image.naturalHeight * scale;
+    ctx.drawImage(image, (W - width) / 2, (H - height) / 2, width, height);
+
+    const shade = ctx.createLinearGradient(0, 0, 0, H);
+    shade.addColorStop(0, 'rgba(10, 10, 9, 0)');
+    shade.addColorStop(0.56, 'rgba(10, 10, 9, 0.12)');
+    shade.addColorStop(1, 'rgba(8, 8, 7, 0.38)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, W, H);
+  }
 
   class BattlefieldArena {
     constructor(opts) {
@@ -449,6 +403,7 @@
       this.motionPreference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
       this.ctx = this.canvas.getContext('2d');
       this.MODELS = window.W40K_MODELS;
+      this.WEAPON_SPRITES = window.W40K_WEAPON_SPRITES;
       this.DATA = window.W40K_DATASHEETS;
       this.SFX = window.W40K_SFX || null;
       this.biome = (() => {
@@ -677,6 +632,9 @@
       this.mode = mode || 'duel';
       this.timeline = timeline;
       this.duelSim = duelSim || null;
+      this.weaponPlans = { A: new Map(), B: new Map() };
+      this.lastSlotsA = [];
+      this.lastSlotsB = [];
 
       if (recordHistory) {
         this._recordHistoryEntry();
@@ -688,6 +646,7 @@
 
       this.resetToStart();
       if (autoPlay && timeline && timeline.events.length > 0) {
+        if (this.WEAPON_SPRITES) this.drawArena(performance.now() / 1000);
         this.play();
       }
     }
@@ -1223,7 +1182,7 @@
 
       const style = this.getRangedStyle(ev);
       const colors = PROJ_COLORS[style] || PROJ_COLORS.bolter;
-      const isCone = ['flamer', 'warpflamer', 'acidflamer', 'spray'].includes(style);
+      const isCone = ['flamer', 'warpflamer', 'acidflamer', 'spray', 'warpjet'].includes(style);
       const isBeam = ['lascannon', 'titanicbeam', 'brightlance', 'melta', 'gauss', 'arc'].includes(style);
       const isOrdnance = ['missile', 'shell', 'artillery'].includes(style);
       const isArcing = style === 'artillery' || isIndirect;
@@ -1239,7 +1198,11 @@
       const matchedShooters = allShooters.filter((slot) => ev.isLeaderWeapon
         ? slot.isLeaderSlot && (ev.leaderIndex == null || slot.leaderIndex === ev.leaderIndex)
         : !slot.isLeaderSlot);
-      const shooters = matchedShooters.length ? matchedShooters : allShooters;
+      const getMuzzle = (slot) => slot.muzzles?.find((muzzle) => ev.weaponId
+        ? muzzle.weaponId === ev.weaponId
+        : muzzle.name === ev.rawWeaponName);
+      const equippedShooters = matchedShooters.filter(getMuzzle);
+      const shooters = equippedShooters.length ? equippedShooters : (matchedShooters.length ? matchedShooters : allShooters);
       const allTargets = this.getAliveSlots(fromA ? 'B' : 'A');
       const leaderTargets = isPrecision ? allTargets.filter((s) => s.isLeaderSlot) : [];
       const targets = leaderTargets.length ? leaderTargets : allTargets;
@@ -1263,8 +1226,9 @@
         const sh = shooters[i % activeGuns];
         const tg = targets[i % targets.length];
         const hit = shotPlan[i];
-        const muzzleX = sh.nx + direction * sh.nW * (shoulderMounted ? 0.23 : (caster ? 0.16 : 0.38));
-        const muzzleY = sh.ny - sh.nH * (shoulderMounted ? 0.29 : (caster ? 0.23 : 0.05));
+        const muzzle = getMuzzle(sh);
+        const muzzleX = muzzle?.x ?? sh.nx + direction * sh.nW * (shoulderMounted ? 0.23 : (caster ? 0.16 : 0.38));
+        const muzzleY = muzzle?.y ?? sh.ny - sh.nH * (shoulderMounted ? 0.29 : (caster ? 0.23 : 0.05));
         const aimX = hit ? tg.nx + (Math.random() - 0.5) * tg.nW * 0.36
           : clamp01(tg.nx + direction * (isOrdnance ? 0.08 : 0.10 + tg.nW * 0.45));
         const aimY = hit ? tg.ny + (Math.random() - 0.5) * tg.nH * 0.36
@@ -1628,171 +1592,9 @@
 
       const bm = BIOMES[this.biome] || BIOMES.hive;
 
-      // 1. HD-2D Split-Faction Grimdark Battlefield Sky (Biome-Reactive!)
-      const sky = ctx.createLinearGradient(0, 0, W, 0);
-      const factionTint = bm.id === 'hive' ? '21' : '36';
-      sky.addColorStop(0, fColA + factionTint);
-      sky.addColorStop(0.42, bm.skyMid);
-      sky.addColorStop(0.58, bm.skyMid);
-      sky.addColorStop(1, fColB + factionTint);
-      ctx.fillStyle = bm.skyBg;
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, W, H);
+      drawBattlefield(ctx, bm, W, H);
 
-      // Distant Horizon Biome Glow (Battle Fires / Mars Forge / Frost Aurora / Tomb Glow)
-      const glow = ctx.createRadialGradient(W * 0.5, H * 0.58, 10, W * 0.5, H * 0.58, W * 0.52);
-      glow.addColorStop(0, bm.glowA);
-      glow.addColorStop(0.55, bm.glowB);
-      glow.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, W, H);
-
-      // Sweeping Grimdark Searchlight Beams across the sky
-      ctx.save();
-      const beam1Angle = -0.35 + Math.sin(time * 0.42) * 0.24;
-      const beam2Angle = 0.32 + Math.cos(time * 0.35 + 1.1) * 0.22;
-      const drawSearchlight = (ox, ang) => {
-        ctx.save();
-        ctx.translate(ox, H * 0.54);
-        ctx.rotate(ang);
-        const bg = ctx.createLinearGradient(0, 0, 0, -H * 0.68);
-        bg.addColorStop(0, bm.beamCol);
-        bg.addColorStop(1, 'rgba(251, 191, 36, 0)');
-        ctx.fillStyle = bg;
-        ctx.beginPath();
-        ctx.moveTo(-4, 0);
-        ctx.lineTo(-42, -H * 0.68);
-        ctx.lineTo(42, -H * 0.68);
-        ctx.lineTo(4, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      };
-      drawSearchlight(W * 0.19, beam1Angle);
-      drawSearchlight(W * 0.81, beam2Angle);
-      ctx.restore();
-
-      // 2. Parallax Biome Skyline Silhouette (Hive Basilica / Mars Forge Stacks / Fenris Peaks / Necron Obelisks)
-      const horizonY = H * 0.54;
-      if (bm.id === 'hive') {
-        // Layer a ruined hive skyline behind the near silhouette.
-        const spires = [[0.07, 0.06, 0.24], [0.20, 0.075, 0.11], [0.32, 0.05, 0.28],
-          [0.51, 0.09, 0.13], [0.67, 0.045, 0.31], [0.78, 0.075, 0.14], [0.91, 0.055, 0.23]];
-        ctx.fillStyle = '#303028';
-        for (const [at, width, peak] of spires) {
-          const x = W * at;
-          const w = W * width / 2;
-          const y = H * peak;
-          ctx.beginPath();
-          ctx.moveTo(x - w, horizonY);
-          ctx.lineTo(x - w, y + H * 0.12);
-          ctx.lineTo(x - w * 0.63, y + H * 0.12);
-          ctx.lineTo(x - w * 0.63, y + H * 0.06);
-          ctx.lineTo(x, y);
-          ctx.lineTo(x + w * 0.63, y + H * 0.06);
-          ctx.lineTo(x + w * 0.63, y + H * 0.12);
-          ctx.lineTo(x + w, y + H * 0.12);
-          ctx.lineTo(x + w, horizonY);
-          ctx.fill();
-        }
-      }
-      ctx.fillStyle = bm.skylineCol;
-      ctx.beginPath();
-      ctx.moveTo(0, horizonY);
-      const skyline = BIOME_SKYLINES[bm.id];
-      for (const [sx, sy] of skyline) ctx.lineTo(W * sx, H * sy);
-      ctx.lineTo(W, horizonY);
-      ctx.closePath();
-      ctx.fill();
-
-      // Biome Accent Windows / Glowing Tomb Glyphs / Snowflakes / Forge Embers
-      ctx.fillStyle = bm.winCol;
-      if (bm.id === 'tomb') {
-        [0.15, 0.50, 0.85].forEach((rx) => {
-          ctx.fillRect(W * rx - 2, H * 0.22, 4, H * 0.22);
-        });
-      } else if (bm.id === 'ice') {
-        for (let i = 0; i < 24; i++) {
-          const sx = ((i * 73.7 + time * 18) % W);
-          const sy = ((i * 41.3 + time * 26) % H);
-          ctx.beginPath(); ctx.arc(sx, sy, 1.4, 0, Math.PI * 2); ctx.fill();
-        }
-      } else if (bm.id === 'mars') {
-        for (let i = 0; i < 18; i++) {
-          const sx = ((i * 61.3 + time * 22) % W);
-          const sy = H - ((i * 37.9 + time * 24) % H);
-          ctx.beginPath(); ctx.arc(sx, sy, 1.6, 0, Math.PI * 2); ctx.fill();
-        }
-      } else {
-        const windows = [[0.064, 0.36], [0.196, 0.27], [0.196, 0.36], [0.45, 0.44],
-          [0.718, 0.31], [0.743, 0.31], [0.781, 0.215], [0.781, 0.29], [0.928, 0.38]];
-        for (const [rx, ry] of windows) {
-          const x = W * rx;
-          const y = H * ry;
-          const half = clamp01(W / 1080) * 2.6 + 0.8;
-          const h = H * 0.032;
-          ctx.beginPath();
-          ctx.moveTo(x - half, y + h);
-          ctx.lineTo(x - half, y - h * 0.3);
-          ctx.lineTo(x, y - h);
-          ctx.lineTo(x + half, y - h * 0.3);
-          ctx.lineTo(x + half, y + h);
-          ctx.fill();
-        }
-      }
-
-      // 3. 2.5D Perspective Biome Battlefield Ground Plane
-      const groundGrad = ctx.createLinearGradient(0, horizonY, 0, H);
-      groundGrad.addColorStop(0, bm.ground[0]);
-      groundGrad.addColorStop(0.35, bm.ground[1]);
-      groundGrad.addColorStop(1, bm.ground[2]);
-      ctx.fillStyle = groundGrad;
-      ctx.fillRect(0, horizonY, W, H - horizonY);
-
-      // Subtle tactical perspective grid lines
-      ctx.strokeStyle = bm.gridCol;
-      ctx.lineWidth = 1;
-      for (let i = 1; i <= 4; i++) {
-        const gy = horizonY + ((H - horizonY) * (i * i)) / 18;
-        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
-      }
-      for (let i = -4; i <= 4; i++) {
-        ctx.beginPath();
-        ctx.moveTo(W * 0.5 + i * W * 0.09, horizonY);
-        ctx.lineTo(W * 0.5 + i * W * 0.22, H);
-        ctx.stroke();
-      }
-
-      // Center Battlefield Objective Ring
-      ctx.save();
-      ctx.strokeStyle = bm.ringCol;
-      ctx.setLineDash([6, 5]);
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.ellipse(W * 0.5, H * 0.74, W * 0.09, H * 0.065, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-
-      // Ruined Gothic Cover Walls + Drifting Stealth Shrouding Mist on EITHER or BOTH sides!
-      const drawCoverWall = (isLeft, isStealth) => {
-        ctx.save();
-        ctx.globalAlpha = 1 - this.engageLerp * 0.55;
-        ctx.fillStyle = 'rgba(30, 41, 59, 0.88)';
-        ctx.strokeStyle = isStealth ? '#a78bfa' : '#38bdf8';
-        ctx.lineWidth = 1.6;
-        const xBase = isLeft ? W * 0.33 : W * 0.604;
-        ctx.beginPath();
-        ctx.moveTo(xBase, H * 0.78);
-        ctx.lineTo(xBase + W * 0.014, H * 0.61);
-        ctx.lineTo(xBase + W * 0.036, H * 0.65);
-        ctx.lineTo(xBase + W * 0.052, H * 0.59);
-        ctx.lineTo(xBase + W * 0.066, H * 0.78);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      };
+      // Stealth haze and cover labels mark the units receiving those effects.
       const drawStealthMist = (isLeft) => {
         ctx.save();
         const cx = isLeft ? W * 0.23 : W * 0.77;
@@ -1811,8 +1613,6 @@
       };
       const atkHasCover = this.options && this.options.attacker && (this.options.attacker.inCover || this.options.attacker.stealth);
       const defHasCover = this.options && this.options.defender && (this.options.defender.inCover || this.options.defender.stealth);
-      if (atkHasCover) drawCoverWall(true, Boolean(this.options.attacker.stealth));
-      if (defHasCover) drawCoverWall(false, Boolean(this.options.defender.stealth));
       if (this.options && this.options.attacker && this.options.attacker.stealth) drawStealthMist(true);
       if (this.options && this.options.defender && this.options.defender.stealth) drawStealthMist(false);
 
@@ -1875,13 +1675,16 @@
         ctx.restore();
       }
       ctx.globalAlpha = 1;
+      ctx.save();
       for (const e of this.embers) {
         const flicker = 0.6 + 0.4 * Math.sin(time * 3.5 + e.phase);
-        ctx.fillStyle = `rgba(251, 191, 36, ${(e.alpha * flicker).toFixed(2)})`;
+        ctx.globalAlpha = e.alpha * flicker * 0.67;
+        ctx.fillStyle = bm.ambient;
         ctx.beginPath();
         ctx.arc(e.x * W, e.y * H, e.r, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.restore();
 
       // 9. Floating Combat Damage & Charge Popups
       for (const f of this.floatTexts) {
@@ -2021,7 +1824,31 @@
         const cy = sy + (ey - sy) * easedT;
 
         ctx.save();
-        if (['flamer', 'warpflamer', 'acidflamer', 'spray'].includes(p.style)) {
+        if (p.style === 'warpjet') {
+          const angle = Math.atan2(ey - sy, ex - sx);
+          const spread = (17 + cal * 8) * Math.min(1, p.t * 1.48);
+          const nx = -Math.sin(angle) * spread;
+          const ny = Math.cos(angle) * spread;
+          const light = ctx.createLinearGradient(sx, sy, cx, cy);
+          light.addColorStop(0, p.core);
+          light.addColorStop(0.56, p.glow + 'bc');
+          light.addColorStop(1, p.glow + '27');
+          ctx.strokeStyle = light;
+          ctx.lineCap = 'round';
+          ctx.globalAlpha = Math.min(1, (1 - p.t) * 2.7);
+          for (let ray = -2; ray <= 2; ray++) {
+            const fork = ray / 2;
+            const bend = Math.sin(time * 18 + p.seed + ray) * 0.22;
+            ctx.lineWidth = ray === 0 ? 3 : 1.5;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.quadraticCurveTo(
+              (sx + cx) * 0.5 + nx * bend, (sy + cy) * 0.5 + ny * bend,
+              cx + nx * fork, cy + ny * fork
+            );
+            ctx.stroke();
+          }
+        } else if (['flamer', 'warpflamer', 'acidflamer', 'spray'].includes(p.style)) {
           // Hand-inked billowing HD-2D flame / warpfire / acid spray stream!
           const grad = ctx.createLinearGradient(sx, sy, cx, cy);
           if (p.style === 'warpflamer') {
@@ -2584,6 +2411,18 @@
       }
     }
 
+    getWeaponPlan(side, unit, startModels, aliveModels) {
+      if (!this.WEAPON_SPRITES) return null;
+      const plans = this.weaponPlans[side];
+      const key = startModels + '/' + aliveModels;
+      if (!plans.has(key)) {
+        plans.set(key, this.WEAPON_SPRITES.planWeaponMounts(
+          unit, startModels, aliveModels, window.W40K_ENGINE.allocateWeaponsForSurvivors
+        ));
+      }
+      return plans.get(key);
+    }
+
     drawSquadSide(ctx, W, H, time, side, unit, disp, factionColor) {
       const isA = side === 'A';
       const sprite = this.MODELS.getModelSprite(unit.modelKey, unit.customPhotoUrl, null, unit.id);
@@ -2605,6 +2444,8 @@
       const bodyAlive = disp.bodyguardModels !== undefined
         ? Math.max(0, Math.min(bodyTotal, Math.round(disp.bodyguardModels)))
         : Math.min(bodyTotal, aliveModels);
+      const aliveKit = this.getWeaponPlan(side, unit, bodyTotal, bodyAlive);
+      const startKit = bodyAlive === bodyTotal ? aliveKit : this.getWeaponPlan(side, unit, bodyTotal, bodyTotal);
       const aliveLeaderCount = disp.leaderModels !== undefined
         ? Math.max(0, Math.round(disp.leaderModels))
         : (attachedLdr && disp.hp > 0 ? totalLdrModels : 0);
@@ -2823,7 +2664,8 @@
         const alive = isLdr
           ? (!isEliminated && (charSnap ? charSnap.hp > 0 : aliveLeaderCount > (sl.leaderIdx || 0)))
           : (sl.idx < bodyAlive && !isEliminated);
-        const curSpr = isLdr ? ((cr && cr.sprite) || sprite) : sprite;
+        const kit = !isLdr && sprite?.src?.includes('/assets/sprites/') ? (alive ? aliveKit : startKit)?.[sl.idx] : null;
+        const curSpr = isLdr ? ((cr && cr.sprite) || sprite) : (kit ? this.WEAPON_SPRITES.getArmedSprite(sprite, kit) : sprite);
         const curW = isLdr ? (cr ? cr.w : spriteW) : spriteW;
         const curH = isLdr ? (cr ? cr.h : spriteH) : spriteH;
         const bob = alive ? Math.sin(time * 3.2 + sl.idx * 0.9) * 1.6 : 0;
@@ -2831,6 +2673,17 @@
         const modelMeleeY = alive ? meleeY : 0;
         const ringRx = Math.max(curW * 0.38, curH * 0.26);
         const ringRy = Math.max(4, Math.min(18, curH * 0.085));
+        const muzzles = kit?.map(({ muzzle, weaponId, name }) => {
+          const x = (muzzle[0] - 0.5) * curW * (isA ? 1 : -1) * squashX;
+          const y = (muzzle[1] - 0.965) * curH * squashY;
+          const sin = Math.sin(leanAngle);
+          const cos = Math.cos(leanAngle);
+          return {
+            weaponId, name,
+            x: (sl.x + x * cos - y * sin) / W,
+            y: (sl.groundY + bob - modelHop + modelMeleeY + x * sin + y * cos) / H
+          };
+        });
 
         recordedSlots.push({
           nx: sl.x / W,
@@ -2840,7 +2693,8 @@
           nH: curH / H,
           alive,
           isLeaderSlot: isLdr,
-          leaderIndex: sl.leaderIdx
+          leaderIndex: sl.leaderIdx,
+          muzzles
         });
 
         // Tactical Dawn of War Ground Selection Ring (Gold for Leader, Emerald/Teal for Support!)
@@ -2849,11 +2703,12 @@
         ctx.beginPath();
         ctx.ellipse(sl.x, sl.groundY, ringRx, ringRy, 0, 0, Math.PI * 2);
         ctx.fillStyle = isLdr && alive
-          ? (isSupChar ? 'rgba(16, 185, 129, 0.22)' : 'rgba(234, 179, 8, 0.22)')
-          : 'rgba(2, 6, 23, 0.58)';
+          ? (isSupChar ? 'rgba(16, 185, 129, 0.18)' : 'rgba(149, 107, 40, 0.31)')
+          : 'rgba(8, 7, 6, 0.48)';
         ctx.fill();
+        ctx.globalAlpha = isLdr ? 0.85 : 0.52;
         ctx.strokeStyle = alive ? ringCol : 'rgba(239, 68, 68, 0.38)';
-        ctx.lineWidth = isLdr ? 2.4 : (totalModels === 1 ? 2.4 : (totalModels > 12 ? 1.1 : 1.5));
+        ctx.lineWidth = isLdr ? 1.8 : (totalModels === 1 ? 1.8 : 1.1);
         ctx.stroke();
         ctx.restore();
 

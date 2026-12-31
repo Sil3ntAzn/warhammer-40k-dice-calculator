@@ -4,7 +4,7 @@
  * - Core app shell (HTML/CSS/JS/data): Network-First with cache fallback so updates apply immediately when online AND run 100% offline on phones!
  * - HD-2D PNG sprites & icons: Cache-First so 1,162 sprites load instantaneously on mobile after first view.
  */
-const CACHE_NAME = 'w40k-arena-hd2d-v70200-20261231';
+const CACHE_NAME = 'w40k-arena-hd2d-v70300-20261231';
 const SPRITE_CACHE_NAME = 'w40k-arena-sprites-v350';
 const APP_SCOPE = self.registration.scope;
 const INDEX_URL = new URL('./index.html', APP_SCOPE).href;
@@ -17,6 +17,10 @@ const CORE_ASSETS = [
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
   './assets/icons/apple-touch-icon.png',
+  './assets/battlefields/hive.webp',
+  './assets/battlefields/mars.webp',
+  './assets/battlefields/ice.webp',
+  './assets/battlefields/tomb.webp',
   './data/rules-11th.js',
   './data/errata-live-11th.js',
   './data/gw-faction-faqs-11th.js',
@@ -33,6 +37,7 @@ const CORE_ASSETS = [
   './engine/dice-engine.js',
   './engine/simulation-worker.js',
   './ui/sfx.js',
+  './ui/weapon-sprites.js',
   './ui/arena.js',
   './ui/army-builder.js',
   './ui/meta-stats.js',
