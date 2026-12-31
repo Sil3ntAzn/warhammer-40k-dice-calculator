@@ -557,21 +557,28 @@
       });
     }
 
-    jumpToEvent(idx) {
+    jumpToEvent(idx, step = null) {
       if (!this.timeline || !this.timeline.events.length) return;
       this.stopPlayback();
       this.timelineInspected = true;
       const clamped = Math.max(0, Math.min(this.timeline.events.length - 1, idx));
       this.eventIndex = clamped;
       const ev = this.timeline.events[clamped];
-      this.stepIndex = ev.steps.length;
-      this.finished = clamped === this.timeline.events.length - 1;
+      this.stepIndex = step == null ? ev.steps.length : Math.max(0, Math.min(ev.steps.length, step));
+      const resolved = this.stepIndex === ev.steps.length;
+      this.finished = resolved && clamped === this.timeline.events.length - 1;
       this.clearCombatEffects();
-      this.engageTarget = this.engagedAfterEvent(clamped) ? 1 : 0;
+      const resolvedIndex = resolved ? clamped : clamped - 1;
+      this.engageTarget = this.engagedAfterEvent(resolvedIndex) ? 1 : 0;
       this.engageLerp = this.engageTarget;
       this.revealedEventCount = Math.max(this.revealedEventCount || 0, clamped + 1);
-      if (ev.snapshotA) this.dispA = { ...ev.snapshotA };
-      if (ev.snapshotB) this.dispB = { ...ev.snapshotB };
+      const snapshot = this.timeline.events[resolvedIndex];
+      if (snapshot) {
+        this.dispA = { ...snapshot.snapshotA };
+        this.dispB = { ...snapshot.snapshotB };
+      } else {
+        this.restoreStartingWounds();
+      }
       this.renderWoundsHUD();
       this.renderDiceConsole();
     }
@@ -719,6 +726,12 @@
       this.engageLerp = this.engageTarget;
       this.clearCombatEffects();
 
+      this.restoreStartingWounds();
+      this.renderWoundsHUD();
+      this.renderDiceConsole();
+    }
+
+    restoreStartingWounds() {
       if (this.timeline) {
         const buildInitialChars = (unit, snapChars) => {
           const ldrs = (unit && Array.isArray(unit.attachedLeaders) && unit.attachedLeaders.length)
@@ -786,8 +799,6 @@
           unitW: this.timeline.unitWB
         };
       }
-      this.renderWoundsHUD();
-      this.renderDiceConsole();
     }
 
     stopPlayback() {
@@ -816,6 +827,13 @@
       if (!this.timeline || !this.timeline.events.length) return;
       if (this.finished) this.resetToStart();
       this._doAdvance(false);
+    }
+
+    stepBackward() {
+      if (this.eventIndex < 0) return;
+      if (this.stepIndex > 0) this.jumpToEvent(this.eventIndex, this.stepIndex - 1);
+      else if (this.eventIndex > 0) this.jumpToEvent(this.eventIndex - 1);
+      else this.resetToStart();
     }
 
     skipToEnd() {

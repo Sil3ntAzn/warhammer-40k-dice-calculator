@@ -556,18 +556,25 @@ await testAsync('Arena recordings retain every roll, results, and source version
   const incomplete = structuredClone(replay);
   delete incomplete.timeline.remHpB;
   await assert.rejects(ARENA_REPLAY.readFile(new Blob([JSON.stringify(incomplete)])), /replay/);
+  const bookmarked = ARENA_REPLAY.capture({ ...replay, startAt: { eventIndex: 0, stepIndex: 0 } });
+  assert.deepEqual((await ARENA_REPLAY.decode(await ARENA_REPLAY.encode(bookmarked))).startAt, bookmarked.startAt);
+  assert.throws(() => ARENA_REPLAY.capture({ ...replay, startAt: { eventIndex: 0, stepIndex: 300 } }), /replay/);
 });
 
 test('Replay highlights use casualties on either side and recorded criticals and charges', () => {
   const timeline = { startModelsA: 5, startModelsB: 10, events: [
-    { phase: 'shooting', snapshotA: { models: 4 }, snapshotB: { models: 8 }, steps: [{ kind: 'hit', dice: [{ outcome: 'crit' }] }] },
-    { phase: 'shooting', snapshotA: { models: 5 }, snapshotB: { models: 8 }, steps: [] },
-    { phase: 'charge', chargeSucceeded: true, snapshotA: { models: 5 }, snapshotB: { models: 8 }, steps: [] }
+    { round: 1, phase: 'shooting', damageDealt: 4, snapshotA: { models: 4 }, snapshotB: { models: 8 }, steps: [{ kind: 'hit', dice: [{ outcome: 'crit' }] }] },
+    { round: 2, phase: 'shooting', snapshotA: { models: 5 }, snapshotB: { models: 8 }, steps: [] },
+    { round: 2, phase: 'charge', chargeSucceeded: true, snapshotA: { models: 5 }, snapshotB: { models: 8 }, steps: [] }
   ] };
   assert.equal(ARENA_REPLAY.eventCasualties(timeline, 0), 3);
   assert.equal(ARENA_REPLAY.matchesHighlight(timeline, 0, 'criticals'), true);
   assert.equal(ARENA_REPLAY.matchesHighlight(timeline, 1, 'casualties'), false);
   assert.equal(ARENA_REPLAY.matchesHighlight(timeline, 2, 'charges'), true);
+  assert.deepEqual(ARENA_REPLAY.battleRecap(timeline), {
+    rounds: [{ round: 1, first: 0, slainA: 1, slainB: 2 }, { round: 2, first: 1, slainA: 0, slainB: 0 }],
+    firstCasualty: 0, biggestHit: 0, firstCharge: 2
+  });
 });
 
 test('Comparison separates clear changes from finite-trial noise, including zero observed successes', () => {
