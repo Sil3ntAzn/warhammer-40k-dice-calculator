@@ -193,6 +193,7 @@
     if (r.format !== FORMAT || r.schema !== SCHEMA) invalid();
     return {
       format: FORMAT, schema: SCHEMA,
+      ...fields(r, 'recordedAt', text),
       appVersion: text(r.appVersion),
       rulesVersion: text(r.rulesVersion),
       dataVersion: text(r.dataVersion),
@@ -272,5 +273,23 @@
     return parse(await file.text());
   }
 
-  return { capture, serialize, encode, decode, readFile };
+  function eventCasualties(timeline, index) {
+    const previous = timeline.events[index - 1];
+    const event = timeline.events[index];
+    return Math.max(0, (previous?.snapshotA.models ?? timeline.startModelsA) - event.snapshotA.models)
+      + Math.max(0, (previous?.snapshotB.models ?? timeline.startModelsB) - event.snapshotB.models);
+  }
+
+  function matchesHighlight(timeline, index, filter) {
+    const event = timeline.events[index];
+    if (filter === 'casualties') return eventCasualties(timeline, index) > 0;
+    if (filter === 'charges') return event.phase === 'charge' && event.chargeSucceeded;
+    if (filter === 'criticals') {
+      return event.devWounds > 0 || event.steps.some((step) =>
+        /^(?:hit|wound)(?:-|$)/.test(step.kind) && step.dice.some((die) => die.outcome === 'crit' || die.outcome === 'dev'));
+    }
+    return true;
+  }
+
+  return { capture, serialize, encode, decode, readFile, eventCasualties, matchesHighlight };
 }));

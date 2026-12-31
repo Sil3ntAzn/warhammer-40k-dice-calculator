@@ -558,6 +558,26 @@ await testAsync('Arena recordings retain every roll, results, and source version
   await assert.rejects(ARENA_REPLAY.readFile(new Blob([JSON.stringify(incomplete)])), /replay/);
 });
 
+test('Replay highlights use casualties on either side and recorded criticals and charges', () => {
+  const timeline = { startModelsA: 5, startModelsB: 10, events: [
+    { phase: 'shooting', snapshotA: { models: 4 }, snapshotB: { models: 8 }, steps: [{ kind: 'hit', dice: [{ outcome: 'crit' }] }] },
+    { phase: 'shooting', snapshotA: { models: 5 }, snapshotB: { models: 8 }, steps: [] },
+    { phase: 'charge', chargeSucceeded: true, snapshotA: { models: 5 }, snapshotB: { models: 8 }, steps: [] }
+  ] };
+  assert.equal(ARENA_REPLAY.eventCasualties(timeline, 0), 3);
+  assert.equal(ARENA_REPLAY.matchesHighlight(timeline, 0, 'criticals'), true);
+  assert.equal(ARENA_REPLAY.matchesHighlight(timeline, 1, 'casualties'), false);
+  assert.equal(ARENA_REPLAY.matchesHighlight(timeline, 2, 'charges'), true);
+});
+
+test('Comparison separates clear changes from finite-trial noise, including zero observed successes', () => {
+  assert.equal(ENGINE.compareSimulationOdds(0.45, 0.455, 16000, 16000).withinNoise, true);
+  const result = ENGINE.compareSimulationOdds(0.3, 0.48, 16000, 16000);
+  assert.ok(Math.abs(result.difference - 0.18) < 1e-10);
+  assert.equal(result.withinNoise, false);
+  assert.equal(ENGINE.compareSimulationOdds(0, 1 / 16000, 16000, 16000).withinNoise, true);
+});
+
 test('Web Audio SFX Engine synthesizes all shooting, charge, melee, dice, deflect & unit death sounds cleanly', () => {
   // Mock Web Audio API to exercise every single audio synthesis graph node!
   let nodesCreated = 0;

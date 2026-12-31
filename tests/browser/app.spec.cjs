@@ -164,7 +164,8 @@ test('shows and fires the Hellblaster plasma profile, with misses passing above 
   await expect(targetWounds).toHaveAttribute('aria-valuenow', maxTargetWounds);
 });
 
-test('compares a pinned Broadside rail rifle against the current missile loadout', async ({ page }) => {
+test('compares range and restores a saved Broadside loadout offline', async ({ page, context }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/?a=tau-broadside&b=ork-boyz&m=shooting', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
   await page.locator('#quickCompare > summary').click();
@@ -180,12 +181,42 @@ test('compares a pinned Broadside rail rifle against the current missile loadout
   await page.getByLabel('Goal').selectOption('slain');
   await page.getByLabel('Amount').fill('2');
   const goal = compare.getByRole('row', { name: /At least 2 models slain/ });
-  await expect(goal.getByRole('cell')).toHaveCount(2);
+  await expect(goal.getByRole('cell')).toHaveCount(3);
   const [pinned, current] = (await goal.getByRole('cell').allTextContents()).map(parseFloat);
   expect(current).toBeGreaterThan(pinned);
   await expect(compare.getByRole('row', { name: 'Survives', exact: false })).toBeVisible();
+  await expect(goal.getByRole('cell').last()).toContainText('pp');
+  await compare.getByText('What changed', { exact: false }).click();
+  await expect(compare.getByText('High-yield missile pods 0 → 1')).toBeVisible();
+  const liveOdds = await page.locator('#targetOddsResult').innerText();
+  await page.getByLabel('Range preview').selectOption('36');
+  await expect(compare.locator('.target-compare-loadouts').getByText(/High-yield missile pods · Out of range/i)).toHaveCount(1);
+  await expect(goal.getByRole('cell').nth(1)).toHaveText('0%');
+  await expect(page.locator('#targetOddsResult')).toHaveText(liveOdds);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  await page.getByRole('button', { name: 'Pin current' }).click();
+  await page.getByRole('button', { name: 'Saved builds' }).click();
+  const library = page.getByRole('dialog', { name: 'Saved builds' });
+  await library.getByLabel('Name').fill('Missile team');
+  await library.getByRole('button', { name: 'Save build', exact: true }).click();
+  await expect(library.getByText('Missile team', { exact: true })).toBeVisible();
+  await library.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Clear pin' }).click();
   await expect(compare.getByRole('table')).toHaveCount(0);
+
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await context.setOffline(true);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('#quickCompare > summary').click();
+  await page.getByRole('button', { name: 'Saved builds' }).click();
+  await library.getByRole('button', { name: 'Use as pin' }).click();
+  await expect(compare.locator('.target-compare-loadouts > div').first()).toContainText('High-yield missile pods');
+  await page.getByRole('button', { name: 'Saved builds' }).click();
+  await library.getByRole('button', { name: 'Load Unit A' }).click();
+  await expect(attacker.getByRole('checkbox', { name: /Toggle High-yield missile pods/i })).toBeChecked();
+  await expect(page.locator('#mobileArenaDefender')).toHaveValue('ork-boyz');
+  await expect(page.locator('#quickCompareStatus')).toContainText('Both columns use the same build');
 });
 
 test('opens the same replay on a small phone from a link, browser history, or file', async ({ page, browser, baseURL }) => {
@@ -213,12 +244,34 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.4.1');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.5.0');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
+    await viewer.locator('#arenaTimeline > summary').tap();
+    await viewer.getByLabel('Highlights').selectOption('casualties');
+    const events = viewer.getByLabel('Jump to event');
+    await expect(events.locator('option', { hasText: /slain/i }).first()).toBeAttached();
+    const casualty = await events.locator('option', { hasText: /slain/i }).first().getAttribute('value');
+    await events.selectOption(casualty);
+    await expect(viewer.locator('#arenaDiceConsole .hm-rows')).toBeVisible();
+    const expected = await viewer.evaluate(async (idx) => {
+      const replay = await window.W40K_ARENA_REPLAY.decode(location.hash.slice('#replay='.length));
+      return replay.timeline.events[idx].snapshotB.hp;
+    }, Number(casualty));
+    await expect(viewer.getByRole('meter', { name: 'Unit B wounds' })).toHaveAttribute('aria-valuenow', String(expected));
+    await viewer.getByLabel('Highlights').selectOption('charges');
+    await expect(events).toBeDisabled();
+    await viewer.getByLabel('Highlights').selectOption('all');
+    await viewer.getByLabel('Scrub events').evaluate((input) => { input.value = '0'; input.dispatchEvent(new Event('change')); });
+    await expect(viewer.locator('#arenaTimelinePosition')).toContainText(/^0 \/ /);
     await viewer.locator('#btnArenaSkip').click();
     await expect(viewer.getByRole('meter', { name: 'Unit B wounds' })).toHaveAttribute('aria-valuenow', wounds);
     expect(await viewer.locator('#arenaDiceConsole .hm-rows').innerHTML()).toEqual(originalDice);
+    await viewer.locator('#arenaDiceConsole').evaluate((element) => element.scrollIntoView({ block: 'start' }));
+    const dock = viewer.getByRole('group', { name: 'Replay playback' });
+    await expect(dock).toBeVisible();
+    await dock.getByRole('button', { name: 'Timeline' }).tap();
+    await expect(viewer.locator('#arenaTimeline')).toHaveJSProperty('open', true);
     await viewer.locator('#btnArenaPlay').click();
     await expect(viewer.locator('[data-field-weapon]')).toContainText('Plasma Incinerator');
     await viewer.getByRole('button', { name: 'Back to matchup' }).click();
@@ -257,10 +310,27 @@ test('opens the same replay on a small phone from a link, browser history, or fi
     await expect(viewer.locator('#arenaReplayBanner')).toBeVisible();
     await viewer.locator('#btnArenaSkip').click();
     await expect(viewer.getByRole('meter', { name: 'Unit B wounds' })).toHaveAttribute('aria-valuenow', wounds);
+    if (!await viewer.locator('#arenaPresets').evaluate((details) => details.open)) await viewer.locator('#arenaPresets > summary').tap();
+    await viewer.getByRole('button', { name: 'Replay library' }).tap();
+    const library = viewer.getByRole('dialog', { name: 'Replay library' });
+    await library.getByLabel('Name').fill('Plasma volley');
+    await library.getByRole('button', { name: 'Save replay', exact: true }).tap();
+    const saved = library.getByRole('listitem').filter({ hasText: 'Plasma volley' });
+    await expect(saved).toContainText('target wounds left');
+    await expect(saved.locator('time')).toBeVisible();
+    await library.getByRole('button', { name: 'Close' }).tap();
     await viewer.goto('/?a=ael-wraithguard&b=ork-boyz&m=shooting' + target.hash, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toBeVisible();
     await viewer.getByRole('button', { name: 'Back to matchup' }).tap();
     await expect(viewer.locator('#mobileArenaAttacker')).toHaveValue('ael-wraithguard');
+    await viewer.waitForFunction(() => navigator.serviceWorker.controller);
+    await viewer.context().setOffline(true);
+    await viewer.reload({ waitUntil: 'domcontentloaded' });
+    await viewer.locator('#arenaPresets > summary').tap();
+    await viewer.getByRole('button', { name: 'Replay library' }).tap();
+    await saved.getByRole('button', { name: 'Open', exact: true }).tap();
+    await viewer.locator('#btnArenaSkip').tap();
+    await expect(viewer.getByRole('meter', { name: 'Unit B wounds' })).toHaveAttribute('aria-valuenow', wounds);
   } finally {
     await viewer.close();
   }
