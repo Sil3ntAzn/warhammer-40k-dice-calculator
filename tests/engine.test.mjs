@@ -559,6 +559,12 @@ await testAsync('Arena recordings retain every roll, results, and source version
   const bookmarked = ARENA_REPLAY.capture({ ...replay, startAt: { eventIndex: 0, stepIndex: 0 } });
   assert.deepEqual((await ARENA_REPLAY.decode(await ARENA_REPLAY.encode(bookmarked))).startAt, bookmarked.startAt);
   assert.throws(() => ARENA_REPLAY.capture({ ...replay, startAt: { eventIndex: 0, stepIndex: 300 } }), /replay/);
+  const withReroll = structuredClone(replay);
+  const stepWithDice = withReroll.timeline.events.flatMap((event) => event.steps).find((step) => step.dice.length);
+  stepWithDice.dice[0].rerolledFrom = 2;
+  assert.deepEqual(ARENA_REPLAY.parse(ARENA_REPLAY.serialize(withReroll)), withReroll);
+  stepWithDice.dice[0].rerolledFrom = 7;
+  assert.throws(() => ARENA_REPLAY.parse(ARENA_REPLAY.serialize(withReroll)), /replay/);
 });
 
 test('Replay highlights use casualties on either side and recorded criticals and charges', () => {
@@ -584,6 +590,11 @@ test('Comparison separates clear changes from finite-trial noise, including zero
   assert.equal(result.withinNoise, false);
   assert.ok(result.low > 0 && result.low < result.difference && result.difference < result.high);
   assert.equal(ENGINE.compareSimulationOdds(0, 1 / 16000, 16000, 16000).withinNoise, true);
+  const zero = ENGINE.compareSimulationOdds(0, 0, 4000, 4000);
+  const preciseZero = ENGINE.compareSimulationOdds(0, 0, 16000, 16000);
+  const bothCertain = ENGINE.compareSimulationOdds(1, 1, 4000, 4000);
+  assert.ok(zero.withinNoise && zero.low < preciseZero.low && preciseZero.high < zero.high);
+  assert.ok(bothCertain.low < 0 && bothCertain.high > 0);
 });
 
 test('Comparison cover can override ability-granted cover without changing the matchup', () => {

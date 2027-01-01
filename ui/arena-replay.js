@@ -116,8 +116,11 @@
 
   function readDie(value) {
     const d = object(value);
+    const prior = d.rerolledFrom;
+    if (prior != null && (!Number.isInteger(prior) || prior < 1 || prior > 6)) invalid();
     return {
       face: d.face == null ? null : number(d.face),
+      ...(prior != null ? { rerolledFrom: prior } : {}),
       ...fields(d, 'displayVal', (v) => typeof v === 'number' ? number(v) : text(v)),
       ...fields(d, 'outcome', text),
       ...fields(d, 'torrent noSave', Boolean),
@@ -212,7 +215,8 @@
       const multiRound = ['duel', 'melee-duel', 'shoot-duel', 'shoot-wipe'].includes(r.mode);
       if (![trials, less, more].every(Number.isSafeInteger) || trials < 1 || trials > 1000000 ||
           less < 0 || more < 0 || less + more > trials || !Number.isFinite(mean) || mean < 0 ||
-          Boolean(total) !== multiRound || (multiRound && typeof timeline.totalDmgToB !== 'number') ||
+          (multiRound ? total !== true : total !== undefined && total !== false) ||
+          (multiRound && (!Number.isFinite(timeline.totalDmgToB) || timeline.totalDmgToB < 0)) ||
           mean > (multiRound ? 1000000 : timeline.maxHpB)) invalid();
       benchmark = { trials, less, more, mean, ...(multiRound ? { total: true } : {}) };
     }
