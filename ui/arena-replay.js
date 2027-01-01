@@ -158,6 +158,29 @@
 
   function readEvent(value) {
     const e = object(value);
+    const steps = list(e.steps, readStep, 64);
+    const rolls = (kind) => steps.find((step) => step.kind === kind)?.dice ?? [];
+    const hit = rolls('hit');
+    const wound = rolls('wound');
+    const save = rolls('save');
+    const damage = rolls('damage');
+    for (const die of damage) {
+      const trace = die.trace;
+      if (trace && (typeof die.displayVal !== 'number' || trace.applied > die.displayVal || !hit[trace.hit] ||
+        (trace.wound !== undefined && !wound[trace.wound]) || (trace.save !== undefined && !save[trace.save]))) {
+        delete die.trace;
+      }
+    }
+    for (const [kind, originals] of [['hit-rr', hit], ['wound-rr', wound]]) {
+      for (const die of rolls(kind)) {
+        if (die.replaces != null && (!originals[die.replaces]?.replaced || originals[die.replaces].face !== die.rerolledFrom)) {
+          delete die.replaces;
+        }
+      }
+    }
+    for (const die of rolls('fnp')) {
+      if (die.damageIndex != null && !damage[die.damageIndex]?.trace) delete die.damageIndex;
+    }
     return {
       round: number(e.round),
       side: allow(e.side, SIDES),
@@ -168,7 +191,7 @@
       hitTrace: e.hitTrace == null ? null : list(e.hitTrace, Boolean, 24),
       abilities: list(e.abilities ?? [], text, 256),
       modifiers: list(e.modifiers ?? [], text, 256),
-      steps: list(e.steps, readStep, 64),
+      steps,
       snapshotA: readSnapshot(e.snapshotA),
       snapshotB: readSnapshot(e.snapshotB)
     };
