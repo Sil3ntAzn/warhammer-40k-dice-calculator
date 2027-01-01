@@ -533,11 +533,16 @@ await testAsync('Arena recordings retain every roll, results, and source version
   const shoota = unitA.weapons.find((weapon) => /^Shoota$/i.test(weapon.name));
   shoota.count = 20;
   shoota.active = true;
+  shoota.A = 'D6+6';
   const unitB = byId('sm-intercessor-squad');
   const mode = 'shooting';
   const options = { combatDistance: 18, attacker: { inCover: true } };
   const timeline = ENGINE.rollLiveTimeline({ attacker: unitA, defender: unitB, mode, options });
-  const originalHits = timeline.events.find((event) => event.weaponId === shoota.id).steps.find((step) => step.kind === 'hit');
+  const shootaSteps = timeline.events.find((event) => event.weaponId === shoota.id).steps;
+  const attackRolls = shootaSteps.find((step) => step.kind === 'attacks').dice;
+  assert.ok(attackRolls.length > 0);
+  assert.ok(attackRolls.every((die) => die.face === null && die.displayVal > 6));
+  const originalHits = shootaSteps.find((step) => step.kind === 'hit');
   assert.match(originalHits.rollFaces, /^[fpcd]{6}$/);
   assert.ok(originalHits.dice.length > 24);
   assert.equal(originalHits.dice.length, originalHits.totalDice);

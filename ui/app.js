@@ -10,7 +10,7 @@
   const ENH = window.W40K_ENHANCEMENTS;
   const PRICES = window.W40K_PRICES || null;
   const appScriptUrl = new URL(document.currentScript.src);
-  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.12.0';
+  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.12.1';
   const ARENA_REPLAY = window.W40K_ARENA_REPLAY;
   const arenaReplayVersions = new WeakMap();
   const importedArenaTimelines = new WeakSet();
@@ -1444,12 +1444,14 @@
     const markup = chance === null ? '<p>Enter a whole percentage from 1 to 100.</p>'
       : !document.getElementById('quickCompareWounds').validity.valid ? '<p>Correct the starting wounds to estimate reliable outcomes.</p>'
       : !baseline || !current ? '<p>Waiting for the comparison…</p>'
-      : `<table aria-label="Reliable outcomes"><caption>Outcomes reached at least ${targetPercent.format(chance)} of the time</caption>
+      : `<table aria-label="Reliable outcomes"><caption>Estimated minimum at ${targetPercent.format(chance)} odds</caption>
           <thead><tr><th scope="col">Outcome</th><th scope="col">Pinned</th><th scope="col">${secondLabel}</th></tr></thead>
           <tbody>${[['damage', 'Damage'], ['slain', 'Models slain']].map(([metric, label]) =>
             `<tr><th scope="row">${label}</th>${[baseline, current].map((simulation) => {
               const outcome = ENGINE.reliableOutcome(simulation, metric, chance);
-              return `<td><strong>${outcome.amount}</strong> <small>${targetPercent.format(outcome.probability)}</small></td>`;
+              const [lower] = ENGINE.simulationOddsInterval(outcome.probability, simulation.trials);
+              return `<td><strong>${outcome.amount}</strong> <small>${targetPercent.format(outcome.probability)}</small>
+                ${outcome.amount > 0 && lower < chance ? `<small class="range-borderline-note">95% lower bound · ${targetPercent.format(lower)}</small>` : ''}</td>`;
             }).join('')}</tr>`).join('')}</tbody></table>`;
     if (result.dataset.markup !== markup) { result.dataset.markup = markup; result.innerHTML = markup; }
   }
@@ -1461,6 +1463,7 @@
     const validThreshold = threshold.closest('details').hidden || threshold.validity.valid;
     wounds.setAttribute('aria-invalid', String(!validWounds));
     threshold.setAttribute('aria-invalid', String(!validThreshold));
+    document.getElementById('quickCompareReliableChance').setAttribute('aria-invalid', String(comparisonReliableChance() === null));
     document.getElementById('quickCompareWoundsError').hidden = validWounds;
     document.getElementById('quickCompareThresholdError').hidden = validThreshold;
     const valid = validWounds && validThreshold;
@@ -1995,6 +1998,8 @@
     if (choice.textContent !== text) choice.textContent = text;
     const thresholdSummary = document.getElementById('quickCompareThresholdSummary');
     thresholdSummary.hidden = threshold === null;
+    document.getElementById('quickCompareBorderlineLegend').hidden = !samples.some((sample, index) =>
+      ['pinned', 'current'].some((slot) => rangeThresholdBorderline(sample, slot, threshold, rangeOddsTrials(job, index))));
     if (threshold !== null) {
       const pinnedHits = samples.filter((sample) => sample?.pinned >= threshold).length;
       const currentHits = samples.filter((sample) => sample?.current >= threshold).length;
@@ -2010,7 +2015,14 @@
     if (output.hidden) return;
     const rows = [['pinned', 'Pinned'], ['current', job.secondLabel]].map(([slot, label]) => {
       const hits = job.ranges.flatMap((range, index) => samples[index]?.[slot] >= threshold ? [index] : []);
-      if (!hits.length) return `<div><strong>${label}</strong><span>No sampled distance qualifies</span></div>`;
+      if (!hits.length) {
+        const borderline = job.ranges.findLastIndex((_, index) =>
+          rangeThresholdBorderline(samples[index], slot, threshold, rangeOddsTrials(job, index)));
+        return `<div><strong>${label}</strong><span>No sampled distance qualifies</span>${borderline < 0 ? '' :
+          `<button type="button" class="btn btn-sm" data-sweep-range="${job.ranges[borderline]}"
+            aria-label="Preview ${label.toLowerCase()} farthest borderline range">${job.ranges[borderline]}″ · ${targetPercent.format(samples[borderline][slot])}</button>
+            <small class="range-borderline-note">Farthest borderline sample · estimate below threshold</small>`}</div>`;
+      }
       const last = hits.at(-1);
       const gaps = [];
       for (let i = 1; i < hits.length; i++) {
@@ -2147,17 +2159,33 @@
     const refining = { index, rows: [], done: false };
     job.refineFailed = null;
     job.refining = refining;
+    if (document.activeElement === document.getElementById('btnRefineComparisonRange')) {
+      document.getElementById('quickCompareRangeConfidence').focus({ preventScroll: true });
+    }
     paintRangeSweep(job);
+    const extraTrials = COMPARE_TRIALS - SWEEP_TRIALS;
     runComparisonRows(refining, [{
-      volley: { ...volley, trials: COMPARE_TRIALS },
-      comparisonVolley: comparisonVolley && { ...comparisonVolley, trials: COMPARE_TRIALS }
+      volley: { ...volley, trials: extraTrials },
+      comparisonVolley: comparisonVolley && { ...comparisonVolley, trials: extraTrials }
     }], job.rules, (run) => {
       if (sweepJob !== job || !run.done) return;
       job.refining = null;
       if (run.failed) job.refineFailed = index;
       else {
+        const base = job.rows[index];
+        const extra = run.rows[0];
+        const combine = (first, second) => ({
+          maxTotalHp: first.maxTotalHp,
+          distributions: Object.fromEntries(['damage', 'slain'].map((metric) => {
+            const original = first.distributions[metric].cdfAtLeast;
+            const added = second.distributions[metric].cdfAtLeast;
+            const cdfAtLeast = Array.from({ length: Math.max(original.length, added.length) }, (_, i) =>
+              (Math.round((original[i] ?? 0) * SWEEP_TRIALS) + Math.round((added[i] ?? 0) * extraTrials)) / COMPARE_TRIALS);
+            return [metric, { cdfAtLeast }];
+          }))
+        });
         job.refined.add(index);
-        job.rows[index] = { ...run.rows[0], index };
+        job.rows[index] = { index, pinned: combine(base.pinned, extra.pinned), current: combine(base.current, extra.current) };
       }
       paintRangeSweep(job);
     });
@@ -2231,19 +2259,23 @@
           if (odds[slot] >= chance) qualifies++;
           if (odds[slot] < rankedOdds[weakest][slot]) weakest = index;
         });
-        return { label, qualifies, weakest, low: rankedOdds[weakest][slot] };
+        const low = rankedOdds[weakest][slot];
+        return { label, qualifies, weakest, low, tiedWeakest: rankedOdds.filter((odds) => odds[slot] === low).length };
       }).sort((a, b) => b.qualifies - a.qualifies || b.low - a.low);
-      const markup = `<p>Ranked by defenders meeting the goal at ${targetPercent.format(chance)} odds</p>
-        <ol class="comparison-rank-list">${results.map(({ label, qualifies, weakest, low }) =>
+      const tied = results[0].qualifies === results[1].qualifies && results[0].low === results[1].low;
+      const listTag = tied ? 'ul' : 'ol';
+      const markup = `<p>Ranked by defenders meeting the goal at ${targetPercent.format(chance)} odds${tied ? ' · Both builds tied' : ''}</p>
+        <${listTag} class="comparison-rank-list">${results.map(({ label, qualifies, weakest, low, tiedWeakest }) =>
           `<li><strong>${label} · ${qualifies}/${rankedOdds.length} defenders</strong>
-            <button type="button" class="btn btn-sm" data-comparison-target="${weakest}">${label} weakest · ${esc(job.cells[weakest].button.textContent)} · ${targetPercent.format(low)}</button></li>`).join('')}</ol>`;
+            <button type="button" class="btn btn-sm" data-comparison-target="${weakest}">${label} weakest · ${esc(job.cells[weakest].button.textContent)} · ${targetPercent.format(low)}</button>
+            ${tiedWeakest > 1 ? `<small>${tiedWeakest} defenders tied for weakest</small>` : ''}</li>`).join('')}</${listTag}>`;
       if (ranking.dataset.markup !== markup) { ranking.dataset.markup = markup; ranking.innerHTML = markup; }
     }
     const count = job.rows.filter(Boolean).length;
     const message = !validWounds ? 'Correct the starting wounds to compare defenders.'
       : job.failed ? 'Some defenders could not be calculated. Reopen the shortlist to retry.'
       : !validGoal ? 'Enter a goal amount to compare these defenders.'
-        : job.done ? `${job.rangeLabel} · ${SWEEP_TRIALS.toLocaleString()} trials per build and defender.`
+        : job.done ? `${job.rangeLabel} · ${SWEEP_TRIALS.toLocaleString()} trials per build and defender.${chance === null ? ' Enter a valid minimum chance to rank the builds.' : ''}`
           : `Checking defenders · ${count} / ${job.cells.length}`;
     if (job.status.textContent !== message) job.status.textContent = message;
     for (const [index, cell] of job.cells.entries()) {
@@ -11868,7 +11900,7 @@
   function replayPhaseTotals(timeline, oneEvent) {
     if (!timeline) return [];
     if (!oneEvent && replayChecks.has(timeline)) return replayChecks.get(timeline);
-    const totals = Object.fromEntries(['Hit rolls', 'Wound rolls', 'Saves made', 'Damage before FNP and caps'].map((label) =>
+    const totals = Object.fromEntries(['Hit rolls', 'Wound rolls', 'Save rolls passed', 'Damage before FNP and caps'].map((label) =>
       [label, { label, actual: 0, expected: 0, recorded: 0 }]));
     for (const event of oneEvent ? [oneEvent] : timeline.events) {
       if (!oneEvent && event.side !== 'A') continue;
@@ -11881,7 +11913,7 @@
           continue;
         }
         if (!step.rollFaces) continue;
-        const row = totals[{ hit: 'Hit rolls', wound: 'Wound rolls', save: 'Saves made' }[step.kind.replace(/-rr$/, '')]];
+        const row = totals[{ hit: 'Hit rolls', wound: 'Wound rolls', save: 'Save rolls passed' }[step.kind.replace(/-rr$/, '')]];
         if (!row) continue;
         const chance = Array.from(step.rollFaces).filter((face) => face !== 'f').length / 6;
         for (const die of step.dice) {
@@ -11904,16 +11936,37 @@
 
   function replayPhaseMarkup(rows, heading = 'Rolls vs expected by phase') {
     if (!rows.length) return '';
-    const departure = (row) => Math.abs(row.actual - row.expected) / Math.max(1, row.expected);
+    const departure = (row) => row.expected > 0 ? Math.abs(row.actual - row.expected) / row.expected : 0;
     const furthest = rows.reduce((largest, row) => departure(row) > departure(largest) ? row : largest, rows[0]);
     return `<details class="arena-phase-odds"><summary>${heading}</summary>
-      <dl>${rows.map(({ label, actual, expected }) =>
-        `<div><dt>${label}</dt><dd>${replayNumber.format(actual)} rolled · ${replayNumber.format(expected)} expected</dd></div>`).join('')}</dl>
+      <dl>${rows.map(({ label, actual, expected, recorded }) =>
+        `<div><dt>${label} <small>· ${recorded} recorded</small></dt><dd>${replayNumber.format(actual)} rolled · ${replayNumber.format(expected)} expected</dd></div>`).join('')}</dl>
       ${departure(furthest) > 1e-9 ? `<p>Largest relative difference · ${furthest.label}</p>` : ''}
-      <small>Expected values use the rolls and rerolls reached in the recording. Damage is counted before Feel No Pain and wound limits.</small></details>`;
+      <small>Expected values use the rolls and rerolls reached in the recording. Automatic hits and unavailable saves are excluded. Damage is counted before Feel No Pain and wound limits.</small></details>`;
   }
 
-  function downloadReplayEventCard(timeline, index, unitA, unitB) {
+  function replayEventImpact(timeline, index) {
+    const event = timeline.events[index];
+    if (event.phase === 'charge') return event.chargeSucceeded ? 'Charge succeeded' : 'Charge failed';
+    const restored = ['A', 'B'].reduce((sum, side) => sum + Math.max(0,
+      event['snapshot' + side].hp - ARENA_REPLAY.snapshotBefore(timeline, index, side).hp), 0);
+    return [
+      event.damageDealt || !restored ? `${event.damageDealt || 0} damage dealt` : '',
+      restored ? `${restored} wounds restored` : '',
+      event.hazardFails ? `${event.hazardFails} failed Hazardous` : ''
+    ].filter(Boolean).join(' · ');
+  }
+
+  function replayRollValue(step, die) {
+    if (die.noSave) return 'No save';
+    if (die.torrent) return 'Auto';
+    if (step.kind === 'attacks' && die.outcome === 'neutral') return die.displayVal ?? die.face ?? '—';
+    if (die.rerolledFrom != null) return `${die.rerolledFrom} → ${die.face}`;
+    if (die.priorTotal != null) return `${die.priorTotal} → ${die.rawTotal}`;
+    return die.rawTotal ?? die.face ?? die.displayVal ?? '—';
+  }
+
+  function downloadReplayEventCard(timeline, index, unitA, unitB, selectedRoll) {
     const event = timeline.events[index];
     const canvas = document.createElement('canvas');
     canvas.width = 720;
@@ -11927,27 +11980,47 @@
       ctx.fillStyle = color;
       ctx.fillText(value, 38, y, 644);
     };
+    const wrapped = (value, y, font, color, maxLines = 2) => {
+      ctx.font = `${font} system-ui`;
+      const chars = Array.from(value);
+      for (let row = 0; row < maxLines && chars.length; row++) {
+        let end = 1;
+        while (end < chars.length && ctx.measureText(chars.slice(0, end + 1).join('') +
+          (row === maxLines - 1 && end + 1 < chars.length ? '…' : '')).width <= 644) end++;
+        const truncated = row === maxLines - 1 && end < chars.length;
+        if (!truncated && end < chars.length) {
+          const space = chars.lastIndexOf(' ', end);
+          if (space > 0) end = space;
+        }
+        line(chars.splice(0, end).join('') + (truncated ? '…' : ''), y + row * 27, font, color);
+        if (chars[0] === ' ') chars.shift();
+      }
+    };
     const number = (timeline.clipStart ?? 1) + index;
-    line(`Event ${number} · Round ${event.round}`, 60, 'bold 36px', '#edc773');
-    line(`${unitA.name} vs ${unitB.name}`, 100);
-    line(`Unit ${event.side} · ${event.weaponName}`, 135, 'bold 25px');
-    line(event.phase === 'charge' ? (event.chargeSucceeded ? 'Charge succeeded' : 'Charge failed')
-      : `${event.damageDealt || 0} damage dealt${event.hazardFails ? ` · ${event.hazardFails} Hazardous failures` : ''}`, 173);
+    line(`Event ${number} · Round ${event.round}`, 54, 'bold 36px', '#edc773');
+    wrapped(`${unitA.name} vs ${unitB.name}`, 91, '22px');
+    wrapped(`Unit ${event.side} · ${event.weaponName}`, 152, 'bold 24px');
+    line(replayEventImpact(timeline, index), 211);
     ['A', 'B'].forEach((side, offset) => {
       const before = ARENA_REPLAY.snapshotBefore(timeline, index, side);
       const after = event['snapshot' + side];
-      line(`Unit ${side} · ${before.hp} → ${after.hp} W · ${before.models} → ${after.models} models`, 213 + offset * 33);
+      line(`Unit ${side} · ${before.hp} → ${after.hp} wounds · ${before.models} → ${after.models} models`, 244 + offset * 28);
     });
     const rows = replayPhaseTotals(timeline, event);
     rows.forEach(({ label, actual, expected }, offset) => {
-      line(`${label} · ${replayNumber.format(actual)} rolled · ${replayNumber.format(expected)} expected`, 298 + offset * 32, '20px', '#c2d8cb');
+      line(`${label} · ${replayNumber.format(actual)} rolled · ${replayNumber.format(expected)} expected`, 313 + offset * 28, '20px', '#c2d8cb');
     });
-    const rollSteps = event.steps.filter((step) => step.dice.length).slice(0, 3);
+    if (selectedRoll) {
+      wrapped(selectedRoll.label, 437, 'bold 22px', '#edc773', 1);
+      wrapped(selectedRoll.text, 468, '21px');
+    }
+    const priority = ['hazard', 'damage', 'save'];
+    const order = (step) => priority.includes(step.kind) ? priority.indexOf(step.kind) : priority.length;
+    const rollSteps = event.steps.filter((step) => step.dice.length).sort((a, b) => order(a) - order(b)).slice(0, selectedRoll ? 1 : 3);
     rollSteps.forEach((step, offset) => {
-      const sample = step.dice.slice(0, 8).map((die) => die.noSave ? 'No save' : die.torrent ? 'Auto'
-        : die.rerolledFrom != null ? `${die.rerolledFrom}→${die.face}` : die.rawTotal ?? die.face ?? die.displayVal ?? '—');
+      const sample = step.dice.slice(0, 6).map((die) => replayRollValue(step, die));
       const total = Math.max(step.dice.length, step.totalDice || 0);
-      line(`${step.label} · ${sample.join(', ')}${total > sample.length ? ` · +${total - sample.length} more` : ''}`, 452 + offset * 30, '19px');
+      wrapped(`${step.label} · ${sample.join(', ')}${total > sample.length ? ` · +${total - sample.length} more` : ''}`, (selectedRoll ? 542 : 449) + offset * 31, '20px', undefined, 1);
     });
     line('40K Dice Arena · Recorded event', 587, '19px', '#c0c8c0');
     downloadFromUrl(`warhammer-40k-event-${number}.png`, canvas.toDataURL('image/png'));
@@ -11988,10 +12061,8 @@
       }
     }
     const diceMarkup = (step, entries) => entries.map((die) => {
-      const value = die.noSave ? 'No save' : die.torrent ? 'Auto'
-        : die.rerolledFrom != null ? `${die.rerolledFrom} → ${die.face}`
-        : die.priorTotal != null ? `${die.priorTotal} → ${die.rawTotal}` : die.rawTotal ?? die.face ?? die.displayVal ?? '—';
-      const resolved = die.displayVal != null && (die.face !== die.displayVal || step.kind === 'damage')
+      const value = replayRollValue(step, die);
+      const resolved = die.displayVal != null && (die.displayVal !== value || step.kind === 'damage')
         ? step.kind === 'damage' ? `${die.displayVal} damage` : `${die.displayVal}` : '';
       const label = [resolved && (die.face != null || die.rawTotal != null) ? resolved : '', outcome(step, die), die.replaced ? 'Replaced by reroll' : '',
         ...new Set(die.badges ?? [])].filter(Boolean).join(' · ');
@@ -12003,6 +12074,9 @@
       const reason = [];
       if (die.noSave) reason.push('No save was available against this attack.');
       else if (die.torrent) reason.push('Torrent hits automatically.');
+      else if (step.kind === 'attacks' && die.outcome === 'neutral' && die.displayVal != null) {
+        reason.push(`${die.displayVal} attacks came from this attack expression.`);
+      }
       else if (step.sumTarget != null) {
         const sum = step.dice.reduce((total, item) => total + (item.face || 0), 0);
         reason.push(`The two dice total ${sum}. The charge needed ${step.sumTarget}+, so it ${sum >= step.sumTarget ? 'passed' : 'failed'}.`);
@@ -12014,7 +12088,8 @@
         const result = { f: 'failed', p: step.kind === 'save' ? 'saved the wound' : 'passed',
           c: 'was critical', d: 'triggered Devastating Wounds' }[mark];
         reason.push(faces.length ? `Passing faces after rules and modifiers: ${faces.join(', ')}.` : 'No face could pass this check.');
-        if (result) reason.push(`A ${die.face} ${result}.`);
+        if (mark === 'f' && die.face === 1 && /^(hit|wound|save)/.test(step.kind)) reason.push('A natural 1 always fails this check.');
+        else if (result) reason.push(`A ${die.face} ${result}.`);
         if (mark === 'd') reason.push('This wound bypasses a saving throw.');
       } else if (step.kind === 'damage' && die.displayVal != null) {
         reason.push(`${die.rawTotal != null ? `The recorded roll total was ${die.rawTotal}. ` : ''}${die.displayVal} damage after damage modifiers, before Feel No Pain and wound limits.`);
@@ -12024,7 +12099,7 @@
       }
       if (die.rerolledFrom != null || die.priorTotal != null) reason.push(`The reroll replaced ${die.rerolledFrom ?? die.priorTotal}.`);
       if (die.replaced) reason.push('A later reroll replaced this result.');
-      if (event.modifiers?.length) reason.push(`Event modifiers: ${event.modifiers.join(', ')}.`);
+      if (event.modifiers?.length) reason.push(`Recorded modifiers: ${[...new Set(event.modifiers)].join(', ')}.`);
       return reason.join(' ');
     }
 
@@ -12044,6 +12119,7 @@
 
     function render() {
       const { timeline, indices, position, preview } = session;
+      session.selectedRoll = null;
       const index = indices[position];
       const event = timeline.events[index];
       const eventNumber = (timeline.clipStart ?? 1) + index;
@@ -12052,10 +12128,6 @@
       play.hidden = !preview || indices.length < 2;
       share.hidden = !preview;
       jump.hidden = preview;
-      const restored = sides.reduce((sum, side) => sum + Math.max(0,
-        event['snapshot' + side].hp - ARENA_REPLAY.snapshotBefore(timeline, index, side).hp), 0);
-      const action = event.phase === 'charge' ? (event.chargeSucceeded ? 'Charge succeeded' : 'Charge failed')
-        : restored ? `${restored} wounds restored` : `${event.damageDealt || 0} damage dealt`;
       const counts = event.attacks > 0 && event.phase !== 'charge' ? [
         ['Attacks', event.attacks], ['Hits', event.totalHits], ['Wounds', (event.normalWounds || 0) + (event.devWounds || 0)],
         ['Unsaved', event.unsavedTotal], ['Damage', event.damageDealt]
@@ -12067,7 +12139,7 @@
       document.getElementById('arenaInspectorPosition').textContent = `Event ${eventNumber} · ${position + 1} of ${indices.length}`;
       body.innerHTML = `<h4 tabindex="-1">Event ${eventNumber} · Round ${event.round} · Unit ${event.side} · ${esc(event.weaponName)}</h4>
         <div class="arena-event-impact">${wounds(timeline, index, index)}</div>
-        <p><strong>${action}</strong>${event.hazardFails ? ` · ${event.hazardFails} failed Hazardous` : ''}</p>
+        <p><strong>${replayEventImpact(timeline, index)}</strong></p>
         ${counts.length ? `<dl class="arena-inspector-totals" aria-label="Resolved attack totals">${counts.map(([label, total]) =>
           `<div><dt>${label}</dt><dd>${total}</dd></div>`).join('')}</dl>` : ''}
         ${preview ? '' : replayPhaseMarkup(replayPhaseTotals(timeline, event))}
@@ -12116,15 +12188,18 @@
       const die = filteredDice(step)[Number(list.dataset.rollOffset) + Array.from(list.children).indexOf(button.parentElement)];
       if (!die) return;
       const why = detail.querySelector('.arena-inspector-reason');
-      detail.querySelector('.arena-inspector-die[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+      body.querySelector('.arena-inspector-die[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+      const priorReason = body.querySelector('.arena-inspector-reason:not([hidden])');
+      if (priorReason) priorReason.hidden = true;
       button.setAttribute('aria-pressed', 'true');
       why.textContent = explainDie(step, die, event);
+      session.selectedRoll = { label: `${step.label} · ${replayRollValue(step, die)}`, text: why.textContent };
       why.hidden = false;
       why.scrollIntoView({ block: 'nearest' });
     });
     document.getElementById('btnDownloadReplayCard').addEventListener('click', () => {
-      const { timeline, indices, position } = session;
-      downloadReplayEventCard(timeline, indices[position], state.arena.unitA, state.arena.unitB);
+      const { timeline, indices, position, selectedRoll } = session;
+      downloadReplayEventCard(timeline, indices[position], state.arena.unitA, state.arena.unitB, selectedRoll);
     });
 
     function move(delta) {
@@ -13274,7 +13349,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.12.0',
+      appVersion: '7.12.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

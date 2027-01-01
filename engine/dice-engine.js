@@ -4492,7 +4492,7 @@
       steps.push({
         label: `ATTACKS ${eff.effectiveA}`,
         kind: 'attacks',
-        dice: res.attackRolls.map((val) => ({ face: Math.min(6, Math.max(1, val)), displayVal: val, outcome: 'neutral' })),
+        dice: res.attackRolls.map((val) => ({ face: null, displayVal: val, outcome: 'neutral' })),
         summary: `${res.attacks} attacks`
       });
     }
