@@ -4501,7 +4501,7 @@
         steps.push({
           label: `HIT RR ${hitThreshold}`,
           kind: 'hit-rr',
-          dice: rerolledHits.map((x) => ({ face: x.face, outcome: x.outcome, badges: x.badges.filter((b) => b !== 'REROLL') })),
+          dice: rerolledHits.map((x) => ({ face: x.face, rerolledFrom: x.orig, outcome: x.outcome, badges: x.badges.filter((b) => b !== 'REROLL') })),
           totalDice: rerolledHits.length
         });
       }
@@ -4526,7 +4526,7 @@
         steps.push({
           label: `WND RR ${wThresh}`,
           kind: 'wound-rr',
-          dice: rerolledWounds.map((x) => ({ face: x.face, outcome: x.outcome, badges: x.badges.filter((b) => b !== 'REROLL') })),
+          dice: rerolledWounds.map((x) => ({ face: x.face, rerolledFrom: x.orig, outcome: x.outcome, badges: x.badges.filter((b) => b !== 'REROLL') })),
           totalDice: rerolledWounds.length
         });
       }
@@ -4541,6 +4541,7 @@
         dice: d.saveDice.map((x) => ({
           face: x.face,
           noSave: x.noSave,
+          ...(x.orig != null ? { rerolledFrom: x.orig } : {}),
           outcome: x.outcome,
           badges: x.badges
         })),
@@ -5724,8 +5725,8 @@
               label: `CP RE-ROLL (${target}+)`,
               kind: 'hit',
               dice: [
-                { face: rerolled.d1, outcome: chargeSucceeded ? 'success' : 'fail', badges: [] },
-                { face: rerolled.d2, outcome: chargeSucceeded ? 'success' : 'fail', badges: [] }
+                { face: rerolled.d1, rerolledFrom: d1, outcome: chargeSucceeded ? 'success' : 'fail', badges: [] },
+                { face: rerolled.d2, rerolledFrom: d2, outcome: chargeSucceeded ? 'success' : 'fail', badges: [] }
               ]
             }
           ]
