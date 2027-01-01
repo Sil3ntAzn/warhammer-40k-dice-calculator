@@ -119,10 +119,22 @@
     const prior = d.rerolledFrom;
     if (prior != null && (!Number.isInteger(prior) || prior < 1 || prior > 6)) invalid();
     if (d.passAt != null && (!Number.isInteger(d.passAt) || d.passAt < 1 || d.passAt > 7)) invalid();
+    const index = (value) => {
+      if (!Number.isInteger(value) || value < 0 || value >= 10000) invalid();
+      return value;
+    };
+    let trace;
+    if (d.trace != null) {
+      const source = object(d.trace);
+      trace = { hit: index(source.hit), ...fields(source, 'wound save', index),
+        applied: health(source.applied), ...fields(source, 'bonus skipped', Boolean) };
+    }
     return {
       face: d.face == null ? null : number(d.face),
       ...(prior != null ? { rerolledFrom: prior } : {}),
       ...fields(d, 'rawTotal priorTotal passAt', number),
+      ...fields(d, 'replaces damageIndex', index),
+      ...(trace ? { trace } : {}),
       ...fields(d, 'displayVal', (v) => typeof v === 'number' ? number(v) : text(v)),
       ...fields(d, 'outcome', text),
       ...fields(d, 'torrent noSave replaced', Boolean),

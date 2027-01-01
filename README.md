@@ -1,4 +1,4 @@
-# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v7.13.1`)
+# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v7.14.0`)
 
 An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** HD-2D combat simulator, 16,000-trial Mathhammer, 2–3v1 Focus Fire, Split-Fire Optimizer & CP/Buff ROI calculator, Battle Forge Army Builder across all 29 Codexes (with 5–0 GT Winner Diff & Crusade Narrative Tracker), Live Game-Day Tabletop Scoreboard, `60"×44"` Deployment Map (GW Layouts 1–8, Inch Ruler & Turn-1 Charge Threat Zones) & RTT/GT Tournament Pack, live ThriftHammer retail pricing tracker, Offline QR Share & Full Profile Backup, and Competitive GT Meta Stats Hub — running standalone on Windows, iPhone, Android, and desktop browsers (100% offline PWA capable).
 
@@ -8,8 +8,8 @@ An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** 
 
 - **Illustrated battlefields and equipped weapons.** Switch between Hive Ruins, Mars Forge, Fenris Ice, and Tomb World above the battlefield. Supported arena sprites change with equipped ranged weapons and fire from their drawn barrels. Bookmarks and shared matchup links carry your loadouts.
 - **Warhammer field console.** Watch the active weapon and attack type in the battlefield HUD. Projectiles and melee effects follow the profile and represent hits and misses from the live roll.
-- **Target Odds and quick matchups.** Compare reliable damage and kills, and tap any ranked defender to see both builds' odds at your damage and kill benchmarks. The **Range finder** shows each build's best sampled distance and the farthest one meeting your threshold. Refine a single range or all borderline samples, save scenario presets, and share the chart or full comparison.
-- **Recorded battlefield replays.** Tap a die to see why it passed or failed. The **Attack bottleneck** shows where an attack lost the largest share of its rolls. Compare two moments by phase and jump to the recorded dice, download an event card, or preview a segment before sharing it.
+- **Target Odds and quick matchups.** Compare reliable damage and kills, see leads across the defender grid, and compare output per 100 points. The **Range finder** separates estimated odds from the lower confidence bound and can refine recommendation ranges first. The last comparison view and defender benchmarks can resume locally.
+- **Recorded battlefield replays.** Follow a damage result back through its hit, wound, save, and Feel No Pain rolls in new recordings. Compare individual moments or whole stretches of a battle, inspect which events contributed, and resume the dice inspector from the Replay library.
 - **Game Day Setup and Match Notes.** Pick two saved Battle Forge armies, their Force Dispositions, a deployment, and an optional Twist. The Scoreboard, Map, and Live Units share that match. Save round notes to Match History with snapshots of both rosters, then filter past games by opponent faction, mission, or note text.
 
 - **🧭 New to Warhammer 40K? Interactive Primer & Live 7-Step Website Tour**:

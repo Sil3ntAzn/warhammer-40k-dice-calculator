@@ -538,7 +538,8 @@ await testAsync('Arena recordings retain every roll, results, and source version
   const mode = 'shooting';
   const options = { combatDistance: 18, attacker: { inCover: true } };
   const timeline = ENGINE.rollLiveTimeline({ attacker: unitA, defender: unitB, mode, options });
-  const shootaSteps = timeline.events.find((event) => event.weaponId === shoota.id).steps;
+  const shootaEvent = timeline.events.find((event) => event.weaponId === shoota.id);
+  const shootaSteps = shootaEvent.steps;
   const attackRolls = shootaSteps.find((step) => step.kind === 'attacks').dice;
   assert.ok(attackRolls.length > 0);
   assert.ok(attackRolls.every((die) => die.face === null && die.displayVal > 6));
@@ -546,6 +547,17 @@ await testAsync('Arena recordings retain every roll, results, and source version
   assert.match(originalHits.rollFaces, /^[fpcd]{6}$/);
   assert.ok(originalHits.dice.length > 24);
   assert.equal(originalHits.dice.length, originalHits.totalDice);
+  const damage = shootaSteps.find((step) => step.kind === 'damage').dice;
+  const wounds = shootaSteps.find((step) => step.kind === 'wound').dice;
+  const saves = shootaSteps.find((step) => step.kind === 'save').dice;
+  assert.equal(damage.reduce((total, die) => total + die.trace.applied, 0), shootaEvent.damageDealt);
+  for (const { trace } of damage) {
+    const hit = originalHits.dice[trace.hit];
+    assert.ok(hit);
+    if (trace.wound === undefined) assert.ok(hit.badges.includes('LETHAL') || hit.replaced);
+    else assert.ok(wounds[trace.wound]);
+    if (trace.save !== undefined) assert.equal(saves[trace.save].outcome, 'fail');
+  }
   const replay = ARENA_REPLAY.capture({
     unitA, unitB, mode, options, timeline,
     appVersion: '7.4.0', rulesVersion: '11th Edition', dataVersion: '2026-12-30', customRules: true

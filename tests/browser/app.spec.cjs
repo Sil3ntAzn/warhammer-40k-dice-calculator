@@ -270,7 +270,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.13.1');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.14.0');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
@@ -773,6 +773,7 @@ test('saves a complete mobile comparison with chart range, goal, and defender sh
     await page.getByLabel('Catalog defender').selectOption('sm-redemptor-dreadnought');
     await page.getByRole('button', { name: 'Add defender', exact: true }).tap();
     const shortlist = page.getByRole('table', { name: 'Defender shortlist odds' });
+    await expect(shortlist.getByRole('columnheader', { name: 'Lead' })).toBeVisible();
     await expect(shortlist.getByRole('row', { name: /Redemptor/ }).getByRole('cell').first()).toHaveText(/%/);
     const ranks = page.locator('#quickCompareTargetRanking');
     await expect(ranks.getByRole('listitem')).toHaveCount(2);
@@ -823,6 +824,9 @@ test('saves a complete mobile comparison with chart range, goal, and defender sh
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(568);
     await expect(page.locator('#quickCompareChartSelection')).toContainText(`${chosenRange}″ · Pinned`);
     await page.setViewportSize(touch.viewport);
+    await page.getByLabel('Damage benchmark').fill('7');
+    await page.getByText('Damage and efficiency', { exact: true }).tap();
+    await expect(page.getByText('Models slain / 100 pts', { exact: true })).toBeVisible();
     await page.evaluate(() => window.W40K_ENGINE.setCoreRuleOverrides({ coverMode: 'save+1' }));
     await page.getByRole('button', { name: 'Saved comparisons', exact: true }).tap();
     const library = page.getByRole('dialog', { name: 'Saved comparisons' });
@@ -834,6 +838,11 @@ test('saves a complete mobile comparison with chart range, goal, and defender sh
     expect(backup.arenaComparisons[0].value.targets).toHaveLength(2);
     expect(backup.arenaComparisons[0].value.ruleOverrides.coverMode).toBe('save+1');
     expect(backup.arenaLibrary.some((item) => item.kind === 'comparison')).toBe(false);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#quickCompareSweep')).toHaveJSProperty('open', true);
+    await expect(page.getByLabel('Range preview')).toHaveValue(chosenRange);
+    await expect(page.getByLabel('Damage benchmark')).toHaveValue('7');
+    await expect(page.getByText('Models slain / 100 pts', { exact: true })).toBeVisible();
 
     await restored.goto(`${baseURL}/?a=we-angron&b=tau-broadside&m=shooting`, { waitUntil: 'domcontentloaded' });
     const invalidBackup = structuredClone(backup);
@@ -1062,6 +1071,25 @@ test('uses dice-only view, inspects event results, and shares a replay segment o
     await expect(page.locator('#arenaReplayExpectedResult')).toContainText('damage dealt');
     await expect(page.locator('#arenaReplayExpectedResult')).toContainText('16,000 simulations');
 
+    const damageEvent = await page.evaluate(() => window.rolledTimeline.events.findIndex((event) => event.damageDealt > 0 &&
+      event.steps.some((step) => step.kind === 'damage' && step.dice.length)));
+    expect(damageEvent).toBeGreaterThanOrEqual(0);
+    await page.locator('#arenaReplayStretches > summary').tap();
+    await page.getByLabel('End of stretch A').selectOption(String(damageEvent));
+    await page.getByLabel('Start of stretch A').selectOption(String(damageEvent));
+    const stretch = page.getByRole('table', { name: 'Replay stretch comparison' });
+    await stretch.getByRole('button', { name: 'Show stretch A damage dealt events' }).tap();
+    await expect(page.getByLabel('Contributing event')).toHaveValue(String(damageEvent));
+    await page.getByRole('button', { name: 'Inspect contributing event' }).tap();
+    await inspector.locator('[data-inspector-step] > summary').filter({ hasText: /^DAMAGE/ }).tap();
+    await inspector.getByRole('button', { name: /^Explain DAMAGE/ }).first().tap();
+    const trace = inspector.getByRole('region', { name: 'Attack trace' });
+    await expect(trace).toContainText('damage applied');
+    await trace.getByRole('button', { name: /^Hit/ }).tap();
+    await expect(inspector.locator('.arena-inspector-die:focus')).toHaveAccessibleName(/^Explain (HIT|TORRENT)/);
+    await inspector.getByLabel('Show dice').selectOption('rerolls');
+    await inspector.getByRole('button', { name: 'Close inspector' }).tap();
+
     await page.locator('#arenaReplayClip > summary').tap();
     await page.getByLabel('Last event').selectOption('1');
     const mainPosition = await page.locator('#arenaTimelineCurrent').innerText();
@@ -1117,6 +1145,12 @@ test('uses dice-only view, inspects event results, and shares a replay segment o
     expect(await viewer.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('#btnDiceOnly')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#arenaPresets > summary').tap();
+    await page.getByRole('button', { name: 'Replay library' }).tap();
+    await page.getByRole('button', { name: 'Resume dice inspector', exact: true }).tap();
+    await expect(inspector.getByLabel('Show dice')).toHaveValue('rerolls');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(inspector.getByLabel('Show dice')).toHaveValue('rerolls');
   } finally {
     await page.close();
     await viewer.close();
@@ -1220,6 +1254,7 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     await page.getByLabel('Amount', { exact: true }).fill('1');
     await threshold.fill('100');
     await expect(page.locator('#quickCompareThresholdReach')).toContainText('Borderline');
+    await expect(page.locator('#quickCompareThresholdReach')).toContainText('No sample meets the threshold at its lower bound');
     await expect(page.locator('#quickCompareBorderlineLegend')).toBeVisible();
     await page.getByRole('button', { name: 'Run more trials at selected range' }).tap();
     await expect(page.locator('#quickCompareRangeConfidenceStatus')).toContainText('16,000 trials per build');
@@ -1229,22 +1264,24 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     await threshold.fill('75');
     await expect(page.getByRole('button', { name: 'Preview current farthest qualifying range' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Preview current farthest borderline range' })).toBeVisible();
+    await page.getByLabel('Refine recommendation ranges first').check();
     await page.getByRole('button', { name: 'Refine 2 borderline ranges' }).tap();
     await expect(page.locator('#quickCompareBatchStatus')).toContainText('1 of 2 distances complete');
-    await expect(sweep.locator('tbody tr').nth(1).getByRole('cell').first()).toHaveText('78.75%');
-    await expect(sweep.locator('tbody tr').nth(2).getByRole('cell').first()).toHaveText('75%');
+    await expect(sweep.locator('tbody tr').nth(2).getByRole('cell').first()).toHaveText('78.75%');
+    await expect(sweep.locator('tbody tr').nth(1).getByRole('cell').first()).toHaveText('75%');
     await page.getByLabel('Range preview').selectOption('9');
     await threshold.fill('80');
     await expect(page.locator('#quickCompareBatchStatus')).toContainText('75% odds');
     await page.getByRole('button', { name: 'Stop batch' }).tap();
     await page.evaluate(() => window.finishRangeBatch());
     await expect(page.locator('#quickCompareBatchStatus')).toContainText('Stopped after 1 of 2');
-    await expect(sweep.locator('tbody tr').nth(2).getByRole('cell').first()).toHaveText('75%');
+    await expect(sweep.locator('tbody tr').nth(1).getByRole('cell').first()).toHaveText('75%');
     await page.getByRole('button', { name: 'Resume 1 unfinished range' }).tap();
     await expect(page.locator('#quickCompareBatchStatus')).toContainText('Refined 1 distance');
-    await expect(sweep.locator('tbody tr').nth(2).getByRole('cell').first()).toHaveText('78.75%');
+    await expect(sweep.locator('tbody tr').nth(1).getByRole('cell').first()).toHaveText('78.75%');
     const resumed = await page.evaluate(() => ({ original: window.rangeBatch[0], range: window.resumedRange }));
     expect(resumed.original).toHaveLength(2);
+    expect(resumed.original[0]).toBeGreaterThan(resumed.original[1]);
     expect(resumed.range).toBe(resumed.original[1]);
     await page.getByLabel('Amount', { exact: true }).fill('2');
     await threshold.fill('75');

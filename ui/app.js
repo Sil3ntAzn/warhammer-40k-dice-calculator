@@ -10,7 +10,7 @@
   const ENH = window.W40K_ENHANCEMENTS;
   const PRICES = window.W40K_PRICES || null;
   const appScriptUrl = new URL(document.currentScript.src);
-  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.13.1';
+  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.14.0';
   const ARENA_REPLAY = window.W40K_ARENA_REPLAY;
   const arenaReplayVersions = new WeakMap();
   const importedArenaTimelines = new WeakSet();
@@ -2036,6 +2036,8 @@
       if (threshold === null) return `<div>${bestChoice}${bestNote}</div>`;
       const hits = samples.flatMap((sample, index) => sample[slot] >= threshold ? [index] : []);
       const last = hits.at(-1);
+      const confirmed = samples.findLastIndex((sample, index) =>
+        rangeOddsInterval(sample, slot, rangeOddsTrials(job, index))[0] >= threshold);
       const borderline = job.ranges.findLastIndex((_, index) => index > (last ?? -1) &&
         rangeThresholdBorderline(samples[index], slot, threshold, rangeOddsTrials(job, index)));
       const borderlineChoice = borderline < 0 ? '' : `<button type="button" class="btn btn-sm" data-sweep-range="${job.ranges[borderline]}"
@@ -2053,11 +2055,16 @@
       return `<div>${best === last ? `<strong>${label}</strong>` : bestChoice}
         <button type="button" class="btn btn-sm" data-sweep-range="${job.ranges[last]}"
         aria-label="Preview ${label.toLowerCase()} farthest qualifying range">${best === last ? 'Best and farthest' : 'Farthest'} · ${job.ranges[last]}″ · ${targetPercent.format(samples[last][slot])}</button>
+        ${confirmed < 0 ? '<small>No sample meets the threshold at its lower bound</small>' : confirmed === last
+          ? `<small>Lower bound also qualifies · ${targetPercent.format(rangeOddsInterval(samples[last], slot, rangeOddsTrials(job, last))[0])}</small>`
+          : `<button type="button" class="btn btn-sm" data-sweep-range="${job.ranges[confirmed]}"
+            aria-label="Preview ${label.toLowerCase()} farthest range by lower bound">Lower bound · ${job.ranges[confirmed]}″ ·
+              ${targetPercent.format(rangeOddsInterval(samples[confirmed], slot, rangeOddsTrials(job, confirmed))[0])}</button>`}
         ${rangeThresholdBorderline(samples[last], slot, threshold, rangeOddsTrials(job, last)) ? '<small class="range-borderline-note">Borderline · interval crosses threshold</small>' : ''}
         ${bestNote}${gaps.length ? `<small>Below threshold at samples ${gaps.join(', ')}</small>` : ''}${borderlineChoice}</div>`;
     }).join('');
     const markup = `<h4>Range finder</h4><p>${threshold === null ? 'Set an odds threshold to find the farthest qualifying sample.'
-      : `Farthest sample at or above ${targetPercent.format(threshold)}`}</p><div class="range-threshold-reach">${rows}</div>`;
+      : `Farthest sample at or above ${targetPercent.format(threshold)}. The lower bound uses the 95% interval at each distance.`}</p><div class="range-threshold-reach">${rows}</div>`;
     if (output.dataset.markup !== markup) {
       const active = output.contains(document.activeElement) ? document.activeElement : null;
       const focusLabel = active?.getAttribute('aria-label');
@@ -2102,6 +2109,12 @@
       ? samples.flatMap((sample, index) => !job.refined.has(index) &&
         ['pinned', 'current'].some((slot) => rangeThresholdBorderline(sample, slot, threshold, SWEEP_TRIALS)) ? [index] : [])
       : [];
+    const recommendation = job.borderline.length ? ['pinned', 'current'].map((slot) => samples.findLastIndex((sample, index) =>
+      rangeOddsInterval(sample, slot, rangeOddsTrials(job, index))[0] >= threshold)) : [];
+    job.recommendationRanges = job.borderline.filter((index) => ['pinned', 'current'].some((slot, build) =>
+      index > recommendation[build] && rangeThresholdBorderline(samples[index], slot, threshold, SWEEP_TRIALS)));
+    const priority = document.getElementById('quickComparePriorityOption');
+    priority.hidden = job.borderline.length < 2 || !job.recommendationRanges.length || Boolean(refining) || Boolean(job.unfinishedBatch);
     batch.hidden = !job.borderline.length && !refining?.batch && !job.batchStatus && !job.unfinishedBatch;
     batchButton.hidden = Boolean(job.unfinishedBatch) || (!job.borderline.length && !refining?.batch);
     batchButton.disabled = Boolean(refining);
@@ -2209,6 +2222,9 @@
     const indices = (resume ? job.unfinishedBatch.indices : batch ? job.borderline : [selected])
       .filter((index) => index >= 0 && !job.refined.has(index));
     if (!indices.length) return;
+    if (batch && !resume && document.getElementById('quickComparePrioritizeRanges').checked) {
+      indices.sort((a, b) => Number(job.recommendationRanges.includes(b)) - Number(job.recommendationRanges.includes(a)) || b - a);
+    }
     const { goal, amount } = comparisonGoal();
     const label = resume ? job.unfinishedBatch.goal : batch ? `${comparisonGoalLabel(goal, amount)} at ${comparisonThreshold()}% odds` : '';
     const refining = { indices, batch, goal: label, completed: 0, rows: [], done: false };
@@ -2373,12 +2389,19 @@
       const currentText = odds ? targetPercent.format(odds.current) : '—';
       if (cell.pinned.textContent !== pinnedText) cell.pinned.textContent = pinnedText;
       if (cell.current.textContent !== currentText) cell.current.textContent = currentText;
-      let lead = '';
+      let lead = '—';
+      let gap = '';
+      let tone = '';
       if (odds) {
         const { difference, withinNoise } = ENGINE.compareSimulationOdds(odds.pinned, odds.current, SWEEP_TRIALS, SWEEP_TRIALS);
-        lead = difference === 0 ? 'Tied' : withinNoise ? 'Within noise' : difference > 0 ? `${job.secondLabel} leads` : 'Pinned leads';
+        lead = difference === 0 ? 'Tied' : withinNoise ? 'Close' : difference > 0 ? job.secondLabel : 'Pinned';
+        gap = difference === 0 ? '' : `${targetDelta.format(difference * 100)} pp`;
+        tone = difference === 0 || withinNoise ? 'close' : difference > 0 ? 'other' : 'pinned';
       }
       if (cell.lead.textContent !== lead) cell.lead.textContent = lead;
+      if (cell.gap.textContent !== gap) cell.gap.textContent = gap;
+      cell.lead.parentElement.dataset.leadTone = tone;
+      cell.lead.title = lead === 'Close' ? 'Within simulation noise' : '';
     }
     paintDefenderDetail(job);
   }
@@ -2457,16 +2480,16 @@
     if (targetsJob?.key !== key) {
       stopComparisonTargets();
       output.innerHTML = `<table aria-label="Defender shortlist odds">
-        <thead><tr><th scope="col">Defender</th><th scope="col">Pinned</th><th scope="col">${secondLabel}</th></tr></thead>
+        <caption>Goal odds at the selected range. Close leads are within simulation noise.</caption>
+        <thead><tr><th scope="col">Defender</th><th scope="col">Pinned</th><th scope="col">${secondLabel}</th><th scope="col">Lead</th></tr></thead>
         <tbody>${targets.map(({ unit, options, source }, index) => `<tr><th scope="row">
           <button type="button" class="btn btn-sm" data-comparison-target="${index}">${comparisonModelCount(unit, options)}× ${esc(unit.name)}</button>
           <small>${source === 'catalog' ? 'Catalog' : source === 'unit-b' ? 'Unit B snapshot' : 'Saved defender'}${requests[index].volley.options.defender.inCover ? ' · In cover' : ''}</small>
-          <small data-target-lead></small>
           <button type="button" class="btn btn-sm" data-remove-comparison-target="${index}" aria-label="Remove ${esc(unit.name)} from shortlist">Remove</button>
-        </th><td>—</td><td>—</td></tr>`).join('')}</tbody>
+        </th><td>—</td><td>—</td><td><span data-target-lead>—</span><small data-target-gap></small></td></tr>`).join('')}</tbody>
       </table>`;
       const cells = [...output.querySelector('tbody').rows].map((row) => ({
-        button: row.querySelector('[data-comparison-target]'), lead: row.querySelector('[data-target-lead]'),
+        button: row.querySelector('[data-comparison-target]'), lead: row.querySelector('[data-target-lead]'), gap: row.querySelector('[data-target-gap]'),
         pinned: row.cells[1], current: row.cells[2]
       }));
       const distance = range ?? comparisonBase().options.combatDistance;
@@ -2541,6 +2564,7 @@
     }
     document.getElementById('btnQuickComparePin').textContent = pin ? 'Pin current' : 'Pin Unit A';
     document.getElementById('btnQuickCompareClear').hidden = !pin;
+    if (pin) document.getElementById('btnResumeComparisonView').hidden = true;
     const second = state.compareChallenger;
     const setup = state.compareSetup;
     const matchup = comparisonMatchup();
@@ -2750,7 +2774,7 @@
     }, currentOptions);
     if (pinPoints != null && currentPoints != null && pinPoints !== currentPoints) changes.push(`Points ${pinPoints} → ${currentPoints}`);
     const metric = (label, pinned, live) => `<dt>${label}</dt><dd>${pinned}</dd><dd>${live}</dd>`;
-    const efficiency = (sim, points) => points > 0 ? fmt(sim.summary.meanDmg * 100 / points) : '—';
+    const efficiency = (average, points) => points > 0 ? fmt(average * 100 / points, 2) : '—';
     const outcome = (sim) => {
       const zero = sim.distributions.damage.pmf[0];
       const wipe = sim.summary.wipeProb;
@@ -2775,11 +2799,13 @@
       </table>
       <details class="target-compare-metrics" ${detailAttrs('metrics')}>
         <summary>Damage and efficiency</summary>
+        <p class="target-compare-method">${esc(matchup.defender.name)} · ${esc(previewDetail)}</p>
         <dl><dt class="target-compare-metrics-heading">Averages</dt><dd>Pinned</dd><dd>${secondLabel}</dd>
           ${metric('Damage dealt', fmt(baseline.summary.meanDmg), fmt(current.summary.meanDmg))}
           ${metric('Models slain', fmt(baseline.summary.meanSlain), fmt(current.summary.meanSlain))}
           ${metric('Build points', pinPoints ?? '—', currentPoints ?? '—')}
-          ${metric('Damage / 100 pts', efficiency(baseline, pinPoints), efficiency(current, currentPoints))}
+          ${metric('Damage / 100 pts', efficiency(baseline.summary.meanDmg, pinPoints), efficiency(current.summary.meanDmg, currentPoints))}
+          ${metric('Models slain / 100 pts', efficiency(baseline.summary.meanSlain, pinPoints), efficiency(current.summary.meanSlain, currentPoints))}
         </dl>
       </details>
       <details class="target-compare-metrics" ${detailAttrs('distribution')}>
@@ -3578,6 +3604,49 @@
     document.getElementById('quickCompareThreshold').value = saved.threshold ?? '';
     document.getElementById('quickCompareReliableChance').value = saved.reliableChance ?? 80;
     renderQuickComparison();
+  }
+
+  const comparisonDraftKey = 'w40k_comparison_view_v1';
+  const comparisonPanels = ['quickCompareWhatIf', 'quickCompareReliable', 'quickCompareScenarios',
+    'quickCompareTargets', 'quickCompareSweep', 'quickCompareBreakpoints'];
+
+  function rememberComparisonView() {
+    if (!state.compareSnapshot || location.hash.startsWith('#replay=')) return;
+    try {
+      const panel = document.getElementById('quickCompare');
+      const setup = captureComparisonSetup();
+      const view = { route: location.pathname + location.search, name: state.compareSetup?.name || 'Resumed comparison',
+        opened: panel.open, setup, priority: document.getElementById('quickComparePrioritizeRanges').checked,
+        panels: comparisonPanels.filter((id) => document.getElementById(id).open),
+        details: [...panel.querySelectorAll('details[data-compare-detail][open]')].map((detail) => detail.dataset.compareDetail),
+        benchmarks: state.compareTargets.map((target) => defenderBenchmarks.get(target) ?? null) };
+      localStorage.setItem(comparisonDraftKey, JSON.stringify(view));
+    } catch { /* Comparison remains usable without local view storage. */ }
+  }
+
+  function readComparisonView() {
+    let view;
+    try { view = JSON.parse(localStorage.getItem(comparisonDraftKey)); } catch { return null; }
+    return view?.route === location.pathname + location.search && validComparisonSetup(view.setup) ? view : null;
+  }
+
+  function restoreComparisonView(view, forceOpen = false) {
+    if (!view) return;
+    const panel = document.getElementById('quickCompare');
+    panel.open = forceOpen || view.opened === true;
+    for (const id of comparisonPanels) document.getElementById(id).open = Array.isArray(view.panels) && view.panels.includes(id);
+    for (const id of Array.isArray(view.details) ? view.details : []) {
+      if (typeof id === 'string' && id.length < 50) openComparisonDetails.add(id);
+    }
+    for (const [index, target] of view.setup.targets.entries()) {
+      const benchmark = view.benchmarks?.[index];
+      if (typeof benchmark?.damage === 'string' && typeof benchmark?.slain === 'string') {
+        defenderBenchmarks.set(target, { damage: benchmark.damage, slain: benchmark.slain });
+      }
+    }
+    document.getElementById('quickComparePrioritizeRanges').checked = view.priority === true;
+    openComparisonSetup(view.setup, typeof view.name === 'string' ? view.name.slice(0, 80) : 'Resumed comparison');
+    document.getElementById('btnResumeComparisonView').hidden = true;
   }
 
   function downloadComparisonCard(card) {
@@ -12002,6 +12071,61 @@
   const importedReplayHashes = new WeakMap();
   const arenaReplayLibraryIds = new WeakMap();
   const replayProgressKey = (id) => `w40k_arena_progress:${id}`;
+  const replayInspectorKey = (id) => `w40k_arena_inspector:${id}`;
+  const activeInspectorKey = 'w40k_active_inspector_v1';
+  const replayInspectorViews = new WeakMap();
+  let openReplayInspector;
+
+  function readReplayInspector(id) {
+    try {
+      const value = JSON.parse(localStorage.getItem(replayInspectorKey(id)));
+      return Number.isSafeInteger(value?.eventIndex) && value.eventIndex >= 0 &&
+        (value.step === null || (Number.isSafeInteger(value.step) && value.step >= 0)) &&
+        typeof value.filter === 'string' ? value : null;
+    } catch { return null; }
+  }
+
+  function saveReplayInspector(timeline, view) {
+    replayInspectorViews.set(timeline, view);
+    const id = arenaReplayLibraryIds.get(timeline);
+    if (!id) return;
+    try { localStorage.setItem(replayInspectorKey(id), JSON.stringify(view)); } catch { /* Optional local view. */ }
+  }
+
+  function rememberActiveInspector() {
+    try {
+      const dialog = document.getElementById('arenaDiceInspector');
+      const timeline = state.arena.timeline;
+      const view = replayInspectorViews.get(timeline);
+      if (!dialog.open || document.getElementById('btnInspectJump').hidden || !view || location.hash.startsWith('#replay=')) {
+        sessionStorage.removeItem(activeInspectorKey);
+        return;
+      }
+      const libraryId = arenaReplayLibraryIds.get(timeline);
+      const source = arenaReplayVersions.get(timeline);
+      const replay = libraryId ? null : ARENA_REPLAY.serialize(captureDisplayedReplay(source?.startAt, source?.bookmarks));
+      sessionStorage.setItem(activeInspectorKey, JSON.stringify({ route: location.pathname + location.search, view, libraryId, replay }));
+    } catch { /* Replays can still be resumed from the library. */ }
+  }
+
+  async function restoreActiveInspector() {
+    try {
+      const draft = JSON.parse(sessionStorage.getItem(activeInspectorKey));
+      if (draft?.route !== location.pathname + location.search) return;
+      const before = state.arena.timeline;
+      const load = arenaReplayLoadId;
+      const raw = draft.libraryId ? await window.W40K_ARENA_LIBRARY.read('replay', draft.libraryId) : draft.replay;
+      if (!raw || load !== arenaReplayLoadId || before !== state.arena.timeline) return;
+      const replay = ARENA_REPLAY.parse(raw);
+      const { eventIndex, step, filter } = draft.view;
+      const event = replay.timeline.events[eventIndex];
+      if (!event) return;
+      const roll = event.steps[step]?.dice.length ? step : null;
+      showArenaReplay(replay, '', { eventIndex, stepIndex: roll ?? event.steps.length });
+      if (draft.libraryId) arenaReplayLibraryIds.set(replay.timeline, draft.libraryId);
+      openReplayInspector(replay.timeline, [eventIndex], 0, document.getElementById('arenaTitle'), false, roll, filter);
+    } catch { /* An expired local view does not prevent the Arena from opening. */ }
+  }
 
   function readReplayProgress(id) {
     try {
@@ -12241,6 +12365,40 @@
       if (step.kind === 'save' && die.outcome === 'fail') return 'unsaved';
       return outcomeLabel.get(die.outcome);
     };
+    function rememberInspector() {
+      if (!session.preview) saveReplayInspector(session.timeline, {
+        eventIndex: session.indices[session.position], step: session.focusedStep, filter: filter.value
+      });
+    }
+
+    function traceMarkup(event, damageDie, damageIndex) {
+      const { trace } = damageDie;
+      if (!trace) return '<p>This recording has no links between the attack rolls.</p>';
+      const link = (kind, index, label) => {
+        const reroll = event.steps.findIndex((step) => step.kind === `${kind}-rr` &&
+          step.dice.some((die) => die.replaces === index));
+        const at = reroll >= 0 ? reroll : event.steps.findIndex((step) => step.kind === kind);
+        const step = event.steps[at];
+        const roll = reroll >= 0 ? step.dice.findIndex((die) => die.replaces === index) : index;
+        const die = step?.dice[roll];
+        return !die ? `<span>${label} roll unavailable</span>` : `<button type="button" class="btn btn-sm"
+          data-trace-step="${at}" data-trace-roll="${roll}">${label} · ${esc(replayRollValue(step, die))}</button>`;
+      };
+      const fnp = event.steps.findIndex((step) => step.kind === 'fnp');
+      const fnpDice = event.steps[fnp]?.dice ?? [];
+      const associated = fnpDice.filter((die) => die.damageIndex === damageIndex);
+      const ignored = associated.filter((die) => die.outcome === 'saved').length;
+      const unused = Math.max(0, damageDie.displayVal - ignored - trace.applied);
+      return `<strong>Attack trace · ${trace.applied} damage applied</strong>
+        <ol><li>${link('hit', trace.hit, trace.bonus ? 'Hit that generated the bonus hit' : 'Hit')}</li>
+          <li>${trace.wound === undefined ? 'Automatic wound from Lethal Hits' : link('wound', trace.wound, 'Wound')}</li>
+          <li>${trace.save === undefined ? 'Devastating Wounds bypassed the save' : link('save', trace.save, 'Saving throw')}</li>
+          <li>${damageDie.displayVal} damage before Feel No Pain and wound limits</li>
+          ${associated.length ? `<li><button class="btn btn-sm" type="button" data-trace-step="${fnp}"
+            data-trace-roll="${fnpDice.indexOf(associated[0])}">Feel No Pain · ${ignored} of ${associated.length} ignored</button></li>` : ''}
+          ${trace.skipped ? '<li>The target was already destroyed.</li>'
+            : unused ? `<li>${unused} excess damage could not be applied.</li>` : ''}</ol>`;
+    }
     function filteredDice(step) {
       switch (filter.value) {
         case 'criticals': return ['hit', 'hit-rr', 'wound', 'wound-rr'].includes(step.kind)
@@ -12353,6 +12511,7 @@
           const summary = [initial ? 'Before reroll' : '', step.summary, ...counts].filter(Boolean).join(' · ');
           return `<li>${step.dice.length ? `<details data-inspector-step="${stepIndex}"><summary>${esc(step.label)}${summary ? `<small>${esc(summary)}</small>` : ''}</summary>
             <p class="arena-inspector-reason" role="status" hidden></p>
+            ${step.kind === 'damage' ? '<div class="arena-attack-trace" role="region" aria-label="Attack trace" hidden></div>' : ''}
             <ul class="arena-inspector-dice" aria-label="${esc(step.label)} dice" data-roll-offset="0">${diceMarkup(step, shown.slice(0, 24))}</ul>
             ${shown.length > 24 ? `<details data-extra-step="${stepIndex}"><summary>Show ${shown.length - 24} more dice</summary><ul class="arena-inspector-dice" data-roll-offset="24"></ul></details>` : ''}
             ${total > step.dice.length ? `<small>${total - step.dice.length} additional rolls in the count</small>` : ''}
@@ -12365,9 +12524,11 @@
       const detail = body.querySelector(`[data-inspector-step="${step}"]`);
       if (!detail) return;
       session.focusedStep = step;
+      rememberInspector();
       detail.open = true;
       detail.querySelector('summary').focus({ preventScroll: true });
       body.scrollTop += detail.getBoundingClientRect().top - body.getBoundingClientRect().top;
+      return detail;
     }
     body.addEventListener('toggle', (event) => {
       const detail = event.target;
@@ -12379,6 +12540,28 @@
       list.innerHTML = diceMarkup(step, filteredDice(step).slice(24));
     }, true);
     body.addEventListener('click', (click) => {
+      const traceLink = click.target.closest('[data-trace-step]');
+      if (traceLink) {
+        pause();
+        const dieIndex = Number(traceLink.dataset.traceRoll);
+        const detail = focusRolls(Number(traceLink.dataset.traceStep));
+        const extra = detail?.querySelector('[data-extra-step]');
+        if (dieIndex >= 24 && extra) {
+          extra.open = true;
+          const list = extra.querySelector('ul');
+          if (!list.children.length) {
+            const step = session.timeline.events[session.indices[session.position]].steps[session.focusedStep];
+            list.innerHTML = diceMarkup(step, step.dice.slice(24));
+          }
+        }
+        const target = detail?.querySelectorAll('.arena-inspector-die')[dieIndex];
+        if (target) {
+          target.click();
+          target.focus({ preventScroll: true });
+          body.scrollTop += target.getBoundingClientRect().top - body.getBoundingClientRect().top;
+        }
+        return;
+      }
       const phase = click.target.closest('[data-inspector-focus-step]');
       if (phase) {
         pause();
@@ -12399,6 +12582,7 @@
       const die = filteredDice(step)[Number(list.dataset.rollOffset) + Array.from(list.children).indexOf(button.parentElement)];
       if (!die) return;
       session.focusedStep = Number(detail.dataset.inspectorStep);
+      rememberInspector();
       const why = detail.querySelector('.arena-inspector-reason');
       body.querySelector('.arena-inspector-die[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
       const priorReason = body.querySelector('.arena-inspector-reason:not([hidden])');
@@ -12407,7 +12591,16 @@
       why.textContent = explainDie(step, die, event);
       session.selectedRoll = { label: `${step.label} · ${replayRollValue(step, die)}`, text: why.textContent };
       why.hidden = false;
-      why.scrollIntoView({ block: 'nearest' });
+      const priorTrace = body.querySelector('.arena-attack-trace:not([hidden])');
+      if (priorTrace) priorTrace.hidden = true;
+      const trace = detail.querySelector('.arena-attack-trace');
+      if (trace) {
+        trace.innerHTML = traceMarkup(event, die, step.dice.indexOf(die));
+        trace.hidden = false;
+      }
+      if (why.getBoundingClientRect().top < body.getBoundingClientRect().top) {
+        body.scrollTop += why.getBoundingClientRect().top - body.getBoundingClientRect().top;
+      }
     });
     document.getElementById('btnDownloadReplayCard').addEventListener('click', () => {
       const { timeline, indices, position, selectedRoll } = session;
@@ -12419,6 +12612,7 @@
       const active = document.activeElement;
       session.position = Math.max(0, Math.min(session.indices.length - 1, session.position + delta));
       render();
+      rememberInspector();
       if ((active === previous && previous.disabled) || (active === next && next.disabled)) {
         body.querySelector('h4').focus({ preventScroll: true });
       }
@@ -12426,7 +12620,15 @@
     }
     previous.addEventListener('click', () => { pause(); move(-1); });
     next.addEventListener('click', () => { pause(); move(1); });
-    filter.addEventListener('change', render);
+    filter.addEventListener('change', () => {
+      const step = session.focusedStep;
+      render();
+      if (step !== null) {
+        body.querySelector(`[data-inspector-step="${step}"]`)?.setAttribute('open', '');
+        session.focusedStep = step;
+      }
+      rememberInspector();
+    });
     play.addEventListener('click', () => {
       if (timer) { pause(); return; }
       if (next.disabled) { session.position = 0; render(); }
@@ -12461,18 +12663,19 @@
       document.getElementById('arenaReplayClipForm').requestSubmit();
     });
 
-    return (timeline, indices, position, opener, preview = false, step = null) => {
+    return (timeline, indices, position, opener, preview = false, step = null, savedFilter = 'all') => {
       state.arena.stopPlayback();
       session = { timeline, indices, position, preview, opener, returnFocus: true };
-      filter.value = 'all';
+      filter.value = Array.from(filter.options).some((option) => option.value === savedFilter) && !preview ? savedFilter : 'all';
       filterField.hidden = preview;
       title.textContent = preview ? 'Segment preview' : 'Dice inspector';
       segment.hidden = !preview;
       segment.innerHTML = preview ? `<strong>Segment start → end</strong>${wounds(timeline, indices[0], indices.at(-1))}` : '';
       render();
       dialog.showModal();
-      if (step === null) title.focus();
-      else focusRolls(step);
+      if (step === null || !focusRolls(step)) title.focus();
+      if (step !== null) session.focusedStep = step;
+      rememberInspector();
     };
   }
 
@@ -12601,6 +12804,103 @@
     return refresh;
   }
 
+  function bindReplayStretchComparison(inspectDice) {
+    const panel = document.getElementById('arenaReplayStretches');
+    const inputs = ['arenaStretchAFirst', 'arenaStretchALast', 'arenaStretchBFirst', 'arenaStretchBLast'].map((id) => document.getElementById(id));
+    const side = document.getElementById('arenaStretchSide');
+    const result = document.getElementById('arenaStretchResults');
+    const evidence = document.getElementById('arenaStretchEvidence');
+    const evidenceStatus = document.getElementById('arenaStretchEvidenceStatus');
+    const chooser = document.getElementById('arenaStretchEvent');
+    const inspect = document.getElementById('btnInspectStretchEvent');
+    let timeline;
+    let contributions;
+    const eventLabel = (index) => {
+      const event = timeline.events[index];
+      return `Event ${(timeline.clipStart ?? 1) + index} · Round ${event.round} · ${event.phase} · Unit ${event.side} · ${event.weaponName}`;
+    };
+
+    function summarize(first, last) {
+      const totals = [0, 0, 0];
+      const sources = [[], [], [], []];
+      const checks = new Map();
+      for (let index = first; index <= last; index++) {
+        const event = timeline.events[index];
+        if (side.value && event.side !== side.value) continue;
+        const values = [event.damageDealt || 0, ...['A', 'B'].map((unit) =>
+          Math.max(0, ARENA_REPLAY.snapshotBefore(timeline, index, unit).models - event[`snapshot${unit}`].models))];
+        values.forEach((value, metric) => {
+          totals[metric] += value;
+          if (value > 0) sources[metric].push(index);
+        });
+        for (const { lost, checked, lossLabel } of replayAttackPhases(event)) {
+          if (!(checked > 0) || !Number.isFinite(lost) || lost > checked) continue;
+          if (!checks.has(lossLabel)) checks.set(lossLabel, { lost: 0, checked: 0, sources: [], label: lossLabel });
+          const phase = checks.get(lossLabel);
+          phase.lost += lost;
+          phase.checked += checked;
+          if (lost > 0) phase.sources.push(index);
+        }
+      }
+      const bottleneck = [...checks.values()].sort((a, b) => b.lost / b.checked - a.lost / a.checked)[0];
+      const bottleneckLabel = bottleneck?.lost > 0
+        ? `${bottleneck.label} · ${targetPercent.format(bottleneck.lost / bottleneck.checked)}`
+        : bottleneck ? 'No losses at recorded checks' : 'No recorded checks';
+      sources[3] = bottleneck?.sources ?? [];
+      return { values: [...totals, bottleneckLabel], sources };
+    }
+
+    function paint() {
+      evidence.hidden = true;
+      contributions = null;
+      if (!timeline?.events.length) return;
+      const [a, b, c, d] = inputs.map((input) => Number(input.value));
+      if (a > b || c > d) {
+        result.textContent = 'Choose each last event at or after its first event.';
+        return;
+      }
+      contributions = [summarize(a, b), summarize(c, d)];
+      result.innerHTML = `<table aria-label="Replay stretch comparison">
+        <thead><tr><th scope="col">Outcome</th><th scope="col">Stretch A</th><th scope="col">Stretch B</th></tr></thead><tbody>
+        ${['Damage dealt', 'Unit A models lost', 'Unit B models lost', 'Attack bottleneck'].map((label, metric) =>
+          `<tr><th scope="row">${label}</th>${contributions.map(({ values, sources }, block) => `<td>${sources[metric].length
+            ? `<button type="button" class="btn btn-sm" data-stretch-block="${block}" data-stretch-metric="${metric}"
+              aria-label="Show stretch ${block ? 'B' : 'A'} ${label.toLowerCase()} events">${values[metric]}</button>` : values[metric]}</td>`).join('')}</tr>`).join('')}
+        </tbody></table>`;
+    }
+
+    function refresh() {
+      const recording = state.arena.timeline;
+      if (!panel.open || timeline === recording || !recording?.events.length) return;
+      timeline = recording;
+      inputs.forEach((input, index) => {
+        input.replaceChildren(...timeline.events.map((_, event) => new Option(eventLabel(event), event)));
+        input.value = index < 2 ? '0' : String(timeline.events.length - 1);
+      });
+      paint();
+    }
+
+    panel.addEventListener('toggle', refresh);
+    for (const input of [...inputs, side]) input.addEventListener('change', paint);
+    result.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-stretch-metric]');
+      if (!button || !contributions) return;
+      const { stretchBlock, stretchMetric } = button.dataset;
+      const indices = contributions[Number(stretchBlock)].sources[Number(stretchMetric)];
+      chooser.replaceChildren(...indices.map((index) => new Option(eventLabel(index), index)));
+      evidence.hidden = false;
+      evidenceStatus.textContent = `${indices.length} contributing ${indices.length === 1 ? 'event' : 'events'}`;
+      chooser.focus({ preventScroll: true });
+      evidence.scrollIntoView({ block: 'nearest' });
+    });
+    inspect.addEventListener('click', () => {
+      if (timeline !== state.arena.timeline || !chooser.options.length) return;
+      const indices = [...chooser.options].map((option) => Number(option.value));
+      inspectDice(timeline, indices, chooser.selectedIndex, inspect);
+    });
+    return refresh;
+  }
+
   function bindArenaTimeline() {
     const panel = document.getElementById('arenaTimeline');
     const round = document.getElementById('arenaTimelineRound');
@@ -12624,8 +12924,9 @@
     const clip = document.getElementById('arenaReplayClip');
     const clipFirst = document.getElementById('arenaReplayClipStart');
     const clipLast = document.getElementById('arenaReplayClipEnd');
-    const inspectDice = bindDiceInspector();
+    const inspectDice = openReplayInspector = bindDiceInspector();
     const refreshMoments = bindReplayMomentComparison(inspectDice);
+    const refreshStretches = bindReplayStretchComparison(inspectDice);
     document.getElementById('arenaReplayExpected').addEventListener('toggle', renderReplayBenchmark);
     let timeline;
     let recapTimeline;
@@ -12883,6 +13184,7 @@
       render(arena);
       renderBookmarks(arena);
       refreshMoments();
+      refreshStretches();
       renderReplayBenchmark();
       rememberReplayProgress(arena);
     };
@@ -13035,6 +13337,7 @@
           const name = `${replay.unitA.name} vs ${replay.unitB.name}`.slice(0, 80);
           const libraryId = await saveArenaReplay(replay, name);
           arenaReplayLibraryIds.set(timeline, libraryId);
+          if (replayInspectorViews.has(timeline)) saveReplayInspector(timeline, replayInspectorViews.get(timeline));
           rememberReplayProgress(state.arena.timeline === timeline ? state.arena : { timeline, eventIndex, stepIndex }, libraryId);
         }
         version.bookmarks = bookmarks;
@@ -13143,6 +13446,7 @@
           const pinned = active.kind === 'build' && state.compareSnapshot?.savedId === entry.id;
           const second = active.kind === 'build' && state.compareChallenger?.savedId === entry.id;
           const progress = active.kind === 'replay' && readReplayProgress(entry.id);
+          const inspector = active.kind === 'replay' && readReplayInspector(entry.id);
           return `<li>
           <div class="arena-library-entry-title"><strong>${esc(entry.name)}</strong>
             ${pinned ? '<small>Pinned</small>' : ''}${second ? '<small>Second build</small>' : ''}
@@ -13155,6 +13459,7 @@
             ${progress ? `
               <button type="button" class="btn btn-sm" data-library-action="resume" data-library-id="${esc(entry.id)}">Resume</button>
               <button type="button" class="btn btn-sm" data-library-action="restart" data-library-id="${esc(entry.id)}">Start over</button>` : ''}
+            ${inspector ? `<button type="button" class="btn btn-sm" data-library-action="inspect" data-library-id="${esc(entry.id)}">Resume dice inspector</button>` : ''}
             ${active.kind === 'build' ? `
               <button type="button" class="btn btn-sm" data-library-action="compare" data-library-id="${esc(entry.id)}" aria-pressed="${second}">Use as second build</button>
               <button type="button" class="btn btn-sm" data-library-action="load" data-library-id="${esc(entry.id)}">Load Unit A</button>` : ''}
@@ -13225,6 +13530,7 @@
           const { startAt, bookmarks } = arenaReplayVersions.get(timeline);
           const replay = captureDisplayedReplay(startAt, bookmarks);
           arenaReplayLibraryIds.set(timeline, await saveArenaReplay(replay, label));
+          if (replayInspectorViews.has(timeline)) saveReplayInspector(timeline, replayInspectorViews.get(timeline));
           if (state.arena.timeline === timeline) rememberReplayProgress(state.arena);
         } else if (active.kind === 'comparison') {
           if (!comparisonScenarioInputsValid()) throw new Error('Correct Scenario B distance or wounds before saving.');
@@ -13251,7 +13557,10 @@
       run(active, libraryAction === 'delete' ? 'Deleting…' : 'Opening…', libraryAction === 'delete', async () => {
         if (libraryAction === 'delete') {
           await store.remove(active.kind, libraryId);
-          if (active.kind === 'replay') clearReplayProgress(libraryId);
+          if (active.kind === 'replay') {
+            clearReplayProgress(libraryId);
+            try { localStorage.removeItem(replayInspectorKey(libraryId)); } catch { /* Optional local view. */ }
+          }
           if (session === active) status.textContent = 'Saved item deleted.';
           await render(active);
           return;
@@ -13276,6 +13585,14 @@
           showArenaReplay(replay, '', position);
           arenaReplayLibraryIds.set(replay.timeline, libraryId);
           rememberReplayProgress(state.arena);
+          if (libraryAction === 'inspect') {
+            const restored = readReplayInspector(libraryId);
+            const event = replay.timeline.events[restored?.eventIndex];
+            if (event) {
+              const step = event.steps[restored.step]?.dice.length ? restored.step : null;
+              openReplayInspector(replay.timeline, [restored.eventIndex], 0, document.getElementById('btnReplayLibrary'), false, step, restored.filter);
+            }
+          }
         } else if (active.kind === 'comparison') {
           if (!validComparisonSetup(value)) throw new Error('This comparison cannot be opened.');
           openComparisonSetup(value, button.closest('li').querySelector('strong').textContent);
@@ -13598,7 +13915,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.13.1',
+      appVersion: '7.14.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -15852,6 +16169,9 @@
     });
     document.getElementById('btnQuickCompareClear').addEventListener('click', () => {
       state.compareSnapshot = null;
+      try {
+        if (readComparisonView()) localStorage.removeItem(comparisonDraftKey);
+      } catch { /* Optional local view. */ }
       document.getElementById('quickCompareRange').value = '';
       renderQuickComparison();
       document.getElementById('btnQuickComparePin').focus();
@@ -16811,6 +17131,29 @@
   const incomingReplay = location.hash.startsWith('#replay=');
   applyIncomingShareUrl(incomingReplay);
   if (incomingReplay) openIncomingArenaReplay();
+  else {
+    const comparison = readComparisonView();
+    const navigation = performance.getEntriesByType('navigation')[0]?.type;
+    if (navigation === 'reload' || navigation === 'back_forward') {
+      restoreComparisonView(comparison);
+      restoreActiveInspector();
+    } else if (comparison) {
+      const resume = document.getElementById('btnResumeComparisonView');
+      resume.hidden = false;
+      resume.addEventListener('click', () => {
+        restoreComparisonView(readComparisonView(), true);
+        document.getElementById('quickCompareGoal').focus({ preventScroll: true });
+      });
+    }
+  }
+  window.addEventListener('pagehide', rememberComparisonView);
+  window.addEventListener('pagehide', rememberActiveInspector);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      rememberComparisonView();
+      rememberActiveInspector();
+    }
+  });
   window.W40K_APP_SHARE = {
     buildArenaShareUrl,
     applyIncomingShareUrl,
