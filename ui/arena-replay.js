@@ -118,23 +118,28 @@
     const d = object(value);
     const prior = d.rerolledFrom;
     if (prior != null && (!Number.isInteger(prior) || prior < 1 || prior > 6)) invalid();
+    if (d.passAt != null && (!Number.isInteger(d.passAt) || d.passAt < 1 || d.passAt > 7)) invalid();
     return {
       face: d.face == null ? null : number(d.face),
       ...(prior != null ? { rerolledFrom: prior } : {}),
+      ...fields(d, 'rawTotal priorTotal passAt', number),
       ...fields(d, 'displayVal', (v) => typeof v === 'number' ? number(v) : text(v)),
       ...fields(d, 'outcome', text),
-      ...fields(d, 'torrent noSave', Boolean),
+      ...fields(d, 'torrent noSave replaced', Boolean),
       badges: list(d.badges ?? [], text, 32)
     };
   }
 
   function readStep(value) {
     const s = object(value);
+    if (s.rollFaces != null && (typeof s.rollFaces !== 'string' || !/^[fpcd]{6}$/.test(s.rollFaces))) invalid();
+    if (s.sumTarget != null && (!Number.isInteger(s.sumTarget) || s.sumTarget < 2 || s.sumTarget > 12)) invalid();
     return {
       label: text(s.label),
       kind: text(s.kind),
       ...fields(s, 'summary', text),
-      ...fields(s, 'totalDice passed failed totalDamage ignored', number),
+      ...fields(s, 'rollFaces', text),
+      ...fields(s, 'totalDice passed failed totalDamage ignored sumTarget expectedValue', number),
       dice: list(s.dice, readDie)
     };
   }
@@ -399,7 +404,7 @@
     if (filter === 'result') return index === timeline.events.length - 1 ? result : null;
     if (filter === 'criticals') {
       const roll = event.steps.findIndex((step) =>
-        /^(?:hit|wound)(?:-|$)/.test(step.kind) && step.dice.some((die) => die.outcome === 'crit' || die.outcome === 'dev'));
+        /^(?:hit|wound)(?:-|$)/.test(step.kind) && step.dice.some((die) => !die.replaced && (die.outcome === 'crit' || die.outcome === 'dev')));
       return roll >= 0 ? roll : event.devWounds > 0 ? result : null;
     }
     return result;

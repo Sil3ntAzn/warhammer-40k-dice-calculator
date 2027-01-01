@@ -10,7 +10,7 @@
   const ENH = window.W40K_ENHANCEMENTS;
   const PRICES = window.W40K_PRICES || null;
   const appScriptUrl = new URL(document.currentScript.src);
-  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.11.1';
+  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.12.0';
   const ARENA_REPLAY = window.W40K_ARENA_REPLAY;
   const arenaReplayVersions = new WeakMap();
   const importedArenaTimelines = new WeakSet();
@@ -1117,7 +1117,8 @@
       : timeline?.clipStart ? 'The damage comparison applies to the full recording.'
       : pendingReplayBenchmarks.includes(timeline) ? 'Waiting for the matchup simulation…'
       : 'This recording has no saved damage comparison.';
-    if (result.dataset.report !== text) { result.dataset.report = text; result.innerHTML = text; }
+    const report = text + replayPhaseMarkup(replayPhaseTotals(timeline), 'Unit A attacks and Unit B saves vs expected');
+    if (result.dataset.report !== report) { result.dataset.report = report; result.innerHTML = report; }
   }
 
   function makeArenaRoll(autoPlayArena) {
@@ -1430,6 +1431,29 @@
     return input.value !== '' && input.validity.valid ? Number(input.value) : null;
   }
 
+  function comparisonReliableChance() {
+    const input = document.getElementById('quickCompareReliableChance');
+    return input.value !== '' && input.validity.valid ? Number(input.value) / 100 : null;
+  }
+
+  function paintReliableDamage(baseline, current, secondLabel) {
+    const panel = document.getElementById('quickCompareReliable');
+    if (!panel.open) return;
+    const result = document.getElementById('quickCompareReliableResult');
+    const chance = comparisonReliableChance();
+    const markup = chance === null ? '<p>Enter a whole percentage from 1 to 100.</p>'
+      : !document.getElementById('quickCompareWounds').validity.valid ? '<p>Correct the starting wounds to estimate reliable outcomes.</p>'
+      : !baseline || !current ? '<p>Waiting for the comparison…</p>'
+      : `<table aria-label="Reliable outcomes"><caption>Outcomes reached at least ${targetPercent.format(chance)} of the time</caption>
+          <thead><tr><th scope="col">Outcome</th><th scope="col">Pinned</th><th scope="col">${secondLabel}</th></tr></thead>
+          <tbody>${[['damage', 'Damage'], ['slain', 'Models slain']].map(([metric, label]) =>
+            `<tr><th scope="row">${label}</th>${[baseline, current].map((simulation) => {
+              const outcome = ENGINE.reliableOutcome(simulation, metric, chance);
+              return `<td><strong>${outcome.amount}</strong> <small>${targetPercent.format(outcome.probability)}</small></td>`;
+            }).join('')}</tr>`).join('')}</tbody></table>`;
+    if (result.dataset.markup !== markup) { result.dataset.markup = markup; result.innerHTML = markup; }
+  }
+
   function updateComparisonExportControls() {
     const wounds = document.getElementById('quickCompareWounds');
     const threshold = document.getElementById('quickCompareThreshold');
@@ -1440,7 +1464,7 @@
     document.getElementById('quickCompareWoundsError').hidden = validWounds;
     document.getElementById('quickCompareThresholdError').hidden = validThreshold;
     const valid = validWounds && validThreshold;
-    document.getElementById('btnDownloadComparison').disabled = !valid || !comparisonScenarioInputsValid();
+    document.getElementById('btnDownloadComparison').disabled = !valid || !comparisonScenarioInputsValid() || comparisonReliableChance() === null;
     document.getElementById('btnDownloadComparisonCard').disabled = !valid || !comparisonCard;
   }
 
@@ -1547,6 +1571,7 @@
 
   function stopRangeSweep() {
     stopComparisonRows(sweepJob);
+    stopComparisonRows(sweepJob?.refining);
     sweepJob = null;
   }
 
@@ -1854,6 +1879,21 @@
 
   const rangeChartFrame = { left: 68, right: 618, top: 18, bottom: 160 };
 
+  function rangeOddsTrials(job, index) {
+    return job.refined.has(index) ? COMPARE_TRIALS : SWEEP_TRIALS;
+  }
+
+  function rangeOddsInterval(sample, build, trials) {
+    const odds = sample[build];
+    return sample.exact[build] ? [odds, odds] : ENGINE.simulationOddsInterval(odds, trials);
+  }
+
+  function rangeThresholdBorderline(sample, build, threshold, trials) {
+    if (threshold === null || threshold === 0 || !sample) return false;
+    const [low, high] = rangeOddsInterval(sample, build, trials);
+    return low < threshold && high >= threshold;
+  }
+
   function rangeChartX(range, ranges) {
     const { left, right } = rangeChartFrame;
     return left + (range - ranges[0]) / Math.max(1, ranges.at(-1) - ranges[0]) * (right - left);
@@ -1934,6 +1974,17 @@
           ctx.arc(rangeChartX(job.ranges[index], job.ranges), bottom - point[build] * (bottom - top), build === 'pinned' ? 10 : 8, 0, Math.PI * 2);
           ctx.stroke();
         }
+        if (rangeThresholdBorderline(point, build, threshold, rangeOddsTrials(job, index))) {
+          const x = rangeChartX(job.ranges[index], job.ranges);
+          const y = bottom - point[build] * (bottom - top);
+          ctx.beginPath();
+          ctx.moveTo(x, y - 11);
+          ctx.lineTo(x + 11, y);
+          ctx.lineTo(x, y + 11);
+          ctx.lineTo(x - 11, y);
+          ctx.closePath();
+          ctx.stroke();
+        }
       });
     }
     document.getElementById('quickCompareChartSecond').textContent = job.secondLabel;
@@ -1969,6 +2020,7 @@
       }
       return `<div><strong>${label}</strong><button type="button" class="btn btn-sm" data-sweep-range="${job.ranges[last]}"
         aria-label="Preview ${label.toLowerCase()} farthest qualifying range">${job.ranges[last]}″ · ${targetPercent.format(samples[last][slot])}</button>
+        ${rangeThresholdBorderline(samples[last], slot, threshold, rangeOddsTrials(job, last)) ? '<small class="range-borderline-note">Borderline · interval crosses threshold</small>' : ''}
         ${gaps.length ? `<small>Below threshold at samples ${gaps.join(', ')}</small>` : ''}</div>`;
     }).join('');
     const markup = `<p>Farthest sample at or above ${targetPercent.format(threshold)}</p><div class="range-threshold-reach">${rows}</div>`;
@@ -1983,18 +2035,45 @@
     const completed = job.rows.filter(Boolean).length;
     const message = !validWounds ? 'Correct the starting wounds to view qualifying ranges.'
       : job.failed ? 'Some ranges could not be calculated. Reopen the sweep to retry.'
-      : job.done ? `${SWEEP_TRIALS.toLocaleString()} trials per build and distance. Uses the goal above.`
+      : job.done ? `${SWEEP_TRIALS.toLocaleString()} trials per build and distance${job.refined.size ? ` · ${job.refined.size} refined with ${COMPARE_TRIALS.toLocaleString()} trials` : ''}. Uses the goal above.`
         : `Checking ranges · ${completed} / ${job.cells.length}`;
     if (job.status.textContent !== message) job.status.textContent = message;
     job.invalidGoal.hidden = validGoal;
     job.table.hidden = !showResults;
-    const samples = showResults ? job.rows.map((row) => comparisonRowOdds(row, goal, amount)) : null;
+    const certain = (simulation) => {
+      const threshold = goal === 'remaining' ? simulation.maxTotalHp - Number(amount) : Number(amount);
+      const tail = simulation.distributions[goal === 'slain' ? 'slain' : 'damage'].cdfAtLeast;
+      return threshold <= 0 || threshold >= tail.length;
+    };
+    const samples = showResults ? job.rows.map((row) => ({
+      ...comparisonRowOdds(row, goal, amount), exact: { pinned: certain(row.pinned), current: certain(row.current) }
+    })) : null;
     const thresholdAmount = comparisonThreshold();
     const threshold = thresholdAmount === null ? null : thresholdAmount / 100;
     paintComparisonRangeChart(job, samples, selectedRange, threshold);
     paintThresholdReach(job, samples, threshold);
     const explain = document.getElementById('quickCompareRangeExplanation');
     const selected = job.ranges.indexOf(Number(selectedRange));
+    const confidence = document.getElementById('quickCompareRangeConfidence');
+    const confidenceStatus = document.getElementById('quickCompareRangeConfidenceStatus');
+    const refine = document.getElementById('btnRefineComparisonRange');
+    const activeSample = samples?.[selected];
+    confidence.hidden = threshold === null || !activeSample || !job.done || job.failed;
+    if (!confidence.hidden) {
+      const trials = rangeOddsTrials(job, selected);
+      const describe = (label, slot) => {
+        const [low, high] = rangeOddsInterval(activeSample, slot, trials);
+        return `${label} ${low === high ? targetPercent.format(low) : `${targetPercent.format(low)}–${targetPercent.format(high)}`}`;
+      };
+      const summary = `${job.ranges[selected]}″ · 95% intervals · ${describe('Pinned', 'pinned')} · ${describe(job.secondLabel, 'current')} · ${trials.toLocaleString()} trials per build.`;
+      const detail = job.refining ? ` Running more trials at ${job.ranges[job.refining.index]}″…`
+        : job.refineFailed === selected ? ' The extra trials failed. Try again.' : '';
+      if (confidenceStatus.textContent !== summary + detail) confidenceStatus.textContent = summary + detail;
+      const exact = activeSample.exact.pinned && activeSample.exact.current;
+      refine.disabled = Boolean(job.refining) || job.refined.has(selected) || exact;
+      refine.textContent = exact ? 'Exact outcome for this goal' : job.refined.has(selected)
+        ? 'Higher precision applied at this range' : 'Run more trials at selected range';
+    }
     explain.hidden = !showResults || selected < 0;
     if (!explain.hidden) {
       const range = job.ranges[selected];
@@ -2013,14 +2092,15 @@
     document.getElementById('btnDownloadRangeChart').disabled = !validGoal || !job.done || job.failed ||
       !document.getElementById('quickCompareThreshold').validity.valid ||
       !document.getElementById('quickCompareWounds').validity.valid;
-    const leaderKey = showResults && job.done && !job.failed ? `${goal}|${amount}` : '';
+    const leaderKey = showResults && job.done && !job.failed ? `${goal}|${amount}|${job.refined.size}` : '';
     if (job.leaderKey !== leaderKey) {
       job.leaderKey = leaderKey;
       const switches = [];
       let leader;
       if (leaderKey) {
         samples.forEach(({ pinned, current }, index) => {
-          const { difference, withinNoise } = ENGINE.compareSimulationOdds(pinned, current, SWEEP_TRIALS, SWEEP_TRIALS);
+          const trials = rangeOddsTrials(job, index);
+          const { difference, withinNoise } = ENGINE.compareSimulationOdds(pinned, current, trials, trials);
           if (withinNoise) return;
           const next = difference > 0 ? job.secondLabel : 'Pinned';
           if (leader && next !== leader) {
@@ -2044,13 +2124,43 @@
       const currentText = result ? targetPercent.format(result.current) : '—';
       if (pinned.textContent !== pinnedText) pinned.textContent = pinnedText;
       if (current.textContent !== currentText) current.textContent = currentText;
-      for (const [cell, probability] of [[pinned, result?.pinned], [current, result?.current]]) {
+      for (const [cell, slot] of [[pinned, 'pinned'], [current, 'current']]) {
+        const probability = result?.[slot];
         const meets = threshold !== null && probability >= threshold;
+        const borderline = rangeThresholdBorderline(result, slot, threshold, rangeOddsTrials(job, index));
         cell.classList.toggle('range-threshold-met', meets);
-        if (meets) cell.setAttribute('aria-label', `${cell.textContent}, meets ${thresholdAmount}% threshold`);
+        cell.classList.toggle('range-threshold-borderline', borderline);
+        if (meets || borderline) cell.setAttribute('aria-label', `${cell.textContent}, ${meets ? 'meets' : 'below'} ${thresholdAmount}% threshold${borderline ? ', borderline' : ''}`);
         else cell.removeAttribute('aria-label');
       }
     }
+  }
+
+  function refineComparisonRange() {
+    const job = sweepJob;
+    if (document.getElementById('quickCompareRangeConfidence').hidden ||
+        document.getElementById('btnRefineComparisonRange').disabled) return;
+    if (!job?.done || job.failed || job.refining) return;
+    const index = job.ranges.indexOf(Number(document.getElementById('quickCompareRange').value));
+    if (index < 0 || job.refined.has(index)) return;
+    const { volley, comparisonVolley } = job.requests[index];
+    const refining = { index, rows: [], done: false };
+    job.refineFailed = null;
+    job.refining = refining;
+    paintRangeSweep(job);
+    runComparisonRows(refining, [{
+      volley: { ...volley, trials: COMPARE_TRIALS },
+      comparisonVolley: comparisonVolley && { ...comparisonVolley, trials: COMPARE_TRIALS }
+    }], job.rules, (run) => {
+      if (sweepJob !== job || !run.done) return;
+      job.refining = null;
+      if (run.failed) job.refineFailed = index;
+      else {
+        job.refined.add(index);
+        job.rows[index] = { ...run.rows[0], index };
+      }
+      paintRangeSweep(job);
+    });
   }
 
   function renderRangeSweep(pin, liveMode, { breaks, limits }, matchup) {
@@ -2095,7 +2205,8 @@
       }));
       const job = {
         key, panel, status, table, cells, ranges, secondLabel, limits, liveMode, matchup, leads: document.getElementById('quickCompareLeadChanges'),
-        invalidGoal: output.querySelector('p'), rows: [], worker: null, done: false, failed: false
+        invalidGoal: output.querySelector('p'), rows: [], worker: null, done: false, failed: false,
+        refined: new Set(), requests: sweep, rules: ruleOverrides
       };
       sweepJob = job;
       runComparisonRows(job, sweep, ruleOverrides, paintRangeSweep);
@@ -2106,14 +2217,37 @@
 
   function paintComparisonTargets(job) {
     const { goal, amount, validGoal } = comparisonGoal();
+    const validWounds = document.getElementById('quickCompareWounds').validity.valid;
+    const chance = comparisonReliableChance();
+    const ranking = document.getElementById('quickCompareTargetRanking');
+    const rankedOdds = validGoal && validWounds && job.done && !job.failed && chance !== null
+      ? job.rows.map((row) => comparisonRowOdds(row, goal, amount)) : null;
+    ranking.hidden = !rankedOdds?.length;
+    if (!ranking.hidden) {
+      const results = [['pinned', 'Pinned'], ['current', job.secondLabel]].map(([slot, label]) => {
+        let weakest = 0;
+        let qualifies = 0;
+        rankedOdds.forEach((odds, index) => {
+          if (odds[slot] >= chance) qualifies++;
+          if (odds[slot] < rankedOdds[weakest][slot]) weakest = index;
+        });
+        return { label, qualifies, weakest, low: rankedOdds[weakest][slot] };
+      }).sort((a, b) => b.qualifies - a.qualifies || b.low - a.low);
+      const markup = `<p>Ranked by defenders meeting the goal at ${targetPercent.format(chance)} odds</p>
+        <ol class="comparison-rank-list">${results.map(({ label, qualifies, weakest, low }) =>
+          `<li><strong>${label} · ${qualifies}/${rankedOdds.length} defenders</strong>
+            <button type="button" class="btn btn-sm" data-comparison-target="${weakest}">${label} weakest · ${esc(job.cells[weakest].button.textContent)} · ${targetPercent.format(low)}</button></li>`).join('')}</ol>`;
+      if (ranking.dataset.markup !== markup) { ranking.dataset.markup = markup; ranking.innerHTML = markup; }
+    }
     const count = job.rows.filter(Boolean).length;
-    const message = job.failed ? 'Some defenders could not be calculated. Reopen the shortlist to retry.'
+    const message = !validWounds ? 'Correct the starting wounds to compare defenders.'
+      : job.failed ? 'Some defenders could not be calculated. Reopen the shortlist to retry.'
       : !validGoal ? 'Enter a goal amount to compare these defenders.'
         : job.done ? `${job.rangeLabel} · ${SWEEP_TRIALS.toLocaleString()} trials per build and defender.`
           : `Checking defenders · ${count} / ${job.cells.length}`;
     if (job.status.textContent !== message) job.status.textContent = message;
     for (const [index, cell] of job.cells.entries()) {
-      const odds = validGoal ? comparisonRowOdds(job.rows[index], goal, amount) : null;
+      const odds = validGoal && validWounds ? comparisonRowOdds(job.rows[index], goal, amount) : null;
       const active = String(index === state.compareTargetIndex);
       if (cell.button.getAttribute('aria-pressed') !== active) cell.button.setAttribute('aria-pressed', active);
       const pinnedText = odds ? targetPercent.format(odds.pinned) : '—';
@@ -2147,6 +2281,7 @@
     const targets = state.compareTargets;
     if (!targets.length) {
       stopComparisonTargets();
+      document.getElementById('quickCompareTargetRanking').hidden = true;
       output.textContent = '';
       status.textContent = 'Add a defender to compare both builds at the selected range and goal.';
       return;
@@ -2275,6 +2410,7 @@
     const previewRange = syncCompareRange(pin, liveMode, breakpoints.breaks, matchup.options.combatDistance);
     const tools = document.getElementById('quickCompareTools');
     tools.hidden = !pin;
+    document.getElementById('quickCompareReliable').hidden = !pin;
     renderRangeSweep(pin, liveMode, breakpoints, matchup);
     renderComparisonTargets(pin, liveMode, previewRange);
     renderComparisonScenarios(pin, liveMode, previewRange, matchup, conditions);
@@ -2374,6 +2510,7 @@
     }
     const baseline = quickCompareJob?.result?.volley;
     const current = reuseLive ? state.simResults : (identical ? baseline : quickCompareJob?.result?.comparison);
+    paintReliableDamage(baseline, current, secondLabel);
     document.getElementById('btnQuickComparePrecision').hidden = precise;
     document.getElementById('btnQuickCompareStandard').hidden = !precise;
     if (!baseline || !current) {
@@ -3249,6 +3386,7 @@
       whatIf: readComparisonWhatIf(),
       scenario: readComparisonScenario(),
       threshold: getVolleyMode(matchup.mode) === 'fighting' ? null : comparisonThreshold(),
+      reliableChance: Math.round((comparisonReliableChance() ?? 0.8) * 100),
       goal, amount,
       targets: state.compareTargets,
       targetIndex: state.compareTargetIndex
@@ -3267,6 +3405,7 @@
     setComparisonWhatIf(saved.whatIf);
     setComparisonScenario(saved.scenario);
     document.getElementById('quickCompareThreshold').value = saved.threshold ?? '';
+    document.getElementById('quickCompareReliableChance').value = saved.reliableChance ?? 80;
     renderQuickComparison();
   }
 
@@ -3352,7 +3491,9 @@
     if (threshold !== null) line(document.getElementById('quickCompareThresholdSummary').textContent, 40, 463, '21px');
     const selected = document.getElementById('quickCompareRange').value;
     if (selected) line(document.getElementById('quickCompareChartSelection').textContent, 40, 492, '19px');
-    line(`40K Dice Arena · ${SWEEP_TRIALS.toLocaleString()} trials per build and distance`, 40, 530, '19px', color('--muted'));
+    if (threshold !== null) line('Diamond · 95% interval crosses threshold', 40, 520, '17px', color('--muted'));
+    const trialNote = sweepJob.refined.size ? ` · ${sweepJob.refined.size} samples refined to ${COMPARE_TRIALS.toLocaleString()}` : '';
+    line(`40K Dice Arena · ${SWEEP_TRIALS.toLocaleString()} trials per build and sample${trialNote}`, 40, 547, '17px', color('--muted'));
     downloadFromUrl('warhammer-40k-range-chart.png', canvas.toDataURL('image/png'));
   }
 
@@ -11721,6 +11862,97 @@
     } catch { /* Replay playback works when local storage is unavailable. */ }
   }
 
+  const replayChecks = new WeakMap();
+  const replayNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+
+  function replayPhaseTotals(timeline, oneEvent) {
+    if (!timeline) return [];
+    if (!oneEvent && replayChecks.has(timeline)) return replayChecks.get(timeline);
+    const totals = Object.fromEntries(['Hit rolls', 'Wound rolls', 'Saves made', 'Damage before FNP and caps'].map((label) =>
+      [label, { label, actual: 0, expected: 0, recorded: 0 }]));
+    for (const event of oneEvent ? [oneEvent] : timeline.events) {
+      if (!oneEvent && event.side !== 'A') continue;
+      for (const step of event.steps) {
+        if (step.kind === 'damage' && step.expectedValue != null) {
+          const row = totals['Damage before FNP and caps'];
+          row.actual += step.dice.reduce((sum, die) => sum + (Number(die.displayVal) || 0), 0);
+          row.expected += step.expectedValue;
+          row.recorded += step.dice.length;
+          continue;
+        }
+        if (!step.rollFaces) continue;
+        const row = totals[{ hit: 'Hit rolls', wound: 'Wound rolls', save: 'Saves made' }[step.kind.replace(/-rr$/, '')]];
+        if (!row) continue;
+        const chance = Array.from(step.rollFaces).filter((face) => face !== 'f').length / 6;
+        for (const die of step.dice) {
+          if (!die.face || die.noSave || die.torrent) continue;
+          const faces = step.kind === 'save' && die.rerolledFrom != null ? [die.rerolledFrom, die.face] : [die.face];
+          for (const face of faces) {
+            const check = step.rollFaces[face - 1];
+            if (!check) continue;
+            row.actual += Number(check !== 'f');
+            row.expected += chance;
+            row.recorded++;
+          }
+        }
+      }
+    }
+    const rows = Object.values(totals).filter((row) => row.recorded);
+    if (!oneEvent) replayChecks.set(timeline, rows);
+    return rows;
+  }
+
+  function replayPhaseMarkup(rows, heading = 'Rolls vs expected by phase') {
+    if (!rows.length) return '';
+    const departure = (row) => Math.abs(row.actual - row.expected) / Math.max(1, row.expected);
+    const furthest = rows.reduce((largest, row) => departure(row) > departure(largest) ? row : largest, rows[0]);
+    return `<details class="arena-phase-odds"><summary>${heading}</summary>
+      <dl>${rows.map(({ label, actual, expected }) =>
+        `<div><dt>${label}</dt><dd>${replayNumber.format(actual)} rolled · ${replayNumber.format(expected)} expected</dd></div>`).join('')}</dl>
+      ${departure(furthest) > 1e-9 ? `<p>Largest relative difference · ${furthest.label}</p>` : ''}
+      <small>Expected values use the rolls and rerolls reached in the recording. Damage is counted before Feel No Pain and wound limits.</small></details>`;
+  }
+
+  function downloadReplayEventCard(timeline, index, unitA, unitB) {
+    const event = timeline.events[index];
+    const canvas = document.createElement('canvas');
+    canvas.width = 720;
+    canvas.height = 620;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = '#111618';
+    ctx.fillRect(0, 0, 720, 620);
+    const line = (value, y, font = '22px', color = '#f4efdc') => {
+      ctx.font = `${font} system-ui`;
+      ctx.fillStyle = color;
+      ctx.fillText(value, 38, y, 644);
+    };
+    const number = (timeline.clipStart ?? 1) + index;
+    line(`Event ${number} · Round ${event.round}`, 60, 'bold 36px', '#edc773');
+    line(`${unitA.name} vs ${unitB.name}`, 100);
+    line(`Unit ${event.side} · ${event.weaponName}`, 135, 'bold 25px');
+    line(event.phase === 'charge' ? (event.chargeSucceeded ? 'Charge succeeded' : 'Charge failed')
+      : `${event.damageDealt || 0} damage dealt${event.hazardFails ? ` · ${event.hazardFails} Hazardous failures` : ''}`, 173);
+    ['A', 'B'].forEach((side, offset) => {
+      const before = ARENA_REPLAY.snapshotBefore(timeline, index, side);
+      const after = event['snapshot' + side];
+      line(`Unit ${side} · ${before.hp} → ${after.hp} W · ${before.models} → ${after.models} models`, 213 + offset * 33);
+    });
+    const rows = replayPhaseTotals(timeline, event);
+    rows.forEach(({ label, actual, expected }, offset) => {
+      line(`${label} · ${replayNumber.format(actual)} rolled · ${replayNumber.format(expected)} expected`, 298 + offset * 32, '20px', '#c2d8cb');
+    });
+    const rollSteps = event.steps.filter((step) => step.dice.length).slice(0, 3);
+    rollSteps.forEach((step, offset) => {
+      const sample = step.dice.slice(0, 8).map((die) => die.noSave ? 'No save' : die.torrent ? 'Auto'
+        : die.rerolledFrom != null ? `${die.rerolledFrom}→${die.face}` : die.rawTotal ?? die.face ?? die.displayVal ?? '—');
+      const total = Math.max(step.dice.length, step.totalDice || 0);
+      line(`${step.label} · ${sample.join(', ')}${total > sample.length ? ` · +${total - sample.length} more` : ''}`, 452 + offset * 30, '19px');
+    });
+    line('40K Dice Arena · Recorded event', 587, '19px', '#c0c8c0');
+    downloadFromUrl(`warhammer-40k-event-${number}.png`, canvas.toDataURL('image/png'));
+  }
+
   function bindDiceInspector() {
     const dialog = document.getElementById('arenaDiceInspector');
     const title = document.getElementById('arenaInspectorTitle');
@@ -11746,23 +11978,55 @@
     function filteredDice(step) {
       switch (filter.value) {
         case 'criticals': return ['hit', 'hit-rr', 'wound', 'wound-rr'].includes(step.kind)
-          ? step.dice.filter((die) => ['crit', 'dev'].includes(die.outcome)) : [];
+          ? step.dice.filter((die) => !die.replaced && ['crit', 'dev'].includes(die.outcome)) : [];
         case 'failed-saves': return step.kind === 'save' ? step.dice.filter((die) => !die.noSave && (die.outcome === 'fail' || die.outcome === 'unsaved')) : [];
         case 'rerolls': return /-rr$/i.test(step.kind) || /^CP RE-?ROLL\b/i.test(step.label)
-          ? step.dice : step.kind === 'save' ? step.dice.filter((die) => die.badges?.some((badge) => /^(REROLL|CP RR)$/i.test(badge))) : [];
+          ? step.dice : step.dice.filter((die) => die.rerolledFrom != null || die.priorTotal != null ||
+            step.kind === 'save' && die.badges?.some((badge) => /^(REROLL|CP RR)$/i.test(badge)));
         case 'hazardous': return step.kind === 'hazard' ? step.dice.filter((die) => die.outcome === 'fail') : [];
         default: return step.dice;
       }
     }
     const diceMarkup = (step, entries) => entries.map((die) => {
       const value = die.noSave ? 'No save' : die.torrent ? 'Auto'
-        : die.rerolledFrom != null ? `${die.rerolledFrom} → ${die.face}` : die.face ?? die.displayVal ?? '—';
+        : die.rerolledFrom != null ? `${die.rerolledFrom} → ${die.face}`
+        : die.priorTotal != null ? `${die.priorTotal} → ${die.rawTotal}` : die.rawTotal ?? die.face ?? die.displayVal ?? '—';
       const resolved = die.displayVal != null && (die.face !== die.displayVal || step.kind === 'damage')
         ? step.kind === 'damage' ? `${die.displayVal} damage` : `${die.displayVal}` : '';
-      const label = [resolved && die.face != null ? resolved : '', outcome(step, die),
+      const label = [resolved && (die.face != null || die.rawTotal != null) ? resolved : '', outcome(step, die), die.replaced ? 'Replaced by reroll' : '',
         ...new Set(die.badges ?? [])].filter(Boolean).join(' · ');
-      return `<li><strong>${esc(value)}</strong>${label ? `<small>${esc(label)}</small>` : ''}</li>`;
+      return `<li><button type="button" class="arena-inspector-die" aria-label="Explain ${esc(step.label)} roll ${esc(value)}" aria-pressed="false">
+        <strong>${esc(value)}</strong>${label ? `<small>${esc(label)}</small>` : ''}</button></li>`;
     }).join('');
+
+    function explainDie(step, die, event) {
+      const reason = [];
+      if (die.noSave) reason.push('No save was available against this attack.');
+      else if (die.torrent) reason.push('Torrent hits automatically.');
+      else if (step.sumTarget != null) {
+        const sum = step.dice.reduce((total, item) => total + (item.face || 0), 0);
+        reason.push(`The two dice total ${sum}. The charge needed ${step.sumTarget}+, so it ${sum >= step.sumTarget ? 'passed' : 'failed'}.`);
+      } else if (die.passAt != null) {
+        reason.push(`Feel No Pain needed ${die.passAt}+. A ${die.face} ${die.face >= die.passAt ? 'ignored the wound' : 'failed to ignore the wound'}.`);
+      } else if (step.rollFaces && die.face != null) {
+        const faces = Array.from(step.rollFaces).flatMap((mark, index) => mark === 'f' ? [] : [index + 1]);
+        const mark = step.rollFaces[die.face - 1];
+        const result = { f: 'failed', p: step.kind === 'save' ? 'saved the wound' : 'passed',
+          c: 'was critical', d: 'triggered Devastating Wounds' }[mark];
+        reason.push(faces.length ? `Passing faces after rules and modifiers: ${faces.join(', ')}.` : 'No face could pass this check.');
+        if (result) reason.push(`A ${die.face} ${result}.`);
+        if (mark === 'd') reason.push('This wound bypasses a saving throw.');
+      } else if (step.kind === 'damage' && die.displayVal != null) {
+        reason.push(`${die.rawTotal != null ? `The recorded roll total was ${die.rawTotal}. ` : ''}${die.displayVal} damage after damage modifiers, before Feel No Pain and wound limits.`);
+      } else {
+        const recorded = outcome(step, die);
+        reason.push(recorded ? `Recorded as ${recorded} in ${step.label}.` : `Recorded in ${step.label}.`);
+      }
+      if (die.rerolledFrom != null || die.priorTotal != null) reason.push(`The reroll replaced ${die.rerolledFrom ?? die.priorTotal}.`);
+      if (die.replaced) reason.push('A later reroll replaced this result.');
+      if (event.modifiers?.length) reason.push(`Event modifiers: ${event.modifiers.join(', ')}.`);
+      return reason.join(' ');
+    }
 
     function pause() {
       clearInterval(timer);
@@ -11806,6 +12070,7 @@
         <p><strong>${action}</strong>${event.hazardFails ? ` · ${event.hazardFails} failed Hazardous` : ''}</p>
         ${counts.length ? `<dl class="arena-inspector-totals" aria-label="Resolved attack totals">${counts.map(([label, total]) =>
           `<div><dt>${label}</dt><dd>${total}</dd></div>`).join('')}</dl>` : ''}
+        ${preview ? '' : replayPhaseMarkup(replayPhaseTotals(timeline, event))}
         ${filtered ? `<p role="status">${matching} of ${recorded} recorded dice match${rolled > recorded ? ` · ${rolled} total rolls counted` : ''}</p>` : ''}
         ${event.steps.length && (!filtered || matching) ? `<ol class="arena-inspector-flow">${event.steps.map((step, stepIndex) => {
           const shown = filteredDice(step);
@@ -11821,9 +12086,10 @@
           const initial = event.steps[stepIndex + 1]?.kind === `${step.kind}-rr` ||
             (event.phase === 'charge' && stepIndex === 0 && event.steps.length > 1);
           const summary = [initial ? 'Before reroll' : '', step.summary, ...counts].filter(Boolean).join(' · ');
-          return `<li>${step.dice.length ? `<details><summary>${esc(step.label)}${summary ? `<small>${esc(summary)}</small>` : ''}</summary>
-            <ul class="arena-inspector-dice" aria-label="${esc(step.label)} dice">${diceMarkup(step, shown.slice(0, 24))}</ul>
-            ${shown.length > 24 ? `<details data-extra-step="${stepIndex}"><summary>Show ${shown.length - 24} more dice</summary><ul class="arena-inspector-dice"></ul></details>` : ''}
+          return `<li>${step.dice.length ? `<details data-inspector-step="${stepIndex}"><summary>${esc(step.label)}${summary ? `<small>${esc(summary)}</small>` : ''}</summary>
+            <p class="arena-inspector-reason" role="status" hidden></p>
+            <ul class="arena-inspector-dice" aria-label="${esc(step.label)} dice" data-roll-offset="0">${diceMarkup(step, shown.slice(0, 24))}</ul>
+            ${shown.length > 24 ? `<details data-extra-step="${stepIndex}"><summary>Show ${shown.length - 24} more dice</summary><ul class="arena-inspector-dice" data-roll-offset="24"></ul></details>` : ''}
             ${total > step.dice.length ? `<small>${total - step.dice.length} additional rolls in the count</small>` : ''}
           </details>` : `<strong>${esc(step.label)}</strong><small>${esc(summary)}</small>`}</li>`;
         }).join('')}</ol>` : filtered ? '' : '<p>No dice were recorded for this event.</p>'}`;
@@ -11839,6 +12105,27 @@
       const step = recorded.steps[Number(detail.dataset.extraStep)];
       list.innerHTML = diceMarkup(step, filteredDice(step).slice(24));
     }, true);
+    body.addEventListener('click', (click) => {
+      const button = click.target.closest('.arena-inspector-die');
+      if (!button) return;
+      if (session.preview) pause();
+      const detail = button.closest('[data-inspector-step]');
+      const list = button.closest('[data-roll-offset]');
+      const event = session.timeline.events[session.indices[session.position]];
+      const step = event.steps[Number(detail.dataset.inspectorStep)];
+      const die = filteredDice(step)[Number(list.dataset.rollOffset) + Array.from(list.children).indexOf(button.parentElement)];
+      if (!die) return;
+      const why = detail.querySelector('.arena-inspector-reason');
+      detail.querySelector('.arena-inspector-die[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+      button.setAttribute('aria-pressed', 'true');
+      why.textContent = explainDie(step, die, event);
+      why.hidden = false;
+      why.scrollIntoView({ block: 'nearest' });
+    });
+    document.getElementById('btnDownloadReplayCard').addEventListener('click', () => {
+      const { timeline, indices, position } = session;
+      downloadReplayEventCard(timeline, indices[position], state.arena.unitA, state.arena.unitB);
+    });
 
     function move(delta) {
       if (!dialog.open || session.timeline !== state.arena.timeline) { pause(); return; }
@@ -12618,6 +12905,7 @@
         } else if (active.kind === 'comparison') {
           if (!comparisonScenarioInputsValid()) throw new Error('Correct Scenario B distance or wounds before saving.');
           if (!document.getElementById('quickCompareWounds').validity.valid) throw new Error('Correct Scenario A wounds before saving.');
+          if (comparisonReliableChance() === null) throw new Error('Set a valid minimum chance before saving.');
           const setup = captureComparisonSetup();
           const summary = `${setup.first.unit.name} vs ${setup.second.unit.name} · Defender ${setup.matchup.defender.name}`;
           await store.save('comparison', label, { summary }, setup);
@@ -12986,7 +13274,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.11.1',
+      appVersion: '7.12.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -13050,6 +13338,7 @@
       (value.range === null || (Number.isFinite(value.range) && value.range > 0 && value.range <= MAX_ARENA_DISTANCE)) &&
       ['damage', 'slain', 'remaining'].includes(value.goal) && typeof value.amount === 'string' &&
       (value.threshold == null || (Number.isInteger(value.threshold) && value.threshold >= 0 && value.threshold <= 100)) &&
+      (value.reliableChance === undefined || (Number.isInteger(value.reliableChance) && value.reliableChance >= 1 && value.reliableChance <= 100)) &&
       (conditions === undefined || (optionsObject(conditions) && toggles.includes(conditions.cover) && toggles.includes(conditions.reroll) &&
         (conditions.wounds === null || (Number.isSafeInteger(conditions.wounds) && conditions.wounds > 0)))) &&
       (scenario === undefined || validScenarioSettings(scenario)) &&
@@ -15077,6 +15366,8 @@
     });
     document.getElementById('quickCompare').addEventListener('toggle', renderQuickComparison);
     document.getElementById('quickCompareRange').addEventListener('change', renderQuickComparison);
+    document.getElementById('quickCompareReliable').addEventListener('toggle', renderQuickComparison);
+    document.getElementById('quickCompareReliableChance').addEventListener('input', renderQuickComparison);
     document.getElementById('quickCompareGoal').addEventListener('change', renderQuickComparison);
     document.getElementById('quickCompareAmount').addEventListener('input', renderQuickComparison);
     const scenarios = document.getElementById('quickCompareScenarios');
@@ -15110,6 +15401,7 @@
     });
     document.getElementById('quickCompareSweep').addEventListener('toggle', renderQuickComparison);
     document.getElementById('btnDownloadRangeChart').addEventListener('click', downloadComparisonRangeChart);
+    document.getElementById('btnRefineComparisonRange').addEventListener('click', refineComparisonRange);
     document.getElementById('quickCompareRangeChart').addEventListener('click', (event) => {
       if (!sweepJob) return;
       const chart = event.currentTarget;
@@ -15137,11 +15429,14 @@
     document.getElementById('quickCompareSweep').addEventListener('click', (event) => {
       const button = event.target.closest('[data-sweep-range]');
       if (!button) return;
+      const fromReach = Boolean(button.closest('#quickCompareThresholdReach'));
       const range = document.getElementById('quickCompareRange');
       setComparisonRange(button.dataset.sweepRange);
-      range.focus({ preventScroll: true });
-      document.getElementById('quickCompareRangeField').scrollIntoView({ block: 'center' });
       renderQuickComparison();
+      const confidence = document.getElementById('quickCompareRangeConfidence');
+      const destination = fromReach && !confidence.hidden ? confidence : range;
+      destination.focus({ preventScroll: true });
+      (destination === range ? document.getElementById('quickCompareRangeField') : destination).scrollIntoView({ block: 'center' });
     });
     const shortlist = document.getElementById('quickCompareTargets');
     const search = document.getElementById('quickCompareTargetSearch');
@@ -15182,7 +15477,7 @@
       renderQuickComparison();
       shortlist.querySelector('summary').focus({ preventScroll: true });
     });
-    document.getElementById('quickCompareTargetsResult').addEventListener('click', (event) => {
+    shortlist.addEventListener('click', (event) => {
       const select = event.target.closest('[data-comparison-target]');
       const remove = event.target.closest('[data-remove-comparison-target]');
       if (select) {

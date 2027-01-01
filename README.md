@@ -1,4 +1,4 @@
-# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v7.11.1`)
+# Warhammer 40,000 — 11th Edition HD-2D Visual Dice Arena & Battle Forge (`v7.12.0`)
 
 An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** HD-2D combat simulator, 16,000-trial Mathhammer, 2–3v1 Focus Fire, Split-Fire Optimizer & CP/Buff ROI calculator, Battle Forge Army Builder across all 29 Codexes (with 5–0 GT Winner Diff & Crusade Narrative Tracker), Live Game-Day Tabletop Scoreboard, `60"×44"` Deployment Map (GW Layouts 1–8, Inch Ruler & Turn-1 Charge Threat Zones) & RTT/GT Tournament Pack, live ThriftHammer retail pricing tracker, Offline QR Share & Full Profile Backup, and Competitive GT Meta Stats Hub — running standalone on Windows, iPhone, Android, and desktop browsers (100% offline PWA capable).
 
@@ -8,8 +8,8 @@ An interactive, beginner-friendly **Warhammer 40,000 (11th Edition, Dec 2026)** 
 
 - **Illustrated battlefields and equipped weapons.** Switch between Hive Ruins, Mars Forge, Fenris Ice, and Tomb World above the battlefield. Supported arena sprites change with equipped ranged weapons and fire from their drawn barrels. Bookmarks and shared matchup links carry your loadouts.
 - **Warhammer field console.** Watch the active weapon and attack type in the battlefield HUD. Projectiles and melee effects follow the profile and represent hits and misses from the live roll.
-- **Target Odds and quick matchups.** Compare two what-if scenarios with confidence intervals and an option to run more trials. Save reusable scenario presets and find each build's farthest qualifying sample in the **Range sweep**, including any gaps below the threshold. Download the chart or save the complete comparison.
-- **Recorded battlefield replays.** Filter recorded dice, compare wounds and models between events or bookmarks, and see how battle damage compares with the original simulation. Preview a segment before sharing it, or use the **Replay library** to resume an exact dice step.
+- **Target Odds and quick matchups.** Find each build's reliable damage and models slain at the minimum chance you choose, then rank the builds against the defender shortlist. The **Range sweep** flags borderline estimates and can run more trials at one selected distance. Save scenario presets, share the chart or save the full comparison.
+- **Recorded battlefield replays.** Tap a die to see the recorded rules and why it passed or failed. Compare hits, wounds, saves and damage with their expected values, or download an event PNG with the matchup and wound counts. Filter recorded dice, compare events or bookmarks, and preview a segment before sharing it.
 - **Game Day Setup and Match Notes.** Pick two saved Battle Forge armies, their Force Dispositions, a deployment, and an optional Twist. The Scoreboard, Map, and Live Units share that match. Save round notes to Match History with snapshots of both rosters, then filter past games by opponent faction, mission, or note text.
 
 - **🧭 New to Warhammer 40K? Interactive Primer & Live 7-Step Website Tour**:

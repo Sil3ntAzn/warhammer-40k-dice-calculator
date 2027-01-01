@@ -14397,7 +14397,27 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 .arena-inspector-flow summary { cursor: pointer; min-height: 44px; align-content: center; }
 .arena-inspector-flow small { display: block; color: var(--muted); }
 .arena-inspector-dice { display: grid; grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: 4px; }
-.arena-inspector-dice li { min-width: 0; padding: 4px; text-align: center; border: 1px solid var(--border); overflow-wrap: anywhere; }
+.arena-inspector-dice li { min-width: 0; }
+.arena-inspector-die {
+  display: grid;
+  align-content: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--fg);
+  background: var(--card-subtle);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.arena-inspector-die[aria-pressed="true"], .arena-inspector-die:focus-visible { border-color: var(--brass); }
+.arena-inspector-reason { padding: 6px; border-inline-start: 2px solid var(--brass); overflow-wrap: anywhere; font-size: 0.83rem; }
+.arena-phase-odds { margin-block: 6px; }
+.arena-phase-odds dl { display: grid; gap: 6px; margin: 6px 0; }
+.arena-phase-odds dl > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.arena-phase-odds dd { margin: 0; font-variant-numeric: tabular-nums; }
+.arena-phase-odds small { color: var(--muted); }
 .comparison-scenario-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .comparison-scenario-details > div { border: 1px solid var(--border); padding: 6px; overflow-wrap: anywhere; }
 .comparison-scenario-details dt { font-weight: 700; }
@@ -14458,6 +14478,13 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 .target-range-threshold input { font-size: 16px; min-height: 40px; }
 .range-threshold-met { color: var(--success); font-weight: 750; background: var(--success-soft); }
 .range-threshold-met::after { content: " ✓" / ""; }
+.range-threshold-borderline::after { content: " ◇" / ""; }
+.range-borderline-note { color: var(--brass); }
+#quickCompareRangeConfidence { margin-block: 8px; }
+#quickCompareReliableChance { width: 78px; min-height: 44px; font-size: 16px; }
+.comparison-rank-list { margin: 5px 0; padding-inline-start: 22px; }
+.comparison-rank-list li { margin-bottom: 5px; }
+.comparison-rank-list .btn { display: block; white-space: normal; text-align: start; }
 #quickCompare :is(input[aria-invalid="true"]) { border-color: var(--danger); }
 #comparisonFileStatus:empty, #quickCompareWhatIfStatus:empty, #arenaReplayClipStatus:empty { display: none; }
 @media (max-width: 680px), (max-height: 500px) and (pointer: coarse) {
