@@ -14482,6 +14482,8 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 .range-borderline-note { color: var(--brass); }
 #quickCompareRangeConfidence { margin-block: 8px; }
 #quickCompareReliableChance { width: 78px; min-height: 44px; font-size: 16px; }
+#quickCompareReliableResult td .range-borderline-note { display: block; }
+#quickCompareBorderlineLegend { flex-basis: 100%; }
 .comparison-rank-list { margin: 5px 0; padding-inline-start: 22px; }
 .comparison-rank-list li { margin-bottom: 5px; }
 .comparison-rank-list .btn { display: block; white-space: normal; text-align: start; }

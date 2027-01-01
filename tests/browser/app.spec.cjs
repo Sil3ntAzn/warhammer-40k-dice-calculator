@@ -270,7 +270,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.12.0');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.12.1');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
@@ -776,6 +776,10 @@ test('saves a complete mobile comparison with chart range, goal, and defender sh
     await expect(shortlist.getByRole('row', { name: /Redemptor/ }).getByRole('cell').first()).toHaveText(/%/);
     const ranks = page.locator('#quickCompareTargetRanking');
     await expect(ranks.getByRole('listitem')).toHaveCount(2);
+    await page.getByLabel('Amount', { exact: true }).fill('0');
+    await expect(ranks).toContainText('Both builds tied');
+    await expect(ranks.getByText('2 defenders tied for weakest')).toHaveCount(2);
+    await page.getByLabel('Amount', { exact: true }).fill('2');
     const weakest = ranks.getByRole('button', { name: /^Pinned weakest/ });
     const weakestName = (await weakest.innerText()).split(' · ')[1];
     await weakest.tap();
@@ -966,11 +970,20 @@ test('uses dice-only view, inspects event results, and shares a replay segment o
     await expect(inspector.locator('.arena-inspector-reason:visible')).toContainText('Passing faces after rules and modifiers');
     await inspector.getByText('Rolls vs expected by phase', { exact: true }).tap();
     await expect(inspector.locator('.arena-phase-odds dd').first()).toContainText('expected');
+    await page.evaluate(() => {
+      window.eventCardLines = [];
+      const fill = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (value, ...args) {
+        if (this.canvas.width === 720 && this.canvas.height === 620) window.eventCardLines.push(value);
+        return fill.call(this, value, ...args);
+      };
+    });
     const [eventCard] = await Promise.all([
       page.waitForEvent('download'), inspector.getByRole('button', { name: 'Download event card' }).tap()
     ]);
     const eventPng = await readFile(await eventCard.path());
     expect([eventPng.readUInt32BE(16), eventPng.readUInt32BE(20)]).toEqual([720, 620]);
+    expect(await page.evaluate(() => window.eventCardLines.join(' '))).toContain('Passing faces after rules and modifiers');
     await inspector.getByLabel('Show dice').selectOption('hazardous');
     await expect(inspector.getByRole('status').filter({ hasText: /of \d+ recorded dice match/ })).toBeVisible();
     await inspector.getByLabel('Show dice').selectOption('all');
@@ -1070,6 +1083,7 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     await page.evaluate(() => {
       const post = Worker.prototype.postMessage;
       window.whatIfRequests = [];
+      window.rangeRefinements = [];
       Worker.prototype.postMessage = function (data, ...args) {
         const options = data?.comparisonVolley?.options;
         if (options) window.whatIfRequests.push([
@@ -1082,6 +1096,13 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
               // Give the final sample an observed 100% for a non-trivial goal.
               event.data.sweepRow.pinned.distributions.damage.cdfAtLeast[1] = 1;
             }
+            receive(event);
+          };
+        } else if (data.sweep?.length === 1 && data.sweep[0].volley.trials > 4000) {
+          window.rangeRefinements.push(data.sweep[0].volley.trials);
+          const receive = this.onmessage;
+          this.onmessage = (event) => {
+            if (event.data.sweepRow) event.data.sweepRow.pinned.distributions.damage.cdfAtLeast[1] = 0.99;
             receive(event);
           };
         }
@@ -1131,9 +1152,12 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     await page.getByLabel('Amount', { exact: true }).fill('1');
     await threshold.fill('100');
     await expect(page.locator('#quickCompareThresholdReach')).toContainText('Borderline');
+    await expect(page.locator('#quickCompareBorderlineLegend')).toBeVisible();
     await page.getByRole('button', { name: 'Run more trials at selected range' }).tap();
     await expect(page.locator('#quickCompareRangeConfidenceStatus')).toContainText('16,000 trials per build');
     await expect(page.locator('#quickCompareSweepStatus')).toContainText('1 refined');
+    expect(await page.evaluate(() => window.rangeRefinements)).toEqual([12000]);
+    await expect(sweep.locator('tbody tr').last().getByRole('cell').first()).toHaveText('99.25%');
     await page.getByLabel('Amount', { exact: true }).fill('2');
     await threshold.fill('75');
     await expect(page.locator('#quickCompareThresholdSummary')).toContainText('75% threshold');
