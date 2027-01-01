@@ -1079,10 +1079,21 @@
   let simulationFallbackTimer = null;
   let simulationWorkerUnavailable = typeof Worker !== 'function' || location.protocol === 'file:';
 
-  function recordReplayBenchmark(timeline, simulation) {
-    if (!timeline?.events.length || !simulation || isMultiRoundMode(state.mode)) return;
+  function recordReplayBenchmark(timeline, simulation, duel) {
+    if (!timeline?.events.length) return;
     const stamp = arenaReplayVersions.get(timeline);
-    if (!stamp || timeline.maxHpB !== simulation.maxTotalHp) return;
+    if (!stamp) return;
+    if (isMultiRoundMode(state.mode)) {
+      if (!duel?.damageCounts || !Number.isFinite(timeline.totalDmgToB) || timeline.maxHpB !== duel.maxHpB) return;
+      let less = 0, more = 0;
+      for (const [damage, count] of duel.damageCounts) {
+        if (damage < timeline.totalDmgToB) less += count;
+        else if (damage > timeline.totalDmgToB) more += count;
+      }
+      stamp.benchmark = { total: true, trials: duel.trials, mean: duel.avgTotalDmgToB, less, more };
+      return;
+    }
+    if (!simulation || timeline.maxHpB !== simulation.maxTotalHp) return;
     const damage = timeline.maxHpB - timeline.remHpB;
     const { trials } = simulation;
     stamp.benchmark = {
@@ -1099,11 +1110,10 @@
     const benchmark = arenaReplayVersions.get(timeline)?.benchmark;
     const result = document.getElementById('arenaReplayExpectedResult');
     const text = benchmark
-      ? `<p><strong>${timeline.maxHpB - timeline.remHpB} damage rolled</strong> · ${benchmark.mean.toLocaleString(undefined, { maximumFractionDigits: 2 })} average</p>
+      ? `<p><strong>${benchmark.total ? timeline.totalDmgToB + ' total' : timeline.maxHpB - timeline.remHpB} damage rolled</strong> · ${benchmark.mean.toLocaleString(undefined, { maximumFractionDigits: 2 })} average</p>
         <p>${targetPercent.format(benchmark.less / benchmark.trials)} lower · ${targetPercent.format((benchmark.trials - benchmark.less - benchmark.more) / benchmark.trials)} same · ${targetPercent.format(benchmark.more / benchmark.trials)} higher</p>
         <small>Based on ${benchmark.trials.toLocaleString()} simulated outcomes for the recorded matchup.</small>`
       : timeline?.clipStart ? 'The damage comparison applies to the full recording.'
-      : isMultiRoundMode(state.arena.mode) ? 'Damage comparisons are available for single-sequence battles.'
       : timeline === state.timeline && pendingSimulation ? 'Waiting for the matchup simulation…'
       : 'This recording has no saved damage comparison.';
     if (result.dataset.report !== text) { result.dataset.report = text; result.innerHTML = text; }
@@ -1124,7 +1134,7 @@
       dataVersion: (LIVE_ERRATA && LIVE_ERRATA.WAHAPEDIA_TIMESTAMP) || (DATA && DATA.ROSTER_LAST_UPDATED) || '',
       customRules: ENGINE.countActiveRuleOverrides() > 0
     });
-    recordReplayBenchmark(state.timeline, state.simResults);
+    recordReplayBenchmark(state.timeline, state.simResults, state.duelSim);
     state.lastRoll = state.simResults
       ? arenaRollBreakdown({ ...matchup, mode: getVolleyMode(state.mode) })
       : null;
@@ -1153,7 +1163,7 @@
     state.simResults = volley;
     state.duelSim = duel;
     state.lastRoll = arenaRollBreakdown(request.volley);
-    recordReplayBenchmark(state.timeline, volley);
+    recordReplayBenchmark(state.timeline, volley, duel);
     renderReplayBenchmark();
     if (state.arena && state.arena.timeline === state.timeline) {
       state.arena.updateDuelOdds(duel);
@@ -1175,7 +1185,7 @@
     };
     const request = {
       volley: { ...matchup, mode: getVolleyMode(state.mode), trials: 16000 },
-      duel: isMultiRoundMode(state.mode) ? { ...matchup, mode: state.mode, trials: 10000, options: {
+      duel: isMultiRoundMode(state.mode) ? { ...matchup, mode: state.mode, trials: 10000, trackDamage: true, options: {
         ...state.options,
         oneWayShoot: state.mode === 'shoot-wipe',
         meleeOnly: state.mode === 'melee-duel',

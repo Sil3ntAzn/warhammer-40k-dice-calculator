@@ -671,6 +671,7 @@ test('Reverse First Shooter (firstSide A vs B) & Battle Dice Roll History / Repl
     attacker: wraithlord,
     defender: warglaive,
     options: { firstSide: 'A', battleFrenzy: true },
+    trackDamage: true,
     trials: 4000,
     seed: 101
   });
@@ -682,6 +683,8 @@ test('Reverse First Shooter (firstSide A vs B) & Battle Dice Roll History / Repl
     seed: 101
   });
   assert.equal(simAFirst.firstSide, 'A');
+  assert.equal(simAFirst.damageCounts.reduce((total, [, count]) => total + count, 0), simAFirst.trials);
+  assert.equal(simAFirst.damageCounts.reduce((total, [damage, count]) => total + damage * count, 0) / simAFirst.trials, simAFirst.avgTotalDmgToB);
   assert.equal(simBFirst.firstSide, 'B');
   assert.ok(
     simBFirst.winBProb > simAFirst.winBProb + 0.05,
