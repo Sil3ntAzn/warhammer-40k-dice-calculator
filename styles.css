@@ -14519,6 +14519,7 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
   #quickCompareDefenderDetail input, #quickCompareThresholdReach .btn, #btnRefineBorderlineRanges, #arenaMomentPhases .btn { min-height: 44px; }
 }
 @media (max-width: 680px) and (min-height: 501px) {
+  #targetOddsCard { overflow: clip; }
   #quickCompareContext { position: sticky; top: max(0px, env(safe-area-inset-top)); z-index: 5; }
   #quickCompareContext strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 }

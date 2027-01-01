@@ -806,7 +806,12 @@ test('saves a complete mobile comparison with chart range, goal, and defender sh
     const chosenRange = await page.getByLabel('Range preview').inputValue();
     expect(Number(chosenRange)).toBeGreaterThan(0);
     await expect(page.locator('#quickCompareChartSelection')).toContainText(`${chosenRange}″ · Pinned`);
+    await page.locator('#quickCompareSweepResult table').evaluate((table) => table.scrollIntoView({ block: 'start' }));
+    const comparisonContext = page.locator('#quickCompareContext');
+    await expect(comparisonContext).toBeInViewport();
+    expect((await comparisonContext.boundingBox()).y).toBeLessThan(5);
     await page.setViewportSize({ width: 568, height: 320 });
+    await expect(comparisonContext).toHaveCSS('position', 'static');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(568);
     await expect(page.locator('#quickCompareChartSelection')).toContainText(`${chosenRange}″ · Pinned`);
     await page.setViewportSize(touch.viewport);
