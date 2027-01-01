@@ -3533,7 +3533,7 @@
     const difference = current - pinned;
     const low = difference - Math.hypot(current - nowLow, pinHigh - pinned);
     const high = difference + Math.hypot(nowHigh - current, pinned - pinLow);
-    return { difference, withinNoise: low <= 0 && high >= 0 };
+    return { difference, low: Math.max(-1, low), high: Math.min(1, high), withinNoise: low <= 0 && high >= 0 };
   }
 
   function calculateTargetOdds(sim, metric, amount) {
@@ -5452,7 +5452,7 @@
   }
 
   function simulateDuel(config) {
-    const { attacker, defender, mode = 'duel', options = {}, trials = 12000, seed = null } = config;
+    const { attacker, defender, mode = 'duel', options = {}, trials = 12000, seed = null, trackDamage = false } = config;
     const isOneWayShoot = mode === 'shoot-wipe' || Boolean(options.oneWayShoot);
     const maxR = Number(options.maxRounds) || (isOneWayShoot ? 20 : 5);
     const duelOpts = isOneWayShoot
@@ -5470,6 +5470,7 @@
     let maxHpA = 0, maxHpB = 0;
     let wipedBCount = 0, sumRoundsToWipe = 0, sumTotalDmgToB = 0, sumRegenB = 0;
     const wipeRoundCounts = new Array(maxR + 1).fill(0);
+    const damageCounts = trackDamage ? new Map() : null;
     let charAccA = null, charAccB = null;
 
     for (let t = 0; t < trials; t++) {
@@ -5494,7 +5495,9 @@
       sumBodyB += res.remBodyHpB;
       sumLdrA += res.remLeaderHpA;
       sumLdrB += res.remLeaderHpB;
-      sumTotalDmgToB += Number(res.totalDmgToB) || 0;
+      const damage = Number(res.totalDmgToB) || 0;
+      sumTotalDmgToB += damage;
+      if (damageCounts) damageCounts.set(damage, (damageCounts.get(damage) || 0) + 1);
       sumRegenB += Number(res.regenWoundsB) || 0;
       if (res.eliminatedB) {
         wipedBCount++;
@@ -5553,6 +5556,7 @@
       p90RoundsToWipe,
       wipeByRound,
       avgTotalDmgToB: sumTotalDmgToB / trials,
+      ...(damageCounts ? { damageCounts: [...damageCounts] } : {}),
       avgRegenB: sumRegenB / trials,
       maxHpA,
       maxHpB,

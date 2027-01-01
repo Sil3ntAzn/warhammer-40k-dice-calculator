@@ -2421,7 +2421,11 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
   .target-compare-actions .btn,
   .arena-replay-banner .btn { min-height: 44px; }
   .arena-frame .arena-controls .btn { min-width: 44px; }
-  .target-compare > summary { padding-block: 8px; }
+  .target-compare > summary {
+    min-block-size: 44px;
+    align-content: center;
+    touch-action: manipulation;
+  }
   .target-odds-fields :is(select, input) { font-size: 16px; }
 }
 .hm-event-modifiers { min-width: 0; }
@@ -14375,6 +14379,13 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 #arenaInspectorSegment { margin: 0; padding: 5px 8px; border-inline-start: 2px solid var(--brass); font-size: 0.82rem; }
 #arenaInspectorSegment span { display: block; }
 #arenaInspectorPosition { font-size: 0.82rem; color: var(--muted); }
+#arenaInspectorFilterField { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; font-size: 0.82rem; }
+#arenaInspectorFilterField[hidden] { display: none; }
+#arenaInspectorFilter { flex: 1; min-width: 0; font-size: 16px; }
+#arenaMomentDifference, .range-threshold-reach { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+#arenaMomentDifference > div, .range-threshold-reach > div { display: grid; align-content: start; gap: 5px; border: 1px solid var(--border); padding: 6px; overflow-wrap: anywhere; }
+#arenaMomentDifference small, .range-threshold-reach small { color: var(--muted); }
+.range-threshold-reach .btn { white-space: normal; justify-self: start; }
 .arena-inspector-totals { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
 .arena-inspector-totals > div { flex: 1 0 auto; border: 1px solid var(--border); padding: 4px; text-align: center; }
 .arena-inspector-totals dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 700; }
@@ -14450,6 +14461,7 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 @media (max-width: 680px), (max-height: 500px) and (pointer: coarse) {
   .arena-inspector[open] { position: fixed; inset: auto 0 0; margin: 0 auto; width: min(100%, 560px); max-width: none; max-height: 96dvh; height: min(92dvh, 680px); padding-bottom: max(10px, env(safe-area-inset-bottom)); border-radius: 12px 12px 0 0; }
   .arena-inspector .btn, #quickCompareScenarios :is(input, select) { min-height: 44px; font-size: 16px; }
+  #arenaInspectorFilter, #btnScenarioPrecision { min-height: 44px; }
   .arena-inspector .btn { font-size: 0.8rem; padding-inline: 6px; }
   .target-compare-target-picker { grid-template-columns: minmax(0, 1fr) auto; }
   .target-compare-target-picker label:first-child { grid-column: 1 / -1; }

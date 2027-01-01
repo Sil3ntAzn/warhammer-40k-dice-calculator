@@ -582,6 +582,7 @@ test('Comparison separates clear changes from finite-trial noise, including zero
   const result = ENGINE.compareSimulationOdds(0.3, 0.48, 16000, 16000);
   assert.ok(Math.abs(result.difference - 0.18) < 1e-10);
   assert.equal(result.withinNoise, false);
+  assert.ok(result.low > 0 && result.low < result.difference && result.difference < result.high);
   assert.equal(ENGINE.compareSimulationOdds(0, 1 / 16000, 16000, 16000).withinNoise, true);
 });
 
@@ -670,6 +671,7 @@ test('Reverse First Shooter (firstSide A vs B) & Battle Dice Roll History / Repl
     attacker: wraithlord,
     defender: warglaive,
     options: { firstSide: 'A', battleFrenzy: true },
+    trackDamage: true,
     trials: 4000,
     seed: 101
   });
@@ -681,6 +683,8 @@ test('Reverse First Shooter (firstSide A vs B) & Battle Dice Roll History / Repl
     seed: 101
   });
   assert.equal(simAFirst.firstSide, 'A');
+  assert.equal(simAFirst.damageCounts.reduce((total, [, count]) => total + count, 0), simAFirst.trials);
+  assert.equal(simAFirst.damageCounts.reduce((total, [damage, count]) => total + damage * count, 0) / simAFirst.trials, simAFirst.avgTotalDmgToB);
   assert.equal(simBFirst.firstSide, 'B');
   assert.ok(
     simBFirst.winBProb > simAFirst.winBProb + 0.05,

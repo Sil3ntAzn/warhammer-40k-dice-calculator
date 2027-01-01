@@ -237,6 +237,9 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download replay' }).click();
   const file = await (await downloaded).path();
+  const savedReplay = JSON.parse(await readFile(file, 'utf8'));
+  expect(savedReplay.benchmark).toMatchObject({ trials: 16000 });
+  expect(savedReplay.benchmark.less + savedReplay.benchmark.more).toBeLessThanOrEqual(16000);
 
   const viewer = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
   await viewer.addInitScript(() => {
@@ -245,7 +248,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.10.1');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.11.0');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
@@ -590,6 +593,7 @@ test('compares two saved builds without changing Unit A and previews rule and od
       await page.goto(`${baseURL}/?a=${unit}&b=ork-boyz&m=both&dist=10.5`, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
       await page.locator('#quickCompare > summary').tap();
+      await expect(page.locator('#quickCompare')).toHaveJSProperty('open', true);
     };
     for (const [unit, name] of [['we-angron', 'Melee pressure'], ['sm-eradicator-squad', 'Melta team'], ['sm-intercessor-squad', 'Intercessor mirror']]) {
       await openComparison(unit);
@@ -930,6 +934,9 @@ test('uses dice-only view, inspects event results, and shares a replay segment o
     await expect(inspector.getByRole('heading', { name: /Event 2 ·/ })).toBeVisible();
     await expect(inspector.getByRole('term').filter({ hasText: 'Attacks' })).toBeVisible();
     await expect(inspector.locator('.arena-inspector-dice li').first()).toBeVisible();
+    await inspector.getByLabel('Show dice').selectOption('hazardous');
+    await expect(inspector.getByRole('status').filter({ hasText: /of \d+ recorded dice match/ })).toBeVisible();
+    await inspector.getByLabel('Show dice').selectOption('all');
     await inspector.getByRole('button', { name: 'Previous event' }).tap();
     await expect(inspector.getByRole('heading', { name: /Event 1 ·/ })).toBeVisible();
     await inspector.getByRole('button', { name: 'Close inspector' }).tap();
@@ -941,6 +948,17 @@ test('uses dice-only view, inspects event results, and shares a replay segment o
     const dice = page.locator('#arenaDiceConsole .hm-row-new details[open]');
     await expect(dice.locator('.hm-die').first()).toBeVisible();
     await expect(dice.locator('summary').first()).toBeFocused();
+    await page.locator('#arenaReplayMoments > summary').tap();
+    const moments = page.locator('#arenaMomentDifference');
+    await page.getByLabel('Earlier moment').selectOption('event-0');
+    await page.getByLabel('Later moment').selectOption('event-1');
+    await expect(moments.locator('div').last()).toContainText(`${before.hp} → ${after.hp} wounds`);
+    await page.getByLabel('Earlier moment').selectOption('event-1');
+    await page.getByLabel('Later moment').selectOption('event-0');
+    await expect(moments).toContainText('Choose an earlier moment');
+    await page.locator('#arenaReplayExpected > summary').tap();
+    await expect(page.locator('#arenaReplayExpectedResult')).toContainText('damage rolled');
+    await expect(page.locator('#arenaReplayExpectedResult')).toContainText('16,000 simulated outcomes');
 
     await page.locator('#arenaReplayClip > summary').tap();
     await page.getByLabel('Last event').selectOption('1');
@@ -974,6 +992,7 @@ test('uses dice-only view, inspects event results, and shares a replay segment o
     expect(payload.timeline.clipStart).toBe(2);
     expect(payload.timeline.initialB.hp).toBe(before.hp);
     expect(payload.timeline.remHpB).toBe(after.hp);
+    expect(payload.benchmark).toBeUndefined();
     expect(payload.bookmarks ?? []).toEqual([]);
 
     const link = page.getByRole('textbox', { name: 'Replay link' });
@@ -1022,6 +1041,7 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     const liveOdds = page.locator('#targetOddsResult');
     await expect(liveOdds).toContainText('simulated trials');
     await page.locator('#quickCompare > summary').tap();
+    await expect(page.locator('#quickCompare')).toHaveJSProperty('open', true);
     await page.getByRole('button', { name: 'Pin Unit A' }).tap();
     await page.locator('#mobileArenaAttacker').selectOption('sm-hellblasters');
     await page.getByLabel('Amount', { exact: true }).fill('2');
@@ -1055,6 +1075,9 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     const rows = await sweep.locator('tbody tr').count();
     expect(rows).toBeGreaterThan(1);
     await expect(sweep.locator('.range-threshold-met')).toHaveCount(rows * 2);
+    const farthest = await sweep.locator('tbody tr').last().getByRole('button').getAttribute('data-sweep-range');
+    await page.getByRole('button', { name: 'Preview pinned farthest qualifying range' }).tap();
+    await expect(page.getByLabel('Range preview')).toHaveValue(farthest);
     await threshold.fill('75');
     await expect(page.locator('#quickCompareThresholdSummary')).toContainText('75% threshold');
     await page.getByLabel('Range preview').selectOption('12.5');
@@ -1078,6 +1101,16 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     const scenarioOdds = page.getByRole('table', { name: 'What-if scenario odds' });
     await expect(scenarioOdds.locator('tbody tr')).toHaveCount(2);
     await expect(scenarioOdds.locator('tbody tr').first()).toContainText('pp');
+    await expect(scenarioOdds.locator('tbody tr').first()).toContainText('95% interval');
+    await page.getByRole('button', { name: 'Run more scenario trials' }).tap();
+    await expect(page.locator('#quickCompareScenariosStatus')).toContainText('16,000 trials per build and scenario');
+    await page.locator('#scenarioPresets > summary').tap();
+    await page.getByLabel('Preset name', { exact: true }).fill('Twelve-inch flank');
+    await page.getByRole('button', { name: 'Save Scenario B as preset' }).tap();
+    await expect(page.locator('#scenarioPresetStatus')).toContainText('Saved Twelve-inch flank');
+    await page.getByLabel('Scenario B cover').selectOption('on');
+    await page.getByRole('button', { name: 'Apply to Scenario B' }).tap();
+    await expect(page.getByLabel('Scenario B cover')).toHaveValue('off');
     await expect(liveOdds).toHaveText(liveText, { useInnerText: true });
     await page.setViewportSize({ width: 568, height: 320 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(568);
