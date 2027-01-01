@@ -270,7 +270,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.14.0');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.14.1');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
@@ -774,6 +774,7 @@ test('saves a complete mobile comparison with chart range, goal, and defender sh
     await page.getByRole('button', { name: 'Add defender', exact: true }).tap();
     const shortlist = page.getByRole('table', { name: 'Defender shortlist odds' });
     await expect(shortlist.getByRole('columnheader', { name: 'Lead' })).toBeVisible();
+    await expect(shortlist.locator('caption')).toContainText('At least 2 models slain');
     await expect(shortlist.getByRole('row', { name: /Redemptor/ }).getByRole('cell').first()).toHaveText(/%/);
     const ranks = page.locator('#quickCompareTargetRanking');
     await expect(ranks.getByRole('listitem')).toHaveCount(2);
@@ -792,6 +793,7 @@ test('saves a complete mobile comparison with chart range, goal, and defender sh
     await expect(guaranteed.getByRole('cell').first()).toHaveText('100%');
     await expect(guaranteed).toContainText('Both meet the benchmark');
     const originalDefender = shortlist.locator('button[data-comparison-target][aria-pressed="true"]');
+    await expect(shortlist.locator('tr[data-selected-defender]')).toHaveCount(1);
     const originalIndex = await originalDefender.getAttribute('data-comparison-target');
     const otherDefender = shortlist.locator(`button[data-comparison-target]:not([data-comparison-target="${originalIndex}"])`);
     await otherDefender.tap();
@@ -827,6 +829,7 @@ test('saves a complete mobile comparison with chart range, goal, and defender sh
     await page.getByLabel('Damage benchmark').fill('7');
     await page.getByText('Damage and efficiency', { exact: true }).tap();
     await expect(page.getByText('Models slain / 100 pts', { exact: true })).toBeVisible();
+    await expect(page.locator('details[data-compare-detail="metrics"]')).toContainText('Redemptor Dreadnought');
     await page.evaluate(() => window.W40K_ENGINE.setCoreRuleOverrides({ coverMode: 'save+1' }));
     await page.getByRole('button', { name: 'Saved comparisons', exact: true }).tap();
     const library = page.getByRole('dialog', { name: 'Saved comparisons' });
@@ -1078,6 +1081,10 @@ test('uses dice-only view, inspects event results, and shares a replay segment o
     await page.getByLabel('End of stretch A').selectOption(String(damageEvent));
     await page.getByLabel('Start of stretch A').selectOption(String(damageEvent));
     const stretch = page.getByRole('table', { name: 'Replay stretch comparison' });
+    const otherSide = await page.evaluate((index) => window.rolledTimeline.events[index].side === 'A' ? 'B' : 'A', damageEvent);
+    await page.getByLabel('Acting unit').selectOption(otherSide);
+    await expect(stretch.getByRole('row', { name: /Events included/ }).getByRole('cell').first()).toHaveText('None match');
+    await page.getByLabel('Acting unit').selectOption('');
     await stretch.getByRole('button', { name: 'Show stretch A damage dealt events' }).tap();
     await expect(page.getByLabel('Contributing event')).toHaveValue(String(damageEvent));
     await page.getByRole('button', { name: 'Inspect contributing event' }).tap();
@@ -1087,7 +1094,13 @@ test('uses dice-only view, inspects event results, and shares a replay segment o
     await expect(trace).toContainText('damage applied');
     await trace.getByRole('button', { name: /^Hit/ }).tap();
     await expect(inspector.locator('.arena-inspector-die:focus')).toHaveAccessibleName(/^Explain (HIT|TORRENT)/);
+    await inspector.getByRole('button', { name: 'Back to damage trace' }).tap();
+    await expect(trace).toBeVisible();
+    await expect(inspector.locator('.arena-inspector-die:focus')).toHaveAccessibleName(/^Explain DAMAGE/);
+    await inspector.getByRole('button', { name: 'Close inspector' }).tap();
+    await inspect.tap();
     await inspector.getByLabel('Show dice').selectOption('rerolls');
+    await expect(inspector.getByRole('button', { name: 'Previous event' })).toBeEnabled();
     await inspector.getByRole('button', { name: 'Close inspector' }).tap();
 
     await page.locator('#arenaReplayClip > summary').tap();
@@ -1151,6 +1164,7 @@ test('uses dice-only view, inspects event results, and shares a replay segment o
     await expect(inspector.getByLabel('Show dice')).toHaveValue('rerolls');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(inspector.getByLabel('Show dice')).toHaveValue('rerolls');
+    await expect(inspector.getByRole('button', { name: 'Previous event' })).toBeEnabled();
   } finally {
     await page.close();
     await viewer.close();
@@ -1267,6 +1281,7 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     await page.getByLabel('Refine recommendation ranges first').check();
     await page.getByRole('button', { name: 'Refine 2 borderline ranges' }).tap();
     await expect(page.locator('#quickCompareBatchStatus')).toContainText('1 of 2 distances complete');
+    await expect(page.locator('#quickCompareBatchStatus')).toContainText('Now checking');
     await expect(sweep.locator('tbody tr').nth(2).getByRole('cell').first()).toHaveText('78.75%');
     await expect(sweep.locator('tbody tr').nth(1).getByRole('cell').first()).toHaveText('75%');
     await page.getByLabel('Range preview').selectOption('9');

@@ -14481,6 +14481,8 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 #quickCompareTargetsResult [data-lead-tone="pinned"] { color: var(--brass); }
 #quickCompareTargetsResult [data-lead-tone="other"] { color: var(--shoot); }
 #quickCompareTargetsResult [data-lead-tone="close"] { color: var(--muted); }
+#quickCompareTargetsResult [data-selected-defender] { background: var(--surface); }
+#quickCompareTargetsResult td:last-child { white-space: normal; }
 #quickCompareDefenderDetail { margin-block: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
 #quickCompareDefenderDetail h4 { margin: 0 0 6px; overflow-wrap: anywhere; }
 #quickCompareDefenderOdds th { overflow-wrap: anywhere; }

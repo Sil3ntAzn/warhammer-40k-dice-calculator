@@ -567,6 +567,13 @@ await testAsync('Arena recordings retain every roll, results, and source version
   assert.ok(token);
   assert.deepEqual(await ARENA_REPLAY.decode(token), replay);
   assert.deepEqual(await ARENA_REPLAY.readFile(new Blob([ARENA_REPLAY.serialize(replay)])), replay);
+  const brokenTrace = structuredClone(replay);
+  const tracedDie = (recording) => recording.timeline.events.find((event) => event.weaponId === shoota.id)
+    .steps.find((step) => step.kind === 'damage').dice[0];
+  tracedDie(brokenTrace).trace.hit = 9999;
+  const recoveredTrace = ARENA_REPLAY.parse(JSON.stringify(brokenTrace));
+  assert.equal(tracedDie(recoveredTrace).trace, undefined);
+  assert.equal(tracedDie(recoveredTrace).displayVal, tracedDie(replay).displayVal);
   assert.equal(replay.timeline.remHpB, timeline.remHpB);
   assert.deepEqual(replay.timeline.events[0].steps[0].dice.map((die) => die.face), timeline.events[0].steps[0].dice.map((die) => die.face));
   await assert.rejects(ARENA_REPLAY.decode('invalid!'), /replay/);
