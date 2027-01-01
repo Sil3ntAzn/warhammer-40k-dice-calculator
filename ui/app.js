@@ -10,7 +10,7 @@
   const ENH = window.W40K_ENHANCEMENTS;
   const PRICES = window.W40K_PRICES || null;
   const appScriptUrl = new URL(document.currentScript.src);
-  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.13.0';
+  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.13.1';
   const ARENA_REPLAY = window.W40K_ARENA_REPLAY;
   const arenaReplayVersions = new WeakMap();
   const importedArenaTimelines = new WeakSet();
@@ -1327,6 +1327,8 @@
   let preciseCompareContext = '';
   let sweepJob = null;
   let targetsJob = null;
+  let benchmarkDefender = null;
+  const defenderBenchmarks = new WeakMap();
   let scenariosJob = null;
   let scenarioContext = '';
   let preciseScenarioContext = '';
@@ -1596,17 +1598,18 @@
       job.rows[row.index] = row;
       paint(job);
     };
-    const simulateNext = (index) => {
+    const simulateNext = (indices, position) => {
       if (job.cancelled) return;
-      if (index === requests.length) {
+      if (position === indices.length) {
         finish();
         return;
       }
       try {
+        const index = indices[position];
         const { volley, comparisonVolley } = requests[index];
         const pinned = ENGINE.simulateCombatWithRules(volley, ruleOverrides);
         receive({ index, pinned, current: comparisonVolley ? ENGINE.simulateCombatWithRules(comparisonVolley, ruleOverrides) : pinned });
-        setTimeout(() => simulateNext(index + 1), 0);
+        setTimeout(() => simulateNext(indices, position + 1), 0);
       } catch {
         finish(true);
       }
@@ -1615,9 +1618,8 @@
       if (job.cancelled) return;
       job.worker?.terminate();
       job.worker = null;
-      job.rows = [];
-      paint(job);
-      setTimeout(() => simulateNext(0), 0);
+      const missing = requests.flatMap((_, index) => job.rows[index] ? [] : [index]);
+      setTimeout(() => simulateNext(missing, 0), 0);
     };
     if (simulationWorkerUnavailable) {
       fallback();
@@ -1627,6 +1629,7 @@
       const worker = new Worker(simulationWorkerUrl);
       job.worker = worker;
       worker.onmessage = ({ data }) => {
+        if (job.worker !== worker || job.cancelled) return;
         if (data.sweepRow) receive(data.sweepRow);
         else if (data.sweepDone && job.rows.filter(Boolean).length === requests.length) {
           worker.terminate();
@@ -1634,7 +1637,10 @@
           finish();
         } else fallback();
       };
-      worker.onerror = (event) => { event.preventDefault(); fallback(); };
+      worker.onerror = (event) => {
+        event.preventDefault();
+        if (job.worker === worker) fallback();
+      };
       worker.postMessage({ sweep: requests, ruleOverrides });
     } catch {
       fallback();
@@ -1882,6 +1888,12 @@
 
   const rangeChartFrame = { left: 68, right: 618, top: 18, bottom: 160 };
 
+  function comparisonGoalIsExact(simulation, goal, amount) {
+    const result = goal === 'remaining' ? simulation.maxTotalHp - Number(amount) : Number(amount);
+    const tail = simulation.distributions[goal === 'slain' ? 'slain' : 'damage'].cdfAtLeast;
+    return result <= 0 || result >= tail.length;
+  }
+
   function rangeOddsTrials(job, index) {
     return job.refined.has(index) ? COMPARE_TRIALS : SWEEP_TRIALS;
   }
@@ -2015,20 +2027,23 @@
     if (output.hidden) return;
     const rows = [['pinned', 'Pinned'], ['current', job.secondLabel]].map(([slot, label]) => {
       const best = samples.reduce((highest, sample, index) => sample[slot] >= samples[highest][slot] ? index : highest, 0);
+      const tiedBest = samples.filter((sample) => sample[slot] === samples[best][slot]).length;
+      const bestNote = samples[best][slot] === 0 ? '<small>No successes observed at any sample</small>'
+        : tiedBest > 1 ? `<small>${tiedBest} samples tie for best odds</small>` : '';
       const bestChoice = `<strong>${label}</strong><button type="button" class="btn btn-sm"
         data-sweep-range="${job.ranges[best]}" aria-label="Preview ${label.toLowerCase()} best sample">
         Best · ${job.ranges[best]}″ · ${targetPercent.format(samples[best][slot])}</button>`;
-      if (threshold === null) return `<div>${bestChoice}</div>`;
+      if (threshold === null) return `<div>${bestChoice}${bestNote}</div>`;
       const hits = samples.flatMap((sample, index) => sample[slot] >= threshold ? [index] : []);
-      if (!hits.length) {
-        const borderline = job.ranges.findLastIndex((_, index) =>
-          rangeThresholdBorderline(samples[index], slot, threshold, rangeOddsTrials(job, index)));
-        return `<div>${bestChoice}<span>No sampled distance qualifies</span>${borderline < 0 ? '' :
-          `<button type="button" class="btn btn-sm" data-sweep-range="${job.ranges[borderline]}"
-            aria-label="Preview ${label.toLowerCase()} farthest borderline range">${job.ranges[borderline]}″ · ${targetPercent.format(samples[borderline][slot])}</button>
-            <small class="range-borderline-note">Farthest borderline sample · estimate below threshold</small>`}</div>`;
-      }
       const last = hits.at(-1);
+      const borderline = job.ranges.findLastIndex((_, index) => index > (last ?? -1) &&
+        rangeThresholdBorderline(samples[index], slot, threshold, rangeOddsTrials(job, index)));
+      const borderlineChoice = borderline < 0 ? '' : `<button type="button" class="btn btn-sm" data-sweep-range="${job.ranges[borderline]}"
+        aria-label="Preview ${label.toLowerCase()} farthest borderline range">Borderline · ${job.ranges[borderline]}″ · ${targetPercent.format(samples[borderline][slot])}</button>
+        <small class="range-borderline-note">Estimate below threshold</small>`;
+      if (!hits.length) {
+        return `<div>${bestChoice}${bestNote}<span>No sampled distance qualifies</span>${borderlineChoice}</div>`;
+      }
       const gaps = [];
       for (let i = 1; i < hits.length; i++) {
         const start = hits[i - 1] + 1;
@@ -2039,15 +2054,21 @@
         <button type="button" class="btn btn-sm" data-sweep-range="${job.ranges[last]}"
         aria-label="Preview ${label.toLowerCase()} farthest qualifying range">${best === last ? 'Best and farthest' : 'Farthest'} · ${job.ranges[last]}″ · ${targetPercent.format(samples[last][slot])}</button>
         ${rangeThresholdBorderline(samples[last], slot, threshold, rangeOddsTrials(job, last)) ? '<small class="range-borderline-note">Borderline · interval crosses threshold</small>' : ''}
-        ${gaps.length ? `<small>Below threshold at samples ${gaps.join(', ')}</small>` : ''}</div>`;
+        ${bestNote}${gaps.length ? `<small>Below threshold at samples ${gaps.join(', ')}</small>` : ''}${borderlineChoice}</div>`;
     }).join('');
     const markup = `<h4>Range finder</h4><p>${threshold === null ? 'Set an odds threshold to find the farthest qualifying sample.'
       : `Farthest sample at or above ${targetPercent.format(threshold)}`}</p><div class="range-threshold-reach">${rows}</div>`;
     if (output.dataset.markup !== markup) {
-      const focusLabel = output.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null;
+      const active = output.contains(document.activeElement) ? document.activeElement : null;
+      const focusLabel = active?.getAttribute('aria-label');
       output.dataset.markup = markup;
       output.innerHTML = markup;
-      if (focusLabel) [...output.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === focusLabel)?.focus({ preventScroll: true });
+      if (active) {
+        const buttons = [...output.querySelectorAll('button')];
+        const replacement = buttons.find((button) => button.getAttribute('aria-label') === focusLabel)
+          ?? buttons.find((button) => button.dataset.sweepRange === active.dataset.sweepRange) ?? output;
+        replacement.focus({ preventScroll: true });
+      }
     }
   }
 
@@ -2064,13 +2085,9 @@
     if (job.status.textContent !== message) job.status.textContent = message;
     job.invalidGoal.hidden = validGoal;
     job.table.hidden = !showResults;
-    const certain = (simulation) => {
-      const threshold = goal === 'remaining' ? simulation.maxTotalHp - Number(amount) : Number(amount);
-      const tail = simulation.distributions[goal === 'slain' ? 'slain' : 'damage'].cdfAtLeast;
-      return threshold <= 0 || threshold >= tail.length;
-    };
     const samples = showResults ? job.rows.map((row) => ({
-      ...comparisonRowOdds(row, goal, amount), exact: { pinned: certain(row.pinned), current: certain(row.current) }
+      ...comparisonRowOdds(row, goal, amount),
+      exact: { pinned: comparisonGoalIsExact(row.pinned, goal, amount), current: comparisonGoalIsExact(row.current, goal, amount) }
     })) : null;
     const thresholdAmount = comparisonThreshold();
     const threshold = thresholdAmount === null ? null : thresholdAmount / 100;
@@ -2079,17 +2096,23 @@
     const batch = document.getElementById('quickCompareBatchRefinement');
     const batchButton = document.getElementById('btnRefineBorderlineRanges');
     const batchStatus = document.getElementById('quickCompareBatchStatus');
+    const stopBatch = document.getElementById('btnStopRangeBatch');
     const refining = job.refining;
     job.borderline = job.done && !job.failed && threshold !== null && samples
       ? samples.flatMap((sample, index) => !job.refined.has(index) &&
         ['pinned', 'current'].some((slot) => rangeThresholdBorderline(sample, slot, threshold, SWEEP_TRIALS)) ? [index] : [])
       : [];
-    batch.hidden = !job.borderline.length && !refining?.batch && !job.batchStatus;
-    batchButton.hidden = !job.borderline.length && !refining?.batch;
+    batch.hidden = !job.borderline.length && !refining?.batch && !job.batchStatus && !job.unfinishedBatch;
+    batchButton.hidden = Boolean(job.unfinishedBatch) || (!job.borderline.length && !refining?.batch);
     batchButton.disabled = Boolean(refining);
     batchButton.textContent = refining?.batch ? 'Refining borderline ranges…'
       : `Refine ${job.borderline.length} borderline ${job.borderline.length === 1 ? 'range' : 'ranges'}`;
-    const progress = refining?.batch ? `Refining borderline samples · ${refining.completed} of ${refining.indices.length} distances complete.` : job.batchStatus || '';
+    stopBatch.hidden = !refining?.batch && !job.unfinishedBatch;
+    stopBatch.disabled = Boolean(refining && !refining.batch);
+    stopBatch.textContent = refining?.batch ? 'Stop batch'
+      : job.unfinishedBatch?.indices.length === 1 ? 'Resume 1 unfinished range'
+        : `Resume ${job.unfinishedBatch?.indices.length ?? 0} unfinished ranges`;
+    const progress = refining?.batch ? `Refining borderline samples · ${refining.completed} of ${refining.indices.length} distances complete · ${refining.goal}.` : job.batchStatus || '';
     if (batchStatus.textContent !== progress) batchStatus.textContent = progress;
     const explain = document.getElementById('quickCompareRangeExplanation');
     const selected = job.ranges.indexOf(Number(selectedRange));
@@ -2176,17 +2199,24 @@
     }
   }
 
-  function refineComparisonRange(batch) {
+  function refineComparisonRange(batch, resume = false) {
     const job = sweepJob;
     if (!job?.done || job.failed || job.refining) return;
-    const button = document.getElementById(batch ? 'btnRefineBorderlineRanges' : 'btnRefineComparisonRange');
-    const panel = button.parentElement;
+    const button = document.getElementById(resume ? 'btnStopRangeBatch' : batch ? 'btnRefineBorderlineRanges' : 'btnRefineComparisonRange');
+    const panel = document.getElementById(batch ? 'quickCompareBatchRefinement' : 'quickCompareRangeConfidence');
     if (panel.hidden || button.hidden || button.disabled) return;
-    const indices = batch ? [...job.borderline] : [job.ranges.indexOf(Number(document.getElementById('quickCompareRange').value))];
-    if (!indices.length || indices.some((index) => index < 0 || job.refined.has(index))) return;
-    const refining = { indices, batch, completed: 0, rows: [], done: false };
+    const selected = job.ranges.indexOf(Number(document.getElementById('quickCompareRange').value));
+    const indices = (resume ? job.unfinishedBatch.indices : batch ? job.borderline : [selected])
+      .filter((index) => index >= 0 && !job.refined.has(index));
+    if (!indices.length) return;
+    const { goal, amount } = comparisonGoal();
+    const label = resume ? job.unfinishedBatch.goal : batch ? `${comparisonGoalLabel(goal, amount)} at ${comparisonThreshold()}% odds` : '';
+    const refining = { indices, batch, goal: label, completed: 0, rows: [], done: false };
     job.refineFailed = null;
-    if (batch) job.batchStatus = '';
+    if (batch) {
+      job.batchStatus = '';
+      job.unfinishedBatch = null;
+    }
     job.refining = refining;
     if (document.activeElement === button) panel.focus({ preventScroll: true });
     paintRangeSweep(job);
@@ -2206,7 +2236,7 @@
       }))
     });
     runComparisonRows(refining, requests, job.rules, (run) => {
-      if (sweepJob !== job) return;
+      if (sweepJob !== job || job.refining !== run) return;
       for (const extra of run.rows) {
         const index = indices[extra?.index];
         if (index == null || job.refined.has(index)) continue;
@@ -2217,13 +2247,35 @@
       }
       if (run.done) {
         job.refining = null;
-        if (batch) job.batchStatus = run.failed
-          ? `${refining.completed} of ${indices.length} distances refined. Extra trials failed for the remaining distances.`
-          : `Refined ${indices.length} ${indices.length === 1 ? 'distance' : 'distances'} · ${COMPARE_TRIALS.toLocaleString()} trials per build at each.`;
-        else if (run.failed && !refining.completed) job.refineFailed = indices[0];
+        if (batch) {
+          job.batchStatus = run.failed
+            ? `${refining.completed} of ${indices.length} distances refined. Extra trials failed for the remaining distances.`
+            : `Refined ${indices.length} ${indices.length === 1 ? 'distance' : 'distances'} · ${COMPARE_TRIALS.toLocaleString()} trials per build at each.`;
+          if (run.failed) job.unfinishedBatch = { indices: indices.filter((index) => !job.refined.has(index)), goal: label };
+        } else if (run.failed && !refining.completed) job.refineFailed = indices[0];
+        if (job.unfinishedBatch) {
+          job.unfinishedBatch.indices = job.unfinishedBatch.indices.filter((index) => !job.refined.has(index));
+          if (!job.unfinishedBatch.indices.length) job.unfinishedBatch = null;
+        }
       }
       if (job.panel.open && !job.panel.hidden) paintRangeSweep(job);
     });
+  }
+
+  function stopOrResumeRangeBatch() {
+    const job = sweepJob;
+    if (!job?.refining?.batch) {
+      if (job?.unfinishedBatch) refineComparisonRange(true, true);
+      return;
+    }
+    const run = job.refining;
+    stopComparisonRows(run);
+    job.refining = null;
+    const remaining = run.indices.filter((index) => !job.refined.has(index));
+    job.unfinishedBatch = remaining.length ? { indices: remaining, goal: run.goal } : null;
+    job.batchStatus = `Stopped after ${run.completed} of ${run.indices.length} distances. Completed results are kept.`;
+    paintRangeSweep(job);
+    if (!job.unfinishedBatch) document.getElementById('quickCompareBatchRefinement').focus({ preventScroll: true });
   }
 
   function renderRangeSweep(pin, liveMode, { breaks, limits }, matchup) {
@@ -2338,16 +2390,20 @@
     detail.hidden = !job || !target;
     if (detail.hidden) return;
     const title = document.getElementById('quickCompareDefenderTitle');
-    title.textContent = `${target.unit.name} · ${job.rangeLabel}`;
+    const request = job.requests[index];
+    const options = request.volley.options.defender;
+    title.textContent = `${comparisonModelCount(target.unit, options)}× ${target.unit.name} · ${job.rangeLabel}${options.inCover ? ' · In cover' : ''}`;
     const { goal, amount, validGoal } = comparisonGoal();
     const row = job.rows[index];
     const results = document.getElementById('quickCompareDefenderOdds');
     const entries = [['damage', 'shortlistDamageBenchmark'], ['slain', 'shortlistSlainBenchmark']].map(([metric, id]) => {
       const input = document.getElementById(id);
+      if (benchmarkDefender !== target) input.value = defenderBenchmarks.get(target)?.[metric] ?? '';
       input.placeholder = String(goal === metric && validGoal ? amount : 1);
       input.setAttribute('aria-invalid', String(!input.validity.valid));
       return { metric, input };
     });
+    benchmarkDefender = target;
     const markup = !document.getElementById('quickCompareWounds').validity.valid ? '<p>Correct the starting wounds to compare this defender.</p>'
       : !row ? `<p>${job.failed ? 'Could not calculate this defender.' : 'Calculating defender odds…'}</p>`
       : `<table aria-label="Selected defender odds"><thead><tr><th scope="col">Benchmark</th><th scope="col">Pinned</th>
@@ -2357,7 +2413,9 @@
           const minimum = input.value || input.placeholder;
           const { pinned, current } = comparisonRowOdds(row, metric, minimum);
           const { difference, withinNoise } = ENGINE.compareSimulationOdds(pinned, current, SWEEP_TRIALS, SWEEP_TRIALS);
-          const note = job.requests[index].identical ? 'Identical builds' : withinNoise ? 'Within simulation noise'
+          const exact = comparisonGoalIsExact(row.pinned, metric, minimum) && comparisonGoalIsExact(row.current, metric, minimum);
+          const note = exact && difference === 0 ? (pinned === 1 ? 'Both meet the benchmark' : 'Neither can meet the benchmark')
+            : request.identical ? 'Identical builds' : withinNoise ? 'Within simulation noise'
             : difference > 0 ? `${job.secondLabel} leads` : 'Pinned leads';
           return `<tr><th scope="row">${comparisonGoalLabel(metric, minimum)}</th><td>${targetPercent.format(pinned)}</td>
             <td>${targetPercent.format(current)}</td><td>${targetDelta.format(difference * 100)} pp<small>${note}</small></td></tr>`;
@@ -12048,44 +12106,55 @@
   }
 
   function replayAttackPhases(event) {
-    if (!(event?.attacks > 0) || event.phase === 'charge') return [];
+    if (!event || event.phase === 'charge' || !(event.attacks > 0 || event.weaponId)) return [];
     const wounds = Number.isFinite(event.normalWounds) ? event.normalWounds + (event.devWounds ?? 0) : null;
+    const woundRolls = event.steps.find((step) => step.kind === 'wound');
     const saves = event.steps.find((step) => step.kind === 'save');
     const fnp = event.steps.find((step) => step.kind === 'fnp');
     const lastStep = (...kinds) => event.steps.findLastIndex((step) => step.dice.length && kinds.includes(step.kind));
+    const attackStep = lastStep('attacks');
+    const firstHit = event.steps.findIndex((step) => step.kind === 'hit');
+    const hitStep = lastStep('hit', 'hit-rr');
+    const woundStep = lastStep('wound', 'wound-rr');
+    const saveStep = lastStep('save');
+    const damageStep = lastStep('damage');
+    const fnpStep = lastStep('fnp');
+    const at = (...steps) => steps.find((step) => step >= 0) ?? event.steps.length;
     const saveAttempts = saves?.dice.filter((die) => die.face != null && !die.noSave) ?? [];
     const saved = saveAttempts.filter((die) => die.outcome === 'saved').length;
     const ignored = fnp?.ignored ?? fnp?.dice.filter((die) => die.outcome === 'saved').length;
     const rows = [
-      { label: 'Attacks', value: event.attacks, step: lastStep('attacks') },
-      { label: 'Hits', value: event.totalHits, step: lastStep('hit', 'hit-rr'), checked: event.attacks,
+      { label: 'Attacks', value: event.attacks, step: attackStep, ready: at(attackStep, firstHit) },
+      { label: 'Hits', value: event.totalHits, step: hitStep, ready: at(hitStep, woundStep, saveStep, damageStep),
+        checked: event.isTorrent ? 0 : event.attacks,
         lost: Number.isFinite(event.attackHits) ? Math.max(0, event.attacks - event.attackHits) : null, lossLabel: 'missed attacks' },
-      { label: 'Wounds', value: wounds, step: lastStep('wound', 'wound-rr'), checked: event.totalHits,
+      { label: 'Wounds', value: wounds, step: woundStep, ready: at(woundStep, saveStep, damageStep),
+        checked: woundRolls?.totalDice ?? woundRolls?.dice.length,
         lost: wounds == null ? null : Math.max(0, event.totalHits - wounds), lossLabel: 'hits that failed to wound' },
-      { label: 'Saves made', value: saved, step: lastStep('save'), checked: saveAttempts.length,
+      { label: 'Saves made', value: saved, step: saveStep, ready: at(saveStep, damageStep), checked: saveAttempts.length,
         lost: saved, lossLabel: 'wounds saved' },
-      { label: 'Unsaved wounds', value: event.unsavedTotal, step: lastStep('save') },
-      { label: 'Damage dealt', value: event.damageDealt, step: lastStep('damage') },
-      { label: 'Feel No Pain', value: ignored, step: lastStep('fnp'), checked: fnp?.dice.length,
+      { label: 'Unsaved wounds', value: event.unsavedTotal, step: saveStep, ready: at(saveStep, damageStep) },
+      { label: 'Damage dealt', value: event.damageDealt, step: damageStep, ready: event.steps.length },
+      { label: 'Feel No Pain', value: ignored, step: fnpStep, ready: at(fnpStep), checked: fnp?.totalDice ?? fnp?.dice.length,
         lost: ignored, lossLabel: 'damage points ignored' }
     ];
     return rows.filter(({ value }) => Number.isFinite(value));
   }
 
   function replayAttackBottleneck(phases) {
-    const checks = phases.filter(({ checked, lost }) => checked > 0 && Number.isFinite(lost));
+    const checks = phases.filter(({ checked, lost }) => checked > 0 && Number.isFinite(lost) && lost <= checked);
     if (!checks.length) return '';
     const strongest = Math.max(...checks.map(({ checked, lost }) => lost / checked));
     const biggest = checks.filter(({ checked, lost }) => strongest > 0 && lost / checked === strongest);
     return `<details class="arena-attack-bottleneck"><summary>Attack bottleneck</summary>
       <p>${biggest.length ? `Largest loss rate · ${biggest.map(({ lossLabel }) => lossLabel).join(' and ')}
-        · ${targetPercent.format(strongest)}` : 'Every tracked check passed.'}</p>
+        · ${targetPercent.format(strongest)}` : 'No losses at the recorded checks.'}</p>
       <ul>${checks.map(({ checked, lost, lossLabel, step }) => {
-        const label = `${lost} of ${checked} · ${lossLabel}`;
+        const label = `${lost} of ${checked} · ${lossLabel} · ${targetPercent.format(lost / checked)}`;
         return `<li>${step < 0 ? `<span>${label}</span>`
           : `<button type="button" class="btn btn-sm" data-inspector-focus-step="${step}" aria-label="Inspect ${lossLabel}">${label}</button>`}</li>`;
       }).join('')}</ul>
-      <small>Uses final results after rerolls. Bonus hits count toward wounds. Feel No Pain counts damage points.</small>
+      <small>Uses final rolls after rerolls. Automatic hits and wounds bypass their checks. Wounds with no save and Devastating Wounds are excluded from save rolls. Feel No Pain counts damage points.</small>
     </details>`;
   }
 
@@ -12244,6 +12313,7 @@
     function render() {
       const { timeline, indices, position, preview } = session;
       session.selectedRoll = null;
+      session.focusedStep = null;
       const index = indices[position];
       const event = timeline.events[index];
       const eventNumber = (timeline.clipStart ?? 1) + index;
@@ -12294,9 +12364,10 @@
     function focusRolls(step) {
       const detail = body.querySelector(`[data-inspector-step="${step}"]`);
       if (!detail) return;
+      session.focusedStep = step;
       detail.open = true;
       detail.querySelector('summary').focus({ preventScroll: true });
-      detail.scrollIntoView({ block: 'start' });
+      body.scrollTop += detail.getBoundingClientRect().top - body.getBoundingClientRect().top;
     }
     body.addEventListener('toggle', (event) => {
       const detail = event.target;
@@ -12327,6 +12398,7 @@
       const step = event.steps[Number(detail.dataset.inspectorStep)];
       const die = filteredDice(step)[Number(list.dataset.rollOffset) + Array.from(list.children).indexOf(button.parentElement)];
       if (!die) return;
+      session.focusedStep = Number(detail.dataset.inspectorStep);
       const why = detail.querySelector('.arena-inspector-reason');
       body.querySelector('.arena-inspector-die[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
       const priorReason = body.querySelector('.arena-inspector-reason:not([hidden])');
@@ -12370,11 +12442,11 @@
     jump.addEventListener('click', () => {
       const index = session.indices[session.position];
       const steps = session.timeline.events[index].steps;
-      const lastRoll = steps.findLastIndex((step) => step.dice.length);
+      const roll = session.focusedStep ?? steps.findLastIndex((step) => step.dice.length);
       session.returnFocus = false;
       dialog.close();
       if (session.timeline !== state.arena.timeline) return;
-      state.arena.jumpToEvent(index, lastRoll < 0 ? null : lastRoll, { revealDice: lastRoll >= 0 });
+      state.arena.jumpToEvent(index, roll < 0 ? null : roll, { revealDice: roll >= 0 });
       const console = document.getElementById('arenaDiceConsole');
       const target = console.querySelector('.hm-row-new .hm-step-dice > summary') ?? console;
       target.focus({ preventScroll: true });
@@ -12453,16 +12525,17 @@
       }).join('');
       const maps = [from, to].map(({ index, step }) => {
         const event = displayed.events[index];
-        const complete = event && step >= event.steps.length;
-        return new Map(replayAttackPhases(event).filter((phase) =>
-          complete || (phase.step >= 0 && phase.step <= step && phase.label !== 'Damage dealt')
-        ).map((phase) => [phase.label, { ...phase, index }]));
+        return new Map(replayAttackPhases(event).filter((phase) => phase.ready <= step)
+          .map((phase) => [phase.label, { ...phase, index }]));
       });
       const labels = ['Attacks', 'Hits', 'Wounds', 'Saves made', 'Unsaved wounds', 'Damage dealt', 'Feel No Pain'];
       const rows = labels.map((label) => ({ label, before: maps[0].get(label), after: maps[1].get(label) }))
         .filter(({ before, after }) => before || after);
-      phases.hidden = !rows.length;
-      if (phases.hidden) return;
+      phases.hidden = false;
+      if (!rows.length) {
+        phases.textContent = 'No attack phases are resolved at the selected moments.';
+        return;
+      }
       const change = ({ before, after }) => before && after ? Math.abs(after.value - before.value) : 0;
       const largest = Math.max(...rows.map(change));
       const cell = (phase, moment) => {
@@ -12474,7 +12547,8 @@
       phases.innerHTML = `<table aria-label="Replay phase comparison"><caption>Attack phases at selected moments</caption>
         <thead><tr><th scope="col">Phase</th><th scope="col">Earlier</th><th scope="col">Later</th></tr></thead>
         <tbody>${rows.map((row) => `<tr><th scope="row">${row.label}
-          ${largest > 0 && change(row) === largest ? '<small>Largest count change</small>' : ''}</th>
+          ${row.before && row.after && row.before.value !== row.after.value
+            ? `<small>${targetDelta.format(row.after.value - row.before.value)}${change(row) === largest ? ' · Largest count change' : ''}</small>` : ''}</th>
           ${cell(row.before, 'earlier')}${cell(row.after, 'later')}</tr>`).join('')}</tbody></table>
         <p>Choose a count to inspect its rolls. A dash means the phase has no result at that moment.</p>`;
     }
@@ -12804,7 +12878,7 @@
       const button = event.target.closest('[data-recap-event]');
       if (button) state.arena.jumpToEvent(Number(button.dataset.recapEvent));
     });
-    const renderBookmarks = bindArenaBookmarks();
+    const renderBookmarks = bindArenaBookmarks(refreshMoments);
     return (arena) => {
       render(arena);
       renderBookmarks(arena);
@@ -12866,7 +12940,7 @@
     }, ARENA_REPLAY.serialize(replay));
   }
 
-  function bindArenaBookmarks() {
+  function bindArenaBookmarks(refreshMoments) {
     const panel = document.getElementById('arenaReplayBookmarks');
     const form = document.getElementById('arenaBookmarkForm');
     const controls = form.querySelector('fieldset');
@@ -12964,6 +13038,7 @@
           rememberReplayProgress(state.arena.timeline === timeline ? state.arena : { timeline, eventIndex, stepIndex }, libraryId);
         }
         version.bookmarks = bookmarks;
+        if (state.arena.timeline === timeline) refreshMoments();
         saved = true;
         if (shownTimeline === timeline) {
           if (resetDraft) resetForm();
@@ -13523,7 +13598,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.13.0',
+      appVersion: '7.13.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -15652,6 +15727,7 @@
     document.getElementById('btnDownloadRangeChart').addEventListener('click', downloadComparisonRangeChart);
     document.getElementById('btnRefineComparisonRange').addEventListener('click', () => refineComparisonRange(false));
     document.getElementById('btnRefineBorderlineRanges').addEventListener('click', () => refineComparisonRange(true));
+    document.getElementById('btnStopRangeBatch').addEventListener('click', stopOrResumeRangeBatch);
     document.getElementById('quickCompareRangeChart').addEventListener('click', (event) => {
       if (!sweepJob) return;
       const chart = event.currentTarget;
@@ -15703,7 +15779,13 @@
     });
     search.addEventListener('input', fillTargetPicker);
     for (const id of ['shortlistDamageBenchmark', 'shortlistSlainBenchmark']) {
-      document.getElementById(id).addEventListener('input', () => paintDefenderDetail(targetsJob));
+      document.getElementById(id).addEventListener('input', () => {
+        const target = state.compareTargets[state.compareTargetIndex];
+        if (!target) return;
+        defenderBenchmarks.set(target, { damage: document.getElementById('shortlistDamageBenchmark').value,
+          slain: document.getElementById('shortlistSlainBenchmark').value });
+        paintDefenderDetail(targetsJob);
+      });
     }
     picker.addEventListener('change', () => { addDefender.disabled = !picker.value; });
     const addTarget = (unit, options, source) => {
