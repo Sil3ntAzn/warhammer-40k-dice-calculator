@@ -14378,7 +14378,7 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 .arena-inspector-body h4 { margin: 0 0 6px; overflow-wrap: anywhere; }
 #arenaInspectorSegment { margin: 0; padding: 5px 8px; border-inline-start: 2px solid var(--brass); font-size: 0.82rem; }
 #arenaInspectorSegment span { display: block; }
-#arenaInspectorPosition { font-size: 0.82rem; color: var(--muted); }
+#arenaInspectorPosition { font-size: 0.82rem; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #arenaInspectorFilterField { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; font-size: 0.82rem; }
 #arenaInspectorFilterField[hidden] { display: none; }
 #arenaInspectorFilter { flex: 1; min-width: 0; font-size: 16px; }
@@ -14392,6 +14392,13 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 .arena-inspector-totals > div { flex: 1 0 auto; border: 1px solid var(--border); padding: 4px; text-align: center; }
 .arena-inspector-totals dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 700; }
 .arena-inspector-totals dt { font-size: 0.75rem; color: var(--muted); }
+.arena-attack-bottleneck { border-inline-start: 2px solid var(--brass); padding-inline: 8px; margin-block: 8px; }
+.arena-attack-bottleneck summary { cursor: pointer; min-height: 44px; align-content: center; }
+.arena-attack-bottleneck ul { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 0; list-style: none; }
+.arena-attack-bottleneck .btn { white-space: normal; text-align: start; }
+#arenaMomentPhases caption { text-align: start; font-weight: 700; }
+#arenaMomentPhases th small { display: block; color: var(--brass); }
+#arenaMomentPhases p { font-size: 0.8rem; color: var(--muted); }
 .arena-inspector-flow, .arena-inspector-dice { list-style: none; padding: 0; margin: 6px 0; }
 .arena-inspector-flow > li { padding-block: 4px; border-top: 1px solid var(--border); }
 .arena-inspector-flow summary { cursor: pointer; min-height: 44px; align-content: center; }
@@ -14448,6 +14455,10 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 #arenaBookmarkForm .arena-controls { justify-content: flex-start; flex-wrap: wrap; }
 #quickCompareSetup { margin-block: 8px; }
 #quickCompareSetupName { font-weight: 700; margin-bottom: 5px; }
+#quickCompareContext { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 6px 8px; margin-block: 6px; border-inline-start: 2px solid var(--brass); background: var(--surface); font-size: 0.8rem; }
+#quickCompareContext[hidden] { display: none; }
+#quickCompareContext strong { margin: 0; color: var(--fg); min-width: 0; overflow-wrap: anywhere; }
+#quickCompareContext span { color: var(--muted); }
 #quickCompareTargetName, #quickCompareTargetsStatus, #quickCompareSavedRules { margin-block: 6px; color: var(--muted); }
 .target-compare-target-picker {
   display: grid;
@@ -14461,6 +14472,12 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 #quickCompareTargetsResult th { overflow-wrap: anywhere; }
 #quickCompareTargetsResult th > button { white-space: normal; text-align: left; }
 #quickCompareTargetsResult [aria-pressed="true"] { border-color: var(--brass); }
+#quickCompareDefenderDetail { margin-block: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
+#quickCompareDefenderDetail h4 { margin: 0 0 6px; overflow-wrap: anywhere; }
+#quickCompareDefenderOdds th { overflow-wrap: anywhere; }
+#quickCompareThresholdReach h4 { margin-block: 8px 4px; }
+#quickCompareBatchRefinement { margin-block: 8px; }
+#quickCompareBatchStatus:empty { display: none; }
 .target-range-figure { margin: 8px 0; }
 .target-range-figure canvas { display: block; width: 100%; height: auto; cursor: crosshair; }
 .target-range-figure figcaption { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.75rem; }
@@ -14499,6 +14516,22 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
   .target-compare-target-picker :is(input, select) { min-height: 44px; font-size: 16px; }
   #quickCompareSetup .btn, #quickCompareTools .btn, #btnImportComparison, #btnDiceOnly, .target-range-threshold input { min-height: 44px; }
   #quickCompareWhatIf :is(input, select, button), #arenaReplayClipForm button { min-height: 44px; }
+  #quickCompareDefenderDetail input, #quickCompareThresholdReach .btn, #btnRefineBorderlineRanges, #arenaMomentPhases .btn { min-height: 44px; }
+}
+@media (max-width: 680px) and (min-height: 501px) {
+  #targetOddsCard { overflow: clip; }
+  #quickCompareContext { position: sticky; top: max(0px, env(safe-area-inset-top)); z-index: 5; }
+  #quickCompareContext strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .arena-inspector[open] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 4px 8px; }
+  .arena-inspector-top { grid-area: 1 / 1; }
+  #arenaInspectorPosition { grid-area: 1 / 2; align-self: center; }
+  #arenaInspectorFilterField, #arenaInspectorSegment { grid-area: 2 / 1; }
+  .arena-inspector-controls { grid-area: 2 / 2; flex-wrap: nowrap; }
+  .arena-inspector-controls .btn { white-space: normal; }
+  .arena-inspector-body { grid-area: 3 / 1 / 4 / -1; }
+  .arena-inspector-actions { grid-area: 4 / 1 / 5 / -1; }
 }
 #arenaBookmarkList .arena-controls { justify-content: flex-start; flex-wrap: wrap; }
 #arenaBookmarkStatus:empty, #arenaBookmarkList:empty, #quickCompareLeadChanges:empty { display: none; }
