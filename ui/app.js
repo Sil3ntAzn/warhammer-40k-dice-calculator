@@ -10,7 +10,7 @@
   const ENH = window.W40K_ENHANCEMENTS;
   const PRICES = window.W40K_PRICES || null;
   const appScriptUrl = new URL(document.currentScript.src);
-  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.9.1';
+  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.10.0';
   const ARENA_REPLAY = window.W40K_ARENA_REPLAY;
   const arenaReplayVersions = new WeakMap();
   const importedArenaTimelines = new WeakSet();
@@ -1279,6 +1279,7 @@
   let preciseCompareContext = '';
   let sweepJob = null;
   let targetsJob = null;
+  let scenariosJob = null;
   let comparisonCard = null;
   const openComparisonDetails = new Set();
 
@@ -1349,11 +1350,11 @@
     document.getElementById('quickCompareWounds').value = conditions.wounds ?? '';
   }
 
-  function comparisonMatchup(target = state.compareTargets[state.compareTargetIndex]) {
+  function comparisonMatchup(target = state.compareTargets[state.compareTargetIndex], conditions = readComparisonWhatIf()) {
     const matchup = comparisonBase();
     const unit = target?.unit ?? matchup.defender;
     const defender = target?.options ?? matchup.options.defender;
-    const { cover, reroll, wounds } = readComparisonWhatIf();
+    const { cover, reroll, wounds } = conditions;
     return {
       ...matchup, defender: unit, options: {
         ...matchup.options,
@@ -1391,6 +1392,15 @@
     const ids = state.compareSetup ? ['quickCompareGoal', 'quickCompareAmount'] : ['targetOddsMetric', 'targetOddsAmount'];
     const [goal, amount] = ids.map((id) => document.getElementById(id).value);
     return { goal, amount, validGoal: amount !== '' && Number.isSafeInteger(Number(amount)) && Number(amount) >= 0 };
+  }
+
+  function comparisonGoalLabel(goal, amount) {
+    const n = Number(amount);
+    return {
+      damage: `At least ${n} damage`,
+      slain: `At least ${n} model${n === 1 ? '' : 's'} slain`,
+      remaining: `At most ${n} wound${n === 1 ? '' : 's'} left`
+    }[goal];
   }
 
   function comparisonRuleOverrides() {
@@ -1554,6 +1564,108 @@
     } : null;
   }
 
+  function readComparisonScenario() {
+    const range = document.getElementById('scenarioRange');
+    const wounds = document.getElementById('scenarioWounds');
+    return {
+      range: range.value !== '' && range.validity.valid ? Number(range.value) : null,
+      cover: document.getElementById('scenarioCover').value,
+      reroll: document.getElementById('scenarioReroll').value,
+      wounds: wounds.value !== '' && wounds.validity.valid ? Number(wounds.value) : null
+    };
+  }
+
+  function setComparisonScenario(scenario) {
+    document.getElementById('scenarioRange').value = scenario?.range ?? '';
+    document.getElementById('scenarioCover').value = scenario?.cover ?? 'same';
+    document.getElementById('scenarioReroll').value = scenario?.reroll ?? 'same';
+    document.getElementById('scenarioWounds').value = scenario?.wounds ?? '';
+  }
+
+  function stopComparisonScenarios() {
+    stopComparisonRows(scenariosJob);
+    scenariosJob = null;
+  }
+
+  function renderComparisonScenarios(pin, liveMode, previewRange, matchup, conditions) {
+    const panel = document.getElementById('quickCompareScenarios');
+    panel.hidden = !pin;
+    if (!pin || !panel.open) {
+      if (!pin || !scenariosJob?.done || scenariosJob.failed) stopComparisonScenarios();
+      return;
+    }
+    const status = document.getElementById('quickCompareScenariosStatus');
+    const output = document.getElementById('quickCompareScenariosResult');
+    const distance = document.getElementById('scenarioRange');
+    const wounds = document.getElementById('scenarioWounds');
+    distance.disabled = liveMode === 'fighting';
+    document.getElementById('scenarioRangeField').hidden = distance.disabled;
+    document.getElementById('scenarioReroll').disabled = liveMode !== 'both';
+    const { goal, amount, validGoal } = comparisonGoal();
+    if (!wounds.validity.valid || (!distance.disabled && !distance.validity.valid) || !validGoal) {
+      stopComparisonScenarios();
+      status.textContent = !validGoal ? 'Enter a goal amount to compare scenarios.'
+        : 'Use a distance from 1 to 240 inches and a positive whole number of wounds, or clear the field.';
+      output.replaceChildren();
+      return;
+    }
+    const alternate = readComparisonScenario();
+    const alternateMatchup = comparisonMatchup(undefined, {
+      cover: alternate.cover === 'same' ? conditions.cover : alternate.cover,
+      reroll: alternate.reroll === 'same' ? conditions.reroll : alternate.reroll,
+      wounds: alternate.wounds ?? conditions.wounds
+    });
+    const otherRange = distance.disabled ? null : alternate.range ?? previewRange;
+    const makeRequest = (range, context) => {
+      const { volley, comparisonVolley } = buildComparisonRequest(pin, liveMode, range, SWEEP_TRIALS, context);
+      const seed = 52711;
+      return { volley: { ...volley, seed }, comparisonVolley: comparisonVolley && { ...comparisonVolley, seed } };
+    };
+    const first = makeRequest(previewRange, matchup);
+    const second = makeRequest(otherRange, alternateMatchup);
+    const identical = JSON.stringify(first) === JSON.stringify(second);
+    const requests = identical ? [first] : [first, second];
+    const rules = comparisonRuleOverrides();
+    const key = JSON.stringify([requests, rules]);
+    const describe = ({ volley }) => {
+      const { options, defender, mode } = volley;
+      const effective = ENGINE.computeEffectiveDefender(defender, 'shooting', options.defender);
+      return [
+        mode === 'fighting' ? 'Fighting' : options.combatDistance ? `${options.combatDistance}″` : 'Matchup range',
+        mode !== 'fighting' ? (effective.inCover ? 'In cover' : 'Out of cover') : '',
+        `${effective.woundedFirstModelHp} W on first model`,
+        mode === 'both' && options.charge?.enabled
+          ? `${options.charge.distance}+ charge${options.charge.reroll ? ' with reroll' : ''}` : ''
+      ].filter(Boolean).join(' · ');
+    };
+    const paint = (job) => {
+      const a = comparisonRowOdds(job.rows[0], goal, amount);
+      const b = identical ? a : comparisonRowOdds(job.rows[1], goal, amount);
+      const message = job.failed ? 'Could not calculate both scenarios. Reopen the panel to retry.'
+        : !a || !b ? 'Calculating both scenarios…' : identical ? 'Both scenarios use the same conditions.'
+        : `${SWEEP_TRIALS.toLocaleString()} trials per build and scenario.`;
+      if (status.textContent !== message) status.textContent = message;
+      if (!a || !b) { output.replaceChildren(); return; }
+      const row = (label, from, to) => `<tr><th scope="row">${esc(label)}</th>
+        <td>${targetPercent.format(from)}</td><td>${targetPercent.format(to)}</td>
+        <td>${targetDelta.format((to - from) * 100)} pp</td></tr>`;
+      output.innerHTML = `<dl class="comparison-scenario-details"><div><dt>Scenario A</dt><dd>${esc(describe(first))}</dd></div>
+        <div><dt>Scenario B</dt><dd>${esc(describe(second))}</dd></div></dl>
+        <table aria-label="What-if scenario odds"><caption>${esc(comparisonGoalLabel(goal, amount))}</caption>
+          <thead><tr><th scope="col">Build</th><th scope="col">A</th><th scope="col">B</th><th scope="col">B − A</th></tr></thead>
+          <tbody>${row(`Pinned · ${pin.savedName || pin.unit.name}`, a.pinned, b.pinned)}
+            ${row(`${state.compareChallenger ? 'Second' : 'Current'} · ${state.compareChallenger?.savedName || (state.compareChallenger?.unit ?? state.attacker).name}`, a.current, b.current)}</tbody>
+        </table>`;
+    };
+    if (scenariosJob?.key !== key) {
+      stopComparisonScenarios();
+      scenariosJob = { key, rows: [], done: false, paint };
+      runComparisonRows(scenariosJob, requests, rules, (job) => job.paint(job));
+    }
+    scenariosJob.paint = paint;
+    paint(scenariosJob);
+  }
+
   const rangeChartFrame = { left: 68, right: 618, top: 18, bottom: 160 };
 
   function rangeChartX(range, ranges) {
@@ -1669,6 +1781,25 @@
     const thresholdAmount = comparisonThreshold();
     const threshold = thresholdAmount === null ? null : thresholdAmount / 100;
     paintComparisonRangeChart(job, samples, selectedRange, threshold);
+    const explain = document.getElementById('quickCompareRangeExplanation');
+    const selected = job.ranges.indexOf(Number(selectedRange));
+    explain.hidden = !validGoal || selected < 0;
+    if (!explain.hidden) {
+      const range = job.ranges[selected];
+      const previous = job.ranges[selected - 1] ?? 0;
+      const changed = [...job.breaks].filter(([point]) => point > previous && point <= range)
+        .flatMap(([, { changes }]) => [...changes]);
+      const { detail } = describeRangePreview(job.liveMode, range, job.matchup.options);
+      const explanation = `<strong>${range}″ range conditions</strong><p>${esc(detail)}</p>${changed.length
+        ? `<ul aria-label="Changes since the previous sample">${[...new Set(changed)].map((item) => `<li>${esc(item)}</li>`).join('')}</ul>`
+        : selected > 0 ? `<p>No weapon or charge breakpoint since ${previous}″.</p>` : ''}`;
+      if (explain.dataset.content !== explanation) {
+        explain.dataset.content = explanation;
+        explain.innerHTML = explanation;
+      }
+    }
+    document.getElementById('btnDownloadRangeChart').disabled = !validGoal || !job.done || job.failed ||
+      !document.getElementById('quickCompareThreshold').validity.valid;
     const leaderKey = validGoal && job.done && !job.failed ? `${goal}|${amount}` : '';
     if (job.leaderKey !== leaderKey) {
       job.leaderKey = leaderKey;
@@ -1750,7 +1881,7 @@
         button: row.querySelector('button'), pinned: row.cells[1], current: row.cells[2]
       }));
       const job = {
-        key, panel, status, table, cells, ranges, secondLabel, leads: document.getElementById('quickCompareLeadChanges'),
+        key, panel, status, table, cells, ranges, secondLabel, breaks, liveMode, matchup, leads: document.getElementById('quickCompareLeadChanges'),
         invalidGoal: output.querySelector('p'), rows: [], worker: null, done: false, failed: false
       };
       sweepJob = job;
@@ -1893,6 +2024,7 @@
       if (quickCompareJob && !quickCompareJob.result) stopQuickComparison();
       if (sweepJob && !sweepJob.done) stopRangeSweep();
       if (targetsJob && !targetsJob.done) stopComparisonTargets();
+      if (scenariosJob && !scenariosJob.done) stopComparisonScenarios();
       return;
     }
     document.getElementById('btnQuickComparePin').textContent = pin ? 'Pin current' : 'Pin Unit A';
@@ -1932,6 +2064,7 @@
     tools.hidden = !pin;
     renderRangeSweep(pin, liveMode, breaks, matchup);
     renderComparisonTargets(pin, liveMode, previewRange);
+    renderComparisonScenarios(pin, liveMode, previewRange, matchup, conditions);
     updateComparisonExportControls();
     if (!pin) {
       stopQuickComparison();
@@ -2040,11 +2173,7 @@
     status.textContent = [identical ? 'Both columns use the same build.' : '',
       precise ? `Higher precision · ${trials.toLocaleString()} trials per build.` : ''].filter(Boolean).join(' ');
     const { goal, amount, validGoal } = comparisonGoal();
-    const goalLabel = {
-      damage: `At least ${Number(amount)} damage`,
-      slain: `At least ${Number(amount)} model${Number(amount) === 1 ? '' : 's'} slain`,
-      remaining: `At most ${Number(amount)} wound${Number(amount) === 1 ? '' : 's'} left`
-    }[goal];
+    const goalLabel = comparisonGoalLabel(goal, amount);
     const p1 = ENGINE.calculateTargetOdds(baseline, goal, amount);
     const p2 = ENGINE.calculateTargetOdds(current, goal, amount);
     if (validGoal && p1 !== null && p2 !== null) {
@@ -2905,6 +3034,7 @@
         .map((key) => [key, ruleOverrides[key]])),
       range: range === '' || getVolleyMode(matchup.mode) === 'fighting' ? null : Number(range),
       whatIf: readComparisonWhatIf(),
+      scenario: readComparisonScenario(),
       threshold: getVolleyMode(matchup.mode) === 'fighting' ? null : comparisonThreshold(),
       goal, amount,
       targets: state.compareTargets,
@@ -2922,6 +3052,7 @@
     document.getElementById('quickCompareAmount').value = saved.amount;
     setComparisonRange(saved.range);
     setComparisonWhatIf(saved.whatIf);
+    setComparisonScenario(saved.scenario);
     document.getElementById('quickCompareThreshold').value = saved.threshold ?? '';
     renderQuickComparison();
   }
@@ -2957,6 +3088,52 @@
     });
     line('40K Dice Arena', 38, 502, 804, '22px', '#c0c8c0');
     downloadFromUrl('warhammer-40k-comparison.png', canvas.toDataURL('image/png'));
+  }
+
+  function downloadComparisonRangeChart() {
+    if (!sweepJob?.done || sweepJob.failed) return;
+    const { goal, amount, validGoal } = comparisonGoal();
+    if (!validGoal) return;
+    const source = document.getElementById('quickCompareRangeChart');
+    const canvas = document.createElement('canvas');
+    canvas.width = 720;
+    canvas.height = 510;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const colors = getComputedStyle(source);
+    const color = (name) => colors.getPropertyValue(name).trim();
+    const line = (value, x, y, font, fill = color('--fg'), width = 640) => {
+      ctx.font = `${font} system-ui`;
+      ctx.fillStyle = fill;
+      ctx.fillText(value, x, y, width);
+    };
+    ctx.fillStyle = color('--card');
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    line('Range sweep', 40, 58, 'bold 38px', color('--brass'));
+    const { defender, options } = sweepJob.matchup;
+    line(`Defender · ${comparisonModelCount(defender, options.defender)}× ${defender.name}`, 40, 98, '24px');
+    line(comparisonGoalLabel(goal, amount), 40, 131, 'bold 22px');
+    ctx.drawImage(source, 38, 150);
+    const pin = state.compareSnapshot;
+    const second = state.compareChallenger;
+    for (const [label, name, stroke, dash, y] of [
+      ['Pinned', pin.savedName || pin.unit.name, color('--brass'), [], 379],
+      [sweepJob.secondLabel, second?.savedName || second?.unit.name || state.attacker.name, color('--shoot'), [8, 5], 411]
+    ]) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 3;
+      ctx.setLineDash(dash);
+      ctx.beginPath();
+      ctx.moveTo(40, y - 7);
+      ctx.lineTo(68, y - 7);
+      ctx.stroke();
+      line(`${label} · ${name}`, 80, y, '22px', color('--fg'), 600);
+    }
+    ctx.setLineDash([]);
+    const threshold = comparisonThreshold();
+    if (threshold !== null) line(document.getElementById('quickCompareThresholdSummary').textContent, 40, 449, '21px');
+    line(`40K Dice Arena · ${SWEEP_TRIALS.toLocaleString()} trials per build and distance`, 40, 481, '19px', color('--muted'));
+    downloadFromUrl('warhammer-40k-range-chart.png', canvas.toDataURL('image/png'));
   }
 
   function loadPinnedArenaBuild(build) {
@@ -11324,6 +11501,121 @@
     } catch { /* Replay playback works when local storage is unavailable. */ }
   }
 
+  function bindDiceInspector() {
+    const dialog = document.getElementById('arenaDiceInspector');
+    const title = document.getElementById('arenaInspectorTitle');
+    const segment = document.getElementById('arenaInspectorSegment');
+    const body = document.getElementById('arenaInspectorBody');
+    const previous = document.getElementById('btnInspectPrevious');
+    const next = document.getElementById('btnInspectNext');
+    const play = document.getElementById('btnInspectPlay');
+    const jump = document.getElementById('btnInspectJump');
+    const share = document.getElementById('btnInspectShare');
+    let session;
+    let timer;
+    const sides = ['A', 'B'];
+    const outcomeLabel = { success: 'passed', fail: 'failed', crit: 'critical', dev: 'devastating', saved: 'saved', unsaved: 'unsaved' };
+
+    function pause() {
+      clearInterval(timer);
+      timer = null;
+      play.textContent = 'Play preview';
+    }
+
+    function wounds(timeline, from, through) {
+      return sides.map((side) => {
+        const before = ARENA_REPLAY.snapshotBefore(timeline, from, side);
+        const after = timeline.events[through]['snapshot' + side];
+        return `<span>Unit ${side} · <strong>${before.hp} → ${after.hp} wounds</strong> · ${before.models} → ${after.models} models</span>`;
+      }).join('');
+    }
+
+    function render() {
+      const { timeline, indices, position, preview } = session;
+      const index = indices[position];
+      const event = timeline.events[index];
+      const eventNumber = (timeline.clipStart ?? 1) + index;
+      previous.disabled = position === 0;
+      next.disabled = position === indices.length - 1;
+      play.hidden = !preview || indices.length < 2;
+      share.hidden = !preview;
+      jump.hidden = preview;
+      const action = event.phase === 'charge' ? (event.chargeSucceeded ? 'Charge succeeded' : 'Charge failed')
+        : `${event.damageDealt || 0} damage dealt`;
+      body.innerHTML = `<h4 aria-live="polite">Event ${eventNumber} · Round ${event.round} · Unit ${event.side} · ${esc(event.weaponName)}</h4>
+        <div class="arena-event-impact">${wounds(timeline, index, index)}</div>
+        <p><strong>${action}</strong>${event.hazardFails ? ` · ${event.hazardFails} failed Hazardous` : ''}</p>
+        ${event.steps.length ? `<ol class="arena-inspector-flow">${event.steps.map((step) => {
+          const outcomes = new Map();
+          for (const die of step.dice) {
+            const label = step.kind === 'fnp' && die.outcome === 'saved' ? 'ignored' : outcomeLabel[die.outcome];
+            if (label) outcomes.set(label, (outcomes.get(label) || 0) + 1);
+          }
+          const counts = [...outcomes].map(([label, count]) => `${count} ${label}`);
+          const total = Math.max(step.totalDice || 0, step.dice.length);
+          if (!counts.length && total) counts.push(`${total} recorded`);
+          const summary = [step.summary, ...counts].filter(Boolean).join(' · ');
+          const dice = (entries) => entries.map((die) => {
+            const label = die.noSave ? 'No save' : die.torrent ? 'Auto' : die.face ?? die.displayVal ?? '—';
+            const badges = die.badges?.join(' · ');
+            const annotation = [die.face != null && die.displayVal != null ? die.displayVal : '', outcomeLabel[die.outcome], badges]
+              .filter(Boolean).join(' · ');
+            return `<li><strong>${esc(label)}</strong>${annotation ? `<small>${esc(annotation)}</small>` : ''}</li>`;
+          }).join('');
+          return `<li>${step.dice.length ? `<details><summary>${esc(step.label)}${summary ? `<small>${esc(summary)}</small>` : ''}</summary>
+            <ul class="arena-inspector-dice" aria-label="${esc(step.label)} dice">${dice(step.dice.slice(0, 24))}</ul>
+            ${step.dice.length > 24 ? `<details><summary>Show ${step.dice.length - 24} more dice</summary><ul class="arena-inspector-dice">${dice(step.dice.slice(24))}</ul></details>` : ''}
+            ${total > step.dice.length ? `<small>${total - step.dice.length} additional rolls in the count</small>` : ''}
+          </details>` : `<strong>${esc(step.label)}</strong><small>${esc(summary)}</small>`}</li>`;
+        }).join('')}</ol>` : '<p>No dice were recorded for this event.</p>'}`;
+      body.querySelector('.arena-inspector-flow > li > details')?.setAttribute('open', '');
+      body.scrollTop = 0;
+    }
+
+    function move(delta) {
+      session.position = Math.max(0, Math.min(session.indices.length - 1, session.position + delta));
+      render();
+      if (next.disabled) pause();
+    }
+    previous.addEventListener('click', () => { pause(); move(-1); });
+    next.addEventListener('click', () => { pause(); move(1); });
+    play.addEventListener('click', () => {
+      if (timer) { pause(); return; }
+      if (next.disabled) { session.position = 0; render(); }
+      if (next.disabled) return;
+      play.textContent = 'Pause preview';
+      timer = setInterval(() => move(1), 1400);
+    });
+    dialog.addEventListener('close', pause);
+    jump.addEventListener('click', () => {
+      const index = session.indices[session.position];
+      const steps = session.timeline.events[index].steps;
+      const lastRoll = steps.findLastIndex((step) => step.dice.length);
+      dialog.close();
+      if (session.timeline !== state.arena.timeline) return;
+      state.arena.jumpToEvent(index, lastRoll < 0 ? null : lastRoll, { revealDice: lastRoll >= 0 });
+      const console = document.getElementById('arenaDiceConsole');
+      const target = console.querySelector('.hm-row-new .hm-step-dice > summary') ?? console;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: target === console ? 'start' : 'center' });
+    });
+    share.addEventListener('click', () => {
+      dialog.close();
+      if (session.timeline === state.arena.timeline) document.getElementById('arenaReplayClipForm').requestSubmit();
+    });
+
+    return (timeline, indices, position, preview = false) => {
+      state.arena.stopPlayback();
+      session = { timeline, indices, position, preview };
+      title.textContent = preview ? 'Segment preview' : 'Dice inspector';
+      segment.hidden = !preview;
+      segment.innerHTML = preview ? `<strong>Segment start → end</strong>${wounds(timeline, indices[0], indices.at(-1))}` : '';
+      render();
+      dialog.showModal();
+      title.focus();
+    };
+  }
+
   function bindArenaTimeline() {
     const panel = document.getElementById('arenaTimeline');
     const round = document.getElementById('arenaTimelineRound');
@@ -11347,6 +11639,7 @@
     const clip = document.getElementById('arenaReplayClip');
     const clipFirst = document.getElementById('arenaReplayClipStart');
     const clipLast = document.getElementById('arenaReplayClipEnd');
+    const inspectDice = bindDiceInspector();
     let timeline;
     let recapTimeline;
     let clipTimeline;
@@ -11571,6 +11864,15 @@
     clip.addEventListener('toggle', renderClipOptions);
     clipFirst.addEventListener('change', updateClipSelection);
     clipLast.addEventListener('change', updateClipSelection);
+    document.getElementById('btnPreviewReplaySegment').addEventListener('click', () => {
+      const from = Number(clipFirst.value);
+      const through = Number(clipLast.value);
+      if (from > through) {
+        document.getElementById('arenaReplayClipStatus').textContent = 'Choose a last event at or after the first event.';
+        return;
+      }
+      inspectDice(timeline, Array.from({ length: through - from + 1 }, (_, index) => from + index), 0, true);
+    });
     results.addEventListener('toggle', renderEventResults);
     moreResults.addEventListener('click', () => {
       const firstNew = matchingEvents[resultLimit];
@@ -11581,14 +11883,7 @@
     resultList.addEventListener('click', (event) => {
       const button = event.target.closest('[data-event-dice]');
       if (!button) return;
-      const index = Number(button.dataset.eventDice);
-      const steps = timeline.events[index].steps;
-      const lastRoll = steps.findLastIndex((step) => step.dice.length);
-      state.arena.jumpToEvent(index, lastRoll < 0 ? null : lastRoll, { revealDice: lastRoll >= 0 });
-      const console = document.getElementById('arenaDiceConsole');
-      const destination = console.querySelector('.hm-row-new .hm-step-dice > summary') ?? console;
-      destination.focus({ preventScroll: true });
-      destination.scrollIntoView({ block: destination === console ? 'start' : 'center' });
+      inspectDice(timeline, matchingEvents, matchingEvents.indexOf(Number(button.dataset.eventDice)));
     });
     recapBody.addEventListener('click', (event) => {
       const button = event.target.closest('[data-recap-event]');
@@ -12307,7 +12602,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.9.1',
+      appVersion: '7.10.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -12362,6 +12657,7 @@
     const matchup = value?.matchup;
     const optionsObject = (options) => options && typeof options === 'object' && !Array.isArray(options);
     const conditions = value?.whatIf;
+    const scenario = value?.scenario;
     const toggles = ['matchup', 'on', 'off'];
     return Boolean(validComparisonOptions(matchup?.options?.attacker) && validComparisonOptions(matchup.options.defender) &&
       (matchup.options.charge == null || optionsObject(matchup.options.charge)) &&
@@ -12372,6 +12668,10 @@
       (value.threshold == null || (Number.isInteger(value.threshold) && value.threshold >= 0 && value.threshold <= 100)) &&
       (conditions === undefined || (optionsObject(conditions) && toggles.includes(conditions.cover) && toggles.includes(conditions.reroll) &&
         (conditions.wounds === null || (Number.isSafeInteger(conditions.wounds) && conditions.wounds > 0)))) &&
+      (scenario === undefined || (optionsObject(scenario) && ['same', 'on', 'off'].includes(scenario.cover) &&
+        ['same', 'on', 'off'].includes(scenario.reroll) &&
+        (scenario.wounds === null || (Number.isSafeInteger(scenario.wounds) && scenario.wounds > 0)) &&
+        (scenario.range === null || (Number.isFinite(scenario.range) && scenario.range >= 1 && scenario.range <= MAX_ARENA_DISTANCE)))) &&
       Array.isArray(value.targets) && value.targets.every((target) => validComparisonUnit(target?.unit) && validComparisonOptions(target.options)) &&
       (value.ruleOverrides === undefined || (optionsObject(value.ruleOverrides) &&
         Object.keys(value.ruleOverrides).length === Object.keys(ENGINE.DEFAULT_CORE_RULE_OVERRIDES).length &&
@@ -14397,11 +14697,15 @@
     document.getElementById('quickCompareRange').addEventListener('change', renderQuickComparison);
     document.getElementById('quickCompareGoal').addEventListener('change', renderQuickComparison);
     document.getElementById('quickCompareAmount').addEventListener('input', renderQuickComparison);
+    const scenarios = document.getElementById('quickCompareScenarios');
+    scenarios.addEventListener('toggle', renderQuickComparison);
+    scenarios.addEventListener('input', renderQuickComparison);
     document.getElementById('btnQuickCompareLiveMatchup').addEventListener('click', () => {
       state.compareSetup = null;
       state.compareTargetIndex = -1;
       setComparisonRange(null);
       setComparisonWhatIf();
+      setComparisonScenario();
       renderQuickComparison();
       document.getElementById('btnComparisonLibrary').focus({ preventScroll: true });
     });
@@ -14416,6 +14720,7 @@
       document.getElementById('btnQuickComparePrecision').focus();
     });
     document.getElementById('quickCompareSweep').addEventListener('toggle', renderQuickComparison);
+    document.getElementById('btnDownloadRangeChart').addEventListener('click', downloadComparisonRangeChart);
     document.getElementById('quickCompareRangeChart').addEventListener('click', (event) => {
       if (!sweepJob) return;
       const chart = event.currentTarget;
@@ -14798,7 +15103,7 @@
       });
     });
     document.addEventListener('keydown', (e) => {
-      if (document.getElementById('arenaReplayDialog').open || document.getElementById('arenaLibraryDialog').open) return;
+      if (document.querySelector(':is(#arenaReplayDialog, #arenaLibraryDialog, #arenaDiceInspector)[open]')) return;
       if (e.key === 'Escape') {
         if (tourActive) {
           stopNewcomerTour(false);

@@ -14355,6 +14355,39 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 #btnDiceOnly[aria-pressed="true"] { border-color: var(--brass); }
 #arenaReplayClipCount { color: var(--muted); font-size: 0.8rem; }
 .arena-event-impact { display: grid; gap: 3px; color: var(--muted); font-size: 0.8rem; }
+.arena-inspector[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: min(78dvh, 680px);
+  overflow: hidden;
+}
+.arena-inspector-top, .arena-inspector-controls, .arena-inspector-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.arena-inspector-top { justify-content: space-between; }
+.arena-inspector [hidden] { display: none; }
+.arena-inspector-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.arena-inspector-body h4 { margin: 0 0 6px; overflow-wrap: anywhere; }
+#arenaInspectorSegment { margin: 0; padding: 5px 8px; border-inline-start: 2px solid var(--brass); font-size: 0.82rem; }
+#arenaInspectorSegment span { display: block; }
+.arena-inspector-flow, .arena-inspector-dice { list-style: none; padding: 0; margin: 6px 0; }
+.arena-inspector-flow > li { padding-block: 4px; border-top: 1px solid var(--border); }
+.arena-inspector-flow summary { cursor: pointer; min-height: 44px; align-content: center; }
+.arena-inspector-flow small { display: block; color: var(--muted); }
+.arena-inspector-dice { display: grid; grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: 4px; }
+.arena-inspector-dice li { min-width: 0; padding: 4px; text-align: center; border: 1px solid var(--border); overflow-wrap: anywhere; }
+.comparison-scenario-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.comparison-scenario-details > div { border: 1px solid var(--border); padding: 6px; overflow-wrap: anywhere; }
+.comparison-scenario-details dt { font-weight: 700; }
+.comparison-scenario-details dd { margin: 4px 0 0; color: var(--muted); }
+#quickCompareScenariosResult th { overflow-wrap: anywhere; }
+#quickCompareScenariosResult caption { text-align: start; color: var(--muted); font-weight: 600; }
+#quickCompareRangeExplanation { border-inline-start: 2px solid var(--brass); padding-inline: 8px; margin-block: 8px; overflow-wrap: anywhere; }
+#quickCompareRangeExplanation :is(p, ul) { margin-block: 4px; }
 #arenaEventResultList .btn, #arenaReplayClipForm .btn { justify-self: start; }
 #btnResetReplayFilters[hidden] { display: none; }
 .arena-replay-bookmarks, .target-compare-breakpoints { margin-top: 8px; border-top: 1px solid var(--border); }
@@ -14410,6 +14443,9 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 #quickCompare :is(input[aria-invalid="true"]) { border-color: var(--danger); }
 #comparisonFileStatus:empty, #quickCompareWhatIfStatus:empty, #arenaReplayClipStatus:empty { display: none; }
 @media (max-width: 680px), (max-height: 500px) and (pointer: coarse) {
+  .arena-inspector[open] { position: fixed; inset: auto 0 0; margin: 0 auto; width: min(100%, 560px); max-width: none; max-height: 96dvh; height: min(92dvh, 680px); padding-bottom: max(10px, env(safe-area-inset-bottom)); border-radius: 12px 12px 0 0; }
+  .arena-inspector .btn, #quickCompareScenarios :is(input, select) { min-height: 44px; font-size: 16px; }
+  .arena-inspector .btn { font-size: 0.8rem; padding-inline: 6px; }
   .target-compare-target-picker { grid-template-columns: minmax(0, 1fr) auto; }
   .target-compare-target-picker label:first-child { grid-column: 1 / -1; }
   .target-compare-target-picker :is(input, select) { min-height: 44px; font-size: 16px; }

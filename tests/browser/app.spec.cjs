@@ -245,7 +245,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.9.1');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.10.0');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
@@ -926,12 +926,31 @@ test('uses dice-only view, inspects event results, and shares a replay segment o
       `B · ${before.hp} → ${after.hp} wounds · ${before.models} → ${after.models} models`
     );
     await inspect.tap();
+    const inspector = page.getByRole('dialog', { name: 'Dice inspector' });
+    await expect(inspector.getByRole('heading', { name: /Event 2 ·/ })).toBeVisible();
+    await expect(inspector.locator('.arena-inspector-dice li').first()).toBeVisible();
+    await inspector.getByRole('button', { name: 'Previous event' }).tap();
+    await expect(inspector.getByRole('heading', { name: /Event 1 ·/ })).toBeVisible();
+    await inspector.getByRole('button', { name: 'Close inspector' }).tap();
+    await expect(inspect).toBeInViewport();
+    await inspect.tap();
+    await inspector.getByRole('button', { name: 'Jump to playback' }).tap();
     await expect(page.locator('#arenaTimelineCurrent')).toContainText('Event 2');
     const dice = page.locator('#arenaDiceConsole .hm-row-new details[open]');
     await expect(dice.locator('.hm-die').first()).toBeVisible();
     await expect(dice.locator('summary').first()).toBeFocused();
 
     await page.locator('#arenaReplayClip > summary').tap();
+    await page.getByLabel('Last event').selectOption('1');
+    const mainPosition = await page.locator('#arenaTimelineCurrent').innerText();
+    await page.getByRole('button', { name: 'Preview segment', exact: true }).tap();
+    const preview = page.getByRole('dialog', { name: 'Segment preview' });
+    await expect(preview).toContainText('Segment start → end');
+    await preview.getByRole('button', { name: 'Play preview' }).tap();
+    await expect(preview.getByRole('heading', { name: /Event 2 ·/ })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Next event' })).toBeDisabled();
+    await preview.getByRole('button', { name: 'Close inspector' }).tap();
+    await expect(page.locator('#arenaTimelineCurrent')).toHaveText(mainPosition);
     await page.getByLabel('First event').selectOption('1');
     await page.getByLabel('Last event').selectOption('0');
     const prepare = page.getByRole('button', { name: 'Prepare segment' });
@@ -1035,6 +1054,25 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     await expect(sweep.locator('.range-threshold-met')).toHaveCount(rows * 2);
     await threshold.fill('75');
     await expect(page.locator('#quickCompareThresholdSummary')).toContainText('75% threshold');
+    await page.getByLabel('Range preview').selectOption('13');
+    await expect(page.locator('#quickCompareRangeExplanation')).toContainText('Outside charge range');
+    await page.getByLabel('Range preview').selectOption('9');
+    const [chart] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download range chart' }).tap()
+    ]);
+    const chartPng = await readFile(await chart.path());
+    expect([chartPng.readUInt32BE(16), chartPng.readUInt32BE(20)]).toEqual([720, 510]);
+    await page.locator('#quickCompareScenarios > summary').tap();
+    await page.getByLabel('Scenario B distance').fill('12');
+    await page.getByLabel('Scenario B cover').selectOption('off');
+    await page.getByLabel('Scenario B charge reroll').selectOption('off');
+    await page.getByLabel('Scenario B first model wounds').fill('2');
+    await expect(page.locator('#quickCompareScenariosResult')).toContainText('12″ · Out of cover · 2 W on first model · 11+ charge');
+    const scenarioOdds = page.getByRole('table', { name: 'What-if scenario odds' });
+    await expect(scenarioOdds.locator('tbody tr')).toHaveCount(2);
+    await expect(scenarioOdds.locator('tbody tr').first()).toContainText('pp');
+    await expect(liveOdds).toHaveText(liveText, { useInnerText: true });
     await page.setViewportSize({ width: 568, height: 320 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(568);
     await expect(threshold).toHaveValue('75');
@@ -1048,7 +1086,8 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     const payload = JSON.parse(await readFile(file, 'utf8'));
     expect(payload).toMatchObject({
       format: 'w40k-arena-comparison', schema: 1,
-      setup: { whatIf: { cover: 'on', reroll: 'on', wounds: 5 }, range: 9, threshold: 75 }
+      setup: { whatIf: { cover: 'on', reroll: 'on', wounds: 5 }, range: 9, threshold: 75,
+        scenario: { range: 12, cover: 'off', reroll: 'off', wounds: 2 } }
     });
     const [card] = await Promise.all([
       page.waitForEvent('download'),
@@ -1076,6 +1115,9 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     await expect(restored.locator('#quickCompareSetupName')).toHaveText(payload.name);
     await expect(restored.locator('#mobileArenaDefender')).toHaveValue('tau-broadside');
     await expect(restored.locator('#quickCompareThreshold')).toHaveValue('75');
+    await restored.locator('#quickCompareScenarios > summary').tap();
+    await expect(restored.getByLabel('Scenario B distance')).toHaveValue('12');
+    await expect(restored.getByLabel('Scenario B cover')).toHaveValue('off');
     await restored.locator('#quickCompareWhatIf > summary').tap();
     await expect(restored.locator('#quickCompareCover')).toHaveValue('on');
     await expect(restored.locator('#quickCompareReroll')).toHaveValue('on');
