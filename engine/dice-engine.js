@@ -3533,7 +3533,7 @@
     const difference = current - pinned;
     const low = difference - Math.hypot(current - nowLow, pinHigh - pinned);
     const high = difference + Math.hypot(nowHigh - current, pinned - pinLow);
-    return { difference, withinNoise: low <= 0 && high >= 0 };
+    return { difference, low: Math.max(-1, low), high: Math.min(1, high), withinNoise: low <= 0 && high >= 0 };
   }
 
   function calculateTargetOdds(sim, metric, amount) {

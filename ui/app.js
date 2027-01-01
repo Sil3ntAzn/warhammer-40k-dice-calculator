@@ -10,7 +10,7 @@
   const ENH = window.W40K_ENHANCEMENTS;
   const PRICES = window.W40K_PRICES || null;
   const appScriptUrl = new URL(document.currentScript.src);
-  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.10.1';
+  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.11.0';
   const ARENA_REPLAY = window.W40K_ARENA_REPLAY;
   const arenaReplayVersions = new WeakMap();
   const importedArenaTimelines = new WeakSet();
@@ -1079,6 +1079,36 @@
   let simulationFallbackTimer = null;
   let simulationWorkerUnavailable = typeof Worker !== 'function' || location.protocol === 'file:';
 
+  function recordReplayBenchmark(timeline, simulation) {
+    if (!timeline?.events.length || !simulation || isMultiRoundMode(state.mode)) return;
+    const stamp = arenaReplayVersions.get(timeline);
+    if (!stamp || timeline.maxHpB !== simulation.maxTotalHp) return;
+    const damage = timeline.maxHpB - timeline.remHpB;
+    const { trials } = simulation;
+    stamp.benchmark = {
+      trials, mean: Math.min(timeline.maxHpB, simulation.summary.meanDmg),
+      less: trials - Math.round(trials * ENGINE.calculateTargetOdds(simulation, 'damage', damage)),
+      more: Math.round(trials * ENGINE.calculateTargetOdds(simulation, 'damage', damage + 1))
+    };
+  }
+
+  function renderReplayBenchmark() {
+    const root = document.getElementById('arenaReplayExpected');
+    if (!root.open || !state.arena) return;
+    const timeline = state.arena.timeline;
+    const benchmark = arenaReplayVersions.get(timeline)?.benchmark;
+    const result = document.getElementById('arenaReplayExpectedResult');
+    const text = benchmark
+      ? `<p><strong>${timeline.maxHpB - timeline.remHpB} damage rolled</strong> · ${benchmark.mean.toLocaleString(undefined, { maximumFractionDigits: 2 })} average</p>
+        <p>${targetPercent.format(benchmark.less / benchmark.trials)} lower · ${targetPercent.format((benchmark.trials - benchmark.less - benchmark.more) / benchmark.trials)} same · ${targetPercent.format(benchmark.more / benchmark.trials)} higher</p>
+        <small>Based on ${benchmark.trials.toLocaleString()} simulated outcomes for the recorded matchup.</small>`
+      : timeline?.clipStart ? 'The damage comparison applies to the full recording.'
+      : isMultiRoundMode(state.arena.mode) ? 'Damage comparisons are available for single-sequence battles.'
+      : timeline === state.timeline && pendingSimulation ? 'Waiting for the matchup simulation…'
+      : 'This recording has no saved damage comparison.';
+    if (result.dataset.report !== text) { result.dataset.report = text; result.innerHTML = text; }
+  }
+
   function makeArenaRoll(autoPlayArena) {
     const matchup = {
       attacker: state.attacker,
@@ -1094,6 +1124,7 @@
       dataVersion: (LIVE_ERRATA && LIVE_ERRATA.WAHAPEDIA_TIMESTAMP) || (DATA && DATA.ROSTER_LAST_UPDATED) || '',
       customRules: ENGINE.countActiveRuleOverrides() > 0
     });
+    recordReplayBenchmark(state.timeline, state.simResults);
     state.lastRoll = state.simResults
       ? arenaRollBreakdown({ ...matchup, mode: getVolleyMode(state.mode) })
       : null;
@@ -1122,6 +1153,8 @@
     state.simResults = volley;
     state.duelSim = duel;
     state.lastRoll = arenaRollBreakdown(request.volley);
+    recordReplayBenchmark(state.timeline, volley);
+    renderReplayBenchmark();
     if (state.arena && state.arena.timeline === state.timeline) {
       state.arena.updateDuelOdds(duel);
     }
@@ -1280,6 +1313,8 @@
   let sweepJob = null;
   let targetsJob = null;
   let scenariosJob = null;
+  let scenarioContext = '';
+  let preciseScenarioContext = '';
   let comparisonCard = null;
   const openComparisonDetails = new Set();
 
@@ -1588,6 +1623,85 @@
       (mode === 'fighting' || document.getElementById('scenarioRange').validity.valid);
   }
 
+  const scenarioPresetStore = 'w40k_11th_scenario_presets_v1';
+
+  function validScenarioSettings(scenario) {
+    const choices = ['same', 'on', 'off'];
+    return scenario && choices.includes(scenario.cover) && choices.includes(scenario.reroll) &&
+      (scenario.range === null || (Number.isFinite(scenario.range) && scenario.range >= 1 && scenario.range <= MAX_ARENA_DISTANCE)) &&
+      (scenario.wounds === null || (Number.isSafeInteger(scenario.wounds) && scenario.wounds > 0));
+  }
+
+  function validScenarioPresets(items) {
+    return Array.isArray(items) && items.length <= 50 &&
+      items.every((item) => typeof item?.name === 'string' && item.name.trim() && item.name.length <= 60 && validScenarioSettings(item.scenario)) &&
+      new Set(items.map(({ name }) => name.toLocaleLowerCase())).size === items.length;
+  }
+
+  function bindScenarioPresets() {
+    const panel = document.getElementById('scenarioPresets');
+    const picker = document.getElementById('scenarioPresetPicker');
+    const name = document.getElementById('scenarioPresetName');
+    const status = document.getElementById('scenarioPresetStatus');
+    const apply = document.getElementById('btnApplyScenarioPreset');
+    const remove = document.getElementById('btnDeleteScenarioPreset');
+    const read = () => {
+      try {
+        const values = JSON.parse(localStorage.getItem(scenarioPresetStore) ?? '[]');
+        if (validScenarioPresets(values)) return values;
+      } catch { /* The panel can still be used to create a new preset. */ }
+      return [];
+    };
+    const select = () => { apply.disabled = remove.disabled = !picker.value; };
+    const refresh = (selected = picker.value) => {
+      const entries = read();
+      picker.replaceChildren(new Option(entries.length ? 'Choose a preset' : 'No presets saved', ''));
+      for (const entry of entries) picker.add(new Option(entry.name, entry.name));
+      picker.value = entries.some((entry) => entry.name === selected) ? selected : '';
+      select();
+    };
+    const save = (entries, message, selected = '') => {
+      try {
+        localStorage.setItem(scenarioPresetStore, JSON.stringify(entries));
+        refresh(selected);
+        status.textContent = message;
+        return true;
+      } catch {
+        status.textContent = 'Preset storage is unavailable on this device.';
+        return false;
+      }
+    };
+    panel.addEventListener('toggle', () => { if (panel.open) refresh(); });
+    picker.addEventListener('change', select);
+    apply.addEventListener('click', () => {
+      const item = read().find((entry) => entry.name === picker.value);
+      if (!item) { refresh(); return; }
+      setComparisonScenario(item.scenario);
+      renderQuickComparison();
+      status.textContent = `Applied ${item.name} to Scenario B.`;
+    });
+    document.getElementById('btnSaveScenarioPreset').addEventListener('click', () => {
+      const label = name.value.trim();
+      const entries = read();
+      if (!label || entries.some((item) => item.name.toLocaleLowerCase() === label.toLocaleLowerCase())) {
+        status.textContent = 'Enter a new preset name.';
+        name.focus();
+        return;
+      }
+      if (!comparisonScenarioInputsValid()) { status.textContent = 'Correct Scenario B before saving the preset.'; return; }
+      if (entries.length >= 50) { status.textContent = 'Delete a preset before saving another.'; return; }
+      if (save([...entries, { name: label, scenario: readComparisonScenario() }], `Saved ${label}.`, label)) name.value = '';
+    });
+    remove.addEventListener('click', () => {
+      const selected = picker.value;
+      if (selected && window.confirm(`Delete preset “${selected}”?`)) {
+        save(read().filter((item) => item.name !== selected), `Deleted ${selected}.`);
+        picker.focus();
+      }
+    });
+    refresh();
+  }
+
   function setComparisonScenario(scenario) {
     document.getElementById('scenarioRange').value = scenario?.range ?? '';
     document.getElementById('scenarioCover').value = scenario?.cover ?? 'same';
@@ -1609,6 +1723,7 @@
     }
     const status = document.getElementById('quickCompareScenariosStatus');
     const output = document.getElementById('quickCompareScenariosResult');
+    const precision = document.getElementById('btnScenarioPrecision');
     const distance = document.getElementById('scenarioRange');
     const wounds = document.getElementById('scenarioWounds');
     distance.disabled = liveMode === 'fighting';
@@ -1621,6 +1736,7 @@
     distance.setAttribute('aria-invalid', String(!distance.disabled && !distance.validity.valid));
     if (!validScenario || !validBaseline || !validGoal) {
       stopComparisonScenarios();
+      precision.hidden = true;
       status.textContent = !validGoal ? 'Enter a goal amount to compare scenarios.'
         : !validBaseline ? 'Correct the starting wounds in Scenario A.'
         : 'Use a distance from 1 to 240 inches and a positive whole number of wounds, or clear the field.';
@@ -1634,17 +1750,24 @@
       wounds: alternate.wounds ?? conditions.wounds
     });
     const otherRange = distance.disabled ? null : alternate.range ?? previewRange;
-    const makeRequest = (range, context) => {
-      const { volley, comparisonVolley } = buildComparisonRequest(pin, liveMode, range, SWEEP_TRIALS, context);
-      const seed = 52711;
-      return { volley: { ...volley, seed }, comparisonVolley: comparisonVolley && { ...comparisonVolley, seed } };
-    };
-    const first = makeRequest(previewRange, matchup);
-    const second = makeRequest(otherRange, alternateMatchup);
-    const identical = JSON.stringify(first) === JSON.stringify(second);
-    const requests = identical ? [first] : [first, second];
+    const first = buildComparisonRequest(pin, liveMode, previewRange, SWEEP_TRIALS, matchup);
+    const second = buildComparisonRequest(pin, liveMode, otherRange, SWEEP_TRIALS, alternateMatchup);
+    const configs = [first, second].map(({ volley, comparisonVolley }) => ({ volley, comparisonVolley }));
+    const identical = JSON.stringify(configs[0]) === JSON.stringify(configs[1]);
     const rules = comparisonRuleOverrides();
-    const key = JSON.stringify([requests, rules]);
+    const context = JSON.stringify([configs, rules]);
+    if (scenarioContext !== context) preciseScenarioContext = '';
+    scenarioContext = context;
+    const precise = preciseScenarioContext === context;
+    const trials = precise ? COMPARE_TRIALS : SWEEP_TRIALS;
+    const requests = (identical ? configs.slice(0, 1) : configs).map(({ volley, comparisonVolley }, index) => {
+      const seed = index === 0 ? 52711 : 81373;
+      return { volley: { ...volley, trials, seed }, comparisonVolley: comparisonVolley && { ...comparisonVolley, trials, seed } };
+    });
+    const key = `${context}|${trials}`;
+    precision.hidden = identical;
+    precision.setAttribute('aria-pressed', String(precise));
+    precision.textContent = precise ? 'Use standard scenario trials' : 'Run more scenario trials';
     const describe = ({ volley }) => {
       const { options, defender, mode } = volley;
       const effective = ENGINE.computeEffectiveDefender(defender, 'shooting', options.defender);
@@ -1662,12 +1785,16 @@
       const b = identical ? a : comparisonRowOdds(job.rows[1], goal, amount);
       const message = job.failed ? 'Could not calculate both scenarios. Reopen the panel to retry.'
         : !a || !b ? 'Calculating both scenarios…' : identical ? 'Both scenarios use the same conditions.'
-        : `${SWEEP_TRIALS.toLocaleString()} trials per build and scenario.`;
+        : `${trials.toLocaleString()} trials per build and scenario.`;
       if (status.textContent !== message) status.textContent = message;
       if (!a || !b) { output.replaceChildren(); return; }
-      const row = (label, from, to) => `<tr><th scope="row">${esc(label)}</th>
-        <td>${targetPercent.format(from)}</td><td>${targetPercent.format(to)}</td>
-        <td>${targetDelta.format((to - from) * 100)} pp</td></tr>`;
+      const row = (label, from, to) => {
+        const estimate = identical ? { difference: 0 } : ENGINE.compareSimulationOdds(from, to, trials, trials);
+        const pp = (value) => targetDelta.format(value * 100);
+        return `<tr><th scope="row">${esc(label)}</th><td>${targetPercent.format(from)}</td><td>${targetPercent.format(to)}</td>
+          <td>${pp(estimate.difference)} pp${identical ? '' :
+            `<small>95% interval: ${pp(estimate.low)} to ${pp(estimate.high)} pp</small>${estimate.withinNoise ? '<small>Within simulation noise</small>' : ''}`}</td></tr>`;
+      };
       output.innerHTML = `<dl class="comparison-scenario-details"><div><dt>Scenario A</dt><dd>${esc(describe(first))}</dd></div>
         <div><dt>Scenario B</dt><dd>${esc(describe(second))}</dd></div></dl>
         <table aria-label="What-if scenario odds"><caption>${esc(comparisonGoalLabel(goal, amount))}</caption>
@@ -1786,6 +1913,28 @@
     }
   }
 
+  function paintThresholdReach(job, samples, threshold) {
+    const output = document.getElementById('quickCompareThresholdReach');
+    output.hidden = threshold === null || !samples || !job.done || job.failed;
+    if (output.hidden) return;
+    const rows = [['pinned', 'Pinned'], ['current', job.secondLabel]].map(([slot, label]) => {
+      const hits = job.ranges.flatMap((range, index) => samples[index]?.[slot] >= threshold ? [index] : []);
+      if (!hits.length) return `<div><strong>${label}</strong><span>No sampled distance qualifies</span></div>`;
+      const last = hits.at(-1);
+      const gaps = [];
+      for (let i = 1; i < hits.length; i++) {
+        const start = hits[i - 1] + 1;
+        const end = hits[i] - 1;
+        if (start <= end) gaps.push(start === end ? `${job.ranges[start]}″` : `${job.ranges[start]}–${job.ranges[end]}″`);
+      }
+      return `<div><strong>${label}</strong><button type="button" class="btn btn-sm" data-sweep-range="${job.ranges[last]}"
+        aria-label="Preview ${label.toLowerCase()} farthest qualifying range">${job.ranges[last]}″ · ${targetPercent.format(samples[last][slot])}</button>
+        ${gaps.length ? `<small>Below threshold at samples ${gaps.join(', ')}</small>` : ''}</div>`;
+    }).join('');
+    const markup = `<p>Farthest sample at or above ${targetPercent.format(threshold)}</p><div class="range-threshold-reach">${rows}</div>`;
+    if (output.dataset.markup !== markup) { output.dataset.markup = markup; output.innerHTML = markup; }
+  }
+
   function paintRangeSweep(job) {
     const { goal, amount, validGoal } = comparisonGoal();
     const selectedRange = document.getElementById('quickCompareRange').value;
@@ -1800,6 +1949,7 @@
     const thresholdAmount = comparisonThreshold();
     const threshold = thresholdAmount === null ? null : thresholdAmount / 100;
     paintComparisonRangeChart(job, samples, selectedRange, threshold);
+    paintThresholdReach(job, samples, threshold);
     const explain = document.getElementById('quickCompareRangeExplanation');
     const selected = job.ranges.indexOf(Number(selectedRange));
     explain.hidden = !validGoal || selected < 0;
@@ -11538,6 +11688,8 @@
     const play = document.getElementById('btnInspectPlay');
     const jump = document.getElementById('btnInspectJump');
     const share = document.getElementById('btnInspectShare');
+    const filter = document.getElementById('arenaInspectorFilter');
+    const filterField = document.getElementById('arenaInspectorFilterField');
     let session;
     let timer;
     const sides = ['A', 'B'];
@@ -11548,6 +11700,16 @@
       if (step.kind === 'save' && die.outcome === 'fail') return 'unsaved';
       return outcomeLabel.get(die.outcome);
     };
+    function filteredDice(step) {
+      switch (filter.value) {
+        case 'criticals': return step.dice.filter((die) => ['crit', 'dev'].includes(die.outcome));
+        case 'failed-saves': return step.kind === 'save' ? step.dice.filter((die) => !die.noSave && (die.outcome === 'fail' || die.outcome === 'unsaved')) : [];
+        case 'rerolls': return /-rr$/i.test(step.kind) || /RE-?ROLL|\bRR\b/i.test(step.label)
+          ? step.dice : step.kind === 'save' ? step.dice.filter((die) => die.badges?.some((badge) => /^(REROLL|CP RR)$/i.test(badge))) : [];
+        case 'hazardous': return step.kind === 'hazard' ? step.dice.filter((die) => die.outcome === 'fail') : [];
+        default: return step.dice;
+      }
+    }
     const diceMarkup = (step, entries) => entries.map((die) => {
       const value = die.noSave ? 'No save' : die.torrent ? 'Auto' : die.face ?? die.displayVal ?? '—';
       const resolved = die.displayVal != null && (die.face !== die.displayVal || step.kind === 'damage')
@@ -11589,13 +11751,20 @@
         ['Attacks', event.attacks], ['Hits', event.totalHits], ['Wounds', (event.normalWounds || 0) + (event.devWounds || 0)],
         ['Unsaved', event.unsavedTotal], ['Damage', event.damageDealt]
       ].filter(([, total]) => Number.isFinite(total)) : [];
+      const filtered = filter.value !== 'all';
+      const recorded = event.steps.reduce((sum, step) => sum + step.dice.length, 0);
+      const rolled = event.steps.reduce((sum, step) => sum + Math.max(step.totalDice || 0, step.dice.length), 0);
+      const matching = filtered ? event.steps.reduce((sum, step) => sum + filteredDice(step).length, 0) : recorded;
       document.getElementById('arenaInspectorPosition').textContent = `Event ${eventNumber} · ${position + 1} of ${indices.length}`;
       body.innerHTML = `<h4 tabindex="-1">Event ${eventNumber} · Round ${event.round} · Unit ${event.side} · ${esc(event.weaponName)}</h4>
         <div class="arena-event-impact">${wounds(timeline, index, index)}</div>
         <p><strong>${action}</strong>${event.hazardFails ? ` · ${event.hazardFails} failed Hazardous` : ''}</p>
         ${counts.length ? `<dl class="arena-inspector-totals" aria-label="Resolved attack totals">${counts.map(([label, total]) =>
           `<div><dt>${label}</dt><dd>${total}</dd></div>`).join('')}</dl>` : ''}
-        ${event.steps.length ? `<ol class="arena-inspector-flow">${event.steps.map((step, stepIndex) => {
+        ${filtered ? `<p role="status">${matching} of ${recorded} recorded dice match${rolled > recorded ? ` · ${rolled} total rolls counted` : ''}</p>` : ''}
+        ${event.steps.length && (!filtered || matching) ? `<ol class="arena-inspector-flow">${event.steps.map((step, stepIndex) => {
+          const shown = filteredDice(step);
+          if (filtered && !shown.length) return '';
           const outcomes = new Map();
           for (const die of step.dice) {
             const label = outcome(step, die);
@@ -11608,11 +11777,11 @@
             (event.phase === 'charge' && stepIndex === 0 && event.steps.length > 1);
           const summary = [initial ? 'Before reroll' : '', step.summary, ...counts].filter(Boolean).join(' · ');
           return `<li>${step.dice.length ? `<details><summary>${esc(step.label)}${summary ? `<small>${esc(summary)}</small>` : ''}</summary>
-            <ul class="arena-inspector-dice" aria-label="${esc(step.label)} dice">${diceMarkup(step, step.dice.slice(0, 24))}</ul>
-            ${step.dice.length > 24 ? `<details data-extra-step="${stepIndex}"><summary>Show ${step.dice.length - 24} more dice</summary><ul class="arena-inspector-dice"></ul></details>` : ''}
+            <ul class="arena-inspector-dice" aria-label="${esc(step.label)} dice">${diceMarkup(step, shown.slice(0, 24))}</ul>
+            ${shown.length > 24 ? `<details data-extra-step="${stepIndex}"><summary>Show ${shown.length - 24} more dice</summary><ul class="arena-inspector-dice"></ul></details>` : ''}
             ${total > step.dice.length ? `<small>${total - step.dice.length} additional rolls in the count</small>` : ''}
           </details>` : `<strong>${esc(step.label)}</strong><small>${esc(summary)}</small>`}</li>`;
-        }).join('')}</ol>` : '<p>No dice were recorded for this event.</p>'}`;
+        }).join('')}</ol>` : filtered ? '' : '<p>No dice were recorded for this event.</p>'}`;
       body.querySelector('.arena-inspector-flow > li > details')?.setAttribute('open', '');
       body.scrollTop = 0;
     }
@@ -11623,7 +11792,7 @@
       if (list.children.length || !body.contains(detail)) return;
       const recorded = session.timeline.events[session.indices[session.position]];
       const step = recorded.steps[Number(detail.dataset.extraStep)];
-      list.innerHTML = diceMarkup(step, step.dice.slice(24));
+      list.innerHTML = diceMarkup(step, filteredDice(step).slice(24));
     }, true);
 
     function move(delta) {
@@ -11638,6 +11807,7 @@
     }
     previous.addEventListener('click', () => { pause(); move(-1); });
     next.addEventListener('click', () => { pause(); move(1); });
+    filter.addEventListener('change', render);
     play.addEventListener('click', () => {
       if (timer) { pause(); return; }
       if (next.disabled) { session.position = 0; render(); }
@@ -11675,6 +11845,8 @@
     return (timeline, indices, position, opener, preview = false) => {
       state.arena.stopPlayback();
       session = { timeline, indices, position, preview, opener, returnFocus: true };
+      filter.value = 'all';
+      filterField.hidden = preview;
       title.textContent = preview ? 'Segment preview' : 'Dice inspector';
       segment.hidden = !preview;
       segment.innerHTML = preview ? `<strong>Segment start → end</strong>${wounds(timeline, indices[0], indices.at(-1))}` : '';
@@ -11682,6 +11854,85 @@
       dialog.showModal();
       title.focus();
     };
+  }
+
+  function bindReplayMomentComparison() {
+    const panel = document.getElementById('arenaReplayMoments');
+    const earlier = document.getElementById('arenaMomentEarlier');
+    const later = document.getElementById('arenaMomentLater');
+    const result = document.getElementById('arenaMomentDifference');
+    const empty = [];
+    const moments = new Map();
+    let displayed;
+    let displayedBookmarks;
+
+    function showDifference() {
+      if (!panel.open || !displayed?.events.length) return;
+      const from = moments.get(earlier.value);
+      const to = moments.get(later.value);
+      if (!from || !to) return;
+      if (from.index > to.index || (from.index === to.index && from.step > to.step)) {
+        result.textContent = 'Choose an earlier moment before the later moment.';
+        return;
+      }
+      const cutoff = ({ index, step }) => index >= 0 && step < displayed.events[index].steps.length ? index - 1 : index;
+      const first = cutoff(from);
+      const last = cutoff(to);
+      const summary = (lost, gained, unit) => [
+        lost ? `${lost} ${unit} lost` : '', gained ? `${gained} ${unit} recovered` : ''
+      ].filter(Boolean).join(' · ');
+      result.innerHTML = ['A', 'B'].map((side) => {
+        const before = ARENA_REPLAY.snapshotBefore(displayed, first + 1, side);
+        const after = ARENA_REPLAY.snapshotBefore(displayed, last + 1, side);
+        let previous = before;
+        let lostHp = 0, recoveredHp = 0, lostModels = 0, recoveredModels = 0;
+        for (let index = first + 1; index <= last; index++) {
+          const snapshot = displayed.events[index]['snapshot' + side];
+          lostHp += Math.max(0, previous.hp - snapshot.hp);
+          recoveredHp += Math.max(0, snapshot.hp - previous.hp);
+          lostModels += Math.max(0, previous.models - snapshot.models);
+          recoveredModels += Math.max(0, snapshot.models - previous.models);
+          previous = snapshot;
+        }
+        const changes = [summary(lostHp, recoveredHp, 'W'), summary(lostModels, recoveredModels, 'models')].filter(Boolean);
+        return `<div><strong>Unit ${side}</strong><span>${before.hp} → ${after.hp} wounds · ${before.models} → ${after.models} models</span>
+          <small>${changes.join(' · ') || 'No change recorded'}</small></div>`;
+      }).join('');
+    }
+
+    function refresh() {
+      const timeline = state.arena.timeline;
+      const bookmarks = arenaReplayVersions.get(timeline)?.bookmarks ?? empty;
+      if (!panel.open || !timeline?.events.length || (displayed === timeline && displayedBookmarks === bookmarks)) return;
+      const sameTimeline = displayed === timeline;
+      const firstValue = earlier.value;
+      const lastValue = later.value;
+      displayed = timeline;
+      displayedBookmarks = bookmarks;
+      moments.clear();
+      const choices = new DocumentFragment();
+      const add = (key, label, index, step) => {
+        moments.set(key, { index, step });
+        choices.append(new Option(label, key));
+      };
+      add('start', timeline.clipStart ? 'Start of segment' : 'Start of battle', -1, -1);
+      const eventNumber = (index) => (timeline.clipStart ?? 1) + index;
+      for (const bookmark of bookmarks) {
+        add(`bookmark-${bookmark.id}`, `Bookmark · ${bookmark.name} · Event ${eventNumber(bookmark.eventIndex)}`, bookmark.eventIndex, bookmark.stepIndex);
+      }
+      timeline.events.forEach((event, index) => {
+        add(`event-${index}`, `After event ${eventNumber(index)} · ${event.weaponName}`, index, event.steps.length);
+      });
+      earlier.replaceChildren(choices.cloneNode(true));
+      later.replaceChildren(choices);
+      earlier.value = sameTimeline && moments.has(firstValue) ? firstValue : 'start';
+      later.value = sameTimeline && moments.has(lastValue) ? lastValue : `event-${timeline.events.length - 1}`;
+      showDifference();
+    }
+    panel.addEventListener('toggle', refresh);
+    earlier.addEventListener('change', showDifference);
+    later.addEventListener('change', showDifference);
+    return refresh;
   }
 
   function bindArenaTimeline() {
@@ -11708,6 +11959,8 @@
     const clipFirst = document.getElementById('arenaReplayClipStart');
     const clipLast = document.getElementById('arenaReplayClipEnd');
     const inspectDice = bindDiceInspector();
+    const refreshMoments = bindReplayMomentComparison();
+    document.getElementById('arenaReplayExpected').addEventListener('toggle', renderReplayBenchmark);
     let timeline;
     let recapTimeline;
     let clipTimeline;
@@ -11963,6 +12216,8 @@
     return (arena) => {
       render(arena);
       renderBookmarks(arena);
+      refreshMoments();
+      renderReplayBenchmark();
       rememberReplayProgress(arena);
     };
   }
@@ -12429,8 +12684,8 @@
   }
 
   function showArenaReplay(replay, hash = '', position = replay.startAt) {
-    const { appVersion, rulesVersion, dataVersion, customRules, recordedAt, timeline, startAt, bookmarks } = replay;
-    arenaReplayVersions.set(timeline, { appVersion, rulesVersion, dataVersion, customRules, recordedAt, startAt, bookmarks });
+    const { appVersion, rulesVersion, dataVersion, customRules, recordedAt, timeline, startAt, bookmarks, benchmark } = replay;
+    arenaReplayVersions.set(timeline, { appVersion, rulesVersion, dataVersion, customRules, recordedAt, startAt, bookmarks, benchmark });
     importedArenaTimelines.add(timeline);
     if (hash) importedReplayHashes.set(timeline, hash);
     if (!hash) clearReplayHash();
@@ -12618,6 +12873,7 @@
   }
 
   const FULL_BACKUP_STORES = {
+    [scenarioPresetStore]: ['scenario presets', 'array'],
     w40k_11th_battle_forge_armies_v1: ['Battle Forge armies', 'array'],
     w40k_11th_team_pairing_v1: ['team pairings', 'object'],
     w40k_11th_match_history_v1: ['match history', 'array'],
@@ -12674,7 +12930,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.10.1',
+      appVersion: '7.11.0',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,
@@ -12740,10 +12996,7 @@
       (value.threshold == null || (Number.isInteger(value.threshold) && value.threshold >= 0 && value.threshold <= 100)) &&
       (conditions === undefined || (optionsObject(conditions) && toggles.includes(conditions.cover) && toggles.includes(conditions.reroll) &&
         (conditions.wounds === null || (Number.isSafeInteger(conditions.wounds) && conditions.wounds > 0)))) &&
-      (scenario === undefined || (optionsObject(scenario) && ['same', 'on', 'off'].includes(scenario.cover) &&
-        ['same', 'on', 'off'].includes(scenario.reroll) &&
-        (scenario.wounds === null || (Number.isSafeInteger(scenario.wounds) && scenario.wounds > 0)) &&
-        (scenario.range === null || (Number.isFinite(scenario.range) && scenario.range >= 1 && scenario.range <= MAX_ARENA_DISTANCE)))) &&
+      (scenario === undefined || validScenarioSettings(scenario)) &&
       Array.isArray(value.targets) && value.targets.every((target) => validComparisonUnit(target?.unit) && validComparisonOptions(target.options)) &&
       (value.ruleOverrides === undefined || (optionsObject(value.ruleOverrides) &&
         Object.keys(value.ruleOverrides).length === Object.keys(ENGINE.DEFAULT_CORE_RULE_OVERRIDES).length &&
@@ -12774,7 +13027,7 @@
         try { data = JSON.parse(value); } catch { throw invalid(); }
         const isObject = (item) => item !== null && typeof item === 'object' && !Array.isArray(item);
         const valid = shape === 'array' ? Array.isArray(data) && data.every(isObject) : isObject(data);
-        if (!valid) throw invalid();
+        if (!valid || (key === scenarioPresetStore && !validScenarioPresets(data))) throw invalid();
       }
       stores[key] = value;
     }
@@ -14771,7 +15024,14 @@
     document.getElementById('quickCompareAmount').addEventListener('input', renderQuickComparison);
     const scenarios = document.getElementById('quickCompareScenarios');
     scenarios.addEventListener('toggle', renderQuickComparison);
-    scenarios.addEventListener('input', renderQuickComparison);
+    scenarios.addEventListener('input', (event) => {
+      if (event.target.matches('#scenarioRange, #scenarioCover, #scenarioReroll, #scenarioWounds')) renderQuickComparison();
+    });
+    document.getElementById('btnScenarioPrecision').addEventListener('click', () => {
+      preciseScenarioContext = preciseScenarioContext === scenarioContext ? '' : scenarioContext;
+      renderQuickComparison();
+    });
+    bindScenarioPresets();
     document.getElementById('btnQuickCompareLiveMatchup').addEventListener('click', () => {
       state.compareSetup = null;
       state.compareTargetIndex = -1;

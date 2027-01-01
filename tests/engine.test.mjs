@@ -582,6 +582,7 @@ test('Comparison separates clear changes from finite-trial noise, including zero
   const result = ENGINE.compareSimulationOdds(0.3, 0.48, 16000, 16000);
   assert.ok(Math.abs(result.difference - 0.18) < 1e-10);
   assert.equal(result.withinNoise, false);
+  assert.ok(result.low > 0 && result.low < result.difference && result.difference < result.high);
   assert.equal(ENGINE.compareSimulationOdds(0, 1 / 16000, 16000, 16000).withinNoise, true);
 });
 

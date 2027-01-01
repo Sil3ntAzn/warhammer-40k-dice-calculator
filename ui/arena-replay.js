@@ -206,6 +206,13 @@
     if (r.format !== FORMAT || r.schema !== SCHEMA) invalid();
     const timeline = readTimeline(r.timeline);
     const startAt = r.startAt == null ? null : readPosition(r.startAt, timeline);
+    let benchmark;
+    if (r.benchmark != null && !timeline.clipStart && ['shooting', 'fighting', 'both'].includes(r.mode)) {
+      const { trials, less, more, mean } = object(r.benchmark);
+      if (![trials, less, more].every(Number.isSafeInteger) || trials < 1 || trials > 1000000 ||
+          less < 0 || more < 0 || less + more > trials || !Number.isFinite(mean) || mean < 0 || mean > timeline.maxHpB) invalid();
+      benchmark = { trials, less, more, mean };
+    }
     const bookmarkIds = new Set();
     const bookmarks = list(r.bookmarks ?? [], (item, index) => {
       const position = readPosition(item, timeline);
@@ -229,6 +236,7 @@
       unitB: readUnit(r.unitB),
       options: readOptions(r.options),
       timeline,
+      ...(benchmark ? { benchmark } : {}),
       ...(startAt ? { startAt } : {}),
       ...(bookmarks.length ? { bookmarks } : {})
     };
@@ -274,7 +282,7 @@
       (event.phase === 'charge' && event.chargeSucceeded));
     const options = engaged ? { ...replay.options,
       attacker: { ...replay.options.attacker, engaged }, defender: { ...replay.options.defender, engaged } } : replay.options;
-    return capture({ ...replay, timeline, options, startAt: { eventIndex: 0, stepIndex: 0 }, bookmarks: [] });
+    return capture({ ...replay, timeline, options, benchmark: undefined, startAt: { eventIndex: 0, stepIndex: 0 }, bookmarks: [] });
   }
 
   function parse(json) {
