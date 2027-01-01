@@ -14396,6 +14396,11 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 .arena-attack-bottleneck summary { cursor: pointer; min-height: 44px; align-content: center; }
 .arena-attack-bottleneck ul { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 0; list-style: none; }
 .arena-attack-bottleneck .btn { white-space: normal; text-align: start; }
+.arena-attack-trace { margin-block: 6px; padding: 8px; border: 1px solid var(--border); border-inline-start: 2px solid var(--brass); }
+.arena-attack-trace ol { display: grid; gap: 4px; margin: 4px 0 0; padding-inline-start: 20px; }
+.arena-attack-trace .btn, #arenaStretchResults .btn { white-space: normal; max-width: 100%; text-align: start; }
+#arenaStretchEvidence:not([hidden]) { margin-block: 8px; padding: 8px; border: 1px solid var(--border); }
+#arenaStretchEvidence button { align-self: end; }
 #arenaMomentPhases caption { text-align: start; font-weight: 700; }
 #arenaMomentPhases th small { display: block; color: var(--brass); }
 #arenaMomentPhases p { font-size: 0.8rem; color: var(--muted); }
@@ -14472,12 +14477,17 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 #quickCompareTargetsResult th { overflow-wrap: anywhere; }
 #quickCompareTargetsResult th > button { white-space: normal; text-align: left; }
 #quickCompareTargetsResult [aria-pressed="true"] { border-color: var(--brass); }
+#quickCompareTargetsResult caption { text-align: start; color: var(--muted); margin-bottom: 4px; }
+#quickCompareTargetsResult [data-lead-tone="pinned"] { color: var(--brass); }
+#quickCompareTargetsResult [data-lead-tone="other"] { color: var(--shoot); }
+#quickCompareTargetsResult [data-lead-tone="close"] { color: var(--muted); }
 #quickCompareDefenderDetail { margin-block: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
 #quickCompareDefenderDetail h4 { margin: 0 0 6px; overflow-wrap: anywhere; }
 #quickCompareDefenderOdds th { overflow-wrap: anywhere; }
 #quickCompareThresholdReach h4 { margin-block: 8px 4px; }
 #quickCompareBatchRefinement { margin-block: 8px; }
 #quickCompareBatchRefinement .btn { white-space: normal; }
+#quickComparePriorityOption:not([hidden]) { display: flex; align-items: center; gap: 6px; min-height: 44px; }
 #quickCompareBatchStatus:empty { display: none; }
 .target-range-figure { margin: 8px 0; }
 .target-range-figure canvas { display: block; width: 100%; height: auto; cursor: crosshair; }
@@ -14519,6 +14529,7 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
   #quickCompareWhatIf :is(input, select, button), #arenaReplayClipForm button { min-height: 44px; }
   #quickCompareDefenderDetail input, #quickCompareThresholdReach .btn, #quickCompareBatchRefinement .btn, #arenaMomentPhases .btn { min-height: 44px; }
   #quickCompareDefenderDetail input, #arenaInspectorFilter { font-size: 16px; }
+  #arenaReplayStretches :is(select, button) { min-height: 44px; }
 }
 @media (max-width: 680px) and (min-height: 501px) {
   #targetOddsCard { overflow: clip; }

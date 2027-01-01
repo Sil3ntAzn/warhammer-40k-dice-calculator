@@ -2802,6 +2802,7 @@
     // enforcing 11th Ed no-spillover, Devastating Wounds 1-model cap (or optional Day-0 Errata spillover),
     // Feel No Pain, AND separate Bodyguard / Primary Leader / Support Character wound pools!
     const fnpLog = [];
+    const damageApplied = recordDice ? [] : null;
     let totalDamageApplied = 0;
     let bodyguardDamage = 0;
     let bodyguardSlain = 0;
@@ -2859,6 +2860,7 @@
       const hasLeader = (state.leaderModels || 0) > 0;
       if (!hasBody && !hasLeader) break;
       const hit = dmgPool[i];
+      const beforeDamage = totalDamageApplied;
       const hitLeader = (Boolean(isPrecision) && hasLeader) || (!hasBody && hasLeader);
       const activeCharPool = (hitLeader && Array.isArray(state.attachedPools))
         ? (state.attachedPools.find((p) => p.survivingModels > 0) || null)
@@ -2876,12 +2878,15 @@
           const fRoll = rollD(6, rng);
           const ignored = fRoll >= fnpVal;
           if (!ignored) kept++;
-          if (recordDice) fnpLog.push({ face: fRoll, ignored, isDev: hit.isDevastating, passAt: fnpVal });
+          if (recordDice) fnpLog.push({ face: fRoll, ignored, isDev: hit.isDevastating, passAt: fnpVal, damageIndex: i });
         }
         finalDmg = kept;
       }
 
-      if (finalDmg <= 0) continue;
+      if (finalDmg <= 0) {
+        if (recordDice) damageApplied.push(0);
+        continue;
+      }
 
       if (hit.isDevastating && devSpillover) {
         // Day-0 Errata Override: Devastating Wounds spill over 1 mortal wound at a time across models!
@@ -2898,9 +2903,10 @@
       } else {
         applySingleUnitWound(finalDmg, hitLeader, activeCharPool);
       }
+      if (recordDice) damageApplied.push(totalDamageApplied - beforeDamage);
     }
 
-    return { totalDamageApplied, bodyguardDamage, bodyguardSlain, leaderDamage, modelsSlainNow, leaderSlainNow, fnpLog };
+    return { totalDamageApplied, bodyguardDamage, bodyguardSlain, leaderDamage, modelsSlainNow, leaderSlainNow, fnpLog, damageApplied };
   }
 
   function getStratFlagSource(optsObj, directKey, effectKey, unit) {
@@ -2946,6 +2952,10 @@
     }
 
     const hitDice = [];
+    const woundSources = recordDice ? [] : null;
+    const normalSources = recordDice ? [] : null;
+    const devastatingSources = recordDice ? [] : null;
+    const unsavedSources = recordDice ? [] : null;
     let hitsToWound = 0;
     let autoWounds = 0;
     let critHits = 0;
@@ -2955,7 +2965,10 @@
     if (eff.isTorrent) {
       hitsToWound = attacks;
       if (recordDice) {
-        for (let i = 0; i < attacks; i++) hitDice.push({ face: null, torrent: true, outcome: 'hit', badges: ['TORRENT'] });
+        for (let i = 0; i < attacks; i++) {
+          hitDice.push({ face: null, torrent: true, outcome: 'hit', badges: ['TORRENT'] });
+          woundSources.push({ hit: i });
+        }
       }
     } else {
       for (let i = 0; i < attacks; i++) {
@@ -2980,16 +2993,22 @@
             const extra = rollDiceExpr(eff.sustainedExpr, rng);
             sustainedBonus += extra;
             hitsToWound += extra;
+            if (recordDice) {
+              for (let bonus = 0; bonus < extra; bonus++) woundSources.push({ hit: i, bonus: true });
+            }
             badges.push(`+SUST ${extra}`);
           }
           if (eff.useLethalHits) {
             autoWounds++;
+            normalSources?.push({ hit: i });
             badges.push('LETHAL');
           } else {
             hitsToWound++;
+            woundSources?.push({ hit: i });
           }
         } else if (res === 'success') {
           hitsToWound++;
+          woundSources?.push({ hit: i });
         }
 
         if (recordDice) {
@@ -3022,13 +3041,16 @@
 
       if (res === 'dev') {
         devWounds++;
+        devastatingSources?.push({ ...woundSources[i], wound: i });
         badges.push('DEV');
         if (eff.antiTriggered) badges.push('ANTI');
       } else if (res === 'crit') {
         normalWounds++;
+        normalSources?.push({ ...woundSources[i], wound: i });
         badges.push(eff.antiTriggered ? 'ANTI' : 'CRIT');
       } else if (res === 'success') {
         normalWounds++;
+        normalSources?.push({ ...woundSources[i], wound: i });
       }
 
       if (recordDice) {
@@ -3042,6 +3064,7 @@
     for (let i = 0; i < normalWounds; i++) {
       if (eff.bestSaveNeeded >= 7) {
         unsavedNormal++;
+        unsavedSources?.push({ ...normalSources[i], save: i });
         if (recordDice) saveDice.push({ face: null, noSave: true, outcome: 'fail', badges: ['NO SAVE'] });
         continue;
       }
@@ -3058,7 +3081,10 @@
         cpUsedHere = true;
       }
       const res = eff.saveFaces[f].result;
-      if (res === 'fail') unsavedNormal++;
+      if (res === 'fail') {
+        unsavedNormal++;
+        unsavedSources?.push({ ...normalSources[i], save: i });
+      }
       if (recordDice) {
         const badges = [];
         if (orig !== null) badges.push(cpUsedHere ? 'CP RR' : 'REROLL');
@@ -3070,7 +3096,7 @@
     // Damage rolls (normal unsaved first, then Devastating Wounds mortal wounds)
     const dmgPool = [];
     const damageDice = [];
-    const rollOneDmg = (isDev) => {
+    const rollOneDmg = (isDev, source) => {
       const canReroll = baseD.isRandom && (eff.damageReroll || (eff.atkCommandReroll && cpState && !cpState.atkUsed));
       let raw = rollDiceExpr(baseD, rng);
       let resolved = eff.resolveSingleDamageValue(raw);
@@ -3093,13 +3119,14 @@
           expected: canReroll ? eff.damageRoll.rerolled : eff.damageRoll.base,
           resolved,
           isDev,
+          source,
           melta: eff.meltaBonus > 0
         });
       }
     };
 
-    for (let i = 0; i < unsavedNormal; i++) rollOneDmg(false);
-    for (let i = 0; i < devWounds; i++) rollOneDmg(true);
+    for (let i = 0; i < unsavedNormal; i++) rollOneDmg(false, unsavedSources?.[i]);
+    for (let i = 0; i < devWounds; i++) rollOneDmg(true, devastatingSources?.[i]);
 
     const applied = applyDamageToSquad(dmgPool, state, effDef, rng, recordDice, eff.isPrecision, Boolean(eff.devWoundsSpillover), Boolean(eff.isPsychic));
 
@@ -3133,7 +3160,7 @@
       leaderSlain: applied.leaderSlainNow || 0,
       hazardFails,
       pointBlankSelfMw,
-      dice: recordDice ? { hitDice, woundDice, saveDice, damageDice, fnpLog: applied.fnpLog, hazardDice } : null
+      dice: recordDice ? { hitDice, woundDice, saveDice, damageDice, fnpLog: applied.fnpLog, damageApplied: applied.damageApplied, hazardDice } : null
     };
   }
 
@@ -4521,13 +4548,14 @@
         totalDice: d.hitDice.length,
         passed: res.totalHits
       });
-      const rerolledHits = d.hitDice.filter((x) => x.orig !== null);
+      const rerolledHits = d.hitDice.flatMap((die, index) => die.orig !== null ? [{ die, index }] : []);
       if (rerolledHits.length > 0) {
         steps.push({
           label: `HIT RR ${hitThreshold}`,
           kind: 'hit-rr',
           rollFaces: faceRules(eff.hitFaces),
-          dice: rerolledHits.map((x) => ({ face: x.face, rerolledFrom: x.orig, outcome: x.outcome, badges: x.badges.filter((b) => b !== 'REROLL') })),
+          dice: rerolledHits.map(({ die, index }) => ({ face: die.face, rerolledFrom: die.orig, outcome: die.outcome,
+            badges: die.badges.filter((badge) => badge !== 'REROLL'), replaces: index })),
           totalDice: rerolledHits.length
         });
       }
@@ -4549,13 +4577,14 @@
         totalDice: d.woundDice.length,
         passed: res.normalWounds + res.devWounds
       });
-      const rerolledWounds = d.woundDice.filter((x) => x.orig !== null);
+      const rerolledWounds = d.woundDice.flatMap((die, index) => die.orig !== null ? [{ die, index }] : []);
       if (rerolledWounds.length > 0) {
         steps.push({
           label: `WND RR ${wThresh}`,
           kind: 'wound-rr',
           rollFaces: faceRules(eff.woundFaces),
-          dice: rerolledWounds.map((x) => ({ face: x.face, rerolledFrom: x.orig, outcome: x.outcome, badges: x.badges.filter((b) => b !== 'REROLL') })),
+          dice: rerolledWounds.map(({ die, index }) => ({ face: die.face, rerolledFrom: die.orig, outcome: die.outcome,
+            badges: die.badges.filter((badge) => badge !== 'REROLL'), replaces: index })),
           totalDice: rerolledWounds.length
         });
       }
@@ -4587,11 +4616,12 @@
         label: `DAMAGE ${eff.effectiveD}`,
         kind: 'damage',
         expectedValue: d.damageDice.reduce((sum, die) => sum + die.expected, 0),
-        dice: d.damageDice.map((dm) => ({
+        dice: d.damageDice.map((dm, index) => ({
           face: baseDParsed.isRandom && baseDParsed.count === 1 && baseDParsed.flat === 0 ? dm.raw : null,
           ...(baseDParsed.isRandom ? { rawTotal: dm.raw } : {}),
           ...(dm.origRaw != null ? { priorTotal: dm.origRaw } : {}),
           displayVal: dm.resolved,
+          trace: { ...dm.source, applied: d.damageApplied[index] ?? 0, ...(index >= d.damageApplied.length ? { skipped: true } : {}) },
           outcome: dm.isDev ? 'dev' : 'unsaved',
           badges: dm.isDev ? ['DEV'] : (dm.melta ? ['MELTA'] : [])
         })),
@@ -4612,6 +4642,7 @@
         kind: 'fnp',
         dice: d.fnpLog.map((f) => ({
           face: f.face,
+          damageIndex: f.damageIndex,
           ...(Number.isFinite(f.passAt) ? { passAt: Math.ceil(f.passAt) } : {}),
           outcome: f.ignored ? 'saved' : 'fail',
           badges: []
