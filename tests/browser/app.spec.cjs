@@ -270,7 +270,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.11.1');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.12.0');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
@@ -774,6 +774,12 @@ test('saves a complete mobile comparison with chart range, goal, and defender sh
     await page.getByRole('button', { name: 'Add defender', exact: true }).tap();
     const shortlist = page.getByRole('table', { name: 'Defender shortlist odds' });
     await expect(shortlist.getByRole('row', { name: /Redemptor/ }).getByRole('cell').first()).toHaveText(/%/);
+    const ranks = page.locator('#quickCompareTargetRanking');
+    await expect(ranks.getByRole('listitem')).toHaveCount(2);
+    const weakest = ranks.getByRole('button', { name: /^Pinned weakest/ });
+    const weakestName = (await weakest.innerText()).split(' · ')[1];
+    await weakest.tap();
+    await expect(page.locator('#quickCompareTargetName')).toContainText(weakestName);
     await expect(shortlist.getByRole('row', { name: /Redemptor/ })).toContainText('Catalog');
     await expect(shortlist.getByRole('row', { name: /Boyz/ })).toContainText('Unit B snapshot');
     await shortlist.getByRole('button', { name: /Redemptor/, exact: false }).first().tap();
@@ -956,6 +962,15 @@ test('uses dice-only view, inspects event results, and shares a replay segment o
     await expect(inspector.getByRole('heading', { name: /Event 2 ·/ })).toBeVisible();
     await expect(inspector.getByRole('term').filter({ hasText: 'Attacks' })).toBeVisible();
     await expect(inspector.locator('.arena-inspector-dice li').first()).toBeVisible();
+    await inspector.getByRole('button', { name: /^Explain HIT/ }).first().tap();
+    await expect(inspector.locator('.arena-inspector-reason:visible')).toContainText('Passing faces after rules and modifiers');
+    await inspector.getByText('Rolls vs expected by phase', { exact: true }).tap();
+    await expect(inspector.locator('.arena-phase-odds dd').first()).toContainText('expected');
+    const [eventCard] = await Promise.all([
+      page.waitForEvent('download'), inspector.getByRole('button', { name: 'Download event card' }).tap()
+    ]);
+    const eventPng = await readFile(await eventCard.path());
+    expect([eventPng.readUInt32BE(16), eventPng.readUInt32BE(20)]).toEqual([720, 620]);
     await inspector.getByLabel('Show dice').selectOption('hazardous');
     await expect(inspector.getByRole('status').filter({ hasText: /of \d+ recorded dice match/ })).toBeVisible();
     await inspector.getByLabel('Show dice').selectOption('all');
@@ -1060,6 +1075,16 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
         if (options) window.whatIfRequests.push([
           options.defender.inCover, options.charge.reroll, options.charge.enabled, options.defender.woundedFirstModelHp
         ]);
+        if (data.sweep?.length > 2) {
+          const receive = this.onmessage;
+          this.onmessage = (event) => {
+            if (event.data.sweepRow?.index === data.sweep.length - 1) {
+              // Give the final sample an observed 100% for a non-trivial goal.
+              event.data.sweepRow.pinned.distributions.damage.cdfAtLeast[1] = 1;
+            }
+            receive(event);
+          };
+        }
         return post.call(this, data, ...args);
       };
     });
@@ -1103,6 +1128,13 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     const farthest = await sweep.locator('tbody tr').last().getByRole('button').getAttribute('data-sweep-range');
     await page.getByRole('button', { name: 'Preview pinned farthest qualifying range' }).tap();
     await expect(page.getByLabel('Range preview')).toHaveValue(farthest);
+    await page.getByLabel('Amount', { exact: true }).fill('1');
+    await threshold.fill('100');
+    await expect(page.locator('#quickCompareThresholdReach')).toContainText('Borderline');
+    await page.getByRole('button', { name: 'Run more trials at selected range' }).tap();
+    await expect(page.locator('#quickCompareRangeConfidenceStatus')).toContainText('16,000 trials per build');
+    await expect(page.locator('#quickCompareSweepStatus')).toContainText('1 refined');
+    await page.getByLabel('Amount', { exact: true }).fill('2');
     await threshold.fill('75');
     await expect(page.locator('#quickCompareThresholdSummary')).toContainText('75% threshold');
     await page.locator('#quickCompareWounds').fill('0');
@@ -1112,6 +1144,11 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     await page.getByLabel('Range preview').selectOption('12.5');
     await expect(page.locator('#quickCompareRangeExplanation')).toContainText('Outside charge range');
     await page.getByLabel('Range preview').selectOption('9');
+    await page.locator('#quickCompareReliable > summary').tap();
+    await page.getByLabel('Minimum chance').fill('85');
+    const reliable = page.getByRole('table', { name: 'Reliable outcomes' });
+    await expect(reliable.locator('caption')).toContainText('85%');
+    await expect(reliable.locator('tbody tr')).toHaveCount(2);
     const [chart] = await Promise.all([
       page.waitForEvent('download'),
       page.getByRole('button', { name: 'Download range chart' }).tap()
@@ -1160,7 +1197,7 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     const payload = JSON.parse(await readFile(file, 'utf8'));
     expect(payload).toMatchObject({
       format: 'w40k-arena-comparison', schema: 1,
-      setup: { whatIf: { cover: 'on', reroll: 'on', wounds: 5 }, range: 9, threshold: 75,
+      setup: { whatIf: { cover: 'on', reroll: 'on', wounds: 5 }, range: 9, threshold: 75, reliableChance: 85,
         scenario: { range: 12, cover: 'off', reroll: 'off', wounds: 2 } }
     });
     const [card] = await Promise.all([
@@ -1189,6 +1226,7 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     await expect(restored.locator('#quickCompareSetupName')).toHaveText(payload.name);
     await expect(restored.locator('#mobileArenaDefender')).toHaveValue('tau-broadside');
     await expect(restored.locator('#quickCompareThreshold')).toHaveValue('75');
+    await expect(restored.locator('#quickCompareReliableChance')).toHaveValue('85');
     await restored.locator('#quickCompareScenarios > summary').tap();
     await expect(restored.getByLabel('Scenario B distance')).toHaveValue('12');
     await expect(restored.getByLabel('Scenario B cover')).toHaveValue('off');

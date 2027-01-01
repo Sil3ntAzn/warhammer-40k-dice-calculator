@@ -1897,7 +1897,7 @@
       if (fnpVal) {
         const fRoll = rollD(6, rng);
         const ignored = fRoll >= fnpVal;
-        if (recordDice) fnpLog.push({ face: fRoll, ignored, isDev: true });
+        if (recordDice) fnpLog.push({ face: fRoll, ignored, isDev: true, passAt: fnpVal });
         if (ignored) continue;
       }
 
@@ -2492,9 +2492,10 @@
     }
 
     // Exact expected single-hit damage (accounting for damage reroll if Eradicator Total Obliteration)
-    function expectedSingleDamageBeforeFnp() {
+    function damageRollExpectations() {
       if (!baseD.isRandom) {
-        return resolveSingleDamageValue(baseD.flat);
+        const fixed = resolveSingleDamageValue(baseD.flat);
+        return { base: fixed, standard: fixed, rerolled: fixed };
       }
       // Compute exact distribution of baseD (supports 1D3, 1D6, 2D6, etc.)
       let dist = [{ val: baseD.flat, prob: 1 }];
@@ -2511,15 +2512,16 @@
         dist = next;
       }
       const baseMean = dist.reduce((s, x) => s + resolveSingleDamageValue(x.val) * x.prob, 0);
-      if (!damageReroll) return baseMean;
-      // Optimal reroll: reroll any raw outcome whose resolved dmg < baseMean
-      return dist.reduce((s, x) => {
+      const averageWithReroll = (threshold) => dist.reduce((s, x) => {
         const rd = resolveSingleDamageValue(x.val);
-        return s + (rd < baseMean ? baseMean : rd) * x.prob;
+        return s + (rd < threshold ? baseMean : rd) * x.prob;
       }, 0);
+      const standard = damageReroll ? averageWithReroll(baseMean) : baseMean;
+      return { base: baseMean, standard, rerolled: averageWithReroll(standard) };
     }
 
-    const avgDmgBeforeFnp = expectedSingleDamageBeforeFnp();
+    const damageRoll = damageRollExpectations();
+    const avgDmgBeforeFnp = damageRoll.standard;
     // Official 11th Ed Scoped Feel No Pain:
     //  - Normal wounds: universal FNP, plus Psychic FNP if weapon has [PSYCHIC]
     //  - Devastating Wounds: universal FNP, Mortal Wound FNP, plus Psychic FNP if weapon has [PSYCHIC]
@@ -2750,6 +2752,7 @@
       blastSelfMwOn1: Boolean(isEngagedShooting && engPerm.allowed && hasAny('BLAST') && engPerm.blastSelfMwOn1),
       outOfRangeReason,
       resolveSingleDamageValue,
+      damageRoll,
       avgDmgBeforeFnp,
       avgDmgAfterFnp,
       // Die face maps (1..6) for visual probability strips
@@ -2873,7 +2876,7 @@
           const fRoll = rollD(6, rng);
           const ignored = fRoll >= fnpVal;
           if (!ignored) kept++;
-          if (recordDice) fnpLog.push({ face: fRoll, ignored, isDev: hit.isDevastating });
+          if (recordDice) fnpLog.push({ face: fRoll, ignored, isDev: hit.isDevastating, passAt: fnpVal });
         }
         finalDmg = kept;
       }
@@ -3068,6 +3071,7 @@
     const dmgPool = [];
     const damageDice = [];
     const rollOneDmg = (isDev) => {
+      const canReroll = baseD.isRandom && (eff.damageReroll || (eff.atkCommandReroll && cpState && !cpState.atkUsed));
       let raw = rollDiceExpr(baseD, rng);
       let resolved = eff.resolveSingleDamageValue(raw);
       let origRaw = null;
@@ -3086,6 +3090,7 @@
         damageDice.push({
           raw,
           origRaw,
+          expected: canReroll ? eff.damageRoll.rerolled : eff.damageRoll.base,
           resolved,
           isDev,
           melta: eff.meltaBonus > 0
@@ -3379,12 +3384,12 @@
     function buildDist(counts) {
       const pmf = [];
       const cdfAtLeast = [];
-      let cumGE = 1;
+      let remaining = trials;
       for (let k = 0; k < counts.length; k++) {
         const p = counts[k] / trials;
         pmf.push(p);
-        cdfAtLeast.push(Math.max(0, Math.min(1, cumGE)));
-        cumGE -= p;
+        cdfAtLeast.push(remaining / trials);
+        remaining -= counts[k];
       }
       return { pmf, cdfAtLeast };
     }
@@ -3518,18 +3523,19 @@
   // =========================================================================
   // 7. LIVE PHYSICAL D6 ROLL SIMULATOR + LUCK PERCENTILE VERDICT
   // =========================================================================
+  function simulationOddsInterval(p, trials) {
+    // Wilson bounds keep finite-sample uncertainty visible at 0% and 100%.
+    const z = 1.96;
+    const adjust = z * z / trials;
+    const center = (p + adjust / 2) / (1 + adjust);
+    const margin = z * Math.sqrt(p * (1 - p) / trials + adjust / (4 * trials)) / (1 + adjust);
+    return [p === 0 ? 0 : Math.max(0, center - margin), p === 1 ? 1 : Math.min(1, center + margin)];
+  }
+
   function compareSimulationOdds(pinned, current, pinnedTrials, currentTrials) {
     // 95% confidence interval for the difference between two independent proportions.
-    // Wilson bounds keep finite-sample uncertainty visible even after zero observed successes.
-    const z = 1.96;
-    const interval = (p, trials) => {
-      const adjust = z * z / trials;
-      const center = (p + adjust / 2) / (1 + adjust);
-      const margin = z * Math.sqrt(p * (1 - p) / trials + adjust / (4 * trials)) / (1 + adjust);
-      return [Math.max(0, center - margin), Math.min(1, center + margin)];
-    };
-    const [pinLow, pinHigh] = interval(pinned, pinnedTrials);
-    const [nowLow, nowHigh] = interval(current, currentTrials);
+    const [pinLow, pinHigh] = simulationOddsInterval(pinned, pinnedTrials);
+    const [nowLow, nowHigh] = simulationOddsInterval(current, currentTrials);
     const difference = current - pinned;
     const low = difference - Math.hypot(current - nowLow, pinHigh - pinned);
     const high = difference + Math.hypot(nowHigh - current, pinned - pinLow);
@@ -3545,6 +3551,19 @@
     if (threshold >= cdfAtLeast.length) return 0;
     const probability = cdfAtLeast[threshold];
     return probability < 1e-12 ? 0 : probability;
+  }
+
+  function reliableOutcome(sim, metric, probability) {
+    if (!Number.isFinite(probability) || probability <= 0 || probability > 1) return null;
+    const tail = sim.distributions[metric === 'slain' ? 'slain' : 'damage'].cdfAtLeast;
+    let low = 0;
+    let high = tail.length;
+    while (high - low > 1) {
+      const middle = Math.floor((high + low) / 2);
+      if (tail[middle] >= probability) low = middle;
+      else high = middle;
+    }
+    return { amount: low, probability: tail[low] };
   }
 
   function rollLiveCombat(config, simResults) {
@@ -4462,6 +4481,10 @@
   function makeLiveWeaponEvent(round, phase, side, attackerUnit, defenderUnit, eff, res, stateA, stateB, maxHpA, maxHpB, startModelsA, startModelsB) {
     const d = res.dice;
     const steps = [];
+    const faceRules = (faces) => [1, 2, 3, 4, 5, 6].map((face) => {
+      const result = faces[face].result;
+      return result === 'crit' ? 'c' : result === 'dev' ? 'd' : result === 'fail' ? 'f' : 'p';
+    }).join('');
 
     // Attacks step (if random dice expression like D6 or D3+3)
     const baseAParsed = parseDiceExpr(eff.weapon.A);
@@ -4488,9 +4511,11 @@
       steps.push({
         label: `HIT ${hitThreshold}`,
         kind: 'hit',
+        rollFaces: faceRules(eff.hitFaces),
         dice: d.hitDice.map((x) => ({
           face: x.orig !== null ? x.orig : x.face,
-          outcome: x.orig !== null ? 'fail' : x.outcome,
+          outcome: x.orig !== null ? eff.hitFaces[x.orig].result : x.outcome,
+          ...(x.orig !== null ? { replaced: true } : {}),
           badges: x.orig !== null ? [] : x.badges
         })),
         totalDice: d.hitDice.length,
@@ -4501,6 +4526,7 @@
         steps.push({
           label: `HIT RR ${hitThreshold}`,
           kind: 'hit-rr',
+          rollFaces: faceRules(eff.hitFaces),
           dice: rerolledHits.map((x) => ({ face: x.face, rerolledFrom: x.orig, outcome: x.outcome, badges: x.badges.filter((b) => b !== 'REROLL') })),
           totalDice: rerolledHits.length
         });
@@ -4513,9 +4539,11 @@
       steps.push({
         label: `WOUND ${wThresh}`,
         kind: 'wound',
+        rollFaces: faceRules(eff.woundFaces),
         dice: d.woundDice.map((x) => ({
           face: x.orig !== null ? x.orig : x.face,
-          outcome: x.orig !== null ? 'fail' : x.outcome,
+          outcome: x.orig !== null ? eff.woundFaces[x.orig].result : x.outcome,
+          ...(x.orig !== null ? { replaced: true } : {}),
           badges: x.orig !== null ? [] : x.badges
         })),
         totalDice: d.woundDice.length,
@@ -4526,6 +4554,7 @@
         steps.push({
           label: `WND RR ${wThresh}`,
           kind: 'wound-rr',
+          rollFaces: faceRules(eff.woundFaces),
           dice: rerolledWounds.map((x) => ({ face: x.face, rerolledFrom: x.orig, outcome: x.outcome, badges: x.badges.filter((b) => b !== 'REROLL') })),
           totalDice: rerolledWounds.length
         });
@@ -4538,6 +4567,7 @@
       steps.push({
         label: svLbl,
         kind: 'save',
+        rollFaces: faceRules(eff.saveFaces),
         dice: d.saveDice.map((x) => ({
           face: x.face,
           noSave: x.noSave,
@@ -4556,8 +4586,11 @@
       steps.push({
         label: `DAMAGE ${eff.effectiveD}`,
         kind: 'damage',
+        expectedValue: d.damageDice.reduce((sum, die) => sum + die.expected, 0),
         dice: d.damageDice.map((dm) => ({
-          face: baseDParsed.isRandom ? Math.min(6, Math.max(1, dm.raw)) : null,
+          face: baseDParsed.isRandom && baseDParsed.count === 1 && baseDParsed.flat === 0 ? dm.raw : null,
+          ...(baseDParsed.isRandom ? { rawTotal: dm.raw } : {}),
+          ...(dm.origRaw != null ? { priorTotal: dm.origRaw } : {}),
           displayVal: dm.resolved,
           outcome: dm.isDev ? 'dev' : 'unsaved',
           badges: dm.isDev ? ['DEV'] : (dm.melta ? ['MELTA'] : [])
@@ -4579,6 +4612,7 @@
         kind: 'fnp',
         dice: d.fnpLog.map((f) => ({
           face: f.face,
+          ...(Number.isFinite(f.passAt) ? { passAt: Math.ceil(f.passAt) } : {}),
           outcome: f.ignored ? 'saved' : 'fail',
           badges: []
         })),
@@ -4589,8 +4623,9 @@
     // Hazard step
     if (d.hazardDice.length > 0) {
       steps.push({
-        label: 'HAZARD 1–2 FAIL',
+        label: eff.hazardousFailMax === 1 ? 'HAZARD 1 FAIL' : 'HAZARD 1–2 FAIL',
         kind: 'hazard',
+        rollFaces: eff.hazardousFailMax === 1 ? 'fppppp' : 'ffpppp',
         dice: d.hazardDice.map((h) => ({ face: h.face, outcome: h.fail ? 'fail' : 'success', badges: h.fail ? ['FAIL'] : [] }))
       });
     }
@@ -5746,7 +5781,7 @@
           ...(rerolled ? ['CP RE-ROLL'] : []),
           chargeSucceeded ? 'CHARGE SUCCEEDED' : 'CHARGE FAILED'
         ],
-        steps: chargeSteps,
+        steps: chargeSteps.map((step) => ({ ...step, sumTarget: Math.ceil(target) })),
         chargeSucceeded,
         damageDealt: 0, modelsSlain: 0, hazardFails: 0,
         snapshotA: { hp: hpSnapA.totalHp, maxHp: maxHpA, bodyHp: hpSnapA.bodyHp, bodyMaxHp: hpSnapA.bodyMaxHp, models: aliveA(), maxModels: startModelsA, bodyguardModels: stateA.survivingModels, maxBodyguardModels: startBodyA, leaderModels: stateA.leaderModels || 0, maxLeaderModels: startLdrA, leaderHp: hpSnapA.ldrHp, leaderMaxHp: hpSnapA.ldrMaxHp, attachedChars: hpSnapA.attachedChars, woundedHp: stateA.woundedModelHp, unitW: stateA.maxW },
@@ -10505,7 +10540,9 @@
     rollLiveCombat,
     summarizeTimelineVolley,
     calculateTargetOdds,
+    reliableOutcome,
     compareSimulationOdds,
+    simulationOddsInterval,
     simulateDuel,
     simulateMultiRoundAttrition,
     computeBuffRoiSensitivity,

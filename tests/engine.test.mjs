@@ -538,6 +538,7 @@ await testAsync('Arena recordings retain every roll, results, and source version
   const options = { combatDistance: 18, attacker: { inCover: true } };
   const timeline = ENGINE.rollLiveTimeline({ attacker: unitA, defender: unitB, mode, options });
   const originalHits = timeline.events.find((event) => event.weaponId === shoota.id).steps.find((step) => step.kind === 'hit');
+  assert.match(originalHits.rollFaces, /^[fpcd]{6}$/);
   assert.ok(originalHits.dice.length > 24);
   assert.equal(originalHits.dice.length, originalHits.totalDice);
   const replay = ARENA_REPLAY.capture({
@@ -595,6 +596,8 @@ test('Comparison separates clear changes from finite-trial noise, including zero
   const bothCertain = ENGINE.compareSimulationOdds(1, 1, 4000, 4000);
   assert.ok(zero.withinNoise && zero.low < preciseZero.low && preciseZero.high < zero.high);
   assert.ok(bothCertain.low < 0 && bothCertain.high > 0);
+  assert.ok(ENGINE.simulationOddsInterval(0, 4000)[1] > 0);
+  assert.equal(ENGINE.simulationOddsInterval(1, 4000)[1], 1);
 });
 
 test('Comparison cover can override ability-granted cover without changing the matchup', () => {
@@ -9773,6 +9776,10 @@ await testAsync('119. Service worker keeps offline assets through upgrades and H
 });
 
 test('120. Target Odds uses the inclusive simulation tails for damage, slain models, and remaining wounds', () => {
+  const reliable = { distributions: { damage: { cdfAtLeast: [1, 1, 0.8, 0.4] } } };
+  assert.deepEqual(ENGINE.reliableOutcome(reliable, 'damage', 0.8), { amount: 2, probability: 0.8 });
+  assert.deepEqual(ENGINE.reliableOutcome(reliable, 'damage', 1), { amount: 1, probability: 1 });
+  assert.equal(ENGINE.reliableOutcome(reliable, 'damage', 0), null);
   const sim = {
     maxTotalHp: 3,
     distributions: {
