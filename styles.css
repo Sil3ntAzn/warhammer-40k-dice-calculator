@@ -14477,6 +14477,7 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 #quickCompareDefenderOdds th { overflow-wrap: anywhere; }
 #quickCompareThresholdReach h4 { margin-block: 8px 4px; }
 #quickCompareBatchRefinement { margin-block: 8px; }
+#quickCompareBatchRefinement .btn { white-space: normal; }
 #quickCompareBatchStatus:empty { display: none; }
 .target-range-figure { margin: 8px 0; }
 .target-range-figure canvas { display: block; width: 100%; height: auto; cursor: crosshair; }
@@ -14516,12 +14517,14 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
   .target-compare-target-picker :is(input, select) { min-height: 44px; font-size: 16px; }
   #quickCompareSetup .btn, #quickCompareTools .btn, #btnImportComparison, #btnDiceOnly, .target-range-threshold input { min-height: 44px; }
   #quickCompareWhatIf :is(input, select, button), #arenaReplayClipForm button { min-height: 44px; }
-  #quickCompareDefenderDetail input, #quickCompareThresholdReach .btn, #btnRefineBorderlineRanges, #arenaMomentPhases .btn { min-height: 44px; }
+  #quickCompareDefenderDetail input, #quickCompareThresholdReach .btn, #quickCompareBatchRefinement .btn, #arenaMomentPhases .btn { min-height: 44px; }
+  #quickCompareDefenderDetail input, #arenaInspectorFilter { font-size: 16px; }
 }
 @media (max-width: 680px) and (min-height: 501px) {
   #targetOddsCard { overflow: clip; }
-  #quickCompareContext { position: sticky; top: max(0px, env(safe-area-inset-top)); z-index: 5; }
-  #quickCompareContext strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  #quickCompareContext { position: sticky; top: max(0px, env(safe-area-inset-top)); z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr); }
+  #quickCompareContext :is(strong, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #quickCompare :is(button, input, select, summary, [tabindex="-1"]) { scroll-margin-block-start: calc(4.25rem + env(safe-area-inset-top)); }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .arena-inspector[open] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 4px 8px; }
