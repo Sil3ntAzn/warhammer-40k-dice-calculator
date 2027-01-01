@@ -10,7 +10,7 @@
   const ENH = window.W40K_ENHANCEMENTS;
   const PRICES = window.W40K_PRICES || null;
   const appScriptUrl = new URL(document.currentScript.src);
-  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.10.0';
+  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.10.1';
   const ARENA_REPLAY = window.W40K_ARENA_REPLAY;
   const arenaReplayVersions = new WeakMap();
   const importedArenaTimelines = new WeakSet();
@@ -1297,35 +1297,42 @@
 
   function comparisonRangeBreakpoints(pin, mode) {
     const breaks = new Map();
+    const limits = [];
     const add = (range, hint, change) => {
       if (!(range > 0 && range <= MAX_ARENA_DISTANCE)) return;
       if (!breaks.has(range)) breaks.set(range, { hints: new Set(), changes: new Set() });
       breaks.get(range).hints.add(hint);
       if (change) breaks.get(range).changes.add(change);
     };
+    const limitAt = (range, hint, change) => {
+      if (range >= MAX_ARENA_DISTANCE) return;
+      limits.push({ range, change });
+      add(Math.floor(range) + 1, hint, change);
+    };
     const second = state.compareChallenger;
-    for (const [label, unit] of [['Pinned', pin.unit], [second ? 'Second' : 'Current', second?.unit ?? state.attacker]]) {
+    for (const [label, unit] of pin ? [['Pinned', pin.unit], [second ? 'Second' : 'Current', second?.unit ?? state.attacker]] : []) {
       for (const weapon of unit.weapons || []) {
         if (weapon.phase !== 'shooting' || !weapon.active || weapon.count <= 0) continue;
         const limit = ENGINE.parseWeaponRangeInches(weapon.range);
         if (limit > 0 && Number.isFinite(limit)) {
           add(limit, 'Weapon limit');
-          add(Math.floor(limit) + 1, `Past ${limit}″ weapon limit`, `${label} · ${weapon.name} out of range past ${limit}″`);
+          limitAt(limit, `Past ${limit}″ weapon limit`, `${label} · ${weapon.name} out of range past ${limit}″`);
         }
         const abilities = (weapon.abilities || []).filter((ability) => ['MELTA', 'RAPID FIRE'].includes(ability.id));
         const half = limit / 2;
         if (abilities.length && half > 0 && Number.isFinite(half)) {
           add(half, 'Half range');
-          add(Math.floor(half) + 1, `Past ${half}″ half range`,
+          limitAt(half, `Past ${half}″ half range`,
             `${label} · ${weapon.name} loses ${abilities.map((ability) => ability.id === 'MELTA' ? 'Melta' : 'Rapid Fire').join(' and ')} past ${half}″`);
         }
       }
     }
     if (mode === 'both') {
+      limitAt(1, 'Past Engagement Range', 'Outside Engagement Range. Fighting requires a successful charge.');
       add(12, 'Charge limit');
-      add(13, 'Past charge limit', 'Outside charge range in this preview');
+      limitAt(12, 'Past charge limit', 'Outside charge range in this preview');
     }
-    return breaks;
+    return { breaks, limits };
   }
 
   function comparisonBase() {
@@ -1384,7 +1391,7 @@
     document.getElementById('quickCompareWoundsError').hidden = validWounds;
     document.getElementById('quickCompareThresholdError').hidden = validThreshold;
     const valid = validWounds && validThreshold;
-    document.getElementById('btnDownloadComparison').disabled = !valid;
+    document.getElementById('btnDownloadComparison').disabled = !valid || !comparisonScenarioInputsValid();
     document.getElementById('btnDownloadComparisonCard').disabled = !valid || !comparisonCard;
   }
 
@@ -1567,12 +1574,18 @@
   function readComparisonScenario() {
     const range = document.getElementById('scenarioRange');
     const wounds = document.getElementById('scenarioWounds');
+    const distance = Number(range.value);
     return {
-      range: range.value !== '' && range.validity.valid ? Number(range.value) : null,
+      range: distance >= 1 && distance <= MAX_ARENA_DISTANCE ? distance : null,
       cover: document.getElementById('scenarioCover').value,
       reroll: document.getElementById('scenarioReroll').value,
       wounds: wounds.value !== '' && wounds.validity.valid ? Number(wounds.value) : null
     };
+  }
+
+  function comparisonScenarioInputsValid(mode = getVolleyMode(comparisonBase().mode)) {
+    return document.getElementById('scenarioWounds').validity.valid &&
+      (mode === 'fighting' || document.getElementById('scenarioRange').validity.valid);
   }
 
   function setComparisonScenario(scenario) {
@@ -1602,9 +1615,14 @@
     document.getElementById('scenarioRangeField').hidden = distance.disabled;
     document.getElementById('scenarioReroll').disabled = liveMode !== 'both';
     const { goal, amount, validGoal } = comparisonGoal();
-    if (!wounds.validity.valid || (!distance.disabled && !distance.validity.valid) || !validGoal) {
+    const validScenario = comparisonScenarioInputsValid(liveMode);
+    const validBaseline = document.getElementById('quickCompareWounds').validity.valid;
+    wounds.setAttribute('aria-invalid', String(!wounds.validity.valid));
+    distance.setAttribute('aria-invalid', String(!distance.disabled && !distance.validity.valid));
+    if (!validScenario || !validBaseline || !validGoal) {
       stopComparisonScenarios();
       status.textContent = !validGoal ? 'Enter a goal amount to compare scenarios.'
+        : !validBaseline ? 'Correct the starting wounds in Scenario A.'
         : 'Use a distance from 1 to 240 inches and a positive whole number of wounds, or clear the field.';
       output.replaceChildren();
       return;
@@ -1635,7 +1653,8 @@
         mode !== 'fighting' ? (effective.inCover ? 'In cover' : 'Out of cover') : '',
         `${effective.woundedFirstModelHp} W on first model`,
         mode === 'both' && options.charge?.enabled
-          ? `${options.charge.distance}+ charge${options.charge.reroll ? ' with reroll' : ''}` : ''
+          ? `${options.charge.distance}+ charge${options.charge.reroll ? ' with reroll' : ''}`
+          : liveMode === 'both' && mode === 'shooting' ? 'Shooting only' : ''
       ].filter(Boolean).join(' · ');
     };
     const paint = (job) => {
@@ -1787,8 +1806,8 @@
     if (!explain.hidden) {
       const range = job.ranges[selected];
       const previous = job.ranges[selected - 1] ?? 0;
-      const changed = [...job.breaks].filter(([point]) => point > previous && point <= range)
-        .flatMap(([, { changes }]) => [...changes]);
+      const changed = job.limits.filter((limit) => previous <= limit.range && range > limit.range)
+        .sort((a, b) => a.range - b.range).map(({ change }) => change);
       const { detail } = describeRangePreview(job.liveMode, range, job.matchup.options);
       const explanation = `<strong>${range}″ range conditions</strong><p>${esc(detail)}</p>${changed.length
         ? `<ul aria-label="Changes since the previous sample">${[...new Set(changed)].map((item) => `<li>${esc(item)}</li>`).join('')}</ul>`
@@ -1799,7 +1818,8 @@
       }
     }
     document.getElementById('btnDownloadRangeChart').disabled = !validGoal || !job.done || job.failed ||
-      !document.getElementById('quickCompareThreshold').validity.valid;
+      !document.getElementById('quickCompareThreshold').validity.valid ||
+      !document.getElementById('quickCompareWounds').validity.valid;
     const leaderKey = validGoal && job.done && !job.failed ? `${goal}|${amount}` : '';
     if (job.leaderKey !== leaderKey) {
       job.leaderKey = leaderKey;
@@ -1840,7 +1860,7 @@
     }
   }
 
-  function renderRangeSweep(pin, liveMode, breaks, matchup) {
+  function renderRangeSweep(pin, liveMode, { breaks, limits }, matchup) {
     const panel = document.getElementById('quickCompareSweep');
     const status = document.getElementById('quickCompareSweepStatus');
     const output = document.getElementById('quickCompareSweepResult');
@@ -1881,7 +1901,7 @@
         button: row.querySelector('button'), pinned: row.cells[1], current: row.cells[2]
       }));
       const job = {
-        key, panel, status, table, cells, ranges, secondLabel, breaks, liveMode, matchup, leads: document.getElementById('quickCompareLeadChanges'),
+        key, panel, status, table, cells, ranges, secondLabel, limits, liveMode, matchup, leads: document.getElementById('quickCompareLeadChanges'),
         invalidGoal: output.querySelector('p'), rows: [], worker: null, done: false, failed: false
       };
       sweepJob = job;
@@ -2058,11 +2078,11 @@
       (liveMode === 'both' && conditions.reroll !== 'matchup');
     document.getElementById('quickCompareWhatIf').hidden = !pin;
     document.getElementById('quickCompareReroll').disabled = liveMode !== 'both';
-    const breaks = pin ? comparisonRangeBreakpoints(pin, liveMode) : new Map();
-    const previewRange = syncCompareRange(pin, liveMode, breaks, matchup.options.combatDistance);
+    const breakpoints = comparisonRangeBreakpoints(pin, liveMode);
+    const previewRange = syncCompareRange(pin, liveMode, breakpoints.breaks, matchup.options.combatDistance);
     const tools = document.getElementById('quickCompareTools');
     tools.hidden = !pin;
-    renderRangeSweep(pin, liveMode, breaks, matchup);
+    renderRangeSweep(pin, liveMode, breakpoints, matchup);
     renderComparisonTargets(pin, liveMode, previewRange);
     renderComparisonScenarios(pin, liveMode, previewRange, matchup, conditions);
     updateComparisonExportControls();
@@ -3093,11 +3113,11 @@
   function downloadComparisonRangeChart() {
     if (!sweepJob?.done || sweepJob.failed) return;
     const { goal, amount, validGoal } = comparisonGoal();
-    if (!validGoal) return;
+    if (!validGoal || document.getElementById('btnDownloadRangeChart').disabled) return;
     const source = document.getElementById('quickCompareRangeChart');
     const canvas = document.createElement('canvas');
     canvas.width = 720;
-    canvas.height = 510;
+    canvas.height = 560;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const colors = getComputedStyle(source);
@@ -3113,12 +3133,17 @@
     const { defender, options } = sweepJob.matchup;
     line(`Defender · ${comparisonModelCount(defender, options.defender)}× ${defender.name}`, 40, 98, '24px');
     line(comparisonGoalLabel(goal, amount), 40, 131, 'bold 22px');
-    ctx.drawImage(source, 38, 150);
+    const effective = ENGINE.computeEffectiveDefender(defender, 'shooting', options.defender);
+    const context = [effective.inCover ? 'In cover' : 'Out of cover',
+      `${effective.woundedFirstModelHp}/${effective.W} W on first model`,
+      sweepJob.liveMode === 'both' ? (options.charge?.reroll ? 'Charge reroll enabled' : 'No charge reroll') : 'Shooting only'];
+    line(context.join(' · '), 40, 163, '20px', color('--muted'));
+    ctx.drawImage(source, 38, 174);
     const pin = state.compareSnapshot;
     const second = state.compareChallenger;
     for (const [label, name, stroke, dash, y] of [
-      ['Pinned', pin.savedName || pin.unit.name, color('--brass'), [], 379],
-      [sweepJob.secondLabel, second?.savedName || second?.unit.name || state.attacker.name, color('--shoot'), [8, 5], 411]
+      ['Pinned', pin.savedName || pin.unit.name, color('--brass'), [], 401],
+      [sweepJob.secondLabel, second?.savedName || second?.unit.name || state.attacker.name, color('--shoot'), [8, 5], 429]
     ]) {
       ctx.strokeStyle = stroke;
       ctx.lineWidth = 3;
@@ -3131,8 +3156,10 @@
     }
     ctx.setLineDash([]);
     const threshold = comparisonThreshold();
-    if (threshold !== null) line(document.getElementById('quickCompareThresholdSummary').textContent, 40, 449, '21px');
-    line(`40K Dice Arena · ${SWEEP_TRIALS.toLocaleString()} trials per build and distance`, 40, 481, '19px', color('--muted'));
+    if (threshold !== null) line(document.getElementById('quickCompareThresholdSummary').textContent, 40, 463, '21px');
+    const selected = document.getElementById('quickCompareRange').value;
+    if (selected) line(document.getElementById('quickCompareChartSelection').textContent, 40, 492, '19px');
+    line(`40K Dice Arena · ${SWEEP_TRIALS.toLocaleString()} trials per build and distance`, 40, 530, '19px', color('--muted'));
     downloadFromUrl('warhammer-40k-range-chart.png', canvas.toDataURL('image/png'));
   }
 
@@ -11514,7 +11541,21 @@
     let session;
     let timer;
     const sides = ['A', 'B'];
-    const outcomeLabel = { success: 'passed', fail: 'failed', crit: 'critical', dev: 'devastating', saved: 'saved', unsaved: 'unsaved' };
+    const outcomeLabel = new Map([['success', 'passed'], ['fail', 'failed'], ['crit', 'critical'],
+      ['dev', 'devastating'], ['saved', 'saved'], ['unsaved', 'unsaved']]);
+    const outcome = (step, die) => {
+      if (step.kind === 'fnp') return die.outcome === 'saved' ? 'ignored' : 'taken';
+      if (step.kind === 'save' && die.outcome === 'fail') return 'unsaved';
+      return outcomeLabel.get(die.outcome);
+    };
+    const diceMarkup = (step, entries) => entries.map((die) => {
+      const value = die.noSave ? 'No save' : die.torrent ? 'Auto' : die.face ?? die.displayVal ?? '—';
+      const resolved = die.displayVal != null && (die.face !== die.displayVal || step.kind === 'damage')
+        ? step.kind === 'damage' ? `${die.displayVal} damage` : `${die.displayVal}` : '';
+      const label = [resolved && die.face != null ? resolved : '', outcome(step, die),
+        ...new Set(die.badges ?? [])].filter(Boolean).join(' · ');
+      return `<li><strong>${esc(value)}</strong>${label ? `<small>${esc(label)}</small>` : ''}</li>`;
+    }).join('');
 
     function pause() {
       clearInterval(timer);
@@ -11540,41 +11581,59 @@
       play.hidden = !preview || indices.length < 2;
       share.hidden = !preview;
       jump.hidden = preview;
+      const restored = sides.reduce((sum, side) => sum + Math.max(0,
+        event['snapshot' + side].hp - ARENA_REPLAY.snapshotBefore(timeline, index, side).hp), 0);
       const action = event.phase === 'charge' ? (event.chargeSucceeded ? 'Charge succeeded' : 'Charge failed')
-        : `${event.damageDealt || 0} damage dealt`;
-      body.innerHTML = `<h4 aria-live="polite">Event ${eventNumber} · Round ${event.round} · Unit ${event.side} · ${esc(event.weaponName)}</h4>
+        : restored ? `${restored} wounds restored` : `${event.damageDealt || 0} damage dealt`;
+      const counts = event.attacks > 0 && event.phase !== 'charge' ? [
+        ['Attacks', event.attacks], ['Hits', event.totalHits], ['Wounds', (event.normalWounds || 0) + (event.devWounds || 0)],
+        ['Unsaved', event.unsavedTotal], ['Damage', event.damageDealt]
+      ].filter(([, total]) => Number.isFinite(total)) : [];
+      document.getElementById('arenaInspectorPosition').textContent = `Event ${eventNumber} · ${position + 1} of ${indices.length}`;
+      body.innerHTML = `<h4 tabindex="-1">Event ${eventNumber} · Round ${event.round} · Unit ${event.side} · ${esc(event.weaponName)}</h4>
         <div class="arena-event-impact">${wounds(timeline, index, index)}</div>
         <p><strong>${action}</strong>${event.hazardFails ? ` · ${event.hazardFails} failed Hazardous` : ''}</p>
-        ${event.steps.length ? `<ol class="arena-inspector-flow">${event.steps.map((step) => {
+        ${counts.length ? `<dl class="arena-inspector-totals" aria-label="Resolved attack totals">${counts.map(([label, total]) =>
+          `<div><dt>${label}</dt><dd>${total}</dd></div>`).join('')}</dl>` : ''}
+        ${event.steps.length ? `<ol class="arena-inspector-flow">${event.steps.map((step, stepIndex) => {
           const outcomes = new Map();
           for (const die of step.dice) {
-            const label = step.kind === 'fnp' && die.outcome === 'saved' ? 'ignored' : outcomeLabel[die.outcome];
+            const label = outcome(step, die);
             if (label) outcomes.set(label, (outcomes.get(label) || 0) + 1);
           }
           const counts = [...outcomes].map(([label, count]) => `${count} ${label}`);
           const total = Math.max(step.totalDice || 0, step.dice.length);
           if (!counts.length && total) counts.push(`${total} recorded`);
-          const summary = [step.summary, ...counts].filter(Boolean).join(' · ');
-          const dice = (entries) => entries.map((die) => {
-            const label = die.noSave ? 'No save' : die.torrent ? 'Auto' : die.face ?? die.displayVal ?? '—';
-            const badges = die.badges?.join(' · ');
-            const annotation = [die.face != null && die.displayVal != null ? die.displayVal : '', outcomeLabel[die.outcome], badges]
-              .filter(Boolean).join(' · ');
-            return `<li><strong>${esc(label)}</strong>${annotation ? `<small>${esc(annotation)}</small>` : ''}</li>`;
-          }).join('');
+          const initial = event.steps[stepIndex + 1]?.kind === `${step.kind}-rr` ||
+            (event.phase === 'charge' && stepIndex === 0 && event.steps.length > 1);
+          const summary = [initial ? 'Before reroll' : '', step.summary, ...counts].filter(Boolean).join(' · ');
           return `<li>${step.dice.length ? `<details><summary>${esc(step.label)}${summary ? `<small>${esc(summary)}</small>` : ''}</summary>
-            <ul class="arena-inspector-dice" aria-label="${esc(step.label)} dice">${dice(step.dice.slice(0, 24))}</ul>
-            ${step.dice.length > 24 ? `<details><summary>Show ${step.dice.length - 24} more dice</summary><ul class="arena-inspector-dice">${dice(step.dice.slice(24))}</ul></details>` : ''}
+            <ul class="arena-inspector-dice" aria-label="${esc(step.label)} dice">${diceMarkup(step, step.dice.slice(0, 24))}</ul>
+            ${step.dice.length > 24 ? `<details data-extra-step="${stepIndex}"><summary>Show ${step.dice.length - 24} more dice</summary><ul class="arena-inspector-dice"></ul></details>` : ''}
             ${total > step.dice.length ? `<small>${total - step.dice.length} additional rolls in the count</small>` : ''}
           </details>` : `<strong>${esc(step.label)}</strong><small>${esc(summary)}</small>`}</li>`;
         }).join('')}</ol>` : '<p>No dice were recorded for this event.</p>'}`;
       body.querySelector('.arena-inspector-flow > li > details')?.setAttribute('open', '');
       body.scrollTop = 0;
     }
+    body.addEventListener('toggle', (event) => {
+      const detail = event.target;
+      if (!detail.open || !detail.hasAttribute('data-extra-step')) return;
+      const list = detail.querySelector('ul');
+      if (list.children.length || !body.contains(detail)) return;
+      const recorded = session.timeline.events[session.indices[session.position]];
+      const step = recorded.steps[Number(detail.dataset.extraStep)];
+      list.innerHTML = diceMarkup(step, step.dice.slice(24));
+    }, true);
 
     function move(delta) {
+      if (!dialog.open || session.timeline !== state.arena.timeline) { pause(); return; }
+      const active = document.activeElement;
       session.position = Math.max(0, Math.min(session.indices.length - 1, session.position + delta));
       render();
+      if ((active === previous && previous.disabled) || (active === next && next.disabled)) {
+        body.querySelector('h4').focus({ preventScroll: true });
+      }
       if (next.disabled) pause();
     }
     previous.addEventListener('click', () => { pause(); move(-1); });
@@ -11586,11 +11645,16 @@
       play.textContent = 'Pause preview';
       timer = setInterval(() => move(1), 1400);
     });
-    dialog.addEventListener('close', pause);
+    dialog.addEventListener('close', () => {
+      if (dialog.open) return;
+      pause();
+      if (session.returnFocus && session.timeline === state.arena.timeline) session.opener?.focus({ preventScroll: true });
+    });
     jump.addEventListener('click', () => {
       const index = session.indices[session.position];
       const steps = session.timeline.events[index].steps;
       const lastRoll = steps.findLastIndex((step) => step.dice.length);
+      session.returnFocus = false;
       dialog.close();
       if (session.timeline !== state.arena.timeline) return;
       state.arena.jumpToEvent(index, lastRoll < 0 ? null : lastRoll, { revealDice: lastRoll >= 0 });
@@ -11600,13 +11664,17 @@
       target.scrollIntoView({ block: target === console ? 'start' : 'center' });
     });
     share.addEventListener('click', () => {
+      session.returnFocus = false;
       dialog.close();
-      if (session.timeline === state.arena.timeline) document.getElementById('arenaReplayClipForm').requestSubmit();
+      if (session.timeline !== state.arena.timeline) return;
+      document.getElementById('arenaReplayClipStart').value = session.indices[0];
+      document.getElementById('arenaReplayClipEnd').value = session.indices.at(-1);
+      document.getElementById('arenaReplayClipForm').requestSubmit();
     });
 
-    return (timeline, indices, position, preview = false) => {
+    return (timeline, indices, position, opener, preview = false) => {
       state.arena.stopPlayback();
-      session = { timeline, indices, position, preview };
+      session = { timeline, indices, position, preview, opener, returnFocus: true };
       title.textContent = preview ? 'Segment preview' : 'Dice inspector';
       segment.hidden = !preview;
       segment.innerHTML = preview ? `<strong>Segment start → end</strong>${wounds(timeline, indices[0], indices.at(-1))}` : '';
@@ -11771,6 +11839,8 @@
 
     function render(arena) {
       if (timeline !== arena.timeline) {
+        const inspector = document.getElementById('arenaDiceInspector');
+        if (inspector.open) inspector.close();
         timeline = arena.timeline;
         recapTimeline = null;
         recapBody.textContent = '';
@@ -11864,14 +11934,14 @@
     clip.addEventListener('toggle', renderClipOptions);
     clipFirst.addEventListener('change', updateClipSelection);
     clipLast.addEventListener('change', updateClipSelection);
-    document.getElementById('btnPreviewReplaySegment').addEventListener('click', () => {
+    document.getElementById('btnPreviewReplaySegment').addEventListener('click', (event) => {
       const from = Number(clipFirst.value);
       const through = Number(clipLast.value);
       if (from > through) {
         document.getElementById('arenaReplayClipStatus').textContent = 'Choose a last event at or after the first event.';
         return;
       }
-      inspectDice(timeline, Array.from({ length: through - from + 1 }, (_, index) => from + index), 0, true);
+      inspectDice(timeline, Array.from({ length: through - from + 1 }, (_, index) => from + index), 0, event.currentTarget, true);
     });
     results.addEventListener('toggle', renderEventResults);
     moreResults.addEventListener('click', () => {
@@ -11883,7 +11953,7 @@
     resultList.addEventListener('click', (event) => {
       const button = event.target.closest('[data-event-dice]');
       if (!button) return;
-      inspectDice(timeline, matchingEvents, matchingEvents.indexOf(Number(button.dataset.eventDice)));
+      inspectDice(timeline, matchingEvents, matchingEvents.indexOf(Number(button.dataset.eventDice)), button);
     });
     recapBody.addEventListener('click', (event) => {
       const button = event.target.closest('[data-recap-event]');
@@ -12235,6 +12305,8 @@
           arenaReplayLibraryIds.set(timeline, await saveArenaReplay(replay, label));
           if (state.arena.timeline === timeline) rememberReplayProgress(state.arena);
         } else if (active.kind === 'comparison') {
+          if (!comparisonScenarioInputsValid()) throw new Error('Correct Scenario B distance or wounds before saving.');
+          if (!document.getElementById('quickCompareWounds').validity.valid) throw new Error('Correct Scenario A wounds before saving.');
           const setup = captureComparisonSetup();
           const summary = `${setup.first.unit.name} vs ${setup.second.unit.name} · Defender ${setup.matchup.defender.name}`;
           await store.save('comparison', label, { summary }, setup);
@@ -12602,7 +12674,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.10.0',
+      appVersion: '7.10.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

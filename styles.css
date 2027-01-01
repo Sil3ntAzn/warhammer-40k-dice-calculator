@@ -14374,6 +14374,11 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 .arena-inspector-body h4 { margin: 0 0 6px; overflow-wrap: anywhere; }
 #arenaInspectorSegment { margin: 0; padding: 5px 8px; border-inline-start: 2px solid var(--brass); font-size: 0.82rem; }
 #arenaInspectorSegment span { display: block; }
+#arenaInspectorPosition { font-size: 0.82rem; color: var(--muted); }
+.arena-inspector-totals { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+.arena-inspector-totals > div { flex: 1 0 auto; border: 1px solid var(--border); padding: 4px; text-align: center; }
+.arena-inspector-totals dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 700; }
+.arena-inspector-totals dt { font-size: 0.75rem; color: var(--muted); }
 .arena-inspector-flow, .arena-inspector-dice { list-style: none; padding: 0; margin: 6px 0; }
 .arena-inspector-flow > li { padding-block: 4px; border-top: 1px solid var(--border); }
 .arena-inspector-flow summary { cursor: pointer; min-height: 44px; align-content: center; }

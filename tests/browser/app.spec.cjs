@@ -245,7 +245,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.10.0');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.10.1');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
@@ -928,11 +928,13 @@ test('uses dice-only view, inspects event results, and shares a replay segment o
     await inspect.tap();
     const inspector = page.getByRole('dialog', { name: 'Dice inspector' });
     await expect(inspector.getByRole('heading', { name: /Event 2 ·/ })).toBeVisible();
+    await expect(inspector.getByRole('term').filter({ hasText: 'Attacks' })).toBeVisible();
     await expect(inspector.locator('.arena-inspector-dice li').first()).toBeVisible();
     await inspector.getByRole('button', { name: 'Previous event' }).tap();
     await expect(inspector.getByRole('heading', { name: /Event 1 ·/ })).toBeVisible();
     await inspector.getByRole('button', { name: 'Close inspector' }).tap();
     await expect(inspect).toBeInViewport();
+    await expect(inspect).toBeFocused();
     await inspect.tap();
     await inspector.getByRole('button', { name: 'Jump to playback' }).tap();
     await expect(page.locator('#arenaTimelineCurrent')).toContainText('Event 2');
@@ -959,7 +961,8 @@ test('uses dice-only view, inspects event results, and shares a replay segment o
     await page.getByLabel('Last event').selectOption('1');
     await expect(page.locator('#arenaReplayClipCount')).toHaveText('1 event selected');
     await expect(page.locator('#arenaReplayClipStatus')).toBeEmpty();
-    await prepare.tap();
+    await page.getByRole('button', { name: 'Preview segment', exact: true }).tap();
+    await preview.getByRole('button', { name: 'Prepare segment' }).tap();
     await expect(page.locator('#arenaReplayShareNote')).toContainText('events 2–2');
     const [download] = await Promise.all([
       page.waitForEvent('download'),
@@ -1004,7 +1007,7 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
   const page = await browser.newPage(touch);
   const restored = await browser.newPage(touch);
   try {
-    await page.goto(`${baseURL}/?a=sm-eradicator-squad&b=ik-knight-paladin&m=both&dist=9`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${baseURL}/?a=sm-eradicator-squad&b=ik-knight-paladin&m=both&dist=12.5`, { waitUntil: 'domcontentloaded' });
     await page.evaluate(() => {
       const post = Worker.prototype.postMessage;
       window.whatIfRequests = [];
@@ -1054,7 +1057,7 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     await expect(sweep.locator('.range-threshold-met')).toHaveCount(rows * 2);
     await threshold.fill('75');
     await expect(page.locator('#quickCompareThresholdSummary')).toContainText('75% threshold');
-    await page.getByLabel('Range preview').selectOption('13');
+    await page.getByLabel('Range preview').selectOption('12.5');
     await expect(page.locator('#quickCompareRangeExplanation')).toContainText('Outside charge range');
     await page.getByLabel('Range preview').selectOption('9');
     const [chart] = await Promise.all([
@@ -1062,8 +1065,11 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
       page.getByRole('button', { name: 'Download range chart' }).tap()
     ]);
     const chartPng = await readFile(await chart.path());
-    expect([chartPng.readUInt32BE(16), chartPng.readUInt32BE(20)]).toEqual([720, 510]);
+    expect([chartPng.readUInt32BE(16), chartPng.readUInt32BE(20)]).toEqual([720, 560]);
     await page.locator('#quickCompareScenarios > summary').tap();
+    await page.getByLabel('Scenario B distance').fill('241');
+    await expect(page.locator('#quickCompareScenariosStatus')).toContainText('1 to 240 inches');
+    await expect(page.locator('#btnDownloadComparison')).toBeDisabled();
     await page.getByLabel('Scenario B distance').fill('12');
     await page.getByLabel('Scenario B cover').selectOption('off');
     await page.getByLabel('Scenario B charge reroll').selectOption('off');
