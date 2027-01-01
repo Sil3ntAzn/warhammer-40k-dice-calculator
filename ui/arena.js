@@ -565,7 +565,7 @@
       });
     }
 
-    jumpToEvent(idx, step = null) {
+    jumpToEvent(idx, step = null, { revealDice = false } = {}) {
       if (!this.timeline || !this.timeline.events.length) return;
       this.stopPlayback();
       this.timelineInspected = true;
@@ -573,6 +573,11 @@
       this.eventIndex = clamped;
       const ev = this.timeline.events[clamped];
       this.stepIndex = step == null ? ev.steps.length : Math.max(0, Math.min(ev.steps.length, step));
+      if (revealDice) {
+        if (this.diceDetailEvent !== ev) this.expandedDiceSteps = new Set();
+        this.diceDetailEvent = ev;
+        this.expandedDiceSteps.add(this.stepIndex);
+      }
       const resolved = this.stepIndex === ev.steps.length;
       this.finished = resolved && clamped === this.timeline.events.length - 1;
       this.clearCombatEffects();
@@ -613,7 +618,9 @@
       const firstSide = this.timeline.firstSide === 'B' ? 'B' : 'A';
       const firstName = firstSide === 'B' ? this.unitB.name : this.unitA.name;
       let outcomeText = '';
-      if (this.mode === 'shoot-wipe') {
+      if (this.timeline.clipStart) {
+        outcomeText = `Segment · Events ${this.timeline.clipStart}–${this.timeline.clipStart + this.timeline.events.length - 1}`;
+      } else if (this.mode === 'shoot-wipe') {
         const dmg = this.timeline.totalDmgToB != null ? this.timeline.totalDmgToB : (this.timeline.maxHpB - this.timeline.remHpB);
         if (this.timeline.eliminatedB) {
           outcomeText = `🎯☠️ Wiped in ${this.timeline.rounds} Volley${this.timeline.rounds === 1 ? '' : 's'} (${dmg} DMG)`;
@@ -929,6 +936,7 @@
       }
 
       const ev = events[this.eventIndex];
+      const showBattlefield = Boolean(this.canvas && this.canvas.offsetParent !== null);
       this.revealedEventCount = Math.max(this.revealedEventCount || 0, this.eventIndex + 1);
 
       // Trigger Dawn of War HD-2D Weapon / Charge / Melee Animations & SFX at exact dice steps!
@@ -939,7 +947,7 @@
           }
         }
         // Replays and rapid steps can change the formation before the next canvas frame.
-        if (this.canvas?.offsetParent !== null) {
+        if (showBattlefield) {
           if (this.WEAPON_SPRITES) this.drawArena(performance.now() / 1000);
           this.triggerAttackVFX(ev);
         }
@@ -952,7 +960,7 @@
       }
       // When reaching final step (damage callout / event completion), apply live wound bar update + impact burst!
       if (this.stepIndex >= ev.steps.length) {
-        this.applyEventImpact(ev);
+        this.applyEventImpact(ev, showBattlefield);
         if (this.eventIndex === events.length - 1) {
           this.finished = true;
           this.playing = false;
@@ -1406,14 +1414,29 @@
       });
     }
 
-    applyEventImpact(ev) {
+    applyEventImpact(ev, showBattlefield) {
       const prevHpTarget = ev.side === 'A' ? this.dispB.hp : this.dispA.hp;
-      this.markModelDamage('A', this.dispA, ev.snapshotA);
-      this.markModelDamage('B', this.dispB, ev.snapshotB);
+      if (showBattlefield) {
+        this.markModelDamage('A', this.dispA, ev.snapshotA);
+        this.markModelDamage('B', this.dispB, ev.snapshotB);
+      }
       this.dispA = { ...ev.snapshotA };
       this.dispB = { ...ev.snapshotB };
       const newHpTarget = ev.side === 'A' ? this.dispB.hp : this.dispA.hp;
       const targetUnit = ev.side === 'A' ? this.unitB : this.unitA;
+      const deflected = ev.totalHits > 0 && (ev.normalWounds || ev.devWounds);
+      if (ev.phase === 'fighting' || (ev.phase === 'charge' && ev.chargeSucceeded)) this.engageTarget = 1;
+      if (this.SFX && ev.damageDealt > 0) {
+        this.SFX.playDamageHit(ev.damageDealt, ev.devWounds > 0);
+        if (ev.modelsSlain > 0) this.SFX.playModelDeath(targetUnit, ev.modelsSlain);
+        if (prevHpTarget > 0 && newHpTarget <= 0) this.SFX.playEliminated();
+      } else if (this.SFX && deflected) {
+        this.SFX.playDeflect();
+      }
+      if (!showBattlefield) {
+        this.engageLerp = this.engageTarget;
+        return;
+      }
 
       const targetSide = ev.side === 'A' ? 'B' : 'A';
       const tc = this.getSideCentroid(targetSide);
@@ -1421,15 +1444,6 @@
       const targetY = tc.y;
 
       if (ev.damageDealt > 0) {
-        if (this.SFX) {
-          this.SFX.playDamageHit(ev.damageDealt, ev.devWounds > 0);
-          if (ev.modelsSlain > 0) {
-            this.SFX.playModelDeath(targetUnit, ev.modelsSlain);
-          }
-          if (prevHpTarget > 0 && newHpTarget <= 0) {
-            this.SFX.playEliminated();
-          }
-        }
         if (ev.side === 'A') {
           this.hitFlashB = 1.0;
           this.knockbackB = Math.max(this.knockbackB, Math.min(1.25, 0.85 + ev.damageDealt * 0.04));
@@ -1475,8 +1489,7 @@
             color: ev.devWounds > 0 ? '#c084fc' : (i % 2 === 0 ? '#fbbf24' : '#ef4444')
           });
         }
-      } else if (ev.totalHits > 0 && (ev.normalWounds || ev.devWounds)) {
-        if (this.SFX) this.SFX.playDeflect();
+      } else if (deflected) {
         // Saved / deflected shield flash!
         this.reticles.push({ x: targetX, y: targetY, life: 0, maxLife: 0.45, color: '#38bdf8' });
         this.shockwaves.push({ x: targetX, y: targetY, life: 0, maxLife: 0.34, maxRx: 0.065, color: '#38bdf8', ground: false });
@@ -3181,7 +3194,9 @@
                 <strong class="hm-weapon-title">${esc(ev.attackerName)} — ${esc(ev.weaponName)}</strong>
               </div>
               <div class="hm-mods">
-                <span class="hm-step-counter">Event ${this.eventIndex + 1}/${this.timeline.events.length}</span>
+                <span class="hm-step-counter">${this.timeline.clipStart
+                  ? `Event ${this.timeline.clipStart + this.eventIndex} · Segment`
+                  : `Event ${this.eventIndex + 1}/${this.timeline.events.length}`}</span>
                 ${ev.modifiers.length ? `<details class="hm-event-modifiers"><summary>${ev.modifiers.length} modifier${ev.modifiers.length === 1 ? '' : 's'}</summary><div class="hm-mods">${ev.modifiers.map((m) => `<span class="hm-mod-pill">${esc(m)}</span>`).join('')}</div></details>` : ''}
               </div>
             </div>

@@ -245,7 +245,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.9.0');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.9.1');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
@@ -894,6 +894,7 @@ test('uses dice-only view, inspects event results, and shares a replay segment o
       const setMatchup = arena.setMatchup;
       arena.setMatchup = function (matchup) {
         window.rolledTimeline = matchup.timeline;
+        window.rolledArena = this;
         return setMatchup.call(this, matchup);
       };
     });
@@ -902,6 +903,17 @@ test('uses dice-only view, inspects event results, and shares a replay segment o
     await expect(page.locator('#arenaCanvas')).toBeHidden();
     await expect(page.getByRole('meter', { name: 'Unit B wounds' })).toBeVisible();
     await page.locator('#btnRollDice').tap();
+    const fight = await page.evaluate(() => {
+      const arena = window.rolledArena;
+      const index = arena.timeline.events.findIndex((event) => event.phase === 'fighting');
+      if (index >= 0) arena.jumpToEvent(index, arena.timeline.events[index].steps.length - 1);
+      return index;
+    });
+    expect(fight).toBeGreaterThanOrEqual(0);
+    await page.locator('#btnArenaStep').tap();
+    expect(await page.evaluate(() => [
+      window.rolledArena.engageLerp, window.rolledArena.sparks.length, window.rolledArena.floatTexts.length
+    ])).toEqual([1, 0, 0]);
     await page.locator('#btnArenaSkip').tap();
     const { before, after } = await page.evaluate(() => ({
       before: window.rolledTimeline.events[0].snapshotB,
@@ -915,7 +927,9 @@ test('uses dice-only view, inspects event results, and shares a replay segment o
     );
     await inspect.tap();
     await expect(page.locator('#arenaTimelineCurrent')).toContainText('Event 2');
-    await expect(page.locator('#arenaDiceConsole .hm-row-new')).toBeVisible();
+    const dice = page.locator('#arenaDiceConsole .hm-row-new details[open]');
+    await expect(dice.locator('.hm-die').first()).toBeVisible();
+    await expect(dice.locator('summary').first()).toBeFocused();
 
     await page.locator('#arenaReplayClip > summary').tap();
     await page.getByLabel('First event').selectOption('1');
@@ -924,6 +938,8 @@ test('uses dice-only view, inspects event results, and shares a replay segment o
     await prepare.tap();
     await expect(page.locator('#arenaReplayClipStatus')).toContainText('at or after the first event');
     await page.getByLabel('Last event').selectOption('1');
+    await expect(page.locator('#arenaReplayClipCount')).toHaveText('1 event selected');
+    await expect(page.locator('#arenaReplayClipStatus')).toBeEmpty();
     await prepare.tap();
     await expect(page.locator('#arenaReplayShareNote')).toContainText('events 2–2');
     const [download] = await Promise.all([
@@ -949,6 +965,7 @@ test('uses dice-only view, inspects event results, and shares a replay segment o
     }
     await viewer.locator('#inpArenaReplayFile').setInputFiles(file);
     await expect(viewer.locator('#arenaReplayVersion')).toContainText('Segment · Events 2–2');
+    await expect(viewer.locator('.hm-step-counter')).toHaveText('Event 2 · Segment');
     const meter = viewer.getByRole('meter', { name: 'Unit B wounds' });
     await expect(meter).toHaveAttribute('aria-valuenow', String(before.hp));
     await viewer.locator('#btnArenaSkip').tap();
@@ -991,6 +1008,11 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     await page.locator('#quickCompareWhatIf > summary').tap();
     await page.locator('#quickCompareCover').selectOption('on');
     await page.locator('#quickCompareReroll').selectOption('on');
+    await page.locator('#quickCompareWounds').fill('0');
+    await expect(page.locator('#quickCompareWoundsError')).toBeVisible();
+    await expect(page.locator('#btnDownloadComparison')).toBeDisabled();
+    await page.locator('#quickCompareWounds').fill('999');
+    await expect(page.locator('#quickCompareWhatIfStatus')).toContainText('Limited to the defender’s wounds per model');
     await page.locator('#quickCompareWounds').fill('5');
     await expect(page.locator('#quickCompareWhatIfStatus')).toContainText('Select a range with a charge roll');
     await page.getByLabel('Range preview').selectOption('9');
@@ -1003,6 +1025,9 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     await page.locator('#quickCompareSweep > summary').tap();
     await expect(page.locator('#quickCompareSweepStatus')).toContainText('trials per build');
     const threshold = page.locator('#quickCompareThreshold');
+    await threshold.fill('101');
+    await expect(page.locator('#quickCompareThresholdError')).toBeVisible();
+    await expect(page.locator('#btnDownloadComparisonCard')).toBeDisabled();
     await threshold.fill('0');
     const sweep = page.locator('#quickCompareSweepResult');
     const rows = await sweep.locator('tbody tr').count();
@@ -1010,6 +1035,10 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     await expect(sweep.locator('.range-threshold-met')).toHaveCount(rows * 2);
     await threshold.fill('75');
     await expect(page.locator('#quickCompareThresholdSummary')).toContainText('75% threshold');
+    await page.setViewportSize({ width: 568, height: 320 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(568);
+    await expect(threshold).toHaveValue('75');
+    await page.setViewportSize(touch.viewport);
 
     const [download] = await Promise.all([
       page.waitForEvent('download'),
@@ -1034,6 +1063,12 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     const comparisonFile = restored.locator('#inpComparisonFile');
     await comparisonFile.setInputFiles({
       name: 'malformed.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...payload, schema: 2 }))
+    });
+    await expect(restored.locator('#comparisonFileStatus')).toContainText('Choose a valid');
+    const corrupt = structuredClone(payload);
+    corrupt.setup.first.unit.weapons.push(null);
+    await comparisonFile.setInputFiles({
+      name: 'invalid-build.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(corrupt))
     });
     await expect(restored.locator('#comparisonFileStatus')).toContainText('Choose a valid');
     await comparisonFile.setInputFiles(file);

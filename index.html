@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&display=swap" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="styles.css?v=7.9.0" />
+  <link rel="stylesheet" href="styles.css?v=7.9.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -340,6 +340,7 @@
             <label>Last event <select id="arenaReplayClipEnd"></select></label>
             <button type="submit" class="btn btn-sm">Prepare segment</button>
           </form>
+          <output id="arenaReplayClipCount" aria-live="polite"></output>
           <p id="arenaReplayClipStatus" role="status"></p>
         </details>
       </details>
@@ -412,8 +413,9 @@
             <label>Charge reroll <select id="quickCompareReroll">
               <option value="matchup">Matchup</option><option value="on">Reroll failed charge</option><option value="off">No reroll</option>
             </select></label>
-            <label>First model wounds left <input id="quickCompareWounds" type="number" min="1" step="1" inputmode="numeric" placeholder="Matchup" /></label>
+            <label>First model wounds left <input id="quickCompareWounds" type="number" min="1" max="9007199254740991" step="1" inputmode="numeric" placeholder="Matchup" aria-describedby="quickCompareWoundsError" /></label>
           </div>
+          <p id="quickCompareWoundsError" role="status" hidden>Enter a positive whole number of wounds or clear the field.</p>
           <p id="quickCompareWhatIfStatus"></p>
           <button type="button" id="btnResetComparisonWhatIf" class="btn btn-sm">Reset conditions</button>
         </details>
@@ -444,13 +446,14 @@
           <summary>Range sweep</summary>
           <p id="quickCompareSweepStatus" role="status"></p>
           <label class="target-range-threshold">Odds threshold (%)
-            <input id="quickCompareThreshold" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="Optional" />
+            <input id="quickCompareThreshold" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="Optional" aria-describedby="quickCompareThresholdError" />
           </label>
+          <p id="quickCompareThresholdError" role="status" hidden>Enter a whole percentage from 0 to 100 or clear the field.</p>
           <figure id="quickCompareRangeFigure" class="target-range-figure" hidden>
             <canvas id="quickCompareRangeChart" width="640" height="208" role="img" aria-label="Goal odds plotted against sampled distances"></canvas>
             <figcaption><span class="range-chart-pinned">Pinned</span><span class="range-chart-second" id="quickCompareChartSecond"></span>
               <output id="quickCompareChartSelection" aria-live="polite">Tap a sample to preview its distance.</output>
-              <output id="quickCompareThresholdSummary" hidden></output>
+              <output id="quickCompareThresholdSummary" aria-live="off" hidden></output>
             </figcaption>
           </figure>
           <details id="quickCompareBreakpoints" class="target-compare-breakpoints" hidden>
@@ -807,32 +810,32 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Scripts (Classic script loading — works directly on file://, .exe launcher, and GitHub Pages!) -->
-  <script src="data/rules-11th.js?v=7.9.0"></script>
-  <script src="data/errata-live-11th.js?v=7.9.0"></script>
-  <script src="data/gw-faction-faqs-11th.js?v=7.9.0"></script>
-  <script src="data/datasheets-11th.js?v=7.9.0"></script>
-  <script src="data/datasheets-roster-11th.js?v=7.9.0"></script>
-  <script src="data/datasheets-legends-11th.js?v=7.9.0"></script>
-  <script src="data/enhancements-11th.js?v=7.9.0"></script>
-  <script src="data/enhancements-roster-11th.js?v=7.9.0"></script>
-  <script src="data/codex-11th.js?v=7.9.0"></script>
-  <script src="data/meta-stats-11th.js?v=7.9.0"></script>
-  <script src="data/meta-lists-11th.js?v=7.9.0"></script>
-  <script src="data/unit-prices-thrifthammer.js?v=7.9.0"></script>
-  <script src="data/unit-models.js?v=7.9.0"></script>
-  <script src="engine/dice-engine.js?v=7.9.0"></script>
-  <script src="ui/sfx.js?v=7.9.0"></script>
-  <script src="ui/weapon-sprites.js?v=7.9.0"></script>
-  <script src="ui/arena.js?v=7.9.0"></script>
-  <script src="ui/army-builder.js?v=7.9.0"></script>
-  <script src="ui/meta-stats.js?v=7.9.0"></script>
-  <script src="ui/tabletop-map.js?v=7.9.0"></script>
-  <script src="ui/fast-roller.js?v=7.9.0"></script>
-  <script src="ui/live-sync.js?v=7.9.0"></script>
-  <script src="ui/scoreboard.js?v=7.9.0"></script>
-  <script src="ui/qr.js?v=7.9.0"></script>
-  <script src="ui/arena-replay.js?v=7.9.0"></script>
-  <script src="ui/arena-library.js?v=7.9.0"></script>
-  <script src="ui/app.js?v=7.9.0"></script>
+  <script src="data/rules-11th.js?v=7.9.1"></script>
+  <script src="data/errata-live-11th.js?v=7.9.1"></script>
+  <script src="data/gw-faction-faqs-11th.js?v=7.9.1"></script>
+  <script src="data/datasheets-11th.js?v=7.9.1"></script>
+  <script src="data/datasheets-roster-11th.js?v=7.9.1"></script>
+  <script src="data/datasheets-legends-11th.js?v=7.9.1"></script>
+  <script src="data/enhancements-11th.js?v=7.9.1"></script>
+  <script src="data/enhancements-roster-11th.js?v=7.9.1"></script>
+  <script src="data/codex-11th.js?v=7.9.1"></script>
+  <script src="data/meta-stats-11th.js?v=7.9.1"></script>
+  <script src="data/meta-lists-11th.js?v=7.9.1"></script>
+  <script src="data/unit-prices-thrifthammer.js?v=7.9.1"></script>
+  <script src="data/unit-models.js?v=7.9.1"></script>
+  <script src="engine/dice-engine.js?v=7.9.1"></script>
+  <script src="ui/sfx.js?v=7.9.1"></script>
+  <script src="ui/weapon-sprites.js?v=7.9.1"></script>
+  <script src="ui/arena.js?v=7.9.1"></script>
+  <script src="ui/army-builder.js?v=7.9.1"></script>
+  <script src="ui/meta-stats.js?v=7.9.1"></script>
+  <script src="ui/tabletop-map.js?v=7.9.1"></script>
+  <script src="ui/fast-roller.js?v=7.9.1"></script>
+  <script src="ui/live-sync.js?v=7.9.1"></script>
+  <script src="ui/scoreboard.js?v=7.9.1"></script>
+  <script src="ui/qr.js?v=7.9.1"></script>
+  <script src="ui/arena-replay.js?v=7.9.1"></script>
+  <script src="ui/arena-library.js?v=7.9.1"></script>
+  <script src="ui/app.js?v=7.9.1"></script>
 </body>
 </html>

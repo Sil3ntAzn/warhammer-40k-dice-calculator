@@ -1552,7 +1552,7 @@
     const fnpMortalOnly = (modFnpMortal && (!fnp || modFnpMortal < fnp)) ? modFnpMortal : null;
     const fnpPsychicOnly = (modFnpPsychic && (!fnp || modFnpPsychic < fnp)) ? modFnpPsychic : null;
     const stealth = Boolean(o.stealth) || modStealth;
-    const inCover = Boolean(o.inCover) || modCover;
+    const inCover = typeof o.coverOverride === 'boolean' ? o.coverOverride : Boolean(o.inCover) || modCover;
     const armorOfContempt = Boolean(o.armorOfContempt) || modAoC;
     const damageMod = (o.damageMod && o.damageMod !== 'none') ? o.damageMod : (modDmgMod || 'none');
     const saveReroll = bestReroll(o.saveReroll || 'none', modSaveReroll);
