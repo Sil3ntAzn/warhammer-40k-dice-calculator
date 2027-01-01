@@ -593,6 +593,7 @@ test('compares two saved builds without changing Unit A and previews rule and od
       await page.goto(`${baseURL}/?a=${unit}&b=ork-boyz&m=both&dist=10.5`, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('#targetOddsResult')).toContainText('simulated trials');
       await page.locator('#quickCompare > summary').tap();
+      await expect(page.locator('#quickCompare')).toHaveJSProperty('open', true);
     };
     for (const [unit, name] of [['we-angron', 'Melee pressure'], ['sm-eradicator-squad', 'Melta team'], ['sm-intercessor-squad', 'Intercessor mirror']]) {
       await openComparison(unit);
@@ -1040,6 +1041,7 @@ test('previews what-if conditions, marks threshold ranges, and exchanges one com
     const liveOdds = page.locator('#targetOddsResult');
     await expect(liveOdds).toContainText('simulated trials');
     await page.locator('#quickCompare > summary').tap();
+    await expect(page.locator('#quickCompare')).toHaveJSProperty('open', true);
     await page.getByRole('button', { name: 'Pin Unit A' }).tap();
     await page.locator('#mobileArenaAttacker').selectOption('sm-hellblasters');
     await page.getByLabel('Amount', { exact: true }).fill('2');

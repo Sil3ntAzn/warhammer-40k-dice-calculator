@@ -2421,7 +2421,11 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
   .target-compare-actions .btn,
   .arena-replay-banner .btn { min-height: 44px; }
   .arena-frame .arena-controls .btn { min-width: 44px; }
-  .target-compare > summary { padding-block: 8px; }
+  .target-compare > summary {
+    min-block-size: 44px;
+    align-content: center;
+    touch-action: manipulation;
+  }
   .target-odds-fields :is(select, input) { font-size: 16px; }
 }
 .hm-event-modifiers { min-width: 0; }
