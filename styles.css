@@ -14353,6 +14353,7 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 .arena-moment-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 8px; }
 #arenaBattlefieldVisual[hidden], #selArenaBiome[hidden], #btnMoreEventResults[hidden] { display: none; }
 #btnDiceOnly[aria-pressed="true"] { border-color: var(--brass); }
+#arenaReplayClipCount { color: var(--muted); font-size: 0.8rem; }
 .arena-event-impact { display: grid; gap: 3px; color: var(--muted); font-size: 0.8rem; }
 #arenaEventResultList .btn, #arenaReplayClipForm .btn { justify-self: start; }
 #btnResetReplayFilters[hidden] { display: none; }
@@ -14405,12 +14406,14 @@ html:not([data-theme="light"]):not([data-theme="oled"]) {
 .target-range-threshold { display: grid; gap: 4px; width: min(100%, 180px); }
 .target-range-threshold input { font-size: 16px; min-height: 40px; }
 .range-threshold-met { color: var(--success); font-weight: 750; background: var(--success-soft); }
+.range-threshold-met::after { content: " ✓" / ""; }
+#quickCompare :is(input[aria-invalid="true"]) { border-color: var(--danger); }
 #comparisonFileStatus:empty, #quickCompareWhatIfStatus:empty, #arenaReplayClipStatus:empty { display: none; }
 @media (max-width: 680px), (max-height: 500px) and (pointer: coarse) {
   .target-compare-target-picker { grid-template-columns: minmax(0, 1fr) auto; }
   .target-compare-target-picker label:first-child { grid-column: 1 / -1; }
   .target-compare-target-picker :is(input, select) { min-height: 44px; font-size: 16px; }
-  #quickCompareSetup .btn { min-height: 44px; }
+  #quickCompareSetup .btn, #quickCompareTools .btn, #btnImportComparison, #btnDiceOnly, .target-range-threshold input { min-height: 44px; }
   #quickCompareWhatIf :is(input, select, button), #arenaReplayClipForm button { min-height: 44px; }
 }
 #arenaBookmarkList .arena-controls { justify-content: flex-start; flex-wrap: wrap; }

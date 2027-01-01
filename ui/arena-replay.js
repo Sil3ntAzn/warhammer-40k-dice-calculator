@@ -166,7 +166,8 @@
     };
     if (!timeline.events.length) invalid();
     if (t.clipStart != null) {
-      if (!Number.isSafeInteger(t.clipStart) || t.clipStart < 1) invalid();
+      if (!Number.isSafeInteger(t.clipStart) || t.clipStart < 1 ||
+          t.clipStart > Number.MAX_SAFE_INTEGER - timeline.events.length + 1) invalid();
       timeline.clipStart = t.clipStart;
     }
     for (const side of SIDES) {
@@ -247,7 +248,7 @@
     if (!Number.isInteger(from) || !Number.isInteger(through) || from < 0 || through < from || through >= source.events.length) invalid();
     const events = source.events.slice(from, through + 1);
     const last = events.at(-1);
-    const timeline = { ...source, events, clipStart: (source.clipStart ?? 1) + from };
+    const timeline = { ...source, events, clipStart: (source.clipStart ?? 1) + from, firstSide: events[0].side, rounds: last.round };
     if (through < source.events.length - 1) timeline.winner = 'ongoing';
     delete timeline.roundsToWipe;
     for (const side of SIDES) {

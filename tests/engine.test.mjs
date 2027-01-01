@@ -585,6 +585,14 @@ test('Comparison separates clear changes from finite-trial noise, including zero
   assert.equal(ENGINE.compareSimulationOdds(0, 1 / 16000, 16000, 16000).withinNoise, true);
 });
 
+test('Comparison cover can override ability-granted cover without changing the matchup', () => {
+  const unit = byId('sm-intercessor-squad');
+  const options = { enhancements: [{ name: 'Cover test', effect: { grantCover: true } }] };
+  assert.equal(ENGINE.computeEffectiveDefender(unit, 'shooting', options).inCover, true);
+  assert.equal(ENGINE.computeEffectiveDefender(unit, 'shooting', { ...options, coverOverride: false }).inCover, false);
+  assert.equal(ENGINE.computeEffectiveDefender(unit, 'shooting', options).inCover, true);
+});
+
 test('Web Audio SFX Engine synthesizes all shooting, charge, melee, dice, deflect & unit death sounds cleanly', () => {
   // Mock Web Audio API to exercise every single audio synthesis graph node!
   let nodesCreated = 0;
