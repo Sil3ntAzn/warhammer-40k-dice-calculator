@@ -418,6 +418,121 @@ test('updates Daemonic Pact ally slots as matching Battleline units are added or
   }
 });
 
+test('saves A/B detachment stacks, compares differences at another battle size and applies a lineup on a phone', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#navBtnArmy').tap();
+    await page.locator('#btnBfImportExport').tap();
+    await page.locator('#txtIoPaste').fill(JSON.stringify({ ...rosterBundle, armies: [
+      { name: 'Lion’s Watch', faction: 'Dark Angels', battleSize: 'strike-force', detachmentId: 'det-dark-a-inner-circle-task-force',
+        entries: [{ unitId: 'sm-intercessor-squad', models: 5 }] }
+    ] }));
+    await page.locator('#btnIoRunImport').tap();
+    await expect(page.locator('#armyIoModal')).toBeHidden();
+    const open = page.getByRole('button', { name: 'Saved A/B lineups' });
+    await open.tap();
+    const planner = page.getByRole('dialog', { name: 'Saved A/B detachment lineups' });
+    await planner.getByRole('button', { name: 'Save lineup A' }).tap();
+    await planner.getByLabel('Edit lineup').selectOption('B');
+    const add = planner.getByLabel('Add to lineup B');
+    await add.selectOption('det-space-gladius-task-force');
+    await add.selectOption('det-deathw-deathwatch-support');
+    await planner.getByRole('button', { name: 'Remove Inner Circle Task Force from lineup B' }).tap();
+    await planner.getByRole('button', { name: 'Save lineup B' }).tap();
+    const [left, right] = [planner.locator('.bf-preview-column').first(), planner.locator('.bf-preview-column').last()];
+    await expect(left).toContainText('A · saved');
+    await expect(right).toContainText('B · saved');
+    await expect(right).toContainText('Over the detachment budget');
+    await planner.getByLabel('Compare at').selectOption('onslaught');
+    await expect(right).toContainText('4/4 DP');
+    await planner.getByLabel('Differences only').check();
+    await expect(left.locator('summary').filter({ hasText: 'Vowed Target' })).toBeVisible();
+    await expect(right.locator('summary').filter({ hasText: 'Deathwatch Allies' })).toBeVisible();
+    await expect(right.locator('summary').filter({ hasText: 'Vowed Target' })).toHaveCount(0);
+    await planner.getByRole('button', { name: 'Review applying B' }).tap();
+    const review = page.getByRole('dialog', { name: 'Detachment switch preview' });
+    await expect(review.getByRole('button', { name: 'Apply switch' })).toBeDisabled();
+    await review.getByRole('button', { name: 'Cancel' }).tap();
+    await expect(planner).toBeVisible();
+    await planner.getByRole('button', { name: 'Close', exact: true }).tap();
+    await expect(page.locator('#selBfBattleSize')).toHaveValue('strike-force');
+    await expect(page.locator('#selBfDetachment')).toHaveValue('det-dark-a-inner-circle-task-force');
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#navBtnArmy').tap();
+    await page.locator('#selBfArmySwitch').selectOption({ label: 'Lion’s Watch (Dark Angels)' });
+    await page.locator('#selBfBattleSize').selectOption('onslaught');
+    await open.tap();
+    await expect(left).toContainText('Inner Circle Task Force');
+    await expect(right).toContainText('Gladius Task Force');
+    await expect(right).toContainText('Deathwatch Support');
+    await planner.getByRole('button', { name: 'Review applying B' }).tap();
+    await review.getByRole('button', { name: 'Apply switch' }).tap();
+    await page.locator('[data-bf-tab="detachment"][role="tab"]').tap();
+    await expect(page.getByRole('button', { name: 'Remove Deathwatch Support', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Undo switch' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    await page.close();
+  }
+});
+
+test('previews atomic ally swaps against slot and points limits on a phone', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#navBtnArmy').tap();
+    await page.locator('#btnBfImportExport').tap();
+    await page.locator('#txtIoPaste').fill(JSON.stringify({ ...rosterBundle, armies: [
+      { name: 'Watch Allies', faction: 'Dark Angels', detachmentIds: ['det-dark-a-inner-circle-task-force', 'det-deathw-deathwatch-support'],
+        entries: [{ unitId: 'deathw-fortis-kill-team', models: 5 }, { unitId: 'deathw-watch-master', models: 1 }] },
+      { name: 'Armoured Uprising', faction: 'Genestealer Cults', battleSize: 'incursion', detachmentId: 'det-genest-brood-brother-auxilia',
+        entries: [{ unitId: 'astra--cadian-castellan', models: 1 }, { unitId: 'astra--baneblade', models: 1 }] }
+    ] }));
+    await page.locator('#btnIoRunImport').tap();
+    await expect(page.locator('#armyIoModal')).toBeHidden();
+    const roster = page.locator('#bfAllyRoster');
+    await expect(roster).toContainText('1/1 Character');
+    await expect(roster).toContainText('1/1 Kill Team');
+    await roster.getByRole('button', { name: 'Find replacements for Fortis Kill Team' }).tap();
+    const search = page.locator('#inpBfUnitSearch');
+    await search.fill('Indomitor Kill Team');
+    const swapButton = page.getByRole('button', { name: 'Preview swap for Indomitor Kill Team' });
+    await swapButton.tap();
+    const preview = page.getByRole('dialog', { name: 'Ally swap preview' });
+    await expect(preview.getByLabel('Replace ally').locator('option:checked')).toContainText('Fortis Kill Team');
+    await expect(preview.getByRole('button', { name: 'Confirm swap' })).toBeEnabled();
+    const watch = await preview.getByLabel('Replace ally').locator('option').filter({ hasText: 'Watch Master' }).getAttribute('value');
+    await preview.getByLabel('Replace ally').selectOption(watch);
+    await expect(preview).toContainText('would exceed its Kill Team slots');
+    await expect(preview.getByRole('button', { name: 'Confirm swap' })).toBeDisabled();
+    await preview.getByRole('button', { name: 'Cancel' }).tap();
+    await expect(roster.getByRole('button', { name: 'Fortis Kill Team', exact: true })).toBeVisible();
+    await expect(roster.getByRole('button', { name: 'Indomitor Kill Team', exact: true })).toHaveCount(0);
+    await swapButton.tap();
+    await preview.getByRole('button', { name: 'Confirm swap' }).tap();
+    await expect(roster.getByRole('button', { name: 'Indomitor Kill Team', exact: true })).toBeVisible();
+    await expect(roster.getByRole('button', { name: 'Watch Master', exact: true })).toBeVisible();
+    await expect(roster.getByRole('button', { name: 'Fortis Kill Team', exact: true })).toHaveCount(0);
+
+    await page.locator('#selBfArmySwitch').selectOption({ label: 'Armoured Uprising (Genestealer Cults)' });
+    await roster.getByRole('button', { name: 'Browse pool' }).tap();
+    await search.fill('Leman Russ Battle Tank');
+    await expect(page.locator('[data-bf-add-unit="am-leman-russ"]')).toBeDisabled();
+    await page.getByRole('button', { name: 'Preview swap for Leman Russ Battle Tank' }).tap();
+    await expect(preview.getByLabel('Replace ally').locator('option:checked')).toContainText('Baneblade');
+    await expect(preview).toContainText('470/500 pts → 215/500 pts');
+    await preview.getByRole('button', { name: 'Confirm swap' }).tap();
+    await expect(roster).toContainText('215/500 pts');
+    await expect(roster.getByRole('button', { name: 'Leman Russ Battle Tank', exact: true })).toBeVisible();
+    await expect(roster.getByRole('button', { name: 'Baneblade', exact: true })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    await page.close();
+  }
+});
+
 test.beforeEach(async ({ page }) => {
   page.on('pageerror', (error) => { throw error; });
 });
@@ -678,7 +793,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.15.1');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.16.0');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();

@@ -2736,6 +2736,28 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
 .bf-unavailable-heading { padding: 7px 4px 2px; color: var(--muted); font-size: 0.78rem; font-weight: 700; }
 .bf-roster-card[data-bf-entry-card] { scroll-margin-top: 84px; }
 .bf-compare-dets { margin-block: 6px; }
+.bf-detachment-tools, .bf-lineup-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
+.bf-lineup-controls { margin-block: 8px; }
+.bf-lineup-controls label { flex: 1 1 9rem; min-width: 0; }
+.bf-lineup-editor { list-style: none; padding: 0; margin: 7px 0; }
+.bf-lineup-editor li, .bf-ally-browse-context { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 5px; }
+.bf-lineup-editor li { padding: 4px 0; border-bottom: 1px solid var(--border); }
+.bf-differences-toggle { display: flex; align-items: center; gap: 7px; min-height: 36px; }
+.bf-differences-toggle input { flex: none; }
+.bf-compare-size-note, .bf-lineup-warnings { color: var(--muted); font-size: 0.84rem; }
+.bf-lineup-difference { padding: 5px 0; border-top: 1px solid var(--border); }
+.bf-lineup-warnings { margin-block: 7px; }
+.bf-allied-roster { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+.bf-allied-roster h3, .bf-allied-roster h4, .bf-allied-roster p { margin: 0; }
+.bf-allied-roster-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.bf-allied-pool { border-top: 1px solid var(--border); padding-block: 8px; margin-block-start: 6px; }
+.bf-allied-pool p, .bf-allied-pool small { color: var(--muted); font-size: 0.78rem; }
+.bf-allied-pool ul { list-style: none; padding: 0; margin: 5px 0 0; }
+.bf-allied-pool li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px; padding-block: 4px; }
+.bf-allied-pool small { display: block; }
+.bf-ally-unit-link { border: 0; background: none; color: var(--brass); padding: 0; text-decoration: underline; cursor: pointer; text-align: left; }
+.bf-catalog-actions { display: flex; flex-direction: column; align-items: stretch; align-self: center; flex: 0 0 auto; gap: 5px; }
+#bfAllyRoster, #bfAddUnitsTitle { scroll-margin-top: 72px; }
 .bf-switch-dialog {
   width: min(46rem, calc(100% - 16px));
   max-height: min(88dvh, 46rem);
