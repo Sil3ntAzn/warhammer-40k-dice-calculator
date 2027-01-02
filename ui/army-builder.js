@@ -7332,7 +7332,7 @@
                       <button type="button" id="btnBfToggleLegends" class="toggle-chip ${this.includeLegends ? 'on' : ''}" style="padding:3px 8px;font-size:11px;" title="Toggle 253 official Warhammer Legends datasheets on/off (turn OFF for strict GT Matched Play)">
                         <span class="dot"></span> 📜 Legends
                       </button>
-                      ${SM_CHAPTERS.has(army.faction) && this.catalogScope !== 'all' ? `
+                      ${SM_CHAPTERS.has(army.faction) && this.catalogScope === 'faction' ? `
                         <button type="button" id="btnBfToggleSharedSM" class="toggle-chip ${this.includeSharedSM ? 'on' : ''}" style="padding:3px 8px;font-size:11px;">
                           <span class="dot"></span> + Codex SM
                         </button>
