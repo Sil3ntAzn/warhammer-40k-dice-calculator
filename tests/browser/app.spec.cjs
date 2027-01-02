@@ -669,6 +669,7 @@ test('filters allied replacements and previews, applies, and undoes a batch ally
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('#navBtnArmy').tap();
     await page.locator('#selBfArmySwitch').selectOption({ label: 'Guard Cell (Genestealer Cults)' });
+    await page.locator('[data-bf-tab="roster"][role="tab"]').tap();
     await roster.getByRole('button', { name: 'Undo ally repair' }).tap();
     await expect(roster).toContainText('470/500 pts');
     await expect(roster.getByRole('button', { name: 'Cadian Castellan', exact: true })).toBeVisible();
