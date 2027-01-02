@@ -3670,11 +3670,17 @@
       const cat = this.getCatalog() || [];
       const eligible = army ? cat.filter((unit) =>
         !getUnitDetachmentIssue(unit, faction, selectedDets, detAlliedRules)) : cat;
-      if (this.catalogScope === 'all') return eligible;
       const isAlly = (unit) => !isNativeUnit(unit, faction) ||
         detAlliedRules.some(({ rule }) => matchesDetachmentAlly(unit, faction, rule));
-      if (this.catalogScope === 'allies') return eligible.filter(isAlly);
-      return eligible.filter((unit) => !isAlly(unit) && (unit.faction === faction || this.includeSharedSM));
+      if (this.catalogScope === 'faction') {
+        return eligible.filter((unit) => !isAlly(unit) && (unit.faction === faction || this.includeSharedSM));
+      }
+      // Legion allies can have both a faction-specific datasheet and a generic Chaos Daemons record.
+      const legionNames = new Set(eligible.filter((unit) => unit.faction === faction && isAlly(unit))
+        .map((unit) => normNameKey('', unit.name)));
+      return eligible.filter((unit) =>
+        (this.catalogScope !== 'allies' || isAlly(unit)) &&
+        (unit.faction !== 'Chaos Daemons' || !legionNames.has(normNameKey('', unit.name))));
     }
 
     _resolveEnhancementForArena(detEnh, faction) {

@@ -198,7 +198,9 @@ test('refreshes eligible allies and preserves roster entries when switching deta
     await page.locator('#navBtnArmy').tap();
     await page.locator('#btnBfImportExport').tap();
     await page.locator('#txtIoPaste').fill(JSON.stringify({ ...rosterBundle, armies: [
-      { name: 'Uprising', faction: 'Genestealer Cults', detachmentId: 'det-genest-host-of-ascension', entries: [] }
+      { name: 'Uprising', faction: 'Genestealer Cults', detachmentId: 'det-genest-host-of-ascension', entries: [] },
+      { name: 'Daemonkin', faction: 'World Eaters', detachmentId: 'det-world-khorne-daemonkin',
+        entries: [{ unitId: 'chaos--bloodletters', models: 10 }] }
     ] }));
     await page.locator('#btnIoRunImport').tap();
     await expect(page.locator('#armyIoModal')).toBeHidden();
@@ -237,6 +239,13 @@ test('refreshes eligible allies and preserves roster entries when switching deta
     const patriarch = page.locator('.bf-roster-card').filter({ hasText: 'Patriarch' });
     await expect(patriarch.locator('[data-bf-warlord]')).toHaveText(/Warlord/);
     await expect(patriarch).toHaveClass(/is-warlord/);
+
+    await page.locator('#selBfArmySwitch').selectOption({ label: 'Daemonkin (World Eaters)' });
+    await alliedScope.tap();
+    await search.fill('Bloodletters');
+    await expect(page.locator('[data-bf-add-unit="world--bloodletters"]')).toBeVisible();
+    await expect(page.locator('[data-bf-add-unit="chaos--bloodletters"]')).toHaveCount(0);
+    await expect(page.locator('.bf-roster-card').filter({ hasText: 'Bloodletters' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   } finally {
     await page.close();
