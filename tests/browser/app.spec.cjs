@@ -241,6 +241,12 @@ test('refreshes eligible allies and preserves roster entries when switching deta
     await expect(page.locator('.bf-cat-filters [data-bf-scope="faction"]')).toHaveClass(/active-pill/);
     await expect(allyCard).toBeVisible();
     await expect(page.locator('.bf-switch-review')).toContainText('Cadian Castellan requires an active detachment');
+    await page.getByRole('button', { name: 'Allied roster ↓' }).tap();
+    const allyRoster = page.locator('#bfAllyRoster');
+    await expect(allyRoster).toBeFocused();
+    await expect(allyRoster).toContainText('Allies needing review');
+    await expect(allyRoster).toContainText('Cadian Castellan requires an active detachment');
+    await expect(allyRoster.getByRole('button', { name: 'Browse all allies' })).toHaveCount(0);
     await allScope.tap();
     await expect(allyAdd).toHaveCount(0);
 
@@ -426,7 +432,9 @@ test('saves A/B detachment stacks, compares differences at another battle size a
     await page.locator('#btnBfImportExport').tap();
     await page.locator('#txtIoPaste').fill(JSON.stringify({ ...rosterBundle, armies: [
       { name: 'Lion’s Watch', faction: 'Dark Angels', battleSize: 'strike-force', detachmentId: 'det-dark-a-inner-circle-task-force',
-        entries: [{ unitId: 'sm-intercessor-squad', models: 5 }] }
+        entries: [{ unitId: 'sm-intercessor-squad', models: 5 }] },
+      { name: 'Twilight Host', faction: 'Aeldari', battleSize: 'incursion', detachmentId: 'det-aeldar-fateful-performance', entries: [],
+        detachmentLineups: { A: ['det-aeldar-fateful-performance'], B: ['det-aeldar-fateful-performance', 'det-aeldar-twilight-flickers'] } }
     ] }));
     await page.locator('#btnIoRunImport').tap();
     await expect(page.locator('#armyIoModal')).toBeHidden();
@@ -443,18 +451,30 @@ test('saves A/B detachment stacks, compares differences at another battle size a
     const [left, right] = [planner.locator('.bf-preview-column').first(), planner.locator('.bf-preview-column').last()];
     await expect(left).toContainText('A · saved');
     await expect(right).toContainText('B · saved');
+    await expect(planner.getByLabel('Edit lineup')).toBeHidden();
     await expect(right).toContainText('Over the detachment budget');
+    await expect(planner.getByLabel('Compare at').locator('option').filter({ hasText: 'Strike Force' })).toHaveCount(1);
     await planner.getByLabel('Compare at').selectOption('onslaught');
     await expect(right).toContainText('4/4 DP');
+    await expect(right).toContainText('/ 3,000 pts');
+    await expect(right).toContainText('0/4 enhancements');
     await planner.getByLabel('Differences only').check();
-    await expect(left.locator('summary').filter({ hasText: 'Vowed Target' })).toBeVisible();
+    const vowedTarget = left.locator('details').filter({ has: page.locator('summary').filter({ hasText: 'Vowed Target' }) });
+    await vowedTarget.locator('summary').tap();
     await expect(right.locator('summary').filter({ hasText: 'Deathwatch Allies' })).toBeVisible();
     await expect(right.locator('summary').filter({ hasText: 'Vowed Target' })).toHaveCount(0);
+    const comparisonBody = planner.locator('.bf-switch-content');
+    const offset = await comparisonBody.evaluate((el) => { el.scrollTop = 200; return el.scrollTop; });
     await planner.getByRole('button', { name: 'Review applying B' }).tap();
     const review = page.getByRole('dialog', { name: 'Detachment switch preview' });
+    await expect(review.getByLabel('Compare at')).toHaveValue('');
     await expect(review.getByRole('button', { name: 'Apply switch' })).toBeDisabled();
     await review.getByRole('button', { name: 'Cancel' }).tap();
     await expect(planner).toBeVisible();
+    await expect(planner.getByLabel('Compare at')).toHaveValue('onslaught');
+    await expect(vowedTarget).toHaveAttribute('open', '');
+    await expect(planner.getByRole('button', { name: 'Review applying B' })).toBeFocused();
+    expect(await comparisonBody.evaluate((el) => el.scrollTop)).toBe(offset);
     await planner.getByRole('button', { name: 'Close', exact: true }).tap();
     await expect(page.locator('#selBfBattleSize')).toHaveValue('strike-force');
     await expect(page.locator('#selBfDetachment')).toHaveValue('det-dark-a-inner-circle-task-force');
@@ -475,6 +495,13 @@ test('saves A/B detachment stacks, compares differences at another battle size a
     await page.locator('[data-bf-tab="detachment"][role="tab"]').tap();
     await expect(page.getByRole('button', { name: 'Remove Deathwatch Support', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Undo switch' })).toBeVisible();
+
+    await page.locator('#selBfArmySwitch').selectOption({ label: 'Twilight Host (Aeldari)' });
+    await open.tap();
+    await expect(right).toContainText('2/2 DP');
+    await planner.getByRole('button', { name: 'Review applying B' }).tap();
+    await expect(review).toContainText('share an exclusive tag');
+    await expect(review.getByRole('button', { name: 'Apply switch' })).toBeDisabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   } finally {
     await page.close();
@@ -498,7 +525,7 @@ test('previews atomic ally swaps against slot and points limits on a phone', asy
     const roster = page.locator('#bfAllyRoster');
     await expect(roster).toContainText('1/1 Character');
     await expect(roster).toContainText('1/1 Kill Team');
-    await roster.getByRole('button', { name: 'Find replacements for Fortis Kill Team' }).tap();
+    await roster.getByRole('button', { name: 'Browse pool' }).tap();
     const search = page.locator('#inpBfUnitSearch');
     await search.fill('Indomitor Kill Team');
     const swapButton = page.getByRole('button', { name: 'Preview swap for Indomitor Kill Team' });
@@ -511,9 +538,15 @@ test('previews atomic ally swaps against slot and points limits on a phone', asy
     await expect(preview).toContainText('would exceed its Kill Team slots');
     await expect(preview.getByRole('button', { name: 'Confirm swap' })).toBeDisabled();
     await preview.getByRole('button', { name: 'Cancel' }).tap();
+    await expect(swapButton).toBeFocused();
     await expect(roster.getByRole('button', { name: 'Fortis Kill Team', exact: true })).toBeVisible();
     await expect(roster.getByRole('button', { name: 'Indomitor Kill Team', exact: true })).toHaveCount(0);
+    await roster.getByRole('button', { name: 'Find replacements for Fortis Kill Team' }).tap();
+    await search.fill('Indomitor Kill Team');
     await swapButton.tap();
+    await expect(preview).toContainText('Replaces Fortis Kill Team');
+    await expect(preview.getByLabel('Replace ally')).toHaveCount(0);
+    await expect(preview).toContainText('/ 2,000 pts');
     await preview.getByRole('button', { name: 'Confirm swap' }).tap();
     await expect(roster.getByRole('button', { name: 'Indomitor Kill Team', exact: true })).toBeVisible();
     await expect(roster.getByRole('button', { name: 'Watch Master', exact: true })).toBeVisible();
@@ -796,7 +829,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.16.0');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.16.1');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();

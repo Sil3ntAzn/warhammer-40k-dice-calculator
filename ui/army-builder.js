@@ -1350,12 +1350,27 @@
     return false;
   }
 
+  function getDetachmentConflicts(detachments) {
+    const conflicts = [];
+    const tagToDet = new Map();
+    for (const det of detachments) {
+      for (const tag of det.exclusiveTags || []) {
+        if (tagToDet.has(tag)) {
+          conflicts.push(`Detachment conflict: "${det.name}" and "${tagToDet.get(tag)}" both carry the exclusive [${tag}] tag and cannot be taken together.`);
+        } else {
+          tagToDet.set(tag, det.name);
+        }
+      }
+    }
+    return conflicts;
+  }
+
   function validateArmy(army, catalogById, codex) {
-    const issues = [];
     const warnings = [];
     const sizeObj = BATTLE_SIZES.find((b) => b.id === army.battleSize) || BATTLE_SIZES[1];
     const dpBudget = getDetachmentBudget(army, codex);
     const selectedDets = dpBudget.selected;
+    const issues = getDetachmentConflicts(selectedDets);
     const detachment = selectedDets[0] || null;
     const allEnhancements = getAllSelectedEnhancements(selectedDets);
     const validEnhIds = new Set(allEnhancements.map((e) => e.id));
@@ -1374,18 +1389,6 @@
     const seenEnh = new Set();
     const copyCounts = new Map();
     const copyGroupRep = new Map();
-
-    // 1. Official 11th Ed Detachment Mutual-Exclusion Tag Check (e.g., cannot stack two MUTANT / ACROBATIC / ENGINES detachments!)
-    const tagToDet = new Map();
-    for (const det of selectedDets) {
-      for (const tag of (det.exclusiveTags || [])) {
-        if (tagToDet.has(tag)) {
-          issues.push(`Detachment conflict: "${det.name}" and "${tagToDet.get(tag)}" both carry the exclusive [${tag}] tag and cannot be taken together.`);
-        } else {
-          tagToDet.set(tag, det.name);
-        }
-      }
-    }
 
     // 2. Check Space Marine Chapter Restrictions (cannot mix units from 2 different Chapters unless Deathwatch Support ally exception applies!)
     const foundChapters = new Set();
@@ -3827,9 +3830,10 @@
 
     _closeDetachmentPreview() {
       if (this.detachmentPreview?.returnTo) {
+        const reviewSlot = this.detachmentPreview.reviewSlot;
         this.detachmentPreview = this.detachmentPreview.returnTo;
         this.render();
-        this.container.querySelector('#selBfEditLineup')?.focus({ preventScroll: true });
+        this.container.querySelector(`[data-bf-review-lineup="${reviewSlot}"]`)?.focus({ preventScroll: true });
         return;
       }
       const trigger = this.detachmentPreview?.trigger;
@@ -3877,13 +3881,14 @@
     }
 
     _comparisonSizeField(army, preview) {
+      const armySize = BATTLE_SIZES.find(({ id }) => id === army.battleSize) || BATTLE_SIZES[1];
       return `<label class="bf-field-lbl">Compare at
         <select id="selBfComparisonSize">
-          <option value="">Army size · ${esc((BATTLE_SIZES.find((size) => size.id === army.battleSize) || BATTLE_SIZES[1]).label)}</option>
-          ${BATTLE_SIZES.map(({ id, label, limit }) => `<option value="${esc(id)}" ${preview.battleSize === id ? 'selected' : ''}>${esc(label)} · ${limit.toLocaleString()} pts</option>`).join('')}
+          <option value="">Army size · ${esc(armySize.label)} · ${armySize.limit.toLocaleString()} pts</option>
+          ${BATTLE_SIZES.filter(({ id }) => id !== armySize.id).map(({ id, label, limit }) => `<option value="${esc(id)}" ${preview.battleSize === id ? 'selected' : ''}>${esc(label)} · ${limit.toLocaleString()} pts</option>`).join('')}
         </select>
       </label>${preview.battleSize && preview.battleSize !== army.battleSize
-        ? '<p class="bf-compare-size-note">This preview uses a different battle size. Applying a lineup uses your army’s saved size.</p>' : ''}`;
+        ? `<p class="bf-compare-size-note">Switch review uses your saved ${esc(armySize.label)} size.</p>` : ''}`;
     }
 
     _detachmentComparisonItems(scenario) {
@@ -3898,12 +3903,24 @@
         for (const enh of det.enhancements || []) {
           add('Enhancement', enh.name, [enh.pts != null ? `${enh.pts} pts` : '', enh.restriction, enh.description].filter(Boolean).join('\n\n'));
         }
-        if (det.chapterRestriction) add('Chapter restriction', det.chapterRestriction, `This detachment limits Chapter units to ${det.chapterRestriction}.`);
-        const warlords = det.specialMustering?.requireOneOfWarlord;
+        if (det.chapterRestriction && !det.alliedRules?.allowAnyChapter) {
+          add('Chapter restriction', det.chapterRestriction, `Allows ${det.chapterRestriction} and shared Space Marine units, subject to active ally rules.`);
+        }
+        const { requireOneOfWarlord: warlords, forbidNames, forbidEpicHeroesExcept, maxCharWarDogs } = det.specialMustering || {};
         if (warlords?.length) add('Warlord requirement', det.name, warlords.join(' or '));
+        if (forbidNames?.length) add('Excluded units', det.name, forbidNames.join(', '));
+        if (forbidEpicHeroesExcept) add('Epic Hero restriction', det.name, forbidEpicHeroesExcept.length ? `Only ${forbidEpicHeroesExcept.join(', ')}.` : 'No Epic Heroes.');
+        if (maxCharWarDogs) add('War Dog requirement', det.name, `${maxCharWarDogs} War Dog units can become Characters and take Enhancements.`);
+        for (const tag of det.exclusiveTags || []) add('Exclusive tag', tag, `Only one detachment with the ${tag} tag can be taken.`);
+        for (const grant of det.battlelineGrants || []) {
+          const units = (grant.labels || grant.targets || []).join(', ');
+          if (units) add('Battleline grant', units, grant.requiresWarlordKeywords?.length
+            ? `Requires a Warlord with ${grant.requiresWarlordKeywords.join(', ')}.` : 'These units gain Battleline.');
+        }
       }
       for (const pool of scenario.validation.allyPools) {
-        if (pool.detachment || pool.entries.length) add('Ally allowance', pool.label, alliedPoolSummary(pool));
+        add('Ally allowance', pool.label, [alliedPoolSummary(pool), pool.exclusive && 'Choose one unit type.',
+          pool.forbidWarlord && 'Allied units in this pool cannot be your Warlord.'].filter(Boolean).join('\n\n'));
       }
       return [...new Map(items.map((item) => [item.key, item])).values()];
     }
@@ -3911,7 +3928,7 @@
     _renderComparisonColumns(left, right, leftTitle, rightTitle, differencesOnly) {
       const leftItems = differencesOnly ? this._detachmentComparisonItems(left) : [];
       const rightItems = differencesOnly ? this._detachmentComparisonItems(right) : [];
-      const describe = (title, scenario, items, otherItems) => {
+      const describe = (side, title, scenario, items, otherItems) => {
         const { next, validation } = scenario;
         const otherKeys = new Set(otherItems.map(({ key }) => key));
         const unique = items.filter(({ key }) => !otherKeys.has(key));
@@ -3919,21 +3936,22 @@
           <h4>${esc(title)}</h4>
           <ul>${next.map((det) => `<li><strong>${esc(det.name)}</strong> · ${getDetachmentDp(det)} DP</li>`).join('')}</ul>
           <p><strong>${validation.usedDp}/${validation.isLoneIncursionException ? 3 : validation.dpLimit} DP</strong> · ${validation.remainingDp} left${validation.isLoneIncursionException ? ' under the lone detachment exception' : ''}</p>
-          <p><strong>${validation.totalPts.toLocaleString()} roster pts</strong></p>
+          <p><strong>${validation.totalPts.toLocaleString()} / ${validation.limit.toLocaleString()} pts</strong> · roster</p>
+          <p>${validation.enhCount}/${validation.maxEnh} enhancements</p>
           ${validation.dpOverBudget ? '<p class="bf-add-issue">Over the detachment budget.</p>' : ''}
           ${validation.totalPts > validation.limit ? `<p class="bf-add-issue">${(validation.totalPts - validation.limit).toLocaleString()} pts over the army limit.</p>` : ''}
           ${differencesOnly ? (unique.length ? unique.map(({ kind, name, text }) => `
-            <details class="bf-lineup-difference"><summary>${esc(kind)} · ${esc(name)}</summary>${formatRichHtml(text)}</details>`).join('')
-            : '<p>No unique rules or allowances.</p>') : `
+            <details class="bf-lineup-difference" data-bf-preview-detail="${esc(JSON.stringify([side, kind, name]))}"><summary>${esc(kind)} · ${esc(name)}</summary>${formatRichHtml(text)}</details>`).join('')
+            : '<p>No differences on this side.</p>') : `
             ${validation.allyPools.filter((pool) => pool.detachment || pool.entries.length).map((pool) =>
               `<p><strong>${esc(pool.label)}</strong><br>${esc(alliedPoolSummary(pool))}</p>`).join('')}
-            <details data-bf-preview-rules="${esc(next.map(({ id }) => id).join(','))}"><summary>Detachment rules</summary>
+            <details data-bf-preview-rules="${esc(next.map(({ id }) => id).join(','))}" data-bf-preview-detail="${side}-rules"><summary>Detachment rules</summary>
               ${next.flatMap((det) => (det.rules || []).map((rule) =>
                 `<strong>${esc(rule.name)}</strong>${formatRichHtml(rule.description)}`)).join('')}
             </details>`}
         </section>`;
       };
-      return `<div class="bf-preview-grid">${describe(leftTitle, left, leftItems, rightItems)}${describe(rightTitle, right, rightItems, leftItems)}</div>`;
+      return `<div class="bf-preview-grid">${describe('left', leftTitle, left, leftItems, rightItems)}${describe('right', rightTitle, right, rightItems, leftItems)}</div>`;
     }
 
     _renderSavedLineups(army, catalogById, preview) {
@@ -3946,8 +3964,8 @@
       const slot = preview.editing;
       const draft = preview.lineups[slot];
       const describeWarnings = (key, scenario) => {
-        const messages = [...new Set([...scenario.impacts.map(({ message }) => message), ...scenario.validation.issues])];
-        return messages.length ? `<details class="bf-lineup-warnings"><summary>Lineup ${key} roster warnings (${messages.length})</summary>
+        const messages = [...new Set([...scenario.impacts.map(({ unit, message }) => `${unit} · ${message}`), ...scenario.validation.issues])];
+        return messages.length ? `<details class="bf-lineup-warnings" data-bf-preview-detail="${key}-warnings"><summary>Lineup ${key} roster warnings (${messages.length})</summary>
           <ul class="bf-preview-issues">${messages.map((issue) => `<li>${esc(issue)}</li>`).join('')}</ul></details>` : '';
       };
       const savedLabel = (key) => saved[key]?.join() === preview.lineups[key].join() ? 'saved' : 'draft';
@@ -3993,7 +4011,8 @@
       if (!preview || preview.armyId !== army.id ||
           getSelectedDetachments(army, this.CODEX).map((det) => det.id).join() !== preview.previous.join()) return;
       const next = this._detachmentScenario(army, preview.ids, this._getCatalogMap());
-      if (!next.changed || next.validation.dpOverBudget || next.next.map(({ id }) => id).join() !== preview.ids.join()) return;
+      if (!next.changed || next.validation.dpOverBudget || getDetachmentConflicts(next.next).length ||
+          next.next.map(({ id }) => id).join() !== preview.ids.join()) return;
       const trigger = preview.trigger;
       army.detachmentIds = [...preview.ids];
       army.detachmentId = preview.ids[0];
@@ -4057,18 +4076,22 @@
       if (preview.lineups) return this._renderSavedLineups(army, catalogById, preview);
       const viewArmy = { ...army, battleSize: preview.battleSize || army.battleSize };
       const proposed = this._detachmentScenario(viewArmy, preview.ids, catalogById);
-      const canApply = proposed.changed && !getDetachmentBudget({ ...army, detachmentIds: preview.ids }, this.CODEX).overBudget;
+      const savedScenario = viewArmy.battleSize === army.battleSize ? proposed : this._detachmentScenario(army, preview.ids, catalogById);
+      const overSavedBudget = savedScenario.validation.dpOverBudget;
+      const conflicts = getDetachmentConflicts(savedScenario.next);
+      const canApply = proposed.changed && !overSavedBudget && !conflicts.length;
+      const comparisonBaseline = preview.battleSize ? validateArmy(viewArmy, catalogById, this.CODEX) : current;
       const alternate = preview.compareIds.length ? this._detachmentScenario(viewArmy, preview.compareIds, catalogById)
-        : { next: current.detachments, validation: preview.battleSize ? validateArmy(viewArmy, catalogById, this.CODEX) : current, impacts: [] };
+        : { next: current.detachments, validation: comparisonBaseline, impacts: [] };
       const describeImpacts = (impacts) => `<ul class="bf-preview-issues">${impacts.map(({ unit, message }) =>
         `<li><strong>${esc(unit)}</strong> · ${esc(message)}</li>`).join('')}</ul>`;
       const added = proposed.next.filter((det) => !preview.previous.includes(det.id));
       const removed = current.detachments.filter((det) => !preview.ids.includes(det.id));
-      const scenarioIssues = ({ validation, impacts }) => validation.issues.filter((issue) => !current.issues.includes(issue) &&
+      const scenarioIssues = ({ validation, impacts }, baseline) => validation.issues.filter((issue) => !baseline.issues.includes(issue) &&
         !impacts.some(({ message }) => message === issue));
-      const newIssues = scenarioIssues(proposed);
-      const alternateIssues = scenarioIssues(alternate);
-      const changeCount = proposed.impacts.length + newIssues.length;
+      const newIssues = scenarioIssues(savedScenario, current);
+      const alternateIssues = scenarioIssues(alternate, comparisonBaseline);
+      const changeCount = savedScenario.impacts.length + newIssues.length;
       const options = getDetachmentsForFaction(this.CODEX, army.faction);
       const compareValue = preview.compareIds.join(',');
       const customComparison = preview.compareIds.length > 1;
@@ -4090,10 +4113,11 @@
           ${compareValue ? '<button type="button" class="btn btn-sm" data-bf-use-alternative>Make alternative the proposed switch</button>' : ''}
           <label class="bf-differences-toggle"><input type="checkbox" id="chkBfDifferencesOnly" ${preview.differencesOnly ? 'checked' : ''}/> Differences only</label>
           ${this._renderComparisonColumns(alternate, proposed, compareValue ? 'Alternative' : 'Current', 'Proposed', preview.differencesOnly)}
-          ${proposed.changed && !canApply ? '<p class="bf-add-issue">This lineup is over your saved army size’s detachment budget.</p>' : ''}
+          ${proposed.changed && overSavedBudget ? '<p class="bf-add-issue">This lineup is over your saved army size’s detachment budget.</p>' : ''}
+          ${conflicts.length ? '<p class="bf-add-issue">The proposed detachments share an exclusive tag. Edit the lineup to resolve the conflict.</p>' : ''}
           ${changeCount ? `<section class="bf-preview-roster-changes" tabindex="-1">
-            <h4>Proposed roster changes</h4>
-            ${proposed.impacts.length ? describeImpacts(proposed.impacts) : ''}
+            <h4>Proposed roster changes${preview.battleSize ? ` at ${esc(current.sizeLabel)}` : ''}</h4>
+            ${savedScenario.impacts.length ? describeImpacts(savedScenario.impacts) : ''}
             ${newIssues.length ? `<ul class="bf-preview-issues" aria-label="New roster warnings">${newIssues.map((issue) => `<li>${esc(issue)}</li>`).join('')}</ul>` : ''}
           </section>` : ''}
           ${alternate.impacts.length || alternateIssues.length ? `<section class="bf-preview-roster-changes">
@@ -4195,8 +4219,8 @@
         if (entry.embarkedInEntryId) linked.push('The outgoing ally will leave its transport.');
         if (kept.some((row) => row.attachedToEntryId === entry.entryId)) linked.push('Attached leaders will become unattached.');
         if (kept.some((row) => row.embarkedInEntryId === entry.entryId)) linked.push('Embarked passengers will be disembarked.');
-        return { entry, outgoing, models, blockers, linked, before, after,
-          budgets: matching.map((pool) => {
+        return { entry, outgoing, models, blockers, linked, before, after, armyLimit,
+          budgets: pools.filter((pool) => pool.matches(unit) || pool.entries.some((row) => row.entry.entryId === entry.entryId)).map((pool) => {
             const updated = projected.find(({ key }) => key === pool.key);
             return { label: pool.label, before: alliedPoolSummary(pool), after: updated && alliedPoolSummary(updated) };
           }) };
@@ -4207,18 +4231,19 @@
       const swap = this.allySwap;
       const unit = swap?.armyId === army.id && catalogById.get(swap.unitId);
       if (!unit) return '';
-      const options = this._allySwapOptions(army, unit, catalogById);
+      const options = this._allySwapOptions(army, unit, catalogById)
+        .filter(({ entry }) => !swap.replacing || entry.entryId === swap.replacing);
       const proposed = options.find(({ entry }) => entry.entryId === swap.outgoing) || options.find(({ blockers }) => !blockers.length) || options[0];
       return `<dialog class="bf-switch-dialog" id="bfAllySwapPreview" aria-labelledby="bfAllySwapTitle">
         <header><h3 id="bfAllySwapTitle">Ally swap preview</h3></header>
         <div class="bf-switch-content">
           <p><strong>Adds</strong> ${esc(unit.name)}${proposed ? ` · ${proposed.models} model${proposed.models === 1 ? '' : 's'}` : ''}</p>
           ${proposed ? `
-            <label class="bf-field-lbl">Replace ally
+            ${swap.replacing ? `<p><strong>Replaces</strong> ${esc(proposed.outgoing.name)} · ${proposed.entry.models} model${proposed.entry.models === 1 ? '' : 's'}</p>` : `<label class="bf-field-lbl">Replace ally
               <select id="selBfOutgoingAlly">${options.map((option) => `<option value="${esc(option.entry.entryId)}"
                 ${option === proposed ? 'selected' : ''}>${esc(option.outgoing.name)} · ${option.entry.models} model${option.entry.models === 1 ? '' : 's'}${option.blockers.length ? ' · unavailable' : ''}</option>`).join('')}</select>
-            </label>
-            <p><strong>Army points</strong> ${proposed.before.toLocaleString()} → ${proposed.after.toLocaleString()}</p>
+            </label>`}
+            <p><strong>Army points</strong> ${proposed.before.toLocaleString()} → ${proposed.after.toLocaleString()} <span class="bf-compare-size-note">/ ${proposed.armyLimit.toLocaleString()} pts</span></p>
             ${proposed.budgets.map((budget) => `<p><strong>${esc(budget.label)}</strong> · ${esc(budget.before)} → ${esc(budget.after || '')}</p>`).join('')}
             ${proposed.linked.map((message) => `<p>${esc(message)}</p>`).join('')}
             ${proposed.blockers.map((message) => `<p class="bf-add-issue">${esc(message)}</p>`).join('')}
@@ -4243,7 +4268,7 @@
     _confirmAllySwap(army, entryId, catalogById) {
       const swap = this.allySwap;
       const unit = swap?.armyId === army.id && catalogById.get(swap.unitId);
-      if (!unit) return;
+      if (!unit || (swap.replacing && entryId !== swap.replacing)) return;
       const option = this._allySwapOptions(army, unit, catalogById).find(({ entry }) => entry.entryId === entryId);
       if (!option || option.blockers.length) return;
       const incoming = this._makeRosterEntry(unit, option.models);
@@ -4264,6 +4289,8 @@
 
     _renderAlliedRoster(army, validation, catalogById) {
       const relevant = validation.allyPools.filter((pool) => pool.detachment || pool.entries.length);
+      const rules = getActiveAlliedRules(validation.detachments);
+      const blocked = (unit) => getUnitDetachmentIssue(unit, army.faction, validation.detachments, rules);
       const counted = new Set(relevant.flatMap((pool) => pool.entries.map(({ entry }) => entry.entryId)));
       const unsupported = army.entries.flatMap((entry) => {
         const unit = catalogById.get(entry.unitId);
@@ -4273,20 +4300,25 @@
       });
       return `<section class="bf-allied-roster" id="bfAllyRoster" tabindex="-1" aria-labelledby="bfAllyRosterTitle">
         <div class="bf-allied-roster-head"><h3 id="bfAllyRosterTitle">Allied roster</h3>
-          <button type="button" class="btn btn-sm" data-bf-browse-ally-pool="">Browse all allies</button></div>
+          ${validation.allyPools.length ? '<button type="button" class="btn btn-sm" data-bf-browse-ally-pool="">Browse all allies</button>' : ''}</div>
         ${relevant.length ? relevant.map((pool) => `<section class="bf-allied-pool">
           <div class="bf-allied-roster-head"><h4>${esc(pool.label)}</h4>
             <button type="button" class="btn btn-sm" data-bf-browse-ally-pool="${esc(pool.key)}">Browse pool</button></div>
           <p>${esc(alliedPoolSummary(pool) || `${pool.points} pts`)}${pool.exclusive ? ' · Choose one unit type' : ''}</p>
-          ${pool.entries.length ? `<ul>${pool.entries.map(({ unit, entry, points, slot }) => `<li>
+          ${pool.entries.length ? `<ul>${pool.entries.map(({ unit, entry, points, slot }) => {
+            const issue = blocked(unit);
+            return `<li>
             <div><button type="button" class="bf-ally-unit-link" data-bf-review-entry="${esc(entry.entryId)}">${esc(unit.name)}</button>
-              <small>${points} pts${slot ? ` · ${esc(slot)} slot` : ''}</small></div>
+              <small>${entry.models} model${entry.models === 1 ? '' : 's'} · ${points.toLocaleString()} pts${slot ? ` · ${esc(slot)} slot` : ''}</small>
+              ${issue ? `<small class="bf-add-issue">${esc(issue)}</small>` : ''}</div>
             <button type="button" class="btn btn-sm" data-bf-browse-ally-pool="${esc(pool.key)}" data-bf-outgoing-ally="${esc(entry.entryId)}"
               aria-label="Find replacements for ${esc(unit.name)}">Find replacements</button>
-          </li>`).join('')}</ul>` : '<p>No allies in this pool.</p>'}
+          </li>`;
+          }).join('')}</ul>` : '<p>No allies in this pool.</p>'}
         </section>`).join('') : '<p>No ally pools in use.</p>'}
         ${unsupported.length ? `<section class="bf-allied-pool"><h4>Allies needing review</h4><ul>${unsupported.map(({ entry, unit }) => `<li>
-          <button type="button" class="bf-ally-unit-link" data-bf-review-entry="${esc(entry.entryId)}">${esc(unit.name)}</button>
+          <div><button type="button" class="bf-ally-unit-link" data-bf-review-entry="${esc(entry.entryId)}">${esc(unit.name)}</button>
+            <small>${esc(blocked(unit) || 'This unit does not match an active ally pool.')}</small></div>
         </li>`).join('')}</ul></section>` : ''}
       </section>`;
     }
@@ -4348,7 +4380,7 @@
         const swapAlly = e.target.closest('[data-bf-preview-ally-swap]');
         if (swapAlly) {
           this.allySwap = { armyId: army.id, unitId: swapAlly.dataset.bfPreviewAllySwap,
-            outgoing: this.allyBrowser?.outgoing || null };
+            replacing: this.allyBrowser?.outgoing || null };
           this.render();
           return;
         }
@@ -4401,15 +4433,19 @@
             army.detachmentLineups = { ...normalizeDetachmentLineups(army.detachmentLineups, getDetachmentsForFaction(this.CODEX, army.faction)),
               [slot]: [...planner.lineups[slot]] };
             this._saveArmies();
+            if (army.detachmentLineups.A?.join() === planner.lineups.A.join() &&
+                army.detachmentLineups.B?.join() === planner.lineups.B.join()) planner.editOpen = false;
             this.render();
-            this.container.querySelector('[data-bf-save-lineup]')?.focus({ preventScroll: true });
+            if (!planner.editOpen) this.container.querySelector('.bf-switch-content').scrollTop = 0;
+            this.container.querySelector(planner.editOpen ? '[data-bf-save-lineup]' : '[data-bf-toggle-lineup-editor]')?.focus({ preventScroll: true });
             this.onToast(`Lineup ${slot} saved.`);
             return;
           }
           if (reviewLineup && Object.hasOwn(planner.lineups, reviewLineup.dataset.bfReviewLineup)) {
-            const ids = planner.lineups[reviewLineup.dataset.bfReviewLineup];
+            const reviewSlot = reviewLineup.dataset.bfReviewLineup;
+            const ids = planner.lineups[reviewSlot];
             this.detachmentPreview = { armyId: army.id, ids: [...ids], compareIds: [],
-              previous: selectedDets.map(({ id }) => id), trigger: planner.trigger, returnTo: planner };
+              previous: selectedDets.map(({ id }) => id), trigger: planner.trigger, returnTo: planner, reviewSlot };
             this.render();
             return;
           }
@@ -7918,9 +7954,11 @@
     render() {
       if (!this.container) return;
       const openPreview = this.container.querySelector('#bfDetachmentPreview[open]');
-      const comparisonScroll = openPreview?.querySelector('.bf-switch-content')?.scrollTop || 0;
-      const openRules = new Set(Array.from(openPreview?.querySelectorAll('[data-bf-preview-rules][open]') || [],
-        (details) => details.dataset.bfPreviewRules));
+      if (openPreview && this.renderedDetachmentPreview) {
+        this.renderedDetachmentPreview.scroll = openPreview.querySelector('.bf-switch-content').scrollTop;
+        this.renderedDetachmentPreview.openDetails = new Set(Array.from(openPreview.querySelectorAll('[data-bf-preview-detail][open]'),
+          (details) => details.dataset.bfPreviewDetail));
+      }
       const army = this.getActiveArmy();
       const catMap = this._getCatalogMap();
       const validation = validateArmy(army, catMap, this.CODEX);
@@ -7939,6 +7977,11 @@
       const alliance = FACTION_ALLIANCE[army.faction];
       const activeDetAllies = getActiveAlliedRules(selectedDets);
       const hasAllies = alliance === 'Imperium' || alliance === 'Chaos' || activeDetAllies.length > 0;
+      const hasAlliedRoster = hasAllies || army.entries.some((entry) => {
+        const unit = catMap.get(entry.unitId);
+        return unit && (!isNativeUnit(unit, army.faction) ||
+          unitKeywords(unit).some((word) => EMBEDDED_ALLY_KEYWORDS.has(word.toUpperCase())));
+      });
       if (!hasAllies && this.catalogScope === 'allies') this.catalogScope = 'faction';
       if (this.allyBrowser?.armyId !== army.id || !validation.allyPools.some(({ key }) => key === this.allyBrowser?.key)) {
         this.allyBrowser = null;
@@ -8016,7 +8059,7 @@
                       </button>
                       <button type="button" id="btnBfShowUnavailable" class="toggle-chip ${this.showUnavailable ? 'on' : ''}"
                         aria-pressed="${this.showUnavailable}">Show unavailable</button>
-                      ${hasAllies ? '<button type="button" class="btn btn-sm" data-bf-jump-ally-roster>Allied roster ↓</button>' : ''}
+                      ${hasAlliedRoster ? '<button type="button" class="btn btn-sm" data-bf-jump-ally-roster>Allied roster ↓</button>' : ''}
                       ${SM_CHAPTERS.has(army.faction) && this.catalogScope === 'faction' ? `
                         <button type="button" id="btnBfToggleSharedSM" class="toggle-chip ${this.includeSharedSM ? 'on' : ''}" style="padding:3px 8px;font-size:11px;">
                           <span class="dot"></span> + Codex SM
@@ -8094,11 +8137,7 @@
                       <ul>${validation.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>
                     </div>
                   ` : ''}
-                  ${hasAllies || army.entries.some((entry) => {
-                    const unit = catMap.get(entry.unitId);
-                    return unit && (!isNativeUnit(unit, army.faction) ||
-                      unitKeywords(unit).some((word) => EMBEDDED_ALLY_KEYWORDS.has(word.toUpperCase())));
-                  }) ? this._renderAlliedRoster(army, validation, catMap) : ''}
+                  ${hasAlliedRoster ? this._renderAlliedRoster(army, validation, catMap) : ''}
                   ${(() => {
                     const P = (typeof window !== 'undefined' && window.W40K_PRICES) ? window.W40K_PRICES : null;
                     if (!P || !army.entries.length) return '';
@@ -8345,17 +8384,18 @@
         </section>
       `;
       const switchDialog = this.container.querySelector('#bfDetachmentPreview');
+      this.renderedDetachmentPreview = switchDialog ? this.detachmentPreview : null;
       if (switchDialog) {
         switchDialog.addEventListener('cancel', (event) => {
           event.preventDefault();
           this._closeDetachmentPreview();
         }, { once: true });
-        for (const details of switchDialog.querySelectorAll('[data-bf-preview-rules]')) {
-          details.open = openRules.has(details.dataset.bfPreviewRules);
+        for (const details of switchDialog.querySelectorAll('[data-bf-preview-detail]')) {
+          details.open = this.detachmentPreview.openDetails?.has(details.dataset.bfPreviewDetail) || false;
         }
         switchDialog.showModal();
         const contents = switchDialog.querySelector('.bf-switch-content');
-        if (contents) contents.scrollTop = comparisonScroll;
+        if (contents) contents.scrollTop = this.detachmentPreview.scroll || 0;
       }
       const allySwapDialog = this.container.querySelector('#bfAllySwapPreview');
       if (allySwapDialog) {

@@ -2742,7 +2742,7 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
 .bf-lineup-editor { list-style: none; padding: 0; margin: 7px 0; }
 .bf-lineup-editor li, .bf-ally-browse-context { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 5px; }
 .bf-lineup-editor li { padding: 4px 0; border-bottom: 1px solid var(--border); }
-.bf-differences-toggle { display: flex; align-items: center; gap: 7px; min-height: 36px; }
+.bf-differences-toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .bf-differences-toggle input { flex: none; }
 .bf-compare-size-note, .bf-lineup-warnings { color: var(--muted); font-size: 0.84rem; }
 .bf-lineup-difference { padding: 5px 0; border-top: 1px solid var(--border); }
@@ -2755,7 +2755,7 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
 .bf-allied-pool ul { list-style: none; padding: 0; margin: 5px 0 0; }
 .bf-allied-pool li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px; padding-block: 4px; }
 .bf-allied-pool small { display: block; }
-.bf-ally-unit-link { border: 0; background: none; color: var(--brass); padding: 0; text-decoration: underline; cursor: pointer; text-align: left; }
+.bf-ally-unit-link { border: 0; background: none; color: var(--brass); min-height: 32px; padding: 0; text-decoration: underline; cursor: pointer; text-align: left; }
 .bf-catalog-actions { display: flex; flex-direction: column; align-items: stretch; align-self: center; flex: 0 0 auto; gap: 5px; }
 #bfAllyRoster, #bfAddUnitsTitle { scroll-margin-top: 72px; }
 .bf-switch-dialog {
@@ -2772,7 +2772,8 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
 .bf-switch-dialog header, .bf-switch-dialog footer { padding: 10px 12px; }
 .bf-switch-dialog h3, .bf-switch-dialog h4 { margin: 0; }
 .bf-switch-dialog footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--border); }
-.bf-switch-dialog footer .btn { min-height: 42px; }
+.bf-switch-dialog footer .btn { min-height: 44px; }
+.bf-switch-content .bf-lineup-controls .btn, .bf-switch-content .bf-lineup-editor .btn { min-height: 36px; }
 .bf-switch-content { min-height: 0; overflow: auto; padding: 0 12px 12px; overscroll-behavior: contain; }
 .bf-switch-content > p, .bf-preview-column p { margin-block: 6px; }
 .bf-preview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-block: 8px; }
@@ -2780,6 +2781,8 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
 .bf-preview-column ul, .bf-preview-issues { padding-inline-start: 16px; margin-block: 7px; }
 .bf-preview-column details { margin-block: 7px; }
 .bf-preview-column summary { cursor: pointer; color: var(--brass); }
+.bf-lineup-difference summary { padding-block: 5px; }
+.bf-allied-pool small.bf-add-issue { color: var(--danger); }
 .bf-preview-roster-changes { padding-block-start: 8px; }
 .bf-switch-review { margin-block: 6px 10px; padding: 8px; border: 1px solid var(--border); border-radius: 7px; }
 .bf-switch-review > div { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
