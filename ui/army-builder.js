@@ -3838,7 +3838,7 @@
       const alternate = preview.compareId ? this._detachmentScenario(army, [preview.compareId], catalogById)
         : { next: current.detachments, validation: current, impacts: [] };
       const describe = (title, scenario) => {
-        const { next, validation, impacts } = scenario;
+        const { next, validation } = scenario;
         return `<section class="bf-preview-column">
           <h4>${esc(title)}</h4>
           <ul>${next.map((det) => `<li><strong>${esc(det.name)}</strong> · ${getDetachmentDp(det)} DP</li>`).join('')}</ul>
@@ -3850,20 +3850,22 @@
             ${next.flatMap((det) => (det.rules || []).map((rule) =>
               `<strong>${esc(rule.name)}</strong>${formatRichHtml(rule.description)}`)).join('')}
           </details>
-          ${impacts.length ? `<ul class="bf-preview-issues">${impacts.map(({ unit, message }) =>
-            `<li><strong>${esc(unit)}</strong><br>${esc(message)}</li>`).join('')}</ul>` : ''}
         </section>`;
       };
+      const describeImpacts = (impacts) => `<ul class="bf-preview-issues">${impacts.map(({ unit, message }) =>
+        `<li><strong>${esc(unit)}</strong> · ${esc(message)}</li>`).join('')}</ul>`;
       const added = proposed.next.filter((det) => !preview.previous.includes(det.id));
       const removed = current.detachments.filter((det) => !preview.ids.includes(det.id));
       const newIssues = proposed.validation.issues.filter((issue) => !current.issues.includes(issue) &&
         !proposed.impacts.some(({ message }) => message === issue));
+      const changeCount = proposed.impacts.length + newIssues.length;
       const options = getDetachmentsForFaction(this.CODEX, army.faction);
       return `<dialog class="bf-switch-dialog" id="bfDetachmentPreview" aria-labelledby="bfSwitchTitle">
         <header><h3 id="bfSwitchTitle">Detachment switch preview</h3></header>
         <div class="bf-switch-content">
           ${added.length ? `<p><strong>Adds</strong> ${esc(added.map((det) => det.name).join(', '))}</p>` : ''}
           ${removed.length ? `<p><strong>Removes</strong> ${esc(removed.map((det) => det.name).join(', '))}</p>` : ''}
+          ${changeCount ? `<button type="button" class="btn btn-sm" data-bf-preview-impacts>Review ${changeCount} roster ${changeCount === 1 ? 'change' : 'changes'} ↓</button>` : ''}
           <label class="bf-field-lbl">Compare with
             <select id="selBfCompareDetachment">
               <option value="">Current detachments</option>
@@ -3873,7 +3875,14 @@
           </label>
           ${preview.compareId ? '<button type="button" class="btn btn-sm" data-bf-use-alternative>Make alternative the proposed switch</button>' : ''}
           <div class="bf-preview-grid">${describe(preview.compareId ? 'Alternative' : 'Current', alternate)}${describe('Proposed', proposed)}</div>
-          ${newIssues.length ? `<ul class="bf-preview-issues" aria-label="New roster warnings">${newIssues.map((issue) => `<li>${esc(issue)}</li>`).join('')}</ul>` : ''}
+          ${changeCount ? `<section class="bf-preview-roster-changes" tabindex="-1">
+            <h4>Proposed roster changes</h4>
+            ${proposed.impacts.length ? describeImpacts(proposed.impacts) : ''}
+            ${newIssues.length ? `<ul class="bf-preview-issues" aria-label="New roster warnings">${newIssues.map((issue) => `<li>${esc(issue)}</li>`).join('')}</ul>` : ''}
+          </section>` : ''}
+          ${alternate.impacts.length ? `<section class="bf-preview-roster-changes">
+            <h4>Alternative roster changes</h4>${describeImpacts(alternate.impacts)}
+          </section>` : ''}
         </div>
         <footer>
           <button type="button" class="btn" data-bf-close-switch autofocus>Cancel</button>
@@ -3965,6 +3974,12 @@
         }
         if (e.target.closest('[data-bf-apply-switch]')) {
           this._applyDetachmentPreview(army);
+          return;
+        }
+        if (e.target.closest('[data-bf-preview-impacts]')) {
+          const changes = this.container.querySelector('.bf-preview-roster-changes');
+          changes?.focus({ preventScroll: true });
+          changes?.scrollIntoView({ block: 'start' });
           return;
         }
         if (e.target.closest('[data-bf-use-alternative]') && this.detachmentPreview?.compareId) {

@@ -284,6 +284,8 @@ test('previews and undoes detachment changes, reviews affected units, and explai
     await expect(preview).toContainText('Firepoint Commander will be removed');
     await expect(preview).toContainText('Cadian Castellan requires an active detachment');
     await expect(preview).toContainText('lone detachment exception');
+    await preview.getByRole('button', { name: /Review .* roster changes/ }).tap();
+    await expect(preview.locator('.bf-preview-roster-changes').first()).toBeFocused();
     expect(await preview.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(320);
     await preview.locator('#selBfCompareDetachment').selectOption('det-genest-final-day');
     await expect(preview).toContainText('Tyranids Vanguard Invader Allies');
