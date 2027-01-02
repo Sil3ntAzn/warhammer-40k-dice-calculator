@@ -494,6 +494,19 @@
   ];
   const DOCTRINE_SELECTION = 'At the start of your Command phase, you can select a doctrine for friendly Adeptus Astartes units with this ability until the start of your next Command phase. Unless a rule says otherwise, you can select each doctrine once per battle and only one can be active for each unit at a time.';
 
+  const DREAD_SELECTION = 'Deathly Terror is active from the start of the battle. At the start of battle rounds 1, 2 and 4, choose one other Dread ability or roll two D6 for two random abilities, rerolling duplicates. Each ability can be selected only once per battle. Active abilities last until the battle ends and apply to units with Harbingers of Dread.';
+  const DARKNESS = 'In your opponent’s Shooting phase, when an enemy unit is selected to shoot, friendly Chaos Knights units more than 12″ from that unit gain Stealth until it finishes shooting.';
+  const DREAD_ABILITIES = [
+    { name: 'Deathly Terror (Aura)', dice: 'Automatic', effect: 'Enemy models in units within 9″ of this unit have their Leadership worsened by 1.' },
+    { name: 'Despair', dice: '1', effect: 'In your Command phase, you can pick one enemy unit within 12″ of a friendly Character unit with Despair. The enemy unit makes a Battle-shock roll.' },
+    { name: 'Doom', dice: '2', effect: 'Models in this unit add 1 to Wound rolls against Battle-shocked targets.' },
+    { name: 'Darkness', dice: '3', effect: DARKNESS },
+    { name: 'Dismay (Aura)', dice: '4', effect: 'In your opponent’s Battle-shock step, each enemy unit below Starting Strength within 9″ of this model must take a Battle-shock test.' },
+    { name: 'Delirium (Aura)', dice: '5', effect: 'When an enemy unit within 9″ of this model fails a Battle-shock test, it suffers D3 mortal wounds.' },
+    { name: 'Dominion', dice: '6', effect: 'Increase the range of this model’s Aura abilities by 3″.' }
+  ];
+  const DREAD_UPDATE = 'Timing and effects follow the December 2026 Chaos Knights rules update.';
+
   const DETACHMENT_RULE_REFERENCES = {
     'det-orks-dread-mob': {
       'Try Dat Button!': {
@@ -609,9 +622,12 @@
     },
     'harbingers of dread': {
       label: 'Harbingers of Dread',
-      summary: 'Escalating Chaos Knights dread abilities across battle rounds that force Battle-shock and penalize enemy attacks.',
-      description: 'Chaos Knights Army Rule: Unlock escalating Dread abilities each battle round, imposing Battle-shock penalties, -1 to Hit auras, and lethal buffs against Battle-shocked enemies.',
-      beginnerTip: 'Toggle Harbingers — Darkness / Dread (-1 Hit Def) in Dice Arena to test Knight durability.'
+      summary: 'Start with Deathly Terror. In rounds 1, 2 and 4, pick one more Dread ability or roll for two.',
+      description: describeRuleReference(DREAD_SELECTION, DREAD_ABILITIES, DREAD_UPDATE),
+      intro: DREAD_SELECTION,
+      choices: DREAD_ABILITIES,
+      note: DREAD_UPDATE,
+      beginnerTip: 'In Dice Arena, enable Darkness and set the range above 12″ to model its Stealth against enemy shooting.'
     },
     'battle focus': {
       label: 'Battle Focus',
