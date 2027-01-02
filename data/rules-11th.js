@@ -466,6 +466,27 @@
   /**
    * Official 11th Edition Faction Ability Quick Explanations (Hover + Click Glossary)
    */
+  const BLESSINGS_OF_KHORNE = [
+    { name: 'Unbridled Bloodlust', dice: 'Any double', effect: '+1 to Charge rolls.' },
+    { name: 'Rage-fuelled Invigoration', dice: 'Double 2+', effect: 'Pile in and consolidate up to 6″.' },
+    { name: 'Total Carnage', dice: 'Double 3+', effect: 'A model killed by a melee attack before it has fought can fight after the attacker on a 4+.' },
+    { name: 'Martial Excellence', dice: 'Double 4+ or any triple', effect: 'Melee weapons gain Sustained Hits 1.' },
+    { name: 'Warp Blades', dice: 'Double 5+ or triple 2+', effect: 'Melee weapons gain Lethal Hits.' },
+    { name: 'Decapitating Strikes', dice: 'Double 6 or triple 3+', effect: 'Melee attacks against Infantry gain Devastating Wounds.' }
+  ];
+  const KHORNE_ROLL = 'At the start of the battle round, roll eight D6. Spend matching dice on up to two different blessings. Each die can only be spent once. Active blessings last for the round and apply to units with this army rule.';
+  const KHORNE_MATCH = 'A double or triple uses matching faces. For example, 4, 4 qualifies as a double 3+, and 4, 5 does not.';
+
+  const ANGRON_WRATHFUL_PRESENCE = {
+    name: 'Wrathful Presence',
+    description: 'Choose one of these three options at the start of the battle round. It lasts until the next battle round.',
+    options: [
+      { name: 'The Blood God’s Favour', effect: 'With Angron on the battlefield, you may reroll up to six dice from each Blessings of Khorne roll.' },
+      { name: 'Overwhelming Wrath (Aura)', effect: 'An enemy within 6″ that tries to Fall Back must pass a Leadership test or stay still that phase.' },
+      { name: 'Driven by Ultimate Rage (Aura)', effect: 'Friendly World Eaters within 6″ may reroll 1s on melee Hit and Wound rolls.' }
+    ]
+  };
+
   const FACTION_UNIT_ABILITIES = {
     'acts of faith': {
       label: 'Acts of Faith',
@@ -500,8 +521,11 @@
     'blessings of khorne': {
       label: 'Blessings of Khorne',
       summary: 'Roll 8D6 each battle round to activate army-wide Khorne buffs like Sustained Hits 1, Lethal Hits, or Fight on Death 4+.',
-      description: 'World Eaters Army Rule: At the start of the battle round, roll 8D6 and spend dice combinations to unlock up to two Blessings (such as Martial Excellence [SUSTAINED HITS 1], Warp Blades [LETHAL HITS], or Total Carnage Fight on Death 4+).',
-      beginnerTip: 'Toggle the Blessings chips in Dice Arena to test how Khorne melee buffs swing duels!'
+      description: [KHORNE_ROLL, KHORNE_MATCH, ...BLESSINGS_OF_KHORNE.map(({ name, dice, effect }) => `${name} — ${dice}. ${effect}`)].join('\n\n'),
+      beginnerTip: 'Toggle blessings in Dice Arena to test their effects.',
+      choices: BLESSINGS_OF_KHORNE,
+      roll: KHORNE_ROLL,
+      matchingDice: KHORNE_MATCH
     },
     'nurgle\'s gift': {
       label: 'Nurgle\'s Gift (Aura)',
@@ -833,6 +857,7 @@
     WEAPON_ABILITIES,
     CORE_UNIT_ABILITIES,
     FACTION_UNIT_ABILITIES,
+    ANGRON_WRATHFUL_PRESENCE,
     CORE_RULES_11TH,
     ALL_KEYWORDS,
     explainUnitRuleTag

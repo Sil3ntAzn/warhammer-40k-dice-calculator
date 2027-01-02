@@ -474,6 +474,21 @@
     return `${String(faction || '').toLowerCase()}|${String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '')}`;
   }
 
+  function unitKeywords(unit) {
+    return [...new Set([...(unit.keywords || []), ...(unit.factionKeywords || [])].map((word) => String(word).trim()).filter(Boolean))];
+  }
+
+  function renderUnitKeywords(unit) {
+    const keywords = unitKeywords(unit);
+    return keywords.length ? `<div class="bf-unit-keywords"><strong>Keywords</strong>
+      <ul aria-label="${esc(unit.name)} keywords">${keywords.map((word) => `<li>${esc(word)}</li>`).join('')}</ul></div>` : '';
+  }
+
+  function renderRuleChoices(choices) {
+    return `<dl class="bf-rule-choices">${choices.map(({ name, dice, effect }) =>
+      `<div><dt>${esc(name)}${dice ? ` <span>${esc(dice)}</span>` : ''}</dt><dd>${esc(effect)}</dd></div>`).join('')}</dl>`;
+  }
+
   function formatRichHtml(text) {
     if (!text) return '';
     const blocks = String(text).split(/\n\n+/);
@@ -1920,7 +1935,7 @@
       const coreAbs = (du.coreAbilities || []).map((a) => (typeof a === 'string' ? a : (a.name || ''))).filter(Boolean);
       const facAbs = (du.factionAbilities || []).map((a) => (typeof a === 'string' ? a : (a.name || ''))).filter(Boolean);
       const unitAbs = (du.abilities || []).filter((a) => a && !a.isArmyRule && a.name).slice(0, 4);
-      const kws = (du.keywords || []).slice(0, 12);
+      const kws = unitKeywords(du);
 
       const renderWTable = (title, list) => {
         if (!list.length) return '';
@@ -5274,6 +5289,7 @@
                 })()}
                 <span class="bf-mini-stats">T${u.stats.T} · ${u.stats.Sv}+${u.stats.Inv ? `/${u.stats.Inv}++` : ''} · ${u.stats.W}W</span>
               </div>
+              ${renderUnitKeywords(u)}
               ${uniqueSigWeapons.length ? `
                 <div class="bf-cat-weapons" title="Signature Weapons: ${esc(uniqueSigWeapons.join(' · '))}" style="font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
                   ⚔️ ${esc(uniqueSigWeapons.join(' · '))}
@@ -5982,6 +5998,7 @@
                           ${attachedToBgUnit ? `<span class="bf-attached-pill">🔗 ${isSupportChar ? 'Supporting' : 'Leading'}: ${esc(attachedToBgUnit.name)}</span>` : ''}
                           ${myAttachedLeaders.length ? `<span class="bf-attached-pill">🔗 Attached Unit (${combinedPts} pts total)</span>` : ''}
                         </div>
+                        ${renderUnitKeywords(u)}
                         <div class="bf-rc-controls">
                           ${tiers.length > 1 ? `
                             <label class="bf-inline-lbl">Size
@@ -6463,6 +6480,12 @@
                           const coreT = u.coreAbilities || [];
                           const facT = u.factionAbilities || [];
                           const unitAbs = (u.abilities || []).filter((ab) => ab && ab.name && !ab.isArmyRule);
+                          const wrath = u.faction === 'World Eaters' && u.name === 'Angron' ? window.W40K_RULES?.ANGRON_WRATHFUL_PRESENCE : null;
+                          if (wrath) {
+                            const index = unitAbs.findIndex((ability) => ability.name.toLowerCase() === 'wrathful presence');
+                            if (index < 0) unitAbs.unshift(wrath);
+                            else unitAbs[index] = wrath;
+                          }
                           const seenBfAb = new Set();
                           const dedupAbs = unitAbs.filter((ab) => {
                             const k = String(ab.name).toLowerCase().trim();
@@ -6503,6 +6526,7 @@
                                           ${ab.summary ? `<span class="ab-eff-pill">${esc(ab.summary)}</span>` : ''}
                                         </div>
                                         ${ab.description ? `<div class="w40k-ab-row-desc">${esc(ab.description)}</div>` : ''}
+                                        ${ab === wrath ? renderRuleChoices(wrath.options) : ''}
                                       </div>
                                     `).join('')}
                                   </div>
@@ -6792,13 +6816,18 @@
                   </div>
                 </div>
                 <div class="bf-det-rules-stack">
-                  ${armyRules.length ? armyRules.map((ar) => `
+                  ${armyRules.length ? armyRules.map((ar) => {
+                    const blessings = ar.name === 'Blessings of Khorne'
+                      ? window.W40K_RULES?.FACTION_UNIT_ABILITIES['blessings of khorne'] : null;
+                    return `
                     <div class="bf-rule-block">
                       <div class="bf-rule-name">⚔️ ${esc(ar.name)}</div>
                       ${ar.legend ? `<div class="bf-rule-lore">${esc(ar.legend)}</div>` : ''}
-                      <div class="bf-rule-body">${formatRichHtml(ar.description)}</div>
+                      <div class="bf-rule-body">${blessings
+                        ? `<p>${esc(blessings.roll)}</p><p>${esc(blessings.matchingDice)}</p>${renderRuleChoices(blessings.choices)}`
+                        : formatRichHtml(ar.description)}</div>
                     </div>
-                  `).join('') : `<div class="empty-note">No faction army rules listed.</div>`}
+                  `; }).join('') : `<div class="empty-note">No faction army rules listed.</div>`}
                 </div>
               </section>
               ${this._renderCodexGwFaqsSectionHTML(viewFac)}
