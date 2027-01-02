@@ -3971,12 +3971,13 @@
         const problems = [result.dpOverBudget && 'DP', result.totalPts > result.limit && 'roster pts',
           result.enhCount > result.maxEnh && 'enhancements', alliedOverages(result.allyPools).length > 0 && 'ally limits',
           getDetachmentConflicts(next).length > 0 && 'conflicting tags'].filter(Boolean);
-        return `<td><strong class="${problems.length ? 'bf-add-issue' : ''}">${problems.length ? esc(problems.join(' · ')) : 'Within limits'}</strong>
+        return `<td><strong class="${problems.length ? 'bf-add-issue' : ''}">${problems.length ? esc(problems.join(' · ')) : 'Within caps'}</strong>
           <small>${result.usedDp}/${result.isLoneIncursionException ? 3 : result.dpLimit} DP${result.isLoneIncursionException ? ' (exception)' : ''}</small>
           <small>${result.totalPts.toLocaleString()} / ${result.limit.toLocaleString()} pts</small>
           <small>${result.enhCount}/${result.maxEnh} enhancements</small>
+          ${result.issues.length ? `<small>${result.issues.length} roster ${result.issues.length === 1 ? 'issue' : 'issues'}</small>` : ''}
           ${result.allyPools.filter((pool) => pool.detachment || pool.entries.length).map((pool) =>
-            `<small>${esc(pool.label)} · ${esc(alliedPoolSummary(pool))}</small>`).join('')}</td>`;
+            `<small>${esc(pool.detachment || pool.label)} · ${esc(alliedPoolSummary(pool))}</small>`).join('')}</td>`;
       };
       return `<details class="bf-planning-panel" data-bf-preview-detail="battle-size-matrix"><summary>Battle size matrix</summary>
         ${expanded ? `<table class="bf-size-matrix"><thead><tr><th scope="col">Battle size</th>${choices.map(({ label }) => `<th scope="col">${esc(label)}</th>`).join('')}</tr></thead>
