@@ -434,7 +434,8 @@
       id: 'we-angron', name: 'Angron', faction: 'World Eaters', pts: 415,
       modelKey: 'daemon-primarch-red', baseSize: '100mm', editionTag: '11th Ed · wh40k11ed', lastUpdated: '2026-12-09',
       models: 1, damagedAt: 6, stats: { M: '14"', T: 11, Sv: 2, Inv: 4, W: 16, Ld: '5+', OC: 6 },
-      keywords: ['MONSTER', 'FLY', 'CHARACTER', 'EPIC HERO', 'CHAOS', 'KHORNE', 'DAEMON', 'PRIMARCH'],
+      keywords: ['MONSTER', 'FLY', 'CHARACTER', 'EPIC HERO', 'CHAOS', 'KHORNE', 'DAEMON', 'PRIMARCH', 'ANGRON'],
+      factionKeywords: ['WORLD EATERS'],
       abilities: [],
       weapons: [
         { id: 'ang-strike', name: 'Samni\'arius & Spinegrinder — Strike', phase: 'fighting', range: 'Melee', A: '8', skill: 2, S: 16, AP: -4, D: 'D6+2', count: 1, active: true, profileGroup: 'angron-melee', abilities: [] },

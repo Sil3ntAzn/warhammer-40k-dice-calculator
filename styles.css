@@ -2883,6 +2883,14 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
 
 .bf-rc-top { display: flex; align-items: flex-start; gap: 10px; }
 .bf-rc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.bf-unit-keywords { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 7px; margin-block: 4px; font-size: 0.75rem; overflow-wrap: anywhere; }
+.bf-unit-keywords ul { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; padding: 0; margin: 0; list-style: none; }
+.bf-unit-keywords li { padding: 1px 5px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); }
+.bf-rule-choices { display: grid; gap: 7px; margin: 8px 0 0; }
+.bf-rule-choices > div { padding-block-start: 5px; border-top: 1px solid var(--border); }
+.bf-rule-choices dt { font-weight: 700; }
+.bf-rule-choices dt span { display: inline-block; margin-inline-start: 5px; color: var(--brass); }
+.bf-rule-choices dd { margin: 2px 0 0; }
 .bf-rc-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .bf-rc-name { font-size: 13.5px; }
 .bf-warlord-pill {

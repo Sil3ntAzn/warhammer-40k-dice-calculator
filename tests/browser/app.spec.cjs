@@ -10,6 +10,36 @@ const rosterBundle = {
   ]
 };
 
+test('shows Army Builder keywords, Angron choices, and Khorne dice requirements on a phone', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#navBtnArmy').tap();
+    await page.locator('#btnBfImportExport').tap();
+    await page.locator('#txtIoPaste').fill(JSON.stringify({ ...rosterBundle, armies: [
+      { name: 'Legion of Blood', faction: 'World Eaters', entries: [{ unitId: 'we-angron', models: 1 }] }
+    ] }));
+    await page.locator('#btnIoRunImport').tap();
+    await expect(page.locator('#armyIoModal')).toBeHidden();
+    const roster = page.locator('.bf-roster-card').filter({ has: page.locator('.bf-rc-name', { hasText: /^Angron$/ }) });
+    await expect(roster.getByRole('list', { name: 'Angron keywords' })).toContainText('PRIMARCH');
+    await expect(roster.getByRole('list', { name: 'Angron keywords' })).toContainText('WORLD EATERS');
+    await roster.locator('[data-bf-expand]').tap();
+    const presence = roster.locator('.w40k-ab-row').filter({ hasText: 'Wrathful Presence' });
+    await expect(presence).toContainText('The Blood God’s Favour');
+    await expect(presence).toContainText('Overwhelming Wrath');
+    await expect(presence).toContainText('Driven by Ultimate Rage');
+    await page.locator('[data-bf-tab="detachment"][role="tab"]').tap();
+    const blessings = page.locator('.bf-rule-block').filter({ has: page.locator('.bf-rule-name', { hasText: 'Blessings of Khorne' }) });
+    await expect(blessings.locator('dt')).toHaveCount(6);
+    await expect(blessings.locator('dt').filter({ hasText: 'Warp Blades' })).toContainText('Double 5+ or triple 2+');
+    await expect(blessings.locator('dt').filter({ hasText: 'Decapitating Strikes' })).toContainText('Double 6 or triple 3+');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    await page.close();
+  }
+});
+
 test.beforeEach(async ({ page }) => {
   page.on('pageerror', (error) => { throw error; });
 });
@@ -270,7 +300,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.14.1');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.14.2');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
