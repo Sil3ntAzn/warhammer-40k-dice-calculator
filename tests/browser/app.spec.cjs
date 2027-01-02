@@ -467,6 +467,9 @@ test('saves A/B detachment stacks, compares differences at another battle size a
     await expect(left).toContainText('Inner Circle Task Force');
     await expect(right).toContainText('Gladius Task Force');
     await expect(right).toContainText('Deathwatch Support');
+    await expect(planner.getByLabel('Edit lineup')).toBeHidden();
+    await planner.getByRole('button', { name: 'Edit lineups' }).tap();
+    await expect(planner.getByLabel('Edit lineup')).toBeVisible();
     await planner.getByRole('button', { name: 'Review applying B' }).tap();
     await review.getByRole('button', { name: 'Apply switch' }).tap();
     await page.locator('[data-bf-tab="detachment"][role="tab"]').tap();

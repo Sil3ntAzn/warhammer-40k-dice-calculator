@@ -3820,7 +3820,7 @@
       if (!previous.length) return;
       const options = getDetachmentsForFaction(this.CODEX, army.faction);
       const saved = normalizeDetachmentLineups(army.detachmentLineups, options);
-      this.detachmentPreview = { armyId: army.id, trigger: '[data-bf-open-lineups]', previous, editing: 'A',
+      this.detachmentPreview = { armyId: army.id, trigger: '[data-bf-open-lineups]', previous, editing: 'A', editOpen: !saved.A || !saved.B,
         lineups: { A: saved.A || [...previous], B: saved.B || [...previous] } };
       this.render();
     }
@@ -3955,6 +3955,9 @@
         <header><h3 id="bfSwitchTitle">Saved A/B detachment lineups</h3></header>
         <div class="bf-switch-content">
           ${this._comparisonSizeField(army, preview)}
+          <button type="button" class="btn btn-sm" data-bf-toggle-lineup-editor aria-expanded="${preview.editOpen}"
+            aria-controls="bfLineupEditor">${preview.editOpen ? 'Hide lineup editor' : 'Edit lineups'}</button>
+          <div id="bfLineupEditor" ${preview.editOpen ? '' : 'hidden'}>
           <div class="bf-lineup-controls">
             <label class="bf-field-lbl">Edit lineup
               <select id="selBfEditLineup"><option ${slot === 'A' ? 'selected' : ''}>A</option><option ${slot === 'B' ? 'selected' : ''}>B</option></select>
@@ -3972,14 +3975,15 @@
             </label>
             <button type="button" class="btn btn-sm btn-primary" data-bf-save-lineup>Save lineup ${slot}</button>
           </div>
+          </div>
           <label class="bf-differences-toggle"><input type="checkbox" id="chkBfDifferencesOnly" ${preview.differencesOnly ? 'checked' : ''}/> Differences only</label>
           ${this._renderComparisonColumns(left, right, `A · ${savedLabel('A')}`, `B · ${savedLabel('B')}`, preview.differencesOnly)}
           ${describeWarnings('A', left)}${describeWarnings('B', right)}
         </div>
         <footer>
           <button type="button" class="btn" data-bf-close-switch autofocus>Close</button>
-          <button type="button" class="btn" data-bf-review-lineup="A" ${preview.lineups.A.join() === preview.previous.join() ? 'disabled' : ''}>Review applying A</button>
-          <button type="button" class="btn btn-primary" data-bf-review-lineup="B" ${preview.lineups.B.join() === preview.previous.join() ? 'disabled' : ''}>Review applying B</button>
+          <button type="button" class="btn" data-bf-review-lineup="A" aria-label="Review applying A" ${preview.lineups.A.join() === preview.previous.join() ? 'disabled' : ''}>Review A</button>
+          <button type="button" class="btn btn-primary" data-bf-review-lineup="B" aria-label="Review applying B" ${preview.lineups.B.join() === preview.previous.join() ? 'disabled' : ''}>Review B</button>
         </footer>
       </dialog>`;
     }
@@ -4373,6 +4377,12 @@
           ? this.detachmentPreview : null;
         if (planner) {
           const slot = planner.editing;
+          if (e.target.closest('[data-bf-toggle-lineup-editor]')) {
+            planner.editOpen = !planner.editOpen;
+            this.render();
+            this.container.querySelector('[data-bf-toggle-lineup-editor]')?.focus({ preventScroll: true });
+            return;
+          }
           const remove = e.target.closest('[data-bf-lineup-remove]');
           const reviewLineup = e.target.closest('[data-bf-review-lineup]');
           if (remove && planner.lineups[slot].length > 1) {
