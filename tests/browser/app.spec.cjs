@@ -26,7 +26,9 @@ test('shows Army Builder keywords, Angron choices, and Khorne dice requirements 
     await expect(roster.getByRole('list', { name: 'Angron keywords' })).toContainText('WORLD EATERS');
     await roster.locator('[data-bf-expand]').tap();
     const presence = roster.locator('.w40k-ab-row').filter({ hasText: 'Wrathful Presence' });
+    await expect(presence.locator('dt')).toHaveCount(3);
     await expect(presence).toContainText('The Blood God’s Favour');
+    await expect(presence).toContainText('reroll up to six dice');
     await expect(presence).toContainText('Overwhelming Wrath');
     await expect(presence).toContainText('Driven by Ultimate Rage');
     await page.locator('[data-bf-tab="detachment"][role="tab"]').tap();
@@ -34,7 +36,57 @@ test('shows Army Builder keywords, Angron choices, and Khorne dice requirements 
     await expect(blessings.locator('dt')).toHaveCount(6);
     await expect(blessings.locator('dt').filter({ hasText: 'Warp Blades' })).toContainText('Double 5+ or triple 2+');
     await expect(blessings.locator('dt').filter({ hasText: 'Decapitating Strikes' })).toContainText('Double 6 or triple 3+');
+    await expect(blessings).toContainText('every die must show the same face');
+    await expect(blessings).toContainText('two 6s or three 3s');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    await page.close();
+  }
+});
+
+test('groups related datasheet choices and formats detachment roll tables on a phone', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#navBtnArmy').tap();
+    await page.locator('#btnBfImportExport').tap();
+    await page.locator('#txtIoPaste').fill(JSON.stringify({ ...rosterBundle, armies: [
+      { name: 'Triarch', faction: 'Necrons', entries: [{ unitId: 'necron-the-silent-king', models: 1 }] },
+      { name: 'Shadow', faction: 'Chaos Daemons', entries: [{ unitId: 'chaos--belakor', models: 1 }] },
+      { name: 'Legion', faction: 'Chaos Space Marines', entries: [{ unitId: 'chaos--heretic-astartes-daemon-prince-with-wings', models: 1 }] },
+      { name: 'Dread Yard', faction: 'Orks', detachmentId: 'det-orks-dread-mob', entries: [] },
+      { name: 'Workshop', faction: 'Orks', detachmentId: 'det-orks-madcap-meks', entries: [] },
+      { name: 'North Watch', faction: 'Space Marines', entries: [{ unitId: 'sm-intercessor-squad', models: 5 }] }
+    ] }));
+    await page.locator('#btnIoRunImport').tap();
+    await expect(page.locator('#armyIoModal')).toBeHidden();
+    const army = page.locator('#selBfArmySwitch');
+    for (const [label, parent, names] of [
+      ['Triarch (Necrons)', 'Triarch Abilities', ['Phaeron of the Stars', 'Phaeron of the Blades', 'Relentless March']],
+      ['Shadow (Chaos Daemons)', 'Shadow Form Abilities', ['Wreathed in Shadows', 'Pall of Despair', 'Shadow Lord']],
+      ['Legion (Chaos Space Marines)', 'Daemonic Allegiance', ['Khorne', 'Tzeentch', 'Nurgle', 'Slaanesh']]
+    ]) {
+      await army.selectOption({ label });
+      const card = page.locator('.bf-roster-card').filter({ has: page.locator('.bf-rc-name') });
+      await card.locator('[data-bf-expand]').tap();
+      const row = card.locator('.w40k-ab-row').filter({ has: page.locator('.w40k-ab-row-title strong', { hasText: parent }) });
+      await expect(row.locator('dt')).toHaveCount(names.length);
+      for (const name of names) await expect(row.locator('dt').filter({ hasText: name })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    }
+
+    for (const [label, title, dice] of [
+      ['Dread Yard (Orks)', 'Try Dat Button!', ['1–2', '3–4', '5–6']],
+      ['Workshop (Orks)', 'Unpredictable Genius', ['1', '2–3', '4', '5', '6']],
+      ['North Watch (Space Marines)', 'Combat Doctrines', []]
+    ]) {
+      await army.selectOption({ label });
+      await page.locator('[data-bf-tab="detachment"][role="tab"]').tap();
+      const rule = page.locator('.bf-rule-block').filter({ has: page.locator('.bf-rule-name', { hasText: title }) }).first();
+      if (dice.length) await expect(rule.locator('dt span')).toHaveText(dice);
+      else await expect(rule.locator('dt')).toHaveText(['Assault Doctrine', 'Devastator Doctrine', 'Tactical Doctrine']);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    }
   } finally {
     await page.close();
   }
@@ -300,7 +352,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.14.2');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.14.3');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
