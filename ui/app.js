@@ -10,7 +10,7 @@
   const ENH = window.W40K_ENHANCEMENTS;
   const PRICES = window.W40K_PRICES || null;
   const appScriptUrl = new URL(document.currentScript.src);
-  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.15.0';
+  const APP_VERSION = appScriptUrl.searchParams.get('v') || '7.15.1';
   const ARENA_REPLAY = window.W40K_ARENA_REPLAY;
   const arenaReplayVersions = new WeakMap();
   const importedArenaTimelines = new WeakSet();
@@ -14005,7 +14005,7 @@
     const bmArr = (() => { try { return JSON.parse(stores.w40k_11th_saved_matchups_v1 || '[]'); } catch { return []; } })();
     return {
       format: 'w40k-dice-arena-full-backup-v1',
-      appVersion: '7.15.0',
+      appVersion: '7.15.1',
       exportedUtc: new Date().toISOString(),
       summary: {
         armies: Array.isArray(armiesArr) ? armiesArr.length : 0,

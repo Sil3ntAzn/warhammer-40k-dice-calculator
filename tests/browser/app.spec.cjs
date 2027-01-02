@@ -298,6 +298,8 @@ test('previews and undoes detachment changes, reviews affected units, and explai
     await applyDetachment(page, 'det-genest-host-of-ascension');
     const notice = page.locator('.bf-switch-review');
     await expect(notice).toContainText('Firepoint Commander was removed');
+    await notice.getByRole('button', { name: 'Patriarch' }).tap();
+    await expect(leader.locator('[data-bf-enh]')).toBeFocused();
     await notice.getByRole('button', { name: 'Cadian Castellan' }).tap();
     const castellan = page.locator('.bf-roster-card').filter({ hasText: 'Cadian Castellan' });
     await expect(castellan).toBeFocused();
@@ -326,6 +328,91 @@ test('previews and undoes detachment changes, reviews affected units, and explai
     await expect(unavailable).toBeEnabled();
     await expect(page.locator('.bf-cat-row').filter({ has: unavailable })).toContainText(/of 500 allied pts left/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    await page.close();
+  }
+});
+
+test('keeps stacked lineups in the comparison and protects undo after a battle-size change', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#navBtnArmy').tap();
+    await page.locator('#btnBfImportExport').tap();
+    await page.locator('#txtIoPaste').fill(JSON.stringify({ ...rosterBundle, armies: [
+      { name: 'First Company', faction: 'Dark Angels', battleSize: 'onslaught',
+        detachmentId: 'det-space-gladius-task-force', entries: [] }
+    ] }));
+    await page.locator('#btnIoRunImport').tap();
+    await expect(page.locator('#armyIoModal')).toBeHidden();
+    const switcher = page.locator('#selBfDetachment');
+    const dialog = page.getByRole('dialog', { name: 'Detachment switch preview' });
+    const proposed = dialog.locator('.bf-preview-column').last();
+    const swap = dialog.getByRole('button', { name: 'Make alternative the proposed switch' });
+    await switcher.selectOption('ADD:det-deathw-deathwatch-support');
+    await dialog.locator('#selBfCompareDetachment').selectOption('det-dark-a-inner-circle-task-force');
+    await swap.tap();
+    await expect(proposed).toContainText('Inner Circle Task Force');
+    await expect(dialog.locator('#selBfCompareDetachment')).toHaveValue('det-space-gladius-task-force,det-deathw-deathwatch-support');
+    await swap.tap();
+    await expect(proposed).toContainText('Gladius Task Force');
+    await expect(proposed).toContainText('Deathwatch Support');
+    await dialog.getByRole('button', { name: 'Apply switch' }).tap();
+    await expect(switcher).toBeFocused();
+    await page.locator('[data-bf-tab="detachment"][role="tab"]').tap();
+    const removeSupport = page.getByRole('button', { name: 'Remove Deathwatch Support', exact: true });
+    await removeSupport.tap();
+    await dialog.locator('#selBfCompareDetachment').selectOption('det-dark-a-inner-circle-task-force');
+    await swap.tap();
+    await swap.tap();
+    await expect(proposed).toContainText('Gladius Task Force');
+    await dialog.getByRole('button', { name: 'Cancel' }).tap();
+    await expect(removeSupport).toBeFocused();
+    await applyDetachment(page, 'det-dark-a-inner-circle-task-force');
+    await page.locator('#selBfBattleSize').selectOption('strike-force');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#navBtnArmy').tap();
+    await page.locator('#selBfArmySwitch').selectOption({ label: 'First Company (Dark Angels)' });
+    const undo = page.getByRole('button', { name: 'Undo switch' });
+    await expect(undo).toBeDisabled();
+    await expect(page.locator('#bf-undo-budget')).toContainText('over the current Detachment Point budget');
+    await page.locator('#selBfBattleSize').selectOption('onslaught');
+    await undo.tap();
+    await page.locator('[data-bf-tab="detachment"][role="tab"]').tap();
+    await expect(removeSupport).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    await page.close();
+  }
+});
+
+test('updates Daemonic Pact ally slots as matching Battleline units are added or removed', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#navBtnArmy').tap();
+    await page.locator('#btnBfImportExport').tap();
+    await page.locator('#txtIoPaste').fill(JSON.stringify({ ...rosterBundle, armies: [
+      { name: 'Pact', faction: 'Chaos Knights', entries: [] }
+    ] }));
+    await page.locator('#btnIoRunImport').tap();
+    await expect(page.locator('#armyIoModal')).toBeHidden();
+    await page.locator('.bf-cat-filters [data-bf-scope="allies"]').tap();
+    const search = page.locator('#inpBfUnitSearch');
+    const skulltaker = page.locator('[data-bf-add-unit="chaos--skulltaker"]');
+    await search.fill('Skulltaker');
+    await expect(skulltaker).toBeDisabled();
+    await expect(page.locator('#bf-add-issue-chaos--skulltaker')).toContainText('Add a Khorne Battleline ally');
+    await search.fill('Bloodletters');
+    await page.locator('[data-bf-add-unit="chaos--bloodletters"]').tap();
+    await search.fill('Skulltaker');
+    await expect(skulltaker).toBeEnabled();
+    await skulltaker.tap();
+    await search.fill('Flesh Hounds');
+    await expect(page.locator('[data-bf-add-unit="chaos--flesh-hounds"]')).toBeDisabled();
+    const battleline = page.locator('.bf-roster-card').filter({ has: page.locator('.bf-rc-name', { hasText: /^Bloodletters$/ }) });
+    await battleline.locator('[data-bf-remove]').tap();
+    await expect(page.getByText(/Daemonic Pact needs at least 1 Khorne Battleline ally/)).toBeVisible();
   } finally {
     await page.close();
   }
@@ -591,7 +678,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.15.0');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.15.1');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
