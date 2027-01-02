@@ -475,7 +475,7 @@
     { name: 'Decapitating Strikes', dice: 'Double 6 or triple 3+', effect: 'Melee attacks against Infantry gain Devastating Wounds.' }
   ];
   const KHORNE_ROLL = 'At the start of the battle round, roll eight D6. Spend matching dice on up to two different blessings. Each die can only be spent once. Active blessings last for the round and apply to units with this army rule.';
-  const KHORNE_MATCH = 'A double or triple uses matching faces. For example, 4, 4 qualifies as a double 3+, and 4, 5 does not.';
+  const KHORNE_MATCH = 'For a double or triple, every die must show the same face and meet the minimum. Warp Blades can use two 5s or three 2s. Decapitating Strikes can use two 6s or three 3s. Set aside the dice you spend before checking a second blessing.';
 
   const ANGRON_WRATHFUL_PRESENCE = {
     name: 'Wrathful Presence',
@@ -486,6 +486,42 @@
       { name: 'Driven by Ultimate Rage (Aura)', effect: 'Friendly World Eaters within 6″ may reroll 1s on melee Hit and Wound rolls.' }
     ]
   };
+
+  const COMBAT_DOCTRINES = [
+    { name: 'Assault Doctrine', effect: 'This unit can declare a charge after Advancing.' },
+    { name: 'Devastator Doctrine', effect: 'This unit’s ranged attacks have Assault, which lets it shoot after Advancing.' },
+    { name: 'Tactical Doctrine', effect: 'This unit can shoot and declare a charge after Falling Back.' }
+  ];
+  const DOCTRINE_SELECTION = 'At the start of your Command phase, you can select a doctrine for friendly Adeptus Astartes units with this ability until the start of your next Command phase. Unless a rule says otherwise, you can select each doctrine once per battle and only one can be active for each unit at a time.';
+
+  const DETACHMENT_RULE_REFERENCES = {
+    'det-orks-dread-mob': {
+      'Try Dat Button!': {
+        intro: 'When a friendly non-Titanic Orks Walker is selected to attack in your Shooting phase or the Fight phase, you can roll one or two D6. Reroll duplicate dice results. Apply the corresponding effects to its attacks. If you roll two dice, make one hazard roll for the unit after its attacks.',
+        choices: [
+          { name: 'More attacks', dice: '1–2', effect: 'Add 1 to Attacks.' },
+          { name: 'More strength', dice: '3–4', effect: 'Add 2 to Strength.' },
+          { name: 'Improved armour penetration', dice: '5–6', effect: 'Improve Armour Penetration by 1.' }
+        ]
+      }
+    },
+    'det-orks-madcap-meks': {
+      'Unpredictable Genius': {
+        intro: 'In your Shooting phase, roll one D6 when a friendly Big Mek, Mek Gunz, Morkanaut or Wazbom Blastajet directs all its ranged attacks at a single enemy unit.',
+        choices: [
+          { name: 'Dat’s Weird', dice: '1', effect: 'The target has a 4+ invulnerable save until your unit finishes shooting.' },
+          { name: 'Hop Splat', dice: '2–3', effect: 'Choose another enemy unit within 3″ of the target. That unit suffers D3 mortal wounds.' },
+          { name: 'Seekerz', dice: '4', effect: 'Add 1 to Hit rolls for these attacks.' },
+          { name: 'Lifted', dice: '5', effect: 'The target gains Fly and cannot benefit from cover until your unit finishes shooting.' },
+          { name: 'Runtified', dice: '6', effect: 'Subtract 1 from the target’s Toughness until your unit finishes shooting.' }
+        ]
+      }
+    }
+  };
+
+  function describeRuleReference(intro, choices, note) {
+    return [intro, note, ...choices.map(({ name, dice, effect }) => `${name}${dice ? ` — ${dice}` : ''}. ${effect}`)].filter(Boolean).join('\n\n');
+  }
 
   const FACTION_UNIT_ABILITIES = {
     'acts of faith': {
@@ -502,8 +538,10 @@
     },
     'combat doctrines': {
       label: 'Combat Doctrines',
-      summary: '11th Ed Space Marines tactical doctrines granting army-wide mobility & combat bonuses (e.g. Devastator [ASSAULT]).',
-      description: 'Space Marines Army Rule: Activate tactical Combat Doctrines during your Command phase to empower shooting, advancing, falling back, or charging across your Adeptus Astartes units.',
+      summary: 'Select Assault, Devastator or Tactical Doctrine to help units fight after Advancing or Falling Back.',
+      description: describeRuleReference(DOCTRINE_SELECTION, COMBAT_DOCTRINES),
+      intro: DOCTRINE_SELECTION,
+      choices: COMBAT_DOCTRINES,
       beginnerTip: 'Toggle Devastator Doctrine ([ASSAULT]) in Dice Arena to test advancing and firing.'
     },
     'waaagh!': {
@@ -521,11 +559,11 @@
     'blessings of khorne': {
       label: 'Blessings of Khorne',
       summary: 'Roll 8D6 each battle round to activate army-wide Khorne buffs like Sustained Hits 1, Lethal Hits, or Fight on Death 4+.',
-      description: [KHORNE_ROLL, KHORNE_MATCH, ...BLESSINGS_OF_KHORNE.map(({ name, dice, effect }) => `${name} — ${dice}. ${effect}`)].join('\n\n'),
+      description: describeRuleReference(KHORNE_ROLL, BLESSINGS_OF_KHORNE, KHORNE_MATCH),
       beginnerTip: 'Toggle blessings in Dice Arena to test their effects.',
       choices: BLESSINGS_OF_KHORNE,
-      roll: KHORNE_ROLL,
-      matchingDice: KHORNE_MATCH
+      intro: KHORNE_ROLL,
+      note: KHORNE_MATCH
     },
     'nurgle\'s gift': {
       label: 'Nurgle\'s Gift (Aura)',
@@ -823,10 +861,11 @@
       for (const rulesArr of Object.values(codex.ARMY_RULES)) {
         for (const ar of (rulesArr || [])) {
           if (ar && ar.name && (ar.name.toLowerCase() === cleanStem || cleanStem.includes(ar.name.toLowerCase()))) {
+            const description = ar.description || ar.text || ar.name;
             return {
               id: ar.name.toUpperCase(), kind: 'faction', title: tag, section: 'Faction Army Rule',
-              summary: (ar.text || '').slice(0, 150) + ((ar.text || '').length > 150 ? '…' : ''),
-              description: ar.text || ar.name,
+              summary: description.slice(0, 150) + (description.length > 150 ? '…' : ''),
+              description,
               beginnerTip: 'Open the Battle Forge & Codex tab to read the full faction Army Rule and matching Detachments.'
             };
           }
@@ -858,6 +897,7 @@
     CORE_UNIT_ABILITIES,
     FACTION_UNIT_ABILITIES,
     ANGRON_WRATHFUL_PRESENCE,
+    DETACHMENT_RULE_REFERENCES,
     CORE_RULES_11TH,
     ALL_KEYWORDS,
     explainUnitRuleTag

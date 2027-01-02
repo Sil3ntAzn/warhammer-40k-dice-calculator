@@ -475,7 +475,14 @@
   }
 
   function unitKeywords(unit) {
-    return [...new Set([...(unit.keywords || []), ...(unit.factionKeywords || [])].map((word) => String(word).trim()).filter(Boolean))];
+    const words = [unit.keywords, unit.factionKeywords].flat().filter((word) => typeof word === 'string');
+    const unique = new Map();
+    for (const word of words) {
+      const label = word.trim().replace(/\s+/g, ' ');
+      const key = label.toLowerCase();
+      if (key && !unique.has(key)) unique.set(key, label);
+    }
+    return [...unique.values()];
   }
 
   function renderUnitKeywords(unit) {
@@ -486,7 +493,46 @@
 
   function renderRuleChoices(choices) {
     return `<dl class="bf-rule-choices">${choices.map(({ name, dice, effect }) =>
-      `<div><dt>${esc(name)}${dice ? ` <span>${esc(dice)}</span>` : ''}</dt><dd>${esc(effect)}</dd></div>`).join('')}</dl>`;
+      `<div><dt><strong>${esc(name)}</strong>${dice ? ` <span>${esc(dice)}</span>` : ''}</dt><dd>${esc(effect)}</dd></div>`).join('')}</dl>`;
+  }
+
+  function renderRuleReference({ intro, choices, note }) {
+    return `<p>${esc(intro)}</p>${renderRuleChoices(choices)}${note ? `<p class="bf-rule-choice-note">${esc(note)}</p>` : ''}`;
+  }
+
+  const DAEMONIC_ALLEGIANCE = ['Daemonic Allegiance', ['Khorne', 'Tzeentch', 'Nurgle', 'Slaanesh']];
+  const UNIT_ABILITY_GROUPS = {
+    'chaos daemons|belakor': ['Shadow Form Abilities', ['Wreathed in Shadows (Aura, Psychic)', 'Pall of Despair (Aura, Psychic)', 'Shadow Lord (Aura, Psychic)']],
+    'necrons|thesilentking': ['Triarch Abilities', ['Phaeron of the Stars (Aura)', 'Phaeron of the Blades (Aura)', 'Relentless March (Aura)']],
+    'chaos space marines|hereticastartesdaemonprince': DAEMONIC_ALLEGIANCE,
+    'chaos space marines|hereticastartesdaemonprincewithwings': DAEMONIC_ALLEGIANCE
+  };
+
+  function unitAbilityReferences(unit) {
+    const abilities = (unit.abilities || []).filter((ability) => ability?.name && !ability.isArmyRule);
+    const key = normNameKey(unit.faction, unit.name);
+    const wrath = key === 'world eaters|angron' ? window.W40K_RULES?.ANGRON_WRATHFUL_PRESENCE : null;
+    if (wrath) {
+      const index = abilities.findIndex(({ name }) => name.toLowerCase() === wrath.name.toLowerCase());
+      const reference = { ...wrath, choices: wrath.options };
+      if (index < 0) abilities.unshift(reference);
+      else abilities[index] = reference;
+    }
+
+    const group = UNIT_ABILITY_GROUPS[key];
+    if (!group) return abilities;
+    const [parentName, choiceNames] = group;
+    const parent = abilities.find(({ name }) => name === parentName);
+    const choices = choiceNames.map((choice) => abilities.find(({ name }) => name === choice));
+    if (!parent || !choices.every((choice) => choice?.description)) return abilities;
+    return abilities.filter((ability) => !choices.includes(ability)).map((ability) => {
+      if (ability !== parent) return ability;
+      return {
+        ...parent,
+        description: parent.description.replace(/ \(see (below|left)\)/gi, ''),
+        choices: choices.map(({ name, description }) => ({ name, effect: description }))
+      };
+    });
   }
 
   function formatRichHtml(text) {
@@ -5187,7 +5233,7 @@
         };
         const toks = rawQ.split(/\s+/).map(normT).filter((t) => t && !stopW.has(t));
         if (!toks.length) return true;
-        const hayRaw = [u.name || '', u.faction || '', ...(u.keywords || []), ...(u.searchAliases || []), ...((u.weapons || []).map((w) => (w && w.name) || ''))].join(' ').toLowerCase();
+        const hayRaw = [u.name || '', u.faction || '', ...unitKeywords(u), ...(u.searchAliases || []), ...((u.weapons || []).map((w) => (w && w.name) || ''))].join(' ').toLowerCase();
         const hayNorm = hayRaw.replace(/[^a-z0-9]+/g, ' ');
         return toks.every((tok) => hayNorm.includes(tok) || hayRaw.includes(tok));
       };
@@ -6479,13 +6525,8 @@
                           // Render ALL unit abilities (Core, Faction & every Datasheet/Wargear Ability!)
                           const coreT = u.coreAbilities || [];
                           const facT = u.factionAbilities || [];
-                          const unitAbs = (u.abilities || []).filter((ab) => ab && ab.name && !ab.isArmyRule);
-                          const wrath = u.faction === 'World Eaters' && u.name === 'Angron' ? window.W40K_RULES?.ANGRON_WRATHFUL_PRESENCE : null;
-                          if (wrath) {
-                            const index = unitAbs.findIndex((ability) => ability.name.toLowerCase() === 'wrathful presence');
-                            if (index < 0) unitAbs.unshift(wrath);
-                            else unitAbs[index] = wrath;
-                          }
+                          const unitAbs = unitAbilityReferences(u);
+                          const doctrines = window.W40K_RULES?.FACTION_UNIT_ABILITIES['combat doctrines']?.choices;
                           const seenBfAb = new Set();
                           const dedupAbs = unitAbs.filter((ab) => {
                             const k = String(ab.name).toLowerCase().trim();
@@ -6526,7 +6567,8 @@
                                           ${ab.summary ? `<span class="ab-eff-pill">${esc(ab.summary)}</span>` : ''}
                                         </div>
                                         ${ab.description ? `<div class="w40k-ab-row-desc">${esc(ab.description)}</div>` : ''}
-                                        ${ab === wrath ? renderRuleChoices(wrath.options) : ''}
+                                        ${ab.choices || (doctrines && /\bselect one combat doctrine\b/i.test(ab.description || ''))
+                                          ? renderRuleChoices(ab.choices || doctrines) : ''}
                                       </div>
                                     `).join('')}
                                   </div>
@@ -6662,13 +6704,15 @@
           ${det.legend ? `<div class="bf-rule-lore" style="margin-bottom:10px;">${esc(det.legend)}</div>` : ''}
 
           <div class="bf-det-rules-stack">
-            ${(det.rules || []).map((r) => `
+            ${(det.rules || []).map((r) => {
+              const reference = window.W40K_RULES?.DETACHMENT_RULE_REFERENCES[det.id]?.[r.name];
+              return `
               <div class="bf-rule-block">
                 <div class="bf-rule-name">📜 ${esc(r.name)}</div>
                 ${r.legend ? `<div class="bf-rule-lore">${esc(r.legend)}</div>` : ''}
-                <div class="bf-rule-body">${formatRichHtml(r.description)}</div>
+                <div class="bf-rule-body">${reference ? renderRuleReference(reference) : formatRichHtml(r.description)}</div>
               </div>
-            `).join('')}
+            `; }).join('')}
           </div>
 
           <div class="bf-subhead" style="margin-top:14px;">
@@ -6817,14 +6861,13 @@
                 </div>
                 <div class="bf-det-rules-stack">
                   ${armyRules.length ? armyRules.map((ar) => {
-                    const blessings = ar.name === 'Blessings of Khorne'
-                      ? window.W40K_RULES?.FACTION_UNIT_ABILITIES['blessings of khorne'] : null;
+                    const reference = window.W40K_RULES?.FACTION_UNIT_ABILITIES[ar.name.toLowerCase()];
                     return `
                     <div class="bf-rule-block">
                       <div class="bf-rule-name">⚔️ ${esc(ar.name)}</div>
                       ${ar.legend ? `<div class="bf-rule-lore">${esc(ar.legend)}</div>` : ''}
-                      <div class="bf-rule-body">${blessings
-                        ? `<p>${esc(blessings.roll)}</p><p>${esc(blessings.matchingDice)}</p>${renderRuleChoices(blessings.choices)}`
+                      <div class="bf-rule-body">${reference?.choices
+                        ? renderRuleReference(reference)
                         : formatRichHtml(ar.description)}</div>
                     </div>
                   `; }).join('') : `<div class="empty-note">No faction army rules listed.</div>`}
@@ -7221,7 +7264,7 @@
                       ${hasAllies ? `<button type="button" class="preset-pill ${this.catalogScope === 'allies' ? 'active-pill' : ''}" data-bf-scope="allies">+ Allied Units</button>` : ''}
                       <button type="button" class="preset-pill ${this.catalogScope === 'all' ? 'active-pill' : ''}" data-bf-scope="all">🌐 All 29 Armies</button>
                     </div>
-                    <input type="text" id="inpBfUnitSearch" class="bf-search-input" value="${esc(this.catalogSearch)}" placeholder="Search ${this.catalogScope === 'all' ? `all ${(this.getCatalog() || []).length.toLocaleString()} units or weapons` : esc(army.faction) + ' units or weapons'}…" aria-label="Search units" />
+                    <input type="text" id="inpBfUnitSearch" class="bf-search-input" value="${esc(this.catalogSearch)}" placeholder="Search units, keywords or weapons…" aria-label="Search units" />
                     <div class="bf-pill-group">
                       ${(() => {
                         const availU = this._getAvailableUnitsForFaction(army.faction, army);
