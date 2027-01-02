@@ -627,6 +627,9 @@
       intro: DREAD_SELECTION,
       choices: DREAD_ABILITIES,
       note: DREAD_UPDATE,
+      diceLabel: 'D6 results',
+      traitorisIntro: 'Traitoris Lance activates every Dread ability at the start of battle round 1 through Paragons of Terror. Skip the Harbingers picks and rolls. The abilities remain active for the rest of the battle.',
+      source: 'https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_chaos_knights-bhrr78q4tc-a8ipwgohad.pdf#page=25',
       beginnerTip: 'In Dice Arena, enable Darkness and set the range above 12″ to model its Stealth against enemy shooting.'
     },
     'battle focus': {

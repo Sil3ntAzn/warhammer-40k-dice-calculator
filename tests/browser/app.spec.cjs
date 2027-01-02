@@ -99,7 +99,8 @@ test('shows the current Harbingers of Dread dice table on a phone', async ({ bro
     await page.locator('#navBtnArmy').tap();
     await page.locator('#btnBfImportExport').tap();
     await page.locator('#txtIoPaste').fill(JSON.stringify({ ...rosterBundle, armies: [
-      { name: 'Dread Lance', faction: 'Chaos Knights', entries: [{ unitId: 'chaos--chaos-cerastus-knight-lancer', models: 1 }] }
+      { name: 'Dread Lance', faction: 'Chaos Knights', detachmentId: 'det-chaos-infernal-lance',
+        entries: [{ unitId: 'chaos--chaos-cerastus-knight-lancer', models: 1 }] }
     ] }));
     await page.locator('#btnIoRunImport').tap();
     await expect(page.locator('#armyIoModal')).toBeHidden();
@@ -110,10 +111,17 @@ test('shows the current Harbingers of Dread dice table on a phone', async ({ bro
     await page.locator('#rulesModal').getByRole('button', { name: 'Close', exact: true }).tap();
     await page.locator('[data-bf-tab="detachment"][role="tab"]').tap();
     const rule = page.locator('.bf-rule-block').filter({ has: page.locator('.bf-rule-name', { hasText: 'Harbingers of Dread' }) });
+    await page.getByRole('button', { name: 'Harbingers of Dread dice table' }).tap();
+    await expect(rule).toBeFocused();
     await expect(rule.locator('dt strong')).toHaveText(['Deathly Terror (Aura)', 'Despair', 'Doom', 'Darkness', 'Dismay (Aura)', 'Delirium (Aura)', 'Dominion']);
     await expect(rule.locator('dt span')).toHaveText(['Automatic', '1', '2', '3', '4', '5', '6']);
     await expect(rule).toContainText('battle rounds 1, 2 and 4');
     await expect(rule.locator('.bf-rule-choices > div').filter({ has: page.locator('dt', { hasText: 'Darkness' }) }).locator('dd')).toContainText('more than 12″');
+    await page.locator('#selBfDetachment').selectOption('det-chaos-traitoris-lance');
+    await expect(rule).toContainText('activates every Dread ability');
+    await expect(rule).toContainText('Standard D6 results for reference');
+    await page.locator('#selBfDetachment').selectOption('det-chaos-infernal-lance');
+    await expect(rule).toContainText('battle rounds 1, 2 and 4');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   } finally {
     await page.close();
@@ -154,6 +162,16 @@ test('hides ineligible Chapter and allied units in the mobile Army Builder catal
     await search.fill('Corvus Blackstar');
     await expect(page.locator('[data-bf-add-unit="imperi-corvus-blackstar"]')).toBeVisible();
     await expect(page.locator('[data-bf-add-unit="deathw-corvus-blackstar"]')).toHaveCount(0);
+    const switchDarkDetachment = page.locator('#selBfDetachment');
+    await switchDarkDetachment.selectOption('det-dark-a-inner-circle-task-force');
+    await search.fill('Watch Master');
+    await expect(page.locator('[data-bf-add-unit="imperi-watch-master"]')).toBeVisible();
+    await expect(page.locator('[data-bf-add-unit="deathw-watch-master"]')).toHaveCount(0);
+    await switchDarkDetachment.selectOption('ADD:det-deathw-deathwatch-support');
+    await page.locator('[data-bf-add-unit="deathw-watch-master"]').tap();
+    await search.fill('Fortis Kill Team');
+    await page.locator('[data-bf-add-unit="deathw-fortis-kill-team"]').tap();
+    await expect(page.getByText('At most 1 allied Deathwatch Kill Team unit allowed', { exact: false })).toHaveCount(0);
 
     await army.selectOption({ label: 'Forgefather (Space Marines)' });
     await page.locator('.bf-cat-filters [data-bf-scope="faction"]').tap();
@@ -167,6 +185,67 @@ test('hides ineligible Chapter and allied units in the mobile Army Builder catal
     await expect(page.getByText('No eligible units match this view.')).toBeVisible();
     await search.fill("Be'lakor");
     await expect(page.locator('.bf-cat-name').filter({ hasText: "Be'lakor" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    await page.close();
+  }
+});
+
+test('refreshes eligible allies and preserves roster entries when switching detachments on a phone', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#navBtnArmy').tap();
+    await page.locator('#btnBfImportExport').tap();
+    await page.locator('#txtIoPaste').fill(JSON.stringify({ ...rosterBundle, armies: [
+      { name: 'Uprising', faction: 'Genestealer Cults', detachmentId: 'det-genest-host-of-ascension', entries: [] },
+      { name: 'Daemonkin', faction: 'World Eaters', detachmentId: 'det-world-khorne-daemonkin',
+        entries: [{ unitId: 'chaos--bloodletters', models: 10 }] }
+    ] }));
+    await page.locator('#btnIoRunImport').tap();
+    await expect(page.locator('#armyIoModal')).toBeHidden();
+    const switcher = page.locator('#selBfDetachment');
+    const search = page.locator('#inpBfUnitSearch');
+    const alliedScope = page.locator('.bf-cat-filters [data-bf-scope="allies"]');
+    const allScope = page.locator('.bf-cat-filters [data-bf-scope="all"]');
+    const allyAdd = page.locator('[data-bf-add-unit="astra--cadian-castellan"]');
+    const allyCard = page.locator('.bf-roster-card').filter({ hasText: 'Cadian Castellan' });
+    await allScope.tap();
+    await search.fill('Cadian Castellan');
+    await expect(page.getByText('No eligible units match this view.')).toBeVisible();
+    await switcher.focus();
+    await switcher.selectOption('det-genest-brood-brother-auxilia');
+    await expect(switcher).toBeFocused();
+    await expect(allyAdd).toBeVisible();
+    await alliedScope.tap();
+    await allyAdd.tap();
+    await expect(allyCard).toBeVisible();
+    await expect(allyCard.locator('[data-bf-warlord]')).toHaveCount(0);
+    await expect(page.getByText('No Warlord selected', { exact: false })).toBeVisible();
+
+    await switcher.selectOption('det-genest-host-of-ascension');
+    await expect(alliedScope).toHaveCount(0);
+    await expect(page.locator('.bf-cat-filters [data-bf-scope="faction"]')).toHaveClass(/active-pill/);
+    await expect(allyCard).toBeVisible();
+    await expect(page.getByText('Cadian Castellan requires an active detachment', { exact: false })).toBeVisible();
+    await allScope.tap();
+    await expect(allyAdd).toHaveCount(0);
+
+    await switcher.selectOption('det-genest-brood-brother-auxilia');
+    await expect(allyAdd).toBeVisible();
+    await expect(page.getByText('Cadian Castellan requires an active detachment', { exact: false })).toHaveCount(0);
+    await search.fill('Patriarch');
+    await page.locator('[data-bf-add-unit="genest-patriarch"]').tap();
+    const patriarch = page.locator('.bf-roster-card').filter({ hasText: 'Patriarch' });
+    await expect(patriarch.locator('[data-bf-warlord]')).toHaveText(/Warlord/);
+    await expect(patriarch).toHaveClass(/is-warlord/);
+
+    await page.locator('#selBfArmySwitch').selectOption({ label: 'Daemonkin (World Eaters)' });
+    await alliedScope.tap();
+    await search.fill('Bloodletters');
+    await expect(page.locator('[data-bf-add-unit="world--bloodletters"]')).toBeVisible();
+    await expect(page.locator('[data-bf-add-unit="chaos--bloodletters"]')).toHaveCount(0);
+    await expect(page.locator('.bf-roster-card').filter({ hasText: 'Bloodletters' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   } finally {
     await page.close();
@@ -433,7 +512,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.14.4');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.14.5');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
