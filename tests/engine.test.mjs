@@ -1719,6 +1719,19 @@ test('Mobile Phone PWA Assets, Offline Service Worker, Shareable Army/Matchup Li
   assert.equal(resShare.armies[0].entries[0].enhancementId, fireDisc.id);
   assert.equal(resShare.armies[0].entries[0].attachedToEntryId, resShare.armies[0].entries[1].entryId, 'Shareable URL must preserve Leader -> Bodyguard attachment!');
 
+  const detId = smArmy.detachmentIds?.[0] || smArmy.detachmentId;
+  const planned = { ...smArmy, entries: smArmy.entries.map((entry, i) => i ? entry : { ...entry, owned: true }),
+    detachmentLineups: { A: [detId] }, lineupLibrary: { presets: [
+      { id: 'alpha', name: 'Counter-attack', note: 'Save for Onslaught', ids: [detId] },
+      { id: 'stale', name: 'Old data', ids: ['unavailable-id'] }
+    ], slots: { A: 'alpha', B: 'stale' } } };
+  const expectedLibrary = { presets: [planned.lineupLibrary.presets[0]], slots: { A: 'alpha' } };
+  const plannedBackup = ARMY_BUILDER.exportAllArmiesToJson([planned], byIdMap, CODEX);
+  const restoredPlan = ARMY_BUILDER.parseArmyImport(JSON.stringify(plannedBackup), fullRoster, CODEX).armies[0];
+  assert.deepEqual(restoredPlan.lineupLibrary, expectedLibrary);
+  assert.equal(restoredPlan.entries[0].owned, true);
+  assert.deepEqual(ARMY_BUILDER.decodeSharedArmy(ARMY_BUILDER.encodeArmyForShare(planned), fullRoster, CODEX).army.lineupLibrary, expectedLibrary);
+
   // Unicode share link round-trip (T'au Empire + em-dash)
   const tauToken = ARMY_BUILDER.encodeArmyForShare(tauArmy);
   const resTauShare = ARMY_BUILDER.decodeSharedArmy(tauToken, fullRoster, CODEX);

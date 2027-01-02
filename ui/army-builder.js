@@ -866,6 +866,28 @@
     return result;
   }
 
+  const MAX_LINEUP_PRESETS = 24;
+
+  function normalizeLineupLibrary(raw, detachments, lineups) {
+    const presets = [];
+    const seen = new Set();
+    for (const preset of (Array.isArray(raw?.presets) ? raw.presets : [])) {
+      const id = typeof preset?.id === 'string' && preset.id.trim().slice(0, 64);
+      const name = typeof preset?.name === 'string' && preset.name.trim().slice(0, 48);
+      const ids = normalizeDetachmentLineups({ A: preset?.ids }, detachments).A;
+      if (!id || !name || !ids || seen.has(id)) continue;
+      seen.add(id);
+      presets.push({ id, name, note: typeof preset.note === 'string' ? preset.note.trim().slice(0, 180) : '', ids });
+      if (presets.length === MAX_LINEUP_PRESETS) break;
+    }
+    const slots = {};
+    for (const key of ['A', 'B']) {
+      const preset = presets.find(({ id }) => id === raw?.slots?.[key]);
+      if (preset && preset.ids.join() === lineups[key]?.join()) slots[key] = preset.id;
+    }
+    return { presets, slots };
+  }
+
   function getDetachmentBudget(army, codex) {
     const sizeObj = BATTLE_SIZES.find((b) => b.id === (army && army.battleSize)) || BATTLE_SIZES[1];
     const selected = getSelectedDetachments(army, codex);
@@ -2173,7 +2195,9 @@
     const primaryDet = selectedDets[0] || null;
     const allEnh = getAllSelectedEnhancements(selectedDets);
     const usedDp = selectedDets.reduce((s, d) => s + getDetachmentDp(d), 0);
-    const lineups = normalizeDetachmentLineups(army.detachmentLineups, getDetachmentsForFaction(codex, army.faction));
+    const options = getDetachmentsForFaction(codex, army.faction);
+    const lineups = normalizeDetachmentLineups(army.detachmentLineups, options);
+    const library = normalizeLineupLibrary(army.lineupLibrary, options, lineups);
     const entries = army.entries || [];
     const idxById = new Map(entries.map((e, i) => [e.entryId, i]));
     return {
@@ -2190,6 +2214,7 @@
         detachmentNames: selectedDets.map((d) => d.name),
         usedDp,
         ...(Object.keys(lineups).length ? { detachmentLineups: lineups } : {}),
+        ...(library.presets.length ? { lineupLibrary: library } : {}),
         ...(army.crusadeMode ? {
           crusadeMode: true,
           crusadeSupplyLimit: Math.max(500, Number(army.crusadeSupplyLimit) || 1000),
@@ -2215,6 +2240,7 @@
             ...(embIdx !== null ? { embarkedInIndex: embIdx } : {}),
             ...(hasCustomWargearChoices(e.wargearChoices) ? { wargearChoices: e.wargearChoices } : {}),
             ...(e.paintStatus && e.paintStatus !== 'unbuilt' ? { paintStatus: e.paintStatus } : {}),
+            ...(typeof e.owned === 'boolean' ? { owned: e.owned } : {}),
             ...(Number(e.crusadeXp) > 0 ? { crusadeXp: Number(e.crusadeXp) } : {}),
             ...(Number(e.crusadeKills) > 0 ? { crusadeKills: Number(e.crusadeKills) } : {}),
             ...(Array.isArray(e.crusadeHonours) && e.crusadeHonours.length ? { crusadeHonours: e.crusadeHonours.slice() } : {}),
@@ -2241,6 +2267,7 @@
       ? army.detachmentIds
       : (army.detachmentId ? [army.detachmentId] : []);
     const lineups = normalizeDetachmentLineups(army.detachmentLineups);
+    const library = normalizeLineupLibrary(army.lineupLibrary, null, lineups);
     const compact = {
       n: String(army.name || 'Shared Army').slice(0, 80),
       f: String(army.faction || 'Space Marines'),
@@ -2248,6 +2275,7 @@
       d: String(detIds[0] || ''),
       ...(detIds.length > 1 ? { ds: detIds } : {}),
       ...(Object.keys(lineups).length ? { dl: lineups } : {}),
+      ...(library.presets.length ? { ll: library } : {}),
       e: entries.map((e) => {
         const attIdx = e.attachedToEntryId && idxById.has(e.attachedToEntryId)
           ? idxById.get(e.attachedToEntryId)
@@ -2427,6 +2455,7 @@
         embarkedInEntryId: null,
         wargearChoices: hasCustomWargearChoices(rawWg) ? JSON.parse(JSON.stringify(rawWg)) : null,
         ...(item && !Array.isArray(item) && item.paintStatus ? { paintStatus: item.paintStatus } : {}),
+        ...(typeof item?.owned === 'boolean' ? { owned: item.owned } : {}),
         ...(item && !Array.isArray(item) && Number(item.crusadeXp) > 0 ? { crusadeXp: Math.max(0, Number(item.crusadeXp)) } : {}),
         ...(item && !Array.isArray(item) && Number(item.crusadeKills) > 0 ? { crusadeKills: Math.max(0, Number(item.crusadeKills)) } : {}),
         ...(item && !Array.isArray(item) && Array.isArray(item.crusadeHonours) && item.crusadeHonours.length ? { crusadeHonours: item.crusadeHonours.map(String) } : {}),
@@ -2472,7 +2501,9 @@
     }
 
     const detIds = resolvedDets.map((d) => d.id);
-    const lineups = normalizeDetachmentLineups(raw.detachmentLineups || raw.dl, getDetachmentsForFaction(codex, faction));
+    const lineupOptions = getDetachmentsForFaction(codex, faction);
+    const lineups = normalizeDetachmentLineups(raw.detachmentLineups || raw.dl, lineupOptions);
+    const library = normalizeLineupLibrary(raw.lineupLibrary || raw.ll, lineupOptions, lineups);
     return {
       id: 'army-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
       name: String(raw.name || raw.n || `Imported ${faction} Army`).trim() || `Imported ${faction} Army`,
@@ -2481,6 +2512,7 @@
       detachmentId: detIds[0] || null,
       detachmentIds: detIds,
       ...(Object.keys(lineups).length ? { detachmentLineups: lineups } : {}),
+      ...(library.presets.length ? { lineupLibrary: library } : {}),
       ...(raw.crusadeMode ? {
         crusadeMode: true,
         crusadeSupplyLimit: Math.max(500, Number(raw.crusadeSupplyLimit) || 1000),
@@ -3656,13 +3688,13 @@
     importSharedToken(token) {
       const cat = this.getCatalog() || [];
       const res = decodeSharedArmy(token, cat, this.CODEX);
-      const sig = (a) => JSON.stringify({
-        n: a.name,
-        f: a.faction,
-        ds: a.detachmentIds || [a.detachmentId],
-        dl: normalizeDetachmentLineups(a.detachmentLineups, getDetachmentsForFaction(this.CODEX, a.faction)),
-        e: (a.entries || []).map((x) => [x.unitId, x.models, x.isWarlord ? 1 : 0, x.enhancementId || ''])
-      });
+      const sig = (a) => {
+        const options = getDetachmentsForFaction(this.CODEX, a.faction);
+        const lineups = normalizeDetachmentLineups(a.detachmentLineups, options);
+        return JSON.stringify({ n: a.name, f: a.faction, ds: a.detachmentIds || [a.detachmentId], dl: lineups,
+          ll: normalizeLineupLibrary(a.lineupLibrary, options, lineups),
+          e: (a.entries || []).map((x) => [x.unitId, x.models, x.isWarlord ? 1 : 0, x.enhancementId || '']) });
+      };
       const targetSig = sig(res.army);
       const existing = this.armies.find((a) => sig(a) === targetSig);
       if (existing) {
@@ -3823,9 +3855,51 @@
       if (!previous.length) return;
       const options = getDetachmentsForFaction(this.CODEX, army.faction);
       const saved = normalizeDetachmentLineups(army.detachmentLineups, options);
+      const { presets, slots } = normalizeLineupLibrary(army.lineupLibrary, options, saved);
       this.detachmentPreview = { armyId: army.id, trigger: '[data-bf-open-lineups]', previous, editing: 'A', editOpen: !saved.A || !saved.B,
-        lineups: { A: saved.A || [...previous], B: saved.B || [...previous] } };
+        lineups: { A: saved.A || [...previous], B: saved.B || [...previous] },
+        presetIds: { ...slots }, metadata: Object.fromEntries(['A', 'B'].map((slot) => {
+          const { name = '', note = '' } = presets.find(({ id }) => id === slots[slot]) || {};
+          return [slot, { name, note }];
+        })) };
       this.render();
+    }
+
+    _saveLineupPreset(army, planner, action) {
+      const slot = planner.editing;
+      const options = getDetachmentsForFaction(this.CODEX, army.faction);
+      const saved = normalizeDetachmentLineups(army.detachmentLineups, options);
+      const library = normalizeLineupLibrary(army.lineupLibrary, options, saved);
+      const index = library.presets.findIndex(({ id }) => id === planner.presetIds[slot]);
+      if (action === 'remove') {
+        if (index < 0) return;
+        const [{ id }] = library.presets.splice(index, 1);
+        for (const key of ['A', 'B']) {
+          if (planner.presetIds[key] === id) delete planner.presetIds[key];
+          if (library.slots[key] === id) delete library.slots[key];
+        }
+      } else {
+        let name = planner.metadata[slot].name.trim();
+        if (!name) {
+          this.container.querySelector('#inpBfLineupName')?.focus();
+          this.onToast('Enter a lineup name.');
+          return;
+        }
+        const updating = action === 'update' && index >= 0;
+        if (!updating && library.presets.length >= MAX_LINEUP_PRESETS) return;
+        if (!updating && library.presets[index]?.name === name) name = `${name.slice(0, 43)} copy`;
+        const id = updating ? library.presets[index].id : `lineup-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+        const preset = { id, name, note: planner.metadata[slot].note.trim(), ids: [...planner.lineups[slot]] };
+        if (updating) library.presets[index] = preset;
+        else library.presets.push(preset);
+        planner.presetIds[slot] = id;
+        planner.metadata[slot] = { name: preset.name, note: preset.note };
+      }
+      army.lineupLibrary = normalizeLineupLibrary(library, options, saved);
+      this._saveArmies();
+      this.render();
+      this.container.querySelector('#selBfLineupPreset')?.focus({ preventScroll: true });
+      this.onToast(action === 'remove' ? 'Named lineup removed.' : 'Named lineup saved.');
     }
 
     _closeDetachmentPreview() {
@@ -3889,6 +3963,52 @@
         </select>
       </label>${preview.battleSize && preview.battleSize !== army.battleSize
         ? `<p class="bf-compare-size-note">Switch review uses your saved ${esc(armySize.label)} size.</p>` : ''}`;
+    }
+
+    _renderBattleSizeMatrix(army, catalogById, choices, currentSize, expanded) {
+      const cell = (scenario) => {
+        const { next, validation: result } = scenario;
+        const problems = [result.dpOverBudget && 'DP', result.totalPts > result.limit && 'roster pts',
+          result.enhCount > result.maxEnh && 'enhancements', alliedOverages(result.allyPools).length > 0 && 'ally limits',
+          getDetachmentConflicts(next).length > 0 && 'conflicting tags'].filter(Boolean);
+        return `<td><strong class="${problems.length ? 'bf-add-issue' : ''}">${problems.length ? esc(problems.join(' · ')) : 'Within limits'}</strong>
+          <small>${result.usedDp}/${result.isLoneIncursionException ? 3 : result.dpLimit} DP${result.isLoneIncursionException ? ' (exception)' : ''}</small>
+          <small>${result.totalPts.toLocaleString()} / ${result.limit.toLocaleString()} pts</small>
+          <small>${result.enhCount}/${result.maxEnh} enhancements</small>
+          ${result.allyPools.filter((pool) => pool.detachment || pool.entries.length).map((pool) =>
+            `<small>${esc(pool.label)} · ${esc(alliedPoolSummary(pool))}</small>`).join('')}</td>`;
+      };
+      return `<details class="bf-planning-panel" data-bf-preview-detail="battle-size-matrix"><summary>Battle size matrix</summary>
+        ${expanded ? `<table class="bf-size-matrix"><thead><tr><th scope="col">Battle size</th>${choices.map(({ label }) => `<th scope="col">${esc(label)}</th>`).join('')}</tr></thead>
+        <tbody>${BATTLE_SIZES.map(({ id, label }) => `<tr>
+          <th scope="row"><button type="button" class="btn btn-sm" data-bf-compare-size="${esc(id)}" aria-pressed="${id === currentSize}">${esc(label)}</button>
+          ${id === army.battleSize ? '<small>Army size</small>' : ''}</th>
+          ${choices.map(({ scenario }) => cell(id === currentSize ? scenario : { next: scenario.next,
+            validation: validateArmy({ ...scenario.proposed, battleSize: id }, catalogById, this.CODEX) })).join('')}</tr>`).join('')}</tbody></table>` : ''}
+      </details>`;
+    }
+
+    _renderLineupImpact(choices, baseline) {
+      const before = new Map(baseline.allyPools.map((pool) => [pool.key, pool]));
+      const renderSide = ({ label, scenario }) => {
+        const after = new Map(scenario.validation.allyPools.map((pool) => [pool.key, pool]));
+        const pools = [...new Set([...before.keys(), ...after.keys()])].flatMap((key) => {
+          const oldPool = before.get(key);
+          const newPool = after.get(key);
+          const oldSummary = oldPool ? alliedPoolSummary(oldPool) || 'Available' : 'Unavailable';
+          const newSummary = newPool ? alliedPoolSummary(newPool) || 'Available' : 'Unavailable';
+          return oldSummary !== newSummary ? [`${(newPool || oldPool).label} · ${oldSummary} → ${newSummary}`] : [];
+        });
+        const issues = scenario.validation.issues.filter((issue) => !baseline.issues.includes(issue) &&
+          !scenario.impacts.some(({ message }) => message === issue));
+        const entries = scenario.impacts.map(({ entryId, unit, message, target }) => `<li>
+          <button type="button" class="bf-ally-unit-link" data-bf-preview-roster-entry="${esc(entryId)}" data-bf-review-target="${esc(target)}">${esc(unit)} ↘</button>
+          <span>${esc(message)}</span></li>`);
+        const items = [...entries, ...pools.map((message) => `<li>${esc(message)}</li>`), ...issues.map((issue) => `<li>${esc(issue)}</li>`)];
+        return `<section><h4>${esc(label)}</h4>${items.length ? `<ul class="bf-impact-list">${items.join('')}</ul>` : '<p>No new roster issues or ally changes.</p>'}</section>`;
+      };
+      return `<details class="bf-planning-panel" data-bf-preview-detail="lineup-impact"><summary>Roster impact at ${esc(baseline.sizeLabel)}</summary>
+        ${choices.map(renderSide).join('')}</details>`;
     }
 
     _detachmentComparisonItems(scenario) {
@@ -3961,18 +4081,30 @@
       const left = this._detachmentScenario(viewArmy, preview.lineups.A, catalogById);
       const right = this._detachmentScenario(viewArmy, preview.lineups.B, catalogById);
       const saved = normalizeDetachmentLineups(army.detachmentLineups, options);
+      const library = normalizeLineupLibrary(army.lineupLibrary, options, saved);
       const slot = preview.editing;
       const draft = preview.lineups[slot];
+      const metadata = preview.metadata[slot];
+      const preset = library.presets.find(({ id }) => id === preview.presetIds[slot]);
+      const choices = [{ label: 'Lineup A', scenario: left }, { label: 'Lineup B', scenario: right }];
       const describeWarnings = (key, scenario) => {
         const messages = [...new Set([...scenario.impacts.map(({ unit, message }) => `${unit} · ${message}`), ...scenario.validation.issues])];
         return messages.length ? `<details class="bf-lineup-warnings" data-bf-preview-detail="${key}-warnings"><summary>Lineup ${key} roster warnings (${messages.length})</summary>
           <ul class="bf-preview-issues">${messages.map((issue) => `<li>${esc(issue)}</li>`).join('')}</ul></details>` : '';
       };
-      const savedLabel = (key) => saved[key]?.join() === preview.lineups[key].join() ? 'saved' : 'draft';
+      const savedLabel = (key) => {
+        const named = library.presets.find(({ id }) => id === preview.presetIds[key]);
+        const status = saved[key]?.join() === preview.lineups[key].join() && library.slots[key] === named?.id ? 'saved' : 'draft';
+        return named ? `${named.name} · ${status}` : status;
+      };
       return `<dialog class="bf-switch-dialog" id="bfDetachmentPreview" aria-labelledby="bfSwitchTitle">
         <header><h3 id="bfSwitchTitle">Saved A/B detachment lineups</h3></header>
         <div class="bf-switch-content">
           ${this._comparisonSizeField(army, preview)}
+          <div class="bf-planning-tools">
+            ${this._renderBattleSizeMatrix(army, catalogById, choices, viewArmy.battleSize, preview.openDetails?.has('battle-size-matrix'))}
+            ${this._renderLineupImpact(choices, validateArmy(viewArmy, catalogById, this.CODEX))}
+          </div>
           <button type="button" class="btn btn-sm" data-bf-toggle-lineup-editor aria-expanded="${preview.editOpen}"
             aria-controls="bfLineupEditor">${preview.editOpen ? 'Hide lineup editor' : 'Edit lineups'}</button>
           <div id="bfLineupEditor" ${preview.editOpen ? '' : 'hidden'}>
@@ -3982,6 +4114,10 @@
             </label>
             <button type="button" class="btn btn-sm" data-bf-lineup-current>Use active detachments</button>
           </div>
+          <label class="bf-field-lbl">Load named lineup into ${slot}
+            <select id="selBfLineupPreset"><option value="">${library.presets.length ? 'Choose saved lineup…' : 'No named lineups yet'}</option>
+              ${library.presets.map(({ id, name }) => `<option value="${esc(id)}" ${id === preset?.id ? 'selected' : ''}>${esc(name)}</option>`).join('')}
+            </select></label>
           <ul class="bf-lineup-editor">${draft.map((id) => `<li><span>${esc(available.get(id)?.name || id)}</span>
             <button type="button" class="btn btn-sm" data-bf-lineup-remove="${esc(id)}" ${draft.length === 1 ? 'disabled' : ''}
               aria-label="Remove ${esc(available.get(id)?.name || id)} from lineup ${slot}">Remove</button></li>`).join('')}</ul>
@@ -3993,6 +4129,16 @@
             </label>
             <button type="button" class="btn btn-sm btn-primary" data-bf-save-lineup>Save lineup ${slot}</button>
           </div>
+          <details class="bf-planning-panel" data-bf-preview-detail="named-lineup"><summary>Name or duplicate lineup ${slot}</summary>
+            <label class="bf-field-lbl">Lineup name<input id="inpBfLineupName" maxlength="48" value="${esc(metadata.name)}" /></label>
+            <label class="bf-field-lbl">Note (optional)<textarea id="inpBfLineupNote" maxlength="180" rows="2">${esc(metadata.note)}</textarea></label>
+            <div class="bf-lineup-controls">
+              ${preset ? '<button type="button" class="btn btn-sm" data-bf-lineup-library="update">Update named lineup</button>' : ''}
+              <button type="button" class="btn btn-sm" data-bf-lineup-library="copy" ${library.presets.length >= MAX_LINEUP_PRESETS ? 'disabled' : ''}>${preset ? 'Save as copy' : 'Save named lineup'}</button>
+              ${preset ? `<button type="button" class="btn btn-sm" data-bf-lineup-library="remove">${preview.removePreset === preset.id ? 'Confirm remove' : 'Remove preset'}</button>` : ''}
+            </div>
+            ${library.presets.length >= MAX_LINEUP_PRESETS ? `<small>${MAX_LINEUP_PRESETS} named lineups saved. Remove one to save another.</small>` : ''}
+          </details>
           </div>
           <label class="bf-differences-toggle"><input type="checkbox" id="chkBfDifferencesOnly" ${preview.differencesOnly ? 'checked' : ''}/> Differences only</label>
           ${this._renderComparisonColumns(left, right, `A · ${savedLabel('A')}`, `B · ${savedLabel('B')}`, preview.differencesOnly)}
@@ -4082,7 +4228,8 @@
       const canApply = proposed.changed && !overSavedBudget && !conflicts.length;
       const comparisonBaseline = preview.battleSize ? validateArmy(viewArmy, catalogById, this.CODEX) : current;
       const alternate = preview.compareIds.length ? this._detachmentScenario(viewArmy, preview.compareIds, catalogById)
-        : { next: current.detachments, validation: comparisonBaseline, impacts: [] };
+        : { proposed: viewArmy, next: current.detachments, validation: comparisonBaseline, impacts: [] };
+      const choices = [{ label: preview.compareIds.length ? 'Alternative' : 'Current', scenario: alternate }, { label: 'Proposed', scenario: proposed }];
       const describeImpacts = (impacts) => `<ul class="bf-preview-issues">${impacts.map(({ unit, message }) =>
         `<li><strong>${esc(unit)}</strong> · ${esc(message)}</li>`).join('')}</ul>`;
       const added = proposed.next.filter((det) => !preview.previous.includes(det.id));
@@ -4102,6 +4249,10 @@
           ${removed.length ? `<p><strong>Removes</strong> ${esc(removed.map((det) => det.name).join(', '))}</p>` : ''}
           ${changeCount ? `<button type="button" class="btn btn-sm" data-bf-preview-impacts>Review ${changeCount} roster ${changeCount === 1 ? 'change' : 'changes'} ↓</button>` : ''}
           ${this._comparisonSizeField(army, preview)}
+          <div class="bf-planning-tools">
+            ${this._renderBattleSizeMatrix(army, catalogById, choices, viewArmy.battleSize, preview.openDetails?.has('battle-size-matrix'))}
+            ${this._renderLineupImpact(choices, comparisonBaseline)}
+          </div>
           <label class="bf-field-lbl">Compare with
             <select id="selBfCompareDetachment">
               <option value="">Current detachments</option>
@@ -4182,15 +4333,9 @@
       };
     }
 
-    _allySwapOptions(army, unit, catalogById) {
+    _allyChangeContext(army, catalogById) {
       const dets = getSelectedDetachments(army, this.CODEX);
       const pools = buildAlliedPools(army, catalogById, this.CODEX, dets);
-      const staticIssue = getUnitDetachmentIssue(unit, army.faction, dets, getActiveAlliedRules(dets));
-      if (staticIssue) return [];
-      const matching = pools.filter((pool) => pool.matches(unit));
-      const candidates = new Map(matching.flatMap((pool) => pool.entries.map((row) => [row.entry.entryId, row])));
-      const models = getCostTiersForUnit(this.CODEX, unit)[0]?.models || unit.models || 1;
-      const incoming = { entryId: 'ally-swap-preview', unitId: unit.id, models };
       const baseline = new Map(alliedOverages(pools).map(({ id, excess }) => [id, excess]));
       const total = (roster) => {
         const copies = buildEntryCopyIndexMap(roster, catalogById);
@@ -4202,37 +4347,70 @@
       };
       const before = total(army);
       const armyLimit = (BATTLE_SIZES.find(({ id }) => id === army.battleSize) || BATTLE_SIZES[1]).limit;
-      return [...candidates.values()].filter(({ entry }) => entry.unitId !== unit.id).map(({ entry, unit: outgoing }) => {
-        const kept = army.entries.filter((row) => row.entryId !== entry.entryId);
-        const next = { ...army, entries: [...kept, incoming] };
-        const after = total(next);
-        const projected = buildAlliedPools(next, catalogById, this.CODEX, dets);
-        const blockers = alliedOverages(projected).filter(({ id, excess }) => excess > (baseline.get(id) || 0))
-          .map(({ reason }) => reason);
+      return { dets, rules: getActiveAlliedRules(dets), pools, baseline, total, before, armyLimit };
+    }
+
+    _projectAllyChanges(army, changes, catalogById, context) {
+      const { dets, rules, pools, baseline, total, before, armyLimit } = context;
+      const removed = new Set(changes.map(({ entry }) => entry.entryId));
+      const kept = army.entries.filter(({ entryId }) => !removed.has(entryId));
+      const incoming = changes.flatMap(({ unit, models }, index) => unit ? [{ entryId: `ally-plan-${index}`, unitId: unit.id, models }] : []);
+      const entries = [...kept.map((entry) => ({ ...entry,
+        ...(removed.has(entry.attachedToEntryId) ? { attachedToEntryId: null } : {}),
+        ...(removed.has(entry.embarkedInEntryId) ? { embarkedInEntryId: null } : {})
+      })), ...incoming];
+      const next = { ...army, entries };
+      const after = total(next);
+      const projected = buildAlliedPools(next, catalogById, this.CODEX, dets);
+      const overages = alliedOverages(projected);
+      const blockers = overages.filter(({ id, excess }) => excess > (baseline.get(id) || 0)).map(({ reason }) => reason);
+      for (const { unit } of changes) {
+        if (!unit) continue;
+        const issue = getUnitDetachmentIssue(unit, army.faction, dets, rules);
+        if (issue || !pools.some((pool) => pool.matches(unit))) blockers.push(issue || `${unit.name} has no active ally allowance.`);
         const copyKey = getUnitCopyKey(unit);
-        if (kept.filter((row) => getUnitCopyKey(catalogById.get(row.unitId)) === copyKey).length >=
+        if (entries.filter((row) => getUnitCopyKey(catalogById.get(row.unitId)) === copyKey).length >
             getUnitMaxCopies(unit, next, this.CODEX, catalogById, dets).max) blockers.push(`${unit.name} is already at its copy limit.`);
-        if (after > armyLimit && after > before) blockers.push(`This swap would put the army ${after - armyLimit} pts over its battle-size limit.`);
-        const linked = [];
-        if (entry.isWarlord) linked.push('Choose another Warlord after the swap.');
-        if (entry.attachedToEntryId) linked.push('The outgoing ally will leave its bodyguard.');
-        if (entry.embarkedInEntryId) linked.push('The outgoing ally will leave its transport.');
-        if (kept.some((row) => row.attachedToEntryId === entry.entryId)) linked.push('Attached leaders will become unattached.');
-        if (kept.some((row) => row.embarkedInEntryId === entry.entryId)) linked.push('Embarked passengers will be disembarked.');
-        return { entry, outgoing, models, blockers, linked, before, after, armyLimit,
-          budgets: pools.filter((pool) => pool.matches(unit) || pool.entries.some((row) => row.entry.entryId === entry.entryId)).map((pool) => {
-            const updated = projected.find(({ key }) => key === pool.key);
-            return { label: pool.label, before: alliedPoolSummary(pool), after: updated && alliedPoolSummary(updated) };
-          }) };
-      });
+      }
+      if (after > armyLimit && after > before) blockers.push(`This would put the army ${after - armyLimit} pts over its battle-size limit.`);
+      const linked = [];
+      if (changes.some(({ entry }) => entry.isWarlord)) linked.push('Choose another Warlord after the change.');
+      if (changes.some(({ entry }) => entry.attachedToEntryId)) linked.push('Outgoing allies will leave their bodyguards.');
+      if (changes.some(({ entry }) => entry.embarkedInEntryId)) linked.push('Outgoing allies will leave their transports.');
+      if (kept.some((row) => removed.has(row.attachedToEntryId))) linked.push('Attached leaders will become unattached.');
+      if (kept.some((row) => removed.has(row.embarkedInEntryId))) linked.push('Embarked passengers will be disembarked.');
+      const budgets = pools.filter((pool) => pool.entries.some(({ entry }) => removed.has(entry.entryId)) ||
+        changes.some(({ unit }) => unit && pool.matches(unit))).map((pool) => ({ label: pool.label,
+        before: alliedPoolSummary(pool), after: alliedPoolSummary(projected.find(({ key }) => key === pool.key)) }));
+      return { entries, incoming, blockers: [...new Set(blockers)], overages, linked, before, after, armyLimit, budgets };
+    }
+
+    _allySwapOptions(army, unit, catalogById, outgoingId, context = this._allyChangeContext(army, catalogById)) {
+      const { dets, rules, pools } = context;
+      if (getUnitDetachmentIssue(unit, army.faction, dets, rules)) return [];
+      const matching = pools.filter((pool) => pool.matches(unit));
+      const candidates = new Map(matching.flatMap((pool) => pool.entries.map((row) => [row.entry.entryId, row])));
+      const models = getCostTiersForUnit(this.CODEX, unit)[0]?.models || unit.models || 1;
+      const slotsFor = (pool, profile) => {
+        const words = new Set(unitKeywords(profile).map((word) => word.toUpperCase()));
+        return pool.slot?.(profile, words) || classifyUnitRole(profile);
+      };
+      return [...candidates.values()].filter(({ entry }) => entry.unitId !== unit.id && (!outgoingId || entry.entryId === outgoingId))
+        .map(({ entry, unit: outgoing, points }) => {
+          const projection = this._projectAllyChanges(army, [{ entry, unit, models }], catalogById, context);
+          const sameSlot = matching.some((pool) => pool.matches(outgoing) && slotsFor(pool, outgoing) === slotsFor(pool, unit));
+          const copies = buildEntryCopyIndexMap({ ...army, entries: projection.entries }, catalogById);
+          const replacementPts = computeEntryPoints({ models }, unit, this.CODEX, dets,
+            { copyIndex: copies.get(projection.incoming[0].entryId), armyFaction: army.faction });
+          return { ...projection, entry, outgoing, models, sameSlot, points, replacementPts };
+        });
     }
 
     _renderAllySwap(army, catalogById) {
       const swap = this.allySwap;
       const unit = swap?.armyId === army.id && catalogById.get(swap.unitId);
       if (!unit) return '';
-      const options = this._allySwapOptions(army, unit, catalogById)
-        .filter(({ entry }) => !swap.replacing || entry.entryId === swap.replacing);
+      const options = this._allySwapOptions(army, unit, catalogById, swap.replacing);
       const proposed = options.find(({ entry }) => entry.entryId === swap.outgoing) || options.find(({ blockers }) => !blockers.length) || options[0];
       return `<dialog class="bf-switch-dialog" id="bfAllySwapPreview" aria-labelledby="bfAllySwapTitle">
         <header><h3 id="bfAllySwapTitle">Ally swap preview</h3></header>
@@ -4269,14 +4447,9 @@
       const swap = this.allySwap;
       const unit = swap?.armyId === army.id && catalogById.get(swap.unitId);
       if (!unit || (swap.replacing && entryId !== swap.replacing)) return;
-      const option = this._allySwapOptions(army, unit, catalogById).find(({ entry }) => entry.entryId === entryId);
+      const [option] = this._allySwapOptions(army, unit, catalogById, entryId);
       if (!option || option.blockers.length) return;
-      const incoming = this._makeRosterEntry(unit, option.models);
-      army.entries = [...army.entries.filter((entry) => entry.entryId !== entryId).map((entry) => ({
-        ...entry,
-        attachedToEntryId: entry.attachedToEntryId === entryId ? null : entry.attachedToEntryId,
-        embarkedInEntryId: entry.embarkedInEntryId === entryId ? null : entry.embarkedInEntryId
-      })), incoming];
+      army.entries = [...option.entries.slice(0, -1), this._makeRosterEntry(unit, option.models)];
       this.allySwap = null;
       if (this.allyBrowser?.outgoing === entryId) this.allyBrowser.outgoing = null;
       this._saveArmies();
@@ -4287,20 +4460,123 @@
       this.onToast(`Swapped ${option.outgoing.name} for ${unit.name}.`);
     }
 
+    _alliedRosterRows(army, catalogById, pools) {
+      const counted = new Set(pools.flatMap((pool) => pool.entries.map(({ entry }) => entry.entryId)));
+      return army.entries.flatMap((entry) => {
+        const unit = catalogById.get(entry.unitId);
+        return unit && (counted.has(entry.entryId) || !isNativeUnit(unit, army.faction) ||
+          unitKeywords(unit).some((word) => EMBEDDED_ALLY_KEYWORDS.has(word.toUpperCase()))) ? [{ entry, unit }] : [];
+      });
+    }
+
+    _allyRepairCandidates(army, catalogById, context, outgoing, query = '') {
+      const q = query.trim().toLowerCase();
+      return [...catalogById.values()].filter((unit) => unit.id !== outgoing?.unitId &&
+        (this.includeLegends || !unit.isLegends) && (!q || `${unit.name} ${unit.faction}`.toLowerCase().includes(q)) &&
+        context.pools.some((pool) => pool.matches(unit)) && !getUnitDetachmentIssue(unit, army.faction, context.dets, context.rules))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    _allyRepairActionOptions(army, catalogById, context, entry, draft) {
+      const selected = draft.actions.get(entry.entryId) || '';
+      let choices = this._allyRepairCandidates(army, catalogById, context, entry, draft.search);
+      if (selected && selected !== 'remove' && !choices.some(({ id }) => selected === id)) {
+        const active = catalogById.get(selected);
+        if (active) choices = [active, ...choices];
+      }
+      return `<option value="">Keep this ally</option><option value="remove" ${selected === 'remove' ? 'selected' : ''}>Remove from roster</option>
+        ${choices.map(({ id, name }) => `<option value="${esc(id)}" ${selected === id ? 'selected' : ''}>Replace with ${esc(name)}</option>`).join('')}`;
+    }
+
+    _allyRepairChanges(rows, draft, catalogById) {
+      return rows.flatMap(({ entry, unit: outgoing }) => {
+        const action = draft.actions.get(entry.entryId);
+        const unit = action && action !== 'remove' ? catalogById.get(action) : null;
+        const models = unit && (getCostTiersForUnit(this.CODEX, unit)[0]?.models || unit.models || 1);
+        return action === 'remove' || unit ? [{ entry, outgoing, unit, models }] : [];
+      });
+    }
+
+    _renderAllyRepair(army, catalogById) {
+      const draft = this.allyRepair;
+      if (draft?.armyId !== army.id) return '';
+      const context = this._allyChangeContext(army, catalogById);
+      const rows = this._alliedRosterRows(army, catalogById, context.pools);
+      const entry = (rows.find(({ entry }) => entry.entryId === draft.entryId) || rows[0])?.entry;
+      if (!entry) return '';
+      const changes = this._allyRepairChanges(rows, draft, catalogById);
+      const result = this._projectAllyChanges(army, changes, catalogById, context);
+      const changedIds = new Set(changes.map(({ entry }) => entry.entryId));
+      const remaining = [...result.overages.map(({ reason }) => reason), ...rows.filter(({ entry }) => !changedIds.has(entry.entryId))
+        .map(({ unit }) => getUnitDetachmentIssue(unit, army.faction, context.dets, context.rules)).filter(Boolean)];
+      return `<dialog class="bf-switch-dialog" id="bfAllyRepair" aria-labelledby="bfRepairTitle">
+        <header><h3 id="bfRepairTitle">Ally repair preview</h3></header>
+        <div class="bf-switch-content">
+          <label class="bf-field-lbl">Plan a change for<select id="selBfRepairEntry">${rows.map(({ entry: row, unit }) =>
+            `<option value="${esc(row.entryId)}" ${row === entry ? 'selected' : ''}>${esc(unit.name)} · ${row.models} model${row.models === 1 ? '' : 's'}${draft.actions.has(row.entryId) ? ' · planned' : ''}</option>`).join('')}</select></label>
+          <label class="bf-field-lbl">Find a replacement<input id="inpBfRepairSearch" value="${esc(draft.search)}" placeholder="Search eligible allies…" /></label>
+          <label class="bf-field-lbl"><span id="bfRepairActionLabel">Action</span><select id="selBfRepairAction" aria-labelledby="bfRepairActionLabel">${this._allyRepairActionOptions(army, catalogById, context, entry, draft)}</select></label>
+          <h4>Planned changes (${changes.length})</h4>
+          ${changes.length ? `<ul class="bf-impact-list">${changes.map(({ entry, outgoing, unit, models }) => `<li>
+            <button type="button" class="bf-ally-unit-link" data-bf-edit-repair-row="${esc(entry.entryId)}">${esc(outgoing.name)}</button>
+            <span>${unit ? `Replace with ${esc(unit.name)} · ${models} model${models === 1 ? '' : 's'}` : 'Remove from roster'}</span></li>`).join('')}</ul>` : '<p>Choose a removal or replacement to start.</p>'}
+          <p><strong>Army points</strong> ${result.before.toLocaleString()} → ${result.after.toLocaleString()} / ${result.armyLimit.toLocaleString()} pts</p>
+          ${result.budgets.map((budget) => `<p><strong>${esc(budget.label)}</strong> · ${esc(budget.before)} → ${esc(budget.after)}</p>`).join('')}
+          ${remaining.length ? `<details class="bf-planning-panel"><summary>Remaining ally issues (${remaining.length})</summary><ul class="bf-preview-issues">
+            ${remaining.map((issue) => `<li>${esc(issue)}</li>`).join('')}</ul></details>` : ''}
+          ${result.linked.map((message) => `<p>${esc(message)}</p>`).join('')}
+          ${result.blockers.map((message) => `<p class="bf-add-issue">${esc(message)}</p>`).join('')}
+        </div>
+        <footer><button type="button" class="btn" data-bf-close-repair autofocus>Cancel</button>
+          <button type="button" class="btn btn-primary" data-bf-confirm-repair ${!changes.length || result.blockers.length ? 'disabled' : ''}>Apply ally changes</button></footer>
+      </dialog>`;
+    }
+
+    _closeAllyRepair() {
+      this.allyRepair = null;
+      this.container.querySelector('#bfAllyRepair')?.remove();
+      this.container.querySelector('[data-bf-open-repair]')?.focus({ preventScroll: true });
+    }
+
+    _confirmAllyRepair(army, catalogById) {
+      const draft = this.allyRepair;
+      if (draft?.armyId !== army.id) return;
+      const context = this._allyChangeContext(army, catalogById);
+      const rows = this._alliedRosterRows(army, catalogById, context.pools);
+      const changes = this._allyRepairChanges(rows, draft, catalogById);
+      if (!changes.length || changes.length !== draft.actions.size) return;
+      const result = this._projectAllyChanges(army, changes, catalogById, context);
+      if (result.blockers.length) return;
+      const previous = army.entries;
+      const keptCount = result.entries.length - result.incoming.length;
+      const additions = changes.flatMap(({ unit, models }) => unit ? [this._makeRosterEntry(unit, models)] : []);
+      army.entries = [...result.entries.slice(0, keptCount), ...additions];
+      army.allyRepairUndo = { previous, after: JSON.stringify(army.entries) };
+      this.allyRepair = null;
+      this.allyBrowser = null;
+      this._saveArmies();
+      this.render();
+      const undo = this.container.querySelector('[data-bf-undo-repair]');
+      undo?.focus({ preventScroll: true });
+      undo?.scrollIntoView({ block: 'center' });
+      this.onToast(`Applied ${changes.length} ally ${changes.length === 1 ? 'change' : 'changes'}.`);
+    }
+
     _renderAlliedRoster(army, validation, catalogById) {
       const relevant = validation.allyPools.filter((pool) => pool.detachment || pool.entries.length);
       const rules = getActiveAlliedRules(validation.detachments);
       const blocked = (unit) => getUnitDetachmentIssue(unit, army.faction, validation.detachments, rules);
       const counted = new Set(relevant.flatMap((pool) => pool.entries.map(({ entry }) => entry.entryId)));
-      const unsupported = army.entries.flatMap((entry) => {
-        const unit = catalogById.get(entry.unitId);
-        if (!unit || counted.has(entry.entryId) || (isNativeUnit(unit, army.faction) &&
-            !unitKeywords(unit).some((word) => EMBEDDED_ALLY_KEYWORDS.has(word.toUpperCase())))) return [];
-        return [{ entry, unit }];
-      });
+      const rows = this._alliedRosterRows(army, catalogById, relevant);
+      const unsupported = rows.filter(({ entry }) => !counted.has(entry.entryId));
+      const canUndo = this._canUndoAllyRepair(army);
       return `<section class="bf-allied-roster" id="bfAllyRoster" tabindex="-1" aria-labelledby="bfAllyRosterTitle">
         <div class="bf-allied-roster-head"><h3 id="bfAllyRosterTitle">Allied roster</h3>
           ${validation.allyPools.length ? '<button type="button" class="btn btn-sm" data-bf-browse-ally-pool="">Browse all allies</button>' : ''}</div>
+        ${rows.length || canUndo ? `<div class="bf-lineup-controls">
+          ${rows.length ? `<button type="button" class="btn btn-sm" data-bf-open-repair="${esc((unsupported[0] || rows[0]).entry.entryId)}">Plan ally repair</button>` : ''}
+          ${canUndo ? '<button type="button" class="btn btn-sm" data-bf-undo-repair>Undo ally repair</button>' : ''}
+        </div>` : ''}
         ${relevant.length ? relevant.map((pool) => `<section class="bf-allied-pool">
           <div class="bf-allied-roster-head"><h4>${esc(pool.label)}</h4>
             <button type="button" class="btn btn-sm" data-bf-browse-ally-pool="${esc(pool.key)}">Browse pool</button></div>
@@ -4323,8 +4599,13 @@
       </section>`;
     }
 
+    _canUndoAllyRepair(army) {
+      const undo = army.allyRepairUndo;
+      return Boolean(Array.isArray(undo?.previous) && undo.after === JSON.stringify(army.entries));
+    }
+
     _browseAllyPool(army, key, outgoing) {
-      this.allyBrowser = key ? { armyId: army.id, key, outgoing: outgoing || null } : null;
+      this.allyBrowser = key ? { armyId: army.id, key, outgoing: outgoing || null, filters: {} } : null;
       this.subTab = 'roster';
       this.catalogScope = 'allies';
       this.catalogRole = 'all';
@@ -4366,6 +4647,54 @@
         const catMap = this._getCatalogMap();
         const selectedDets = getSelectedDetachments(army, this.CODEX);
         const allSelectedEnh = getAllSelectedEnhancements(selectedDets);
+        const repair = e.target.closest('[data-bf-open-repair]');
+        if (repair) {
+          this.allyRepair = { armyId: army.id, entryId: repair.dataset.bfOpenRepair, actions: new Map(), search: '' };
+          this.render();
+          return;
+        }
+        if (e.target.closest('[data-bf-close-repair]')) {
+          this._closeAllyRepair();
+          return;
+        }
+        if (e.target.closest('[data-bf-confirm-repair]')) {
+          this._confirmAllyRepair(army, catMap);
+          return;
+        }
+        if (e.target.closest('[data-bf-undo-repair]') && this._canUndoAllyRepair(army)) {
+          army.entries = army.allyRepairUndo.previous;
+          delete army.allyRepairUndo;
+          this._saveArmies();
+          this.render();
+          this.container.querySelector('[data-bf-open-repair]')?.focus({ preventScroll: true });
+          this.onToast('Ally repair undone.');
+          return;
+        }
+        const editRepair = e.target.closest('[data-bf-edit-repair-row]');
+        if (editRepair && this.allyRepair?.armyId === army.id) {
+          this.allyRepair.entryId = editRepair.dataset.bfEditRepairRow;
+          this.allyRepair.search = '';
+          this.render();
+          const action = this.container.querySelector('#selBfRepairAction');
+          action?.focus({ preventScroll: true });
+          action?.scrollIntoView({ block: 'nearest' });
+          return;
+        }
+        const sizeRow = e.target.closest('[data-bf-compare-size]');
+        if (sizeRow && this.detachmentPreview?.armyId === army.id) {
+          const size = sizeRow.dataset.bfCompareSize;
+          this.detachmentPreview.battleSize = size === army.battleSize ? '' : size;
+          this.render();
+          this.container.querySelector(`[data-bf-compare-size="${CSS.escape(size)}"]`)?.focus({ preventScroll: true });
+          return;
+        }
+        if (e.target.closest('[data-bf-return-lineup-impact]') && this.lineupImpactReturn?.armyId === army.id) {
+          this.detachmentPreview = this.lineupImpactReturn;
+          this.lineupImpactReturn = null;
+          this.render();
+          this.container.querySelector('[data-bf-preview-detail="lineup-impact"] summary')?.focus({ preventScroll: true });
+          return;
+        }
         const browse = e.target.closest('[data-bf-browse-ally-pool]');
         if (browse) {
           this._browseAllyPool(army, browse.dataset.bfBrowseAllyPool, browse.dataset.bfOutgoingAlly);
@@ -4409,6 +4738,19 @@
           ? this.detachmentPreview : null;
         if (planner) {
           const slot = planner.editing;
+          const libraryButton = e.target.closest('[data-bf-lineup-library]');
+          if (libraryButton) {
+            const action = libraryButton.dataset.bfLineupLibrary;
+            if (action === 'remove' && planner.removePreset !== planner.presetIds[slot]) {
+              planner.removePreset = planner.presetIds[slot];
+              this.render();
+              this.container.querySelector('[data-bf-lineup-library="remove"]')?.focus({ preventScroll: true });
+              return;
+            }
+            delete planner.removePreset;
+            this._saveLineupPreset(army, planner, action);
+            return;
+          }
           if (e.target.closest('[data-bf-toggle-lineup-editor]')) {
             planner.editOpen = !planner.editOpen;
             this.render();
@@ -4425,13 +4767,20 @@
           }
           if (e.target.closest('[data-bf-lineup-current]')) {
             planner.lineups[slot] = selectedDets.map(({ id }) => id);
+            delete planner.presetIds[slot];
+            planner.metadata[slot] = { name: '', note: '' };
             this.render();
             this.container.querySelector('[data-bf-lineup-current]')?.focus({ preventScroll: true });
             return;
           }
           if (e.target.closest('[data-bf-save-lineup]')) {
-            army.detachmentLineups = { ...normalizeDetachmentLineups(army.detachmentLineups, getDetachmentsForFaction(this.CODEX, army.faction)),
-              [slot]: [...planner.lineups[slot]] };
+            const options = getDetachmentsForFaction(this.CODEX, army.faction);
+            const current = normalizeDetachmentLineups(army.detachmentLineups, options);
+            const library = normalizeLineupLibrary(army.lineupLibrary, options, current);
+            army.detachmentLineups = { ...current, [slot]: [...planner.lineups[slot]] };
+            library.slots[slot] = planner.presetIds[slot];
+            army.lineupLibrary = normalizeLineupLibrary(library, options, army.detachmentLineups);
+            if (!army.lineupLibrary.slots[slot]) delete planner.presetIds[slot];
             this._saveArmies();
             if (army.detachmentLineups.A?.join() === planner.lineups.A.join() &&
                 army.detachmentLineups.B?.join() === planner.lineups.B.join()) planner.editOpen = false;
@@ -4467,9 +4816,14 @@
           this._undoDetachmentSwitch(army);
           return;
         }
-        const review = e.target.closest('[data-bf-review-entry]');
+        const review = e.target.closest('[data-bf-review-entry], [data-bf-preview-roster-entry]');
         if (review) {
-          const { bfReviewEntry: entryId, bfReviewTarget: control } = review.dataset;
+          const { bfReviewEntry, bfPreviewRosterEntry, bfReviewTarget: control } = review.dataset;
+          const entryId = bfReviewEntry || bfPreviewRosterEntry;
+          if (bfPreviewRosterEntry) {
+            this.lineupImpactReturn = this.detachmentPreview;
+            this.detachmentPreview = null;
+          }
           this.subTab = 'roster';
           this.expandedEntryIds.add(entryId);
           this.render();
@@ -5527,6 +5881,7 @@
         if (e.target.id === 'selBfArmySwitch') {
           this.activeArmyId = e.target.value;
           this.allyBrowser = null;
+          this.lineupImpactReturn = null;
           this.browseFaction = null;
           this.gtDiffListId = '';
           this.render();
@@ -5543,6 +5898,9 @@
           if (army.faction !== nextFac) {
             delete army.detachmentUndo;
             delete army.detachmentLineups;
+            delete army.lineupLibrary;
+            delete army.allyRepairUndo;
+            this.lineupImpactReturn = null;
             this.allyBrowser = null;
             army.faction = nextFac;
             const dets = getDetachmentsForFaction(this.CODEX, nextFac);
@@ -5590,17 +5948,46 @@
           this.container.querySelector('#selBfOutgoingAlly')?.focus({ preventScroll: true });
           return;
         }
+        if (['selBfRepairEntry', 'selBfRepairAction'].includes(e.target.id) && this.allyRepair?.armyId === army.id) {
+          const draft = this.allyRepair;
+          if (e.target.id === 'selBfRepairEntry') {
+            draft.entryId = e.target.value;
+            draft.search = '';
+          } else if (e.target.value) draft.actions.set(draft.entryId, e.target.value);
+          else draft.actions.delete(draft.entryId);
+          this.render();
+          this.container.querySelector(`#${e.target.id}`)?.focus({ preventScroll: true });
+          return;
+        }
+        if (e.target.matches('[data-bf-replacement-filter]') && this.allyBrowser?.armyId === army.id) {
+          this.allyBrowser.filters[e.target.dataset.bfReplacementFilter] = e.target.checked;
+          const list = this.container.querySelector('#bfCatalogList');
+          if (list) list.innerHTML = this._renderCatalogItemsHTML(army);
+          return;
+        }
         if (this.detachmentPreview?.armyId === army.id) {
           const preview = this.detachmentPreview;
           const { id, value } = e.target;
           if (id === 'selBfComparisonSize' || id === 'chkBfDifferencesOnly' ||
-              (preview.lineups && (id === 'selBfEditLineup' || id === 'selBfAddLineupDetachment'))) {
+              (preview.lineups && ['selBfEditLineup', 'selBfAddLineupDetachment', 'selBfLineupPreset'].includes(id))) {
             if (id === 'selBfComparisonSize') {
               preview.battleSize = BATTLE_SIZES.some((size) => size.id === value) ? value : '';
             } else if (id === 'chkBfDifferencesOnly') {
               preview.differencesOnly = e.target.checked;
             } else if (id === 'selBfEditLineup' && Object.hasOwn(preview.lineups, value)) {
               preview.editing = value;
+              delete preview.removePreset;
+            } else if (id === 'selBfLineupPreset') {
+              const { editing } = preview;
+              const options = getDetachmentsForFaction(this.CODEX, army.faction);
+              const saved = normalizeDetachmentLineups(army.detachmentLineups, options);
+              const preset = normalizeLineupLibrary(army.lineupLibrary, options, saved).presets.find(({ id }) => id === value);
+              if (preset) {
+                preview.lineups[editing] = [...preset.ids];
+                preview.presetIds[editing] = preset.id;
+              } else delete preview.presetIds[editing];
+              preview.metadata[editing] = { name: preset?.name || '', note: preset?.note || '' };
+              delete preview.removePreset;
             } else if (id === 'selBfAddLineupDetachment') {
               const lineup = preview.lineups[preview.editing];
               if (lineup.length < 4 && !lineup.includes(value) &&
@@ -5794,6 +6181,23 @@
           this.catalogSearch = e.target.value;
           const listEl = this.container.querySelector('#bfCatalogList');
           if (listEl) listEl.innerHTML = this._renderCatalogItemsHTML(army);
+          return;
+        }
+        if (e.target.id === 'inpBfRepairSearch' && this.allyRepair?.armyId === army.id) {
+          const draft = this.allyRepair;
+          draft.search = e.target.value;
+          const entry = army.entries.find(({ entryId }) => entryId === draft.entryId);
+          const select = this.container.querySelector('#selBfRepairAction');
+          if (entry && select) {
+            const catalog = this._getCatalogMap();
+            select.innerHTML = this._allyRepairActionOptions(army, catalog, this._allyChangeContext(army, catalog), entry, draft);
+          }
+          return;
+        }
+        if (['inpBfLineupName', 'inpBfLineupNote'].includes(e.target.id) && this.detachmentPreview?.lineups &&
+            this.detachmentPreview.armyId === army.id) {
+          const planner = this.detachmentPreview;
+          planner.metadata[planner.editing][e.target.id === 'inpBfLineupName' ? 'name' : 'note'] = e.target.value;
           return;
         }
         if (e.target.id === 'inpBfStratSearch') {
@@ -5992,7 +6396,7 @@
         return toks.every((tok) => hayNorm.includes(tok) || hayRaw.includes(tok));
       };
 
-      const filtered = units.filter((u) => {
+      let filtered = units.filter((u) => {
         if (browsePool && !browsePool.matches(u)) return false;
         if (outgoing?.unitId === u.id) return false;
         if (u.isLegends && !this.includeLegends) return false;
@@ -6006,9 +6410,25 @@
         return true;
       });
 
+      const swaps = new Map();
+      if (outgoing) {
+        const { fits, sameSlot, affordable, owned } = browser.filters;
+        const ownedIds = owned && new Set(this.armies.flatMap(({ entries }) => (entries || [])
+          .filter((entry) => entry.owned ?? getPaintStage(entry.paintStatus).id !== 'unbuilt').map(({ unitId }) => unitId)));
+        const context = this._allyChangeContext(army, catMap);
+        filtered = filtered.filter((unit) => {
+          if (ownedIds && !ownedIds.has(unit.id)) return false;
+          const [swap] = this._allySwapOptions(army, unit, catMap, outgoing.entryId, context);
+          if (!swap) return !fits && !sameSlot && !affordable;
+          swaps.set(unit.id, swap);
+          return (!fits || !swap.blockers.length) && (!sameSlot || swap.sameSlot) && (!affordable || swap.replacementPts <= swap.points);
+        });
+      }
+
       const roleOrder = { character: 0, battleline: 1, transport: 2, other: 3 };
       filtered.sort((a, b) => {
-        const blocked = Number(unavailable.has(a.id)) - Number(unavailable.has(b.id));
+        const blocked = Number(unavailable.has(a.id) || (outgoing && !swaps.has(a.id)) || Boolean(swaps.get(a.id)?.blockers.length)) -
+          Number(unavailable.has(b.id) || (outgoing && !swaps.has(b.id)) || Boolean(swaps.get(b.id)?.blockers.length));
         if (blocked) return blocked;
         const ra = roleOrder[classifyEffectiveUnitRole(a, army, this.CODEX, catMap, selectedDets)];
         const rb = roleOrder[classifyEffectiveUnitRole(b, army, this.CODEX, catMap, selectedDets)];
@@ -6017,7 +6437,7 @@
       });
 
       if (!filtered.length) {
-        return `<div class="empty-note">No eligible units match this view. Try another search or unit scope.</div>`;
+        return `<div class="empty-note">${outgoing ? 'No replacements match these filters. Try another search or clear a filter.' : 'No eligible units match this view. Try another search or unit scope.'}</div>`;
       }
 
       const eligible = filtered.filter((unit) => !unavailable.has(unit.id));
@@ -6034,8 +6454,9 @@
         const nextPrice = computeEntryPricingDetails({ models: startM }, u, this.CODEX, selectedDets, { copyIndex: inArmy + 1, armyFaction: army.faction });
         const startPts = nextPrice.pts;
         const allowance = getAlliedAllowance(allyPools, u, startPts);
-        const addIssue = unavailable.get(u.id) || allowance.blockers.join(' ');
-        const offerSwap = !unavailable.has(u.id) && (outgoing || allowance.blockers.length) &&
+        const swap = swaps.get(u.id);
+        const addIssue = unavailable.get(u.id) || (outgoing ? swap?.blockers.join(' ') : allowance.blockers.join(' '));
+        const offerSwap = outgoing ? Boolean(swap) : !unavailable.has(u.id) && allowance.blockers.length &&
           allyPools.some((pool) => pool.matches(u) && pool.entries.some(({ entry }) => entry.unitId !== u.id));
         const copyInfo = getUnitMaxCopies(u, army, this.CODEX, catMap, selectedDets);
         const role = copyInfo.role;
@@ -6103,7 +6524,8 @@
                 <span class="bf-mini-stats">T${u.stats.T} · ${u.stats.Sv}+${u.stats.Inv ? `/${u.stats.Inv}++` : ''} · ${u.stats.W}W</span>
               </div>
               ${renderUnitKeywords(u)}
-              ${allowance.notes.length ? `<div class="bf-ally-limits">${allowance.notes.map((note) => `<span>${esc(note)}</span>`).join('')}</div>` : ''}
+              ${swap ? `<div class="bf-ally-limits"><span>${swap.points} → ${swap.replacementPts} pts${swap.sameSlot ? ' · Same slot' : ''}${swap.blockers.length ? '' : ' · Fits'}</span></div>` : ''}
+              ${!outgoing && allowance.notes.length ? `<div class="bf-ally-limits">${allowance.notes.map((note) => `<span>${esc(note)}</span>`).join('')}</div>` : ''}
               ${addIssue ? `<div class="bf-add-issue" id="bf-add-issue-${esc(u.id)}">${esc(addIssue)}</div>` : ''}
               ${uniqueSigWeapons.length ? `
                 <div class="bf-cat-weapons" title="Signature Weapons: ${esc(uniqueSigWeapons.join(' · '))}" style="font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
@@ -7954,6 +8376,7 @@
     render() {
       if (!this.container) return;
       const openPreview = this.container.querySelector('#bfDetachmentPreview[open]');
+      const repairScroll = this.container.querySelector('#bfAllyRepair[open] .bf-switch-content')?.scrollTop || 0;
       if (openPreview && this.renderedDetachmentPreview) {
         this.renderedDetachmentPreview.scroll = openPreview.querySelector('.bf-switch-content').scrollTop;
         this.renderedDetachmentPreview.openDetails = new Set(Array.from(openPreview.querySelectorAll('[data-bf-preview-detail][open]'),
@@ -7977,7 +8400,7 @@
       const alliance = FACTION_ALLIANCE[army.faction];
       const activeDetAllies = getActiveAlliedRules(selectedDets);
       const hasAllies = alliance === 'Imperium' || alliance === 'Chaos' || activeDetAllies.length > 0;
-      const hasAlliedRoster = hasAllies || army.entries.some((entry) => {
+      const hasAlliedRoster = hasAllies || this._canUndoAllyRepair(army) || army.entries.some((entry) => {
         const unit = catMap.get(entry.unitId);
         return unit && (!isNativeUnit(unit, army.faction) ||
           unitKeywords(unit).some((word) => EMBEDDED_ALLY_KEYWORDS.has(word.toUpperCase())));
@@ -8073,6 +8496,10 @@
                         ${replacementEntry ? ` · Replacing ${esc(catMap.get(replacementEntry.unitId)?.name || '')}` : ''}</span>
                       <button type="button" class="btn btn-sm" data-bf-browse-ally-pool="">Clear ally filter</button>
                     </div>` : ''}
+                    ${replacementEntry ? `<fieldset class="bf-replacement-filters"><legend>Replacement filters</legend>
+                      ${[['fits', 'Only swaps that fit'], ['sameSlot', 'Same slot'], ['affordable', 'Same or lower points'], ['owned', 'Marked owned']].map(([key, label]) =>
+                        `<label><input type="checkbox" data-bf-replacement-filter="${key}" ${this.allyBrowser.filters[key] ? 'checked' : ''} /> ${label}</label>`).join('')}
+                    </fieldset>` : ''}
                     <div class="bf-pill-group">
                       <button type="button" class="preset-pill ${this.catalogScope === 'faction' ? 'active-pill' : ''}" data-bf-scope="faction" aria-pressed="${this.catalogScope === 'faction'}">${esc(army.faction)}</button>
                       ${hasAllies ? `<button type="button" class="preset-pill ${this.catalogScope === 'allies' ? 'active-pill' : ''}" data-bf-scope="allies" aria-pressed="${this.catalogScope === 'allies'}">Allies</button>` : ''}
@@ -8377,10 +8804,12 @@
 
           <!-- Active Sub-Tab Body -->
           <div class="bf-body">
+            ${this.lineupImpactReturn?.armyId === army.id ? '<div class="bf-impact-return"><button type="button" class="btn btn-sm" data-bf-return-lineup-impact>Back to comparison</button></div>' : ''}
             ${mainBody}
           </div>
           ${this._renderDetachmentPreview(army, catMap, validation)}
           ${this._renderAllySwap(army, catMap)}
+          ${this._renderAllyRepair(army, catMap)}
         </section>
       `;
       const switchDialog = this.container.querySelector('#bfDetachmentPreview');
@@ -8393,6 +8822,12 @@
         for (const details of switchDialog.querySelectorAll('[data-bf-preview-detail]')) {
           details.open = this.detachmentPreview.openDetails?.has(details.dataset.bfPreviewDetail) || false;
         }
+        const matrix = switchDialog.querySelector('[data-bf-preview-detail="battle-size-matrix"]');
+        matrix?.addEventListener('toggle', () => {
+          if (!matrix.open || !matrix.isConnected || matrix.querySelector('table')) return;
+          this.render();
+          this.container.querySelector('[data-bf-preview-detail="battle-size-matrix"] summary')?.focus({ preventScroll: true });
+        });
         switchDialog.showModal();
         const contents = switchDialog.querySelector('.bf-switch-content');
         if (contents) contents.scrollTop = this.detachmentPreview.scroll || 0;
@@ -8404,6 +8839,15 @@
           this._closeAllySwap();
         }, { once: true });
         allySwapDialog.showModal();
+      }
+      const repairDialog = this.container.querySelector('#bfAllyRepair');
+      if (repairDialog) {
+        repairDialog.addEventListener('cancel', (event) => {
+          event.preventDefault();
+          this._closeAllyRepair();
+        }, { once: true });
+        repairDialog.showModal();
+        repairDialog.querySelector('.bf-switch-content').scrollTop = repairScroll;
       }
     }
 
