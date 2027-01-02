@@ -1,6 +1,11 @@
 const { test, expect } = require('@playwright/test');
 const { readFile } = require('node:fs/promises');
 
+async function applyDetachment(page, id) {
+  await page.locator('#selBfDetachment').selectOption(id);
+  await page.getByRole('dialog', { name: 'Detachment switch preview' }).getByRole('button', { name: 'Apply switch' }).tap();
+}
+
 const rosterBundle = {
   format: 'w40k-11th-armies-bundle',
   version: 2,
@@ -117,10 +122,10 @@ test('shows the current Harbingers of Dread dice table on a phone', async ({ bro
     await expect(rule.locator('dt span')).toHaveText(['Automatic', '1', '2', '3', '4', '5', '6']);
     await expect(rule).toContainText('battle rounds 1, 2 and 4');
     await expect(rule.locator('.bf-rule-choices > div').filter({ has: page.locator('dt', { hasText: 'Darkness' }) }).locator('dd')).toContainText('more than 12″');
-    await page.locator('#selBfDetachment').selectOption('det-chaos-traitoris-lance');
+    await applyDetachment(page, 'det-chaos-traitoris-lance');
     await expect(rule).toContainText('activates every Dread ability');
     await expect(rule).toContainText('Standard D6 results for reference');
-    await page.locator('#selBfDetachment').selectOption('det-chaos-infernal-lance');
+    await applyDetachment(page, 'det-chaos-infernal-lance');
     await expect(rule).toContainText('battle rounds 1, 2 and 4');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   } finally {
@@ -151,6 +156,10 @@ test('hides ineligible Chapter and allied units in the mobile Army Builder catal
       await expect(page.getByText('No eligible units match this view.')).toBeVisible();
       await expect(page.locator('.bf-cat-name').filter({ hasText: 'Adrax Agatone' })).toHaveCount(0);
     }
+    await page.getByRole('button', { name: 'Show unavailable' }).tap();
+    await expect(page.locator('[data-bf-add-unit="space--adrax-agatone"]')).toBeDisabled();
+    await expect(page.locator('#bf-add-issue-space--adrax-agatone')).toContainText(/Inner Circle Task Force.*Salamanders/);
+    await page.getByRole('button', { name: 'Show unavailable' }).tap();
     await expect(page.locator('.bf-roster-card').filter({ hasText: 'Adrax Agatone' })).toBeVisible();
     await expect(page.getByRole('listitem').filter({ hasText: 'Adrax Agatone is from Salamanders' })).toBeVisible();
     await search.fill('Intercessor Squad');
@@ -162,16 +171,20 @@ test('hides ineligible Chapter and allied units in the mobile Army Builder catal
     await search.fill('Corvus Blackstar');
     await expect(page.locator('[data-bf-add-unit="imperi-corvus-blackstar"]')).toBeVisible();
     await expect(page.locator('[data-bf-add-unit="deathw-corvus-blackstar"]')).toHaveCount(0);
-    const switchDarkDetachment = page.locator('#selBfDetachment');
-    await switchDarkDetachment.selectOption('det-dark-a-inner-circle-task-force');
+    await applyDetachment(page, 'det-dark-a-inner-circle-task-force');
     await search.fill('Watch Master');
     await expect(page.locator('[data-bf-add-unit="imperi-watch-master"]')).toBeVisible();
     await expect(page.locator('[data-bf-add-unit="deathw-watch-master"]')).toHaveCount(0);
-    await switchDarkDetachment.selectOption('ADD:det-deathw-deathwatch-support');
+    await applyDetachment(page, 'ADD:det-deathw-deathwatch-support');
     await page.locator('[data-bf-add-unit="deathw-watch-master"]').tap();
     await search.fill('Fortis Kill Team');
     await page.locator('[data-bf-add-unit="deathw-fortis-kill-team"]').tap();
     await expect(page.getByText('At most 1 allied Deathwatch Kill Team unit allowed', { exact: false })).toHaveCount(0);
+    await expect(page.locator('[data-bf-add-unit="deathw-fortis-kill-team"]')).toBeDisabled();
+    await expect(page.getByText('No Kill Team slots left under', { exact: false })).toBeVisible();
+    await search.fill('Watch Master');
+    await expect(page.locator('[data-bf-add-unit="deathw-watch-master"]')).toBeDisabled();
+    await expect(page.locator('#bf-add-issue-deathw-watch-master')).toContainText('No Character slots left under');
 
     await army.selectOption({ label: 'Forgefather (Space Marines)' });
     await page.locator('.bf-cat-filters [data-bf-scope="faction"]').tap();
@@ -214,7 +227,7 @@ test('refreshes eligible allies and preserves roster entries when switching deta
     await search.fill('Cadian Castellan');
     await expect(page.getByText('No eligible units match this view.')).toBeVisible();
     await switcher.focus();
-    await switcher.selectOption('det-genest-brood-brother-auxilia');
+    await applyDetachment(page, 'det-genest-brood-brother-auxilia');
     await expect(switcher).toBeFocused();
     await expect(allyAdd).toBeVisible();
     await alliedScope.tap();
@@ -223,15 +236,15 @@ test('refreshes eligible allies and preserves roster entries when switching deta
     await expect(allyCard.locator('[data-bf-warlord]')).toHaveCount(0);
     await expect(page.getByText('No Warlord selected', { exact: false })).toBeVisible();
 
-    await switcher.selectOption('det-genest-host-of-ascension');
+    await applyDetachment(page, 'det-genest-host-of-ascension');
     await expect(alliedScope).toHaveCount(0);
     await expect(page.locator('.bf-cat-filters [data-bf-scope="faction"]')).toHaveClass(/active-pill/);
     await expect(allyCard).toBeVisible();
-    await expect(page.getByText('Cadian Castellan requires an active detachment', { exact: false })).toBeVisible();
+    await expect(page.locator('.bf-switch-review')).toContainText('Cadian Castellan requires an active detachment');
     await allScope.tap();
     await expect(allyAdd).toHaveCount(0);
 
-    await switcher.selectOption('det-genest-brood-brother-auxilia');
+    await applyDetachment(page, 'det-genest-brood-brother-auxilia');
     await expect(allyAdd).toBeVisible();
     await expect(page.getByText('Cadian Castellan requires an active detachment', { exact: false })).toHaveCount(0);
     await search.fill('Patriarch');
@@ -246,6 +259,72 @@ test('refreshes eligible allies and preserves roster entries when switching deta
     await expect(page.locator('[data-bf-add-unit="world--bloodletters"]')).toBeVisible();
     await expect(page.locator('[data-bf-add-unit="chaos--bloodletters"]')).toHaveCount(0);
     await expect(page.locator('.bf-roster-card').filter({ hasText: 'Bloodletters' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    await page.close();
+  }
+});
+
+test('previews and undoes detachment changes, reviews affected units, and explains unavailable allies on a phone', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#navBtnArmy').tap();
+    await page.locator('#btnBfImportExport').tap();
+    await page.locator('#txtIoPaste').fill(JSON.stringify({ ...rosterBundle, armies: [
+      { name: 'Insurrection', faction: 'Genestealer Cults', battleSize: 'incursion', detachmentId: 'det-genest-brood-brother-auxilia',
+        entries: [{ unitId: 'genest-patriarch', models: 1, isWarlord: true, enhancementId: 'waha-enh-gc-firepoint-commander' },
+          { unitId: 'astra--cadian-castellan', models: 1 }, { unitId: 'astra--baneblade', models: 1 }] }
+    ] }));
+    await page.locator('#btnIoRunImport').tap();
+    await expect(page.locator('#armyIoModal')).toBeHidden();
+    const switcher = page.locator('#selBfDetachment');
+    const preview = page.getByRole('dialog', { name: 'Detachment switch preview' });
+    await switcher.selectOption('det-genest-host-of-ascension');
+    await expect(preview).toContainText('Firepoint Commander will be removed');
+    await expect(preview).toContainText('Cadian Castellan requires an active detachment');
+    await expect(preview).toContainText('lone detachment exception');
+    await preview.getByRole('button', { name: /Review .* roster changes/ }).tap();
+    await expect(preview.locator('.bf-preview-roster-changes').first()).toBeFocused();
+    expect(await preview.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(320);
+    await preview.locator('#selBfCompareDetachment').selectOption('det-genest-final-day');
+    await expect(preview).toContainText('Tyranids Vanguard Invader Allies');
+    await preview.getByRole('button', { name: 'Make alternative the proposed switch' }).tap();
+    await expect(preview.locator('.bf-preview-column').last()).toContainText('Final Day');
+    await preview.getByRole('button', { name: 'Cancel' }).tap();
+    await expect(switcher).toHaveValue('det-genest-brood-brother-auxilia');
+    const leader = page.locator('.bf-roster-card').filter({ has: page.locator('.bf-rc-name', { hasText: /^Patriarch$/ }) });
+    await expect(leader.locator('[data-bf-enh]')).toHaveValue('waha-enh-gc-firepoint-commander');
+    await applyDetachment(page, 'det-genest-host-of-ascension');
+    const notice = page.locator('.bf-switch-review');
+    await expect(notice).toContainText('Firepoint Commander was removed');
+    await notice.getByRole('button', { name: 'Cadian Castellan' }).tap();
+    const castellan = page.locator('.bf-roster-card').filter({ hasText: 'Cadian Castellan' });
+    await expect(castellan).toBeFocused();
+
+    const search = page.locator('#inpBfUnitSearch');
+    await page.locator('[data-bf-scope="all"]').tap();
+    await search.fill('Cadian Castellan');
+    await expect(page.locator('[data-bf-add-unit="astra--cadian-castellan"]')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Show unavailable' }).tap();
+    const unavailable = page.locator('[data-bf-add-unit="astra--cadian-castellan"]');
+    await expect(unavailable).toBeDisabled();
+    await expect(page.locator('#bf-add-issue-astra--cadian-castellan')).toContainText('requires an active detachment');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#navBtnArmy').tap();
+    await page.locator('#selBfArmySwitch').selectOption({ label: 'Insurrection (Genestealer Cults)' });
+    await page.locator('[data-bf-tab="roster"][role="tab"]').tap();
+    await notice.getByRole('button', { name: 'Undo switch' }).tap();
+    await expect(switcher).toHaveValue('det-genest-brood-brother-auxilia');
+    await expect(leader.locator('[data-bf-enh]')).toHaveValue('waha-enh-gc-firepoint-commander');
+    await expect(castellan).toBeVisible();
+    await page.locator('.bf-cat-filters [data-bf-scope="allies"]').tap();
+    await search.fill('Cadian Castellan');
+    await expect(unavailable).toBeDisabled();
+    await expect(page.locator('#bf-add-issue-astra--cadian-castellan')).toContainText(/allied pts left/);
+    await page.locator('.bf-roster-card').filter({ has: page.locator('.bf-rc-name', { hasText: /^Baneblade$/ }) }).locator('[data-bf-remove]').tap();
+    await expect(unavailable).toBeEnabled();
+    await expect(page.locator('.bf-cat-row').filter({ has: unavailable })).toContainText(/of 500 allied pts left/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   } finally {
     await page.close();
@@ -512,7 +591,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.14.5');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.15.0');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
