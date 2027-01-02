@@ -146,6 +146,33 @@ test('11th Ed Stealth & Ignores Cover (Sec 24.18 & Dec 2026 Errata): Stealth blo
   assert.equal(torrentVsStealth.hitProbs.pSuccess, 1, 'Torrent bypasses Stealth');
 });
 
+test('Darkness grants Stealth only in enemy shooting beyond 12 inches', () => {
+  const attacker = byId('sm-intercessor-squad');
+  const defender = byId('ck-war-dog-brigand');
+  const ranged = {
+    id: 'test-darkness-rifle', name: 'Test Rifle', phase: 'shooting', range: '24"',
+    A: '1', skill: 3, S: 5, AP: 0, D: '1', count: 1, active: true,
+    abilities: [{ id: 'IGNORES COVER' }]
+  };
+  const melee = { ...ranged, phase: 'fighting', range: 'Melee', abilities: [] };
+  const darkness = { activeAbilities: { 'ck-harbingers-dread': true } };
+  const shooting = (combatDistance, extra = {}) => ENGINE.computeEffectiveWeapon(ranged, attacker, defender, 'shooting', 1, {
+    combatDistance, defender: darkness, ...extra
+  });
+
+  assert.equal(shooting(undefined).effSkill, 3);
+  assert.equal(shooting(12).effSkill, 3);
+  assert.equal(shooting(13).effSkill, 4, 'Darkness uses Stealth even against Ignores Cover');
+  assert.equal(shooting(13).netHitMod, 0, 'Darkness does not add a separate hit modifier');
+  const overwatch = { overwatchMode: true };
+  assert.equal(shooting(13, overwatch).netHitMod, 0);
+  assert.equal(shooting(13, overwatch).coverApplies, shooting(13, { ...overwatch, defender: {} }).coverApplies);
+  assert.equal(shooting(13, { defender: {} }).effSkill, 3, 'Darkness must be selected');
+  const fighting = ENGINE.computeEffectiveWeapon(melee, attacker, defender, 'fighting', 1, { defender: darkness });
+  assert.equal(fighting.effSkill, 3);
+  assert.equal(fighting.netHitMod, 0);
+});
+
 test('11th Ed Optional Lethal Hits: Auto-Optimal declines Lethal when Anti-X + Devastating Wounds is better', () => {
   const atk = byId('ork-warboss');
   const termies = byId('sm-terminator-squad'); // Sv 2+, Inv 4+, INFANTRY

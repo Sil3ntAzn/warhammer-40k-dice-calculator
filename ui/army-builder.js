@@ -574,7 +574,7 @@
     if (!t) return false;
     const uName = String(unit.name || '').toLowerCase().trim().replace(/\s+/g, ' ');
     if (uName === t || uName === `${t}s` || `${uName}s` === t) return true;
-    const kwSet = new Set((unit.keywords || []).map((k) => String(k).toUpperCase().trim()));
+    const kwSet = new Set(unitKeywords(unit).map((k) => k.toUpperCase()));
     const tUp = t.toUpperCase();
     if (kwSet.has(tUp)) return true;
     if (tUp.endsWith('S') && kwSet.has(tUp.slice(0, -1))) return true;
@@ -686,6 +686,7 @@
       const exUp = String(ex).toUpperCase();
       if (kwSet.has(exUp) || uNameLow.includes(exUp.toLowerCase())) return false;
     }
+    if (rule.allowAnyChapter && !kwSet.has('KILL TEAM') && !kwSet.has('CHARACTER')) return false;
     if (Array.isArray(rule.allowedNames) && rule.allowedNames.length) {
       const nameHit = rule.allowedNames.some((nm) => String(nm).toLowerCase() === uNameLow);
       const kwHit = (rule.allowedKeywords || []).some((k) => kwSet.has(String(k).toUpperCase()));
@@ -716,7 +717,7 @@
     if (!unit) return null;
     if (SM_CHAPTERS.has(unit.faction)) return unit.faction;
     if (unit.faction === 'Space Marines') {
-      const kwSet = new Set((unit.keywords || []).map((k) => String(k).toUpperCase()));
+      const kwSet = new Set(unitKeywords(unit).map((k) => k.toUpperCase()));
       const subChaps = ['ULTRAMARINES', 'IMPERIAL FISTS', 'SALAMANDERS', 'IRON HANDS', 'RAVEN GUARD', 'WHITE SCARS', 'CRIMSON FISTS'];
       for (const c of subChaps) {
         if (kwSet.has(c)) {
@@ -729,6 +730,42 @@
 
   function isEpicHero(unit) {
     return (unit.keywords || []).some((k) => String(k).toUpperCase() === 'EPIC HERO');
+  }
+
+  function isDeathwatchSupportAlly(unit, alliedRules) {
+    return getUnitChapterKey(unit) === 'Deathwatch' && alliedRules.some(({ rule }) =>
+      rule.allowAnyChapter && unitMatchesAlliedRule(unit, rule));
+  }
+
+  function getUnitDetachmentIssue(unit, faction, detachments, alliedRules) {
+    if (!detachments.length) return '';
+    const chapter = getUnitChapterKey(unit);
+    const chapterException = chapter === 'Deathwatch' && isDeathwatchSupportAlly(unit, alliedRules);
+    const name = normNameKey('', unit.name);
+    for (const det of detachments) {
+      if (chapter && !chapterException && det.chapterRestriction && !det.alliedRules?.allowAnyChapter &&
+          chapter !== det.chapterRestriction) {
+        return `${det.name}: ${unit.name} is from ${chapter}. This detachment’s Chapter restriction allows only ${det.chapterRestriction} and shared Space Marine units.`;
+      }
+      const mustering = det.specialMustering;
+      if (mustering?.forbidNames?.some((banned) => normNameKey('', banned) === name)) {
+        return `${det.name}: Cannot include "${unit.name}" in this detachment.`;
+      }
+      if (mustering?.forbidEpicHeroesExcept && isEpicHero(unit) &&
+          !mustering.forbidEpicHeroesExcept.some((allowed) => normNameKey('', allowed) === name)) {
+        return `${det.name}: Cannot include Epic Hero "${unit.name}" (only ${mustering.forbidEpicHeroesExcept.join(', ')} allowed).`;
+      }
+      if (det.chapterRestriction === 'Deathwatch' && !det.alliedRules?.allowAnyChapter &&
+          unit.faction === 'Imperial Agents' && unitKeywords(unit).some((word) => word.toUpperCase() === 'DEATHWATCH') &&
+          name !== normNameKey('', 'Kill Team Cassius')) {
+        return `${det.name}: ${unit.name} is an Imperial Agents Deathwatch unit. Only Kill Team Cassius is eligible.`;
+      }
+    }
+    const sourceRules = alliedRules.filter(({ rule }) => unit.faction !== faction && rule.sourceFactions?.includes(unit.faction));
+    if (sourceRules.length && !sourceRules.some(({ rule }) => unitMatchesAlliedRule(unit, rule))) {
+      return `${sourceRules.map(({ det }) => det.name).join(' / ')}: ${unit.name} is not an eligible allied unit.`;
+    }
+    return '';
   }
 
   function getDetachmentDp(det) {
@@ -1153,8 +1190,6 @@
     }
 
     // 2. Check Space Marine Chapter Restrictions (cannot mix units from 2 different Chapters unless Deathwatch Support ally exception applies!)
-    const hasDwSupport = activeAlliedRules.some((x) => x.rule.allowAnyChapter);
-    const requiredChapters = selectedDets.map((d) => d.chapterRestriction).filter(Boolean);
     const foundChapters = new Set();
 
     for (const entry of (army.entries || [])) {
@@ -1171,9 +1206,11 @@
       if (isUnitWarDog(unit)) warDogCount++;
 
       const unitChap = getUnitChapterKey(unit);
-      if (unitChap && !(hasDwSupport && unitChap === 'Deathwatch')) {
+      if (unitChap && !isDeathwatchSupportAlly(unit, activeAlliedRules)) {
         foundChapters.add(unitChap);
       }
+      const detachmentIssue = getUnitDetachmentIssue(unit, army.faction, selectedDets, activeAlliedRules);
+      if (detachmentIssue && !issues.includes(detachmentIssue)) issues.push(detachmentIssue);
 
       if (entry.enhancementId) {
         enhCount++;
@@ -1221,14 +1258,6 @@
       const chList = Array.from(foundChapters).join(' + ');
       issues.push(`Chapter restriction: Cannot mix Space Marine Chapter units (${chList}) in the same army.`);
     }
-    if (requiredChapters.length > 0 && foundChapters.size > 0) {
-      const reqSet = new Set(requiredChapters);
-      for (const ch of foundChapters) {
-        if (!reqSet.has(ch)) {
-          issues.push(`Detachment Chapter restriction: Active detachment allows ${requiredChapters.join('/')} units only (cannot include ${ch} units).`);
-        }
-      }
-    }
 
     // Validate Houndpack Lance special War Dog rules (min 3 War Dogs, max 3 War Dog Character Enhancement bearers)
     if (isHoundpack && (army.entries || []).length > 0) {
@@ -1251,31 +1280,13 @@
           issues.push(`${det.name}: Your Warlord must be ${sm.requireOneOfWarlord.join(' or ')}.`);
         }
       }
-      if (Array.isArray(sm.forbidNames) && sm.forbidNames.length) {
-        for (const e of (army.entries || [])) {
-          const u = catalogById.get(e.unitId);
-          if (!u) continue;
-          if (sm.forbidNames.some((nm) => nm.toLowerCase() === (u.name || '').toLowerCase())) {
-            issues.push(`${det.name}: Cannot include "${u.name}" in this detachment.`);
-          }
-        }
-      }
-      if (Array.isArray(sm.forbidEpicHeroesExcept)) {
-        const allowedEpics = new Set(sm.forbidEpicHeroesExcept.map((x) => x.toLowerCase()));
-        for (const e of (army.entries || [])) {
-          const u = catalogById.get(e.unitId);
-          if (u && isEpicHero(u) && !allowedEpics.has((u.name || '').toLowerCase())) {
-            issues.push(`${det.name}: Cannot include Epic Hero "${u.name}" (only ${sm.forbidEpicHeroesExcept.join(', ')} allowed).`);
-          }
-        }
-      }
     }
 
     // Validate Allied Detachment Caps & Forbidden Allied Warlords
     for (const { det, rule } of activeAlliedRules) {
       const alliedEntries = (army.entries || []).filter((e) => {
         const u = catalogById.get(e.unitId);
-        if (!u) return false;
+        if (!u || !unitMatchesAlliedRule(u, rule)) return false;
         const isExtFaction = u.faction !== army.faction && !(SM_CHAPTERS.has(army.faction) && u.faction === 'Space Marines');
         const isMatchedSpecialKw = Array.isArray(rule.requiredKeywords) && rule.requiredKeywords.length > 0 && rule.requiredKeywords.every((k) => (u.keywords || []).some((uk) => String(uk).toUpperCase() === String(k).toUpperCase()));
         return isExtFaction || isMatchedSpecialKw;
@@ -1294,9 +1305,6 @@
       for (const ae of alliedEntries) {
         const au = catalogById.get(ae.unitId);
         pts += computeEntryPoints(ae, au, codex, selectedDets, { copyIndex: alliedCopyIdxMap.get(ae.entryId) || 1, armyFaction: army.faction });
-        if (!unitMatchesAlliedRule(au, rule) && au.faction !== army.faction) {
-          issues.push(`${det.name}: "${au.name}" is not eligible as an allied unit under ${rule.label}.`);
-        }
         if (rule.forbidWarlord && ae.isWarlord) {
           issues.push(`${det.name}: Allied unit "${au.name}" cannot be selected as your Warlord.`);
         }
@@ -3624,11 +3632,13 @@
     }
 
     _getAvailableUnitsForFaction(faction, army) {
-      const cat = this.getCatalog() || [];
+      const selectedDets = army ? getSelectedDetachments(army, this.CODEX) : [];
+      const detAlliedRules = getActiveAlliedRules(selectedDets);
+      const cat = (this.getCatalog() || []).filter((unit) =>
+        !getUnitDetachmentIssue(unit, faction, selectedDets, detAlliedRules));
       if (this.catalogScope === 'all') return cat;
       const allowed = new Set([faction]);
       if (SM_CHAPTERS.has(faction) && this.includeSharedSM) allowed.add('Space Marines');
-      const detAlliedRules = army ? getActiveAlliedRules(getSelectedDetachments(army, this.CODEX)) : [];
       if (this.catalogScope === 'allies') {
         const alliance = FACTION_ALLIANCE[faction];
         if (alliance === 'Imperium') {
@@ -3792,11 +3802,16 @@
       const army = this.getActiveArmy();
       const map = this._getCatalogMap();
       const unit = map.get(unitId);
-      if (!unit) return;
+      if (!unit) return false;
+      const selectedDets = getSelectedDetachments(army, this.CODEX);
+      const detachmentIssue = getUnitDetachmentIssue(unit, army.faction, selectedDets, getActiveAlliedRules(selectedDets));
+      if (detachmentIssue) {
+        this.onToast(detachmentIssue);
+        return false;
+      }
       const tiers = getCostTiersForUnit(this.CODEX, unit);
       const defaultModels = tiers[0] ? tiers[0].models : (unit.models || 1);
       const hasWarlord = (army.entries || []).some((e) => e.isWarlord);
-      const selectedDets = getSelectedDetachments(army, this.CODEX);
       const canAutoWl = classifyUnitRole(unit) === 'character' || (hasHoundpackLance(selectedDets) && isUnitWarDog(unit));
       const autoWarlord = !hasWarlord && canAutoWl;
       const basePtsNow = computeBaseUnitPoints({ models: defaultModels }, unit, this.CODEX);
@@ -3812,6 +3827,7 @@
       this._saveArmies();
       this.render();
       this.onToast(`＋ Added ${unit.name} (${defaultModels} model${defaultModels > 1 ? 's' : ''}) to ${army.name}`);
+      return true;
     }
 
     _bindContainerEvents() {
@@ -4163,6 +4179,11 @@
           const dropEntryId = swapBtn.dataset.bfSwapDrop || '';
           const addU = catMap.get(addId);
           if (addU) {
+            const issue = getUnitDetachmentIssue(addU, army.faction, selectedDets, getActiveAlliedRules(selectedDets));
+            if (issue) {
+              this.onToast(issue);
+              return;
+            }
             let droppedName = '';
             if (dropEntryId) {
               const dIdx = army.entries.findIndex((x) => x.entryId === dropEntryId);
@@ -5234,7 +5255,7 @@
         const toks = rawQ.split(/\s+/).map(normT).filter((t) => t && !stopW.has(t));
         if (!toks.length) return true;
         const hayRaw = [u.name || '', u.faction || '', ...unitKeywords(u), ...(u.searchAliases || []), ...((u.weapons || []).map((w) => (w && w.name) || ''))].join(' ').toLowerCase();
-        const hayNorm = hayRaw.replace(/[^a-z0-9]+/g, ' ');
+        const hayNorm = hayRaw.replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ');
         return toks.every((tok) => hayNorm.includes(tok) || hayRaw.includes(tok));
       };
 
@@ -5259,7 +5280,7 @@
       });
 
       if (!filtered.length) {
-        return `<div class="empty-note">No matching units found. Try clearing search or switching unit scope.</div>`;
+        return `<div class="empty-note">No eligible units match this view. Try another search or unit scope.</div>`;
       }
 
       const cap = this.catalogScope === 'all' && !q ? 140 : filtered.length;
@@ -5744,7 +5765,11 @@
       const ownedCounts = {};
       for (const e of army.entries) ownedCounts[e.unitId] = (ownedCounts[e.unitId] || 0) + 1;
       const P = typeof window !== 'undefined' ? window.W40K_PRICES : null;
-      const rec = ENG.recommendRosterUpgrades ? ENG.recommendRosterUpgrades(audit, this.getCatalog(), {
+      const selectedDets = getSelectedDetachments(army, this.CODEX);
+      const alliedRules = getActiveAlliedRules(selectedDets);
+      const eligibleCatalog = (this.getCatalog() || []).filter((unit) =>
+        !getUnitDetachmentIssue(unit, army.faction, selectedDets, alliedRules));
+      const rec = ENG.recommendRosterUpgrades ? ENG.recommendRosterUpgrades(audit, eligibleCatalog, {
         faction: army.faction,
         remainingPts: Math.max(0, validation.limit - validation.totalPts),
         ownedCounts,
@@ -8456,10 +8481,12 @@
 
     // Find Codex candidates from the army's own faction (+ shared Space Marines for SM Chapters; non-Legends, Matched-Play legal, not at max copy cap)
     const detNamesLower = selectedDets.map((d) => String(d.name || '').toLowerCase()).join(' ');
+    const detAlliedRules = getActiveAlliedRules(selectedDets);
     const facPool = (catalog || []).filter((u) => {
       if (!u || u.isLegends) return false;
       const inFac = u.faction === army.faction || (SM_CHAPTERS.has(army.faction) && u.faction === 'Space Marines');
       if (!inFac) return false;
+      if (getUnitDetachmentIssue(u, army.faction, selectedDets, detAlliedRules)) return false;
       const kws = (u.keywords || []).map((k) => String(k).toUpperCase());
       // Avoid detachment-locked sub-faction units (Summoned Daemons / Ynnari / Black Templars Psykers) unless matching detachment is active
       if (kws.includes('SUMMONED') && !/tallyband|daemonkin|carnival|changehost|scintillating/i.test(detNamesLower)) return false;

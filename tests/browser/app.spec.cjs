@@ -92,6 +92,87 @@ test('groups related datasheet choices and formats detachment roll tables on a p
   }
 });
 
+test('shows the current Harbingers of Dread dice table on a phone', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#navBtnArmy').tap();
+    await page.locator('#btnBfImportExport').tap();
+    await page.locator('#txtIoPaste').fill(JSON.stringify({ ...rosterBundle, armies: [
+      { name: 'Dread Lance', faction: 'Chaos Knights', entries: [{ unitId: 'chaos--chaos-cerastus-knight-lancer', models: 1 }] }
+    ] }));
+    await page.locator('#btnIoRunImport').tap();
+    await expect(page.locator('#armyIoModal')).toBeHidden();
+    const roster = page.locator('.bf-roster-card').filter({ hasText: 'Chaos Cerastus Knight Lancer' });
+    await roster.locator('[data-bf-expand]').tap();
+    await roster.getByRole('button', { name: 'Harbingers of Dread', exact: true }).tap();
+    await expect(page.locator('#rulesModalBody')).toContainText('Darkness — 3');
+    await page.locator('#rulesModal').getByRole('button', { name: 'Close', exact: true }).tap();
+    await page.locator('[data-bf-tab="detachment"][role="tab"]').tap();
+    const rule = page.locator('.bf-rule-block').filter({ has: page.locator('.bf-rule-name', { hasText: 'Harbingers of Dread' }) });
+    await expect(rule.locator('dt strong')).toHaveText(['Deathly Terror (Aura)', 'Despair', 'Doom', 'Darkness', 'Dismay (Aura)', 'Delirium (Aura)', 'Dominion']);
+    await expect(rule.locator('dt span')).toHaveText(['Automatic', '1', '2', '3', '4', '5', '6']);
+    await expect(rule).toContainText('battle rounds 1, 2 and 4');
+    await expect(rule.locator('.bf-rule-choices > div').filter({ has: page.locator('dt', { hasText: 'Darkness' }) }).locator('dd')).toContainText('more than 12″');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    await page.close();
+  }
+});
+
+test('hides ineligible Chapter and allied units in the mobile Army Builder catalogue', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#navBtnArmy').tap();
+    await page.locator('#btnBfImportExport').tap();
+    await page.locator('#txtIoPaste').fill(JSON.stringify({ ...rosterBundle, armies: [
+      { name: 'Inner Circle', faction: 'Dark Angels', detachmentIds: ['det-dark-a-inner-circle-task-force', 'det-deathw-deathwatch-support'],
+        entries: [{ unitId: 'space--adrax-agatone', models: 1 }] },
+      { name: 'Forgefather', faction: 'Space Marines', detachmentId: 'det-space-forgefathers-seekers', entries: [] },
+      { name: 'Shadow Legion', faction: 'Chaos Daemons', detachmentId: 'det-chaos-shadow-legion', entries: [] }
+    ] }));
+    await page.locator('#btnIoRunImport').tap();
+    await expect(page.locator('#armyIoModal')).toBeHidden();
+    const army = page.locator('#selBfArmySwitch');
+    const search = page.locator('#inpBfUnitSearch');
+    await army.selectOption({ label: 'Inner Circle (Dark Angels)' });
+    for (const scope of ['faction', 'all']) {
+      await page.locator(`[data-bf-scope="${scope}"]`).tap();
+      await search.fill('Adrax Agatone');
+      await expect(page.getByText('No eligible units match this view.')).toBeVisible();
+      await expect(page.locator('.bf-cat-name').filter({ hasText: 'Adrax Agatone' })).toHaveCount(0);
+    }
+    await expect(page.locator('.bf-roster-card').filter({ hasText: 'Adrax Agatone' })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Adrax Agatone is from Salamanders' })).toBeVisible();
+    await search.fill('Intercessor Squad');
+    await expect(page.locator('.bf-cat-name > span').filter({ hasText: /^Intercessor Squad$/ })).toBeVisible();
+    await page.locator('.bf-cat-filters [data-bf-scope="allies"]').tap();
+    await search.fill('Watch Master');
+    const deathwatch = page.locator('.bf-cat-name').filter({ has: page.locator('.bf-chap-pill', { hasText: /^Deathwatch$/ }) });
+    await expect(deathwatch.filter({ hasText: 'Watch Master' })).toBeVisible();
+    await search.fill('Corvus Blackstar');
+    await expect(page.locator('[data-bf-add-unit="imperi-corvus-blackstar"]')).toBeVisible();
+    await expect(page.locator('[data-bf-add-unit="deathw-corvus-blackstar"]')).toHaveCount(0);
+
+    await army.selectOption({ label: 'Forgefather (Space Marines)' });
+    await page.locator('.bf-cat-filters [data-bf-scope="faction"]').tap();
+    await search.fill('Adrax Agatone');
+    await page.locator('[data-bf-add-unit="space--adrax-agatone"]').tap();
+    await expect(page.locator('.bf-roster-card').filter({ hasText: 'Adrax Agatone' })).toBeVisible();
+
+    await army.selectOption({ label: 'Shadow Legion (Chaos Daemons)' });
+    await page.locator('.bf-cat-filters [data-bf-scope="faction"]').tap();
+    await search.fill('Daemon Prince of Chaos');
+    await expect(page.getByText('No eligible units match this view.')).toBeVisible();
+    await search.fill("Be'lakor");
+    await expect(page.locator('.bf-cat-name').filter({ hasText: "Be'lakor" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    await page.close();
+  }
+});
+
 test.beforeEach(async ({ page }) => {
   page.on('pageerror', (error) => { throw error; });
 });
@@ -352,7 +433,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.14.3');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.14.4');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();

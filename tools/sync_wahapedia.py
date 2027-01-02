@@ -4798,11 +4798,11 @@ FACTION_ARMY_RULE_TOGGLES = {
     ],
     "harbingers of dread": [
         {
-            "id": "ck-harbingers-dread", "name": "Harbingers — Darkness / Dread (-1 Hit Def)", "role": "defender", "phase": "both",
+            "id": "ck-harbingers-dread", "name": "Harbingers of Dread — Darkness", "role": "defender", "phase": "shooting",
             "category": "optional", "isArmyRule": True, "defaultActive": False, "optionalReason": "Army Rule",
-            "summary": "-1 Hit (Def vs >18\" / Battle-Shocked)",
-            "description": "Chaos Knights Army Rule: Active Dread aura imposes -1 to Hit on incoming attacks from Battle-shocked or distant enemies.",
-            "effect": {"defHitPenalty": -1},
+            "summary": "Stealth vs enemy shooting beyond 12″",
+            "description": "While Darkness is active, this unit gains Stealth against enemy units shooting from more than 12″ away in their Shooting phase.",
+            "effect": {"stealthBeyond": 12},
         },
     ],
 }
@@ -6066,7 +6066,7 @@ def extract_detachment_mustering_rules(dname, faction, rules):
 
     # 5. Shadow Legion (Chaos Daemons): No Daemon Prince or Epic Hero except Be'lakor + Allied Heretic Astartes
     if dname.lower() == "shadow legion":
-        special["forbidNames"] = ["Daemon Prince", "Daemon Prince with Wings"]
+        special["forbidNames"] = ["Daemon Prince", "Daemon Prince with Wings", "Daemon Prince of Chaos", "Daemon Prince of Chaos with Wings"]
         special["forbidEpicHeroesExcept"] = ["Be'lakor"]
         allied = {
             "label": "Heretic Astartes Allies (Shadow Legion)",

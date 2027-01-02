@@ -1398,6 +1398,7 @@
     let modFnpPsychic = null;
     let modLeaderFnp = null;
     let modStealth = false;
+    let stealthBeyond = null;
     let modCover = false;
     let modAoC = false;
     let modDmgMod = null;
@@ -1453,6 +1454,9 @@
         modLeaderFnp = modLeaderFnp ? Math.min(modLeaderFnp, fv) : fv;
       }
       if (e.grantStealth) modStealth = true;
+      if (Number.isFinite(e.stealthBeyond)) {
+        stealthBeyond = stealthBeyond === null ? e.stealthBeyond : Math.min(stealthBeyond, e.stealthBeyond);
+      }
       if (e.grantCover) modCover = true;
       if (e.armorOfContempt) modAoC = true;
       if (e.defDamageMod === 'half') modDmgMod = 'half';
@@ -1630,6 +1634,7 @@
       fnpMortalOnly,
       fnpPsychicOnly,
       stealth,
+      stealthBeyond,
       inCover,
       armorOfContempt,
       damageMod,
@@ -2181,6 +2186,8 @@
       ? (combatDistance <= (weaponRange / 2))
       : Boolean(atkOpts.withinHalfRange);
     const isOverwatchOpt = Boolean(atkOpts.overwatchMode || (opts && opts.overwatchMode));
+    const targetHasStealth = effDef.stealth || (phase === 'shooting' && !isOverwatchOpt &&
+      combatDistance !== null && effDef.stealthBeyond !== null && combatDistance > effDef.stealthBeyond);
     const effectiveEngaged = Boolean(atkOpts.engaged) || (combatDistance !== null && combatDistance <= 1);
     const isEngagedShooting = phase === 'shooting' && effectiveEngaged && !isOverwatchOpt;
     const engPerm = isEngagedShooting
@@ -2256,10 +2263,10 @@
         reason = active ? '+1 Wound (Charged)' : 'Requires Charge move';
       } else if (ab.id === 'IGNORES COVER') {
         const coreRules = getActiveCoreRuleOverrides(opts && opts.ruleOverrides);
-        if (effDef.stealth && coreRules.stealthBlocksIgnoresCover) {
+        if (targetHasStealth && coreRules.stealthBlocksIgnoresCover) {
           active = false;
           reason = 'Blocked by Target [STEALTH] (11th Ed Sec. 24.18)';
-        } else if (effDef.inCover || effDef.stealth || (atkOpts.indirectFire && allAbilities.some((x) => x.id === 'INDIRECT FIRE'))) {
+        } else if (effDef.inCover || targetHasStealth || (atkOpts.indirectFire && allAbilities.some((x) => x.id === 'INDIRECT FIRE'))) {
           active = true;
           reason = 'Negates Benefit of Cover';
         } else {
@@ -2342,7 +2349,7 @@
     const skillReasons = [];
 
     // Benefit of Cover in 11th Edition (Sec 13.08): Worsens BS by 1 for ranged attacks (or +1 Armor Save if errata override enabled)
-    const targetHasCover = phase === 'shooting' && (effDef.inCover || effDef.stealth || isIndirect);
+    const targetHasCover = phase === 'shooting' && (effDef.inCover || targetHasStealth || isIndirect);
     const coverApplies = !isTorrent && targetHasCover && !hasIgnoresCoverEffective;
     const coverSaveMode = coverApplies && coreRules.coverMode === 'save+1';
 
@@ -2357,9 +2364,9 @@
     if (coverApplies && !coverSaveMode) {
       // Official 11th Ed Sec. 03.05: BS/WS cannot be worsened past 6+ (or improved past 2+)
       effSkill = Math.min(6, effSkill + 1);
-      if (effDef.stealth && coreRules.stealthBlocksIgnoresCover && hasAny('IGNORES COVER')) {
+      if (targetHasStealth && coreRules.stealthBlocksIgnoresCover && hasAny('IGNORES COVER')) {
         skillReasons.push('BS+1 Cover (Stealth blocks Ignores Cover!)');
-      } else if (effDef.stealth) {
+      } else if (targetHasStealth) {
         skillReasons.push('BS+1 Cover (Stealth)');
       } else if (isIndirect) {
         skillReasons.push('BS+1 Cover (Indirect Fire)');

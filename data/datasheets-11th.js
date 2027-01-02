@@ -1103,7 +1103,7 @@
       { id: 'ik-lay-low', name: 'Code Chivalric — Lay Low the Tyrants', role: 'attacker', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'RR Hit 1s, RR Wound 1s', description: 'Imperial Knights Army Rule: Re-roll Hit rolls of 1 and Wound rolls of 1.', effect: { hitReroll: 'ones', woundReroll: 'ones' } }
     ],
     'Chaos Knights': [
-      { id: 'ck-harbingers-dread', name: 'Harbingers — Darkness / Dread (-1 Hit Def)', role: 'defender', phase: 'both', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: '-1 Hit (Def)', description: 'Chaos Knights Army Rule: Active Dread aura imposes -1 to Hit on incoming attacks from Battle-shocked or distant enemies.', effect: { defHitPenalty: -1 } }
+      { id: 'ck-harbingers-dread', name: 'Harbingers of Dread — Darkness', role: 'defender', phase: 'shooting', category: 'optional', isArmyRule: true, defaultActive: false, optionalReason: 'Army Rule', summary: 'Stealth vs enemy shooting beyond 12″', description: 'While Darkness is active, this unit gains Stealth against enemy units shooting from more than 12″ away in their Shooting phase.', effect: { stealthBeyond: 12 } }
     ]
   };
 
