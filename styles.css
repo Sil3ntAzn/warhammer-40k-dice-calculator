@@ -2891,7 +2891,11 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
 .bf-rule-choices dt { display: flex; flex-wrap: wrap; gap: 2px 8px; font-weight: 700; overflow-wrap: anywhere; }
 .bf-rule-choices dt span { color: var(--brass); }
 .bf-rule-choices dd { margin: 2px 0 0; }
-.bf-rule-choice-note { margin-block-start: 10px; }
+.bf-rule-body .bf-rule-choice-note { margin-block-start: 10px; }
+.bf-rule-dice-label { display: block; margin-block-start: 12px; }
+.bf-rule-dice-label + .bf-rule-choices dt span { padding-inline: 6px; border: 1px solid var(--border); border-radius: 4px; }
+.bf-rule-jump { margin-block-end: 8px; }
+#bf-harbingers-reference { scroll-margin-top: 72px; }
 .bf-rc-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .bf-rc-name { font-size: 13.5px; }
 .bf-warlord-pill {
