@@ -2731,6 +2731,35 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
   transition: border-color 0.14s ease;
 }
 .bf-cat-row:hover { border-color: var(--border-strong); }
+.bf-ally-limits { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-block: 5px; font-size: 0.75rem; color: var(--brass); }
+.bf-add-issue { font-size: 0.8rem; color: var(--danger); overflow-wrap: anywhere; }
+.bf-compare-dets { margin-block: 6px; }
+.bf-switch-dialog {
+  width: min(46rem, calc(100% - 16px));
+  max-height: min(88dvh, 46rem);
+  padding: 0;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+}
+.bf-switch-dialog[open] { display: flex; flex-direction: column; }
+.bf-switch-dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
+.bf-switch-dialog header, .bf-switch-dialog footer { padding: 10px 12px; }
+.bf-switch-dialog h3, .bf-preview-column h4 { margin: 0; }
+.bf-switch-dialog footer { display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--border); }
+.bf-switch-dialog footer .btn { min-height: 42px; }
+.bf-switch-content { min-height: 0; overflow: auto; padding: 0 12px 12px; overscroll-behavior: contain; }
+.bf-switch-content > p, .bf-preview-column p { margin-block: 6px; }
+.bf-preview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-block: 8px; }
+.bf-preview-column { padding: 8px; border: 1px solid var(--border); border-radius: 7px; font-size: 0.82rem; overflow-wrap: anywhere; }
+.bf-preview-column ul, .bf-preview-issues { padding-inline-start: 16px; margin-block: 7px; }
+.bf-preview-column details { margin-block: 7px; }
+.bf-preview-column summary { cursor: pointer; color: var(--brass); }
+.bf-switch-review { margin-block: 6px 10px; padding: 8px; border: 1px solid var(--border); border-radius: 7px; }
+.bf-switch-review > div { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+.bf-switch-review ul { padding: 0; margin: 6px 0 0; list-style: none; }
+.bf-switch-review li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px; margin-block-start: 5px; font-size: 0.8rem; overflow-wrap: anywhere; }
 
 .bf-thumb {
   width: 44px;

@@ -678,32 +678,40 @@
     return (unit.keywords || []).some((k) => String(k).toUpperCase() === 'WAR DOG') || /\bwar dog\b/i.test(unit.name || '');
   }
 
-  function unitMatchesAlliedRule(unit, rule) {
-    if (!unit || !rule) return false;
+  function alliedRuleRestriction(unit, rule) {
+    if (!unit || !rule) return 'No matching allied rule.';
     const fac = unit.faction || '';
     const srcFacs = Array.isArray(rule.sourceFactions) ? rule.sourceFactions : [];
-    if (srcFacs.length && !srcFacs.includes(fac)) return false;
+    if (srcFacs.length && !srcFacs.includes(fac)) return `Allows units from ${srcFacs.join(' or ')}.`;
     const kwSet = new Set(unitKeywords(unit).map((k) => k.toUpperCase()));
     const uNameLow = String(unit.name || '').toLowerCase().trim();
     for (const ex of (rule.excludedKeywords || [])) {
       const exUp = String(ex).toUpperCase();
-      if (kwSet.has(exUp) || uNameLow.includes(exUp.toLowerCase())) return false;
+      if (kwSet.has(exUp) || uNameLow.includes(exUp.toLowerCase())) return `Excludes ${ex} units.`;
     }
-    if (rule.allowAnyChapter && !kwSet.has('KILL TEAM') && !kwSet.has('CHARACTER')) return false;
+    if (rule.allowAnyChapter && !kwSet.has('KILL TEAM') && !kwSet.has('CHARACTER')) return 'Requires a Kill Team or Character unit.';
     if (Array.isArray(rule.allowedNames) && rule.allowedNames.length) {
       const nameHit = rule.allowedNames.some((nm) => String(nm).toLowerCase() === uNameLow);
       const kwHit = (rule.allowedKeywords || []).some((k) => kwSet.has(String(k).toUpperCase()));
-      return nameHit || kwHit;
+      if (nameHit || kwHit) return '';
+      const allowedKeywords = rule.allowedKeywords?.length ? ` or units with ${rule.allowedKeywords.join(' or ')}` : '';
+      return `Allows the units named in this detachment’s allied list${allowedKeywords}.`;
     }
     if (Array.isArray(rule.requiredKeywords) && rule.requiredKeywords.length) {
       const direct = rule.requiredKeywords.every((k) => kwSet.has(String(k).toUpperCase()));
-      if (direct) return true;
+      if (direct) return '';
+      const required = rule.requiredKeywords.join(' and ');
       if (Array.isArray(rule.fallbackSourceKeywords) && rule.fallbackSourceKeywords.length) {
-        return rule.fallbackSourceKeywords.every((k) => kwSet.has(String(k).toUpperCase()));
+        if (rule.fallbackSourceKeywords.every((k) => kwSet.has(String(k).toUpperCase()))) return '';
+        return `Requires ${required}, or ${rule.fallbackSourceKeywords.join(' and ')}.`;
       }
-      return false;
+      return `Requires ${required}.`;
     }
-    return true;
+    return '';
+  }
+
+  function unitMatchesAlliedRule(unit, rule) {
+    return !alliedRuleRestriction(unit, rule);
   }
 
   function getActiveAlliedRules(selectedDets) {
@@ -787,7 +795,7 @@
     }
     const sourceRules = alliedRules.filter(({ rule }) => unit.faction !== faction && rule.sourceFactions?.includes(unit.faction));
     if (sourceRules.length && !sourceRules.some(({ rule }) => unitMatchesAlliedRule(unit, rule))) {
-      return `${sourceRules.map(({ det }) => det.name).join(' / ')}: ${unit.name} is not an eligible allied unit.`;
+      return sourceRules.map(({ det, rule }) => `${det.name}: ${alliedRuleRestriction(unit, rule)}`).join(' ');
     }
     if (alliedRules.some(({ rule }) => matchesDetachmentAlly(unit, faction, rule))) return '';
     if (isNativeUnit(unit, faction)) {
@@ -1169,6 +1177,108 @@
     return computeEntryPricingDetails(entry, unit, codex, detachmentOrList, opts).pts;
   }
 
+  function buildAlliedPools(army, catalogById, codex, detachments) {
+    const size = BATTLE_SIZES.find((b) => b.id === army.battleSize) || BATTLE_SIZES[1];
+    const rules = getActiveAlliedRules(detachments);
+    const sourceFactions = new Set(rules.flatMap(({ rule }) => rule.sourceFactions || []));
+    const pools = rules.map(({ det, rule }) => ({
+      label: rule.label || det.name,
+      detachment: det.name,
+      matches: (unit) => matchesDetachmentAlly(unit, army.faction, rule),
+      pointsCap: rule.ptsCaps ? rule.ptsCaps[size.id] || rule.ptsCaps['strike-force'] || 1000 : null,
+      caps: {
+        ...(rule.maxCharacters ? { Character: rule.maxCharacters } : {}),
+        ...(rule.maxKillTeams ? { 'Kill Team': rule.maxKillTeams } : {})
+      },
+      slot: (_, words) => words.has('CHARACTER') ? 'Character' : words.has('KILL TEAM') ? 'Kill Team' : '',
+      forbidWarlord: rule.forbidWarlord
+    }));
+    const addUniversal = (faction, definition) => {
+      if (faction === army.faction || sourceFactions.has(faction)) return;
+      pools.push({ caps: {}, forbidWarlord: true, ...definition,
+        matches: (unit) => unit.faction === faction && isUniversalAlly(unit, army.faction) &&
+          (!definition.includes || definition.includes(unit))
+      });
+    };
+    const alliance = FACTION_ALLIANCE[army.faction];
+    if (alliance === 'Imperium') {
+      const agentSlots = size.id === 'incursion' ? 1 : size.id === 'onslaught' ? 3 : 2;
+      addUniversal('Imperial Knights', {
+        label: 'Freeblades', exclusive: true, caps: { 'Titanic Knight': 1, Armiger: 3 },
+        slot: (unit, words) => /\bsir\s+hekhtur\b/i.test(unit.name) ? ''
+          : words.has('ARMIGER') || /\barmiger\b/i.test(unit.name) ? 'Armiger' : 'Titanic Knight'
+      });
+      addUniversal('Imperial Agents', {
+        label: 'Assigned Agents', caps: { Retinue: agentSlots, Character: agentSlots, Requisitioned: size.id === 'onslaught' ? 2 : 1 },
+        slot: (_, words) => words.has('DEDICATED TRANSPORT') ? '' : words.has('REQUISITIONED') ? 'Requisitioned'
+          : words.has('CHARACTER') ? 'Character' : 'Retinue'
+      });
+      addUniversal('Adeptus Titanicus', { label: 'Titanicus Allies', caps: { Titan: 1 }, slot: () => 'Titan' });
+    }
+    if (alliance === 'Chaos') {
+      const isTitan = (unit) => unitKeywords(unit).some((word) => word.toUpperCase() === 'CHAOS TITAN LEGIONS');
+      addUniversal('Chaos Knights', {
+        label: 'Dreadblades', exclusive: true, caps: { 'Titanic Knight': 1, 'War Dog': 3 },
+        includes: (unit) => !isTitan(unit), slot: (unit) => isUnitWarDog(unit) ? 'War Dog' : 'Titanic Knight'
+      });
+      addUniversal('Chaos Knights', { label: 'Chaos Titan Legions', includes: isTitan, caps: { Titan: 1 }, slot: () => 'Titan' });
+      if (isUniversalAlly({ faction: 'Chaos Daemons' }, army.faction)) {
+        addUniversal('Chaos Daemons', {
+          label: 'Daemonic Pact', pointsCap: size.id === 'incursion' ? 250 : size.id === 'onslaught' ? 750 : 500
+        });
+      }
+    }
+    const copyIndices = buildEntryCopyIndexMap(army, catalogById);
+    for (const pool of pools) {
+      pool.points = 0;
+      pool.used = {};
+      pool.entries = [];
+      for (const entry of army.entries || []) {
+        const unit = catalogById.get(entry.unitId);
+        if (!unit || !pool.matches(unit)) continue;
+        pool.entries.push({ unit, entry });
+        if (pool.pointsCap != null) {
+          pool.points += computeEntryPoints(entry, unit, codex, detachments,
+            { copyIndex: copyIndices.get(entry.entryId), armyFaction: army.faction });
+        }
+        const slot = pool.slot?.(unit, new Set(unitKeywords(unit).map((word) => word.toUpperCase())));
+        if (slot) pool.used[slot] = (pool.used[slot] || 0) + 1;
+      }
+    }
+    return pools;
+  }
+
+  function getAlliedAllowance(pools, unit, points) {
+    const notes = [];
+    const blockers = [];
+    for (const pool of pools) {
+      if (!pool.matches(unit)) continue;
+      if (pool.pointsCap != null) {
+        const remaining = Math.max(0, pool.pointsCap - pool.points);
+        notes.push(`${pool.label}: ${remaining} of ${pool.pointsCap} allied pts left`);
+        if (points > remaining) blockers.push(`Needs ${points} pts. ${remaining} allied pts left.`);
+      }
+      const slot = pool.slot?.(unit, new Set(unitKeywords(unit).map((word) => word.toUpperCase())));
+      for (const [key, cap] of Object.entries(pool.caps)) {
+        const remaining = Math.max(0, cap - (pool.used[key] || 0));
+        notes.push(`${remaining}/${cap} ${key} slots left`);
+      }
+      if (slot && Object.hasOwn(pool.caps, slot)) {
+        const other = pool.exclusive && Object.keys(pool.used).find((key) => key !== slot && pool.used[key] > 0);
+        if (other) blockers.push(`${pool.label}: ${slot} cannot be mixed with ${other}.`);
+        else if ((pool.used[slot] || 0) >= pool.caps[slot]) blockers.push(`No ${slot} slots left under ${pool.label}.`);
+      }
+    }
+    return { notes, blockers };
+  }
+
+  function alliedPoolSummary(pool) {
+    return [
+      ...(pool.pointsCap != null ? [`${pool.points}/${pool.pointsCap} pts`] : []),
+      ...Object.entries(pool.caps).map(([slot, limit]) => `${pool.used[slot] || 0}/${limit} ${slot}`)
+    ].join(' · ');
+  }
+
   function getEngine() {
     if (typeof window !== 'undefined' && window.W40K_ENGINE) return window.W40K_ENGINE;
     if (typeof require === 'function') {
@@ -1319,187 +1429,33 @@
       }
     }
 
-    // Validate Allied Detachment Caps & Forbidden Allied Warlords
-    for (const { det, rule } of activeAlliedRules) {
-      const alliedEntries = (army.entries || []).filter((e) => {
-        const u = catalogById.get(e.unitId);
-        return u && matchesDetachmentAlly(u, army.faction, rule);
-      });
-      if (!alliedEntries.length) {
-        if (rule.ptsCaps && !alliedPtsCap) {
-          alliedPtsCap = rule.ptsCaps[sizeObj.id] || rule.ptsCaps['strike-force'] || 1000;
-          alliedLabel = rule.label || `${det.name} Allies`;
-        }
-        continue;
-      }
-      let pts = 0;
-      let ktCount = 0;
-      let charCount = 0;
-      const alliedCopyIdxMap = buildEntryCopyIndexMap(army, catalogById);
-      for (const ae of alliedEntries) {
-        const au = catalogById.get(ae.unitId);
-        pts += computeEntryPoints(ae, au, codex, selectedDets, { copyIndex: alliedCopyIdxMap.get(ae.entryId) || 1, armyFaction: army.faction });
-        if (rule.forbidWarlord && ae.isWarlord) {
-          issues.push(`${det.name}: Allied unit "${au.name}" cannot be selected as your Warlord.`);
-        }
-        const kw = new Set((au.keywords || []).map((k) => String(k).toUpperCase()));
-        if (kw.has('CHARACTER')) charCount++;
-        else if (kw.has('KILL TEAM')) ktCount++;
-      }
-      if (rule.ptsCaps) {
-        const cap = rule.ptsCaps[sizeObj.id] || rule.ptsCaps['strike-force'] || 1000;
-        alliedPtsTotal += pts;
-        alliedPtsCap = Math.max(alliedPtsCap, cap);
-        alliedLabel = rule.label || `${det.name} Allies`;
-        if (pts > cap) {
-          issues.push(`${rule.label} points cap exceeded (${pts} / ${cap} pts max for ${sizeObj.label}).`);
-        }
-      }
-      if (rule.maxKillTeams && ktCount > rule.maxKillTeams) {
-        issues.push(`${det.name}: At most ${rule.maxKillTeams} allied Deathwatch Kill Team unit allowed (${ktCount}/${rule.maxKillTeams}).`);
-      }
-      if (rule.maxCharacters && charCount > rule.maxCharacters) {
-        issues.push(`${det.name}: At most ${rule.maxCharacters} allied Deathwatch Character unit allowed (${charCount}/${rule.maxCharacters}).`);
-      }
-    }
-
-    // 3b. Official Universal Imperium & Chaos Ally Rules (Freeblades, Dreadblades, Assigned Agents & Titans!)
-    const armyAlliance = FACTION_ALLIANCE[army.faction] || '';
-    const detAlliedSourceFactions = new Set(activeAlliedRules.flatMap(({ rule }) => rule.sourceFactions || []));
+    const allyPools = buildAlliedPools(army, catalogById, codex, selectedDets);
     const universalAlliesSummary = [];
-
-    const isExternalUniversalEntry = (e) => {
-      const u = catalogById.get(e.unitId);
-      if (!u) return false;
-      if (isNativeUnit(u, army.faction)) return false;
-      if (detAlliedSourceFactions.has(u.faction)) return false;
-      return true;
-    };
-
-    const extEntries = (army.entries || []).filter(isExternalUniversalEntry);
-
-    // Freeblades (Imperial Knights allied into any non-IK Imperium army: max 1 Titanic Knight OR up to 3 Armigers)
-    const ikAllies = extEntries.filter((e) => (catalogById.get(e.unitId) || {}).faction === 'Imperial Knights');
-    if (ikAllies.length > 0) {
-      if (armyAlliance !== 'Imperium') {
-        issues.push(`Freeblades: Only Imperium armies may ally Imperial Knights (${army.faction} is ${armyAlliance || 'non-Imperium'}).`);
-      } else {
-        let titanicCnt = 0;
-        let armigerCnt = 0;
-        for (const ae of ikAllies) {
-          const au = catalogById.get(ae.unitId);
-          const kw = new Set((au.keywords || []).map((k) => String(k).toUpperCase()));
-          if (ae.isWarlord) issues.push(`Freeblades: Allied Imperial Knight "${au.name}" cannot be your Warlord.`);
-          if (/\bsir\s+hekhtur\b/i.test(au.name || '')) continue;
-          if (kw.has('ARMIGER') || /\barmiger\b/i.test(au.name || '')) armigerCnt++;
-          else titanicCnt++;
+    for (const pool of allyPools) {
+      for (const { entry, unit } of pool.entries) {
+        if (pool.forbidWarlord && entry.isWarlord) {
+          issues.push(`${pool.label}: Allied unit "${unit.name}" cannot be selected as your Warlord.`);
         }
-        if (titanicCnt > 0 && armigerCnt > 0) {
-          issues.push(`Freeblades: You may ally EITHER 1 Titanic Imperial Knight OR up to 3 Armigers — cannot mix both (${titanicCnt} Titanic + ${armigerCnt} Armigers).`);
-        } else if (titanicCnt > 1) {
-          issues.push(`Freeblades: At most 1 allied Titanic Imperial Knight allowed (${titanicCnt}/1).`);
-        } else if (armigerCnt > 3) {
-          issues.push(`Freeblades: At most 3 allied Armiger units allowed (${armigerCnt}/3).`);
-        }
-        universalAlliesSummary.push(
-          titanicCnt > 0 ? `🤝 Freeblades: ${titanicCnt}/1 Titanic Knight` : `🤝 Freeblades: ${armigerCnt}/3 Armigers`
-        );
       }
-    }
-
-    // Dreadblades & Chaos Titan Legions (Chaos Knights allied into any non-CK Chaos army:
-    //  - Dreadblades: max 1 Titanic Chaos Knight OR up to 3 War Dogs
-    //  - Chaos Titan Legions: max 1 Chaos Titan, never Warlord — official GW MFM v1.7!)
-    const isChaosTitanUnit = (u) => Boolean(u && (u.keywords || []).some((k) => String(k).toUpperCase() === 'CHAOS TITAN LEGIONS'));
-    const ckAlliesAll = extEntries.filter((e) => (catalogById.get(e.unitId) || {}).faction === 'Chaos Knights');
-    const chaosTitanAllies = ckAlliesAll.filter((e) => isChaosTitanUnit(catalogById.get(e.unitId)));
-    const ckAllies = ckAlliesAll.filter((e) => !isChaosTitanUnit(catalogById.get(e.unitId)));
-    if (ckAllies.length > 0) {
-      if (armyAlliance !== 'Chaos') {
-        issues.push(`Dreadblades: Only Chaos armies may ally Chaos Knights (${army.faction} is ${armyAlliance || 'non-Chaos'}).`);
-      } else {
-        let titanicCnt = 0;
-        let warDogCnt = 0;
-        for (const ae of ckAllies) {
-          const au = catalogById.get(ae.unitId);
-          if (ae.isWarlord) issues.push(`Dreadblades: Allied Chaos Knight "${au.name}" cannot be your Warlord.`);
-          if (isUnitWarDog(au)) warDogCnt++;
-          else titanicCnt++;
-        }
-        if (titanicCnt > 0 && warDogCnt > 0) {
-          issues.push(`Dreadblades: You may ally EITHER 1 Titanic Chaos Knight OR up to 3 War Dogs — cannot mix both (${titanicCnt} Titanic + ${warDogCnt} War Dogs).`);
-        } else if (titanicCnt > 1) {
-          issues.push(`Dreadblades: At most 1 allied Titanic Chaos Knight allowed (${titanicCnt}/1).`);
-        } else if (warDogCnt > 3) {
-          issues.push(`Dreadblades: At most 3 allied War Dog units allowed (${warDogCnt}/3).`);
-        }
-        universalAlliesSummary.push(
-          titanicCnt > 0 ? `🤝 Dreadblades: ${titanicCnt}/1 Titanic Chaos Knight` : `🤝 Dreadblades: ${warDogCnt}/3 War Dogs`
-        );
+      if (pool.pointsCap != null && pool.detachment) {
+        alliedPtsTotal += pool.points;
+        alliedPtsCap = Math.max(alliedPtsCap, pool.pointsCap);
+        alliedLabel = pool.label;
       }
-    }
-    if (chaosTitanAllies.length > 0) {
-      if (armyAlliance !== 'Chaos') {
-        issues.push(`Chaos Titan Legions: Only Chaos armies may ally Chaos Titans (${army.faction} is ${armyAlliance || 'non-Chaos'}).`);
-      } else {
-        for (const ae of chaosTitanAllies) {
-          const au = catalogById.get(ae.unitId);
-          if (ae.isWarlord) issues.push(`Chaos Titan Legions: Allied Chaos Titan "${au.name}" cannot be your Warlord.`);
-        }
-        if (chaosTitanAllies.length > 1) {
-          issues.push(`Chaos Titan Legions: At most 1 allied Chaos Titan unit allowed (${chaosTitanAllies.length}/1).`);
-        }
-        universalAlliesSummary.push(`🤝 Chaos Titan Ally: ${chaosTitanAllies.length}/1 Titan`);
+      if (pool.points > pool.pointsCap && pool.pointsCap != null) {
+        issues.push(`${pool.label} points cap exceeded (${pool.points} / ${pool.pointsCap} pts max for ${sizeObj.label}).`);
       }
-    }
-
-    // Assigned Agents (Imperial Agents allied into any non-IA Imperium army: Retinue / Character / Requisitioned caps by Battle Size)
-    const iaAllies = extEntries.filter((e) => (catalogById.get(e.unitId) || {}).faction === 'Imperial Agents');
-    if (iaAllies.length > 0) {
-      if (armyAlliance !== 'Imperium') {
-        issues.push(`Assigned Agents: Only Imperium armies may ally Imperial Agents (${army.faction} is ${armyAlliance || 'non-Imperium'}).`);
-      } else {
-        const iaCaps = sizeObj.id === 'incursion'
-          ? { retinue: 1, character: 1, requisitioned: 1 }
-          : (sizeObj.id === 'onslaught'
-            ? { retinue: 3, character: 3, requisitioned: 2 }
-            : { retinue: 2, character: 2, requisitioned: 1 });
-        let retCnt = 0;
-        let chCnt = 0;
-        let reqCnt = 0;
-        for (const ae of iaAllies) {
-          const au = catalogById.get(ae.unitId);
-          const kw = new Set((au.keywords || []).map((k) => String(k).toUpperCase()));
-          if (ae.isWarlord) issues.push(`Assigned Agents: Allied Imperial Agent "${au.name}" cannot be your Warlord.`);
-          if (kw.has('DEDICATED TRANSPORT')) continue;
-          if (kw.has('REQUISITIONED')) reqCnt++;
-          else if (kw.has('CHARACTER')) chCnt++;
-          else if (kw.has('RETINUE')) retCnt++;
-          else retCnt++;
+      for (const [slot, cap] of Object.entries(pool.caps)) {
+        if ((pool.used[slot] || 0) > cap) {
+          const subject = pool.detachment === 'Deathwatch Support' ? `allied Deathwatch ${slot}` : slot;
+          issues.push(`${pool.detachment || pool.label}: At most ${cap} ${subject} unit allowed (${pool.used[slot]}/${cap}).`);
         }
-        if (retCnt > iaCaps.retinue) issues.push(`Assigned Agents (${sizeObj.label}): Max ${iaCaps.retinue} Retinue unit${iaCaps.retinue > 1 ? 's' : ''} (${retCnt}/${iaCaps.retinue}).`);
-        if (chCnt > iaCaps.character) issues.push(`Assigned Agents (${sizeObj.label}): Max ${iaCaps.character} Character unit${iaCaps.character > 1 ? 's' : ''} (${chCnt}/${iaCaps.character}).`);
-        if (reqCnt > iaCaps.requisitioned) issues.push(`Assigned Agents (${sizeObj.label}): Max ${iaCaps.requisitioned} Requisitioned unit${iaCaps.requisitioned > 1 ? 's' : ''} (${reqCnt}/${iaCaps.requisitioned}).`);
-        universalAlliesSummary.push(
-          `🤝 Assigned Agents (${sizeObj.label}): ${chCnt}/${iaCaps.character} Char · ${retCnt}/${iaCaps.retinue} Retinue · ${reqCnt}/${iaCaps.requisitioned} Req`
-        );
       }
-    }
-
-    // Adeptus Titanicus Universal Imperium Ally (max 1 Titan, never Warlord)
-    const titanAllies = extEntries.filter((e) => (catalogById.get(e.unitId) || {}).faction === 'Adeptus Titanicus');
-    if (titanAllies.length > 0) {
-      if (armyAlliance !== 'Imperium') {
-        issues.push(`Adeptus Titanicus: Only Imperium armies may ally Imperial Titans.`);
-      } else {
-        for (const ae of titanAllies) {
-          const au = catalogById.get(ae.unitId);
-          if (ae.isWarlord) issues.push(`Adeptus Titanicus: Allied Titan "${au.name}" cannot be your Warlord.`);
-        }
-        if (titanAllies.length > 1) {
-          issues.push(`Adeptus Titanicus: At most 1 allied Titan unit allowed (${titanAllies.length}/1).`);
-        }
-        universalAlliesSummary.push(`🤝 Titanicus Ally: ${titanAllies.length}/1 Titan`);
+      if (pool.exclusive && Object.keys(pool.used).length > 1) {
+        issues.push(`${pool.label}: Cannot mix ${Object.keys(pool.used).join(' and ')} units.`);
+      }
+      if (!pool.detachment && pool.entries.length) {
+        universalAlliesSummary.push(`🤝 ${pool.label}: ${alliedPoolSummary(pool)}`);
       }
     }
 
@@ -1637,6 +1593,7 @@
       alliedPtsTotal,
       alliedPtsCap,
       alliedLabel,
+      allyPools,
       universalAlliesSummary,
       issues,
       warnings,
@@ -3416,6 +3373,8 @@
       this.catalogScope = 'faction'; // 'faction' | 'allies' | 'all'
       this.includeSharedSM = true;
       this.includeLegends = true;
+      this.showUnavailable = false;
+      this.detachmentPreview = null;
       this.expandedEntryIds = new Set();
 
       // Stratagem filters
@@ -3770,61 +3729,192 @@
       }
     }
 
-    _addDetachmentToArmy(army, detId) {
-      const dets = getDetachmentsForFaction(this.CODEX, army.faction);
-      const target = dets.find((d) => d.id === detId);
-      if (!target) return;
+    _stageDetachmentChange(army, operation, id) {
       const budget = getDetachmentBudget(army, this.CODEX);
-      const curIds = budget.selected.map((d) => d.id);
-      if (curIds.includes(detId)) return;
-
-      const dpCost = getDetachmentDp(target);
-      if (budget.usedDp + dpCost <= budget.dpLimit) {
-        army.detachmentIds = [...curIds, detId];
-        army.detachmentId = army.detachmentIds[0];
-        this._saveArmies();
-        this.render();
-        const nextBudget = getDetachmentBudget(army, this.CODEX);
-        this.onToast(`＋ Added ${target.name} (${dpCost} DP) · ${nextBudget.usedDp}/${nextBudget.dpLimit} DP used!`);
-      } else {
-        // Replace active detachments cleanly if it doesn't fit in remaining DP
-        army.detachmentIds = [detId];
-        army.detachmentId = detId;
-        this._pruneInvalidEnhancements(army);
-        this._saveArmies();
-        this.render();
-        const nextBudget = getDetachmentBudget(army, this.CODEX);
-        this.onToast(`📜 Active Detachment set to ${target.name} (${dpCost} DP · ${nextBudget.remainingDp} DP remaining)!`);
-      }
-    }
-
-    _replaceDetachmentOnArmy(army, detId) {
-      const dets = getDetachmentsForFaction(this.CODEX, army.faction);
-      const target = dets.find((d) => d.id === detId);
+      const previous = budget.selected.map((det) => det.id);
+      const options = getDetachmentsForFaction(this.CODEX, army.faction);
+      const target = options.find((det) => det.id === id);
       if (!target) return;
-      army.detachmentIds = [detId];
-      army.detachmentId = detId;
-      this._pruneInvalidEnhancements(army);
-      this._saveArmies();
-      this.render();
-      const nextBudget = getDetachmentBudget(army, this.CODEX);
-      this.onToast(`📜 Selected ${target.name} (${getDetachmentDp(target)} DP · ${nextBudget.remainingDp} DP remaining)!`);
-    }
-
-    _removeDetachmentFromArmy(army, detId) {
-      const curIds = (army.detachmentIds || []).filter((id) => id !== detId);
-      if (!curIds.length) {
-        this.onToast('An army must keep at least 1 active Detachment — pick another detachment to swap.');
+      const fits = operation === 'add' && budget.usedDp + getDetachmentDp(target) <= budget.dpLimit;
+      const ids = operation === 'remove' ? previous.filter((detId) => detId !== id)
+        : fits ? [...new Set([...previous, id])] : [id];
+      if (!ids.length) {
+        this.onToast('Choose another detachment before removing the last one.');
         return;
       }
-      const dets = getDetachmentsForFaction(this.CODEX, army.faction);
-      const removed = dets.find((d) => d.id === detId);
-      army.detachmentIds = curIds;
-      army.detachmentId = curIds[0];
-      this._pruneInvalidEnhancements(army);
+      if (ids.join() === previous.join() && operation !== 'compare') return;
+      this.detachmentPreview = { armyId: army.id, ids, compareId: '', previous };
+      this.render();
+    }
+
+    _detachmentScenario(army, ids, catalogById) {
+      const proposed = { ...army, detachmentId: ids[0], detachmentIds: ids, entries: army.entries.map((entry) => ({ ...entry })) };
+      const before = getSelectedDetachments(army, this.CODEX);
+      const next = getSelectedDetachments(proposed, this.CODEX);
+      const oldAllies = getActiveAlliedRules(before);
+      const newAllies = getActiveAlliedRules(next);
+      const newWarlordRequirements = next.filter((det) => !before.some((active) => active.id === det.id))
+        .map((det) => det.specialMustering?.requireOneOfWarlord).filter((names) => names?.length);
+      const changed = ids.join() !== before.map((det) => det.id).join();
+      if (changed) this._pruneInvalidEnhancements(proposed);
+      const removedEnh = [];
+      const impacts = [];
+      const previousEnh = new Map(getAllSelectedEnhancements(before).map((enh) => [enh.id, enh.name]));
+      for (const [i, entry] of army.entries.entries()) {
+        const unit = catalogById.get(entry.unitId);
+        if (!unit) continue;
+        const add = (message, target = '') => impacts.push({ entryId: entry.entryId, unit: unit.name, message, target });
+        const nextIssue = getUnitDetachmentIssue(unit, army.faction, next, newAllies);
+        if (nextIssue && nextIssue !== getUnitDetachmentIssue(unit, army.faction, before, oldAllies)) add(nextIssue);
+        if (entry.enhancementId && !proposed.entries[i].enhancementId) {
+          removedEnh.push({ entryId: entry.entryId, id: entry.enhancementId });
+          add(`${previousEnh.get(entry.enhancementId) || 'Equipped enhancement'} will be removed.`, 'enh');
+        }
+        if (entry.isWarlord && canSetUnitWarlord(unit, army.faction, before, oldAllies) &&
+            !canSetUnitWarlord(unit, army.faction, next, newAllies)) add('This unit can no longer be your Warlord.', 'warlord');
+        else if (entry.isWarlord) {
+          for (const allowed of newWarlordRequirements) {
+            if (!allowed.some((name) => normNameKey('', name) === normNameKey('', unit.name))) {
+              add(`Your new detachment requires ${allowed.join(' or ')} as Warlord.`, 'warlord');
+            }
+          }
+        }
+      }
+      const validation = validateArmy(proposed, catalogById, this.CODEX);
+      return { proposed, validation, next, impacts, removedEnh, changed };
+    }
+
+    _applyDetachmentPreview(army) {
+      const preview = this.detachmentPreview;
+      if (!preview || preview.armyId !== army.id ||
+          getSelectedDetachments(army, this.CODEX).map((det) => det.id).join() !== preview.previous.join()) return;
+      const next = this._detachmentScenario(army, preview.ids, this._getCatalogMap());
+      if (!next.changed || next.validation.dpOverBudget) return;
+      army.detachmentIds = [...preview.ids];
+      army.detachmentId = preview.ids[0];
+      for (const entry of army.entries) {
+        if (next.removedEnh.some((enh) => enh.entryId === entry.entryId)) entry.enhancementId = null;
+      }
+      army.detachmentUndo = { faction: army.faction, previous: preview.previous,
+        ids: preview.ids, removedEnh: next.removedEnh, impacts: next.impacts };
+      this.detachmentPreview = null;
       this._saveArmies();
       this.render();
-      if (removed) this.onToast(`Removed ${removed.name} (${getDetachmentDp(removed)} DP freed).`);
+      this.container.querySelector('#selBfDetachment')?.focus({ preventScroll: true });
+      this.onToast('Detachments updated. Undo switch is available.');
+    }
+
+    _undoDetachmentSwitch(army) {
+      const previous = this._getDetachmentUndo(army, getSelectedDetachments(army, this.CODEX));
+      if (!previous) return;
+      army.detachmentIds = [...previous.previous];
+      army.detachmentId = previous.previous[0];
+      const used = new Set(army.entries.map((entry) => entry.enhancementId).filter(Boolean));
+      for (const { entryId, id } of previous.removedEnh) {
+        const entry = army.entries.find((row) => row.entryId === entryId);
+        if (!entry || entry.enhancementId || used.has(id)) continue;
+        entry.enhancementId = id;
+        used.add(id);
+      }
+      delete army.detachmentUndo;
+      this._saveArmies();
+      this.render();
+      this.container.querySelector('#selBfDetachment')?.focus({ preventScroll: true });
+      this.onToast('Detachment switch undone.');
+    }
+
+    _getDetachmentUndo(army, detachments) {
+      const history = army.detachmentUndo;
+      if (!history || history.faction !== army.faction || !Array.isArray(history.ids) ||
+          !Array.isArray(history.previous) || !history.previous.length || !Array.isArray(history.removedEnh) ||
+          !Array.isArray(history.impacts) || history.ids.join() !== detachments.map((det) => det.id).join()) return null;
+      return history;
+    }
+
+    _renderDetachmentPreview(army, catalogById, current) {
+      const preview = this.detachmentPreview;
+      if (!preview || preview.armyId !== army.id) return '';
+      const proposed = this._detachmentScenario(army, preview.ids, catalogById);
+      const alternate = preview.compareId ? this._detachmentScenario(army, [preview.compareId], catalogById)
+        : { next: current.detachments, validation: current, impacts: [] };
+      const describe = (title, scenario) => {
+        const { next, validation, impacts } = scenario;
+        return `<section class="bf-preview-column">
+          <h4>${esc(title)}</h4>
+          <ul>${next.map((det) => `<li><strong>${esc(det.name)}</strong> · ${getDetachmentDp(det)} DP</li>`).join('')}</ul>
+          <p><strong>${validation.usedDp}/${validation.isLoneIncursionException ? 3 : validation.dpLimit} DP</strong> · ${validation.remainingDp} left${validation.isLoneIncursionException ? ' under the lone detachment exception' : ''}</p>
+          ${validation.dpOverBudget ? '<p class="bf-add-issue">Over the detachment budget.</p>' : ''}
+          ${validation.allyPools.filter((pool) => pool.detachment || pool.entries.length).map((pool) =>
+            `<p><strong>${esc(pool.label)}</strong><br>${esc(alliedPoolSummary(pool))}</p>`).join('')}
+          <details><summary>Detachment rules</summary>
+            ${next.flatMap((det) => (det.rules || []).map((rule) =>
+              `<strong>${esc(rule.name)}</strong>${formatRichHtml(rule.description)}`)).join('')}
+          </details>
+          ${impacts.length ? `<ul class="bf-preview-issues">${impacts.map(({ unit, message }) =>
+            `<li><strong>${esc(unit)}</strong><br>${esc(message)}</li>`).join('')}</ul>` : ''}
+        </section>`;
+      };
+      const added = proposed.next.filter((det) => !preview.previous.includes(det.id));
+      const removed = current.detachments.filter((det) => !preview.ids.includes(det.id));
+      const newIssues = proposed.validation.issues.filter((issue) => !current.issues.includes(issue) &&
+        !proposed.impacts.some(({ message }) => message === issue));
+      const options = getDetachmentsForFaction(this.CODEX, army.faction);
+      return `<dialog class="bf-switch-dialog" id="bfDetachmentPreview" aria-labelledby="bfSwitchTitle">
+        <header><h3 id="bfSwitchTitle">Detachment switch preview</h3></header>
+        <div class="bf-switch-content">
+          ${added.length ? `<p><strong>Adds</strong> ${esc(added.map((det) => det.name).join(', '))}</p>` : ''}
+          ${removed.length ? `<p><strong>Removes</strong> ${esc(removed.map((det) => det.name).join(', '))}</p>` : ''}
+          <label class="bf-field-lbl">Compare with
+            <select id="selBfCompareDetachment">
+              <option value="">Current detachments</option>
+              ${options.filter((det) => preview.ids.length !== 1 || det.id !== preview.ids[0]).map((det) =>
+                `<option value="${esc(det.id)}" ${preview.compareId === det.id ? 'selected' : ''}>${esc(det.name)}</option>`).join('')}
+            </select>
+          </label>
+          ${preview.compareId ? '<button type="button" class="btn btn-sm" data-bf-use-alternative>Make alternative the proposed switch</button>' : ''}
+          <div class="bf-preview-grid">${describe(preview.compareId ? 'Alternative' : 'Current', alternate)}${describe('Proposed', proposed)}</div>
+          ${newIssues.length ? `<ul class="bf-preview-issues" aria-label="New roster warnings">${newIssues.map((issue) => `<li>${esc(issue)}</li>`).join('')}</ul>` : ''}
+        </div>
+        <footer>
+          <button type="button" class="btn" data-bf-close-switch autofocus>Cancel</button>
+          <button type="button" class="btn btn-primary" data-bf-apply-switch ${!proposed.changed || proposed.validation.dpOverBudget ? 'disabled' : ''}>Apply switch</button>
+        </footer>
+      </dialog>`;
+    }
+
+    _renderDetachmentReview(army, catalogById, detachments) {
+      const history = this._getDetachmentUndo(army, detachments);
+      if (!history) return '';
+      const allies = getActiveAlliedRules(detachments);
+      const entries = new Map(army.entries.map((entry) => [entry.entryId, entry]));
+      const impacts = history.impacts.filter(({ entryId, target }) => {
+        const entry = entries.get(entryId);
+        const unit = entry && catalogById.get(entry.unitId);
+        if (!unit) return false;
+        if (target === 'enh') return !entry.enhancementId;
+        if (target === 'warlord') return entry.isWarlord && (!canSetUnitWarlord(unit, army.faction, detachments, allies) ||
+          detachments.some((det) => {
+            const choices = det.specialMustering?.requireOneOfWarlord;
+            return choices?.length && !choices.some((name) => normNameKey('', name) === normNameKey('', unit.name));
+          }));
+        return Boolean(getUnitDetachmentIssue(unit, army.faction, detachments, allies));
+      });
+      return `<div class="bf-switch-review">
+        <div><strong>${impacts.length ? 'Review affected roster entries' : 'Detachments updated'}</strong>
+          <button type="button" class="btn btn-sm" data-bf-undo-switch>Undo switch</button></div>
+        ${impacts.length ? `<ul>${impacts.map(({ entryId, unit, message, target }) =>
+          `<li><button type="button" class="btn btn-sm" data-bf-review-entry="${esc(entryId)}" data-bf-review-target="${esc(target)}">${esc(unit)} ↘</button>
+            <span>${esc(message.replace(' will be removed.', ' was removed.'))}</span></li>`).join('')}</ul>` : ''}
+      </div>`;
+    }
+
+    _unitAddIssue(army, unit, entry, catalogById) {
+      const detachments = getSelectedDetachments(army, this.CODEX);
+      const issue = getUnitDetachmentIssue(unit, army.faction, detachments, getActiveAlliedRules(detachments));
+      if (issue) return issue;
+      const copies = (army.entries || []).filter((row) => getUnitCopyKey(catalogById.get(row.unitId)) === getUnitCopyKey(unit)).length;
+      const points = computeEntryPoints(entry, unit, this.CODEX, detachments, { copyIndex: copies + 1, armyFaction: army.faction });
+      return getAlliedAllowance(buildAlliedPools(army, catalogById, this.CODEX, detachments), unit, points).blockers.join(' ');
     }
 
     _addUnitToArmy(unitId) {
@@ -3833,13 +3923,13 @@
       const unit = map.get(unitId);
       if (!unit) return false;
       const selectedDets = getSelectedDetachments(army, this.CODEX);
-      const detachmentIssue = getUnitDetachmentIssue(unit, army.faction, selectedDets, getActiveAlliedRules(selectedDets));
+      const tiers = getCostTiersForUnit(this.CODEX, unit);
+      const defaultModels = tiers[0] ? tiers[0].models : (unit.models || 1);
+      const detachmentIssue = this._unitAddIssue(army, unit, { models: defaultModels }, map);
       if (detachmentIssue) {
         this.onToast(detachmentIssue);
         return false;
       }
-      const tiers = getCostTiersForUnit(this.CODEX, unit);
-      const defaultModels = tiers[0] ? tiers[0].models : (unit.models || 1);
       const hasWarlord = (army.entries || []).some((e) => e.isWarlord);
       const canAutoWl = canSetUnitWarlord(unit, army.faction, selectedDets, getActiveAlliedRules(selectedDets));
       const autoWarlord = !hasWarlord && canAutoWl;
@@ -3867,6 +3957,47 @@
         const catMap = this._getCatalogMap();
         const selectedDets = getSelectedDetachments(army, this.CODEX);
         const allSelectedEnh = getAllSelectedEnhancements(selectedDets);
+        if (e.target.closest('[data-bf-close-switch]')) {
+          this.detachmentPreview = null;
+          this.container.querySelector('#bfDetachmentPreview')?.remove();
+          this.container.querySelector('#selBfDetachment')?.focus({ preventScroll: true });
+          return;
+        }
+        if (e.target.closest('[data-bf-apply-switch]')) {
+          this._applyDetachmentPreview(army);
+          return;
+        }
+        if (e.target.closest('[data-bf-use-alternative]') && this.detachmentPreview?.compareId) {
+          const preview = this.detachmentPreview;
+          const currentChoice = preview.ids;
+          preview.ids = [preview.compareId];
+          preview.compareId = currentChoice.length === 1 ? currentChoice[0] : '';
+          this.render();
+          this.container.querySelector('#selBfCompareDetachment')?.focus({ preventScroll: true });
+          return;
+        }
+        if (e.target.closest('[data-bf-undo-switch]')) {
+          this._undoDetachmentSwitch(army);
+          return;
+        }
+        const review = e.target.closest('[data-bf-review-entry]');
+        if (review) {
+          const { bfReviewEntry: entryId, bfReviewTarget: control } = review.dataset;
+          this.subTab = 'roster';
+          this.expandedEntryIds.add(entryId);
+          this.render();
+          const card = Array.from(this.container.querySelectorAll('[data-bf-entry-card]'))
+            .find((element) => element.dataset.bfEntryCard === entryId);
+          (control ? card?.querySelector(`[data-bf-${control}]`) || card : card)?.focus({ preventScroll: true });
+          card?.scrollIntoView({ block: 'center' });
+          return;
+        }
+        if (e.target.closest('[data-bf-compare-detachments]')) {
+          const target = getDetachmentsForFaction(this.CODEX, army.faction)
+            .find((det) => !selectedDets.some((active) => active.id === det.id));
+          if (target) this._stageDetachmentChange(army, 'compare', target.id);
+          return;
+        }
 
         if (e.target.closest('[data-bf-jump-harbingers]')) {
           const rule = this.container.querySelector('#bf-harbingers-reference');
@@ -4215,7 +4346,9 @@
           const dropEntryId = swapBtn.dataset.bfSwapDrop || '';
           const addU = catMap.get(addId);
           if (addU) {
-            const issue = getUnitDetachmentIssue(addU, army.faction, selectedDets, getActiveAlliedRules(selectedDets));
+            const models = getCostTiersForUnit(this.CODEX, addU)[0]?.models || addU.models || 1;
+            const trimmedArmy = { ...army, entries: army.entries.filter((entry) => entry.entryId !== dropEntryId) };
+            const issue = this._unitAddIssue(trimmedArmy, addU, { models }, catMap);
             if (issue) {
               this.onToast(issue);
               return;
@@ -4500,17 +4633,17 @@
         // Multi-Detachment Add / Replace / Remove / Preview actions
         const addDetBtn = e.target.closest('[data-bf-add-det]');
         if (addDetBtn) {
-          this._addDetachmentToArmy(army, addDetBtn.dataset.bfAddDet);
+          this._stageDetachmentChange(army, 'add', addDetBtn.dataset.bfAddDet);
           return;
         }
         const repDetBtn = e.target.closest('[data-bf-replace-det]');
         if (repDetBtn) {
-          this._replaceDetachmentOnArmy(army, repDetBtn.dataset.bfReplaceDet);
+          this._stageDetachmentChange(army, 'replace', repDetBtn.dataset.bfReplaceDet);
           return;
         }
         const rmDetBtn = e.target.closest('[data-bf-rm-det]');
         if (rmDetBtn) {
-          this._removeDetachmentFromArmy(army, rmDetBtn.dataset.bfRmDet);
+          this._stageDetachmentChange(army, 'remove', rmDetBtn.dataset.bfRmDet);
           return;
         }
         const prevDetBtn = e.target.closest('[data-bf-preview-det]');
@@ -4549,6 +4682,12 @@
         if (e.target.closest('#btnBfToggleLegends')) {
           this.includeLegends = !this.includeLegends;
           this.render();
+          return;
+        }
+        if (e.target.closest('#btnBfShowUnavailable')) {
+          this.showUnavailable = !this.showUnavailable;
+          this.render();
+          this.container.querySelector('#btnBfShowUnavailable')?.focus({ preventScroll: true });
           return;
         }
 
@@ -4626,12 +4765,12 @@
           const orig = army.entries.find((x) => x.entryId === cloneBtn.dataset.bfClone);
           if (orig) {
             const origU = catMap.get(orig.unitId);
-            const issue = origU && getUnitDetachmentIssue(origU, army.faction, selectedDets, getActiveAlliedRules(selectedDets));
+            const cloneModels = Math.max(1, Number(orig.models) || (origU && origU.models) || 1);
+            const issue = origU && this._unitAddIssue(army, origU, { ...orig, models: cloneModels, enhancementId: null }, catMap);
             if (issue) {
               this.onToast(issue);
               return;
             }
-            const cloneModels = Math.max(1, Number(orig.models) || (origU && origU.models) || 1);
             army.entries.push({
               entryId: 'e-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
               unitId: orig.unitId,
@@ -4904,6 +5043,7 @@
         if (e.target.id === 'selBfFaction') {
           const nextFac = e.target.value;
           if (army.faction !== nextFac) {
+            delete army.detachmentUndo;
             army.faction = nextFac;
             const dets = getDetachmentsForFaction(this.CODEX, nextFac);
             const firstId = dets[0] ? dets[0].id : null;
@@ -4934,13 +5074,14 @@
         if (e.target.id === 'selBfDetachment') {
           const val = e.target.value;
           if (!val) return;
-          const wasFocused = e.target === this.container.ownerDocument.activeElement;
-          if (val.startsWith('ADD:')) {
-            this._addDetachmentToArmy(army, val.slice(4));
-          } else {
-            this._replaceDetachmentOnArmy(army, val);
-          }
-          if (wasFocused) this.container.querySelector('#selBfDetachment')?.focus({ preventScroll: true });
+          const isAdd = val.startsWith('ADD:');
+          this._stageDetachmentChange(army, isAdd ? 'add' : 'replace', isAdd ? val.slice(4) : val);
+          return;
+        }
+        if (e.target.id === 'selBfCompareDetachment' && this.detachmentPreview?.armyId === army.id) {
+          this.detachmentPreview.compareId = e.target.value;
+          this.render();
+          this.container.querySelector('#selBfCompareDetachment')?.focus({ preventScroll: true });
           return;
         }
         // Independent Codex Faction switcher inside Detachments & Stratagems tabs
@@ -5284,6 +5425,23 @@
       const q = (this.catalogSearch || '').trim().toLowerCase();
       const catMap = this._getCatalogMap();
       const selectedDets = getSelectedDetachments(army, this.CODEX);
+      const alliedRules = getActiveAlliedRules(selectedDets);
+      const allyPools = buildAlliedPools(army, catMap, this.CODEX, selectedDets);
+      const unavailable = new Map();
+      if (this.showUnavailable) {
+        for (const unit of catMap.values()) {
+          const native = isNativeUnit(unit, army.faction);
+          const relevant = alliedRules.some(({ rule }) => rule.sourceFactions?.includes(unit.faction)) ||
+            isUniversalAlly(unit, army.faction);
+          if (!q && !native && !relevant) continue;
+          if (this.catalogScope === 'allies' && native && !unitKeywords(unit).some((word) => EMBEDDED_ALLY_KEYWORDS.has(word.toUpperCase()))) continue;
+          if (this.catalogScope === 'faction' && native && unit.faction !== army.faction && !this.includeSharedSM) continue;
+          const issue = getUnitDetachmentIssue(unit, army.faction, selectedDets, alliedRules);
+          if (!issue) continue;
+          unavailable.set(unit.id, issue);
+          units.push(unit);
+        }
+      }
       const countMap = new Map();
       for (const e of (army.entries || [])) {
         const eu = catMap.get(e.unitId);
@@ -5318,6 +5476,8 @@
 
       const roleOrder = { character: 0, battleline: 1, transport: 2, other: 3 };
       filtered.sort((a, b) => {
+        const blocked = Number(unavailable.has(a.id)) - Number(unavailable.has(b.id));
+        if (blocked) return blocked;
         const ra = roleOrder[classifyEffectiveUnitRole(a, army, this.CODEX, catMap, selectedDets)];
         const rb = roleOrder[classifyEffectiveUnitRole(b, army, this.CODEX, catMap, selectedDets)];
         if (ra !== rb) return ra - rb;
@@ -5337,6 +5497,8 @@
         const inArmy = countMap.get(u.ruleOfThreeGroup ? `grp:${u.faction}:${u.ruleOfThreeGroup}` : u.id) || 0;
         const nextPrice = computeEntryPricingDetails({ models: startM }, u, this.CODEX, selectedDets, { copyIndex: inArmy + 1, armyFaction: army.faction });
         const startPts = nextPrice.pts;
+        const allowance = getAlliedAllowance(allyPools, u, startPts);
+        const addIssue = unavailable.get(u.id) || allowance.blockers.join(' ');
         const copyInfo = getUnitMaxCopies(u, army, this.CODEX, catMap, selectedDets);
         const role = copyInfo.role;
         const blGrant = copyInfo.grant;
@@ -5402,6 +5564,8 @@
                 <span class="bf-mini-stats">T${u.stats.T} · ${u.stats.Sv}+${u.stats.Inv ? `/${u.stats.Inv}++` : ''} · ${u.stats.W}W</span>
               </div>
               ${renderUnitKeywords(u)}
+              ${allowance.notes.length ? `<div class="bf-ally-limits">${allowance.notes.map((note) => `<span>${esc(note)}</span>`).join('')}</div>` : ''}
+              ${addIssue ? `<div class="bf-add-issue" id="bf-add-issue-${esc(u.id)}">${esc(addIssue)}</div>` : ''}
               ${uniqueSigWeapons.length ? `
                 <div class="bf-cat-weapons" title="Signature Weapons: ${esc(uniqueSigWeapons.join(' · '))}" style="font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
                   ⚔️ ${esc(uniqueSigWeapons.join(' · '))}
@@ -5413,7 +5577,8 @@
                 </div>
               ` : ''}
             </div>
-            <button type="button" class="btn btn-sm btn-primary bf-add-btn" data-bf-add-unit="${esc(u.id)}">＋ Add</button>
+            <button type="button" class="btn btn-sm btn-primary bf-add-btn" data-bf-add-unit="${esc(u.id)}"
+              ${addIssue ? `disabled aria-describedby="bf-add-issue-${esc(u.id)}"` : ''}>${addIssue ? 'Unavailable' : '＋ Add'}</button>
           </div>
         `;
       }).join('') + (filtered.length > cap ? `<div class="empty-note">Showing first ${cap} of ${filtered.length} units — type in the search box above to filter all ${(this.getCatalog() || []).length.toLocaleString()} units instantly.</div>` : '');
@@ -6090,7 +6255,7 @@
                 }
 
                 return `
-                  <div class="bf-roster-card ${e.isWarlord ? 'is-warlord' : ''} ${myAttachedLeaders.length ? 'has-attached-leader' : ''}">
+                  <div class="bf-roster-card ${e.isWarlord ? 'is-warlord' : ''} ${myAttachedLeaders.length ? 'has-attached-leader' : ''}" data-bf-entry-card="${esc(e.entryId)}" tabindex="-1">
                     <div class="bf-rc-top">
                       <div class="bf-thumb lg">
                         ${spriteUrl ? `<img src="${esc(spriteUrl)}" alt="${esc(u.name)}" />` : ''}
@@ -7332,6 +7497,8 @@
                       <button type="button" id="btnBfToggleLegends" class="toggle-chip ${this.includeLegends ? 'on' : ''}" style="padding:3px 8px;font-size:11px;" title="Toggle 253 official Warhammer Legends datasheets on/off (turn OFF for strict GT Matched Play)">
                         <span class="dot"></span> 📜 Legends
                       </button>
+                      <button type="button" id="btnBfShowUnavailable" class="toggle-chip ${this.showUnavailable ? 'on' : ''}"
+                        aria-pressed="${this.showUnavailable}">Show unavailable</button>
                       ${SM_CHAPTERS.has(army.faction) && this.catalogScope === 'faction' ? `
                         <button type="button" id="btnBfToggleSharedSM" class="toggle-chip ${this.includeSharedSM ? 'on' : ''}" style="padding:3px 8px;font-size:11px;">
                           <span class="dot"></span> + Codex SM
@@ -7404,18 +7571,12 @@
                       <ul>${validation.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>
                     </div>
                   ` : ''}
-                  ${validation.alliedPtsCap > 0 ? `
-                    <div class="bf-allied-budget-bar ${validation.alliedPtsTotal > validation.alliedPtsCap ? 'over' : ''}">
-                      <span>🤝 <strong>${esc(validation.alliedLabel || 'Allied Units')}</strong>: ${validation.alliedPtsTotal} / ${validation.alliedPtsCap} pts (${esc(validation.sizeLabel)})</span>
-                      <button type="button" class="btn btn-sm" data-bf-scope="allies">Browse Allied Units →</button>
+                  ${validation.allyPools.filter((pool) => pool.detachment || pool.entries.length).map((pool) => `
+                    <div class="bf-allied-budget-bar ${pool.pointsCap != null && pool.points > pool.pointsCap ? 'over' : ''}">
+                      <span><strong>${esc(pool.label)}</strong> · ${esc(alliedPoolSummary(pool))}</span>
+                      <button type="button" class="btn btn-sm" data-bf-scope="allies">Browse allies</button>
                     </div>
-                  ` : ''}
-                  ${(validation.universalAlliesSummary && validation.universalAlliesSummary.length) ? `
-                    <div class="bf-allied-budget-bar">
-                      <span>${validation.universalAlliesSummary.map((s) => `<strong>${esc(s)}</strong>`).join(' &nbsp;·&nbsp; ')}</span>
-                      <button type="button" class="btn btn-sm" data-bf-scope="allies">Browse Allies →</button>
-                    </div>
-                  ` : ''}
+                  `).join('')}
                   ${(() => {
                     const P = (typeof window !== 'undefined' && window.W40K_PRICES) ? window.W40K_PRICES : null;
                     if (!P || !army.entries.length) return '';
@@ -7630,6 +7791,8 @@
                 </select>
               </label>
             </div>
+            ${dets.length > selectedDets.length ? '<button type="button" class="btn btn-sm bf-compare-dets" data-bf-compare-detachments>Compare detachments</button>' : ''}
+            ${this._renderDetachmentReview(army, catMap, selectedDets)}
 
             <!-- Warhammer 40K App Inner Command Sub-Tabs -->
             <div class="bf-subtabs" role="tablist">
@@ -7652,8 +7815,18 @@
           <div class="bf-body">
             ${mainBody}
           </div>
+          ${this._renderDetachmentPreview(army, catMap, validation)}
         </section>
       `;
+      const switchDialog = this.container.querySelector('#bfDetachmentPreview');
+      if (switchDialog) {
+        switchDialog.addEventListener('cancel', () => {
+          this.detachmentPreview = null;
+          switchDialog.remove();
+          this.container.querySelector('#selBfDetachment')?.focus({ preventScroll: true });
+        }, { once: true });
+        switchDialog.showModal();
+      }
     }
 
     _openDatasheetCardsPreviewModal(army, catMap) {
