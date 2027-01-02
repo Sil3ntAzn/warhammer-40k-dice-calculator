@@ -2758,13 +2758,18 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
 .bf-size-matrix th:first-child { width: 33%; }
 .bf-size-matrix th .btn { white-space: normal; overflow-wrap: normal; font-size: inherit; padding-inline: 2px; min-height: 36px; width: 100%; }
 .bf-size-matrix [aria-pressed="true"] { border-color: var(--brass); }
+.bf-size-matrix .bf-size-previewed { background: var(--card-subtle); }
 .bf-size-matrix small { display: block; margin-top: 3px; color: var(--muted); }
 .bf-impact-list { list-style: none; padding: 0; margin-block: 5px; }
 .bf-impact-list li { padding-block: 3px; overflow-wrap: anywhere; }
 .bf-impact-list li span { display: block; }
+.bf-impact-resolved { font-size: 0.84rem; }
+.bf-repair-edits li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bf-repair-edits li .btn { flex: 0 0 auto; min-height: 36px; }
 .bf-impact-return { position: sticky; top: 0; z-index: 3; padding: 4px; background: var(--surface); }
 .bf-replacement-filters { display: flex; flex-wrap: wrap; gap: 4px 12px; min-width: 0; border: 1px solid var(--border); border-radius: 6px; }
 .bf-replacement-filters label { display: flex; align-items: center; gap: 5px; min-height: 34px; font-size: 0.82rem; }
+.bf-replacement-filters .btn { min-height: 34px; }
 .bf-allied-roster { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
 .bf-allied-roster h3, .bf-allied-roster h4, .bf-allied-roster p { margin: 0; }
 .bf-allied-roster-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }

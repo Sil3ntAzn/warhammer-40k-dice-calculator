@@ -589,10 +589,16 @@ test('saves named lineup copies and compares roster impact across battle sizes o
     await planner.getByLabel('Note (optional)').fill('Take the Guard');
     await planner.getByRole('button', { name: 'Save named lineup' }).tap();
     await planner.getByRole('button', { name: 'Save lineup A' }).tap();
+    await planner.getByLabel('Load named lineup into A').selectOption('host');
     await planner.getByLabel('Edit lineup').selectOption('B');
     await planner.getByLabel('Load named lineup into B').selectOption('host');
     await expect(planner.getByLabel('Note (optional)')).toHaveValue('Deploy without Guard');
-    await planner.getByLabel('Lineup name').fill('Pure cult copy');
+    await planner.getByLabel('Note (optional)').fill('Keep infantry only');
+    await planner.getByRole('button', { name: 'Update named lineup' }).tap();
+    await planner.getByLabel('Edit lineup').selectOption('A');
+    await expect(planner.getByLabel('Note (optional)')).toHaveValue('Keep infantry only');
+    await planner.getByLabel('Load named lineup into A').selectOption({ label: 'Mechanized' });
+    await planner.getByLabel('Edit lineup').selectOption('B');
     await planner.getByRole('button', { name: 'Save as copy' }).tap();
     await planner.getByRole('button', { name: 'Save lineup B' }).tap();
     await planner.getByText('Battle size matrix', { exact: true }).tap();
@@ -602,12 +608,15 @@ test('saves named lineup copies and compares roster impact across battle sizes o
     await expect(matrix.getByRole('row').filter({ hasText: 'Incursion' })).toContainText('/ 1,000 pts');
     await matrix.getByRole('button', { name: 'Incursion' }).tap();
     await expect(planner.getByLabel('Compare at')).toHaveValue('incursion');
+    await expect(matrix.getByRole('button', { name: 'Incursion' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(matrix.getByRole('row').filter({ hasText: 'Incursion' })).toContainText('Comparing');
     await planner.getByText('Roster impact at Incursion', { exact: true }).tap();
     await planner.getByRole('button', { name: 'Baneblade ↘' }).tap();
     await expect(planner).toBeHidden();
     await expect(page.locator('.bf-roster-card').filter({ hasText: 'Baneblade' })).toBeFocused();
     await page.getByRole('button', { name: 'Back to comparison' }).tap();
     await expect(planner.getByLabel('Compare at')).toHaveValue('incursion');
+    await expect(planner.getByRole('button', { name: 'Baneblade ↘' })).toBeFocused();
     await planner.getByRole('button', { name: 'Close', exact: true }).tap();
     await expect(page.locator('#selBfBattleSize')).toHaveValue('strike-force');
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -633,7 +642,9 @@ test('filters allied replacements and previews, applies, and undoes a batch ally
     await page.locator('#txtIoPaste').fill(JSON.stringify({ ...rosterBundle, armies: [
       { name: 'Guard Cell', faction: 'Genestealer Cults', battleSize: 'incursion', detachmentId: 'det-genest-brood-brother-auxilia',
         entries: [{ unitId: 'astra--cadian-castellan', models: 1 }, { unitId: 'astra--baneblade', models: 1 }] },
-      { name: 'Hobby Shelf', faction: 'Astra Militarum', entries: [{ unitId: 'am-leman-russ', models: 1, owned: true }] }
+      { name: 'Hobby Shelf', faction: 'Astra Militarum', entries: [{ unitId: 'am-leman-russ', models: 1, owned: true }] },
+      { name: 'Over Cap', faction: 'Genestealer Cults', battleSize: 'incursion', detachmentId: 'det-genest-brood-brother-auxilia',
+        entries: [{ unitId: 'astra--baneblade', models: 1 }, { unitId: 'astra--baneblade', models: 1 }] }
     ] }));
     await page.locator('#btnIoRunImport').tap();
     const roster = page.locator('#bfAllyRoster');
@@ -643,6 +654,9 @@ test('filters allied replacements and previews, applies, and undoes a batch ally
     const catalog = page.locator('#bfCatalogList');
     await expect(catalog.getByRole('button', { name: 'Preview swap for Leman Russ Battle Tank' })).toBeVisible();
     await expect(catalog.getByRole('button', { name: /Preview swap for/ })).toHaveCount(1);
+    await filters.getByRole('button', { name: 'Reset filters' }).tap();
+    await expect(filters.locator('input:checked')).toHaveCount(0);
+    await expect(catalog.getByRole('button', { name: 'Preview swap for Cadian Castellan' })).toBeVisible();
     await roster.getByRole('button', { name: 'Plan ally repair' }).tap();
     const repair = page.getByRole('dialog', { name: 'Ally repair preview' });
     const row = repair.getByLabel('Plan a change for');
@@ -656,6 +670,8 @@ test('filters allied replacements and previews, applies, and undoes a batch ally
     await repair.getByLabel('Action', { exact: true }).selectOption('am-leman-russ');
     await expect(repair).toContainText('Planned changes (2)');
     await expect(repair).toContainText('470/500 pts → 160/500 pts');
+    await repair.getByRole('button', { name: 'Clear change for Cadian Castellan' }).tap();
+    await expect(repair).toContainText('Planned changes (1)');
     await repair.getByRole('button', { name: 'Cancel', exact: true }).tap();
     await expect(roster).toContainText('470/500 pts');
 
@@ -670,15 +686,27 @@ test('filters allied replacements and previews, applies, and undoes a batch ally
     await page.locator('#navBtnArmy').tap();
     await page.locator('#selBfArmySwitch').selectOption({ label: 'Guard Cell (Genestealer Cults)' });
     await page.locator('[data-bf-tab="roster"][role="tab"]').tap();
+    await page.locator('#inpBfUnitSearch').fill('Patriarch');
+    await page.locator('[data-bf-add-unit="genest-patriarch"]').tap();
     await roster.getByRole('button', { name: 'Undo ally repair' }).tap();
     await expect(roster).toContainText('470/500 pts');
     await expect(roster.getByRole('button', { name: 'Cadian Castellan', exact: true })).toBeVisible();
     await expect(roster.getByRole('button', { name: 'Baneblade', exact: true })).toBeVisible();
+    await expect(page.locator('.bf-roster-card').filter({ hasText: 'Patriarch' })).toHaveClass(/is-warlord/);
     await applyDetachment(page, 'det-genest-host-of-ascension');
     await expect(roster).toContainText('Allies needing review');
     await roster.getByRole('button', { name: 'Plan ally repair' }).tap();
     await expect(repair).toContainText('Remaining ally issues (2)');
     await expect(repair.getByLabel('Action', { exact: true }).locator('option')).toHaveCount(2);
+    await repair.getByRole('button', { name: 'Cancel', exact: true }).tap();
+    await page.locator('#selBfArmySwitch').selectOption({ label: 'Over Cap (Genestealer Cults)' });
+    const replaceFirst = roster.getByRole('button', { name: 'Find replacements for Baneblade · Unit 1' });
+    await expect(roster.getByRole('button', { name: 'Find replacements for Baneblade · Unit 2' })).toBeVisible();
+    await replaceFirst.tap();
+    await page.locator('#inpBfUnitSearch').fill('Leman Russ Battle Tank');
+    await expect(catalog).toContainText('Limit still exceeded');
+    await filters.getByLabel('Only swaps that fit').check();
+    await expect(catalog.getByRole('button', { name: 'Preview swap for Leman Russ Battle Tank' })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   } finally {
     await page.close();
@@ -945,7 +973,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.17.0');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.17.1');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();
