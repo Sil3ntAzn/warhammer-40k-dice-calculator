@@ -569,6 +569,122 @@ test('previews atomic ally swaps against slot and points limits on a phone', asy
   }
 });
 
+test('saves named lineup copies and compares roster impact across battle sizes on a phone', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#navBtnArmy').tap();
+    await page.locator('#btnBfImportExport').tap();
+    await page.locator('#txtIoPaste').fill(JSON.stringify({ ...rosterBundle, armies: [{ name: 'Planning Cell', faction: 'Genestealer Cults',
+      battleSize: 'strike-force', detachmentId: 'det-genest-brood-brother-auxilia',
+      entries: [{ unitId: 'astra--baneblade', models: 1 }],
+      lineupLibrary: { presets: [{ id: 'host', name: 'Pure cult', note: 'Deploy without Guard', ids: ['det-genest-host-of-ascension'] }] }
+    }] }));
+    await page.locator('#btnIoRunImport').tap();
+    const open = page.getByRole('button', { name: 'Saved A/B lineups' });
+    await open.tap();
+    const planner = page.getByRole('dialog', { name: 'Saved A/B detachment lineups' });
+    await planner.getByText('Name or duplicate lineup A').tap();
+    await planner.getByLabel('Lineup name').fill('Mechanized');
+    await planner.getByLabel('Note (optional)').fill('Take the Guard');
+    await planner.getByRole('button', { name: 'Save named lineup' }).tap();
+    await planner.getByRole('button', { name: 'Save lineup A' }).tap();
+    await planner.getByLabel('Edit lineup').selectOption('B');
+    await planner.getByLabel('Load named lineup into B').selectOption('host');
+    await expect(planner.getByLabel('Note (optional)')).toHaveValue('Deploy without Guard');
+    await planner.getByLabel('Lineup name').fill('Pure cult copy');
+    await planner.getByRole('button', { name: 'Save as copy' }).tap();
+    await planner.getByRole('button', { name: 'Save lineup B' }).tap();
+    await planner.getByText('Battle size matrix', { exact: true }).tap();
+    const matrix = planner.getByRole('table');
+    await expect(matrix.getByRole('row')).toHaveCount(4);
+    expect(await planner.locator('.bf-switch-content').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect(matrix.getByRole('row').filter({ hasText: 'Incursion' })).toContainText('/ 1,000 pts');
+    await matrix.getByRole('button', { name: 'Incursion' }).tap();
+    await expect(planner.getByLabel('Compare at')).toHaveValue('incursion');
+    await planner.getByText('Roster impact at Incursion', { exact: true }).tap();
+    await planner.getByRole('button', { name: 'Baneblade ↘' }).tap();
+    await expect(planner).toBeHidden();
+    await expect(page.locator('.bf-roster-card').filter({ hasText: 'Baneblade' })).toBeFocused();
+    await page.getByRole('button', { name: 'Back to comparison' }).tap();
+    await expect(planner.getByLabel('Compare at')).toHaveValue('incursion');
+    await planner.getByRole('button', { name: 'Close', exact: true }).tap();
+    await expect(page.locator('#selBfBattleSize')).toHaveValue('strike-force');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#navBtnArmy').tap();
+    await page.locator('#selBfArmySwitch').selectOption({ label: 'Planning Cell (Genestealer Cults)' });
+    await open.tap();
+    await expect(planner.getByRole('heading', { name: 'A · Mechanized · saved' })).toBeVisible();
+    await expect(planner.getByRole('heading', { name: 'B · Pure cult copy · saved' })).toBeVisible();
+    await planner.getByRole('button', { name: 'Edit lineups' }).tap();
+    await expect(planner.getByLabel('Load named lineup into A').locator('option').filter({ hasText: /^Pure cult$/ })).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    await page.close();
+  }
+});
+
+test('filters allied replacements and previews, applies, and undoes a batch ally repair on a phone', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#navBtnArmy').tap();
+    await page.locator('#btnBfImportExport').tap();
+    await page.locator('#txtIoPaste').fill(JSON.stringify({ ...rosterBundle, armies: [
+      { name: 'Guard Cell', faction: 'Genestealer Cults', battleSize: 'incursion', detachmentId: 'det-genest-brood-brother-auxilia',
+        entries: [{ unitId: 'astra--cadian-castellan', models: 1 }, { unitId: 'astra--baneblade', models: 1 }] },
+      { name: 'Hobby Shelf', faction: 'Astra Militarum', entries: [{ unitId: 'am-leman-russ', models: 1, owned: true }] }
+    ] }));
+    await page.locator('#btnIoRunImport').tap();
+    const roster = page.locator('#bfAllyRoster');
+    await roster.getByRole('button', { name: 'Find replacements for Baneblade' }).tap();
+    const filters = page.getByRole('group', { name: 'Replacement filters' });
+    for (const name of ['Only swaps that fit', 'Same slot', 'Same or lower points', 'Marked owned']) await filters.getByLabel(name).check();
+    const catalog = page.locator('#bfCatalogList');
+    await expect(catalog.getByRole('button', { name: 'Preview swap for Leman Russ Battle Tank' })).toBeVisible();
+    await expect(catalog.getByRole('button', { name: /Preview swap for/ })).toHaveCount(1);
+    await roster.getByRole('button', { name: 'Plan ally repair' }).tap();
+    const repair = page.getByRole('dialog', { name: 'Ally repair preview' });
+    const row = repair.getByLabel('Plan a change for');
+    await row.selectOption({ label: 'Cadian Castellan · 1 model' });
+    await repair.getByLabel('Action', { exact: true }).selectOption('am-leman-russ');
+    await expect(repair).toContainText('would exceed its points cap');
+    await expect(repair.getByRole('button', { name: 'Apply ally changes' })).toBeDisabled();
+    await repair.getByLabel('Action', { exact: true }).selectOption('remove');
+    await row.selectOption({ label: 'Baneblade · 1 model' });
+    await repair.getByLabel('Find a replacement').fill('Leman Russ Battle Tank');
+    await repair.getByLabel('Action', { exact: true }).selectOption('am-leman-russ');
+    await expect(repair).toContainText('Planned changes (2)');
+    await expect(repair).toContainText('470/500 pts → 160/500 pts');
+    await repair.getByRole('button', { name: 'Cancel', exact: true }).tap();
+    await expect(roster).toContainText('470/500 pts');
+
+    await roster.getByRole('button', { name: 'Plan ally repair' }).tap();
+    await repair.getByLabel('Action', { exact: true }).selectOption('remove');
+    await row.selectOption({ label: 'Baneblade · 1 model' });
+    await repair.getByLabel('Action', { exact: true }).selectOption('am-leman-russ');
+    await repair.getByRole('button', { name: 'Apply ally changes' }).tap();
+    await expect(roster).toContainText('160/500 pts');
+    await expect(roster.getByRole('button', { name: 'Leman Russ Battle Tank', exact: true })).toBeVisible();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#navBtnArmy').tap();
+    await page.locator('#selBfArmySwitch').selectOption({ label: 'Guard Cell (Genestealer Cults)' });
+    await page.locator('[data-bf-tab="roster"][role="tab"]').tap();
+    await roster.getByRole('button', { name: 'Undo ally repair' }).tap();
+    await expect(roster).toContainText('470/500 pts');
+    await expect(roster.getByRole('button', { name: 'Cadian Castellan', exact: true })).toBeVisible();
+    await expect(roster.getByRole('button', { name: 'Baneblade', exact: true })).toBeVisible();
+    await applyDetachment(page, 'det-genest-host-of-ascension');
+    await expect(roster).toContainText('Allies needing review');
+    await roster.getByRole('button', { name: 'Plan ally repair' }).tap();
+    await expect(repair).toContainText('Remaining ally issues (2)');
+    await expect(repair.getByLabel('Action', { exact: true }).locator('option')).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    await page.close();
+  }
+});
+
 test.beforeEach(async ({ page }) => {
   page.on('pageerror', (error) => { throw error; });
 });
@@ -829,7 +945,7 @@ test('opens the same replay on a small phone from a link, browser history, or fi
   try {
     await viewer.goto(target.href, { waitUntil: 'domcontentloaded' });
     await expect(viewer.locator('#arenaReplayBanner')).toContainText('11th Edition');
-    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.16.1');
+    await expect(viewer.locator('#arenaReplayBanner')).toContainText('7.17.0');
     await expect(viewer.locator('#arenaTitle')).toBeFocused();
     await expect(viewer.locator('#targetOddsContext')).toContainText('Live matchup');
     await viewer.locator('#arenaTimeline > summary').tap();

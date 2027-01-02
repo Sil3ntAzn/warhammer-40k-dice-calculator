@@ -2747,6 +2747,24 @@ select:focus, input:focus, textarea:focus { border-color: var(--primary); }
 .bf-compare-size-note, .bf-lineup-warnings { color: var(--muted); font-size: 0.84rem; }
 .bf-lineup-difference { padding: 5px 0; border-top: 1px solid var(--border); }
 .bf-lineup-warnings { margin-block: 7px; }
+.bf-planning-tools { display: grid; gap: 5px; margin-block: 8px; }
+.bf-planning-panel { border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; min-width: 0; }
+.bf-planning-panel summary { cursor: pointer; color: var(--brass); padding-block: 5px; }
+.bf-planning-panel section { padding-block: 7px; border-top: 1px solid var(--border); }
+.bf-planning-panel section p { margin: 5px 0 0; }
+.bf-planning-panel textarea { width: 100%; resize: vertical; }
+.bf-size-matrix { border-collapse: collapse; table-layout: fixed; width: 100%; font-size: 0.78rem; }
+.bf-size-matrix th, .bf-size-matrix td { vertical-align: top; text-align: left; padding: 5px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.bf-size-matrix th:first-child { width: 33%; }
+.bf-size-matrix th .btn { white-space: normal; overflow-wrap: normal; font-size: inherit; padding-inline: 2px; min-height: 36px; width: 100%; }
+.bf-size-matrix [aria-pressed="true"] { border-color: var(--brass); }
+.bf-size-matrix small { display: block; margin-top: 3px; color: var(--muted); }
+.bf-impact-list { list-style: none; padding: 0; margin-block: 5px; }
+.bf-impact-list li { padding-block: 3px; overflow-wrap: anywhere; }
+.bf-impact-list li span { display: block; }
+.bf-impact-return { position: sticky; top: 0; z-index: 3; padding: 4px; background: var(--surface); }
+.bf-replacement-filters { display: flex; flex-wrap: wrap; gap: 4px 12px; min-width: 0; border: 1px solid var(--border); border-radius: 6px; }
+.bf-replacement-filters label { display: flex; align-items: center; gap: 5px; min-height: 34px; font-size: 0.82rem; }
 .bf-allied-roster { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
 .bf-allied-roster h3, .bf-allied-roster h4, .bf-allied-roster p { margin: 0; }
 .bf-allied-roster-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
